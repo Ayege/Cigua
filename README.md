@@ -15,7 +15,7 @@ Thureon does **not** write its own ML detectors. It orchestrates, normalizes,
 decides and enforces. Detection comes from sandboxed plugins (Presidio, LLM Guard,
 LlamaFirewall, garak, PyRIT, ModelScan and others).
 
-> **Status: Phase 1 done; Phase 2 (shift-left) in progress.** The engine, Rego
+> **Status: Phases 1–2 done (engine, contracts, shift-left CLI/CI); Phase 3 in progress.** The engine, Rego
 > policies, detection catalog, OPA adapter, gRPC plugin contract, CRD types,
 > presenters (OCSF, SARIF), plugin runtime, Python SDK and conformance kit are
 > built and tested. See the
@@ -53,12 +53,26 @@ Full parity checklist with the engines behind each feature: [docs/feature-map.md
 Requirements: Go 1.21+ installed (go.mod pins Go 1.26 / toolchain 1.27.4, downloaded automatically), `make`. Optional: `golangci-lint` v2.
 
 ```sh
-make ci                   # vet, arch-lint, maturity-gate, tests, build
+make ci                   # vet, arch-lint, maturity-gate, build, tests
+./bin/thureon ci examples/vulnerable-agent-repo   # fails: pickle RCE, poisoned MCP, malicious skill
+./bin/thureon ci examples/clean-agent-repo        # passes
 make lint                 # golangci-lint with depguard layer rules
 make proto                # regenerate gRPC stubs (buf)
 make policy-test          # Rego unit tests
 ./bin/thureon version
 ```
+
+## Shift-left in 30 seconds
+
+```sh
+thureon scan .                                   # MCP configs, Agent Skills, AGENTS.md, prompts, models
+thureon scan . --profile examples/profiles/strict.yaml --format sarif -o out.sarif
+thureon policy test --policy-dir policies/custom # Rego unit tests for your custom rules
+```
+
+- GitHub Action: [`actions/scan`](actions/README.md) (SARIF upload, profile gate).
+- pre-commit: hooks `thureon-scan` and `thureon-policy-test` in [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml).
+- Same `SecurityProfile` file locally, in CI and in the cluster ([examples/profiles](examples/profiles)).
 
 ## Repository layout
 

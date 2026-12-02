@@ -1,0 +1,15 @@
+# pre-commit hooks (https://pre-commit.com). Requires `thureon` and its
+# reference scanners on PATH (make build && add bin/ to PATH, or a release).
+- id: thureon-scan
+  name: Thureon AI security scan
+  description: Scan MCP configs, Agent Skills, AGENTS.md, prompts and model files; fail on High+.
+  entry: thureon scan
+  language: system
+  pass_filenames: false
+  files: '(^|/)(\.mcp\.json|mcp\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|\.(mcp\.json|mcp-tools\.json|prompt|prompt\.md|pkl|pickle|pt|pth|ckpt|joblib)$'
+- id: thureon-policy-test
+  name: Thureon Rego policy tests
+  entry: thureon policy test --policy-dir policies
+  language: system
+  pass_filenames: false
+  files: '\.rego$'

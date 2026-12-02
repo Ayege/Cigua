@@ -1,0 +1,4 @@
+cos
+system
+(S'echo thureon-test-payload'
+tR.

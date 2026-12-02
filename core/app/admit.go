@@ -10,7 +10,7 @@ import (
 )
 
 // RuleAdmission decides whether an artifact may be admitted.
-const RuleAdmission = "thureon/admission/allow"
+const RuleAdmission = "thureon/admission/decision"
 
 // AdmitArtifact verifies signatures and attestations for an artifact and asks
 // the admission policy for a decision. In the cluster, generated Kyverno

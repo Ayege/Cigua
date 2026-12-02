@@ -10,7 +10,7 @@ import (
 )
 
 // RuleCIGate decides whether scan findings fail a CI/pre-commit gate.
-const RuleCIGate = "thureon/ci/gate"
+const RuleCIGate = "thureon/ci/decision"
 
 // ScanReport is the result of scanning one target.
 type ScanReport struct {

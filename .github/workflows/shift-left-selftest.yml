@@ -1,0 +1,36 @@
+# Phase 2 exit criterion, continuously: the action must fail on the
+# vulnerable fixture repo and pass on the clean one.
+name: shift-left self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-passes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./actions/scan
+        with:
+          path: examples/clean-agent-repo
+          upload-sarif: "false"
+
+  vulnerable-fails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: scan
+        continue-on-error: true
+        uses: ./actions/scan
+        with:
+          path: examples/vulnerable-agent-repo
+          upload-sarif: "false"
+      - name: Expect failure
+        env:
+          OUTCOME: ${{ steps.scan.outcome }}
+        run: test "$OUTCOME" = failure

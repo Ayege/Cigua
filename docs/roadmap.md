@@ -6,7 +6,7 @@ Order: engine first, then shift-left, then cluster.
 |---|---|---|---|
 | 0 | **Foundations**: repo, ADR-0001 maturity gate, ADR-0002 standards, ADR-0003 clean-arch rules, CI (arch-lint, maturity-gate), threat model, governance files | CI green with an empty core | **Done** (local); CI green pending first push |
 | 1 | **Core engine + contracts**: domain, ports, use cases with fakes; proto + codegen (buf); detection catalog; OCSF/SARIF presenters; Python SDK; conformance kit | A toy detector passes `thureon plugin verify` | **Done**: Go and Python toy detectors pass the conformance kit (`go test ./conformance/...`) |
-| 2 | **Shift-left first**: CLI, pre-commit, GitHub Action; MCP-config, skill and model scanning locally; SARIF upload; `policy test` | A PR with a malicious pickle or a poisoned MCP config fails CI | Planned |
+| 2 | **Shift-left first**: CLI, pre-commit, GitHub Action; MCP-config, skill and model scanning locally; SARIF upload; `policy test` | A PR with a malicious pickle or a poisoned MCP config fails CI | **Done**: `TestPhase2ExitCriterion` + `shift-left-selftest.yml` (vulnerable repo fails, clean passes) |
 | 3 | **Supply chain admission**: OMS signing, in-toto attestations, generated Kyverno policies, `SkillTrust` lifecycle, custom model rules in Rego | An unsigned or unscanned modelcar is denied on kind | Planned |
 | 4 | **Runtime guard + gateway**: ext_proc guard, Scan API, all M2 detections via plugins, OPA verdicts, token/cost metrics, local guard mode | The 8 runtime detection types demo end-to-end | Planned |
 | 5 | **Agent security**: SPIFFE identities, `AgentPolicy` tool-call rules, MCP/A2A inspection, AlignmentCheck plugin | A goal-hijack via tool result is blocked | Planned |

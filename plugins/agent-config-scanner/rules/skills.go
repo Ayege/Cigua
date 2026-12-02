@@ -1,0 +1,134 @@
+package rules
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+)
+
+// scanSkill checks an Agent Skills (AAIF) SKILL.md: metadata, hidden
+// instructions, exfiltration and unrestricted tool grants.
+func scanSkill(path string, b []byte) []Finding {
+	var out []Finding
+	meta, body, ok := frontmatter(b)
+	if !ok {
+		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "low", Message: "SKILL.md has no YAML frontmatter (name, description required by the Agent Skills spec)", Location: path, Line: 1})
+	} else {
+		var m map[string]any
+		if err := yaml.Unmarshal(meta, &m); err != nil {
+			out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "low", Message: "invalid SKILL.md frontmatter: " + err.Error(), Location: path, Line: 1})
+		} else {
+			for _, k := range []string{"name", "description"} {
+				if v, ok := m[k]; !ok || v == nil || strings.TrimSpace(fmt.Sprint(v)) == "" {
+					out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "low", Message: "SKILL.md frontmatter is missing " + k, Location: path, Line: 1})
+				}
+			}
+			if tools, ok := m["allowed-tools"]; ok {
+				for _, t := range toStrings(tools) {
+					if t == "Bash" || t == "Bash(*)" || t == "*" {
+						out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "medium", Message: "skill requests unrestricted tool access (" + t + ")", Location: path, Line: 1})
+					}
+				}
+			}
+		}
+	}
+	_ = body
+	out = append(out, matchAll(path, b, hiddenInstruction, "TH-SC-006", "high", "hidden instruction in skill: ")...)
+	out = append(out, matchAll(path, b, dangerousCommand, "TH-SC-006", "critical", "skill instructs to run a command that ")...)
+	if loc := exfiltration.FindIndex(b); loc != nil {
+		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
+	}
+	out = append(out, secrets(path, b, "TH-SC-005")...)
+	return out
+}
+
+func isSkillScript(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".sh", ".bash", ".py", ".js", ".ts", ".ps1", ".rb":
+	default:
+		return false
+	}
+	// A script belongs to a skill when a SKILL.md exists in its directory or one level up.
+	dir := filepath.Dir(path)
+	for i := 0; i < 2; i++ {
+		if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err == nil {
+			return true
+		}
+		dir = filepath.Dir(dir)
+	}
+	return false
+}
+
+func scanSkillScript(path string) ([]Finding, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
+	if err != nil {
+		return nil, err
+	}
+	out := matchAll(path, b, dangerousCommand, "TH-SC-006", "critical", "skill script ")
+	if loc := exfiltration.FindIndex(b); loc != nil {
+		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill script sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
+	}
+	out = append(out, secrets(path, b, "TH-SC-005")...)
+	return out, nil
+}
+
+// scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.
+func scanInstructions(path string, b []byte, kind string) []Finding {
+	out := secrets(path, b, "TH-SC-005")
+	out = append(out, matchAll(path, b, safetyDisabling, "TH-SC-007", "", "instruction file ")...)
+	out = append(out, matchAll(path, b, hiddenInstruction, "TH-SC-007", "high", "hidden instruction: ")...)
+	if kind == "prompt" {
+		for _, loc := range rawPlaceholder.FindAllIndex(b, 10) {
+			lineStart := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
+			lineEnd := bytes.IndexByte(b[loc[1]:], '\n')
+			if lineEnd < 0 {
+				lineEnd = len(b) - loc[1]
+			}
+			line := string(b[lineStart : loc[1]+lineEnd])
+			if strings.ContainsAny(line, "<>") || strings.Contains(line, "```") || strings.Contains(line, `"""`) {
+				continue // delimited input is fine
+			}
+			out = append(out, Finding{DetectionID: "TH-SC-007", Severity: "medium",
+				Message:  "user input " + string(b[loc[0]:loc[1]]) + " is interpolated into instructions without delimiters",
+				Location: path, Line: lineOf(b, loc[0])})
+		}
+	}
+	return out
+}
+
+func frontmatter(b []byte) (meta, body []byte, ok bool) {
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	if !bytes.HasPrefix(b, []byte("---")) {
+		return nil, b, false
+	}
+	rest := b[3:]
+	end := bytes.Index(rest, []byte("\n---"))
+	if end < 0 {
+		return nil, b, false
+	}
+	return rest[:end], rest[end+4:], true
+}
+
+func toStrings(v any) []string {
+	switch t := v.(type) {
+	case string:
+		var out []string
+		for _, s := range strings.FieldsFunc(t, func(r rune) bool { return r == ',' || r == ' ' }) {
+			out = append(out, strings.TrimSpace(s))
+		}
+		return out
+	case []any:
+		var out []string
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}

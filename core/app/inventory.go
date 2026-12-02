@@ -12,7 +12,7 @@ import (
 )
 
 // RulePosture evaluates posture rules over the asset inventory.
-const RulePosture = "thureon/posture/violations"
+const RulePosture = "thureon/posture/decision"
 
 // DiscoverAssets runs inventory sources and stores the merged inventory.
 type DiscoverAssets struct {

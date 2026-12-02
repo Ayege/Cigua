@@ -1,0 +1,225 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/outbound/opa"
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+func init() { registry = append(registry, scanCommands) }
+
+func scanCommands() []cli.Command {
+	return []cli.Command{
+		{Name: "scan", Summary: "scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files", Run: runScan},
+		{Name: "ci", Summary: "scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure", Run: runCI},
+	}
+}
+
+type scanFlags struct {
+	profile, plugins, format, output string
+	policyDirs                       cli.StringList
+	noFail                           bool
+}
+
+func (s *scanFlags) register(fs *flag.FlagSet) {
+	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML (default: built-in default profile)")
+	fs.StringVar(&s.plugins, "plugins", "", "plugins file (default: .thureon/plugins.yaml or built-in scanners)")
+	fs.Var(&s.policyDirs, "policy-dir", "extra Rego directory, e.g. custom rules (repeatable)")
+}
+
+// scanEngine wires the ScanArtifact use case.
+func scanEngine(env *cli.Env, pluginsFile string, policyDirs []string) (*app.ScanArtifact, string, error) {
+	cfg, source, err := pluginrt.ResolveConfig(pluginsFile)
+	if err != nil {
+		return nil, "", err
+	}
+	scanners, err := pluginrt.NewProcessScanners(cfg.OfKind("Scanner"))
+	if err != nil {
+		return nil, "", err
+	}
+	pol, err := opa.New(policyDirs...)
+	if err != nil {
+		return nil, "", err
+	}
+	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}, source, nil
+}
+
+// scanAll scans every path; the result passes only if every path passes.
+func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string) (findings []domain.Finding, passed bool, reasons []string, err error) {
+	passed = true
+	for _, path := range paths {
+		if _, err := os.Stat(path); err != nil {
+			return nil, false, nil, err
+		}
+		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: "path", Ref: path})
+		if err != nil {
+			return nil, false, nil, err
+		}
+		findings = append(findings, rep.Findings...)
+		if !rep.Passed {
+			passed = false
+		}
+		for s, msg := range rep.FailedScanners {
+			reasons = append(reasons, fmt.Sprintf("scanner %s failed on %s: %s", s, path, msg))
+		}
+		reasons = append(reasons, rep.Reasons...)
+	}
+	return findings, passed, dedupe(reasons), nil
+}
+
+func runScan(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "scan")
+	var sf scanFlags
+	sf.register(fs)
+	fs.StringVar(&sf.format, "format", "table", "output format: table|json|ocsf|sarif")
+	fs.StringVar(&sf.output, "o", "", "write findings to this file instead of stdout")
+	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
+	paths, err := cli.Parse(fs, args)
+	if err != nil {
+		return 2
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	profile, err := cli.LoadProfile(sf.profile)
+	if err != nil {
+		fmt.Fprintln(env.Err, "profile:", err)
+		return 2
+	}
+	uc, _, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if err := cli.WriteFindings(env, sf.format, sf.output, visible(findings)); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if !passed {
+		fmt.Fprintf(env.Err, "\nGate FAILED (profile %s, fail on %s):\n", profile.Name, profile.FailOn)
+		for _, r := range reasons {
+			fmt.Fprintln(env.Err, "  -", r)
+		}
+		if !sf.noFail {
+			return 1
+		}
+	}
+	return 0
+}
+
+func runCI(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "ci")
+	var sf scanFlags
+	sf.register(fs)
+	sarifPath := fs.String("sarif", "thureon.sarif", "SARIF output file for code scanning (empty to skip)")
+	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to this file")
+	paths, err := cli.Parse(fs, args)
+	if err != nil {
+		return 2
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	profile, err := cli.LoadProfile(sf.profile)
+	if err != nil {
+		fmt.Fprintln(env.Err, "profile:", err)
+		return 2
+	}
+	uc, source, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	fmt.Fprintf(env.Out, "Thureon %s | profile %s | plugins %s | fail on %s\n\n", env.Version, profile.Name, source, profile.FailOn)
+	_ = cli.WriteFindings(env, "table", "", visible(findings))
+	if *sarifPath != "" {
+		if err := cli.WriteFindings(env, "sarif", *sarifPath, visible(findings)); err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+	}
+	if *ocsfPath != "" {
+		if err := cli.WriteFindings(env, "ocsf", *ocsfPath, findings); err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+	}
+	writeStepSummary(env, profile, findings, passed, reasons)
+	if !passed {
+		fmt.Fprintln(env.Out, "\nRESULT: FAIL")
+		for _, r := range reasons {
+			fmt.Fprintln(env.Out, "  -", r)
+		}
+		return 1
+	}
+	fmt.Fprintln(env.Out, "\nRESULT: PASS")
+	return 0
+}
+
+// visible hides info-level inventory findings from human-facing output.
+func visible(fs []domain.Finding) []domain.Finding {
+	out := make([]domain.Finding, 0, len(fs))
+	for _, f := range fs {
+		if f.Severity > domain.SeverityInfo {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func writeStepSummary(env *cli.Env, p domain.Profile, fs []domain.Finding, passed bool, reasons []string) {
+	path := env.Getenv("GITHUB_STEP_SUMMARY")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- path set by GitHub Actions
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	status := "✅ passed"
+	if !passed {
+		status = "❌ failed"
+	}
+	counts := map[domain.Severity]int{}
+	for _, x := range visible(fs) {
+		counts[x.Severity]++
+	}
+	fmt.Fprintf(f, "## Thureon scan %s\n\nProfile `%s`, fail on `%s`.\n\n| Critical | High | Medium | Low |\n|---|---|---|---|\n| %d | %d | %d | %d |\n\n",
+		status, p.Name, p.FailOn, counts[domain.SeverityCritical], counts[domain.SeverityHigh], counts[domain.SeverityMedium], counts[domain.SeverityLow])
+	if len(reasons) > 0 {
+		fmt.Fprintf(f, "<details><summary>Gate reasons</summary>\n\n- %s\n\n</details>\n", strings.Join(reasons, "\n- "))
+	}
+}
+
+func dedupe(xs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, x := range xs {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}

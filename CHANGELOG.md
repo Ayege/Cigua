@@ -32,6 +32,22 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Python SDK `thureon-sdk` (Detector base class + `serve`, `run_scanner`).
 - CLI framework; commands `version`, `catalog`, `policy test`, `plugin verify`.
 
+- Phase 2 shift-left: `thureon scan` and `thureon ci` (table, JSON/OCSF,
+  SARIF, GitHub step summary; fail-closed gate), interspersed CLI flags.
+- Scanner runtime: plugins as local commands or sandboxed containers
+  (`--network none --read-only --cap-drop ALL`); scanner output schema.
+- Reference scanners: `agent-config` (MCP configs, MCP tool poisoning, Agent
+  Skills, AGENTS.md/CLAUDE.md, system prompts, secrets) and `pickle`
+  (stdlib opcode walker, PyTorch zip); upstream wrappers for ModelScan 0.8.8
+  and picklescan, verified against real output, with Dockerfiles.
+- `plugins/index.yaml` with license, steward and OpenSSF Scorecard per plugin.
+- GitHub Action `actions/scan`, pre-commit hooks, self-test workflow, example
+  profiles, vulnerable and clean fixture repos.
+
+### Fixed
+- Use cases queried Rego rules that did not exist (`thureon/ci/gate` etc.); all
+  rules are now `<package>/decision`, guarded by a contract test.
+
 ### Changed
 - golangci-lint v2 (depguard + gosec), GitHub Actions pinned by commit SHA,
   Python SDK CI job, `make generate` drift check.

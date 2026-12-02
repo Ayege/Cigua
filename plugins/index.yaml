@@ -1,0 +1,143 @@
+# Thureon plugin index (Tier C, ADR-0001 + ADR-0004).
+# - `image:` lines are checked by hack/maturity-gate: they must be on the
+#   allowlist AND pinned by @sha256 digest. Images are added once built and
+#   signed (`make plugin-images`); until then entries carry `status: unpublished`.
+# - scorecard: OpenSSF Scorecard from api.securityscorecards.dev (date in
+#   parentheses). "unscored" = not in the public dataset; run
+#   `scorecard --repo=<upstream>` before admission. Bar: >= 7.0.
+# - Snapshot: 2026-12-01. Re-verify governance and scores at every phase end.
+plugins:
+  # --- Reference plugins built in this repo ------------------------------------
+  - name: agent-config
+    kind: Scanner
+    source: plugins/agent-config-scanner
+    upstream: thureon
+    license: Apache-2.0
+    detections: [TH-SC-004, TH-SC-005, TH-SC-006, TH-SC-007, TH-SC-008, TH-SC-010]
+    status: reference
+  - name: pickle
+    kind: Scanner
+    source: plugins/pickle-scanner
+    upstream: thureon
+    license: Apache-2.0
+    detections: [TH-SC-001, TH-SC-009]
+    status: reference
+  - name: toy-detector
+    kind: Detector
+    source: plugins/toy-detector
+    upstream: thureon
+    license: Apache-2.0
+    detections: [TH-PI-001, TH-DLP-001]
+    status: test-only
+
+  # --- Upstream wrappers (M4 supply chain) ---------------------------------------
+  - name: modelscan
+    kind: Scanner
+    source: plugins/upstream-scanners/Dockerfile.modelscan
+    upstream: protectai/modelscan
+    license: Apache-2.0
+    scorecard: unscored
+    note: Protect AI was acquired by Palo Alto Networks (2025); re-check governance.
+    detections: [TH-SC-001]
+    status: unpublished
+  - name: picklescan
+    kind: Scanner
+    source: plugins/upstream-scanners/Dockerfile.picklescan
+    upstream: mmaitre314/picklescan
+    license: MIT
+    scorecard: unscored
+    note: Single-maintainer project; fails the ">=3 maintainers from >=2 orgs" bar unless an exception ADR is written.
+    detections: [TH-SC-001]
+    status: unpublished
+  - name: fickling
+    kind: Scanner
+    upstream: trailofbits/fickling
+    license: LGPL-3.0
+    scorecard: 7.8 (2026-10-19)
+    note: LGPL-3.0 is outside the Apache/MIT/BSD bar; run out-of-process only, needs an ADR exception.
+    detections: [TH-SC-001, TH-SC-002]
+    status: candidate
+  - name: cisco-mcp-scanner
+    kind: Scanner
+    upstream: cisco-ai-defense/mcp-scanner
+    license: Apache-2.0
+    scorecard: unscored
+    note: YARA + LLM engines; Cisco cloud API engine off by default.
+    detections: [TH-SC-004, TH-SC-008]
+    status: candidate
+  - name: cisco-skill-scanner
+    kind: Scanner
+    upstream: cisco-ai-defense/skill-scanner
+    license: Apache-2.0
+    scorecard: unscored
+    detections: [TH-SC-006]
+    status: candidate
+
+  # --- Runtime detectors (M2/M3) ----------------------------------------------------
+  - name: presidio
+    kind: Detector
+    upstream: microsoft/presidio
+    license: MIT
+    scorecard: 8.8 (2022-08-15, stale)
+    detections: [TH-DLP-001, TH-DLP-002]
+    status: candidate
+  - name: llm-guard
+    kind: Detector
+    upstream: protectai/llm-guard
+    license: MIT
+    scorecard: unscored
+    detections: [TH-URL-001, TH-TOX-001, TH-DLP-001]
+    status: candidate
+  - name: llamafirewall
+    kind: Detector
+    upstream: meta-llama/PurpleLlama (LlamaFirewall, Prompt Guard 2, CodeShield, AlignmentCheck)
+    license: MIT (code); Llama license (models)
+    scorecard: 5.4 (2026-11-30)
+    note: Below the 7.0 bar; model weights under the Llama license. Needs an ADR exception or an alternative.
+    detections: [TH-PI-001, TH-PI-002, TH-PI-003, TH-CODE-001, TH-AG-001]
+    status: candidate
+  - name: granite-guardian
+    kind: Detector
+    upstream: ibm-granite/granite-guardian
+    license: Apache-2.0
+    scorecard: unscored
+    detections: [TH-TOX-001, TH-GND-001, TH-PI-002]
+    status: candidate
+  - name: nemo-guardrails
+    kind: Detector
+    upstream: NVIDIA/NeMo-Guardrails
+    license: Apache-2.0
+    scorecard: unscored
+    detections: [TH-TOP-001]
+    status: candidate
+  - name: coraza
+    kind: Detector
+    upstream: corazawaf/coraza + coreruleset/coreruleset (OWASP)
+    license: Apache-2.0
+    scorecard: 9.3 / 6.7 (2026-11-30)
+    detections: [TH-SQL-001, TH-CODE-001]
+    status: candidate
+
+  # --- Red teaming (M5) ----------------------------------------------------------------
+  - name: garak
+    kind: Scanner
+    upstream: NVIDIA/garak
+    license: Apache-2.0
+    scorecard: unscored
+    detections: [TH-PI-001, TH-PI-002, TH-SPL-001, TH-TOX-001]
+    status: candidate
+  - name: pyrit
+    kind: Scanner
+    upstream: Azure/PyRIT
+    license: MIT
+    scorecard: unscored
+    detections: [TH-PI-001, TH-PI-002, TH-AG-001]
+    status: candidate
+
+  # --- Inventory (M6) -------------------------------------------------------------------
+  - name: cisco-aibom
+    kind: InventorySource
+    upstream: cisco-ai-defense/aibom
+    license: Apache-2.0
+    scorecard: unscored
+    status: candidate
