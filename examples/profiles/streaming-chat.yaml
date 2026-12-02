@@ -1,0 +1,17 @@
+# Chat route that streams replies to users while they are inspected
+# (ADR-0031), with a two-detector quorum for prompt injection at a lower
+# threshold. Needs allow_mode_override on the Envoy ext_proc filter
+# (set in deploy/envoy and deploy/gateway).
+apiVersion: cigua.dev/v1alpha1
+kind: SecurityProfile
+metadata:
+  name: streaming-chat
+spec:
+  defaultAction: flag
+  streaming:
+    mode: windowed
+    windowBytes: 1024
+  detections:
+    # Fires only when two distinct detectors report it at 0.3 or above.
+    - {id: CG-PI-001, action: block, threshold: "0.3", minDetectors: 2}
+    - {id: CG-DLP-001, action: redact, threshold: "0.5"}

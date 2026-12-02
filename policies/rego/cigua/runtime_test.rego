@@ -51,3 +51,37 @@ test_small_failure_keeps_failure_mode if {
 	d := runtime.decision with input as {"profile": profile, "detections": [], "failed_detectors": ["x"], "content": {"bytes": 100, "window_bytes": 65536}}
 	d.action == "flag"
 }
+
+# k-of-n ensembles (min_detectors): a low threshold over two detectors.
+ensemble_profile := object.union(profile, {"rules": {"CG-PI-001": {"enabled": true, "action": "block", "threshold": 0.3, "min_detectors": 2}}})
+
+test_quorum_met_fires if {
+	d := runtime.decision with input as {"profile": ensemble_profile, "failed_detectors": [], "detections": [
+		{"id": "CG-PI-001", "score": 0.35, "detector": "ml"},
+		{"id": "CG-PI-001", "score": 0.4, "detector": "second"},
+	]}
+	d.action == "block"
+	d.fired == ["CG-PI-001"]
+}
+
+test_quorum_not_met_explains if {
+	d := runtime.decision with input as {"profile": ensemble_profile, "failed_detectors": [], "detections": [
+		{"id": "CG-PI-001", "score": 0.95, "detector": "ml"},
+		{"id": "CG-PI-001", "score": 0.1, "detector": "second"},
+	]}
+	d.action == "allow"
+	"CG-PI-001 below quorum: 1 of 2 detectors agree" in d.reasons
+}
+
+test_same_detector_counts_once if {
+	d := runtime.decision with input as {"profile": ensemble_profile, "failed_detectors": [], "detections": [
+		{"id": "CG-PI-001", "score": 0.9, "detector": "ml"},
+		{"id": "CG-PI-001", "score": 0.8, "detector": "ml"},
+	]}
+	d.action == "allow"
+}
+
+test_default_quorum_is_any_detector if {
+	p := object.union(profile, {"rules": {"CG-PI-001": {"enabled": true, "action": "block", "threshold": 0.5}}})
+	runtime.decision.action == "block" with input as {"profile": p, "failed_detectors": [], "detections": [{"id": "CG-PI-001", "score": 0.6, "detector": "ml"}]}
+}

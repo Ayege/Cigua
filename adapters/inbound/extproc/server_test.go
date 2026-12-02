@@ -10,6 +10,7 @@ import (
 	"time"
 
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	filterv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc/metadata"
 
@@ -285,3 +286,49 @@ func TestMCPAuthorizationAtHeaders(t *testing.T) {
 }
 
 var testJWKS = json.RawMessage(`{"keys":[{"kty":"EC","crv":"P-256","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4","y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}`)
+
+func respChunk(b string, end bool) *extprocv3.ProcessingRequest {
+	return &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseBody{ResponseBody: &extprocv3.HttpBody{Body: []byte(b), EndOfStream: end}}}
+}
+
+func TestWindowedStreamingSwitchesModeAndBlocksMidStream(t *testing.T) {
+	s, _ := newServer(t)
+	s.Engine.Profile = func(string) domain.Profile {
+		p := domain.DefaultProfile()
+		p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+		return p
+	}
+	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
+	out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
+		respHeaders("content-type", "text/event-stream"),
+		respChunk(ev("hello there ")+ev("friend, how are "), false),
+		respChunk(ev("you doing today?")+ev("an attack now"), false),
+		respChunk(ev("never shown"), true))
+	mo := out[2].GetModeOverride()
+	if mo.GetResponseBodyMode() != filterv3.ProcessingMode_STREAMED {
+		t.Fatalf("expected a STREAMED mode override, got %v", out[2])
+	}
+	if rm := out[2].GetResponseHeaders().GetResponse().GetHeaderMutation().GetRemoveHeaders(); len(rm) != 1 || rm[0] != "content-length" {
+		t.Fatalf("content-length must be removed, got %v", rm)
+	}
+	first := string(out[3].GetResponseBody().GetResponse().GetBodyMutation().GetBody())
+	if !strings.Contains(first, "hello there") {
+		t.Fatalf("first window should be released, got %q", first)
+	}
+	second := string(out[4].GetResponseBody().GetResponse().GetBodyMutation().GetBody())
+	if !strings.Contains(second, `"code":"blocked"`) || strings.Contains(second, "an attack") {
+		t.Fatalf("second chunk should become an error event, got %q", second)
+	}
+	if !out[5].GetResponseBody().GetResponse().GetBodyMutation().GetClearBody() {
+		t.Fatalf("chunks after the block must be cleared, got %v", out[5])
+	}
+}
+
+func TestBufferedProfileKeepsBufferedMode(t *testing.T) {
+	s, _ := newServer(t)
+	out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`),
+		respHeaders("content-type", "text/event-stream"))
+	if out[2].GetModeOverride() != nil {
+		t.Fatal("default profile must not override the processing mode")
+	}
+}

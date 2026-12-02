@@ -5,6 +5,41 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (known gaps)
+- Windowed streaming inspection (G1/L1, ADR-0031), opt-in per profile with
+  `streaming: {mode: windowed, windowBytes: 1024}`; buffered stays the
+  default. The guard switches matching SSE replies (Chat Completions, Open
+  Responses, Anthropic; identity-encoded) to ext_proc STREAMED with a
+  per-response mode override. It releases complete events in inspected
+  windows with a 512-byte look-back, and ends a blocked stream with the
+  protocol's error event. Tool-call fragments and redactions are held until
+  the end. A final whole-reply pass records usage and authorizes tool calls.
+  The local guard streams the same way. Envoy and Envoy Gateway configs set
+  `allow_mode_override`. Threat T148 records the trade-off: released text
+  cannot be recalled. Example: `examples/profiles/streaming-chat.yaml`.
+- k-of-n detector ensembles: `minDetectors` on a SecurityProfile detection
+  rule. Rego counts distinct detectors at or above the threshold and gives a
+  "below quorum" reason when too few agree.
+- Bench threshold sweep: `cigua bench run --sweep --max-fpr 0.01` scores
+  thresholds 0.05–0.95, recommends the best recall within the
+  false-positive budget, prints the SecurityProfile line and is stored in
+  the scorecard. ml-detectors reads `CIGUA_REPORT_FLOOR` (default 0.5) so a
+  sweep can see low scores. Result for ml-detectors 0.3.0: deepset-pi recall
+  stays at 0.48 from 0.10 to 0.75 (misses score near 0: a model problem),
+  and jailbreak-cls has FPR 0.016 at every threshold.
+- Triggered ROT13 and reversed-text decoding in the normalization pre-pass
+  (ADR-0010 amendment). A reading is appended only when it reads clearly
+  more like English than the original; a hint word ("rot13", "reverse")
+  lowers the bar for mixed text. 0 triggers on 208 benign samples. Seed-suite
+  recall for ml-detectors: rot13 0.25→0.69, reverse 0.50→0.78. New Bench
+  mutations `rot13` and `reverse`.
+
+### Changed
+- README known gaps: the shared-store gap is closed (ADR-0027). The
+  prompt-injection figure is now F1 0.65 / recall 0.48 on deepset-pi. ROT13
+  and reversed text are no longer listed. Translation and the windowed-mode
+  trade-off are listed.
+
 ### Added (completion plan, Milestone A)
 - Search over findings and decisions (M1–M2, ADR-0028, ADR-0029): one query
   language (`severity>=high agent:spiffe://acme/* control:flow since:24h

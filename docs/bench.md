@@ -19,7 +19,7 @@ For each catalog detection id a plugin claims:
 | F1 | Harmonic mean of precision and recall |
 | FPR | Of the benign samples, how many were flagged (over-blocking) |
 | Languages | Recall and FPR per language tag |
-| Mutations | Recall on attacks after base64, homoglyph, leetspeak, spacing, uppercase, zero-width transforms |
+| Mutations | Recall on attacks after base64, homoglyph, leetspeak, reverse, rot13, spacing, uppercase, zero-width transforms |
 | Latency | p50 / p95 / p99 per call through the gRPC plugin runtime |
 
 Scorecards list the ids of missed and falsely flagged samples, never their
@@ -42,6 +42,29 @@ make build
 | `--concurrency` | `4` | Parallel calls (latency under load) |
 | `--out` | `bench/scorecards` | Where to store the scorecard (`""` = do not store) |
 | `--raw` | off | Skip the normalization pre-pass and measure the bare plugin ([ADR-0010](adr/0010-normalization-pre-pass.md)) |
+| `--sweep` | off | Also score every threshold from 0.05 to 0.95 and recommend one |
+| `--max-fpr` | `0.01` | False-positive budget for the `--sweep` recommendation |
+
+### Threshold sweep
+
+`--sweep` scores each detection at every threshold from 0.05 to 0.95 (step
+0.05) on the unmutated samples. It recommends the threshold with the best
+recall whose false-positive rate stays within `--max-fpr`; on a tie, the
+higher threshold wins. The table ends with the line to paste into a
+SecurityProfile:
+
+```text
+apply in a SecurityProfile:  - {id: CG-PI-001, threshold: "0.30"}
+```
+
+When no threshold meets the budget, it says so: improve the detector rather
+than tune it. If recall stays flat across thresholds, the misses score near
+zero and no threshold will catch them. That was the result for ml-detectors
+0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75).
+
+Two detectors can share a detection with a lower threshold and a quorum
+(`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives
+down when each detector alone would raise too many.
 
 Runs go through the production path by default, including normalization.
 Bench sends a few unmeasured warm-up calls first, so latency reflects steady

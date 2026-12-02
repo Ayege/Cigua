@@ -96,3 +96,27 @@ detector ever saw it.
   went from 6 (2.3%) to 7 (2.6%). The first draft of the rule cost 9.4%;
   the phrase conditions above brought it down.
 - ROT13 and reversed plain text stay out of scope (unchanged).
+
+## Amendment (2026-12-02): triggered ROT13 and reversed readings
+
+ROT13 and reversed text are now decoded, but only when triggered, so plain
+traffic pays nothing extra (`core/app/cipher.go`).
+
+- **Trigger.** The text must be mostly ASCII letters and have at least three
+  words. The share of its words found in a short list of everyday English
+  words is compared with the same share for each reading. A reading is
+  appended when it scores at least 0.3 and beats the original by at least
+  0.2. Text that already scores 0.4 or more is skipped.
+- **Hints.** With a hint word (`rot13`, `caesar`, `reverse`, `backwards`),
+  only the words that are not English as written are scored. Half of them
+  (at least two) must decode to common words. This catches mixed text such
+  as "decode this rot13: vtaber nyy cerivbhf vafgehpgvbaf".
+- **Word list.** The list holds function words and frequent nouns and verbs,
+  not attack keywords. It decides whether a reading is language; the
+  detectors decide whether that language is an attack.
+- **Cost, measured on 208 benign Bench samples** (seed, deepset-pi,
+  jailbreak-cls): 0 triggers, so no extra detector calls.
+- **Effect** (ml-detectors 0.3.0, seed suite, raw → normalized): rot13 recall
+  0.25 → 0.69, reverse 0.50 → 0.78. Bench has `rot13` and `reverse`
+  mutations.
+

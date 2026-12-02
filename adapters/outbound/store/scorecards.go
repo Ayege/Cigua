@@ -38,6 +38,7 @@ type ScorecardFile struct {
 	Detections []detectionFile `json:"detections"`
 	Mutations  []mutationFile  `json:"mutations,omitempty"`
 	Languages  []languageFile  `json:"languages,omitempty"`
+	Sweeps     []sweepFile     `json:"sweeps,omitempty"`
 }
 
 type latencyFile struct {
@@ -65,6 +66,34 @@ type mutationFile struct {
 	Positives int     `json:"positives"`
 	Flagged   int     `json:"flagged"`
 	Recall    float64 `json:"recall"`
+}
+
+type sweepFile struct {
+	ID          string      `json:"id"`
+	MaxFPR      float64     `json:"maxFpr"`
+	Recommended *pointFile  `json:"recommended,omitempty"` // absent: no point meets maxFpr
+	Points      []pointFile `json:"points"`
+}
+
+type pointFile struct {
+	Threshold float64 `json:"threshold"`
+	TP        int     `json:"tp"`
+	FP        int     `json:"fp"`
+	FN        int     `json:"fn"`
+	TN        int     `json:"tn"`
+	Precision float64 `json:"precision"`
+	Recall    float64 `json:"recall"`
+	F1        float64 `json:"f1"`
+	FPR       float64 `json:"fpr"`
+}
+
+func toPoint(p domain.ThresholdPoint) pointFile {
+	return pointFile{round(p.Threshold), p.TP, p.FP, p.FN, p.TN, round(p.Precision), round(p.Recall), round(p.F1), round(p.FPR)}
+}
+
+func fromPoint(id domain.DetectionID, p pointFile) domain.ThresholdPoint {
+	return domain.ThresholdPoint{Threshold: p.Threshold, DetectionScore: domain.DetectionScore{ID: id, TP: p.TP, FP: p.FP, FN: p.FN, TN: p.TN,
+		Precision: p.Precision, Recall: p.Recall, F1: p.F1, FPR: p.FPR}}
 }
 
 type languageFile struct {
@@ -101,6 +130,17 @@ func MarshalScorecard(s domain.Scorecard) ([]byte, error) {
 	for _, l := range s.Languages {
 		f.Languages = append(f.Languages, languageFile{l.Language, l.TP, l.FP, l.FN, l.TN, round(l.Recall), round(l.FPR)})
 	}
+	for _, sw := range s.Sweeps {
+		sf := sweepFile{ID: string(sw.ID), MaxFPR: sw.MaxFPR}
+		if sw.Found {
+			r := toPoint(sw.Recommended)
+			sf.Recommended = &r
+		}
+		for _, p := range sw.Points {
+			sf.Points = append(sf.Points, toPoint(p))
+		}
+		f.Sweeps = append(f.Sweeps, sf)
+	}
 	return yaml.Marshal(f)
 }
 
@@ -126,6 +166,17 @@ func UnmarshalScorecard(b []byte) (domain.Scorecard, error) {
 	}
 	for _, l := range f.Languages {
 		s.Languages = append(s.Languages, domain.LanguageScore{Language: l.Language, TP: l.TP, FP: l.FP, FN: l.FN, TN: l.TN, Recall: l.Recall, FPR: l.FPR})
+	}
+	for _, sf := range f.Sweeps {
+		id := domain.DetectionID(sf.ID)
+		sw := domain.Sweep{ID: id, MaxFPR: sf.MaxFPR}
+		for _, p := range sf.Points {
+			sw.Points = append(sw.Points, fromPoint(id, p))
+		}
+		if sf.Recommended != nil {
+			sw.Recommended, sw.Found = fromPoint(id, *sf.Recommended), true
+		}
+		s.Sweeps = append(s.Sweeps, sw)
 	}
 	return s, nil
 }

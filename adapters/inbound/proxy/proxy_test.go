@@ -124,3 +124,61 @@ func gzipBytes(s string) []byte {
 	_ = w.Close()
 	return b.Bytes()
 }
+
+// TestLocalGuardWindowedStream: with streaming.mode=windowed the client gets
+// the first window while the upstream is still streaming, and an attack later
+// in the stream ends it with an error event (ADR-0031).
+func TestLocalGuardWindowedStream(t *testing.T) {
+	release := make(chan struct{})
+	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, ev("hello there ")+ev("my good friend ")+ev("how are you "))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-time.After(5 * time.Second):
+		}
+		_, _ = io.WriteString(w, ev("an attack follows")+"data: [DONE]\n\n")
+	}))
+	defer up.Close()
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		if strings.Contains(string(c.Body), "attack") {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		if len(in["detections"].([]any)) > 0 {
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}},
+		Profile: func(string) domain.Profile {
+			p := domain.DefaultProfile()
+			p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+			return p
+		}}
+	u, _ := url.Parse(up.URL)
+	srv := httptest.NewServer((&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler())
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	first := make([]byte, 4096)
+	n, _ := resp.Body.Read(first)
+	if !strings.Contains(string(first[:n]), "hello there") {
+		close(release)
+		t.Fatalf("first window not released early: %q", first[:n])
+	}
+	close(release)
+	rest, _ := io.ReadAll(resp.Body)
+	if strings.Contains(string(rest), "an attack") || !strings.Contains(string(rest), `"code":"blocked"`) {
+		t.Fatalf("attack must end the stream with an error event: %q", rest)
+	}
+}

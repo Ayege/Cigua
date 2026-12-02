@@ -82,6 +82,14 @@ spec:
                       type: boolean
                     id:
                       type: string
+                    minDetectors:
+                      description: |-
+                        MinDetectors is a k-of-n quorum: the detection fires only when at least
+                        this many distinct detectors report it at or above Threshold. Use it to
+                        run a lower threshold over two detectors without more false positives.
+                        Default 1 (any detector).
+                      minimum: 1
+                      type: integer
                     threshold:
                       description: Threshold is a decimal string 0..1 (e.g. "0.7").
                       type: string
@@ -149,6 +157,25 @@ spec:
                     - require_approval
                     - block
                     type: string
+                type: object
+              streaming:
+                description: Streaming selects how streamed (SSE) responses are inspected
+                  (ADR-0031).
+                properties:
+                  mode:
+                    description: |-
+                      Mode buffered (default) holds the whole stream and inspects it once.
+                      Mode windowed releases complete events in inspected windows, so the
+                      client sees tokens sooner; tool calls are still held until complete.
+                    enum:
+                    - buffered
+                    - windowed
+                    type: string
+                  windowBytes:
+                    description: WindowBytes is the window size in bytes (default
+                      1024).
+                    minimum: 64
+                    type: integer
                 type: object
             type: object
         required:

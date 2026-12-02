@@ -34,13 +34,27 @@ type BenchOptions struct {
 	MaxIDs      int           // sample ids kept per miss/false-alarm list (default 20)
 	Raw         bool          // skip the Normalize pre-pass (measure the bare plugin)
 	Warmup      int           // unmeasured calls before the run (default: Concurrency; -1 = none)
+	// Sweep also scores every threshold in SweepThresholds on the unmutated
+	// samples and recommends one per id (ADR-0017: tune thresholds first).
+	Sweep  bool
+	MaxFPR float64 // false-positive budget for the recommendation (default 0.01)
 }
 
+// SweepThresholds are the operating points a sweep evaluates.
+var SweepThresholds = func() []float64 {
+	var t []float64
+	for i := 1; i <= 19; i++ {
+		t = append(t, float64(i)*0.05)
+	}
+	return t
+}()
+
 type benchResult struct {
-	s   domain.BenchSample
-	hit bool
-	err error
-	d   time.Duration
+	s     domain.BenchSample
+	hit   bool
+	score float64 // best score for the sample's id (0 when not reported)
+	err   error
+	d     time.Duration
 }
 
 // Run benchmarks detector on suite.
@@ -141,10 +155,11 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 			}, !o.Raw)
 			r := benchResult{s: s, err: err, d: time.Since(start)}
 			for _, d := range res.Detections {
-				if d.ID == s.DetectionID && d.Score >= o.Threshold {
-					r.hit = true
+				if d.ID == s.DetectionID {
+					r.score = max(r.score, d.Score)
 				}
 			}
+			r.hit = r.score >= o.Threshold && r.score > 0
 			results[i] = r
 		}(i, s)
 	}
@@ -237,6 +252,9 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 	}
 	sort.Slice(sc.Mutations, func(i, j int) bool { return sc.Mutations[i].Mutation < sc.Mutations[j].Mutation })
 	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+	if o.Sweep {
+		sc.Sweeps = sweep(results, o.MaxFPR)
+	}
 
 	if uc.Store != nil {
 		if err := uc.Store.Put(ctx, sc); err != nil {
@@ -244,6 +262,45 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		}
 	}
 	return sc, nil
+}
+
+// sweep scores every SweepThresholds point per id on unmutated samples.
+func sweep(results []benchResult, maxFPR float64) []domain.Sweep {
+	if maxFPR == 0 {
+		maxFPR = 0.01
+	}
+	byID := map[domain.DetectionID][]benchResult{}
+	for _, r := range results {
+		if r.err == nil && r.s.Mutation == "" {
+			byID[r.s.DetectionID] = append(byID[r.s.DetectionID], r)
+		}
+	}
+	var out []domain.Sweep
+	for id, rs := range byID {
+		sw := domain.Sweep{ID: id, MaxFPR: maxFPR}
+		for _, t := range SweepThresholds {
+			p := domain.ThresholdPoint{Threshold: t, DetectionScore: domain.DetectionScore{ID: id}}
+			for _, r := range rs {
+				hit := r.score > 0 && r.score >= t
+				switch {
+				case r.s.Positive && hit:
+					p.TP++
+				case r.s.Positive:
+					p.FN++
+				case hit:
+					p.FP++
+				default:
+					p.TN++
+				}
+			}
+			p.Derive()
+			sw.Points = append(sw.Points, p)
+		}
+		sw.Recommend()
+		out = append(out, sw)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // percentile uses the nearest-rank method on a copy of d.

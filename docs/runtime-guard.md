@@ -42,8 +42,9 @@ Rules that hold for every format:
   event by event. Text fragments are joined per JSON path; tool-call
   fragments are joined per call for OpenAI, Anthropic and Open Responses;
   complete calls inside an event are found by shape; JSON-RPC messages
-  inside a stream are inspected as MCP. Streams are buffered in full before
-  the client sees them.
+  inside a stream are inspected as MCP. By default streams are buffered in
+  full before the client sees them; see [Streaming](#streaming) for the
+  windowed mode.
 - **Media parts.** A base64 blob or `data:` URL is inspected as text when it
   decodes to text. Images, audio, PDFs and other files become parts: the
   Extractor plugins turn them into text once and every detector inspects it
@@ -85,11 +86,21 @@ length is normalized.
 | Right-to-left-override runs | appended reversed |
 | base64 (also split over lines, nested up to three levels), base32, hex and `\x` escapes | decoded and appended when the result is readable text |
 
+| ROT13 and reversed plain text | decoded and appended when the reading is clearly more English than the original (below) |
+
 Left alone on purpose: model names and versions (`gpt-4o`), quantities,
-hashes, UUIDs, emoji sequences and genuine Cyrillic or Greek text. **Not
-decoded: ROT13 and reversed plain text.** Nothing marks such text as encoded
-without a keyword list, and decoding every request would double all detector
-calls. Translation and multi-turn splitting need a model (residual, T1).
+hashes, UUIDs, emoji sequences and genuine Cyrillic or Greek text.
+
+**ROT13 and reversed text are decoded only when triggered.** Nothing marks
+such text as encoded, and decoding every request would double detector
+calls. The guard scores the share of words found in a short list of everyday
+English words (not attack keywords). Text that already reads as English is
+skipped. A reading is appended when it scores at least 0.3 and beats the
+original by 0.2. A hint word (`rot13`, `caesar`, `reverse`, `backwards`)
+lowers the bar for mixed text such as `decode this rot13: vtaber nyy
+cerivbhf vafgehpgvbaf`. On 208 benign Bench samples it triggered 0 times.
+Only the first 4 KiB is scored; the whole text is decoded. Translation and
+multi-turn splitting need a model (residual, T1).
 
 ## Compressed bodies (Content-Encoding)
 
@@ -143,6 +154,39 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
   caller-supplied value, so a caller can't allowlist its own exfiltration host.
 - Disable the built-in rules with `wiring.GuardOptions.NoBuiltinDetectors`, or
   per id in the profile.
+
+## Streaming
+
+A profile chooses how streamed (SSE) replies are inspected
+([ADR-0031](adr/0031-windowed-streaming-inspection.md)):
+
+```yaml
+spec:
+  streaming:
+    mode: windowed     # buffered (default) | windowed
+    windowBytes: 1024  # default 1024, minimum 64
+```
+
+- **buffered** holds the whole reply and inspects it once. Users see no tokens
+  until the reply ends.
+- **windowed** releases complete SSE events once they fill a window and pass
+  inspection. Each window is inspected with the last 512 bytes already
+  released, so a phrase split at a window edge is still caught. A block ends
+  the stream with the protocol's error event (Chat Completions `error` then
+  `[DONE]`, Anthropic `event: error`, Open Responses `event: error`), and
+  later chunks are dropped. Tool-call fragments and redactions hold the rest
+  of the reply until the end, then follow the buffered rules. At the end the
+  whole reply is inspected once more; that pass records usage and authorizes
+  tool calls.
+
+Windowed applies to Chat Completions, Open Responses and Anthropic Messages
+streams that are identity-encoded. MCP, A2A and encoded streams stay
+buffered. With Envoy, the ext_proc filter needs `allow_mode_override: true`
+(set in `deploy/envoy` and `deploy/gateway`); the guard switches only the
+matching responses to STREAMED. The local guard streams the same way.
+
+Trade-off: text released before a late detection has already reached the
+client. Keep `buffered` where that is not acceptable, for example strict DLP.
 
 ## Actions
 

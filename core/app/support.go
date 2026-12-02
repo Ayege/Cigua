@@ -102,7 +102,8 @@ func sortedKeys[V any](m map[string]V) []string {
 func profileInput(p domain.Profile, d domain.Direction) map[string]any {
 	rules := map[string]any{}
 	for id, r := range p.Detections {
-		rules[string(id)] = map[string]any{"enabled": r.Enabled, "action": r.Action.String(), "threshold": r.Threshold}
+		rules[string(id)] = map[string]any{"enabled": r.Enabled, "action": r.Action.String(), "threshold": r.Threshold,
+			"min_detectors": max(r.MinDetectors, 1)}
 	}
 	return map[string]any{
 		"name":                p.Name,

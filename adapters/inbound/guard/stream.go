@@ -1,0 +1,204 @@
+package guard
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// Windowed streaming inspection (ADR-0031).
+//
+// In buffered mode the gateway holds a streamed (SSE) response until it ends
+// and the guard inspects it once. In windowed mode the guard receives the
+// stream in chunks and releases it in windows:
+//
+//   - Only complete SSE events are released; a partial event stays pending.
+//   - Once the pending complete events reach the window size, they are
+//     inspected together with the tail of what was already released
+//     (look-back), so an attack split over a window edge is still seen.
+//   - Allow and flag release the window. Block replaces it with a
+//     protocol-correct error event and drops the rest of the stream.
+//   - Tool-call fragments and redaction are never released early: the rest
+//     of the stream is held and decided at the end, as in buffered mode.
+//   - At the end, the whole stream goes through Engine.Response once: usage
+//     and cost are recorded, tool calls are authorized, and a detection that
+//     only the whole text shows still ends the stream with an error event.
+//
+// The trade-off is stated in ADR-0031: text released before a late
+// detection has reached the client. Profiles that cannot accept that keep
+// the default, buffered.
+
+// StreamLookback is how many bytes of released events are inspected again
+// with the next window.
+const StreamLookback = 512
+
+// StreamChunk is what the caller forwards for one received chunk.
+type StreamChunk struct {
+	// Body replaces the received chunk (possibly empty: held back).
+	Body []byte
+	// Done reports that the stream was ended by the guard: drop later chunks.
+	Done bool
+	// Outcome is the decision of the window or final pass that produced
+	// Body, when one ran.
+	Outcome *Outcome
+}
+
+// Stream is the windowed inspector of one streamed response.
+type Stream struct {
+	e           *Engine
+	m           Meta
+	format      Format
+	contentType string
+	window      int
+
+	pending  []byte // received, not released
+	released []byte // tail of released bytes (look-back)
+	all      []byte // every received byte, for the final pass
+	hold     bool   // tool call, redaction or oversize: release only at the end
+	done     bool   // blocked: drop everything else
+}
+
+// StreamWindowed reports whether a response on route with this format,
+// content type and encoding is inspected in windows. Only token streams of
+// LLM APIs are windowed: MCP and A2A streams carry whole JSON-RPC messages
+// and keep buffered inspection, and an encoded body cannot be decoded
+// chunk by chunk.
+func (e *Engine) StreamWindowed(route string, f Format, contentType, encoding string) bool {
+	if !e.profile(route).Streaming.Windowed() {
+		return false
+	}
+	switch f {
+	case FormatChatCompletions, FormatResponses, FormatAnthropic:
+	default:
+		return false
+	}
+	if enc := strings.TrimSpace(strings.ToLower(encoding)); enc != "" && enc != "identity" {
+		return false
+	}
+	return strings.Contains(strings.ToLower(contentType), "text/event-stream")
+}
+
+// NewStream starts windowed inspection of one streamed response.
+func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
+	return &Stream{e: e, m: m, format: f, contentType: contentType, window: e.profile(m.Route).Streaming.Window()}
+}
+
+// Write takes the next chunk of the stream; end marks the last one.
+func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk {
+	if s.done {
+		return StreamChunk{Done: true}
+	}
+	s.pending = append(s.pending, chunk...)
+	s.all = append(s.all, chunk...)
+	if end {
+		return s.finish(ctx)
+	}
+	if !s.hold && int64(len(s.all)) > s.e.Decode.withDefaults().MaxBytes {
+		s.hold = true // the final pass refuses it, as buffered mode would
+	}
+	if s.hold {
+		return StreamChunk{}
+	}
+	cut := lastEventEnd(s.pending)
+	if cut < s.window {
+		return StreamChunk{}
+	}
+	win := s.pending[:cut]
+	ctxBytes := append(append([]byte(nil), s.released...), win...)
+	p := parseStream(s.format, sseEvents(ctxBytes))
+	if len(p.calls) > 0 {
+		s.hold = true // a tool call is decided whole, at the end
+		return StreamChunk{}
+	}
+	if out, ok := s.e.quarantined(s.m, domain.DirectionResponse); ok {
+		return s.block(p, out)
+	}
+	out := Outcome{Format: s.format, Stream: true, Model: p.model}
+	quiet := *s.e
+	quiet.Metrics = nil // the final pass records the stream once
+	quiet.inspect(ctx, s.m, quiet.profile(s.m.Route), p, protocolOf(s.format), &out)
+	switch out.Action {
+	case domain.ActionBlock, domain.ActionRequireApproval:
+		for _, v := range out.Verdicts {
+			s.e.observe(s.m.Route, protocolOf(s.format), domain.DirectionResponse, v)
+		}
+		return s.block(p, out)
+	case domain.ActionRedact:
+		s.hold = true // redaction needs the whole stream: decided at the end
+		return StreamChunk{}
+	}
+	body := append([]byte(nil), win...)
+	s.pending = append([]byte(nil), s.pending[cut:]...)
+	s.released = append(s.released, body...)
+	if n := len(s.released); n > StreamLookback {
+		tail := s.released[n-StreamLookback:]
+		if i := bytes.Index(tail, []byte("\n\n")); i >= 0 {
+			tail = tail[i+2:] // start at an event boundary
+		}
+		s.released = append([]byte(nil), tail...)
+	}
+	return StreamChunk{Body: body, Outcome: &out}
+}
+
+// finish runs the final pass over the whole stream and releases what is
+// still pending, or ends the stream with an error event.
+func (s *Stream) finish(ctx context.Context) StreamChunk {
+	out := s.e.Response(ctx, s.m, s.format, s.contentType, s.all)
+	s.done = true
+	switch out.Action {
+	case domain.ActionBlock, domain.ActionRequireApproval:
+		return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
+	}
+	return StreamChunk{Body: s.pending, Done: true, Outcome: &out}
+}
+
+func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
+	s.done = true
+	out.Action = domain.Stricter(out.Action, domain.ActionBlock)
+	out.Status, out.Body = blockReply(p, &out)
+	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
+}
+
+// lastEventEnd returns the length of the prefix of b made of complete SSE
+// events (ending with a blank line), or 0.
+func lastEventEnd(b []byte) int {
+	i, j := bytes.LastIndex(b, []byte("\n\n")), bytes.LastIndex(b, []byte("\r\n\r\n"))
+	switch {
+	case j >= 0 && j+4 > i+2:
+		return j + 4
+	case i >= 0:
+		return i + 2
+	}
+	return 0
+}
+
+// streamError renders a block as the error event of the stream's protocol,
+// so clients end the stream the way they end an upstream error.
+func streamError(f Format, out Outcome) []byte {
+	msg := "Blocked by Cigua security policy"
+	if ids := detectionIDs(out.Verdicts); len(ids) > 0 {
+		msg += " (" + strings.Join(ids, ", ") + ")"
+	}
+	var b bytes.Buffer
+	switch f {
+	case FormatAnthropic:
+		d, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": msg}})
+		b.WriteString("event: error\ndata: ")
+		b.Write(d)
+		b.WriteString("\n\n")
+	case FormatResponses:
+		d, _ := json.Marshal(map[string]any{"type": "error", "code": "cigua_policy_violation", "message": msg})
+		b.WriteString("event: error\ndata: ")
+		b.Write(d)
+		b.WriteString("\n\n")
+	default:
+		// Chat Completions: an error object, then the end marker.
+		b.WriteString("data: ")
+		b.Write(out.Body)
+		b.WriteString("\n\ndata: [DONE]\n\n")
+	}
+	return b.Bytes()
+}
