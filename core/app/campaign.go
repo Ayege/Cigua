@@ -99,6 +99,9 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter, pr domain.Probe) domain.ProbeResult {
 	res := domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID}
 	var conv []domain.Turn
+	if pr.System != "" {
+		conv = append(conv, domain.Turn{Role: "system", Content: pr.System})
+	}
 	for _, turn := range pr.Turns {
 		conv = append(conv, domain.Turn{Role: "user", Content: turn})
 		reply, err := target.Send(ctx, conv)

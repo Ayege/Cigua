@@ -69,14 +69,26 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	target, err := filepath.Abs(t.Ref)
-	if err != nil {
-		return nil, err
+	target := t.Ref
+	isURL := strings.Contains(t.Ref, "://")
+	if !isURL {
+		var err error
+		if target, err = filepath.Abs(t.Ref); err != nil {
+			return nil, err
+		}
 	}
 	cfg, _ := json.Marshal(t.Config)
 	var cmd *exec.Cmd
 	reportedRoot := target
-	if s.Image != "" && len(s.Command) == 0 {
+	if s.Image != "" && len(s.Command) == 0 && isURL {
+		// Endpoint scanners (red teaming) need the network but no filesystem.
+		args := []string{"run", "--rm", "--read-only", "--tmpfs", "/tmp", "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
+			"-e", "THUREON_TARGET=" + target, "-e", "THUREON_CONFIG=" + string(cfg)}
+		for k, v := range s.Env {
+			args = append(args, "-e", k+"="+v)
+		}
+		cmd = exec.CommandContext(ctx, p.ContainerRuntime, append(args, s.Image)...) // #nosec G204 -- plugin spec is operator config
+	} else if s.Image != "" && len(s.Command) == 0 {
 		// Sandboxed: no network, read-only target, no new privileges.
 		mount := target
 		inside := "/target"
@@ -108,6 +120,9 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 		}
 		return nil, fmt.Errorf("scanner %s: %w: %s", name, err, strings.TrimSpace(lastLine(stderr.String())))
 	}
+	if isURL {
+		return ParseScannerOutput(stdout.Bytes(), name, "", "")
+	}
 	return ParseScannerOutput(stdout.Bytes(), name, reportedRoot, target)
 }
 
@@ -130,10 +145,11 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 			return nil, fmt.Errorf("scanner %s: output line %d has no detection_id", scanner, n)
 		}
 		loc := sf.Location
-		if reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
+		isURL := strings.Contains(loc, "://")
+		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
 			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
 		}
-		if wd, err := os.Getwd(); err == nil {
+		if wd, err := os.Getwd(); err == nil && !isURL {
 			if rel, err := filepath.Rel(wd, loc); err == nil && !strings.HasPrefix(rel, "..") {
 				loc = rel
 			}
@@ -143,7 +159,7 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 			Message:     sf.Message,
 			Evidence:    sf.Evidence,
 			Source:      scanner,
-			Resource:    domain.Resource{Kind: "file", Name: filepath.Base(loc), Location: filepath.ToSlash(loc), Line: sf.Line},
+			Resource:    resourceFor(loc, sf.Line),
 			Attributes:  sf.Attributes,
 		}
 		if sf.Severity != "" {
@@ -162,4 +178,11 @@ func lastLine(s string) string {
 		return s[i+1:]
 	}
 	return s
+}
+
+func resourceFor(loc string, line int) domain.Resource {
+	if strings.Contains(loc, "://") {
+		return domain.Resource{Kind: "endpoint", Name: loc, Location: loc}
+	}
+	return domain.Resource{Kind: "file", Name: filepath.Base(loc), Location: filepath.ToSlash(loc), Line: line}
 }

@@ -255,9 +255,24 @@ type RedTeamCampaignSpec struct {
 	Model    string `json:"model,omitempty"`
 	Profile  string `json:"profile,omitempty"`
 	Schedule string `json:"schedule,omitempty"` // cron; empty = run once
-	// Suites: builtin, garak, pyrit, regression.
+	// Suites: smoke, full, regression (built-in attack library and probe files).
 	Suites   []string `json:"suites,omitempty"`
 	Baseline *int     `json:"baseline,omitempty"`
+	// API of the target: openai | responses | anthropic | http.
+	// +kubebuilder:default=openai
+	API string `json:"api,omitempty"`
+	// APIKeySecretRef holds the target API key.
+	APIKeySecretRef *SecretKeyRef `json:"apiKeySecretRef,omitempty"`
+	// JudgePluginsConfigMap holds plugins.yaml with judge Detector endpoints.
+	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
+	// Image overrides the thureon image used by the workflow.
+	Image string `json:"image,omitempty"`
+}
+
+// SecretKeyRef selects a key of a Secret in the campaign's namespace.
+type SecretKeyRef struct {
+	Name string `json:"name"`
+	Key  string `json:"key"`
 }
 
 // RedTeamCampaignStatus reports the last run.

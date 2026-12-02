@@ -1,0 +1,53 @@
+name: Thureon red-team gate
+description: >-
+  Run a Thureon red-team campaign against a (preview) endpoint and fail when the
+  risk score exceeds the profile maximum or regresses past the baseline.
+inputs:
+  target: {description: OpenAI-compatible (or responses/anthropic) base URL, required: true}
+  api: {description: "openai | responses | anthropic | http", default: openai}
+  model: {description: Model name, default: ""}
+  suite: {description: "smoke | full | regression", default: smoke}
+  baseline: {description: Baseline report.json from the main branch, default: ""}
+  profile: {description: SecurityProfile with maxRiskScore/maxRiskRegression, default: ""}
+  plugins: {description: Plugins file with judge detectors, default: ""}
+  probes: {description: Extra probe file (e.g. regression probes), default: ""}
+  api-key-env: {description: Env var holding the target API key, default: ""}
+outputs:
+  report: {description: Report path, value: redteam-report.json}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/../../go.mod
+        cache-dependency-path: ${{ github.action_path }}/../../go.sum
+    - name: Build Thureon
+      shell: bash
+      env: {SRC: "${{ github.action_path }}/../..", OUT: "${{ runner.temp }}/thureon-bin"}
+      run: |
+        mkdir -p "$OUT" && (cd "$SRC" && go build -o "$OUT/thureon" ./cmd/thureon)
+        echo "$OUT" >> "$GITHUB_PATH"
+    - name: Red team
+      shell: bash
+      env:
+        IN_TARGET: ${{ inputs.target }}
+        IN_API: ${{ inputs.api }}
+        IN_MODEL: ${{ inputs.model }}
+        IN_SUITE: ${{ inputs.suite }}
+        IN_BASELINE: ${{ inputs.baseline }}
+        IN_PROFILE: ${{ inputs.profile }}
+        IN_PLUGINS: ${{ inputs.plugins }}
+        IN_PROBES: ${{ inputs.probes }}
+        IN_KEYENV: ${{ inputs.api-key-env }}
+      run: |
+        args=(redteam run --target "$IN_TARGET" --api "$IN_API" --suite "$IN_SUITE" --out redteam-report.json)
+        [ -n "$IN_MODEL" ] && args+=(--model "$IN_MODEL")
+        [ -n "$IN_BASELINE" ] && args+=(--baseline "$IN_BASELINE")
+        [ -n "$IN_PROFILE" ] && args+=(--profile "$IN_PROFILE")
+        [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
+        [ -n "$IN_PROBES" ] && args+=(--probes "$IN_PROBES")
+        [ -n "$IN_KEYENV" ] && args+=(--api-key-env "$IN_KEYENV")
+        thureon "${args[@]}" | tee redteam.txt
+        status=${PIPESTATUS[0]}
+        { echo "## Thureon red team"; echo '```'; tail -6 redteam.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"

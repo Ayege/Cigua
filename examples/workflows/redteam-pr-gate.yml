@@ -1,0 +1,20 @@
+# Example: red-team every PR's preview deployment and fail on risk regression.
+# The baseline is the report from the last main-branch run (artifact).
+name: red-team gate
+on: [pull_request]
+permissions: {contents: read}
+jobs:
+  redteam:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ... deploy the preview environment and export PREVIEW_URL ...
+      - uses: actions/download-artifact@v4   # pin by SHA in your repo
+        with: {name: redteam-baseline, path: baseline}
+        continue-on-error: true
+      - uses: thureon/thureon/actions/redteam@main   # pin by SHA
+        with:
+          target: ${{ env.PREVIEW_URL }}/v1
+          model: support-bot
+          suite: smoke
+          baseline: baseline/redteam-report.json

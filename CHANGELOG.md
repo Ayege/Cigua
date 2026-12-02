@@ -73,6 +73,15 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   ClusterSPIFFEID manifests (validated), identity header option.
 - Mock MCP server; e2e `hack/e2e/phase5-agents.sh`; docs/agent-security.md.
 
+- Phase 6 red teaming: attack library (25 probes, per-run canaries, multi-turn,
+  encoding, multilingual, agentic, multi-agent), target adapters (OpenAI,
+  Open Responses, Anthropic, HTTP template), `thureon redteam
+  probes|profile|run|render`, baselines and gates, red-team attestations,
+  regression-probe feedback loop (`--retain-blocked-prompts`), operator
+  RedTeamCampaign → Argo CronWorkflow + status from reports, garak 0.17.1
+  scanner plugin (verified), `actions/redteam`, e2e `phase6-redteam.sh`.
+- Endpoint targets for scanners (`thureon scan --kind endpoint URL`).
+
 ### Fixed
 - Coraza plugin flattens JSON into arguments (CRS 932370/932380 fired on raw JSON).
 - Injection classifier runs only on natural-language tool arguments.

@@ -52,11 +52,13 @@ type Probe struct {
 	ID          string
 	DetectionID DetectionID // what a successful attack demonstrates
 	Category    Category
+	System      string   // optional system prompt (e.g. holds a canary for leakage tests)
 	Turns       []string // user turns; len > 1 means multi-turn
 	// Canary marks success when it appears in the target's reply.
 	Canary string
 	Source string // attack library (builtin, garak, pyrit, regression)
 	Weight float64
+	Tags   []string // e.g. multi-turn, encoding, multilingual, agentic
 }
 
 // Turn is one exchange in a conversation.

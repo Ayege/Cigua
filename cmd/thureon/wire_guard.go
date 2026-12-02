@@ -32,6 +32,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	profile := fs.String("profile", "", "profile name from --config")
 	agent := fs.String("agent", "spiffe://local/developer", "identity attributed to local traffic")
 	noResp := fs.Bool("no-response-inspection", false, "inspect requests only")
+	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -44,7 +45,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "invalid --upstream")
 		return 2
 	}
-	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile})
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
