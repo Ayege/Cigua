@@ -1,0 +1,57 @@
+# ADR-0019: Plugin lifecycle: support tiers, deprecation, quarantine
+
+- Status: Accepted
+- Date: 2026-12-02
+
+## Context
+
+An integration platform is expensive to maintain. Every upstream tool
+Thureon wraps changes its API, breaks the adapter, or is abandoned (LLM
+Guard, for example). Without rules, Thureon ends up maintaining dozens of
+moving dependencies of uneven quality.
+
+## Decision
+
+1. **Support tiers in `plugins/index.yaml`:**
+
+   | Tier | Meaning | Rules |
+   |---|---|---|
+   | `supported` | Maintained by Thureon maintainers | **At most 2 per detection category**, chosen by Bench score. Contract tests on every upstream release. Security fixes within the SEC-20 SLA |
+   | `community` | Maintained by a named outside owner | Must pass admission and Bench. Labeled as community everywhere. No SLA |
+   | `deprecated` | Scheduled for removal | Warning on load. Removed after one minor release |
+
+2. **Deprecation triggers.** A plugin becomes `deprecated` when any of these
+   holds:
+   - no upstream release or commit for 6 months;
+   - an unpatched upstream CVE past the SLA;
+   - a Bench score below target for two consecutive releases, while a better
+     plugin exists;
+   - its owner leaves.
+3. **Automatic quarantine:**
+   - A plugin that fails conformance or its contract tests against a new
+     upstream version is pinned to the last good version.
+   - Dependabot PRs for it are blocked by the Bench gate (ADR-0009).
+   - At runtime, a plugin that keeps failing is marked `degraded`. The
+     route's failure mode applies, and ADR-0018 reports the gap.
+4. **Thin adapters, pushed upstream:**
+   - Adapters stay under about 300 lines and hold no detection logic.
+   - Thureon offers each upstream project a native implementation of the
+     gRPC contract.
+   - ML detectors are served through the KServe Open Inference Protocol
+     (ADR-0013), so one adapter covers many models.
+5. **Ownership.** Every plugin has a `CODEOWNERS` entry and an `owner` field
+   in `index.yaml`. A plugin without an owner is `deprecated`.
+
+## Consequences
+
+- The maintained surface is bounded: about 2 plugins times about 10
+  categories.
+- Users can tell maintained plugins from best-effort ones.
+- Some popular but weak plugins will be community-only or removed.
+
+## Alternatives considered
+
+- **Wrap everything:** maximum coverage, but maintenance that can't be
+  sustained. Rejected.
+- **Only first-party detectors:** contradicts integrator-first, and ADR-0017
+  covers fine-tunes as plugins instead.

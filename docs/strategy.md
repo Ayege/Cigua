@@ -1,0 +1,70 @@
+# Strategy: why Thureon, and how it answers the hard objections
+
+Snapshot: 2026-12-02. The decisions behind this page are
+[ADR-0016](adr/0016-agent-information-flow-control.md) to
+[ADR-0020](adr/0020-standards-posture.md).
+
+## Positioning
+
+Thureon is **enforcement that holds when detection misses, plus detection
+quality that is measured in public.** It is not a dashboard over open-source
+detectors.
+
+| Layer | What Thureon gives | Why it doesn't depend on detector quality |
+|---|---|---|
+| Deterministic controls | Information-flow control (untrusted content cannot drive privileged or egress tools), `AgentPolicy` allowlists and argument constraints, task-scoped short-lived credentials, kernel egress limits, admission of signed and scanned models | These are rules, not guesses ([ADR-0016](adr/0016-agent-information-flow-control.md), Phase 17) |
+| Measured detection | Bench scorecards on external suites, published per release; ensembles; a field-data loop; open fine-tunes when upstream falls short | Numbers are visible, so gaps are known ([ADR-0017](adr/0017-detector-strategy.md)) |
+| Honest coverage | Every verdict shows which control decided and the detector's measured recall; uncovered ids are posture findings | No silent gaps ([ADR-0018](adr/0018-coverage-honesty.md)) |
+| Neutral integration | OCSF, SARIF, CycloneDX, OTel GenAI, CloudEvents; a thin plugin contract; bounded, tiered plugins | No new standard to bet on; maintenance is bounded ([ADR-0019](adr/0019-plugin-lifecycle.md), [ADR-0020](adr/0020-standards-posture.md)) |
+
+## The objections, and the answers
+
+| Objection | Answer | Where |
+|---|---|---|
+| "Detection quality is the product; an orchestrator inherits mediocre open detectors and gives false confidence." | (1) The most important agent controls are deterministic, so an injection that every detector misses still cannot move money or exfiltrate data. (2) Detector numbers are measured on external suites and published, and anything below target is labeled as such. (3) An open fine-tune project fills gaps upstream leaves. (4) Verdicts and dashboards show coverage honestly | ADR-0016, 0017, 0018 |
+| "Integration platforms are expensive to maintain; upstreams break or are abandoned." | At most 2 supported plugins per category, chosen by Bench; community and deprecated tiers; automatic quarantine on contract failure; thin adapters pushed upstream; one adapter for many models through the Open Inference Protocol | ADR-0019 |
+| "A new standard format could backfire." | Thureon invents none. It uses OCSF, SARIF, CycloneDX ML-BOM, CloudEvents and OTel GenAI, contributes its OCSF attributes upstream, and treats its plugin contract as an interface it would donate | ADR-0020, ADR-0002 |
+| "Only mature CNCF tools will clash with coverage." | The rule applies to the **trusted core** (request path, control plane). Detectors are untrusted, sandboxed plugins: any compatible license, admitted on Bench evidence. Strict about what runs in the trusted path, open about which detectors you plug in | ADR-0001 tiers, ADR-0012 SEC-02 |
+| "There is real competition: Tencent A.I.G, Red Hat and NVIDIA guardrail orchestrators, agentgateway." | Integrate, don't race: A.I.G as an importer and scanner; NeMo and the TrustyAI orchestrator as detector backends; agentgateway as an enforcement point. Compete where they are weak: Kubernetes-native admission and supply chain, deterministic agent controls, and a **neutral public detector leaderboard** that vendors cannot credibly run | below |
+
+## Beachhead
+
+**Secure MCP and agent tool use on Kubernetes.** This is where Thureon is
+already strongest: AgentPolicy, MCP and A2A inspection, approvals, SPIFFE
+identity, tool-poisoning scans, admission. It is also where information-flow
+control gives a guarantee nobody else markets. Broaden to workforce AI
+(Phase 19) and fleet (Phase 22) only after this wins.
+
+Proof points to publish:
+- AgentDojo-style attack success rate with and without Thureon, with
+  detectors only, and with flow control.
+- The detector leaderboard per release.
+- Time to protect an existing MCP deployment (Helm install to first blocked
+  attack).
+
+## Competitors as integrations
+
+| Project | Relationship | Status |
+|---|---|---|
+| Tencent AI-Infra-Guard (A.I.G) | `FindingImporter` and scanner plugin | Planned (maturity plan Phases 10.3, 13) |
+| NVIDIA NeMo Guardrails, Garak | Detector plugin (topic rails); garak red-team scanner | garak done; NeMo planned (Phase 10) |
+| Red Hat / TrustyAI Guardrails orchestrator | Detector backend via its detector API | Planned (Phase 13) |
+| agentgateway (Linux Foundation) | Enforcement point running Thureon's `ext_proc` and policies | Planned (Phase 13) |
+| Cloud guardrail APIs (Bedrock, Azure, Model Armor) | Optional Tier D detector plugins, for head-to-head Bench comparison | Decision pending (maturity plan §11.5) |
+
+## Governance
+
+Neutral governance early makes Thureon easier to adopt than to compete with:
+- the CNCF Sandbox application (draft in
+  [cncf-sandbox-application.md](cncf-sandbox-application.md));
+- the OCSF upstream proposal (ADR-0020);
+- offering the plugin contract to a neutral body;
+- at least two maintainer organizations before v1.0 (maturity plan Phase 14).
+
+## What would change this strategy
+
+- An open detector reaching the targets on external suites. Thureon then
+  ships it as a supported plugin and drops the matching fine-tune work.
+- A foundation project shipping the unifying layer first. Thureon then
+  contributes its differentiators (flow control, Bench, admission) to it
+  instead of competing.
