@@ -1,0 +1,14 @@
+{{define "content"}}{{$c := .Body}}
+<p class="muted">Every catalog id, rated from the best Thureon Bench scorecard (target: F1 ≥ 90% and false-positive rate ≤ 1%). Ids without a scorecard are shown as not measured, never as covered (ADR-0018).</p>
+<section class="kpis small">
+  <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $c.Counts "meets target"}}</div></div>
+  <div class="kpi"><div class="k">Deterministic</div><div class="v good">{{index $c.Counts "deterministic"}}</div></div>
+  <div class="kpi"><div class="k">Below target</div><div class="v warnc">{{index $c.Counts "below target"}}</div></div>
+  <div class="kpi"><div class="k">Not measured</div><div class="v muted">{{index $c.Counts "not measured"}}</div></div>
+</section>
+<div class="card"><table><thead><tr><th>Id</th><th>Detection</th><th>Severity</th><th>Status</th><th>Detector · suite</th><th>F1</th><th>Recall</th><th>FPR</th></tr></thead><tbody>
+{{range $c.Rows}}<tr><td><code>{{.ID}}</code></td><td>{{.Title}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td><td><span class="st {{.Status | lower | slug}}">{{.Status}}</span></td>
+<td class="small">{{if .Detector}}{{.Detector}}{{if .Suite}} · {{.Suite}}{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
+<td>{{if .Suite}}{{pct .F1}}{{end}}</td><td>{{if .Suite}}{{pct .Recall}}{{end}}</td><td>{{if .Suite}}{{pct .FPR}}{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{end}}

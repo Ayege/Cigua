@@ -1,0 +1,24 @@
+{{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}
+{{if not $b.Configured}}<div class="card empty">Approvals need the guard's Scan API: start the console with <code>--scan-api URL</code> and an approver key in <code>THUREON_CONSOLE_APPROVER_KEY</code>.</div>
+{{else if $b.Error}}<div class="warn">Scan API: {{$b.Error}}</div>
+{{else if not $b.Pending}}<div class="card empty">No tool calls are waiting for a human decision.</div>
+{{else}}
+<p class="muted">Each approval is single use and bound to the exact arguments shown. The agent cannot approve its own call.</p>
+{{range $b.Pending}}
+<div class="card approval">
+  <div class="ah"><div><span class="pill">{{.Server}}</span> <strong>{{.Tool}}</strong></div><div class="muted small">requested {{ago .Created}} · expires {{until .ExpiresAt}}</div></div>
+  <div class="ag"><span class="muted">agent</span> <code>{{.Agent}}</code></div>
+  <div class="ag"><span class="muted">why held</span> {{.Reason}}</div>
+  <pre>{{range $k, $v := .Arguments}}{{$k}}: {{printf "%v" $v}}
+{{end}}</pre>
+  {{if $u.Approver}}
+  <form method="post" class="decide">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="text" name="reason" maxlength="500" placeholder="Reason (recorded with your name)">
+    <button formaction="/approvals/{{.ID}}/approve" class="ok">Approve once</button>
+    <button formaction="/approvals/{{.ID}}/deny" class="no">Deny</button>
+  </form>
+  {{else}}<p class="muted small">You can view but not decide (not in an approver group).</p>{{end}}
+</div>
+{{end}}{{end}}
+{{end}}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Thureon</title>
+<link rel="stylesheet" href="/static/console.css">
+<link rel="icon" href="/static/logo.svg">
+</head>
+<body>
+<aside class="side">
+  <a class="brand" href="/"><img src="/static/logo.svg" alt="Thureon"></a>
+  <nav>
+    <a href="/" class="{{if eq .Active "overview"}}on{{end}}">Overview</a>
+    <a href="/approvals" class="{{if eq .Active "approvals"}}on{{end}}">Approvals</a>
+    <a href="/agents" class="{{if eq .Active "agents"}}on{{end}}">Agents</a>
+    <a href="/inventory" class="{{if eq .Active "inventory"}}on{{end}}">Inventory &amp; posture</a>
+    <a href="/redteam" class="{{if eq .Active "redteam"}}on{{end}}">Red teaming</a>
+    <a href="/detectors" class="{{if eq .Active "detectors"}}on{{end}}">Detectors &amp; coverage</a>
+  </nav>
+  <div class="side-foot">
+    <span class="badge {{.Snap.Mode}}">{{.Snap.Mode}}</span>
+    <span class="muted">v{{.Version}}</span>
+  </div>
+</aside>
+<main>
+  <header class="top">
+    <h1>{{.Title}}</h1>
+    <div class="who">{{.User.Name}}{{if .User.Approver}} <span class="pill">approver</span>{{end}}</div>
+  </header>
+  {{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+  {{range .Snap.Warnings}}<div class="warn">{{.}}</div>{{end}}
+  {{template "content" .}}
+</main>
+</body>
+</html>
