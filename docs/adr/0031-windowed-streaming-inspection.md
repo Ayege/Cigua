@@ -1,0 +1,82 @@
+# ADR-0031: Windowed inspection of streamed responses
+
+- Status: Accepted (implements G1 / launch track L1)
+- Date: 2026-12-02
+
+## Context
+
+LLM APIs stream replies as server-sent events (SSE). The guard inspected a
+streamed response only after Envoy had buffered all of it (ext_proc BUFFERED
+mode). That is safe, but in chat use the user sees no tokens until the reply
+ends, which can take tens of seconds. Teams that need streaming turn response
+inspection off, and then nothing is inspected.
+
+Constraints:
+
+- A tool call must never be forwarded before it is complete and authorized
+  (AgentPolicy, approvals, information flow).
+- Redaction rewrites text at spans across the whole reply. A partly sent
+  stream cannot be rewritten.
+- A block must end the stream in a way clients understand. Clients parse an
+  error event; they do not handle an HTTP status after the headers.
+- An attack can be split across two chunks or two windows.
+- Usage, cost and the token budget must be counted once per reply.
+
+## Decision
+
+1. **Opt-in per profile.** Add `SecurityProfile.spec.streaming.mode`
+   (`buffered` by default, or `windowed`) and `windowBytes` (default 1024,
+   minimum 64). Buffered stays the default because it is the stricter mode.
+
+2. **Mode override, not a second filter.** On response headers, if the
+   route's profile is windowed, the request is a Chat Completions, Open
+   Responses or Anthropic Messages call, the response is `text/event-stream`
+   and the body is identity-encoded, the guard answers with an ext_proc
+   `mode_override` that sets `response_body_mode: STREAMED` for this response
+   only. It also removes `content-length`. All other responses stay buffered.
+   The ext_proc filter needs `allow_mode_override: true`; the shipped Envoy
+   and Envoy Gateway configs set it. MCP and A2A streams carry whole JSON-RPC
+   messages, so they stay buffered.
+
+3. **Window release** (`guard.Stream`):
+   - Only complete SSE events are released. A partial event stays pending.
+   - When the pending complete events reach `windowBytes`, they are inspected
+     together with the last 512 bytes of released events (look-back), so a
+     phrase split at a window edge is still seen whole.
+   - On allow or flag, the window is released.
+   - On block (or require_approval), the chunk is replaced with the
+     protocol's error event, and every later chunk is cleared. The error
+     events are: Chat Completions, `data: {"error":...}` then `data: [DONE]`;
+     Anthropic, `event: error` with a `permission_error`; Open Responses,
+     `event: error` with `type: error`.
+   - On a tool-call fragment or a redact verdict, nothing more is released
+     until the end of the stream. The decision then follows buffered rules:
+     a redaction in a stream becomes a block.
+   - At the end of the stream, the whole stream goes through
+     `Engine.Response` once. This records usage and cost, authorizes tool
+     calls and catches what only the whole text shows. If that pass blocks,
+     the stream ends with the error event instead of the last held window.
+   - Window passes do not count in the verdict metrics, except a window that
+     blocks. The final pass counts the stream once.
+
+4. **The local guard** (`cigua guard --local`) uses the same `guard.Stream`
+   through a streaming response body, so laptops and clusters behave the same.
+
+## Consequences
+
+- With windowed mode, clients see tokens about one window after the model
+  produces them, instead of at the end of the reply.
+- **Trade-off, stated plainly:** text released before a late detection has
+  already reached the client. The final pass still ends the stream with an
+  error and records the verdict, but it cannot recall released text. This
+  matters most for data leaks (DLP) over many windows. Profiles that cannot
+  accept this keep `buffered`.
+- Detector cost is about two inspections per byte: each window plus its
+  look-back, then the final pass. Raise `windowBytes` to lower the cost and
+  accept a longer delay before the first tokens.
+- Every streamed chunk is one ext_proc round trip. The existing
+  `message_timeout` applies to each chunk.
+- Encoded streams (gzip) cannot be decoded chunk by chunk and stay buffered.
+  The guard already removes `accept-encoding` so upstreams send identity.
+- Trailers are not used to end the stream. The final pass runs on the chunk
+  marked end-of-stream, which is how LLM SSE replies end.

@@ -4,7 +4,10 @@
 // agentgateway and Agent Router (AAIF).
 //
 // Envoy must send request and response bodies in BUFFERED mode
-// (see deploy/gateway for EnvoyExtensionPolicy / filter config).
+// (see deploy/gateway for EnvoyExtensionPolicy / filter config). For routes
+// whose SecurityProfile sets streaming.mode=windowed, the server switches an
+// SSE response to STREAMED mode with a per-response mode override (ADR-0031);
+// that needs allow_mode_override on the ext_proc filter.
 package extproc
 
 import (
@@ -15,6 +18,7 @@ import (
 	"strings"
 
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	filterv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"google.golang.org/grpc/codes"
@@ -48,6 +52,7 @@ type exchange struct {
 	format      guard.Format
 	contentType string
 	groundingOn bool
+	stream      *guard.Stream // windowed inspection of a streamed response
 }
 
 // Process implements the bidirectional ext_proc stream for one HTTP exchange.
@@ -102,9 +107,18 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
 			x.meta.ResponseEncoding = header(r.ResponseHeaders.GetHeaders(), "content-encoding")
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{}}}
+			if s.InspectResponses && s.Engine.StreamWindowed(x.meta.Route, x.format, x.contentType, x.meta.ResponseEncoding) {
+				x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType)
+				resp = streamedHeaders()
+			}
 		case *extprocv3.ProcessingRequest_ResponseBody:
 			if !s.InspectResponses {
 				resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseBody{ResponseBody: &extprocv3.BodyResponse{}}}
+				break
+			}
+			if x.stream != nil {
+				c := x.stream.Write(ctx, r.ResponseBody.GetBody(), r.ResponseBody.GetEndOfStream())
+				resp = chunkResponse(c.Body)
 				break
 			}
 			out := s.Engine.Response(ctx, x.meta, x.format, x.contentType, r.ResponseBody.GetBody())
@@ -193,6 +207,32 @@ func immediate(status int, body []byte, headers map[string]string, details strin
 	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ImmediateResponse{ImmediateResponse: &extprocv3.ImmediateResponse{
 		Status: &typev3.HttpStatus{Code: typev3.StatusCode(status)}, Body: body,
 		Headers: &extprocv3.HeaderMutation{SetHeaders: headerOptions(headers)}, Details: details,
+	}}}
+}
+
+// streamedHeaders switches this response's body to STREAMED mode and drops
+// content-length, since released windows change the body's size.
+func streamedHeaders() *extprocv3.ProcessingResponse {
+	return &extprocv3.ProcessingResponse{
+		Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{
+			Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: []string{"content-length"}}},
+		}},
+		ModeOverride: &filterv3.ProcessingMode{
+			ResponseHeaderMode:  filterv3.ProcessingMode_SEND,
+			ResponseBodyMode:    filterv3.ProcessingMode_STREAMED,
+			ResponseTrailerMode: filterv3.ProcessingMode_SKIP,
+		},
+	}
+}
+
+// chunkResponse replaces one streamed chunk with what the guard releases.
+func chunkResponse(body []byte) *extprocv3.ProcessingResponse {
+	m := &extprocv3.BodyMutation{Mutation: &extprocv3.BodyMutation_ClearBody{ClearBody: true}}
+	if len(body) > 0 {
+		m.Mutation = &extprocv3.BodyMutation_Body{Body: body}
+	}
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseBody{ResponseBody: &extprocv3.BodyResponse{
+		Response: &extprocv3.CommonResponse{BodyMutation: m},
 	}}}
 }
 

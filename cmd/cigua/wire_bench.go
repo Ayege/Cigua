@@ -61,6 +61,8 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	timeout := fs.Duration("timeout", 10*time.Second, "per-call timeout")
 	raw := fs.Bool("raw", false, "skip the normalization pre-pass (measure the bare plugin, not the guard path)")
 	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	sweep := fs.Bool("sweep", false, "also score thresholds 0.05..0.95 and recommend one per id")
+	maxFPR := fs.Float64("max-fpr", 0.01, "false-positive budget for the --sweep recommendation")
 	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
 		fmt.Fprintln(env.Err, "usage: cigua bench run (--endpoint host:port | --builtin --detector NAME) [--suite FILE] [--mutations all]")
 		return 2
@@ -100,6 +102,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	sc, err := uc.Run(ctx, spec.Name, suite, app.BenchOptions{
 		Threshold: *threshold, Mutations: muts, Concurrency: *concurrency, Timeout: *timeout, Raw: *raw,
+		Sweep: *sweep, MaxFPR: *maxFPR,
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

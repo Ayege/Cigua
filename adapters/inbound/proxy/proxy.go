@@ -5,6 +5,8 @@ package proxy
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -105,13 +107,22 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if st == nil {
 		return nil
 	}
+	meta := st.meta
+	meta.ResponseEncoding = resp.Header.Get("Content-Encoding")
+	if p.Engine.StreamWindowed(meta.Route, st.format, resp.Header.Get("Content-Type"), meta.ResponseEncoding) {
+		// Windowed streaming (ADR-0031): release inspected windows as they
+		// arrive; ReverseProxy flushes text/event-stream immediately.
+		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type"))}
+		resp.ContentLength = -1
+		resp.Header.Del("Content-Length")
+		resp.Header.Set("X-Cigua-Action", "windowed")
+		return nil
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
 	}
 	_ = resp.Body.Close()
-	meta := st.meta
-	meta.ResponseEncoding = resp.Header.Get("Content-Encoding")
 	out := p.Engine.Response(resp.Request.Context(), meta, st.format, resp.Header.Get("Content-Type"), body)
 	switch {
 	case out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval:
@@ -137,3 +148,38 @@ func writeBlock(w http.ResponseWriter, out guard.Outcome) {
 	w.WriteHeader(out.Status)
 	_, _ = w.Write(out.Body)
 }
+
+// streamBody reads the upstream stream and returns only what the windowed
+// inspector releases.
+type streamBody struct {
+	ctx  context.Context
+	up   io.ReadCloser
+	s    *guard.Stream
+	buf  []byte
+	done bool
+}
+
+func (b *streamBody) Read(p []byte) (int, error) {
+	chunk := make([]byte, 4096)
+	for len(b.buf) == 0 {
+		if b.done {
+			return 0, io.EOF
+		}
+		n, err := b.up.Read(chunk)
+		end := err != nil
+		if err != nil && !errors.Is(err, io.EOF) {
+			return 0, err // the client sees a cut stream, never unreleased text
+		}
+		if n == 0 && !end {
+			continue
+		}
+		c := b.s.Write(b.ctx, chunk[:n], end)
+		b.buf = append(b.buf, c.Body...)
+		b.done = c.Done || end
+	}
+	n := copy(p, b.buf)
+	b.buf = b.buf[n:]
+	return n, nil
+}
+
+func (b *streamBody) Close() error { return b.up.Close() }

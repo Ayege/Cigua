@@ -95,7 +95,7 @@ flowchart LR
 | Module | What you get | Status |
 |---|---|---|
 | **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
-| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy | ✅ |
+| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded | ✅ |
 | **Multimodal** | Images (OCR), audio (speech-to-text) and documents (PDF and Office, including hidden text) turned into text once, by sandboxed extractor plugins, so every detector covers them. Remote URLs are never fetched | ◐ mostly done |
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals, credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
@@ -377,6 +377,12 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
 - A black-box test on 2026-12-02 found about 70 inspection bypasses. All are
   closed and kept as regression tests
   ([ADR-0015](docs/adr/0015-inspect-by-default.md)).
+- Shared guard state across replicas: approvals, grants and quarantines
+  ([ADR-0027](docs/adr/0027-shared-guard-state.md)).
+- Windowed inspection of streamed replies, opt-in per profile
+  ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md)).
+- Bench threshold sweeps (`--sweep`, `--max-fpr`) and k-of-n ensembles
+  (`minDetectors`).
 
 **Mostly done:**
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
@@ -386,12 +392,16 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   broker.
 
 **Known gaps:** we list these rather than hide them.
-- No inspection while streaming: responses are inspected after reassembly.
-- ROT13 and translated injections.
-- **Prompt-injection recall is below target on external suites** (0.37 on
-  deepset-pi). The console and `cigua coverage` show this.
-- Approvals, grants and quarantines are kept per guard replica; there is no
-  shared store yet.
+- **Prompt-injection recall is below target on external suites**: F1 0.65,
+  recall 0.48 on deepset-pi (ml-detectors 0.3.0). A threshold sweep
+  (`cigua bench run --sweep`) shows the misses score near 0, so no threshold
+  fixes them; the next step is a better model. The console and
+  `cigua coverage` show this.
+- Translated injections: an attack in another language is caught only as well
+  as the detector's own multilingual coverage. There is no translation pass.
+- Windowed streaming ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md))
+  is opt-in. Text released before a late detection has already reached the
+  client. Profiles that cannot accept this keep the default, buffered mode.
 
 Open decisions are in the
 [session records](docs/sessions/2026-12-01.md#final-missing-items-and-decisions).

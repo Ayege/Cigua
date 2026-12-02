@@ -7,6 +7,9 @@ type DetectionRule struct {
 	Enabled   bool
 	Action    Action  // action when the detection fires above Threshold
 	Threshold float64 // minimum score, 0..1
+	// MinDetectors is a k-of-n quorum: at least this many distinct detectors
+	// must report the id at or above Threshold (0 or 1 = any detector).
+	MinDetectors int
 }
 
 // Profile is the domain form of the SecurityProfile CRD. The same profile file
@@ -35,6 +38,40 @@ type Profile struct {
 	// Multimodal limits extraction and sets the action for parts that cannot
 	// be inspected (ADR-0014).
 	Multimodal MultimodalPolicy
+	// Streaming selects how streamed responses are inspected (ADR-0031).
+	Streaming StreamingPolicy
+}
+
+// StreamMode selects buffered or windowed inspection of streamed responses.
+type StreamMode string
+
+const (
+	// StreamBuffered holds the whole stream and inspects it once (default).
+	StreamBuffered StreamMode = "buffered"
+	// StreamWindowed releases complete events in inspected windows.
+	StreamWindowed StreamMode = "windowed"
+)
+
+// DefaultStreamWindow is the default window size in bytes.
+const DefaultStreamWindow = 1024
+
+// StreamingPolicy configures streamed-response inspection (ADR-0031).
+type StreamingPolicy struct {
+	Mode StreamMode
+	// WindowBytes is how many bytes of complete events are held before a
+	// window is inspected and released (default DefaultStreamWindow).
+	WindowBytes int
+}
+
+// Windowed reports whether streamed responses are released in windows.
+func (s StreamingPolicy) Windowed() bool { return s.Mode == StreamWindowed }
+
+// Window returns the window size in bytes.
+func (s StreamingPolicy) Window() int {
+	if s.WindowBytes > 0 {
+		return s.WindowBytes
+	}
+	return DefaultStreamWindow
 }
 
 // DefaultProfile returns the built-in "default" profile.

@@ -60,6 +60,12 @@ type DetectionRule struct {
 	Action string `json:"action,omitempty"`
 	// Threshold is a decimal string 0..1 (e.g. "0.7").
 	Threshold string `json:"threshold,omitempty"`
+	// MinDetectors is a k-of-n quorum: the detection fires only when at least
+	// this many distinct detectors report it at or above Threshold. Use it to
+	// run a lower threshold over two detectors without more false positives.
+	// Default 1 (any detector).
+	// +kubebuilder:validation:Minimum=1
+	MinDetectors int `json:"minDetectors,omitempty"`
 }
 
 // SecurityProfileSpec is the single security configuration used by every surface.
@@ -83,6 +89,20 @@ type SecurityProfileSpec struct {
 	// Multimodal bounds extraction of images, audio and documents and sets
 	// the action for parts that cannot be inspected (ADR-0014).
 	Multimodal *MultimodalSpec `json:"multimodal,omitempty"`
+	// Streaming selects how streamed (SSE) responses are inspected (ADR-0031).
+	Streaming *StreamingSpec `json:"streaming,omitempty"`
+}
+
+// StreamingSpec configures streamed-response inspection.
+type StreamingSpec struct {
+	// Mode buffered (default) holds the whole stream and inspects it once.
+	// Mode windowed releases complete events in inspected windows, so the
+	// client sees tokens sooner; tool calls are still held until complete.
+	// +kubebuilder:validation:Enum=buffered;windowed
+	Mode string `json:"mode,omitempty"`
+	// WindowBytes is the window size in bytes (default 1024).
+	// +kubebuilder:validation:Minimum=64
+	WindowBytes int `json:"windowBytes,omitempty"`
 }
 
 // MultimodalSpec configures multimodal inspection.

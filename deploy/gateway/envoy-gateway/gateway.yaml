@@ -80,6 +80,9 @@ spec:
       failOpen: false
       messageTimeout: 30s
       processingMode:
+        # Lets the guard switch an SSE response to Streamed for profiles
+        # with streaming.mode=windowed (ADR-0031).
+        allowModeOverride: true
         request: {body: Buffered}
         response: {body: Buffered}
 ---

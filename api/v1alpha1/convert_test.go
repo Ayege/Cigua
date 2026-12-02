@@ -30,3 +30,36 @@ func TestSecurityProfileMultimodal(t *testing.T) {
 		t.Fatalf("default: %v %+v", err, d.Multimodal)
 	}
 }
+
+func TestSecurityProfileMinDetectors(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{{ID: "CG-PI-001", Threshold: "0.3", MinDetectors: 2}}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := d.Rule("CG-PI-001"); r.MinDetectors != 2 || r.Threshold != 0.3 {
+		t.Fatalf("rule = %+v", r)
+	}
+	p.Spec.Detections[0].MinDetectors = -1
+	if _, err := p.ToDomain(); err == nil {
+		t.Fatal("negative minDetectors accepted")
+	}
+}
+
+func TestSecurityProfileStreaming(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Streaming: &StreamingSpec{Mode: "windowed", WindowBytes: 2048}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.Streaming.Windowed() || d.Streaming.Window() != 2048 {
+		t.Fatalf("streaming = %+v", d.Streaming)
+	}
+	if d, _ := (&SecurityProfile{}).ToDomain(); d.Streaming.Windowed() || d.Streaming.Window() != 1024 {
+		t.Fatalf("default streaming = %+v", d.Streaming)
+	}
+	p.Spec.Streaming.Mode = "chunked"
+	if _, err := p.ToDomain(); err == nil {
+		t.Fatal("unknown streaming mode accepted")
+	}
+}

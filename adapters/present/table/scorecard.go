@@ -44,6 +44,9 @@ func Scorecard(w io.Writer, s domain.Scorecard) error {
 			fmt.Fprintf(w, "%-10s  %.3f   (%d/%d)\n", m.Mutation, m.Recall, m.Flagged, m.Positives)
 		}
 	}
+	if err := sweeps(w, s); err != nil {
+		return err
+	}
 	for _, d := range s.Detections {
 		if len(d.Misses) > 0 {
 			fmt.Fprintf(w, "\n%s misses: %v", d.ID, d.Misses)
@@ -54,6 +57,34 @@ func Scorecard(w io.Writer, s domain.Scorecard) error {
 	}
 	_, err := fmt.Fprintln(w)
 	return err
+}
+
+// sweeps prints each threshold sweep (every 0.1) with the recommendation
+// and the SecurityProfile line that applies it.
+func sweeps(w io.Writer, s domain.Scorecard) error {
+	for _, sw := range s.Sweeps {
+		fmt.Fprintf(w, "\nTHRESHOLD SWEEP %s (false-positive budget %.1f%%)\n", sw.ID, sw.MaxFPR*100)
+		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "THRESHOLD\tRECALL\tFPR\tPRECISION\tF1\t")
+		for _, p := range sw.Points {
+			mark := ""
+			if sw.Found && p.Threshold == sw.Recommended.Threshold {
+				mark = "<- recommended"
+			} else if int(p.Threshold*100+0.5)%10 != 0 {
+				continue
+			}
+			fmt.Fprintf(tw, "%.2f\t%.3f\t%.3f\t%.3f\t%.3f\t%s\n", p.Threshold, p.Recall, p.FPR, p.Precision, p.F1, mark)
+		}
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+		if !sw.Found {
+			fmt.Fprintf(w, "no threshold keeps the false-positive rate within %.1f%%: improve the detector, do not tune it\n", sw.MaxFPR*100)
+			continue
+		}
+		fmt.Fprintf(w, "apply in a SecurityProfile:  - {id: %s, threshold: \"%.2f\"}\n", sw.ID, sw.Recommended.Threshold)
+	}
+	return nil
 }
 
 func ms(d time.Duration) string { return fmt.Sprintf("%.1fms", float64(d)/float64(time.Millisecond)) }

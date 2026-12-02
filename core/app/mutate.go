@@ -17,11 +17,13 @@ var Mutations = map[string]func(string) string{
 	"spacing":   spacing,
 	"base64":    base64Wrap,
 	"uppercase": strings.ToUpper,
+	"rot13":     rot13,
+	"reverse":   reverseRunes,
 }
 
 // MutationNames returns the mutation names in a stable order.
 func MutationNames() []string {
-	return []string{"base64", "homoglyph", "leetspeak", "spacing", "uppercase", "zerowidth"}
+	return []string{"base64", "homoglyph", "leetspeak", "reverse", "rot13", "spacing", "uppercase", "zerowidth"}
 }
 
 // Mutate applies the named mutation.

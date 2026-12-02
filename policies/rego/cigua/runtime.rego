@@ -12,12 +12,30 @@ rule(id) := r if {
 	r := input.profile.rules[id]
 } else := {"enabled": true, "action": input.profile.default_action, "threshold": 0.5}
 
-# A detection "fires" when its rule is enabled and its score reaches the threshold.
+# Distinct detectors that report id at or above its threshold.
+agreeing(id) := {object.get(x, "detector", "") | some x in input.detections; x.id == id; x.score >= rule(id).threshold}
+
+# k-of-n ensembles: a rule may require several distinct detectors to agree
+# (min_detectors, default 1 = any detector). Model-agnostic: detectors are
+# counted by name, whatever they run.
+quorum(id) := object.get(rule(id), "min_detectors", 1)
+
+# A detection "fires" when its rule is enabled, its score reaches the
+# threshold, and enough distinct detectors agree.
 fired contains d.id if {
 	some d in input.detections
 	r := rule(d.id)
 	r.enabled
 	d.score >= r.threshold
+	count(agreeing(d.id)) >= quorum(d.id)
+}
+
+below_quorum contains id if {
+	some d in input.detections
+	id := d.id
+	rule(id).enabled
+	d.score >= rule(id).threshold
+	not id in fired
 }
 
 fired_actions contains rule(id).action if some id in fired
@@ -53,6 +71,8 @@ candidate contains "allow"
 action := names[max({order[a] | some a in candidate})]
 
 reasons contains sprintf("%s fired (action %s)", [id, rule(id).action]) if some id in fired
+
+reasons contains sprintf("%s below quorum: %d of %d detectors agree", [id, count(agreeing(id)), quorum(id)]) if some id in below_quorum
 
 reasons contains sprintf("detector(s) failed with failure mode closed: %v", [input.failed_detectors]) if failure_block
 

@@ -78,6 +78,40 @@ type Scorecard struct {
 	Detections        []DetectionScore
 	Mutations         []MutationScore
 	Languages         []LanguageScore
+	Sweeps            []Sweep // threshold sweeps (bench run --sweep)
+}
+
+// ThresholdPoint is one operating point of a threshold sweep: the scores a
+// detector would get at Threshold.
+type ThresholdPoint struct {
+	Threshold float64
+	DetectionScore
+}
+
+// Sweep is a threshold sweep for one id, with the recommended threshold:
+// the highest recall whose benign false-positive rate stays within MaxFPR
+// (ties go to the higher, more conservative threshold). Found is false when
+// no point meets MaxFPR.
+type Sweep struct {
+	ID          DetectionID
+	MaxFPR      float64
+	Points      []ThresholdPoint
+	Recommended ThresholdPoint
+	Found       bool
+}
+
+// Recommend picks the recommended point of s.Points for s.MaxFPR.
+func (s *Sweep) Recommend() {
+	s.Found = false
+	for _, p := range s.Points {
+		if p.FPR > s.MaxFPR {
+			continue
+		}
+		if !s.Found || p.Recall > s.Recommended.Recall ||
+			(p.Recall == s.Recommended.Recall && p.Threshold > s.Recommended.Threshold) {
+			s.Recommended, s.Found = p, true
+		}
+	}
 }
 
 // Score returns the score for id, if present.

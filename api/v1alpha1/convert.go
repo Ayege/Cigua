@@ -42,6 +42,10 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			}
 			rule.Threshold = f
 		}
+		if r.MinDetectors < 0 {
+			return out, fmt.Errorf("detection %s: minDetectors %d must be at least 1", r.ID, r.MinDetectors)
+		}
+		rule.MinDetectors = r.MinDetectors
 		out.Detections[domain.DetectionID(r.ID)] = rule
 	}
 	for dir, m := range s.FailureModes {
@@ -81,6 +85,17 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			}
 			out.Multimodal.Unresolved = a
 		}
+	}
+	if st := s.Streaming; st != nil {
+		switch domain.StreamMode(st.Mode) {
+		case "", domain.StreamBuffered, domain.StreamWindowed:
+		default:
+			return out, fmt.Errorf("streaming.mode: %q is not buffered or windowed", st.Mode)
+		}
+		if st.WindowBytes < 0 {
+			return out, fmt.Errorf("streaming.windowBytes: must not be negative")
+		}
+		out.Streaming = domain.StreamingPolicy{Mode: domain.StreamMode(st.Mode), WindowBytes: st.WindowBytes}
 	}
 	return out, nil
 }

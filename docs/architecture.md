@@ -117,7 +117,13 @@ flowchart LR
   per-detector deadlines; OPA (`data.cigua.runtime.decision`) combines
   detections with the `SecurityProfile` into ALLOW | BLOCK | REDACT | FLAG.
   `failureMode` defaults to closed for tool calls, open for chat. Budget:
-  p95 ≤ 50 ms per detector.
+  p95 ≤ 50 ms per detector. A rule's `minDetectors` makes Rego require that
+  many distinct detectors to agree (k-of-n).
+- **Streamed replies:** buffered by default. With `streaming.mode: windowed`
+  the guard switches matching SSE responses to ext_proc STREAMED mode with a
+  per-response mode override and releases inspected windows
+  (`guard.Stream`, shared by ext_proc and the local proxy;
+  [ADR-0031](adr/0031-windowed-streaming-inspection.md)).
 - **Events:** CloudEvents with OCSF `data`: `dev.cigua.finding.v1`,
   `dev.cigua.verdict.v1`, `dev.cigua.asset.discovered.v1`,
   `dev.cigua.scan.requested.v1`, `dev.cigua.campaign.completed.v1`,

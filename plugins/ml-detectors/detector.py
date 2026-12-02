@@ -66,6 +66,11 @@ log = logging.getLogger("ml-detectors")
 
 PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS
 PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
+# Injection scores below this floor are not reported. The SecurityProfile
+# threshold decides what fires; a lower floor lets profiles and
+# `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
+# published behavior.
+REPORT_FLOOR = float(os.environ.get("CIGUA_REPORT_FLOOR", "0.5"))
 # Labels that mean "attack" across the PI models we ship (SAFE/INJECTION,
 # BENIGN/UNHARMFUL/JAILBREAK).
 ATTACK_LABELS = {"INJECTION", "JAILBREAK"}
@@ -276,7 +281,7 @@ class MLDetector(Detector):
                 second = max((o["score"] for o in self.pi2(chunk)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
                 if second >= PI2_THRESHOLD and second > score:
                     score, which = second, PI2_MODEL
-        if score < 0.5:
+        if score < REPORT_FLOOR or score == 0:
             return
         if req.direction == "TOOL_RESULT":
             res.detections.append(Detection("CG-PI-003", score, [], "instructions embedded in tool/retrieved content"))

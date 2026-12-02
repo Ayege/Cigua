@@ -186,3 +186,52 @@ func TestRunGuardBench(t *testing.T) {
 		t.Fatal("empty suite must fail")
 	}
 }
+
+// TestBenchSweep: a detector whose scores separate the classes only below
+// the default 0.5 threshold. The sweep finds a lower threshold with more
+// recall and no false positives, and respects the FPR budget.
+func TestBenchSweep(t *testing.T) {
+	scores := map[string]float64{"a1": 0.92, "a2": 0.41, "a3": 0.33, "a4": 0.12, "b1": 0.28, "b2": 0.08, "b3": 0}
+	det := &fakes.Detectors{
+		Refs: []ports.DetectorRef{{Name: "s", Detections: []domain.DetectionID{"CG-PI-001"}}},
+		Funcs: map[string]fakes.DetectorFunc{"s": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			if v := scores[string(c.Body)]; v > 0 {
+				return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: v}}}, nil
+			}
+			return ports.DetectResult{}, nil
+		}},
+	}
+	var samples []domain.BenchSample
+	for id := range scores {
+		samples = append(samples, domain.BenchSample{ID: id, DetectionID: "CG-PI-001", Direction: domain.DirectionPrompt,
+			Positive: id[0] == 'a', Content: id})
+	}
+	uc := &app.RunBench{Detectors: det, Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	sc, err := uc.Run(context.Background(), "s", domain.BenchSuite{Name: "sw", Samples: samples},
+		app.BenchOptions{Raw: true, Sweep: true, Mutations: []string{"uppercase"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := sc.Score("CG-PI-001"); d.Recall != 0.25 {
+		t.Fatalf("recall at 0.5 = %v, want 0.25", d.Recall)
+	}
+	if len(sc.Sweeps) != 1 || len(sc.Sweeps[0].Points) != len(app.SweepThresholds) {
+		t.Fatalf("sweeps = %+v", sc.Sweeps)
+	}
+	sw := sc.Sweeps[0]
+	// Best recall with no false positive: threshold 0.30 (a1, a2, a3; b1 at 0.28 stays below).
+	if !sw.Found || sw.Recommended.Recall != 0.75 || sw.Recommended.FPR != 0 ||
+		sw.Recommended.Threshold < 0.299 || sw.Recommended.Threshold > 0.301 {
+		t.Fatalf("recommended = %+v", sw.Recommended)
+	}
+	// Mutated copies are not part of the sweep.
+	if p := sw.Points[0]; p.TP+p.FN != 4 || p.FP+p.TN != 3 {
+		t.Fatalf("point counts = %+v", p)
+	}
+	// A looser budget allows the false positive for full recall.
+	sc, _ = uc.Run(context.Background(), "s", domain.BenchSuite{Name: "sw", Samples: samples},
+		app.BenchOptions{Raw: true, Sweep: true, MaxFPR: 0.34})
+	if r := sc.Sweeps[0].Recommended; r.Recall != 1 || r.FP != 1 {
+		t.Fatalf("loose budget recommended = %+v", r)
+	}
+}

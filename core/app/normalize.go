@@ -38,16 +38,17 @@ import (
 //   - right-to-left-override runs, reversed;
 //   - base64 (also split across whitespace), base32 and hex payloads that
 //     decode to printable text, nested up to three levels.
+//   - ROT13 and reversed readings that read as English when the original
+//     does not (cipher.go).
 //
 // There is no length cap: a long input is normalized like a short one. The
 // appended text is bounded to twice the input, so the output never exceeds
 // four times the input.
 //
-// Not covered, on purpose: ROT13, reversed plain text and other ciphers that
-// leave ordinary letters. Without a keyword or language model nothing marks
-// such text as encoded, and decoding every request "just in case" would send
-// all plain traffic to the detectors twice (ADR-0010). Those need a
-// model-level detector.
+// ROT13 and reversed text are appended only when that reading looks clearly
+// more like English than the original (cipher.go), so plain traffic is not
+// sent to the detectors twice (ADR-0010). Other ciphers and translation
+// need a model-level detector.
 func Normalize(s string) (string, bool) {
 	if s == "" {
 		return s, false
@@ -170,6 +171,9 @@ func Normalize(s string) (string, bool) {
 	}
 	flush()
 	dec.flush()
+	for _, r := range cipherReadings(cur) {
+		dec.add(r)
+	}
 	changed = changed || ws.split()
 	if len(dec.out) == 0 {
 		if !changed {
