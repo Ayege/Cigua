@@ -1,0 +1,68 @@
+# ADR-0001: Dependency maturity gate
+
+- Status: Accepted
+- Date: 2026-12-01
+
+## Context
+
+A security platform inherits the risk of every dependency it ships. Thureon
+aims for CNCF Sandbox and enterprise adoption, so its runtime must be built on
+projects with proven governance, security processes and longevity.
+
+## Decision
+
+Three tiers, enforced by `hack/maturity-gate` in CI against
+`hack/maturity-gate/allowlist.txt` (the single source of truth).
+
+**Tier A: core runtime dependencies** (anything in Thureon images or charts)
+
+- CNCF **Graduated** by default. CNCF **Incubating** needs an ADR. **Sandbox is forbidden.**
+- Approved Graduated: Kubernetes, Envoy (+ Envoy Gateway), Istio, OPA (+
+  Gatekeeper, Conftest), Kyverno, Knative, Argo, KEDA, OpenTelemetry,
+  Prometheus, Jaeger, Falco, SPIFFE/SPIRE, in-toto, TUF, Helm, cert-manager,
+  Cilium, CloudEvents.
+- Approved Incubating (each needs its own ADR before first use): Cloud
+  Custodian (multi-cloud AI-SPM), Backstage (console), KServe (self-hosted
+  guard models), Keycloak (OAuth token exchange for agents), NATS
+  (alternative bus).
+- **gRPC and protobuf** (`google.golang.org/grpc`, `google.golang.org/protobuf`):
+  approved here as Incubating. They are unavoidable: the Envoy `ext_proc` API and
+  the plugin contract are gRPC. Re-verify the level at cncf.io/projects.
+- Foundation-governed non-CNCF allowed in core: Sigstore / cosign and OpenSSF
+  model-signing (OpenSSF).
+- Go project packages under `golang.org/x/` are allowed as extended stdlib.
+- agentgateway and Agent Router are compatible but optional: the guard is a
+  standard `ext_proc` server, so they work without code changes. Envoy AI
+  Gateway left the CNCF in Sept 2026 (now Agent Router) and is not a core dependency.
+
+**Tier B: standards**, pinned in `contracts/VERSIONS` (see ADR-0002).
+
+**Tier C: detector plugins**, out of process only, behind the plugin contract.
+Admission bar: Apache-2.0/MIT/BSD license; foundation or established-org
+steward, or ≥3 maintainers from ≥2 orgs; a release in the last 6 months;
+SECURITY.md; image pinned by digest, SBOM, cosign-signed (Thureon builds and
+signs it if upstream does not); passes `thureon plugin verify`. Re-check
+governance of tools that changed owners.
+
+**Build-time tooling** (never shipped): buf, kubebuilder/controller-gen,
+golangci-lint, goreleaser and similar, if permissively licensed and widely adopted.
+
+### What the gate checks
+
+- `go.mod` direct requires (indirect ones are owned by the direct dependency).
+- `deploy/helm/*/Chart.yaml` dependency repositories.
+- `plugins/index.yaml` images: must be allowlisted **and** pinned by `@sha256`.
+
+## Consequences
+
+- Adding a dependency is a two-line PR (allowlist + go.mod) that reviewers can
+  judge against this ADR.
+- Some convenient libraries are off-limits in shipped code; build-time tools
+  that need them must live outside the root module.
+- CNCF levels change; the allowlist must be re-verified at each phase end.
+
+## Alternatives considered
+
+- **Any OSS with a permissive license**: too much supply-chain risk for a
+  security product.
+- **Manual review only**: does not scale and is not visible in CI.

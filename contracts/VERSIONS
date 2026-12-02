@@ -1,0 +1,13 @@
+# Pinned external standards (Tier B, ADR-0002). Change only with an ADR or a
+# migration note in CHANGELOG.md.
+OCSF=1.8.0
+CLOUDEVENTS=1.0
+CYCLONEDX=1.7          # ML-BOM, ECMA-424
+SARIF=2.1.0            # CI output only
+OMS_MODEL_SIGNING=1.0  # OpenSSF model signing spec
+IN_TOTO_ATTESTATION=1.0
+SLSA_PROVENANCE=1.0
+OTLP=1.x
+ENVOY_EXT_PROC=v3
+# OTel GenAI semantic conventions: Development status, enrichment only,
+# never a contract.

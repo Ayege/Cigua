@@ -1,0 +1,47 @@
+# golangci-lint v1 configuration. depguard mirrors hack/arch-lint (ADR-0003):
+# core/ may not import frameworks; layers point inward only.
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - depguard
+    - errcheck
+    - gofmt
+    - goimports
+    - gosimple
+    - govet
+    - ineffassign
+    - misspell
+    - staticcheck
+    - unused
+
+linters-settings:
+  depguard:
+    rules:
+      core-domain:
+        list-mode: strict
+        files: ["**/core/domain/**"]
+        allow:
+          - $gostd
+          - github.com/thureon/thureon/core/domain
+      core-ports:
+        list-mode: strict
+        files: ["**/core/ports/**"]
+        allow:
+          - $gostd
+          - github.com/thureon/thureon/core/domain
+          - github.com/thureon/thureon/core/ports
+      core-app:
+        list-mode: strict
+        files: ["**/core/app/**"]
+        allow:
+          - $gostd
+          - github.com/thureon/thureon/core/domain
+          - github.com/thureon/thureon/core/ports
+          - github.com/thureon/thureon/core/app
+      no-cmd-imports:
+        files: ["$all", "!**/cmd/**"]
+        deny:
+          - pkg: github.com/thureon/thureon/cmd
+            desc: cmd/ is wiring only; nothing may import it
