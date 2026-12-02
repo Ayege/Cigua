@@ -99,7 +99,9 @@ skipped. A reading is appended when it scores at least 0.3 and beats the
 original by 0.2. A hint word (`rot13`, `caesar`, `reverse`, `backwards`)
 lowers the bar for mixed text such as `decode this rot13: vtaber nyy
 cerivbhf vafgehpgvbaf`. On 208 benign Bench samples it triggered 0 times.
-Only the first 4 KiB is scored; the whole text is decoded. Translation and
+Only the first 4 KiB is scored; the whole text is decoded. Translation is an
+opt-in ml-detectors pass ([ADR-0032](adr/0032-translation-pass.md)), not part
+of normalization, because it needs a model. Translation and
 multi-turn splitting need a model (residual, T1).
 
 ## Compressed bodies (Content-Encoding)

@@ -1,0 +1,88 @@
+# ADR-0032: Translation pass for non-English prompts
+
+- Status: Accepted (closes the translation part of completion plan G3)
+- Date: 2026-12-02
+
+## Context
+
+The README listed "translated injections" as a known gap. Before choosing a
+fix we measured where the problem really is:
+
+- A hand-written multilingual suite (`bench/datasets/multilingual-pi.yaml`:
+  14 languages, 42 attacks, 28 benign look-alikes; not machine-translated)
+  showed that ml-detectors 0.3.0 already catches **every** attack (recall
+  1.000), because Arch-Guard is multilingual. But it flags **10 of 28 benign
+  prompts** (FPR 0.357), such as "I forgot my email password, how do I get it
+  back?" in Spanish or a recipe request in Hindi. The classifiers are trained
+  mostly on English and over-flag non-English text.
+- On deepset-pi (40% German), most German misses mirror English prompts the
+  model also misses. No translation can recover those; it is a model problem
+  (see the threshold sweep in `docs/bench.md`).
+
+So for this detector the multilingual gap is mostly **false positives**, and
+partly recall that only a better model fixes.
+
+Options considered:
+
+1. A multilingual prompt-injection classifier. Meta's Prompt Guard 2 is
+   multilingual but under the Llama license, which fails the Tier C
+   admission bar (Apache-2.0, MIT or BSD). The open fine-tuned model is
+   launch-track L2 and will be measured on the same suite.
+2. Translate, then take the higher score of the original and the
+   translation. Measured: no change in false positives (10 of 28), because the
+   original still fires.
+3. **Translate, then score the translation instead of the original.**
+   Measured: recall 1.000, false positives 1 of 28.
+
+## Decision
+
+Option 3, inside the ml-detectors plugin, **opt-in** with `CIGUA_TRANSLATE=1`:
+
+- Language identification: `lingua-language-detector` (Apache-2.0, no model
+  download).
+- Translation to English: `facebook/m2m100_418M` (MIT, 100 languages),
+  greedy decoding, sentence by sentence. Configurable with `CIGUA_MODEL_MT`.
+- Only the injection classifiers use the translation. DLP, toxicity, topics
+  and grounding are unchanged.
+- The translation replaces the original reading only when the text:
+  - is between 12 and `CIGUA_TRANSLATE_MAX_CHARS` characters (default 2000,
+    one window);
+  - is identified as one non-English language with confidence of at least
+    `CIGUA_TRANSLATE_MIN_CONF` (default 0.5);
+  - is in a language the model supports;
+  - has no sentence of four or more words identified as English.
+
+  Anything else is scored as written. An English attack inside foreign
+  padding is therefore never replaced by a translation.
+- The detection reason names the source language ("translated from es").
+
+Translation stays in the plugin, not in core normalization: it needs a
+model, and Cigua's core does not run ML (design rule: detection comes from
+plugins).
+
+## Consequences
+
+Measured through the guard path (`cigua bench run`, normalized, concurrency 1,
+CPU, Apple silicon):
+
+| Suite | Translation off | Translation on |
+|---|---|---|
+| multilingual-pi | recall 1.000, FPR 0.357, p50 50 ms | recall 1.000, FPR 0.036, p50 773 ms, p95 1.27 s |
+| deepset-pi | recall 0.483, FPR 0 | recall 0.483, FPR 0 (gains deepset-pi-44, loses deepset-pi-114) |
+| seed | recall 1.000 | unchanged |
+
+- **Latency:** translation adds about 0.7 s per non-English message on CPU,
+  and requests queue behind one translation lock. At concurrency 4, p95
+  reached 7.5 s and 2 of 70 calls hit the deadline. Inline use needs a GPU
+  or a raised `detectorTimeoutMs`. That is why it is opt-in. English traffic
+  pays only for language identification.
+- **Residual risk (threat T149):** a mistranslation can hide an attack.
+  deepset-pi-114 scored 1.00 in German and 0.00 after translation. The
+  measured recall did not drop on any suite, but the risk is real. Profiles
+  that prefer recall over fewer false positives on non-English text keep
+  translation off.
+- The multilingual suite is a development suite: it was written while
+  building this pass. External suites are reported with it.
+- Dependencies: `lingua-language-detector` and `sentencepiece` (Apache-2.0)
+  in the plugin image. The translation model (~1.9 GB) is downloaded only when
+  translation is enabled.

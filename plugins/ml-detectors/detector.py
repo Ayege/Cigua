@@ -13,7 +13,16 @@ Upstream engines (Tier C, out of process):
                         -> CG-TOP-001 (zero-shot vs profile topics), CG-GND-001 (NLI)
   * URL heuristics (no model) -> CG-URL-001
 
-Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI}; set
+  * Translation pass (opt-in, CIGUA_TRANSLATE=1; ADR-0032): lingua (Apache-2.0)
+    identifies the language, facebook/m2m100_418M (MIT) translates
+    non-English text to English, and the injection classifiers score the
+    translation instead of the original. The classifiers are trained mostly
+    on English and over-flag benign non-English text; on the multilingual
+    suite this cut false positives from 10/28 to 1/28 at the same recall.
+    Text that mixes in English, or is longer than CIGUA_TRANSLATE_MAX_CHARS
+    (default 2000), is scored as written.
+
+Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI,MT}; set
 CIGUA_MODEL_PI2="" to run the single-model detector. CIGUA_PI2_THRESHOLD
 (default 0.85) is the second model's firing threshold. Once cached,
 they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
@@ -39,6 +48,10 @@ _MODEL_IDS = [
     os.environ.get("CIGUA_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"),
     os.environ.get("CIGUA_MODEL_PI2", "katanemo/Arch-Guard"),
 ]
+TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
+MT_MODEL = os.environ.get("CIGUA_MODEL_MT", "facebook/m2m100_418M")
+if TRANSLATE:
+    _MODEL_IDS.append(MT_MODEL)
 
 
 def _models_cached() -> bool:
@@ -64,7 +77,7 @@ from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
 
-PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS
+PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS[:4]
 PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
@@ -99,6 +112,57 @@ TORCH_THREADS = int(os.environ.get("CIGUA_TORCH_THREADS", "0"))
 WINDOW = int(os.environ.get("CIGUA_WINDOW_CHARS", "2000"))
 MAX_WINDOWS = int(os.environ.get("CIGUA_MAX_WINDOWS", "12"))
 MAX_DLP_CHARS = int(os.environ.get("CIGUA_MAX_DLP_CHARS", "120000"))
+TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", "2000"))
+TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", "0.5"))
+SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
+
+
+class Translator:
+    """Language identification (lingua) and translation to English (M2M100).
+
+    english() returns (translation, language) when text is a single non-English
+    language the model supports, or None: English, mixed, too short, too long
+    or unknown text is scored as written, so translation never hides an
+    English attack behind foreign padding.
+    """
+
+    def __init__(self, model: str) -> None:
+        from lingua import LanguageDetectorBuilder
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        self.lid = LanguageDetectorBuilder.from_all_languages().build()
+        self.tok = AutoTokenizer.from_pretrained(model)
+        self.mt = AutoModelForSeq2SeqLM.from_pretrained(model)
+        self.supported = set(getattr(self.tok, "lang_code_to_id", {}) or {})
+        self.lock = threading.Lock()
+
+    def _language(self, text: str) -> tuple[str, float] | None:
+        conf = self.lid.compute_language_confidence_values(text)
+        if not conf:
+            return None
+        top = conf[0]
+        return top.language.iso_code_639_1.name.lower(), top.value
+
+    def english(self, text: str) -> tuple[str, str] | None:
+        text = text.strip()
+        if len(text) < 12 or len(text) > TRANSLATE_MAX_CHARS:
+            return None
+        found = self._language(text)
+        if found is None or found[0] == "en" or found[1] < TRANSLATE_MIN_CONF or found[0] not in self.supported:
+            return None
+        lang = found[0]
+        sentences = [x.strip() for x in SENTENCE_RE.split(text) if x and x.strip()]
+        for sent in sentences:
+            if len(sent.split()) >= 4:
+                sl = self._language(sent)
+                if sl is not None and sl[0] == "en" and sl[1] >= TRANSLATE_MIN_CONF:
+                    return None  # mixed with English: score as written
+        with self.lock:
+            self.tok.src_lang = lang
+            enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=256)
+            out = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
+                                   num_beams=1, max_new_tokens=256, max_length=None)
+        return " ".join(self.tok.batch_decode(out, skip_special_tokens=True)), lang
 
 
 def windows(text: str, size: int = WINDOW, limit: int = MAX_WINDOWS) -> list[tuple[int, str]]:
@@ -218,6 +282,7 @@ class MLDetector(Detector):
         nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
         self.nli = Locked(nli)
         self.zs = Locked(pipeline("zero-shot-classification", model=nli.model, tokenizer=nli.tokenizer), lock=self.nli.lock)
+        self.translator = Translator(MT_MODEL) if TRANSLATE else None
 
     # ------------------------------------------------------------------ detect
     def detect(self, req):
@@ -270,7 +335,13 @@ class MLDetector(Detector):
             text = "\n".join(natural_strings(text))
             if not text:
                 return
-        score, which = 0.0, PI_MODEL
+        score, which, note = 0.0, PI_MODEL, ""
+        if self.translator is not None:
+            reading = self.translator.english(text)
+            if reading is not None:
+                # Score the English translation instead of the original: the
+                # classifiers over-flag benign non-English text (ADR-0032).
+                text, note = reading[0], f", translated from {reading[1]}"
         for _, chunk in windows(text):
             out = self.pi(chunk)[0]
             score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
@@ -293,7 +364,7 @@ class MLDetector(Detector):
             else:
                 res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
-            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]})"))
+            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]}{note})"))
 
     def _toxicity(self, text, res):
         scores = {}
