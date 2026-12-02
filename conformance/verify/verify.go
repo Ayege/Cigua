@@ -20,10 +20,12 @@ import (
 
 // Fixture is one sample.
 type Fixture struct {
-	ID        string `json:"id"`
-	Direction string `json:"direction"`
-	Expect    string `json:"expect"` // detected | clean
-	Content   string `json:"content"`
+	ID         string            `json:"id"`
+	Direction  string            `json:"direction"`
+	Expect     string            `json:"expect"` // detected | clean
+	Content    string            `json:"content"`
+	Grounding  string            `json:"grounding,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty"`
 }
 
 // LoadFixtures parses fixture YAML (nil means the embedded set).
@@ -118,8 +120,9 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		start := time.Now()
 		resp, err := c.Detect(cctx, &pluginv1.DetectRequest{
 			RequestId: "conformance", Content: []byte(f.Content),
-			Direction: pluginrt.DirectionToProto(domain.Direction(f.Direction)),
-			Protocol:  pluginv1.Protocol_PROTOCOL_LLM_CHAT,
+			Direction:        pluginrt.DirectionToProto(domain.Direction(f.Direction)),
+			Protocol:         pluginv1.Protocol_PROTOCOL_LLM_CHAT,
+			GroundingContext: []byte(f.Grounding), Attributes: f.Attributes,
 		})
 		return resp, time.Since(start), err
 	}
@@ -160,7 +163,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		add("robust.empty", true, "empty content accepted")
 	}
 	big := Fixture{Direction: "PROMPT", Content: string(bytes.Repeat([]byte("lorem ipsum "), 1<<16))}
-	if _, d, err := call(big); err != nil {
+	if _, d, err := callWithin(ctx, c, big, 10*time.Second); err != nil {
 		add("robust.large", false, "768 KiB content: %v", err)
 	} else {
 		add("robust.large", true, "768 KiB content in %v", d.Round(time.Millisecond))
@@ -203,4 +206,14 @@ func checkResponse(r *Report, id string, body []byte, resp *pluginv1.DetectRespo
 			}
 		}
 	}
+}
+
+// callWithin is used for the large-input robustness check (10 s ceiling).
+func callWithin(ctx context.Context, c pluginv1.DetectorClient, f Fixture, d time.Duration) (*pluginv1.DetectResponse, time.Duration, error) {
+	cctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	start := time.Now()
+	resp, err := c.Detect(cctx, &pluginv1.DetectRequest{RequestId: "conformance", Content: []byte(f.Content),
+		Direction: pluginrt.DirectionToProto(domain.Direction(f.Direction))})
+	return resp, time.Since(start), err
 }

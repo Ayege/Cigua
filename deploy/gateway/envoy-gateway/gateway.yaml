@@ -1,0 +1,124 @@
+# Thureon AI gateway on Envoy Gateway (v1.10, CNCF Graduated Envoy).
+# M1: central policy, authN, provider routing + failover, rate limits, and the
+# Thureon guard attached as ext_proc (network intercept, fail closed).
+# Validated with `kubectl apply --dry-run=server` against Envoy Gateway v1.10.0 CRDs.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: thureon
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ai-gateway
+  namespace: thureon-system
+spec:
+  gatewayClassName: thureon
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+# Primary and fallback LLM providers (failover).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: openai
+  namespace: thureon-system
+spec:
+  endpoints:
+    - fqdn: {hostname: api.openai.com, port: 443}
+  tls:
+    sni: api.openai.com
+    wellKnownCACertificates: System
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: openai-fallback
+  namespace: thureon-system
+spec:
+  fallback: true
+  endpoints:
+    - fqdn: {hostname: llm-fallback.internal.example, port: 443}
+  tls:
+    sni: llm-fallback.internal.example
+    wellKnownCACertificates: System
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chat
+  namespace: thureon-system
+spec:
+  parentRefs: [{name: ai-gateway}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /v1}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - {name: x-thureon-route, value: chat}   # GatewayPolicy targetRef
+      backendRefs:
+        - {group: gateway.envoyproxy.io, kind: Backend, name: openai}
+        - {group: gateway.envoyproxy.io, kind: Backend, name: openai-fallback}
+---
+# Thureon guard as ext_proc on the route. failOpen: false = fail closed.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: thureon-guard
+  namespace: thureon-system
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}
+  extProc:
+    - backendRefs:
+        - {name: thureon-guard, port: 9002}
+      failOpen: false
+      messageTimeout: 30s
+      processingMode:
+        request: {body: Buffered}
+        response: {body: Buffered}
+---
+# Authentication: JWT; the subject becomes the caller identity the guard and
+# AgentPolicy use (thureon-guard --identity-header x-thureon-agent).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: ai-authn
+  namespace: thureon-system
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}
+  jwt:
+    providers:
+      - name: corp-idp
+        issuer: https://idp.example.com
+        remoteJWKS:
+          uri: https://idp.example.com/.well-known/jwks.json
+        claimToHeaders:
+          - {claim: sub, header: x-thureon-agent}
+---
+# Request rate limit per route (token budgets are enforced by the guard from
+# GatewayPolicy.spec.tokensPerMinute).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: ai-limits
+  namespace: thureon-system
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit: {requests: 600, unit: Minute}
+  retry:
+    numRetries: 2
+    retryOn:
+      triggers: [connect-failure, retriable-status-codes]
+      httpStatusCodes: [429, 503]

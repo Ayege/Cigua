@@ -1,0 +1,117 @@
+// Command thureon-guard is the runtime guard: Envoy ext_proc server
+// (network intercept), Scan API (API intercept) and Prometheus metrics.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	"github.com/thureon/thureon/adapters/inbound/extproc"
+	"github.com/thureon/thureon/adapters/inbound/httpapi"
+	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/internal/wiring"
+)
+
+func main() {
+	extprocAddr := flag.String("extproc", ":9002", "Envoy ext_proc gRPC listen address")
+	httpAddr := flag.String("http", ":8080", "Scan API listen address")
+	metricsAddr := flag.String("metrics", ":9090", "Prometheus metrics listen address")
+	config := flag.String("config", "", "directory of SecurityProfile/GatewayPolicy/AgentPolicy YAML")
+	plugins := flag.String("plugins", "", "plugins file (Detector endpoints)")
+	profile := flag.String("profile", "", "default profile name")
+	requireAgent := flag.Bool("require-agent-policy", false, "block tool calls from identities without an AgentPolicy")
+	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
+	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
+	var policyDirs stringList
+	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
+	flag.Parse()
+
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
+		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
+		RequireAgentPolicy: *requireAgent, Registry: reg,
+	})
+	if err != nil {
+		log.Error("build guard", "err", err)
+		os.Exit(1)
+	}
+	defer g.Close()
+
+	keys := splitNonEmpty(os.Getenv("THUREON_API_KEYS"))
+	if len(keys) == 0 {
+		log.Warn("THUREON_API_KEYS is empty: the Scan API is unauthenticated; bind it to localhost or a private network")
+	}
+
+	gs := grpc.NewServer()
+	ep := extproc.New(g.Engine, sys.IDGen{})
+	ep.InspectResponses = !*noResp
+	ep.IdentityHeader = *identityHeader
+	extprocv3.RegisterExternalProcessorServer(gs, ep)
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(gs, hs)
+	lis, err := net.Listen("tcp", *extprocAddr)
+	if err != nil {
+		log.Error("listen ext_proc", "err", err)
+		os.Exit(1)
+	}
+	go func() { _ = gs.Serve(lis) }()
+
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, APIKeys: keys}
+	apiSrv := &http.Server{Addr: *httpAddr, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("scan api", "err", err)
+		}
+	}()
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = metSrv.ListenAndServe() }()
+
+	log.Info("thureon-guard ready", "extproc", *extprocAddr, "scan_api", *httpAddr, "metrics", *metricsAddr,
+		"detectors", len(g.Detectors.Detectors()), "profiles", len(g.Bundle.Profiles), "agent_policies", len(g.Bundle.AgentPolicies))
+	<-ctx.Done()
+	hs.Shutdown()
+	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = apiSrv.Shutdown(sctx)
+	_ = metSrv.Shutdown(sctx)
+	gs.GracefulStop()
+}
+
+type stringList []string
+
+func (s *stringList) String() string     { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
+
+func splitNonEmpty(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
