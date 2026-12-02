@@ -30,6 +30,10 @@ type DecideToolCall struct {
 	Grants *GrantLedger
 	// Decisions records every tool-call decision (ADR-0029). Optional.
 	Decisions *DecisionLog
+	// Approvals resolves require_approval: an approved identical call is
+	// allowed once, otherwise a pending approval is requested. Nil: the
+	// verdict stays require_approval.
+	Approvals *ApproveToolCalls
 }
 
 // callFacts are what the decision log keeps about how a call was decided.
@@ -42,13 +46,33 @@ type callFacts struct {
 // offPlanScore is the CG-AG-001 score of a call outside the declared plan.
 const offPlanScore = 0.8
 
-// Decide returns the verdict for one tool call and records it. Policy errors
-// fail closed.
+// Decide returns the verdict for one tool call, after human approval, and
+// records that final outcome. Policy errors fail closed.
 func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall) (domain.Verdict, error) {
 	var cf callFacts
 	v, err := uc.decide(ctx, p, ap, call, &cf)
+	if err == nil {
+		uc.resolveApproval(ctx, call, &v)
+	}
 	uc.Decisions.Record(ctx, toolCallEvent(call, v, cf))
 	return v, err
+}
+
+// resolveApproval turns require_approval into allow when a human approved
+// this exact call, and otherwise requests (or finds) the pending approval.
+func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict) {
+	if uc.Approvals == nil || v.Action != domain.ActionRequireApproval {
+		return
+	}
+	if ok, id, err := uc.Approvals.Consume(ctx, call); err == nil && ok {
+		v.Action, v.ApprovalID = domain.ActionAllow, id
+		v.Reasons = append(v.Reasons, "approved by a human (approval "+id+")")
+		return
+	}
+	if a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; ")); err == nil {
+		v.ApprovalID = a.ID
+		v.Reasons = append(v.Reasons, "pending human approval "+a.ID)
+	}
 }
 
 func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall, cf *callFacts) (domain.Verdict, error) {

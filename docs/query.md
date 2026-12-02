@@ -63,6 +63,10 @@ from disk. Indexed fields are answered from in-memory postings.
 - `grant_created`, `grant_used`, `plan_submitted`;
 - `quarantined`, `released`.
 
+A `tool_call` event records the final outcome of the call: `allow` with the
+`approval` id when a human approval let it through, `require_approval` with
+the pending approval id otherwise.
+
 ## Saved views
 
 Defined once in `catalog/views.yaml`:

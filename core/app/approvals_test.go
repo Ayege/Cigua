@@ -54,3 +54,47 @@ func TestApprovalLifecycle(t *testing.T) {
 		t.Fatal("expired approval must not pass")
 	}
 }
+
+type decisionSink struct{ events []domain.DecisionEvent }
+
+func (s *decisionSink) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {
+	s.events = append(s.events, es...)
+	return nil
+}
+
+// The tool_call event records the outcome after human approval, not the
+// policy's require_approval, and names the approval it used or waits for.
+func TestToolCallEventRecordsFinalOutcomeAfterApproval(t *testing.T) {
+	ctx := context.Background()
+	sink := &decisionSink{}
+	log := &DecisionLog{Publisher: sink, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"refund needs approval"}, Extra: map[string]any{"control": "approval"}}
+	}}}
+	appr := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Decisions: log}
+	uc := &DecideToolCall{Policy: pol, Decisions: log, Approvals: appr}
+	call := domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
+	last := func(kind domain.DecisionKind) domain.DecisionEvent {
+		for i := len(sink.events) - 1; i >= 0; i-- {
+			if sink.events[i].Kind == kind {
+				return sink.events[i]
+			}
+		}
+		t.Fatalf("no %s event", kind)
+		return domain.DecisionEvent{}
+	}
+
+	v, _ := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{}, call)
+	e := last(domain.KindToolCall)
+	if v.Action != domain.ActionRequireApproval || v.ApprovalID == "" || e.Action != domain.ActionRequireApproval || e.ApprovalID != v.ApprovalID {
+		t.Fatalf("pending: verdict %v %q, event %v %q", v.Action, v.ApprovalID, e.Action, e.ApprovalID)
+	}
+	if _, err := appr.Decide(ctx, v.ApprovalID, true, "alice", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{}, call)
+	e = last(domain.KindToolCall)
+	if w.Action != domain.ActionAllow || e.Action != domain.ActionAllow || e.ApprovalID != v.ApprovalID {
+		t.Fatalf("approved: verdict %v, event %v %q", w.Action, e.Action, e.ApprovalID)
+	}
+}

@@ -34,6 +34,10 @@ export CIGUA_TIKA_JAR=$HOME/.cache/cigua/tika/tika-server-standard-3.4.0.jar
 uv run python extractor.py 127.0.0.1:50071
 ```
 
+Caches made before the rename to Cigua live under `~/.cache/thureon`; the
+scripts in `hack/` look there too (`hack/lib/extractors.sh`), so there is no
+need to download again.
+
 Without `CIGUA_TIKA_JAR` the plugin serves PDF, HTML and text only (no
 Office, e-mail, metadata or attachments).
 

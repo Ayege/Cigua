@@ -88,6 +88,9 @@ type Verdict struct {
 	// Coverage carries the measured quality of the detectors that fired
 	// (ADR-0018), keyed by detection id.
 	Coverage map[DetectionID]DetectorQuality
+	// ApprovalID is the human approval a tool call used (Action allow) or
+	// is waiting for (Action require_approval).
+	ApprovalID string
 }
 
 // DetectorQuality is a detector's measured result on its Bench suite.

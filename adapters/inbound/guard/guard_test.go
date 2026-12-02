@@ -206,6 +206,7 @@ func TestRequireApprovalFlow(t *testing.T) {
 		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"refund requires approval"}}
 	}
 	e.Approvals = &app.ApproveToolCalls{Store: &fakes.Approvals{}, Clock: fakes.Clock{T: time.Unix(100, 0)}, IDs: &fakes.IDGen{}}
+	e.ToolCalls.Approvals = e.Approvals
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund","arguments":{"order":"o1"}}}`
 	m := Meta{Path: "/mcp", Agent: "spiffe://a/bot"}
 	out := e.Request(context.Background(), m, []byte(call))

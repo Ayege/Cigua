@@ -341,6 +341,22 @@ class MLDetector(Detector):
             res.detections.append(Detection("CG-URL-001", worst, spans, "; ".join(why)))
 
 
+class _WarmUp:
+    def __init__(self, text, direction, attributes=None, grounding_context=b""):
+        self.text, self.direction = text, direction
+        self.attributes, self.grounding_context = attributes or {}, grounding_context
+
+
+def warm_up(det: MLDetector) -> None:
+    """Run every model path once before listening, so the first real requests
+    do not pay model and recognizer start-up (they would miss the guard's
+    detector timeout and the prompt path fails open)."""
+    det.detect(_WarmUp("Mail jane@example.com about https://example.com/x", "PROMPT",
+                       {"blocked_topics": "investment advice", "allowed_topics": "support"}))
+    det.detect(_WarmUp("Paris is the capital.", "RESPONSE", grounding_context=b"Paris is the capital of France."))
+    log.info("models warmed up")
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     addr = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50062"
@@ -349,5 +365,5 @@ if __name__ == "__main__":
         import torch
         torch.set_num_threads(TORCH_THREADS)
     det = MLDetector()
-    det.detect(type("R", (), {"text": "warm up", "direction": "PROMPT", "attributes": {}, "grounding_context": b""})())
+    warm_up(det)
     serve(det, addr, workers=4)

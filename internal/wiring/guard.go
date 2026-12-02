@@ -290,6 +290,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		quarantines.Store = sh.Quarantines
 		tools.Grants.Store = sh.Grants
 	}
+	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
@@ -316,7 +317,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			aud, ok := g.snap.Load().credAud[route]
 			return guard.CredentialRoute{Audience: aud}, ok
 		},
-		Approvals:          &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
+		Approvals:          tools.Approvals,
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
 		Profile: func(route string) domain.Profile {

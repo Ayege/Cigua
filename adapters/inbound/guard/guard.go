@@ -400,14 +400,8 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
 		}
-		if v.Action == domain.ActionRequireApproval && e.Approvals != nil {
-			if ok, id, err := e.Approvals.Consume(ctx, call); err == nil && ok {
-				v.Action = domain.ActionAllow
-				v.Reasons = append(v.Reasons, "approved by a human (approval "+id+")")
-			} else if a, err := e.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; ")); err == nil {
-				out.ApprovalIDs = append(out.ApprovalIDs, a.ID)
-				v.Reasons = append(v.Reasons, "pending human approval "+a.ID)
-			}
+		if v.Action == domain.ActionRequireApproval && v.ApprovalID != "" {
+			out.ApprovalIDs = append(out.ApprovalIDs, v.ApprovalID)
 		}
 		e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
 		out.Verdicts = append(out.Verdicts, v)

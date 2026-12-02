@@ -163,6 +163,27 @@ func TestSensitiveEvidenceIsNeverEchoed(t *testing.T) {
 	}
 }
 
+// Findings carry the caller's identity under the key the search field reads,
+// so `agent:` finds what a workload triggered.
+func TestDetectorFindingsAreSearchableByAgent(t *testing.T) {
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "p"}}, Funcs: map[string]fakes.DetectorFunc{"p": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-DLP-001", Score: 0.9}}}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+	uc, _ := newInspect(t, det, pol)
+	agent := "spiffe://acme/agent"
+	v, _ := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x"),
+		Attributes: map[string]string{AttrAgent: agent, AttrSession: "s1"}})
+	if len(v.Findings) != 1 {
+		t.Fatalf("findings: %+v", v.Findings)
+	}
+	fs := FindingFields(uc.Catalog)
+	q, err := fs.Parse("agent:"+agent, time.Now())
+	if err != nil || !fs.Match(q, v.Findings[0]) || v.Findings[0].Attributes[AttrSession] != "s1" {
+		t.Fatalf("finding not found by agent (err %v): %+v", err, v.Findings[0].Attributes)
+	}
+}
+
 func gatePolicy(in map[string]any) domain.Decision {
 	ok := len(in["failed_scanners"].([]any)) == 0
 	for _, f := range in["findings"].([]any) {

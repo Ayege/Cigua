@@ -33,6 +33,10 @@ shasum -a 256 $D/model.bin   # 3e305921506d8872816023e4c273e75d2419fb89b24da97b4
 CIGUA_ASR_MODEL=$HOME/.cache/cigua/models/faster-whisper-small uv run python extractor.py 127.0.0.1:50073
 ```
 
+Caches made before the rename to Cigua live under `~/.cache/thureon`; the
+scripts in `hack/` look there too (`hack/lib/extractors.sh`), so there is no
+need to download again.
+
 Env: `CIGUA_ASR_MODEL`, `CIGUA_ASR_CONCURRENCY` (default 1),
 `CIGUA_ASR_THREADS` (default 2). The request attribute `languages` sets the
 spoken language; otherwise it is detected.
