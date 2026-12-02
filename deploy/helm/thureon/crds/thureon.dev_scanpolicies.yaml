@@ -42,6 +42,10 @@ spec:
               ScanPolicySpec declares supply-chain requirements; the operator renders it
               into Kyverno ClusterPolicies (users never hand-write Kyverno).
             properties:
+              allowInsecureRegistry:
+                description: AllowInsecureRegistry permits plain-HTTP registries (development
+                  only).
+                type: boolean
               imageReferences:
                 description: ImageReferences are glob patterns of images/modelcars
                   the policy covers.
@@ -94,6 +98,11 @@ spec:
                 items:
                   type: string
                 type: array
+              transparencyLog:
+                description: |-
+                  TransparencyLog requires Rekor inclusion for key-based signatures.
+                  Keyless signatures always use the transparency log.
+                type: boolean
             required:
             - imageReferences
             type: object

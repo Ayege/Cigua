@@ -181,7 +181,7 @@ func TestScanArtifact(t *testing.T) {
 		{"clean", map[string][]domain.Finding{"pickle": nil}, nil, "model", true, 0},
 		{"malicious pickle fails", map[string][]domain.Finding{"pickle": {{DetectionID: "TH-SC-001", Resource: domain.Resource{Location: "m.pkl"}}}}, nil, "model", false, 1},
 		{"scanner crash fails", nil, map[string]error{"pickle": errors.New("crash")}, "model", false, 0},
-		{"kind filter skips scanner", map[string][]domain.Finding{"pickle": {{DetectionID: "TH-SC-001"}}}, nil, "mcp_config", true, 0},
+		{"no scanner for kind fails closed", map[string][]domain.Finding{"pickle": {{DetectionID: "TH-SC-001"}}}, nil, "mcp_config", false, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

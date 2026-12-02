@@ -118,6 +118,11 @@ type ScanPolicySpec struct {
 	Mode string `json:"mode,omitempty"`
 	// Profile is the SecurityProfile used by CI scans for these artifacts.
 	Profile string `json:"profile,omitempty"`
+	// TransparencyLog requires Rekor inclusion for key-based signatures.
+	// Keyless signatures always use the transparency log.
+	TransparencyLog bool `json:"transparencyLog,omitempty"`
+	// AllowInsecureRegistry permits plain-HTTP registries (development only).
+	AllowInsecureRegistry bool `json:"allowInsecureRegistry,omitempty"`
 }
 
 // KeylessIdentity is a Sigstore keyless signer identity.
