@@ -70,7 +70,7 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 
 // partRole keeps the system role (trusted instructions) and drops the rest.
 func partRole(r string) string {
-	if r == "system" {
+	if r == roleSystem {
 		return r
 	}
 	return ""
@@ -85,7 +85,7 @@ func mediaOr(t string) string {
 
 func contentFor(m Meta) domain.Content {
 	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionToolCall, Protocol: domain.ProtocolMCP,
-		Attributes: map[string]string{"spiffe_id": m.Agent, "route": m.Route, "server": m.Peer}}
+		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}}
 }
 
 // provenanceOf labels a segment group by source (ADR-0016): system text is
@@ -93,7 +93,7 @@ func contentFor(m Meta) domain.Content {
 // agents are untrusted; everything else is user input.
 func provenanceOf(d domain.Direction, role, source string, proto domain.Protocol) domain.Provenance {
 	switch {
-	case role == "system":
+	case role == roleSystem:
 		return domain.ProvTrusted
 	case d == domain.DirectionToolResult, source != "", proto == domain.ProtocolA2A:
 		return domain.ProvUntrusted

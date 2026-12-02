@@ -40,7 +40,7 @@ func (k *KubernetesSecret) Mint(ctx context.Context, r ports.MintRequest) (ports
 	}
 	header, prefix := k.Header, k.Prefix
 	if header == "" {
-		header = "Authorization"
+		header = headerAuthorization
 		if prefix == "" {
 			prefix = "Bearer "
 		}

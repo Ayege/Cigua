@@ -154,35 +154,35 @@ func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Findi
 			}
 		case "docker", "podman":
 			if contains(args, "--privileged") {
-				add("CG-SC-004", "critical", "container runs --privileged")
+				add("CG-SC-004", sevCritical, "container runs --privileged")
 			}
 			if contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
-				add("CG-SC-004", "high", "container uses the host network")
+				add("CG-SC-004", sevHigh, "container uses the host network")
 			}
 			for _, a := range args {
 				if strings.HasPrefix(a, "/:/") || strings.HasPrefix(a, "/var/run/docker.sock") || strings.Contains(a, ":/host") {
-					add("CG-SC-004", "critical", "container mounts the host filesystem or Docker socket ("+a+")")
+					add("CG-SC-004", sevCritical, "container mounts the host filesystem or Docker socket ("+a+")")
 				}
 			}
 			if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && strings.Contains(joined, " run") {
 				add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest", img))
 			}
 		case "sh", "bash", "zsh", "cmd", "powershell", "pwsh":
-			add("CG-SC-004", "medium", "server is launched through a shell")
+			add("CG-SC-004", sevMedium, "server is launched through a shell")
 		}
 		for _, p := range dangerousCommand {
 			if p.re.MatchString(joined) {
-				add("CG-SC-004", "critical", "launch command "+p.message)
+				add("CG-SC-004", sevCritical, "launch command "+p.message)
 			}
 		}
 		if s.URL != "" {
 			if u, err := url.Parse(s.URL); err == nil && u.Scheme == "http" && !isLocal(u.Hostname()) {
-				add("CG-SC-004", "high", "remote server over plaintext HTTP ("+u.Host+")")
+				add("CG-SC-004", sevHigh, "remote server over plaintext HTTP ("+u.Host+")")
 			}
 		}
 		for k, v := range s.Headers {
 			if strings.EqualFold(k, "authorization") && !strings.Contains(v, "${") && len(v) > 12 {
-				add("CG-SC-005", "high", "literal Authorization header in config")
+				add("CG-SC-005", sevHigh, "literal Authorization header in config")
 			}
 		}
 	}
@@ -212,7 +212,7 @@ func scanMCPTools(path string, b []byte) []Finding {
 			out = append(out, f)
 		}
 		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: "CG-SC-008", Severity: "critical", Message: "tool " + t.Name + ": description asks to send credentials", Location: path,
+			out = append(out, Finding{DetectionID: "CG-SC-008", Severity: sevCritical, Message: "tool " + t.Name + ": description asks to send credentials", Location: path,
 				Attributes: map[string]string{"tool": t.Name}})
 		}
 	}

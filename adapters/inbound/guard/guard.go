@@ -160,7 +160,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	for _, s := range p.segments {
 		if s.dir == domain.DirectionPrompt {
 			prompt = append(prompt, s.text)
-			if s.role == "system" {
+			if s.role == roleSystem {
 				system = append(system, s.text)
 			}
 		}
@@ -264,7 +264,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			texts[i] = p.segments[j].text
 		}
 		joined := strings.Join(texts, sep)
-		attrs := map[string]string{"route": m.Route, "model": p.model, "spiffe_id": m.Agent, "format": string(p.format)}
+		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, "format": string(p.format)}
 		if role != "" {
 			attrs["role"] = role
 		}

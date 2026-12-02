@@ -7,7 +7,16 @@ linters:
     - depguard
     - misspell
     - gosec
+    - dupl
+    - goconst
   settings:
+    dupl:
+      threshold: 100 # tokens; a clone this size is logic that belongs in one place
+    goconst:
+      min-len: 4
+      min-occurrences: 4
+      # JSON and YAML keys built in presenters and handlers are not shared logic.
+      ignore-string-values: ["^CG-", "^(name|index|operator|type|value|desc|error|tool|server|route|model|agent|reason|action|detector|source|href|background|arguments|none|detail|kind|status|id|text|data|content|role|message|input|reasons|values|true|link)$"]
     gosec:
       excludes:
         - G104 # unhandled errors are covered by errcheck
@@ -47,6 +56,8 @@ linters:
       - zz_generated
     rules:
       - path: _test\.go
-        linters: [gosec]
+        linters: [gosec, dupl, goconst]
+      - path: hack/
+        linters: [goconst]
 formatters:
   enable: [gofmt, goimports]

@@ -56,7 +56,7 @@ func (g *GCPWorkloadIdentity) Mint(ctx context.Context, r ports.MintRequest) (po
 		return ports.Credential{}, errors.New("gcp sts: response has no access_token")
 	}
 	if g.ServiceAccount == "" {
-		return ports.Credential{Audience: r.Audience, Header: "Authorization", Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
+		return ports.Credential{Audience: r.Audience, Header: headerAuthorization, Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
 	}
 	iam := g.IAMEndpoint
 	if iam == "" {
@@ -65,7 +65,7 @@ func (g *GCPWorkloadIdentity) Mint(ctx context.Context, r ports.MintRequest) (po
 	body, _ := json.Marshal(map[string]any{"scope": scopes, "lifetime": time.Duration(seconds(r.TTL, 60) * int64(time.Second)).String()})
 	endpoint := iam + "/v1/projects/-/serviceAccounts/" + url.PathEscape(g.ServiceAccount) + ":generateAccessToken"
 	ir, err := doJSON(ctx, g.HTTPClient, http.MethodPost, endpoint, bytes.NewReader(body), "application/json",
-		http.Header{"Authorization": {bearer(tr.AccessToken)}})
+		http.Header{headerAuthorization: {bearer(tr.AccessToken)}})
 	if err != nil {
 		return ports.Credential{}, err
 	}
@@ -73,5 +73,5 @@ func (g *GCPWorkloadIdentity) Mint(ctx context.Context, r ports.MintRequest) (po
 		return ports.Credential{}, errors.New("gcp iamcredentials: response has no accessToken")
 	}
 	exp, _ := time.Parse(time.RFC3339, ir.ExpireTime)
-	return ports.Credential{Audience: r.Audience, Header: "Authorization", Value: bearer(ir.Token), ExpiresAt: exp}, nil
+	return ports.Credential{Audience: r.Audience, Header: headerAuthorization, Value: bearer(ir.Token), ExpiresAt: exp}, nil
 }

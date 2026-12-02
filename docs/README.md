@@ -5,6 +5,7 @@
 | [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, C4 container view, repo layout |
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |
+| [completion-plan.md](completion-plan.md) | Path to maturity: query and search over findings and decisions, views and filters, alerting, and every open item with an owner and exit test |
 | [maturity-plan.md](maturity-plan.md) | Path to v1.0: Bench, scanner completion, vendors, continuous learning, docs, GA hardening |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20, open-source component register, per-phase work packages |
 | [multimodal.md](multimodal.md) | Multimodal inspection: Extractor contract, media sniffing, budgets, unresolved parts, extractor plugins |

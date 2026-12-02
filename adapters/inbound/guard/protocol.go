@@ -44,6 +44,9 @@ var (
 	errMalformed    = errors.New("malformed JSON body")
 )
 
+// roleSystem marks trusted developer instructions.
+const roleSystem = "system"
+
 // segment is one inspectable string inside a JSON document.
 type segment struct {
 	dir  domain.Direction
@@ -463,7 +466,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				case "tool", "function":
 					dir, role = domain.DirectionToolResult, ""
 				case "system", "developer":
-					dir, role = domain.DirectionPrompt, "system"
+					dir, role = domain.DirectionPrompt, roleSystem
 				default:
 					// user, assistant history and any role the guard does
 					// not know: untrusted prompt content.
@@ -696,7 +699,7 @@ func parseRequest(f Format, body []byte) (*parsed, error) {
 			// Trusted developer instructions at the top level.
 			for _, k := range []string{"system", "instructions", "systemInstruction", "system_instruction"} {
 				if _, ok := root[k]; ok {
-					p.walkKey(root, k, domain.DirectionPrompt, "system", walkOpts{strict: req.strict})
+					p.walkKey(root, k, domain.DirectionPrompt, roleSystem, walkOpts{strict: req.strict})
 				}
 			}
 			// Tool definitions are model-visible instructions that often come

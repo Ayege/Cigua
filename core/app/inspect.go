@@ -235,7 +235,7 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 			"direction":  string(c.Direction),
 			"protocol":   string(c.Protocol),
 			"model":      c.Attributes["model"],
-			"agent":      c.Attributes["spiffe_id"],
+			"agent":      c.Attributes[AttrAgent],
 		},
 	}
 }

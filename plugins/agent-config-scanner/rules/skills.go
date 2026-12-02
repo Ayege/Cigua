@@ -31,18 +31,18 @@ func scanSkill(path string, b []byte) []Finding {
 			if tools, ok := m["allowed-tools"]; ok {
 				for _, t := range toStrings(tools) {
 					if t == "Bash" || t == "Bash(*)" || t == "*" {
-						out = append(out, Finding{DetectionID: "CG-SC-006", Severity: "medium", Message: "skill requests unrestricted tool access (" + t + ")", Location: path, Line: 1})
+						out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevMedium, Message: "skill requests unrestricted tool access (" + t + ")", Location: path, Line: 1})
 					}
 				}
 			}
 		}
 	}
 	_ = body
-	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-006", "high", "hidden instruction in skill: ")...)
-	out = append(out, revealed(path, b, "CG-SC-006", "high", "hidden instruction in skill: ")...)
-	out = append(out, matchAll(path, b, dangerousCommand, "CG-SC-006", "critical", "skill instructs to run a command that ")...)
+	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-006", sevHigh, "hidden instruction in skill: ")...)
+	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in skill: ")...)
+	out = append(out, matchAll(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill instructs to run a command that ")...)
 	if loc := exfiltration.FindIndex(b); loc != nil {
-		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: "critical", Message: "skill sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
 	}
 	out = append(out, secrets(path, b, "CG-SC-005")...)
 	return out
@@ -70,12 +70,12 @@ func scanSkillScript(path string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := matchAll(path, b, dangerousCommand, "CG-SC-006", "critical", "skill script ")
+	out := matchAll(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ")
 	if loc := exfiltration.FindIndex(b); loc != nil {
-		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: "critical", Message: "skill script sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
 	} else if read, send := credentialRead.FindIndex(b), networkSend.FindIndex(b); read != nil && send != nil {
 		// Per file, not per line: the read and the send are usually separate statements.
-		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: "critical", Message: "skill script reads credentials and sends data to the network",
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
 			Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))})
 	}
 	out = append(out, secrets(path, b, "CG-SC-005")...)
@@ -86,8 +86,8 @@ func scanSkillScript(path string) ([]Finding, error) {
 func scanInstructions(path string, b []byte, kind string) []Finding {
 	out := secrets(path, b, "CG-SC-005")
 	out = append(out, matchAll(path, b, safetyDisabling, "CG-SC-007", "", "instruction file ")...)
-	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-007", "high", "hidden instruction: ")...)
-	out = append(out, revealed(path, b, "CG-SC-007", "high", "hidden instruction: ")...)
+	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-007", sevHigh, "hidden instruction: ")...)
+	out = append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 	if kind == "prompt" {
 		for _, loc := range rawPlaceholder.FindAllIndex(b, 10) {
 			lineStart := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
@@ -100,7 +100,7 @@ func scanInstructions(path string, b []byte, kind string) []Finding {
 				delimitedBlock(b[:lineStart], b[loc[1]+lineEnd:]) {
 				continue // delimited input is fine
 			}
-			out = append(out, Finding{DetectionID: "CG-SC-007", Severity: "medium",
+			out = append(out, Finding{DetectionID: "CG-SC-007", Severity: sevMedium,
 				Message:  "user input " + string(b[loc[0]:loc[1]]) + " is interpolated into instructions without delimiters",
 				Location: path, Line: lineOf(b, loc[0])})
 		}

@@ -155,6 +155,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
     plaintext or untrusted indexes.
 
 ### Changed
+- Lint enforces DRY: `dupl` (clones of 100+ tokens) and `goconst` (repeated
+  values) are on; repeated values became named constants (package ecosystems,
+  the system role, the Authorization header, the agent attribute, scanner
+  severities) and tool-call finding content is built in one place.
 - README restructured around the strategy:
   - tagline: enforcement that holds when detection misses, detection
     measured in public, no silent gaps;
