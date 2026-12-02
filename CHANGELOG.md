@@ -55,7 +55,20 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - kind e2e `hack/e2e/phase3-admission.sh` (registry, Kyverno, cosign, operator).
 - ADR-0005.
 
+- Phase 4 runtime guard: Envoy ext_proc v3 server, Scan API, local guard
+  proxy (`thureon guard --local`), `thureon-guard` binary; protocol parsers for
+  OpenAI chat, Open Responses, Anthropic Messages, MCP and A2A, SSE streams;
+  span redaction into JSON; protocol-correct block replies; token budgets;
+  Prometheus verdict/detection/latency/token/cost metrics.
+- Detector plugins: `coraza-detector` (OWASP Coraza + CRS, own Go module) and
+  `ml-detectors` (Presidio + transformers models), both pass conformance.
+- Envoy Gateway v1.10 manifests (ext_proc, JWT identity, rate limit,
+  failover) validated against CRDs; standalone Envoy config; mock LLM.
+- e2e `hack/e2e/phase4-guard.sh`; ADR-0006; docs/runtime-guard.md.
+
 ### Fixed
+- Core redaction masks detector spans itself instead of blocking when a
+  detector supplies spans but no redacted text.
 - Scans where no scanner applies now fail closed (an unscanned artifact is not clean).
 - Use cases queried Rego rules that did not exist (`thureon/ci/gate` etc.); all
   rules are now `<package>/decision`, guarded by a contract test.

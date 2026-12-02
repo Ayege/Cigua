@@ -89,7 +89,10 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 	}
 
 	if v.Action == domain.ActionRedact {
-		v.Redacted = pickRedaction(byDetector, fired)
+		v.Redacted = maskSpans(c.Body, dets, fired)
+		if v.Redacted == nil {
+			v.Redacted = pickRedaction(byDetector, fired)
+		}
 		if v.Redacted == nil {
 			// No detector could redact: never pass unredacted content through.
 			v.Action = domain.ActionBlock
@@ -221,6 +224,44 @@ func attrs(m map[string]string) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
 		out[k] = v
+	}
+	return out
+}
+
+// maskSpans replaces the spans of fired detections with "[REDACTED]". It
+// returns nil when a fired detection has no spans (cannot be localized).
+func maskSpans(body []byte, dets []domain.Detection, fired map[string]bool) []byte {
+	mask := make([]bool, len(body))
+	any := false
+	for _, d := range dets {
+		if !fired[string(d.ID)] {
+			continue
+		}
+		if len(d.Spans) == 0 {
+			return nil
+		}
+		for _, s := range d.Spans {
+			for i := max(0, s.Start); i < min(len(body), s.End); i++ {
+				mask[i] = true
+				any = true
+			}
+		}
+	}
+	if !any {
+		return nil
+	}
+	out := make([]byte, 0, len(body))
+	in := false
+	for i, b := range body {
+		if mask[i] {
+			if !in {
+				out = append(out, "[REDACTED]"...)
+				in = true
+			}
+			continue
+		}
+		in = false
+		out = append(out, b)
 	}
 	return out
 }

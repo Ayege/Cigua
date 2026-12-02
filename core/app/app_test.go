@@ -58,7 +58,7 @@ func detector(ids []domain.DetectionID, score float64, redacted string) fakes.De
 	return func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
 		var ds []domain.Detection
 		for _, id := range ids {
-			ds = append(ds, domain.Detection{ID: id, Score: score, Spans: []domain.Span{{Start: 0, End: len(c.Body)}}})
+			ds = append(ds, domain.Detection{ID: id, Score: score})
 		}
 		return ports.DetectResult{Detections: ds, Redacted: []byte(redacted)}, nil
 	}
@@ -92,7 +92,10 @@ func TestInspectContent(t *testing.T) {
 		{"injection blocked", map[string]fakes.DetectorFunc{"pg": detector([]domain.DetectionID{"TH-PI-001"}, 0.9, "")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
 		{"low score allowed", map[string]fakes.DetectorFunc{"pg": detector([]domain.DetectionID{"TH-PI-001"}, 0.2, "")}, domain.DirectionPrompt, nil, domain.ActionAllow, 0, 0, ""},
 		{"pii redacted", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"TH-DLP-001"}, 0.9, "my ssn is <SSN>")}, domain.DirectionPrompt, nil, domain.ActionRedact, 1, 0, "my ssn is <SSN>"},
-		{"redact without redaction blocks", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"TH-DLP-001"}, 0.9, "")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
+		{"redact without spans or redaction blocks", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"TH-DLP-001"}, 0.9, "")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
+		{"redact by spans", map[string]fakes.DetectorFunc{"presidio": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: 10, End: 21}}}}}, nil
+		}}, domain.DirectionPrompt, nil, domain.ActionRedact, 1, 0, "my ssn is [REDACTED]"},
 		{"slow detector, chat fails open", map[string]fakes.DetectorFunc{"slow": slow}, domain.DirectionPrompt, nil, domain.ActionFlag, 0, 1, ""},
 		{"slow detector, tool result fails closed", map[string]fakes.DetectorFunc{"slow": slow}, domain.DirectionToolResult, nil, domain.ActionBlock, 0, 1, ""},
 		{"broken detector, tool call fails closed", map[string]fakes.DetectorFunc{"x": broken}, domain.DirectionToolCall, nil, domain.ActionBlock, 0, 1, ""},
@@ -149,7 +152,9 @@ func TestInspectSkipsDetectorsForOtherDirections(t *testing.T) {
 }
 
 func TestSensitiveEvidenceIsNeverEchoed(t *testing.T) {
-	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "p"}}, Funcs: map[string]fakes.DetectorFunc{"p": detector([]domain.DetectionID{"TH-DLP-001"}, 0.9, "x")}}
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "p"}}, Funcs: map[string]fakes.DetectorFunc{"p": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: 0, End: len(c.Body)}}}}}, nil
+	}}}
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
 	uc, _ := newInspect(t, det, pol)
 	v, _ := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionPrompt, Body: []byte("123-45-6789")})

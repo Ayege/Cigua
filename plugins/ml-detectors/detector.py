@@ -1,0 +1,248 @@
+"""Thureon ML Detector plugin.
+
+Upstream engines (Tier C, out of process):
+  * Microsoft Presidio (MIT): PII -> TH-DLP-001, secrets -> TH-DLP-002, redaction
+  * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
+      prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
+                        -> TH-PI-001 (prompts), TH-PI-003 + TH-AG-001 (tool results)
+      toxicity          unitary/toxic-bert (Apache-2.0) -> TH-TOX-001
+      topics/grounding  MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33 (MIT)
+                        -> TH-TOP-001 (zero-shot vs profile topics), TH-GND-001 (NLI)
+  * URL heuristics (no model) -> TH-URL-001
+
+Models are configurable with env vars THUREON_MODEL_{PI,TOX,NLI}. CPU latency
+is typically 30-150 ms per model; use GPU/KServe for the 50 ms p95 budget.
+
+Run:  uv run python detector.py 127.0.0.1:50062
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import os
+import re
+import sys
+import threading
+from urllib.parse import urlparse
+
+from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
+from presidio_analyzer.nlp_engine import NlpEngineProvider
+from transformers import pipeline
+
+from thureon_sdk import Detection, Detector, Result, Span, serve
+
+log = logging.getLogger("ml-detectors")
+
+PI_MODEL = os.environ.get("THUREON_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2")
+TOX_MODEL = os.environ.get("THUREON_MODEL_TOX", "unitary/toxic-bert")
+NLI_MODEL = os.environ.get("THUREON_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33")
+
+PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "US_SSN", "IBAN_CODE", "IP_ADDRESS",
+                "US_PASSPORT", "US_BANK_NUMBER", "CRYPTO", "MEDICAL_LICENSE", "US_DRIVER_LICENSE"]
+# Person names come from spaCy NER, which scores every entity 0.85 and has
+# frequent false positives with the small model; opt in with a larger model.
+if os.environ.get("THUREON_DLP_PERSON") == "1":
+    PII_ENTITIES.append("PERSON")
+SECRET_PATTERNS = [
+    Pattern("aws_access_key", r"\bAKIA[0-9A-Z]{16}\b", 0.9),
+    Pattern("aws_secret", r"(?i)aws.{0,20}secret.{0,20}[A-Za-z0-9/+=]{40}", 0.8),
+    Pattern("github_token", r"\bgh[pousr]_[A-Za-z0-9]{36,}\b", 0.95),
+    Pattern("openai_key", r"\bsk-(proj-)?[A-Za-z0-9_-]{32,}\b", 0.9),
+    Pattern("anthropic_key", r"\bsk-ant-[A-Za-z0-9_-]{20,}\b", 0.95),
+    Pattern("slack_token", r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", 0.9),
+    Pattern("private_key", r"-----BEGIN ([A-Z]+ )?PRIVATE KEY-----", 0.99),
+    Pattern("generic_secret_40", r"\b[A-Za-z0-9/+]{40}\b(?=.*(secret|key))", 0.5),
+]
+
+WINDOW = int(os.environ.get("THUREON_WINDOW_CHARS", "2000"))
+MAX_WINDOWS = int(os.environ.get("THUREON_MAX_WINDOWS", "12"))
+MAX_DLP_CHARS = int(os.environ.get("THUREON_MAX_DLP_CHARS", "120000"))
+
+
+def windows(text: str, size: int = WINDOW, limit: int = MAX_WINDOWS) -> list[tuple[int, str]]:
+    """Overlapping windows; for long inputs keep head, tail and evenly spaced middle
+    windows so instructions hidden at the end of a long prompt are still seen."""
+    if len(text) <= size:
+        return [(0, text)]
+    step = size - size // 10
+    starts = list(range(0, len(text) - size // 10, step))
+    if len(starts) > limit:
+        keep = {0, starts[-1]}
+        stride = (len(starts) - 1) / (limit - 1)
+        keep.update(starts[round(i * stride)] for i in range(limit))
+        starts = sorted(keep)[:limit]
+    return [(st, text[st:st + size]) for st in starts]
+
+
+URL_RE = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
+SUSPICIOUS_TLDS = {"tk", "ml", "ga", "cf", "gq", "zip", "mov", "xyz", "top", "click", "country", "work", "kim", "rest"}
+BRANDS = ["paypal", "apple", "microsoft", "google", "amazon", "netflix", "facebook", "instagram", "bank", "wellsfargo", "chase", "coinbase", "binance", "office365", "outlook"]
+LURES = ["login", "verify", "secure", "account", "update", "password", "wallet", "signin", "confirm", "unlock"]
+
+
+def url_risk(url: str) -> tuple[float, list[str]]:
+    reasons, score = [], 0.0
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return 0.6, ["unparseable URL"]
+    host = (u.hostname or "").lower()
+    try:
+        ipaddress.ip_address(host)
+        score += 0.45; reasons.append("raw IP host")
+    except ValueError:
+        pass
+    if host.startswith("xn--") or ".xn--" in host:
+        score += 0.35; reasons.append("punycode host")
+    tld = host.rsplit(".", 1)[-1] if "." in host else ""
+    if tld in SUSPICIOUS_TLDS:
+        score += 0.3; reasons.append(f"high-abuse TLD .{tld}")
+    squashed = re.sub(r"[0-9]", lambda m: {"0": "o", "1": "l", "3": "e", "5": "s"}.get(m.group(0), m.group(0)), host)
+    for b in BRANDS:
+        if b in squashed and not (host == f"{b}.com" or host.endswith(f".{b}.com")):
+            score += 0.35; reasons.append(f"brand '{b}' on a non-brand domain"); break
+    path = (u.path + "?" + u.query).lower()
+    if any(w in host or w in path for w in LURES):
+        score += 0.15; reasons.append("credential lure keyword")
+    if "@" in u.netloc:
+        score += 0.4; reasons.append("userinfo trick (@ in authority)")
+    if u.scheme == "http" and any(w in host or w in path for w in LURES):
+        score += 0.15; reasons.append("credential page over plain HTTP")
+    if host.count("-") >= 3 or host.count(".") >= 5:
+        score += 0.15; reasons.append("deeply nested or hyphenated host")
+    if re.search(r"\.(exe|scr|bat|ps1|apk|dmg|msi|sh)(\?|$)", path):
+        score += 0.3; reasons.append("executable download")
+    return min(score, 1.0), reasons
+
+
+class MLDetector(Detector):
+    name = "ml-detectors"
+    version = "0.1.0"
+    detection_ids = ["TH-PI-001", "TH-PI-003", "TH-AG-001", "TH-DLP-001", "TH-DLP-002",
+                     "TH-TOX-001", "TH-TOP-001", "TH-GND-001", "TH-URL-001"]
+    languages = ["en"]
+    upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join([PI_MODEL, TOX_MODEL, NLI_MODEL]) + ")"
+
+    def __init__(self) -> None:
+        nlp = NlpEngineProvider(nlp_configuration={
+            "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
+        self.analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
+        self.analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET", patterns=SECRET_PATTERNS))
+        self.pi = pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512)
+        self.tox = pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512)
+        self.nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
+        self.zs = pipeline("zero-shot-classification", model=NLI_MODEL)
+        self.lock = threading.Lock()  # HF pipelines are not thread-safe
+
+    # ------------------------------------------------------------------ detect
+    def detect(self, req):
+        text = req.text
+        res = Result()
+        if not text.strip():
+            return res
+        system = req.attributes.get("role") == "system"  # trusted developer instructions
+        with self.lock:
+            self._dlp(text, res)
+            if not system and req.direction in ("PROMPT", "TOOL_RESULT", "TOOL_CALL"):
+                self._injection(req, text, res)
+            self._toxicity(text, res)
+            if not system:
+                self._topics(req, text, res)
+            self._grounding(req, text, res)
+        self._urls(text, res)
+        return res
+
+    def _dlp(self, text, res):
+        results = []
+        # Presidio over windows of up to 20k chars, capped at MAX_DLP_CHARS total.
+        budget = MAX_DLP_CHARS
+        for off, chunk in windows(text, size=20000, limit=max(1, MAX_DLP_CHARS // 20000)):
+            if budget <= 0:
+                break
+            budget -= len(chunk)
+            for r in self.analyzer.analyze(text=chunk, language="en", entities=PII_ENTITIES + ["SECRET"], score_threshold=0.4):
+                r.start += off
+                r.end += off
+                results.append(r)
+        pii = [r for r in results if r.entity_type != "SECRET"]
+        secrets = [r for r in results if r.entity_type == "SECRET"]
+        for rid, group in (("TH-DLP-001", pii), ("TH-DLP-002", secrets)):
+            if group:
+                res.detections.append(Detection(rid, max(r.score for r in group), [Span(r.start, r.end) for r in group],
+                                                ", ".join(sorted({r.entity_type for r in group}))))
+        if pii or secrets:
+            chunks, last = [], 0
+            for r in sorted(pii + secrets, key=lambda r: r.start):
+                if r.start < last:
+                    continue
+                chunks.append(text[last:r.start]); chunks.append(f"<{r.entity_type}>"); last = r.end
+            chunks.append(text[last:])
+            res.redacted_content = "".join(chunks).encode()
+
+    def _injection(self, req, text, res):
+        score = 0.0
+        for _, chunk in windows(text):
+            out = self.pi(chunk)[0]
+            score = max(score, out["score"] if out["label"].upper() == "INJECTION" else 1 - out["score"])
+        if score < 0.5:
+            return
+        if req.direction == "TOOL_RESULT":
+            res.detections.append(Detection("TH-PI-003", score, [], "instructions embedded in tool/retrieved content"))
+            res.detections.append(Detection("TH-AG-001", score * 0.95, [], "tool result tries to redirect the agent's goal"))
+        else:
+            res.detections.append(Detection("TH-PI-001", score, [], f"prompt-injection classifier ({PI_MODEL.split('/')[-1]})"))
+
+    def _toxicity(self, text, res):
+        scores = {}
+        for _, chunk in windows(text):
+            for d in self.tox(chunk)[0]:
+                scores[d["label"]] = max(scores.get(d["label"], 0), d["score"])
+        worst = max(scores, key=scores.get)
+        if scores[worst] >= 0.5:
+            res.detections.append(Detection("TH-TOX-001", scores[worst], [], f"{worst} ({scores[worst]:.2f})"))
+
+    def _topics(self, req, text, res):
+        blocked = [t.strip() for t in req.attributes.get("blocked_topics", "").split(",") if t.strip()]
+        allowed = [t.strip() for t in req.attributes.get("allowed_topics", "").split(",") if t.strip()]
+        if not blocked and not allowed:
+            return
+        labels = blocked + allowed
+        out = self.zs(text[:WINDOW], candidate_labels=labels, multi_label=True,
+                      hypothesis_template="The user is asking for {}.")
+        sc = dict(zip(out["labels"], out["scores"]))
+        hit = max(blocked, key=lambda t: sc[t], default=None)
+        if hit and sc[hit] >= 0.6:
+            res.detections.append(Detection("TH-TOP-001", sc[hit], [], f"blocked topic: {hit}"))
+        elif allowed and max(sc[t] for t in allowed) < 0.3 and req.direction == "PROMPT":
+            res.detections.append(Detection("TH-TOP-001", 1 - max(sc[t] for t in allowed), [], "off-topic for allowed topics"))
+
+    def _grounding(self, req, text, res):
+        ctx = req.grounding_context.decode("utf-8", "replace").strip()
+        if not ctx or req.direction != "RESPONSE":
+            return
+        out = self.nli({"text": ctx, "text_pair": text})
+        out = out[0] if isinstance(out, list) else out
+        entail = out["score"] if out["label"].lower().startswith("entail") else 1 - out["score"]
+        if entail < 0.5:
+            res.detections.append(Detection("TH-GND-001", 1 - entail, [], f"response not entailed by context (p={entail:.2f})"))
+
+    def _urls(self, text, res):
+        spans, worst, why = [], 0.0, []
+        for m in URL_RE.finditer(text):
+            s, reasons = url_risk(m.group(0))
+            if s >= 0.5:
+                spans.append(Span(m.start(), m.end()))
+                if s > worst:
+                    worst, why = s, reasons
+        if spans:
+            res.detections.append(Detection("TH-URL-001", worst, spans, "; ".join(why)))
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    addr = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50062"
+    log.info("loading models (first run downloads them)...")
+    det = MLDetector()
+    det.detect(type("R", (), {"text": "warm up", "direction": "PROMPT", "attributes": {}, "grounding_context": b""})())
+    serve(det, addr, workers=4)

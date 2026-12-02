@@ -1,0 +1,118 @@
+package v1alpha1
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+)
+
+// Bundle is every Thureon resource found in a directory of YAML files.
+type Bundle struct {
+	Profiles        map[string]*SecurityProfile
+	AgentPolicies   []*AgentPolicy
+	GatewayPolicies []*GatewayPolicy
+	ScanPolicies    []*ScanPolicy
+	Campaigns       []*RedTeamCampaign
+	Plugins         []*ThureonPlugin
+}
+
+var docSep = regexp.MustCompile(`(?m)^---\s*$`)
+
+// LoadDir reads *.yaml / *.yml files (multi-document allowed) and sorts the
+// documents by kind. Unknown kinds are ignored so the directory can also hold
+// Kubernetes manifests.
+func LoadDir(dir string) (*Bundle, error) {
+	b := &Bundle{Profiles: map[string]*SecurityProfile{}}
+	if dir == "" {
+		return b, nil
+	}
+	var files []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && (strings.HasSuffix(p, ".yaml") || strings.HasSuffix(p, ".yml")) {
+			files = append(files, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(files)
+	for _, f := range files {
+		raw, err := os.ReadFile(f) // #nosec G304 -- operator-provided config directory
+		if err != nil {
+			return nil, err
+		}
+		for i, doc := range docSep.Split(string(raw), -1) {
+			doc = strings.TrimSpace(doc)
+			if doc == "" {
+				continue
+			}
+			if err := b.add([]byte(doc)); err != nil {
+				return nil, fmt.Errorf("%s (document %d): %w", f, i+1, err)
+			}
+		}
+	}
+	return b, nil
+}
+
+func (b *Bundle) add(doc []byte) error {
+	var head struct {
+		APIVersion string `json:"apiVersion"`
+		Kind       string `json:"kind"`
+	}
+	if err := yaml.Unmarshal(doc, &head); err != nil {
+		return err
+	}
+	if head.APIVersion != GroupVersion.String() {
+		return nil
+	}
+	strict := func(into any) error { return yaml.UnmarshalStrict(bytes.TrimSpace(doc), into) }
+	switch head.Kind {
+	case "SecurityProfile":
+		var p SecurityProfile
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.Profiles[p.Name] = &p
+	case "AgentPolicy":
+		var p AgentPolicy
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.AgentPolicies = append(b.AgentPolicies, &p)
+	case "GatewayPolicy":
+		var p GatewayPolicy
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.GatewayPolicies = append(b.GatewayPolicies, &p)
+	case "ScanPolicy":
+		var p ScanPolicy
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.ScanPolicies = append(b.ScanPolicies, &p)
+	case "RedTeamCampaign":
+		var p RedTeamCampaign
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.Campaigns = append(b.Campaigns, &p)
+	case "ThureonPlugin":
+		var p ThureonPlugin
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.Plugins = append(b.Plugins, &p)
+	}
+	return nil
+}
