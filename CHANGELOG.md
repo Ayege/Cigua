@@ -6,6 +6,9 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 ## [Unreleased]
 
 ### Added
+- README redesigned for enterprise evaluators with real product visuals
+  (`docs/assets/`, recorded with vhs from `hack/demo`); `CONTRIBUTING.md`
+  restored (it was referenced but never created in Phase 0).
 - Maturity plan (`docs/maturity-plan.md`) and roadmap Phases 9–14: Thureon
   Bench, Bench-driven scanner completion, vendor integrations, continuous
   learning, Tier D ecosystem adapters, v1.0 GA hardening.

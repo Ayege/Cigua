@@ -1,0 +1,4 @@
+# Demo stack detector endpoints (separate ports from the e2e suites).
+plugins:
+  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:50071"}
+  - {name: ml-detectors, kind: Detector, endpoint: "127.0.0.1:50072"}
