@@ -1,0 +1,135 @@
+// Package cli is the command framework and shared helpers for the thureon CLI
+// (an inbound adapter). Commands are registered by cmd/thureon, which wires
+// outbound adapters into use cases.
+package cli
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/thureon/thureon/adapters/present/ocsf"
+	"github.com/thureon/thureon/adapters/present/sarif"
+	"github.com/thureon/thureon/adapters/present/table"
+	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/thureon/thureon/core/domain"
+)
+
+// Env is what every command receives.
+type Env struct {
+	Out, Err io.Writer
+	Version  string
+	Catalog  *domain.Catalog
+	Getenv   func(string) string
+}
+
+// Command is one CLI command ("scan", "policy test", ...).
+type Command struct {
+	Name    string // space-separated path, e.g. "policy test"
+	Summary string
+	Run     func(ctx context.Context, env *Env, args []string) int
+}
+
+// App dispatches commands.
+type App struct {
+	cmds map[string]Command
+}
+
+// New creates an app with commands.
+func New(cmds ...Command) *App {
+	a := &App{cmds: map[string]Command{}}
+	for _, c := range cmds {
+		a.cmds[c.Name] = c
+	}
+	return a
+}
+
+// Run dispatches args to the longest matching command name.
+func (a *App) Run(ctx context.Context, env *Env, args []string) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		a.usage(env.Out)
+		return 0
+	}
+	for n := min(3, len(args)); n >= 1; n-- {
+		name := strings.Join(args[:n], " ")
+		if c, ok := a.cmds[name]; ok {
+			return c.Run(ctx, env, args[n:])
+		}
+	}
+	fmt.Fprintf(env.Err, "thureon: unknown command %q; run `thureon help`\n", strings.Join(args, " "))
+	return 2
+}
+
+func (a *App) usage(w io.Writer) {
+	fmt.Fprintln(w, "thureon: open-source AI security platform\n\nCommands:")
+	names := make([]string, 0, len(a.cmds))
+	for n := range a.cmds {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		fmt.Fprintf(w, "  %-22s %s\n", n, a.cmds[n].Summary)
+	}
+	fmt.Fprintln(w, "\nRun `thureon <command> -h` for flags.")
+}
+
+// Flags creates a flag set that writes errors to env.Err.
+func Flags(env *Env, name string) *flag.FlagSet {
+	fs := flag.NewFlagSet("thureon "+name, flag.ContinueOnError)
+	fs.SetOutput(env.Err)
+	return fs
+}
+
+// LoadProfile loads a SecurityProfile file, or the default profile if path is empty.
+func LoadProfile(path string) (domain.Profile, error) {
+	if path == "" {
+		return domain.DefaultProfile(), nil
+	}
+	p, err := v1alpha1.LoadProfile(path)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	return p.ToDomain()
+}
+
+// WriteFindings renders findings in the requested format: table|json|ocsf|sarif.
+func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error {
+	w := env.Out
+	if outPath != "" && outPath != "-" {
+		f, err := os.Create(outPath)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		w = f
+	}
+	switch format {
+	case "", "table":
+		return table.Findings(w, fs)
+	case "ocsf", "json":
+		b, err := ocsf.MarshalLines(fs, env.Catalog, ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: env.Version})
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(b)
+		return err
+	case "sarif":
+		b, err := sarif.Render(fs, env.Catalog, env.Version)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(append(b, '\n'))
+		return err
+	}
+	return fmt.Errorf("unknown format %q (table|json|ocsf|sarif)", format)
+}
+
+// StringList is a repeatable string flag.
+type StringList []string
+
+func (s *StringList) String() string     { return strings.Join(*s, ",") }
+func (s *StringList) Set(v string) error { *s = append(*s, v); return nil }

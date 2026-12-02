@@ -59,20 +59,27 @@ func loadModules(withTests bool, extraDirs ...string) (map[string]string, error)
 		return nil, err
 	}
 	for _, dir := range extraDirs {
-		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		// os.Root confines reads to dir (no symlink escape).
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, fmt.Errorf("policy dir %s: %w", dir, err)
+		}
+		fsys := root.FS()
+		err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".rego") {
 				return err
 			}
 			if !withTests && strings.HasSuffix(p, "_test.rego") {
 				return nil
 			}
-			b, err := os.ReadFile(p)
+			b, err := fs.ReadFile(fsys, p)
 			if err != nil {
 				return err
 			}
-			mods[p] = string(b)
+			mods[filepath.Join(dir, p)] = string(b)
 			return nil
 		})
+		_ = root.Close()
 		if err != nil {
 			return nil, fmt.Errorf("policy dir %s: %w", dir, err)
 		}

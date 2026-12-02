@@ -1,0 +1,221 @@
+// Package ocsf renders domain findings as OCSF 1.8 events wrapped in
+// CloudEvents 1.0. It is the only place that knows the OCSF schema (ADR-0002).
+package ocsf
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+)
+
+// Version is the pinned OCSF schema version (contracts/VERSIONS).
+const Version = "1.8.0"
+
+// Product identifies Thureon in OCSF metadata.
+type Product struct {
+	Name, Vendor, Version string
+}
+
+// DefaultProduct is used when the caller does not set one.
+var DefaultProduct = Product{Name: "Thureon", Vendor: "Thureon", Version: "0.0.0-dev"}
+
+// Class uids used by Thureon.
+const (
+	ClassVulnerabilityFinding = 2002
+	ClassComplianceFinding    = 2003
+	ClassDetectionFinding     = 2004
+)
+
+var classNames = map[int]string{
+	ClassVulnerabilityFinding: "Vulnerability Finding",
+	ClassComplianceFinding:    "Compliance Finding",
+	ClassDetectionFinding:     "Detection Finding",
+}
+
+// SeverityID maps domain severities to OCSF severity_id.
+func SeverityID(s domain.Severity) int {
+	switch s {
+	case domain.SeverityInfo:
+		return 1
+	case domain.SeverityLow:
+		return 2
+	case domain.SeverityMedium:
+		return 3
+	case domain.SeverityHigh:
+		return 4
+	case domain.SeverityCritical:
+		return 5
+	}
+	return 0
+}
+
+var severityCaption = map[int]string{0: "Unknown", 1: "Informational", 2: "Low", 3: "Medium", 4: "High", 5: "Critical"}
+
+// actionID maps domain actions to OCSF action_id / disposition_id.
+func actionIDs(a domain.Action) (actionID int, action string, dispositionID int, disposition string) {
+	switch a {
+	case domain.ActionAllow:
+		return 1, "Allowed", 1, "Allowed"
+	case domain.ActionFlag:
+		return 1, "Allowed", 17, "Logged"
+	case domain.ActionRedact:
+		return 3, "Modified", 11, "Alert"
+	case domain.ActionRequireApproval:
+		return 2, "Denied", 15, "Detected"
+	default:
+		return 2, "Denied", 2, "Blocked"
+	}
+}
+
+// Event renders one finding as an OCSF event object.
+func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
+	class := ClassDetectionFinding
+	e, known := cat.Lookup(f.DetectionID)
+	if known && e.OCSFClass != 0 {
+		class = e.OCSFClass
+	}
+	sev := SeverityID(f.Severity)
+	aid, aname, did, dname := actionIDs(f.Action)
+	ts := f.Time
+	if ts.IsZero() {
+		ts = time.Now()
+	}
+	info := map[string]any{
+		"uid":   f.ID,
+		"title": f.Title,
+		"desc":  f.Message,
+		"types": []string{string(f.Category)},
+		"analytic": map[string]any{
+			"uid": string(f.DetectionID), "name": f.Title, "type_id": 1, "type": "Rule",
+		},
+		"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
+	}
+	ev := map[string]any{
+		"class_uid":     class,
+		"class_name":    classNames[class],
+		"category_uid":  2,
+		"category_name": "Findings",
+		"activity_id":   1,
+		"activity_name": "Create",
+		"type_uid":      class*100 + 1,
+		"severity_id":   sev,
+		"severity":      severityCaption[sev],
+		"status_id":     1,
+		"status":        "New",
+		"time":          ts.UnixMilli(),
+		"message":       f.Message,
+		"metadata": map[string]any{
+			"version": Version,
+			"uid":     f.ID,
+			"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
+		},
+		"finding_info": info,
+		"resources": []any{map[string]any{
+			"name": f.Resource.Name, "type": f.Resource.Kind, "uid": f.Resource.Location,
+		}},
+	}
+	if class == ClassDetectionFinding {
+		ev["action_id"], ev["action"] = aid, aname
+		ev["disposition_id"], ev["disposition"] = did, dname
+		ev["confidence_score"] = int(f.Score * 100)
+	}
+	if class == ClassVulnerabilityFinding {
+		ev["vulnerabilities"] = []any{map[string]any{
+			"title": f.Title, "desc": f.Message, "severity": severityCaption[sev],
+			"remediation":       map[string]any{"desc": f.Remediation},
+			"affected_packages": []any{},
+		}}
+	}
+	if class == ClassComplianceFinding {
+		ev["compliance"] = map[string]any{
+			"control": string(f.DetectionID), "status_id": 3, "status": "Fail",
+			"standards": []string{"Thureon AI posture"},
+		}
+		if f.Remediation != "" {
+			ev["remediation"] = map[string]any{"desc": f.Remediation}
+		}
+	}
+	if f.Evidence != "" {
+		ev["evidences"] = []any{map[string]any{"data": map[string]any{"excerpt": f.Evidence}}}
+	}
+	unmapped := map[string]any{"thureon_source": f.Source, "thureon_action": f.Action.String()}
+	if known {
+		if len(e.OWASPLLM) > 0 {
+			unmapped["owasp_llm"] = e.OWASPLLM
+		}
+		if len(e.OWASPAgentic) > 0 {
+			unmapped["owasp_agentic"] = e.OWASPAgentic
+		}
+		if len(e.ATLAS) > 0 {
+			unmapped["mitre_atlas"] = e.ATLAS
+		}
+	}
+	for k, v := range f.Attributes {
+		if v != "" {
+			unmapped[k] = v
+		}
+	}
+	if f.Resource.Line > 0 {
+		unmapped["line"] = f.Resource.Line
+	}
+	if f.Resource.Digest != "" {
+		unmapped["digest"] = f.Resource.Digest
+	}
+	ev["unmapped"] = unmapped
+	return ev
+}
+
+// CloudEvent event types (docs/architecture.md).
+const (
+	TypeFinding           = "dev.thureon.finding.v1"
+	TypeVerdict           = "dev.thureon.verdict.v1"
+	TypeAssetDiscovered   = "dev.thureon.asset.discovered.v1"
+	TypeScanRequested     = "dev.thureon.scan.requested.v1"
+	TypeCampaignCompleted = "dev.thureon.campaign.completed.v1"
+	TypeTrustChanged      = "dev.thureon.trust.changed.v1"
+)
+
+// CloudEvent wraps data in a CloudEvents 1.0 structured-mode envelope.
+func CloudEvent(id, source, typ string, t time.Time, data any) map[string]any {
+	return map[string]any{
+		"specversion":     "1.0",
+		"id":              id,
+		"source":          source,
+		"type":            typ,
+		"time":            t.UTC().Format(time.RFC3339Nano),
+		"datacontenttype": "application/json",
+		"data":            data,
+	}
+}
+
+// FindingEvent renders a finding as a CloudEvent with OCSF data.
+func FindingEvent(f domain.Finding, cat *domain.Catalog, p Product, source string) map[string]any {
+	ev := Event(f, cat, p)
+	ce := CloudEvent(f.ID, source, TypeFinding, f.Time, ev)
+	ce["dataschema"] = "https://schema.ocsf.io/" + Version + "/classes/" + schemaName(ev["class_uid"].(int))
+	return ce
+}
+
+func schemaName(class int) string {
+	switch class {
+	case ClassVulnerabilityFinding:
+		return "vulnerability_finding"
+	case ClassComplianceFinding:
+		return "compliance_finding"
+	}
+	return "detection_finding"
+}
+
+// MarshalLines renders findings as newline-delimited OCSF JSON.
+func MarshalLines(fs []domain.Finding, cat *domain.Catalog, p Product) ([]byte, error) {
+	var out []byte
+	for _, f := range fs {
+		b, err := json.Marshal(Event(f, cat, p))
+		if err != nil {
+			return nil, err
+		}
+		out = append(append(out, b...), '\n')
+	}
+	return out, nil
+}

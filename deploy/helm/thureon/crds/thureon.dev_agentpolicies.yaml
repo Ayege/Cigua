@@ -1,0 +1,157 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: agentpolicies.thureon.dev
+spec:
+  group: thureon.dev
+  names:
+    kind: AgentPolicy
+    listKind: AgentPolicyList
+    plural: agentpolicies
+    singular: agentpolicy
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: AgentPolicy authorizes agent tool calls and A2A peers.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: AgentPolicySpec is zero-trust tool-call policy for agent
+              identities.
+            properties:
+              agents:
+                description: Agents are SPIFFE ids or globs.
+                items:
+                  type: string
+                type: array
+              allow:
+                items:
+                  description: ToolRule matches tool calls; server and tool accept
+                    "*" globs.
+                  properties:
+                    args:
+                      additionalProperties:
+                        description: ArgConstraint restricts a tool argument.
+                        properties:
+                          deny:
+                            items:
+                              type: string
+                            type: array
+                          enum:
+                            items:
+                              type: string
+                            type: array
+                          maxLength:
+                            type: integer
+                          pattern:
+                            type: string
+                        type: object
+                      type: object
+                    server:
+                      type: string
+                    tool:
+                      type: string
+                  type: object
+                type: array
+              allowedPeers:
+                description: AllowedPeers are A2A agents (SPIFFE ids/globs) these
+                  agents may call.
+                items:
+                  type: string
+                type: array
+              defaultAction:
+                default: block
+                enum:
+                - allow
+                - flag
+                - block
+                type: string
+              deny:
+                items:
+                  description: ToolRule matches tool calls; server and tool accept
+                    "*" globs.
+                  properties:
+                    args:
+                      additionalProperties:
+                        description: ArgConstraint restricts a tool argument.
+                        properties:
+                          deny:
+                            items:
+                              type: string
+                            type: array
+                          enum:
+                            items:
+                              type: string
+                            type: array
+                          maxLength:
+                            type: integer
+                          pattern:
+                            type: string
+                        type: object
+                      type: object
+                    server:
+                      type: string
+                    tool:
+                      type: string
+                  type: object
+                type: array
+              profile:
+                type: string
+              requireApproval:
+                items:
+                  description: ToolRule matches tool calls; server and tool accept
+                    "*" globs.
+                  properties:
+                    args:
+                      additionalProperties:
+                        description: ArgConstraint restricts a tool argument.
+                        properties:
+                          deny:
+                            items:
+                              type: string
+                            type: array
+                          enum:
+                            items:
+                              type: string
+                            type: array
+                          maxLength:
+                            type: integer
+                          pattern:
+                            type: string
+                        type: object
+                      type: object
+                    server:
+                      type: string
+                    tool:
+                      type: string
+                  type: object
+                type: array
+            required:
+            - agents
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true

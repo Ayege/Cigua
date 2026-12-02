@@ -1,3 +1,10 @@
 # plugins
 
-Reference detector, scanner, target-adapter and inventory plugins, each built as its own signed, digest-pinned image. `index.yaml` (Phase 1) lists the approved plugins and is checked by `hack/maturity-gate`. Every plugin must pass the Tier C bar in ADR-0001.
+Reference plugins, each built as its own signed, digest-pinned image.
+
+| Plugin | Kind | Notes |
+|---|---|---|
+| `toy-detector/` | Detector (Go) | Regex toy for the conformance kit; not a real detector |
+| `toy-detector-py/` | Detector (Python SDK) | Same behavior, shows the SDK |
+
+`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `thureon plugin verify`.

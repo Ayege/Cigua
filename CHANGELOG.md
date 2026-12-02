@@ -20,7 +20,21 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   and generated Go stubs; `make proto`, `make policy-test`.
 - ADR-0004: AAIF projects (tier L) and Go 1.26 toolchain baseline.
 
+- Presenters: OCSF 1.8 (Detection/Vulnerability/Compliance Finding) wrapped in
+  CloudEvents 1.0, SARIF 2.1.0, terminal tables.
+- Plugin runtime (`adapters/outbound/pluginrt`): gRPC DetectorRunner and
+  TargetAdapter clients; plugins file mirroring the ThureonPlugin CRD.
+- CRD types `thureon.dev/v1alpha1` (ThureonPlugin, SecurityProfile, ScanPolicy,
+  GatewayPolicy, AgentPolicy, RedTeamCampaign, AIAsset, SkillTrust) with
+  generated deepcopy and CRD manifests; converters to the domain.
+- Conformance kit (`conformance/`) and `thureon plugin verify`; toy detectors in
+  Go and Python pass it (Phase 1 exit criterion).
+- Python SDK `thureon-sdk` (Detector base class + `serve`, `run_scanner`).
+- CLI framework; commands `version`, `catalog`, `policy test`, `plugin verify`.
+
 ### Changed
+- golangci-lint v2 (depguard + gosec), GitHub Actions pinned by commit SHA,
+  Python SDK CI job, `make generate` drift check.
 - go.mod: Go 1.26.0 minimum, toolchain go1.27.4 (current dependencies require it).
 - Maturity gate accepts tier L (AAIF) entries.
 

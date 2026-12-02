@@ -1,0 +1,80 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: skilltrusts.thureon.dev
+spec:
+  group: thureon.dev
+  names:
+    kind: SkillTrust
+    listKind: SkillTrustList
+    plural: skilltrusts
+    singular: skilltrust
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: SkillTrust records the trust lifecycle of an Agent Skill or MCP
+          server.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: SkillTrustSpec requests a trust state for a skill digest.
+            properties:
+              desired:
+                enum:
+                - trusted
+                - revoked
+                - reevaluate
+                type: string
+              digest:
+                type: string
+              name:
+                type: string
+              reason:
+                type: string
+            required:
+            - desired
+            - digest
+            - name
+            type: object
+          status:
+            description: SkillTrustStatus is the recorded lifecycle.
+            properties:
+              actor:
+                type: string
+              history:
+                items:
+                  type: string
+                type: array
+              reason:
+                type: string
+              state:
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
