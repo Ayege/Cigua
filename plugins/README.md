@@ -22,3 +22,6 @@ Reference plugins, each built as its own signed, digest-pinned image.
   ([ADR-0010](../docs/adr/0010-normalization-pre-pass.md)).
 - Every plugin is measured by [Thureon Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`thureon bench gate`).
+- Pin upstream tools in a `requirements.txt` or `go.mod` next to the plugin,
+  not inline in the Dockerfile, so Dependabot proposes upgrades (new probes
+  and signatures) and the Bench gate checks each one.

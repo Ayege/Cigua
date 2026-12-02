@@ -47,7 +47,7 @@ AI applications and agents create attack surfaces that classic security tools do
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists with argument constraints, human-in-the-loop approvals, goal-hijack and memory-poisoning detection, MCP and A2A inspection, Thureon MCP server | ✅ |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
 | **Red Teaming** | 25-probe attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
-| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); 11 posture rules; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
+| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); 13 posture rules, including known-vulnerable and malicious AI packages and MCP servers from a daily-synced OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Findings & integrations** | OCSF CloudEvents bus, Prometheus metrics and alerts, Grafana dashboard, SARIF, PolicyReports | ✅ |
 | **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Backstage console | ✅ |
 
@@ -136,6 +136,7 @@ Details: [docs/architecture.md](docs/architecture.md) · [ADRs](docs/adr/) · [t
 make build                                         # needs Go ≥ 1.21 (fetches the pinned toolchain)
 ./bin/thureon ci examples/vulnerable-agent-repo    # fails: pickle RCE, poisoned MCP, malicious skill
 ./bin/thureon ci examples/clean-agent-repo         # passes
+./bin/thureon intel sync --path . && ./bin/thureon posture --path .   # known-vulnerable or malicious AI packages and MCP servers
 ```
 
 **Run the runtime guard locally with real detectors:**
@@ -216,7 +217,7 @@ Thureon is **pre-1.0**. All eight roadmap phases are implemented and tested; it 
 | [Runtime guard & gateway](docs/runtime-guard.md) | Modes, protocols, actions, limits, gateways |
 | [Agent security](docs/agent-security.md) | Identity, tool policy, approvals, MCP/A2A |
 | [Red teaming](docs/red-teaming.md) | Attack library, targets, gates, scheduling |
-| [Inventory & posture](docs/inventory-posture.md) | Discovery, posture rules, AI-BOM, Falco |
+| [Inventory & posture](docs/inventory-posture.md) | Discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Thureon Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
 | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan to v1.0](docs/maturity-plan.md) | Parity and plans |
 | [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Session record](docs/sessions/2026-12-01.md) | Security design, decisions, open items |

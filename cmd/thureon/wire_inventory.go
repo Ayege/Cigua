@@ -24,6 +24,7 @@ import (
 	"github.com/thureon/thureon/adapters/present/cyclonedx"
 	"github.com/thureon/thureon/adapters/present/policyreport"
 	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/thureon/thureon/catalog"
 	"github.com/thureon/thureon/core/app"
 	"github.com/thureon/thureon/core/domain"
 	"github.com/thureon/thureon/core/ports"
@@ -43,6 +44,8 @@ type invFlags struct {
 	paths, otlp, gateways         cli.StringList
 	cluster                       bool
 	custodian, trustDomain, trust string
+	intelDir                      string
+	intelNote                     string // set by discover when packages exist but the cache is empty
 }
 
 func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string, error)) {
@@ -55,13 +58,14 @@ func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string
 	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output directory (deploy/custodian policies)")
 	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
 	fs.StringVar(&f.trust, "trust-store", filepath.Join(".thureon", "trust.json"), "skill trust store")
+	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache from `thureon intel sync` (TH-POS-012/013)")
 	return f, func(args []string) ([]string, error) { return cli.Parse(fs, args) }
 }
 
 func (f *invFlags) sources() ([]ports.InventorySource, error) {
 	var src []ports.InventorySource
 	for _, p := range f.paths {
-		src = append(src, &inventory.Filesystem{Root: p, TrustStore: &store.FileTrust{Path: f.trust}})
+		src = append(src, &inventory.Filesystem{Root: p, TrustStore: &store.FileTrust{Path: f.trust}, Watch: catalog.AIPackages()})
 	}
 	if f.cluster {
 		cfg, err := ctrl.GetConfig()
@@ -84,7 +88,7 @@ func (f *invFlags) sources() ([]ports.InventorySource, error) {
 		src = append(src, &inventory.Custodian{OutputDir: f.custodian})
 	}
 	if len(src) == 0 {
-		src = append(src, &inventory.Filesystem{Root: ".", TrustStore: &store.FileTrust{Path: f.trust}})
+		src = append(src, &inventory.Filesystem{Root: ".", TrustStore: &store.FileTrust{Path: f.trust}, Watch: catalog.AIPackages()})
 	}
 	return src, nil
 }
@@ -94,7 +98,19 @@ func discover(ctx context.Context, f *invFlags) (app.DiscoveryReport, error) {
 	if err != nil {
 		return app.DiscoveryReport{}, err
 	}
-	return (&app.DiscoverAssets{Sources: src, Clock: sys.Clock{}}).Discover(ctx)
+	rep, err := (&app.DiscoverAssets{Sources: src, Clock: sys.Clock{}}).Discover(ctx)
+	if err != nil || f.intelDir == "" || len(app.PackagesOf(rep.Assets)) == 0 {
+		return rep, err
+	}
+	advs, err := (&store.Advisories{Dir: f.intelDir}).List(ctx)
+	if err != nil {
+		return rep, fmt.Errorf("intel cache: %w", err)
+	}
+	if len(advs) == 0 {
+		f.intelNote = "note: no threat-intel cache; run `thureon intel sync` to check AI packages and MCP servers for known vulnerabilities"
+	}
+	rep.Assets = app.MatchAdvisories(rep.Assets, advs)
+	return rep, nil
 }
 
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {
@@ -200,6 +216,9 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	fmt.Fprintf(env.Out, "\n%d assets, %d posture findings\n", len(rep.Assets), len(fs))
+	if f.intelNote != "" {
+		fmt.Fprintln(env.Err, f.intelNote)
+	}
 	if reportOut != "" {
 		var docs []byte
 		for i, r := range policyreport.Render(fs, time.Now()) {

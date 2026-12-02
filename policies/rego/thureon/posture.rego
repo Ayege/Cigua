@@ -87,4 +87,30 @@ violations contains v if {
 	v := {"asset_id": a.id, "detection_id": "TH-POS-011", "message": sprintf("service %s calls %s directly, bypassing the AI gateway", [prop(a, "service"), prop(a, "provider_host")]), "remediation": "Route LLM traffic through the Thureon gateway (Envoy Gateway + guard)."}
 }
 
+# Threat intel (core/app.MatchAdvisories annotates package-bearing assets
+# from the local advisory cache, refreshed by `thureon intel sync`).
+violations contains v if {
+	some a in input.assets
+	ids := prop(a, "advisories")
+	ids != ""
+	fix := object.get({true: sprintf("Upgrade %s to %s or later.", [prop(a, "package"), prop(a, "fixed_in")]), false: sprintf("No fixed version is published for %s: remove it or isolate it.", [prop(a, "package")])}, prop(a, "fixed_in") != "", "")
+	v := {"asset_id": a.id, "detection_id": "TH-POS-012", "severity": prop(a, "advisory_severity"), "message": sprintf("%s %s %s has %s", [prop(a, "ecosystem"), prop(a, "package"), prop(a, "version"), advisory_list(ids)]), "remediation": fix}
+}
+
+# advisory_list renders "2 known vulnerabilities (GHSA-a, GHSA-b)", capped at 3 ids.
+advisory_list(ids) := s if {
+	all := split(ids, ",")
+	n := count(all)
+	shown := concat(", ", array.slice(all, 0, 3))
+	more := object.get({true: sprintf(" and %d more", [n - 3]), false: ""}, n > 3, "")
+	noun := object.get({true: "known vulnerability", false: "known vulnerabilities"}, n == 1, "")
+	s := sprintf("%d %s (%s%s)", [n, noun, shown, more])
+}
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "malicious") == "true"
+	v := {"asset_id": a.id, "detection_id": "TH-POS-013", "message": sprintf("%s package %s is reported malicious (%s)", [prop(a, "ecosystem"), prop(a, "package"), prop(a, "malicious_advisories")]), "remediation": "Remove it now, rotate any credentials it could read, and review what it ran."}
+}
+
 decision := {"allowed": count(violations) == 0, "action": "flag", "reasons": [], "violations": [v | some v in violations]}

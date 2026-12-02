@@ -47,6 +47,8 @@ boundary. Each mitigation names where it is implemented and how it is tested.
 | T16 | 5 | S | Offline key-only attestations are not admitted by Kyverno 1.20 | Use keyless signing (Rekor) or a self-hosted Rekor (ADR-0005) | phase3 notes |
 | T17 | build | T | Detector plugin upgrade silently degrades detection or over-blocks | Thureon Bench scorecards and Rego regression gate in CI (ADR-0009) | `make bench-gate`, bench Rego tests |
 | T19 | 1 | E | Pickle payload uses a callable outside the denylist (e.g. under a safe-listed package) | Denylist checked before safe prefixes; code-executing stdlib modules denied; unknown imports reported; scanner corpus with published bypasses | scanner Bench suite, pickle tests |
+| T20 | 1 | T | A known-vulnerable or malicious AI package or MCP server runs in an agent or assistant | OSV threat-intel cache matched against MCP launch commands and AI dependency manifests (TH-POS-012/013); daily sync; opt-in PR gate (ADR-0011) | `TestIntelExitCriterion`, intel core and Rego tests |
+| T21 | build | T | Poisoned or unavailable advisory feed hides or invents findings | Records fetched over HTTPS from OSV (OpenSSF); size-capped responses; atomic cache writes; a sync failure leaves the previous cache in place; severities come from GHSA, malicious only from `MAL-*` ids | intel adapter tests |
 | T18 | build | I | Benchmark datasets or scorecards leak attack payloads or personal data | Scorecards hold sample ids only; public datasets imported locally from pinned revisions, not committed; seed suite is synthetic | bench store tests; ADR-0009 |
 
 ## Residual risks and open items

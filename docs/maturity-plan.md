@@ -329,6 +329,15 @@ runtime verdict ─► feedback (TP/FP label, appeal) ─► redacted sample sto
 - **Threat intel ingestion (scheduled):** new garak/PyRIT probes, MITRE ATLAS
   and OWASP updates, AVID and OSV advisories for AI packages. The output is
   catalog updates, new red-team probes and new posture rules, opened as PRs.
+  **Done (2026-12-02, ADR-0011):** `thureon intel sync|list` with an OSV
+  `AdvisorySource` and an offline `AdvisoryStore` cache; MCP launch commands
+  and the AI package watchlist are matched in core (`MatchAdvisories`) and
+  reported as TH-POS-012 (vulnerable) and TH-POS-013 (malicious); a daily
+  workflow opens an issue with new advisories and Bench dataset drift;
+  Dependabot proposes upstream detector and probe upgrades (Coraza/CRS,
+  garak, modelscan, picklescan, ML detectors), each gated by Bench; the scan
+  action has an opt-in `intel` input. Still open here: ATLAS/OWASP catalog
+  diffs, AVID, and an operator CronJob so clusters sync without the CLI.
 - **Poisoning defenses:** quorum for label flips on high-severity ids, anomaly
   detection on label sources, and a hard rule that labels never remove a
   BLOCK decision without review.

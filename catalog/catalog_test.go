@@ -38,3 +38,16 @@ func TestParseRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestAIPackages(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range AIPackages() {
+		if p.Name == "" || seen[p.Key()] {
+			t.Fatalf("empty or duplicate watchlist entry %q", p.Key())
+		}
+		seen[p.Key()] = true
+	}
+	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] {
+		t.Fatal("watchlist misses core AI packages")
+	}
+}

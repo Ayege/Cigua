@@ -1,0 +1,2 @@
+# Upstream pin; Dependabot proposes upgrades, CI re-benchmarks them.
+modelscan==0.8.8
