@@ -11,9 +11,9 @@ sys.path.insert(0, HERE)
 
 import fixtures as fx  # noqa: E402
 from extractor import OCRExtractor, text_layer_only  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2 as pb  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
-from thureon_sdk.extractor import build_extractor_server  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2 as pb  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
+from cigua_sdk.extractor import build_extractor_server  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which(os.environ.get("TESSERACT_BIN", "tesseract")) is None,
                                 reason="tesseract is not installed")

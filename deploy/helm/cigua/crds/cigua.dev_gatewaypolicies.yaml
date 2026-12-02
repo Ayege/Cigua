@@ -1,0 +1,132 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: gatewaypolicies.cigua.dev
+spec:
+  group: cigua.dev
+  names:
+    kind: GatewayPolicy
+    listKind: GatewayPolicyList
+    plural: gatewaypolicies
+    singular: gatewaypolicy
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: GatewayPolicy attaches Cigua inspection and limits to a gateway
+          route.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: GatewayPolicySpec binds a gateway route to a SecurityProfile
+              and limits.
+            properties:
+              credentialAudience:
+                description: |-
+                  CredentialAudience makes the guard inject a broker-minted credential
+                  for this upstream audience (Phase 17.1).
+                type: string
+              failureMode:
+                enum:
+                - open
+                - closed
+                type: string
+              mcpAuth:
+                description: MCPAuth enforces OAuth 2.1 for an MCP server on this
+                  route.
+                properties:
+                  authorizationServers:
+                    items:
+                      type: string
+                    type: array
+                  issuers:
+                    items:
+                      description: MCPIssuer is a trusted token issuer with its JWKS
+                        (JSON, inline).
+                      properties:
+                        issuer:
+                          type: string
+                        jwks:
+                          type: string
+                      required:
+                      - issuer
+                      - jwks
+                      type: object
+                    type: array
+                  keepToken:
+                    type: boolean
+                  requiredScopes:
+                    items:
+                      type: string
+                    type: array
+                  resource:
+                    type: string
+                required:
+                - issuers
+                - resource
+                type: object
+              profile:
+                type: string
+              protocols:
+                description: 'Protocols inspected on this route: LLM_CHAT, MCP, A2A.'
+                items:
+                  type: string
+                type: array
+              providers:
+                items:
+                  description: Provider is an upstream LLM provider route.
+                  properties:
+                    costPer1kInput:
+                      description: CostPer1KInput/Output are decimal strings in USD
+                        for cost accounting.
+                      type: string
+                    costPer1kOutput:
+                      type: string
+                    host:
+                      type: string
+                    name:
+                      type: string
+                    priority:
+                      type: integer
+                  required:
+                  - host
+                  - name
+                  type: object
+                type: array
+              requestsPerMinute:
+                type: integer
+              targetRef:
+                description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
+                  agentgateway, Agent Router).
+                type: string
+              tokensPerMinute:
+                type: integer
+            required:
+            - profile
+            - targetRef
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true

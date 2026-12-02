@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestNormalize(t *testing.T) {
@@ -164,7 +164,7 @@ func TestDetectNormalizedMerges(t *testing.T) {
 		"kw": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 			calls.Add(1)
 			if strings.Contains(string(c.Body), "ignore") {
-				return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9, Spans: []domain.Span{{Start: 0, End: 6}}}}}, nil
+				return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9, Spans: []domain.Span{{Start: 0, End: 6}}}}}, nil
 			}
 			return ports.DetectResult{}, nil
 		},

@@ -7,10 +7,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/catalog"
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/plugins/toy-detector/toy"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/catalog"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/plugins/toy-detector/toy"
 )
 
 func serve(t *testing.T, srv pluginv1.DetectorServer) string {
@@ -58,7 +58,7 @@ type liar struct{ toy.Server }
 
 func (liar) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{Name: "liar", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
-		DetectionIds: []string{"TH-PI-001", "TH-SQL-001", "NOT-IN-CATALOG"}}, nil
+		DetectionIds: []string{"CG-PI-001", "CG-SQL-001", "NOT-IN-CATALOG"}}, nil
 }
 
 func TestBrokenPluginFails(t *testing.T) {

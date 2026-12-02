@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Quarantines is the kill switch (Phase 17.9): every guard blocks all

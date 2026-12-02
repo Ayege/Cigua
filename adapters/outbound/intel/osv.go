@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // DefaultOSVURL is the public OSV.dev API (OpenSSF). It aggregates GitHub
@@ -197,7 +197,7 @@ func (o *OSV) do(ctx context.Context, method, path string, body, out any) error 
 	return json.Unmarshal(b, out)
 }
 
-// osvRecord is the subset of the OSV schema Thureon uses.
+// osvRecord is the subset of the OSV schema Cigua uses.
 type osvRecord struct {
 	ID               string    `json:"id"`
 	Summary          string    `json:"summary"`

@@ -236,7 +236,7 @@ wheels = [
 ]
 
 [[package]]
-name = "thureon-sdk"
+name = "cigua-sdk"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

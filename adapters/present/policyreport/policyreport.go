@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
-// ReportName is the PolicyReport name Thureon owns in each namespace.
-const ReportName = "thureon-ai-posture"
+// ReportName is the PolicyReport name Cigua owns in each namespace.
+const ReportName = "cigua-ai-posture"
 
 func severity(s domain.Severity) string {
 	switch s {
@@ -49,7 +49,7 @@ func Render(fs []domain.Finding, now time.Time) []map[string]any {
 	for _, f := range fs {
 		ref, ns := resourceRef(f.Resource.Location)
 		r := map[string]any{
-			"source": "thureon", "policy": string(f.DetectionID), "rule": f.Title, "category": "AI posture",
+			"source": "cigua", "policy": string(f.DetectionID), "rule": f.Title, "category": "AI posture",
 			"severity": severity(f.Severity), "result": "fail", "scored": true, "message": f.Message,
 			"timestamp":  map[string]any{"seconds": now.Unix(), "nanos": int64(0)},
 			"properties": map[string]any{"remediation": f.Remediation, "location": f.Resource.Location, "asset_kind": f.Resource.Kind},
@@ -67,7 +67,7 @@ func Render(fs []domain.Finding, now time.Time) []map[string]any {
 	sort.Strings(nss)
 	var out []map[string]any
 	for _, ns := range nss {
-		meta := map[string]any{"name": ReportName, "labels": map[string]any{"app.kubernetes.io/managed-by": "thureon"}}
+		meta := map[string]any{"name": ReportName, "labels": map[string]any{"app.kubernetes.io/managed-by": "cigua"}}
 		kind := "PolicyReport"
 		if ns == "" {
 			kind = "ClusterPolicyReport"

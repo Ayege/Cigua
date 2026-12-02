@@ -1,5 +1,5 @@
-# Thureon detector plugin: OWASP Coraza + CRS. Build from the repo root:
-#   docker build -f plugins/coraza-detector/Dockerfile -t thureon-coraza:dev .
+# Cigua detector plugin: OWASP Coraza + CRS. Build from the repo root:
+#   docker build -f plugins/coraza-detector/Dockerfile -t cigua-coraza:dev .
 ARG GO_VERSION=1.27.4
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src

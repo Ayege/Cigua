@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Phase 3 exit criterion on kind: an unsigned or unscanned modelcar is denied;
-# a signed modelcar with a passing Thureon scan attestation is admitted.
+# a signed modelcar with a passing Cigua scan attestation is admitted.
 #
-# Needs: docker, kind, kubectl, helm, go. Builds thureon and cosign into bin/.
+# Needs: docker, kind, kubectl, helm, go. Builds cigua and cosign into bin/.
 # Usage: hack/e2e/phase3-admission.sh [--keep]
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-CLUSTER=${CLUSTER:-thureon-e2e}
+CLUSTER=${CLUSTER:-cigua-e2e}
 REG_NAME=kind-registry
 REG_PORT=${REG_PORT:-5001}
 KEEP=${1:-}
@@ -22,13 +22,13 @@ cleanup() {
   if [ "$KEEP" != "--keep" ]; then
     kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
   fi
-  [ -f "$WORK/operator.log" ] && cp "$WORK/operator.log" /tmp/thureon-operator.log
+  [ -f "$WORK/operator.log" ] && cp "$WORK/operator.log" /tmp/cigua-operator.log
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-log "build thureon, operator, cosign"
-(cd "$ROOT" && make build >/dev/null && go build -o "$BIN/thureon-operator" ./cmd/thureon-operator)
+log "build cigua, operator, cosign"
+(cd "$ROOT" && make build >/dev/null && go build -o "$BIN/cigua-operator" ./cmd/cigua-operator)
 [ -x "$BIN/tools/cosign" ] || GOBIN="$BIN/tools" go install github.com/sigstore/cosign/v3/cmd/cosign@latest
 COSIGN="$BIN/tools/cosign"
 
@@ -70,9 +70,9 @@ for v in good evil; do
   printf 'FROM busybox:1.37\nCOPY models /models\nUSER 65532\n' > "$WORK/$v/Dockerfile"
 done
 push() { # name context -> digest ref (host form)
-  docker build -q -t "localhost:${REG_PORT}/thureon-e2e/$1:v1" "$2" >/dev/null
-  docker push -q "localhost:${REG_PORT}/thureon-e2e/$1:v1" >/dev/null
-  docker inspect --format '{{index .RepoDigests 0}}' "localhost:${REG_PORT}/thureon-e2e/$1:v1"
+  docker build -q -t "localhost:${REG_PORT}/cigua-e2e/$1:v1" "$2" >/dev/null
+  docker push -q "localhost:${REG_PORT}/cigua-e2e/$1:v1" >/dev/null
+  docker inspect --format '{{index .RepoDigests 0}}' "localhost:${REG_PORT}/cigua-e2e/$1:v1"
 }
 GOOD=$(push modelcar-good "$WORK/good")
 EVIL=$(push modelcar-evil "$WORK/evil")
@@ -80,46 +80,46 @@ UNSCANNED=$(push modelcar-unscanned "$WORK/good")
 # Re-tag the same content under a fresh repository so it has no signature at all.
 UNSIGNED=$(push modelcar-unsigned "$WORK/good")
 
-log "keys, signatures and Thureon scan attestations"
+log "keys, signatures and Cigua scan attestations"
 cd "$WORK"
-"$BIN/thureon" keygen --out signer >/dev/null
+"$BIN/cigua" keygen --out signer >/dev/null
 "$COSIGN" import-key-pair --key signer.key --output-key-prefix cosign >/dev/null
 SIGN_FLAGS=(--key cosign.key --tlog-upload=false --allow-insecure-registry --yes --new-bundle-format=false --use-signing-config=false)
 for ref in "$GOOD" "$EVIL" "$UNSCANNED"; do
   "$COSIGN" sign "${SIGN_FLAGS[@]}" "$ref" >/dev/null 2>&1
 done
-"$BIN/thureon" attest scan "$WORK/good/models" --predicate-only good.pred.json
-"$BIN/thureon" attest scan "$WORK/evil/models" --predicate-only evil.pred.json || true
+"$BIN/cigua" attest scan "$WORK/good/models" --predicate-only good.pred.json
+"$BIN/cigua" attest scan "$WORK/evil/models" --predicate-only evil.pred.json || true
 for pair in "$GOOD:good" "$EVIL:evil"; do
   ref=${pair%:*}; pred=${pair##*:}
-  "$COSIGN" attest "${SIGN_FLAGS[@]}" --type https://thureon.dev/attestation/scan/v1 --predicate "$pred.pred.json" "$ref" >/dev/null 2>&1
+  "$COSIGN" attest "${SIGN_FLAGS[@]}" --type https://cigua.dev/attestation/scan/v1 --predicate "$pred.pred.json" "$ref" >/dev/null 2>&1
 done
 
 log "install CRDs, run the operator, apply a ScanPolicy"
-kubectl apply -f "$ROOT/deploy/helm/thureon/crds" >/dev/null
-"$BIN/thureon-operator" --metrics-bind-address=0 --health-probe-bind-address=0 >"$WORK/operator.log" 2>&1 &
+kubectl apply -f "$ROOT/deploy/helm/cigua/crds" >/dev/null
+"$BIN/cigua-operator" --metrics-bind-address=0 --health-probe-bind-address=0 >"$WORK/operator.log" 2>&1 &
 OP_PID=$!
 cat > scanpolicy.yaml <<SP
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: ScanPolicy
 metadata:
   name: modelcars
 spec:
-  imageReferences: ["${REG_NAME}:5000/thureon-e2e/*"]
+  imageReferences: ["${REG_NAME}:5000/cigua-e2e/*"]
   requireSignature: true
   publicKeys:
   - |
 $(sed 's/^/    /' signer.pub)
-  requiredAttestations: ["https://thureon.dev/attestation/scan/v1"]
+  requiredAttestations: ["https://cigua.dev/attestation/scan/v1"]
   namespaces: ["models"]
   mode: Enforce
   allowInsecureRegistry: true
 SP
 kubectl apply -f scanpolicy.yaml >/dev/null
 for i in $(seq 60); do
-  kubectl get imagevalidatingpolicy thureon-modelcars >/dev/null 2>&1 && break; sleep 2
+  kubectl get imagevalidatingpolicy cigua-modelcars >/dev/null 2>&1 && break; sleep 2
 done
-kubectl wait --for=condition=Ready imagevalidatingpolicy/thureon-modelcars --timeout=120s >/dev/null || kubectl get imagevalidatingpolicy thureon-modelcars -o yaml | tail -20
+kubectl wait --for=condition=Ready imagevalidatingpolicy/cigua-modelcars --timeout=120s >/dev/null || kubectl get imagevalidatingpolicy cigua-modelcars -o yaml | tail -20
 kubectl get scanpolicy modelcars -o jsonpath='{.status.generatedPolicy}{"\n"}'
 kubectl create namespace models --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 sleep 5

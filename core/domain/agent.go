@@ -45,10 +45,10 @@ type Signature struct {
 	Sig   []byte
 }
 
-// Predicate types Thureon emits.
+// Predicate types Cigua emits.
 const (
-	PredicateScan    = "https://thureon.dev/attestation/scan/v1"
-	PredicateRedTeam = "https://thureon.dev/attestation/redteam/v1"
+	PredicateScan    = "https://cigua.dev/attestation/scan/v1"
+	PredicateRedTeam = "https://cigua.dev/attestation/redteam/v1"
 	// PredicateModelSigning is the OpenSSF model signing (OMS) predicate.
 	PredicateModelSigning = "https://model_signing/signature/v1.0"
 )

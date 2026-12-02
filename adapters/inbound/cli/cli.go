@@ -1,5 +1,5 @@
-// Package cli is the command framework and shared helpers for the thureon CLI
-// (an inbound adapter). Commands are registered by cmd/thureon, which wires
+// Package cli is the command framework and shared helpers for the cigua CLI
+// (an inbound adapter). Commands are registered by cmd/cigua, which wires
 // outbound adapters into use cases.
 package cli
 
@@ -12,11 +12,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/adapters/present/ocsf"
-	"github.com/thureon/thureon/adapters/present/sarif"
-	"github.com/thureon/thureon/adapters/present/table"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/adapters/present/sarif"
+	"github.com/cigua/cigua/adapters/present/table"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Env is what every command receives.
@@ -60,12 +60,12 @@ func (a *App) Run(ctx context.Context, env *Env, args []string) int {
 			return c.Run(ctx, env, args[n:])
 		}
 	}
-	fmt.Fprintf(env.Err, "thureon: unknown command %q; run `thureon help`\n", strings.Join(args, " "))
+	fmt.Fprintf(env.Err, "cigua: unknown command %q; run `cigua help`\n", strings.Join(args, " "))
 	return 2
 }
 
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "thureon: open-source AI security platform\n\nCommands:")
+	fmt.Fprintln(w, "cigua: open-source AI security platform\n\nCommands:")
 	names := make([]string, 0, len(a.cmds))
 	for n := range a.cmds {
 		names = append(names, n)
@@ -74,12 +74,12 @@ func (a *App) usage(w io.Writer) {
 	for _, n := range names {
 		fmt.Fprintf(w, "  %-22s %s\n", n, a.cmds[n].Summary)
 	}
-	fmt.Fprintln(w, "\nRun `thureon <command> -h` for flags.")
+	fmt.Fprintln(w, "\nRun `cigua <command> -h` for flags.")
 }
 
 // Flags creates a flag set that writes errors to env.Err.
 func Flags(env *Env, name string) *flag.FlagSet {
-	fs := flag.NewFlagSet("thureon "+name, flag.ContinueOnError)
+	fs := flag.NewFlagSet("cigua "+name, flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	return fs
 }
@@ -111,7 +111,7 @@ func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error 
 	case "", "table":
 		return table.Findings(w, fs)
 	case "ocsf", "json":
-		b, err := ocsf.MarshalLines(fs, env.Catalog, ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: env.Version})
+		b, err := ocsf.MarshalLines(fs, env.Catalog, ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version})
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (s *StringList) String() string     { return strings.Join(*s, ",") }
 func (s *StringList) Set(v string) error { *s = append(*s, v); return nil }
 
 // Parse parses flags that may appear before or after positional arguments
-// (`thureon ci PATH --sarif out.sarif`) and returns the positional arguments.
+// (`cigua ci PATH --sarif out.sarif`) and returns the positional arguments.
 func Parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {

@@ -8,7 +8,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // KubernetesSecret serves a static upstream key held in a Kubernetes Secret,

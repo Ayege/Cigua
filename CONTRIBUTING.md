@@ -1,4 +1,4 @@
-# Contributing to Thureon
+# Contributing to Cigua
 
 Thank you for helping. Design discussion in issues is as welcome as code.
 
@@ -38,7 +38,7 @@ make generate      # protobuf stubs, deepcopy, CRDs
 ```
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
-- Adapters: contract tests. Plugins: `thureon plugin verify` (conformance kit).
+- Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).
 - End to end: the suites in `hack/e2e/` (some need Docker and kind).
 - README visuals: `hack/demo/start-stack.sh`, then `vhs hack/demo/tapes/<name>.tape`.
 

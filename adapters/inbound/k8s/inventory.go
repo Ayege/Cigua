@@ -13,10 +13,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/thureon/thureon/adapters/present/policyreport"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/present/policyreport"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // +kubebuilder:rbac:groups=apps,resources=deployments;statefulsets,verbs=get;list;watch
@@ -25,8 +25,8 @@ import (
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=ingresses,verbs=get;list;watch
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch
 // +kubebuilder:rbac:groups=serving.kserve.io,resources=inferenceservices,verbs=get;list;watch
-// +kubebuilder:rbac:groups=thureon.dev,resources=aiassets,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=thureon.dev,resources=agentpolicies;scanpolicies,verbs=get;list;watch
+// +kubebuilder:rbac:groups=cigua.dev,resources=aiassets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=cigua.dev,resources=agentpolicies;scanpolicies,verbs=get;list;watch
 // +kubebuilder:rbac:groups=wgpolicyk8s.io,resources=policyreports;clusterpolicyreports,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
 
@@ -37,7 +37,7 @@ type InventoryLoop struct {
 	Discover *app.DiscoverAssets
 	Posture  *app.EvaluatePosture
 	Interval time.Duration
-	Fallback string // namespace for assets without one (thureon-system)
+	Fallback string // namespace for assets without one (cigua-system)
 }
 
 // Start implements manager.Runnable.
@@ -87,7 +87,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 			ns = l.Fallback
 		}
 		obj := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: assetName(a), Namespace: ns,
-			Labels: map[string]string{ManagedByLabelKey: "thureon", "thureon.dev/asset-kind": string(a.Kind)}},
+			Labels: map[string]string{ManagedByLabelKey: "cigua", "cigua.dev/asset-kind": string(a.Kind)}},
 			Spec: v1alpha1.AIAssetSpec{Kind: string(a.Kind), Name: a.Name, Location: a.Location, Digest: a.Digest, Source: a.Source, Properties: a.Properties}}
 		keep[ns+"/"+obj.Name] = true
 		var cur v1alpha1.AIAsset
@@ -101,7 +101,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 			return err
 		default:
 			// The register (owner, risk tier, approval) is written by people,
-			// not discovered: keep it, and let posture (TH-POS-017) see it.
+			// not discovered: keep it, and let posture (CG-POS-017) see it.
 			reg := cur.Spec.Register
 			cur.Spec, cur.Labels = obj.Spec, obj.Labels
 			cur.Spec.Register = reg
@@ -113,7 +113,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	}
 	// Remove assets that disappeared.
 	var all v1alpha1.AIAssetList
-	if err := l.Client.List(ctx, &all, client.MatchingLabels{ManagedByLabelKey: "thureon"}); err != nil {
+	if err := l.Client.List(ctx, &all, client.MatchingLabels{ManagedByLabelKey: "cigua"}); err != nil {
 		return err
 	}
 	for i := range all.Items {

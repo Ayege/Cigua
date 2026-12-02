@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Price is the USD price per 1K tokens for a model.
 type Price struct{ In, Out float64 }
 
-// Engine applies Thureon inspection to wire-format requests and responses.
+// Engine applies Cigua inspection to wire-format requests and responses.
 type Engine struct {
 	Inspect   *app.InspectContent
 	ToolCalls *app.DecideToolCall // optional: agent tool-call authorization
@@ -70,7 +70,7 @@ type Meta struct {
 	Route     string
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
-	Session   string // task or session id (x-thureon-session), for plan conformance
+	Session   string // task or session id (x-cigua-session), for plan conformance
 	Grounding []byte // reference context for grounding checks
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
@@ -147,7 +147,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
 		out.Action, out.Status = domain.ActionBlock, http.StatusTooManyRequests
 		out.Reasons = append(out.Reasons, "token budget exceeded for route "+m.Route)
-		b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Thureon: token budget exceeded", "type": "rate_limit_exceeded", "code": "token_budget"}})
+		b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: token budget exceeded", "type": "rate_limit_exceeded", "code": "token_budget"}})
 		out.Body = b
 		return out
 	}
@@ -270,7 +270,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		if source != "" {
 			// Text extracted from a part: core derives the multimodal ids
-			// (TH-PI-004/005, TH-DLP-003) from these attributes.
+			// (CG-PI-004/005, CG-DLP-003) from these attributes.
 			kind, hidden := strings.CutSuffix(source, ":hidden")
 			attrs[app.AttrPartKind] = kind
 			if hidden {
@@ -509,9 +509,9 @@ func detectionIDs(vs []domain.Verdict) []string {
 
 func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	ids := detectionIDs(out.Verdicts)
-	msg := "Blocked by Thureon security policy"
+	msg := "Blocked by Cigua security policy"
 	if out.Action == domain.ActionRequireApproval {
-		msg = "Thureon: this action requires human approval"
+		msg = "Cigua: this action requires human approval"
 	}
 	if len(ids) > 0 {
 		msg += " (" + strings.Join(ids, ", ") + ")"
@@ -544,8 +544,8 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 		return http.StatusForbidden, b
 	}
 	b, _ := json.Marshal(map[string]any{"error": map[string]any{
-		"message": msg, "type": "thureon_policy_violation", "code": "blocked",
-		"thureon": map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
+		"message": msg, "type": "cigua_policy_violation", "code": "blocked",
+		"cigua": map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
 	}})
 	return http.StatusForbidden, b
 }

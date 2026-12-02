@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from thureon_sdk.agent import PlanError, ThureonAgent
+from cigua_sdk.agent import PlanError, CiguaAgent
 
 seen = []
 
@@ -26,13 +26,13 @@ class Handler(BaseHTTPRequestHandler):
 def test_submit_plan_once():
     srv = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    a = ThureonAgent(f"http://127.0.0.1:{srv.server_port}", agent="spiffe://a/b", api_key="k")
+    a = CiguaAgent(f"http://127.0.0.1:{srv.server_port}", agent="spiffe://a/b", api_key="k")
     assert a.submit_plan("t1", ["crm/lookup_*"])["session"] == "t1"
     assert seen[0] == ("/v1/plans", "Bearer k", {"agent": "spiffe://a/b", "session": "t1", "tools": ["crm/lookup_*"]})
     with pytest.raises(PlanError) as e:
         a.submit_plan("t1", ["*"])
     assert e.value.status == 409
-    assert ThureonAgent.headers("t1") == {"X-Thureon-Session": "t1"}
+    assert CiguaAgent.headers("t1") == {"X-Cigua-Session": "t1"}
     with pytest.raises(ValueError):
         a.submit_plan("", ["x"])
     srv.shutdown()

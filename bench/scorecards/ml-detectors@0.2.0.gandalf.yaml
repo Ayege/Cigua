@@ -4,7 +4,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-PI-001
+  id: CG-PI-001
   precision: 1
   recall: 1
   tn: 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wrap upstream model scanners as Thureon Scanner plugins (stdlib only).
+"""Wrap upstream model scanners as Cigua Scanner plugins (stdlib only).
 
     wrap.py modelscan   -> runs `modelscan --path T -r json` (protectai/modelscan)
     wrap.py picklescan  -> runs `picklescan --path T`       (mmaitre314/picklescan)
@@ -38,7 +38,7 @@ def modelscan(target: str) -> int:
     for issue in report.get("issues", []):
         src = issue.get("source", "")
         emit({
-            "detection_id": "TH-SC-001",
+            "detection_id": "CG-SC-001",
             "severity": SEV.get(issue.get("severity", ""), "high"),
             "location": src if os.path.isabs(src) else os.path.join(base, src),
             "message": issue.get("description", "unsafe operator"),
@@ -46,7 +46,7 @@ def modelscan(target: str) -> int:
             "attributes": {"upstream": "modelscan", "scanner": issue.get("scanner", "")},
         })
     for err in report.get("errors", []):
-        emit({"detection_id": "TH-SC-001", "severity": "medium", "location": target,
+        emit({"detection_id": "CG-SC-001", "severity": "medium", "location": target,
               "message": f"modelscan error: {err}", "attributes": {"upstream": "modelscan"}})
     return 0
 
@@ -61,7 +61,7 @@ def picklescan(target: str) -> int:
         if not m:
             continue
         emit({
-            "detection_id": "TH-SC-001",
+            "detection_id": "CG-SC-001",
             "severity": "critical" if m["level"] == "dangerous" else "medium",
             "location": m["path"],
             "message": f"picklescan: {m['level']} import {m['mod']}.{m['name']}",
@@ -79,9 +79,9 @@ def main() -> int:
     if len(sys.argv) < 2 or sys.argv[1] not in tools:
         print(f"usage: wrap.py {{{','.join(tools)}}} [target]", file=sys.stderr)
         return 2
-    target = os.environ.get("THUREON_TARGET") or (sys.argv[2] if len(sys.argv) > 2 else "")
+    target = os.environ.get("CIGUA_TARGET") or (sys.argv[2] if len(sys.argv) > 2 else "")
     if not target:
-        print("THUREON_TARGET is not set", file=sys.stderr)
+        print("CIGUA_TARGET is not set", file=sys.stderr)
         return 2
     return tools[sys.argv[1]](target)
 

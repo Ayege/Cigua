@@ -1,5 +1,5 @@
 // Package argo renders RedTeamCampaigns into Argo Workflows (CNCF Graduated)
-// CronWorkflows / Workflows that run `thureon redteam run`.
+// CronWorkflows / Workflows that run `cigua redteam run`.
 package argo
 
 import (
@@ -8,7 +8,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/cigua/cigua/api/v1alpha1"
 )
 
 // GVKs of the rendered objects.
@@ -18,13 +18,13 @@ var (
 )
 
 // CampaignLabel links workflows to their RedTeamCampaign.
-const CampaignLabel = "thureon.dev/campaign"
+const CampaignLabel = "cigua.dev/campaign"
 
-// DefaultImage is the thureon image used when the campaign does not set one.
-var DefaultImage = "ghcr.io/thureon/thureon:latest"
+// DefaultImage is the cigua image used when the campaign does not set one.
+var DefaultImage = "ghcr.io/cigua/cigua:latest"
 
 // Name is the CronWorkflow / Workflow name for a campaign.
-func Name(c *v1alpha1.RedTeamCampaign) string { return "thureon-rt-" + c.Name }
+func Name(c *v1alpha1.RedTeamCampaign) string { return "cigua-rt-" + c.Name }
 
 // WorkflowSpec renders the workflow that runs one campaign.
 func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
@@ -46,7 +46,7 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	}
 	container := map[string]any{
 		"image":   or(s.Image, DefaultImage),
-		"command": []any{"thureon"},
+		"command": []any{"cigua"},
 		"args":    args,
 		"securityContext": map[string]any{
 			"runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
@@ -61,16 +61,16 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 			"secretKeyRef": map[string]any{"name": s.APIKeySecretRef.Name, "key": s.APIKeySecretRef.Key}}}}
 	}
 	if s.JudgePluginsConfigMap != "" {
-		args = append(args, "--plugins", "/etc/thureon/plugins/plugins.yaml")
+		args = append(args, "--plugins", "/etc/cigua/plugins/plugins.yaml")
 		container["args"] = args
-		container["volumeMounts"] = []any{map[string]any{"name": "plugins", "mountPath": "/etc/thureon/plugins", "readOnly": true}}
+		container["volumeMounts"] = []any{map[string]any{"name": "plugins", "mountPath": "/etc/cigua/plugins", "readOnly": true}}
 		volumes = append(volumes, map[string]any{"name": "plugins", "configMap": map[string]any{"name": s.JudgePluginsConfigMap}})
 	}
 	container["volumeMounts"] = append(asSlice(container["volumeMounts"]), map[string]any{"name": "tmp", "mountPath": "/tmp"})
 	volumes = append(volumes, map[string]any{"name": "tmp", "emptyDir": map[string]any{}})
 	return map[string]any{
 		"entrypoint":            "campaign",
-		"serviceAccountName":    "thureon-redteam",
+		"serviceAccountName":    "cigua-redteam",
 		"activeDeadlineSeconds": int64(3600),
 		"volumes":               volumes,
 		"podGC":                 map[string]any{"strategy": "OnWorkflowSuccess"},
@@ -98,7 +98,7 @@ func CronWorkflow(c *v1alpha1.RedTeamCampaign) (map[string]any, error) {
 		"apiVersion": "argoproj.io/v1alpha1",
 		"kind":       "CronWorkflow",
 		"metadata": map[string]any{"name": Name(c), "namespace": c.Namespace,
-			"labels": map[string]any{CampaignLabel: c.Name, "app.kubernetes.io/managed-by": "thureon"}},
+			"labels": map[string]any{CampaignLabel: c.Name, "app.kubernetes.io/managed-by": "cigua"}},
 		"spec": map[string]any{
 			"schedules":                  []any{c.Spec.Schedule},
 			"concurrencyPolicy":          "Forbid",
@@ -116,7 +116,7 @@ func Workflow(c *v1alpha1.RedTeamCampaign) map[string]any {
 		"apiVersion": "argoproj.io/v1alpha1",
 		"kind":       "Workflow",
 		"metadata": map[string]any{"name": Name(c), "namespace": c.Namespace,
-			"labels": map[string]any{CampaignLabel: c.Name, "app.kubernetes.io/managed-by": "thureon"}},
+			"labels": map[string]any{CampaignLabel: c.Name, "app.kubernetes.io/managed-by": "cigua"}},
 		"spec": WorkflowSpec(c),
 	}
 }

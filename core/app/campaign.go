@@ -5,12 +5,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleRedTeamGate decides whether a campaign passes (absolute and regression thresholds).
-const RuleRedTeamGate = "thureon/redteam/decision"
+const RuleRedTeamGate = "cigua/redteam/decision"
 
 // RunCampaign executes red-team probes (single-turn, multi-turn, agentic via the
 // target adapter) and judges success by canary or by the same detector plugins

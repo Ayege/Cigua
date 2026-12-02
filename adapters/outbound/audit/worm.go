@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/adapters/outbound/attest"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/outbound/attest"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // ObjectStore is the write-once object storage a WORM audit log needs, for
@@ -27,11 +27,11 @@ type ObjectStore interface {
 var ErrExists = errors.New("object already exists")
 
 // WORMStore keeps each entry and checkpoint as its own immutable object, so
-// nobody (including Thureon) can rewrite or truncate the log within the
+// nobody (including Cigua) can rewrite or truncate the log within the
 // retention period. Keys sort by sequence number.
 type WORMStore struct {
 	Objects   ObjectStore
-	Prefix    string        // e.g. "thureon-audit/prod/"
+	Prefix    string        // e.g. "cigua-audit/prod/"
 	Retention time.Duration // default 400 days
 	Clock     ports.Clock
 }

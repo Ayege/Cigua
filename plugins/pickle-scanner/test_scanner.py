@@ -28,36 +28,36 @@ class ScannerTest(unittest.TestCase):
         return [(f["detection_id"], f["severity"]) for f in scanner.findings_for("x", data)]
 
     def test_protocol0_os_system(self):
-        self.assertIn(("TH-SC-001", "critical"), self.ids(EVIL_P0))
+        self.assertIn(("CG-SC-001", "critical"), self.ids(EVIL_P0))
 
     def test_denylist_beats_safe_prefix(self):
         # numpy.* is safe-listed, but numpy.testing runstring executes code.
         evil = b"cnumpy.testing._private.utils\nrunstring\n(S'print(1)'\ntR."
-        self.assertIn(("TH-SC-001", "critical"), self.ids(evil))
+        self.assertIn(("CG-SC-001", "critical"), self.ids(evil))
         for mod, name in (("cProfile", "run"), ("timeit", "timeit"), ("pip", "main")):
             data = f"c{mod}\n{name}\n(S'x'\ntR.".encode()
-            self.assertIn(("TH-SC-001", "critical"), self.ids(data), mod)
+            self.assertIn(("CG-SC-001", "critical"), self.ids(data), mod)
         benign = b"cnumpy.core.multiarray\n_reconstruct\n(t."
-        self.assertNotIn("TH-SC-001", [i for i, _ in self.ids(benign)])
+        self.assertNotIn("CG-SC-001", [i for i, _ in self.ids(benign)])
 
     def test_stack_global(self):
         imports, err = scanner.pickle_globals(EVIL_P4)
         self.assertIsNone(err)
         self.assertEqual(imports, ["subprocess.Popen"])
-        self.assertIn(("TH-SC-001", "critical"), self.ids(EVIL_P4))
+        self.assertIn(("CG-SC-001", "critical"), self.ids(EVIL_P4))
 
     def test_safe_pickle(self):
         data = pickle.dumps(collections.OrderedDict(a=[1, 2.0, "x"]), protocol=4)
         got = self.ids(data)
-        self.assertNotIn(("TH-SC-001", "critical"), got)
-        self.assertEqual([i for i in got if i[0] == "TH-SC-001"], [])
-        self.assertIn(("TH-SC-009", "info"), got)
+        self.assertNotIn(("CG-SC-001", "critical"), got)
+        self.assertEqual([i for i in got if i[0] == "CG-SC-001"], [])
+        self.assertIn(("CG-SC-009", "info"), got)
 
     def test_plain_data_has_no_findings(self):
         self.assertEqual(self.ids(pickle.dumps({"a": [1, 2, 3]})), [])
 
     def test_truncated_is_suspicious(self):
-        self.assertIn(("TH-SC-001", "medium"), self.ids(EVIL_P4[:20]))
+        self.assertIn(("CG-SC-001", "medium"), self.ids(EVIL_P4[:20]))
 
     def test_torch_zip(self):
         with tempfile.TemporaryDirectory() as d:
@@ -94,7 +94,7 @@ class ContentSniffingTest(unittest.TestCase):
             return [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
 
     def assertCritical(self, name, data):
-        self.assertIn(("TH-SC-001", "critical"), self.scan(name, data), name)
+        self.assertIn(("CG-SC-001", "critical"), self.scan(name, data), name)
 
     def test_extension_does_not_matter(self):
         for name in ("weights.model", "weights", "model.safetensors", "notes.txt", "sub/dir/blob.xyz"):
@@ -151,7 +151,7 @@ class ContentSniffingTest(unittest.TestCase):
 
 class AllowlistTest(unittest.TestCase):
     def sev(self, mod, name):
-        got = [f["severity"] for f in scanner.findings_for("x", glob_pickle(mod, name)) if f["detection_id"] == "TH-SC-001"]
+        got = [f["severity"] for f in scanner.findings_for("x", glob_pickle(mod, name)) if f["detection_id"] == "CG-SC-001"]
         return got[0] if got else None
 
     def test_code_running_callables_under_ml_packages(self):
@@ -205,8 +205,8 @@ class StructuralTest(ContentSniffingTest):
     def test_onnx_external_data(self):
         def entry(v):
             return b"\x08\x07\x12\x04test\x0a\x08location\x12" + bytes([len(v)]) + v
-        self.assertIn(("TH-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
-        self.assertIn(("TH-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
+        self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
+        self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
         self.assertEqual(self.scan("model.onnx", entry(b"weights/model.data")), [])
 
 

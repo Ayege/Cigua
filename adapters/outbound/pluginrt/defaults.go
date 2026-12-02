@@ -6,14 +6,14 @@ import (
 	"path/filepath"
 )
 
-// Reference scanner executables shipped next to the thureon binary (or on PATH).
+// Reference scanner executables shipped next to the cigua binary (or on PATH).
 const (
-	AgentConfigScannerBin = "thureon-agent-config-scanner"
-	PickleScannerBin      = "thureon-pickle-scanner"
+	AgentConfigScannerBin = "cigua-agent-config-scanner"
+	PickleScannerBin      = "cigua-pickle-scanner"
 )
 
 // DefaultConfigPaths are searched when no --plugins flag is given.
-var DefaultConfigPaths = []string{".thureon/plugins.yaml", ".thureon/plugins.yml"}
+var DefaultConfigPaths = []string{".cigua/plugins.yaml", ".cigua/plugins.yml"}
 
 // ResolveConfig loads an explicit plugins file, else a default file in the
 // working directory, else the built-in reference scanners.

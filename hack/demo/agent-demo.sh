@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Demo: an agent calls MCP tools through the Thureon guard.
+# Demo: an agent calls MCP tools through the Cigua guard.
 GUARD=${GUARD:-http://127.0.0.1:8888}
 B=$'\e[1m'; D=$'\e[2m'; R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; N=$'\e[0m'
 call() {

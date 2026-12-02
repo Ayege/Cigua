@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1.7
-# Thureon Extractor plugin: asr-extractor (Phase 15.7, ADR-0014).
+# Cigua Extractor plugin: asr-extractor (Phase 15.7, ADR-0014).
 # faster-whisper 1.2.1 (MIT), Whisper small int8 (MIT weights), PyAV (BSD-3/LGPL FFmpeg).
 #
 # Build from the repository root:
-#   docker build -f plugins/asr-extractor/Dockerfile -t thureon-asr-extractor .
+#   docker build -f plugins/asr-extractor/Dockerfile -t cigua-asr-extractor .
 # Run with no network, a read-only root and a writable /tmp:
 #   docker run --rm --network none --read-only --tmpfs /tmp:size=256m \
-#     --memory 3g --pids-limit 256 -p 127.0.0.1:50073:50073 thureon-asr-extractor
+#     --memory 3g --pids-limit 256 -p 127.0.0.1:50073:50073 cigua-asr-extractor
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2e4e1e333f7d67fbdd923d00a506a516a
 # Systran/faster-whisper-small, pinned revision; each file verified by SHA-256.
@@ -33,7 +33,7 @@ COPY --from=build /opt/venv /opt/venv
 COPY plugins/asr-extractor/extractor.py plugins/asr-extractor/worker.py /app/
 RUN chmod -R a+rX,a-w /models /app
 ENV PATH=/opt/venv/bin:$PATH \
-    THUREON_ASR_MODEL=/models/faster-whisper-small \
+    CIGUA_ASR_MODEL=/models/faster-whisper-small \
     TMPDIR=/tmp \
     PYTHONDONTWRITEBYTECODE=1 \
     HF_HUB_OFFLINE=1 \

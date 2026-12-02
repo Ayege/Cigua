@@ -20,9 +20,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Server is the ext_proc server.
@@ -72,7 +72,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			s.requestHeaders(x, hm)
 			auth := s.Engine.AuthorizeHeaders(x.meta, header(hm, ":method"), header(hm, ":authority"), header(hm, "authorization"))
 			if auth.Refused {
-				resp = immediate(auth.Status, auth.Body, auth.Headers, "thureon_mcp_auth")
+				resp = immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
 				break
 			}
 			var remove []string
@@ -125,7 +125,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	if x.meta.RequestID == "" && s.IDs != nil {
 		x.meta.RequestID = s.IDs.NewID()
 	}
-	x.meta.Route = header(hm, "x-thureon-route")
+	x.meta.Route = header(hm, "x-cigua-route")
 	if x.meta.Route == "" {
 		x.meta.Route = header(hm, ":authority")
 	}
@@ -133,12 +133,12 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	if x.meta.Agent == "" && s.IdentityHeader != "" {
 		x.meta.Agent = header(hm, s.IdentityHeader)
 	}
-	x.meta.Session = header(hm, "x-thureon-session")
-	x.meta.Peer = header(hm, "x-thureon-peer")
+	x.meta.Session = header(hm, "x-cigua-session")
+	x.meta.Peer = header(hm, "x-cigua-peer")
 	if x.meta.Peer == "" {
 		x.meta.Peer = header(hm, ":authority")
 	}
-	x.groundingOn = strings.EqualFold(header(hm, "x-thureon-grounding"), "prompt")
+	x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
 	x.meta.RequestEncoding = header(hm, "content-encoding")
 }
 
@@ -197,8 +197,8 @@ func immediate(status int, body []byte, headers map[string]string, details strin
 
 func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse {
 	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
-		return immediate(out.Status, out.Body, map[string]string{"content-type": "application/json", "x-thureon-action": out.Action.String()},
-			"thureon_"+out.Action.String())
+		return immediate(out.Status, out.Body, map[string]string{"content-type": "application/json", "x-cigua-action": out.Action.String()},
+			"cigua_"+out.Action.String())
 	}
 	set := map[string]string{}
 	for k, v := range out.SetHeaders {
@@ -208,7 +208,7 @@ func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse
 	common := &extprocv3.CommonResponse{}
 	if out.Mutated && out.Body != nil {
 		common.BodyMutation = &extprocv3.BodyMutation{Mutation: &extprocv3.BodyMutation_Body{Body: out.Body}}
-		set["content-length"], set["x-thureon-action"] = strconv.Itoa(len(out.Body)), out.Action.String()
+		set["content-length"], set["x-cigua-action"] = strconv.Itoa(len(out.Body)), out.Action.String()
 		if out.DropContentEncoding() {
 			remove = append(remove, "content-encoding")
 		}

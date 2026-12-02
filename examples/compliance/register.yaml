@@ -1,8 +1,8 @@
 # AI system register (Phase 20.4): AIAssets with spec.register. In a cluster
 # the operator discovers the assets and people add spec.register; the
 # operator keeps the register across inventory runs. Locally, pass this file
-# to `thureon compliance report --register` or `thureon compliance cards`.
-apiVersion: thureon.dev/v1alpha1
+# to `cigua compliance report --register` or `cigua compliance cards`.
+apiVersion: cigua.dev/v1alpha1
 kind: AIAsset
 metadata:
   name: support-bot
@@ -25,7 +25,7 @@ spec:
       expires: "2027-11-15"
     controls: [risk_management, data_governance, logging, transparency, human_oversight]
 ---
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AIAsset
 metadata:
   name: code-review-agent

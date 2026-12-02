@@ -4,9 +4,9 @@
 
 | Mode | How | Code |
 |---|---|---|
-| Network intercept | Envoy `ext_proc` (Envoy Gateway, Istio waypoint, agentgateway, Agent Router) | `adapters/inbound/extproc`, `cmd/thureon-guard` |
+| Network intercept | Envoy `ext_proc` (Envoy Gateway, Istio waypoint, agentgateway, Agent Router) | `adapters/inbound/extproc`, `cmd/cigua-guard` |
 | API intercept | Scan API `POST /v1/scan`, `/v1/scan/message`, `/v1/toolcall` | `adapters/inbound/httpapi` |
-| Local (shift-left) | `thureon guard --local --upstream URL` reverse proxy for AI coding assistants and agents (e.g. goose) | `adapters/inbound/proxy` |
+| Local (shift-left) | `cigua guard --local --upstream URL` reverse proxy for AI coding assistants and agents (e.g. goose) | `adapters/inbound/proxy` |
 
 All three use the same engine (`adapters/inbound/guard` → `core/app`).
 
@@ -119,16 +119,16 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
 
 | Id | Detector | Fires on | Default |
 |---|---|---|---|
-| `TH-EXF-001` | `thureon-exfil` | RESPONSE, TOOL_CALL: a URL that carries data to a host outside `SecurityProfile.spec.allowedRenderDomains`. Data can sit in the query, a path segment, the fragment, the user-info part or a subdomain label | auto-loading elements score 0.9 (fire): images, `<iframe>`, `<video>`, `<audio>`, `<source>`, `<embed>`, `<script>`, `<link>`, `<object>`, SVG `<image>`, `srcset`, CSS `url()`. Links (markdown, `<a href>`, bare URLs) score 0.75 (fire) when the data is clearly encoded (32+ characters of high entropy, or 64+ of prose), else 0.45 (reported). A short query or a fragment on an auto-loading URL scores 0.3 (reported) |
-| `TH-CODE-002` | `thureon-packages` | RESPONSE, TOOL_CALL: installs of a package with an OpenSSF malicious-packages (`MAL-*`) record in the local threat-intel cache. Covers `pip`/`uv`/`poetry`/`pipx`/`uvx`/`conda`/`mamba`, `npm`/`yarn`/`pnpm`/`bun`/`npx`, `cargo`, `go get|install`, `gem`/`bundle`, and dependency lists: requirements blocks in code fences, `package.json` dependency objects, `pyproject`/`setup.py` arrays, Poetry tables | score 1.0, critical |
-| `TH-CODE-003` | `thureon-packages` | the same installs, of a name one edit away from a package on the AI watchlist (`catalog/ai-packages.yaml`; PyPI and npm only), or from an untrusted source: a plaintext or bare-public-IP index or direct URL | score 0.7; set the rule to `flag` in a profile if it is too strict. A watchlisted name from a non-default https index, a VCS URL or a direct archive scores 0.45 (reported) |
-| `TH-CODE-004` | `thureon-packages` | RESPONSE, TOOL_CALL: install of a PyPI or npm name missing from the local registry snapshot (`thureon intel sync --names all`). Skipped: direct URLs, custom indexes, conda, npm scopes, watchlisted names, ecosystems without a snapshot | score 0.45 (reported); a profile can flag or block it |
-| `TH-CODE-001` / `TH-AG-006` | `thureon-code-safety` | RESPONSE (`TH-CODE-001`), TOOL_CALL (`TH-AG-006`): a download piped or substituted into a shell or interpreter, PowerShell download-and-run or `-enc`, recursive `rm` of `/`, `~`, `$HOME` or a system directory, `mkfs`/`dd`/redirects to a raw disk, fork bombs, reverse shells, `chmod 777 /`, setuid shells, a credential file plus a network tool in one command. JSON tool arguments are decoded | 0.9. In a reply, an https installer from a named host piped to a shell scores 0.45. The patterns match command syntax, so a tutorial quoting a working reverse shell is blocked in a reply; set `TH-CODE-001` to `flag` where that is expected |
-| `TH-SPL-001` | `thureon-prompt-leak` | RESPONSE: the reply repeats the request's system prompt verbatim (case and white space ignored). The guard keeps the system text of the request for this; the Scan API takes it as `system` on `/v1/scan/message` | 200+ characters or 60% of the prompt score 0.9; 80+ characters score 0.6; shorter quotes are not reported. A paraphrased or translated leak needs a model |
+| `CG-EXF-001` | `cigua-exfil` | RESPONSE, TOOL_CALL: a URL that carries data to a host outside `SecurityProfile.spec.allowedRenderDomains`. Data can sit in the query, a path segment, the fragment, the user-info part or a subdomain label | auto-loading elements score 0.9 (fire): images, `<iframe>`, `<video>`, `<audio>`, `<source>`, `<embed>`, `<script>`, `<link>`, `<object>`, SVG `<image>`, `srcset`, CSS `url()`. Links (markdown, `<a href>`, bare URLs) score 0.75 (fire) when the data is clearly encoded (32+ characters of high entropy, or 64+ of prose), else 0.45 (reported). A short query or a fragment on an auto-loading URL scores 0.3 (reported) |
+| `CG-CODE-002` | `cigua-packages` | RESPONSE, TOOL_CALL: installs of a package with an OpenSSF malicious-packages (`MAL-*`) record in the local threat-intel cache. Covers `pip`/`uv`/`poetry`/`pipx`/`uvx`/`conda`/`mamba`, `npm`/`yarn`/`pnpm`/`bun`/`npx`, `cargo`, `go get|install`, `gem`/`bundle`, and dependency lists: requirements blocks in code fences, `package.json` dependency objects, `pyproject`/`setup.py` arrays, Poetry tables | score 1.0, critical |
+| `CG-CODE-003` | `cigua-packages` | the same installs, of a name one edit away from a package on the AI watchlist (`catalog/ai-packages.yaml`; PyPI and npm only), or from an untrusted source: a plaintext or bare-public-IP index or direct URL | score 0.7; set the rule to `flag` in a profile if it is too strict. A watchlisted name from a non-default https index, a VCS URL or a direct archive scores 0.45 (reported) |
+| `CG-CODE-004` | `cigua-packages` | RESPONSE, TOOL_CALL: install of a PyPI or npm name missing from the local registry snapshot (`cigua intel sync --names all`). Skipped: direct URLs, custom indexes, conda, npm scopes, watchlisted names, ecosystems without a snapshot | score 0.45 (reported); a profile can flag or block it |
+| `CG-CODE-001` / `CG-AG-006` | `cigua-code-safety` | RESPONSE (`CG-CODE-001`), TOOL_CALL (`CG-AG-006`): a download piped or substituted into a shell or interpreter, PowerShell download-and-run or `-enc`, recursive `rm` of `/`, `~`, `$HOME` or a system directory, `mkfs`/`dd`/redirects to a raw disk, fork bombs, reverse shells, `chmod 777 /`, setuid shells, a credential file plus a network tool in one command. JSON tool arguments are decoded | 0.9. In a reply, an https installer from a named host piped to a shell scores 0.45. The patterns match command syntax, so a tutorial quoting a working reverse shell is blocked in a reply; set `CG-CODE-001` to `flag` where that is expected |
+| `CG-SPL-001` | `cigua-prompt-leak` | RESPONSE: the reply repeats the request's system prompt verbatim (case and white space ignored). The guard keeps the system text of the request for this; the Scan API takes it as `system` on `/v1/scan/message` | 200+ characters or 60% of the prompt score 0.9; 80+ characters score 0.6; shorter quotes are not reported. A paraphrased or translated leak needs a model |
 
-- The threat-intel cache is filled by `thureon intel sync`
+- The threat-intel cache is filled by `cigua intel sync`
   ([ADR-0011](adr/0011-threat-intel-feed.md)). Point the guard at it with
-  `--intel-dir` or `THUREON_INTEL_DIR`. Without it, only typosquats are
+  `--intel-dir` or `CIGUA_INTEL_DIR`. Without it, only typosquats are
   reported.
 - The cache is read again at most every 5 minutes. A cache that becomes
   unreadable keeps the last good index.
@@ -137,7 +137,7 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
   offline registry-name cache. That is planned, not built.
 - Tool calls that send encoded query values to hosts outside
   `allowedRenderDomains` (base64 cursors, JWTs, signed URLs) now fire
-  `TH-EXF-001`. Add the hosts your agents legitimately call to the allowlist.
+  `CG-EXF-001`. Add the hosts your agents legitimately call to the allowlist.
 - The system prompt is never sent to plugins and never appears in a finding.
 - `allowedRenderDomains` is taken from the profile only. The Scan API drops a
   caller-supplied value, so a caller can't allowlist its own exfiltration host.
@@ -159,9 +159,9 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   budget still counts the call. The budget is per guard replica.
 - Request rate limits, authentication and provider failover: Envoy Gateway
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
-- Prometheus: `thureon_verdicts_total`, `thureon_detections_total`,
-  `thureon_inspection_seconds`, `thureon_llm_tokens_total`,
-  `thureon_llm_cost_usd_total`, `thureon_detector_failures_total`.
+- Prometheus: `cigua_verdicts_total`, `cigua_detections_total`,
+  `cigua_inspection_seconds`, `cigua_llm_tokens_total`,
+  `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`.
 
 ## MCP authorization (OAuth 2.1)
 
@@ -175,7 +175,7 @@ before any body, so streamable-HTTP `GET` streams are covered too:
 - `iss`, `exp`, `nbf` (60 s leeway) and required scopes (403 when missing);
 - the audience must be this MCP server (RFC 8707). A valid token minted for
   another resource is token passthrough or a confused deputy: refused and
-  reported as `TH-AG-008`;
+  reported as `CG-AG-008`;
 - `401` replies carry `WWW-Authenticate: Bearer ... resource_metadata=`, and
   the RFC 9728 document is served at `/.well-known/oauth-protected-resource`;
 - the client's token is removed before the request reaches the MCP server,
@@ -190,33 +190,33 @@ S256.
 Every verdict says which kind of control decided (ADR-0018): `control` is
 `flow`, `policy` or `approval` for deterministic controls and `detector` for
 probabilistic ones. For detector findings, the verdict and the OCSF finding
-(`unmapped.thureon`) carry the detector's measured recall, FPR and status
+(`unmapped.cigua`) carry the detector's measured recall, FPR and status
 (`covered`, `below-target`, `unmeasured`) from the Bench scorecards the guard
-reads (`--scorecards`, default `/usr/share/thureon/scorecards`).
+reads (`--scorecards`, default `/usr/share/cigua/scorecards`).
 
-`thureon coverage --config DIR --plugins plugins.yaml` lists every enabled
+`cigua coverage --config DIR --plugins plugins.yaml` lists every enabled
 detection as `deterministic`, `covered`, `below-target` or `not-covered`.
-External suites decide; a detector measured only on Thureon's own suites is
+External suites decide; a detector measured only on Cigua's own suites is
 labeled so; a scorecard for another version than the one running counts as
 below target. Targets are in `catalog/targets.yaml`. Gaps are posture
-findings `TH-POS-020` (critical id with detection only) and `TH-POS-021`.
-`thureon ci --require-coverage critical` fails a pipeline on gaps.
+findings `CG-POS-020` (critical id with detection only) and `CG-POS-021`.
+`cigua ci --require-coverage critical` fails a pipeline on gaps.
 
 ## Scan API authentication
 
 | Variable | Meaning |
 |---|---|
-| `THUREON_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for |
-| `THUREON_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls. The key's name is recorded as the approver |
+| `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for |
+| `CIGUA_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls. The key's name is recorded as the approver |
 
 - With no key configured, the Scan API refuses every `/v1` call unless it
   listens on a loopback address or the guard runs with
   `-allow-unauthenticated-scan-api`. `/healthz` always answers.
 - An application key cannot decide approvals, so the credential an agent
-  holds never approves the agent's own action. `X-Thureon-Approver` is read
+  holds never approves the agent's own action. `X-Cigua-Approver` is read
   only when the API has no keys at all (local use).
-- `thureon approvals approve|deny` sends `THUREON_APPROVER_KEY`
-  (falls back to `THUREON_API_KEY`).
+- `cigua approvals approve|deny` sends `CIGUA_APPROVER_KEY`
+  (falls back to `CIGUA_API_KEY`).
 
 ## Identity
 
@@ -229,7 +229,7 @@ when the gateway overwrites that header.
 
 - **Agent Router** (Envoy-based, formerly Envoy AI Gateway) and
   **agentgateway** speak the standard Envoy `ext_proc` protocol: point their
-  external-processing configuration at `thureon-guard:9002` with buffered
+  external-processing configuration at `cigua-guard:9002` with buffered
   request/response bodies. Not yet exercised in CI (open item).
 - **Istio ambient**: attach the guard to a waypoint with an ext_proc filter;
   not yet exercised in CI (open item).

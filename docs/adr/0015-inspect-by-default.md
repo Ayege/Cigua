@@ -61,8 +61,8 @@ call under a made-up name, and tool calls from identities with no
 7. **Secure defaults.**
    - With no API key, the Scan API refuses `/v1` calls unless it listens on
      loopback or `-allow-unauthenticated-scan-api` is set.
-   - Only approver keys (`THUREON_APPROVER_KEYS`) decide approvals. The
-     approver recorded is the key's name; the `X-Thureon-Approver` header is
+   - Only approver keys (`CIGUA_APPROVER_KEYS`) decide approvals. The
+     approver recorded is the key's name; the `X-Cigua-Approver` header is
      used only when the API has no keys at all (local use).
    - An API key can be bound to the agent identities it may act for.
    - `-require-agent-policy` defaults to true. It applies once at least one

@@ -20,15 +20,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
-// Registry-name snapshots (expansion plan 10.A5, TH-CODE-004).
+// Registry-name snapshots (expansion plan 10.A5, CG-CODE-004).
 //
 // The guard reports an install of a package name its registry does not list:
 // a name a model hallucinated, which anyone can register next ("slopsquatting").
-// It never asks a registry on the request path (SEC-14). `thureon intel sync`
+// It never asks a registry on the request path (SEC-14). `cigua intel sync`
 // downloads the full name list of each registry in bulk, and the guard answers
 // from a sorted in-memory copy.
 //

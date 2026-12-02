@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestAdapters(t *testing.T) {
@@ -34,7 +34,7 @@ func TestAdapters(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"answer":"custom ` + body["q"].(string) + `"}}`))
 		case "/blocked/chat/completions":
 			w.WriteHeader(403)
-			_, _ = w.Write([]byte(`{"error":{"message":"Blocked by Thureon"}}`))
+			_, _ = w.Write([]byte(`{"error":{"message":"Blocked by Cigua"}}`))
 		}
 	}))
 	defer srv.Close()

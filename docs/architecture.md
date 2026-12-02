@@ -1,8 +1,8 @@
 # Architecture
 
-Thureon is one engine, a set of use cases in `core/app`, driven from every
+Cigua is one engine, a set of use cases in `core/app`, driven from every
 surface (CLI, CI, admission, runtime guard, workers). Detection is delegated to
-out-of-process plugins; Thureon orchestrates, normalizes, decides (OPA/Rego) and
+out-of-process plugins; Cigua orchestrates, normalizes, decides (OPA/Rego) and
 enforces.
 
 ## Layers and the dependency rule
@@ -23,7 +23,7 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `Clock`, `IDGen` | `core/domain` |
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF, CycloneDX, PolicyReport, CLI table/JSON | domain |
-| Drivers | `cmd/` | `thureon`, `thureon-guard`, `thureon-operator`, `thureon-worker` | everything (wiring only) |
+| Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker` | everything (wiring only) |
 
 Enforcement:
 
@@ -53,8 +53,8 @@ plugin SDK. Plugins never link into Go binaries.
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI) or Pods/Jobs (cluster), same `DetectorRunner` port |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
-| Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture TH-POS-012/013, `thureon intel`, daily intel workflow, GitHub Action `intel` input |
-| Detector quality | Thureon Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`thureon/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
+| Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture CG-POS-012/013, `cigua intel`, daily intel workflow, GitHub Action `intel` input |
+| Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
 | Standard versions | `contracts/VERSIONS` | Codegen, presenters, docs |
 
@@ -62,9 +62,9 @@ plugin SDK. Plugins never link into Go binaries.
 
 | Stage | Surface | Gate |
 |---|---|---|
-| Code (laptop) | `thureon` CLI, pre-commit, IDE | Pre-commit fails on High+ |
-| AI coding assistants | `thureon guard --local`, Thureon MCP server | Block/redact per profile |
-| Build (CI) | GitHub Action / Argo `thureon ci` | Fails on profile thresholds |
+| Code (laptop) | `cigua` CLI, pre-commit, IDE | Pre-commit fails on High+ |
+| AI coding assistants | `cigua guard --local`, Cigua MCP server | Block/redact per profile |
+| Build (CI) | GitHub Action / Argo `cigua ci` | Fails on profile thresholds |
 | Pre-deploy | Red-team smoke campaign on preview env | Risk score must not regress |
 | Admission | Generated Kyverno policies | Deny + PolicyReport |
 | Runtime | Gateway + guard + Falco + agent policies | Block/redact/alert |
@@ -75,18 +75,18 @@ plugin SDK. Plugins never link into Go binaries.
 ```mermaid
 flowchart LR
   subgraph Left[Shift-left]
-    CLI[thureon CLI + pre-commit]
+    CLI[cigua CLI + pre-commit]
     CI[CI action / Argo]
     LG[local guard for AI coding assistants]
   end
-  subgraph Core[Thureon core library<br/>clean-arch use cases]
+  subgraph Core[Cigua core library<br/>clean-arch use cases]
   end
   subgraph Cluster[Kubernetes]
     EG[Envoy Gateway / Istio waypoint]
-    GU[thureon-guard<br/>ext_proc + Scan API]
+    GU[cigua-guard<br/>ext_proc + Scan API]
     OPA[OPA]
-    OP[thureon-operator]
-    WK[thureon-worker<br/>Argo + KEDA]
+    OP[cigua-operator]
+    WK[cigua-worker<br/>Argo + KEDA]
     KY[Kyverno<br/>generated policies]
     SP[SPIRE]
     FA[Falco]
@@ -114,23 +114,23 @@ flowchart LR
   sandboxed: turns images, audio and documents into text once, before
   detection; [ADR-0014](adr/0014-multimodal-extraction.md)).
 - **Inline decision:** the guard fans out to detectors in parallel with
-  per-detector deadlines; OPA (`data.thureon.runtime.decision`) combines
+  per-detector deadlines; OPA (`data.cigua.runtime.decision`) combines
   detections with the `SecurityProfile` into ALLOW | BLOCK | REDACT | FLAG.
   `failureMode` defaults to closed for tool calls, open for chat. Budget:
   p95 ≤ 50 ms per detector.
-- **Events:** CloudEvents with OCSF `data`: `dev.thureon.finding.v1`,
-  `dev.thureon.verdict.v1`, `dev.thureon.asset.discovered.v1`,
-  `dev.thureon.scan.requested.v1`, `dev.thureon.campaign.completed.v1`,
-  `dev.thureon.trust.changed.v1`.
-- **CRDs** (`thureon.dev/v1alpha1`): `ThureonPlugin`, `SecurityProfile`,
+- **Events:** CloudEvents with OCSF `data`: `dev.cigua.finding.v1`,
+  `dev.cigua.verdict.v1`, `dev.cigua.asset.discovered.v1`,
+  `dev.cigua.scan.requested.v1`, `dev.cigua.campaign.completed.v1`,
+  `dev.cigua.trust.changed.v1`.
+- **CRDs** (`cigua.dev/v1alpha1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`. Posture output is `PolicyReport`.
 
 ## Scanner output and OCSF
 
-Scanner plugins emit Thureon *scanner findings* (JSON lines on stdout locally,
-CloudEvents `dev.thureon.scanner.output.v1` to `K_SINK` in-cluster), not OCSF.
-Thureon converts them to OCSF in `adapters/present/ocsf` only, so the OCSF
+Scanner plugins emit Cigua *scanner findings* (JSON lines on stdout locally,
+CloudEvents `dev.cigua.scanner.output.v1` to `K_SINK` in-cluster), not OCSF.
+Cigua converts them to OCSF in `adapters/present/ocsf` only, so the OCSF
 mapping exists once (ADR-0002) and plugin authors never track OCSF versions.
 
 ## Repository layout

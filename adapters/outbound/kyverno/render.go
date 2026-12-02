@@ -1,5 +1,5 @@
 // Package kyverno renders ScanPolicy resources into Kyverno policies.
-// Users declare intent once (ScanPolicy); Thureon generates the admission
+// Users declare intent once (ScanPolicy); Cigua generates the admission
 // policy, so nobody hand-writes Kyverno and CI and admission stay in sync.
 //
 // Target: Kyverno >= 1.20 ImageValidatingPolicy (policies.kyverno.io/v1, CEL).
@@ -12,8 +12,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // ManagedByLabel marks generated policies.
@@ -23,9 +23,9 @@ const ManagedByLabel = "app.kubernetes.io/managed-by"
 var PolicyGVK = schema.GroupVersionKind{Group: "policies.kyverno.io", Version: "v1", Kind: "ImageValidatingPolicy"}
 
 // PolicyName is the generated policy name.
-func PolicyName(sp *v1alpha1.ScanPolicy) string { return "thureon-" + sp.Name }
+func PolicyName(sp *v1alpha1.ScanPolicy) string { return "cigua-" + sp.Name }
 
-const attestorName = "thureon"
+const attestorName = "cigua"
 
 // Render returns the ImageValidatingPolicy for a ScanPolicy as an
 // unstructured object (map) ready to create or print as YAML.
@@ -50,7 +50,7 @@ func Render(sp *v1alpha1.ScanPolicy) (map[string]any, error) {
 	if s.RequireSignature {
 		validations = append(validations, map[string]any{
 			"expression": fmt.Sprintf("%s.map(image, verifyImageSignatures(image, [attestors.%s])).all(e, e > 0)", imgs, attestorName),
-			"message":    "image is not signed by a trusted Thureon/cosign key",
+			"message":    "image is not signed by a trusted Cigua/cosign key",
 			"reason":     "Forbidden",
 		})
 	}
@@ -86,7 +86,7 @@ func Render(sp *v1alpha1.ScanPolicy) (map[string]any, error) {
 		}}}
 	} else {
 		constraints["namespaceSelector"] = map[string]any{"matchExpressions": []any{map[string]any{
-			"key": "kubernetes.io/metadata.name", "operator": "NotIn", "values": []any{"kube-system", "kyverno", "thureon-system"},
+			"key": "kubernetes.io/metadata.name", "operator": "NotIn", "values": []any{"kube-system", "kyverno", "cigua-system"},
 		}}}
 	}
 	spec := map[string]any{
@@ -109,12 +109,12 @@ func Render(sp *v1alpha1.ScanPolicy) (map[string]any, error) {
 		"kind":       PolicyGVK.Kind,
 		"metadata": map[string]any{
 			"name":   PolicyName(sp),
-			"labels": map[string]any{ManagedByLabel: "thureon"},
+			"labels": map[string]any{ManagedByLabel: "cigua"},
 			"annotations": map[string]any{
-				"thureon.dev/source":        "ScanPolicy/" + sp.Name,
-				"policies.kyverno.io/title": "Thureon supply-chain admission: " + sp.Name,
+				"cigua.dev/source":          "ScanPolicy/" + sp.Name,
+				"policies.kyverno.io/title": "Cigua supply-chain admission: " + sp.Name,
 				"policies.kyverno.io/description": "Generated from ScanPolicy " + sp.Name +
-					". Requires signatures and passing Thureon attestations for " + strings.Join(s.ImageReferences, ", ") + ".",
+					". Requires signatures and passing Cigua attestations for " + strings.Join(s.ImageReferences, ", ") + ".",
 			},
 		},
 		"spec": spec,

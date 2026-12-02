@@ -17,7 +17,7 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint |
 | `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs |
 
-`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `thureon plugin verify`.
+`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`.
 
 ## Rules for plugin authors
 
@@ -26,10 +26,10 @@ Reference plugins, each built as its own signed, digest-pinned image.
   ([ADR-0010](../docs/adr/0010-normalization-pre-pass.md)).
 - Extractors parse hostile bytes. They must run sandboxed with no network
   (ADR-0012 SEC-02), honor every `ExtractLimits` field, mark invisible text
-  `hidden: true`, and refuse input over `max_bytes`. `thureon plugin verify
+  `hidden: true`, and refuse input over `max_bytes`. `cigua plugin verify
   --kind extractor` checks all of this.
-- Every plugin is measured by [Thureon Bench](../docs/bench.md); a release
-  must not regress its committed scorecard (`thureon bench gate`).
+- Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
+  must not regress its committed scorecard (`cigua bench gate`).
 - Pin upstream tools in a `requirements.txt` or `go.mod` next to the plugin,
   not inline in the Dockerfile, so Dependabot proposes upgrades (new probes
   and signatures) and the Bench gate checks each one.

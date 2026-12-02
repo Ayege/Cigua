@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Regression suite for inspection bypasses (ADR-0015, threats T129-T133).

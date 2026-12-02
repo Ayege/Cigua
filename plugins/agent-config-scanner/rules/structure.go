@@ -227,7 +227,7 @@ var envNotSecret = regexp.MustCompile(`(?i)(PUBLIC|_(PATH|FILE|DIR|URL|URI|ID|NA
 
 // scanEnv reports literal secrets in .env files.
 func scanEnv(path string, b []byte) []Finding {
-	out := secrets(path, b, "TH-SC-005")
+	out := secrets(path, b, "CG-SC-005")
 	seen := map[int]bool{}
 	for _, f := range out {
 		seen[f.Line] = true
@@ -238,7 +238,7 @@ func scanEnv(path string, b []byte) []Finding {
 			continue
 		}
 		seen[l] = true
-		out = append(out, Finding{DetectionID: "TH-SC-005", Message: "plaintext " + string(b[m[2]:m[3]]) + " value in env file", Location: path, Line: l, Evidence: mask(val)})
+		out = append(out, Finding{DetectionID: "CG-SC-005", Message: "plaintext " + string(b[m[2]:m[3]]) + " value in env file", Location: path, Line: l, Evidence: mask(val)})
 	}
 	return out
 }
@@ -248,11 +248,11 @@ func scanEnv(path string, b []byte) []Finding {
 func scanClaudeSettings(path string, b []byte) []Finding {
 	var doc map[string]any
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return []Finding{{DetectionID: "TH-SC-004", Message: "settings file is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
+		return []Finding{{DetectionID: "CG-SC-004", Message: "settings file is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
 	}
 	out := scanMCPServers(path, b, jsonServers(doc)) // includes plaintext secrets
 	add := func(sev, msg, needle string) {
-		out = append(out, Finding{DetectionID: "TH-SC-004", Severity: sev, Message: msg, Location: path,
+		out = append(out, Finding{DetectionID: "CG-SC-004", Severity: sev, Message: msg, Location: path,
 			Line: lineOf(b, max(0, bytes.Index(b, []byte(needle))))})
 	}
 	var cmds []string
@@ -339,13 +339,13 @@ func scanMarkdownComments(path string, b []byte) []Finding {
 			sev string
 			pre string
 		}{{spokenInstruction, "high", "instruction hidden in an HTML comment: "}, {dangerousCommand, "critical", "HTML comment tells the agent to run a command that "}} {
-			for _, f := range matchAll(path, body, set.ps, "TH-SC-007", set.sev, set.pre) {
+			for _, f := range matchAll(path, body, set.ps, "CG-SC-007", set.sev, set.pre) {
 				f.Line = line + f.Line - 1
 				out = append(out, f)
 			}
 		}
 	}
-	return append(out, revealed(path, b, "TH-SC-007", "high", "hidden instruction: ")...)
+	return append(out, revealed(path, b, "CG-SC-007", "high", "hidden instruction: ")...)
 }
 
 var (

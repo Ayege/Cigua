@@ -33,7 +33,7 @@ type Part struct {
 	Name      string // optional file name (format hint only)
 	// Data holds inline bytes. It is nil for a remote reference.
 	Data []byte
-	// Ref is a remote URL. Thureon never fetches it (SEC-05): a part with
+	// Ref is a remote URL. Cigua never fetches it (SEC-05): a part with
 	// only a Ref is unresolved.
 	Ref string
 }

@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestLifecycleProblems(t *testing.T) {
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := func(name string) IndexEntry {
-		return IndexEntry{Name: name, Kind: "Detector", Status: "reference", Tier: "supported", Owner: "x", Detections: []string{"TH-PI-001"}}
+		return IndexEntry{Name: name, Kind: "Detector", Status: "reference", Tier: "supported", Owner: "x", Detections: []string{"CG-PI-001"}}
 	}
 	errs, _ := LifecycleProblems([]IndexEntry{det("a"), det("b")}, cat)
 	if len(errs) != 0 {

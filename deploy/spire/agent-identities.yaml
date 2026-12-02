@@ -9,12 +9,12 @@
 apiVersion: spire.spiffe.io/v1alpha1
 kind: ClusterSPIFFEID
 metadata:
-  name: thureon-agents
+  name: cigua-agents
 spec:
   spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
   podSelector:
     matchLabels:
-      thureon.dev/agent: "true"
+      cigua.dev/agent: "true"
   namespaceSelector:
     matchExpressions:
       - {key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, spire-system]}
@@ -22,19 +22,19 @@ spec:
 apiVersion: spire.spiffe.io/v1alpha1
 kind: ClusterSPIFFEID
 metadata:
-  name: thureon-mcp-servers
+  name: cigua-mcp-servers
 spec:
   spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/mcp/{{ .PodMeta.Namespace }}/{{ .PodSpec.ServiceAccountName }}"
   podSelector:
     matchLabels:
-      thureon.dev/mcp-server: "true"
+      cigua.dev/mcp-server: "true"
 ---
 apiVersion: spire.spiffe.io/v1alpha1
 kind: ClusterSPIFFEID
 metadata:
-  name: thureon-guard
+  name: cigua-guard
 spec:
-  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/thureon/guard"
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/cigua/guard"
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: thureon-guard
+      app.kubernetes.io/name: cigua-guard

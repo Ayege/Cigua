@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // MCP authorization enforcement point (Phase 17.4, threat T134).
@@ -36,7 +36,7 @@ import (
 //     the guard does not fetch keys on the request path);
 //   - iss, exp, nbf, and the audience bound to this resource (RFC 8707
 //     resource indicators); a token for another audience is a confused
-//     deputy or a passed-through token and is reported as TH-AG-008;
+//     deputy or a passed-through token and is reported as CG-AG-008;
 //   - required scopes;
 //   - RFC 9728 protected-resource metadata served at
 //     /.well-known/oauth-protected-resource, and 401 replies that point to it;
@@ -50,7 +50,7 @@ import (
 
 // IDTokenMisuse is the catalog id for MCP token passthrough or a confused
 // deputy (a token issued for another resource).
-const IDTokenMisuse = "TH-AG-008" // #nosec G101 -- a catalog id, not a credential
+const IDTokenMisuse = "CG-AG-008" // #nosec G101 -- a catalog id, not a credential
 
 // MCPAuthPolicy configures the enforcement point for one route.
 type MCPAuthPolicy struct {
@@ -114,7 +114,7 @@ func (p *MCPAuthPolicy) Metadata() []byte {
 }
 
 // MCPAuthError is a refused token. Misuse marks a token issued for another
-// resource (TH-AG-008).
+// resource (CG-AG-008).
 type MCPAuthError struct {
 	Reason string
 	Misuse bool
@@ -434,7 +434,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 			}
 		}
 		e.observe(m.Route, domain.ProtocolMCP, domain.DirectionToolCall, v)
-		body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Thureon: " + aerr.Reason, "type": "mcp_unauthorized"}})
+		body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + aerr.Reason, "type": "mcp_unauthorized"}})
 		return AuthOutcome{Refused: true, Status: aerr.Status(), Body: body,
 			Headers: map[string]string{"content-type": "application/json", "www-authenticate": pol.Challenge(aerr, metaURL)}}
 	}

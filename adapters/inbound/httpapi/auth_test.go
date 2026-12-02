@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/adapters/outbound/store"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/adapters/outbound/store"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestParsePrincipals(t *testing.T) {
@@ -139,10 +139,10 @@ func TestOnlyApproverKeysDecideApprovals(t *testing.T) {
 		t.Fatalf("want one pending approval, got %d", len(pending))
 	}
 	path := "/v1/approvals/" + pending[0].ID + "/approve"
-	if code, _ := do(t, srv, "POST", path, "apptok", `{}`, "X-Thureon-Approver", "ceo"); code != http.StatusForbidden {
+	if code, _ := do(t, srv, "POST", path, "apptok", `{}`, "X-Cigua-Approver", "ceo"); code != http.StatusForbidden {
 		t.Fatalf("an application key approved its own agent's action: %d", code)
 	}
-	code, out = do(t, srv, "POST", path, "atok", `{}`, "X-Thureon-Approver", "ceo")
+	code, out = do(t, srv, "POST", path, "atok", `{}`, "X-Cigua-Approver", "ceo")
 	if code != 200 || out["approver"] != "alice" {
 		t.Fatalf("approver key: %d %v (the header must not name the approver)", code, out)
 	}

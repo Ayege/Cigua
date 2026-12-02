@@ -6,7 +6,7 @@ and the guard asks the broker for a short-lived, audience-bound credential
 for each upstream call and injects it into the request (SEC-06).
 
 ```
-agent ──(SVID only)──► guard ──mTLS──► thureon-broker ──► source (STS, Secret, cloud)
+agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──► source (STS, Secret, cloud)
                          │                 │ grant check, TTL cap, cache,
                          │                 │ rate limit, audit every issuance
                          ◄── credential ───┘
@@ -14,7 +14,7 @@ agent ──(SVID only)──► guard ──mTLS──► thureon-broker ──
 ```
 
 > **Status (2026-12-02):** 17.1–17.3 are built: the `CredentialBroker` port,
-> the `MintCredential` use case, five sources, the `thureon-broker` service and
+> the `MintCredential` use case, five sources, the `cigua-broker` service and
 > its Helm chart (off by default). The guard does not call the broker yet:
 > wiring ext_proc header injection, AgentPolicy grants (17.5) and the MCP
 > authorization point (17.4) come next.
@@ -29,7 +29,7 @@ agent ──(SVID only)──► guard ──mTLS──► thureon-broker ──
 | Cache | use case | One credential per (agent, audience, tool, task), replaced a minute (or a fifth of its life) before expiry |
 | Rate limit | use case | `ratePerMinute` fresh mints per agent (cache hits are not counted) → HTTP 429 |
 | Audit | `ports.MintAuditor` | Every issuance (also from the cache) and every denial is recorded before the credential is returned. If the record cannot be written, the request is refused (HTTP 503). Records never contain credential values |
-| Only the guard asks | `thureon-broker` | mTLS with X.509-SVIDs; the caller's SPIFFE id must match `--allowed-callers`. Agents are refused at the TLS handshake and again in the handler |
+| Only the guard asks | `cigua-broker` | mTLS with X.509-SVIDs; the caller's SPIFFE id must match `--allowed-callers`. Agents are refused at the TLS handshake and again in the handler |
 | Secrets stay out of logs | sources, server | Credential values, subject tokens and JWT-SVIDs are never logged; transport errors are stripped of URLs; source errors carry the HTTP status and OAuth error code only |
 
 ## Sources
@@ -52,10 +52,10 @@ callers that sign themselves (open item).
 ## Configuration
 
 ```yaml
-# /etc/thureon/broker/broker.yaml (rendered from Helm values broker.*)
+# /etc/cigua/broker/broker.yaml (rendered from Helm values broker.*)
 maxTTL: 15m
 ratePerMinute: 60
-jwtSVID: {dir: /var/run/thureon/jwt}   # <audience>.jwt files from spiffe-helper
+jwtSVID: {dir: /var/run/cigua/jwt}   # <audience>.jwt files from spiffe-helper
 grants:
   - agents: ["spiffe://acme.dev/ns/support/*"]
     audiences: [api.github.com]
@@ -63,17 +63,17 @@ grants:
 sources:
   - audience: api.github.com
     type: kubernetesSecret
-    kubernetesSecret: {namespace: thureon, name: github-app-token, key: token}
+    kubernetesSecret: {namespace: cigua, name: github-app-token, key: token}
   - audience: crm.internal
     type: tokenExchange
     tokenExchange:
       endpoint: https://keycloak.internal/realms/agents/protocol/openid-connect/token
-      clientID: thureon-broker
+      clientID: cigua-broker
       clientSecretFile: /var/run/secrets/keycloak/client-secret
       actorToken: true
   - audience: s3.eu-west-1.amazonaws.com
     type: awsWebIdentity
-    aws: {roleARN: "arn:aws:iam::123456789012:role/thureon-agents", region: eu-west-1}
+    aws: {roleARN: "arn:aws:iam::123456789012:role/cigua-agents", region: eu-west-1}
 ```
 
 Secret values are never inline: they come from Kubernetes Secrets, mounted
@@ -98,13 +98,13 @@ files or JWT-SVIDs.
 | 502 | the source failed |
 | 503 | the issuance could not be audited |
 
-Metrics on port 9090: `thureon_broker_mints_total{result,audience}`,
-`thureon_broker_mint_seconds`. Health: `/healthz` on 9090 and 8443.
+Metrics on port 9090: `cigua_broker_mints_total{result,audience}`,
+`cigua_broker_mint_seconds`. Health: `/healthz` on 9090 and 8443.
 
 ## Deployment
 
 ```sh
-helm upgrade --install thureon deploy/helm/thureon --set broker.enabled=true -f broker-values.yaml
+helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f broker-values.yaml
 ```
 
 - Its own Deployment and service account; no detectors run in its pods.
@@ -116,7 +116,7 @@ helm upgrade --install thureon deploy/helm/thureon --set broker.enabled=true -f 
   `csi-driver-spiffe`; any volume providing the certificate, key and bundle
   works (`broker.tls.volume`).
 - The default allowed caller is the guard's service account:
-  `spiffe://<operator.trustDomain>/ns/<namespace>/sa/thureon-guard`.
+  `spiffe://<operator.trustDomain>/ns/<namespace>/sa/cigua-guard`.
 
 ## Open items
 

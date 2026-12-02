@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // AWSWebIdentity mints temporary AWS credentials with STS
@@ -107,5 +107,5 @@ func (a *AWSWebIdentity) Mint(ctx context.Context, r ports.MintRequest) (ports.C
 // CloudTrail) without exposing the SPIFFE id's characters AWS rejects.
 func sessionName(r ports.MintRequest) string {
 	h := sha256.Sum256([]byte(r.Agent + "\x00" + r.Task))
-	return "thureon-" + hex.EncodeToString(h[:12])
+	return "cigua-" + hex.EncodeToString(h[:12])
 }

@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestCloudEventsPublisherRetries(t *testing.T) {
@@ -24,11 +24,11 @@ func TestCloudEventsPublisherRetries(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer srv.Close()
-	p := &CloudEvents{Sink: srv.URL, Source: "thureon/test", Catalog: catalog.Default()}
-	if err := p.Publish(context.Background(), domain.Finding{ID: "f1", DetectionID: "TH-PI-001", Severity: domain.SeverityHigh}); err != nil {
+	p := &CloudEvents{Sink: srv.URL, Source: "cigua/test", Catalog: catalog.Default()}
+	if err := p.Publish(context.Background(), domain.Finding{ID: "f1", DetectionID: "CG-PI-001", Severity: domain.SeverityHigh}); err != nil {
 		t.Fatal(err)
 	}
-	if calls.Load() != 2 || got["type"] != "dev.thureon.finding.v1" || got["data"].(map[string]any)["class_uid"].(float64) != 2004 {
+	if calls.Load() != 2 || got["type"] != "dev.cigua.finding.v1" || got["data"].(map[string]any)["class_uid"].(float64) != 2004 {
 		t.Fatalf("calls=%d event=%v", calls.Load(), got)
 	}
 }

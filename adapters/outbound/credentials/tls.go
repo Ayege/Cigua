@@ -26,7 +26,7 @@ func SPIFFEID(cert *x509.Certificate) string {
 }
 
 // MatchID matches a SPIFFE id against patterns where a trailing "*" matches
-// any suffix ("spiffe://acme.dev/ns/thureon/*").
+// any suffix ("spiffe://acme.dev/ns/cigua/*").
 func MatchID(patterns []string, id string) bool {
 	for _, p := range patterns {
 		if p == id || (strings.HasSuffix(p, "*") && strings.HasPrefix(id, strings.TrimSuffix(p, "*"))) {

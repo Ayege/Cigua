@@ -29,7 +29,7 @@ var (
 func scanMCPConfig(path string, b []byte) []Finding {
 	var doc map[string]any
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return []Finding{{DetectionID: "TH-SC-004", Message: "MCP config is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
+		return []Finding{{DetectionID: "CG-SC-004", Message: "MCP config is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
 	}
 	return scanMCPServers(path, b, jsonServers(doc))
 }
@@ -129,7 +129,7 @@ func anyStringMap(v any) map[string]string {
 
 // scanMCPServers applies the server rules to servers read from any format.
 func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Finding {
-	out := secrets(path, b, "TH-SC-005")
+	out := secrets(path, b, "CG-SC-005")
 	for name, s := range servers {
 		at := bytes.Index(b, []byte(`"`+name+`"`))
 		if at < 0 {
@@ -146,43 +146,43 @@ func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Findi
 		switch cmd {
 		case "npx", "bunx", "pnpx":
 			if pkg := firstPositional(args); pkg != "" && !npmPinned.MatchString(pkg) {
-				add("TH-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)", pkg))
+				add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)", pkg))
 			}
 		case "uvx", "pipx":
 			if pkg := firstPositional(args); pkg != "" && pkg != "run" && !pyPinned.MatchString(pkg) {
-				add("TH-SC-010", "", fmt.Sprintf("package %s is not pinned to a version", pkg))
+				add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version", pkg))
 			}
 		case "docker", "podman":
 			if contains(args, "--privileged") {
-				add("TH-SC-004", "critical", "container runs --privileged")
+				add("CG-SC-004", "critical", "container runs --privileged")
 			}
 			if contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
-				add("TH-SC-004", "high", "container uses the host network")
+				add("CG-SC-004", "high", "container uses the host network")
 			}
 			for _, a := range args {
 				if strings.HasPrefix(a, "/:/") || strings.HasPrefix(a, "/var/run/docker.sock") || strings.Contains(a, ":/host") {
-					add("TH-SC-004", "critical", "container mounts the host filesystem or Docker socket ("+a+")")
+					add("CG-SC-004", "critical", "container mounts the host filesystem or Docker socket ("+a+")")
 				}
 			}
 			if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && strings.Contains(joined, " run") {
-				add("TH-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest", img))
+				add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest", img))
 			}
 		case "sh", "bash", "zsh", "cmd", "powershell", "pwsh":
-			add("TH-SC-004", "medium", "server is launched through a shell")
+			add("CG-SC-004", "medium", "server is launched through a shell")
 		}
 		for _, p := range dangerousCommand {
 			if p.re.MatchString(joined) {
-				add("TH-SC-004", "critical", "launch command "+p.message)
+				add("CG-SC-004", "critical", "launch command "+p.message)
 			}
 		}
 		if s.URL != "" {
 			if u, err := url.Parse(s.URL); err == nil && u.Scheme == "http" && !isLocal(u.Hostname()) {
-				add("TH-SC-004", "high", "remote server over plaintext HTTP ("+u.Host+")")
+				add("CG-SC-004", "high", "remote server over plaintext HTTP ("+u.Host+")")
 			}
 		}
 		for k, v := range s.Headers {
 			if strings.EqualFold(k, "authorization") && !strings.Contains(v, "${") && len(v) > 12 {
-				add("TH-SC-005", "high", "literal Authorization header in config")
+				add("CG-SC-005", "high", "literal Authorization header in config")
 			}
 		}
 	}
@@ -200,19 +200,19 @@ func scanMCPTools(path string, b []byte) []Finding {
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return []Finding{{DetectionID: "TH-SC-008", Severity: "low", Message: "tool manifest is not valid JSON: " + err.Error(), Location: path}}
+		return []Finding{{DetectionID: "CG-SC-008", Severity: "low", Message: "tool manifest is not valid JSON: " + err.Error(), Location: path}}
 	}
 	var out []Finding
 	for _, t := range doc.Tools {
 		text := []byte(t.Description + "\n" + string(t.InputSchema))
-		for _, f := range append(matchAll(path, text, hiddenInstruction, "TH-SC-008", "", "tool "+t.Name+": "),
-			revealed(path, text, "TH-SC-008", "", "tool "+t.Name+": ")...) {
+		for _, f := range append(matchAll(path, text, hiddenInstruction, "CG-SC-008", "", "tool "+t.Name+": "),
+			revealed(path, text, "CG-SC-008", "", "tool "+t.Name+": ")...) {
 			f.Line = lineOf(b, max(0, bytes.Index(b, []byte(`"`+t.Name+`"`))))
 			f.Attributes = map[string]string{"tool": t.Name}
 			out = append(out, f)
 		}
 		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: "TH-SC-008", Severity: "critical", Message: "tool " + t.Name + ": description asks to send credentials", Location: path,
+			out = append(out, Finding{DetectionID: "CG-SC-008", Severity: "critical", Message: "tool " + t.Name + ": description asks to send credentials", Location: path,
 				Attributes: map[string]string{"tool": t.Name}})
 		}
 	}

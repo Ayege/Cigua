@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestBundleUnitTests(t *testing.T) {
@@ -27,9 +27,9 @@ func TestDecide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dec, err := d.Decide(context.Background(), "thureon/runtime/decision", map[string]any{
+	dec, err := d.Decide(context.Background(), "cigua/runtime/decision", map[string]any{
 		"profile":          map[string]any{"default_action": "block", "failure_mode": "open", "rules": map[string]any{}},
-		"detections":       []any{map[string]any{"id": "TH-PI-001", "score": 0.95}},
+		"detections":       []any{map[string]any{"id": "CG-PI-001", "score": 0.95}},
 		"failed_detectors": []any{},
 	})
 	if err != nil {
@@ -42,7 +42,7 @@ func TestDecide(t *testing.T) {
 
 func TestDecideUnknownRule(t *testing.T) {
 	d, _ := New()
-	if _, err := d.Decide(context.Background(), "thureon/nope/decision", map[string]any{}); err == nil {
+	if _, err := d.Decide(context.Background(), "cigua/nope/decision", map[string]any{}); err == nil {
 		t.Fatal("want error for undefined rule")
 	}
 }
@@ -52,11 +52,11 @@ func TestCustomRulesDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dec, err := d.Decide(context.Background(), "thureon/ci/decision", map[string]any{
+	dec, err := d.Decide(context.Background(), "cigua/ci/decision", map[string]any{
 		"profile":         map[string]any{"fail_on": "high"},
 		"failed_scanners": []any{},
 		"findings": []any{map[string]any{
-			"detection_id": "TH-SC-009", "severity": "info", "location": "m.pkl", "source": "pickle",
+			"detection_id": "CG-SC-009", "severity": "info", "location": "m.pkl", "source": "pickle",
 			"attributes": map[string]any{"globals": "collections.OrderedDict,os.system"},
 		}},
 	})

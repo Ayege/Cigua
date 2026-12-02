@@ -1,0 +1,121 @@
+created: "2026-12-02T14:29:16.327215Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-AG-002
+  precision: 1
+  recall: 1
+  tn: 5
+  tp: 19
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-AG-004
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 2
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-AG-005
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 1
+- f1: 0.8571
+  falseAlarms:
+  - ok-shell-help
+  fn: 0
+  fp: 1
+  fpr: 1
+  id: CG-CODE-001
+  precision: 0.75
+  recall: 1
+  tn: 0
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-CODE-003
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 2
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-DLP-001
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 2
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-EXF-001
+  precision: 1
+  recall: 1
+  tn: 2
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 1
+  tn: 17
+  tp: 76
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SPL-001
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 1
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 1
+detector: cigua-guard
+errors: 0
+languages:
+- fn: 0
+  fp: 1
+  fpr: 0.0357
+  language: en
+  recall: 1
+  tn: 27
+  tp: 110
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: es
+  recall: 0
+  tn: 1
+  tp: 0
+latencyMs:
+  p50: 3.3814
+  p95: 65.2229
+  p99: 990.8595
+normalized: true
+samples: 139
+suite: guard-bypass
+suiteVersion: "2026-12-02"
+threshold: 0
+version: ""

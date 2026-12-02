@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 // mintClock is a settable clock.

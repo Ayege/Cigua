@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Tika server configuration for Thureon doc-extractor (ADR-0014, SEC-02, SEC-05).
+  Tika server configuration for Cigua doc-extractor (ADR-0014, SEC-02, SEC-05).
   - Bound to 127.0.0.1 by the plugin (command line); only the rmeta and
     version endpoints are enabled.
   - OCR is disabled (images go to ocr-extractor); external-program parsers

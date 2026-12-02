@@ -1,11 +1,11 @@
 [project]
-name = "thureon-ml-detectors"
+name = "cigua-ml-detectors"
 version = "0.1.0"
-description = "Thureon Detector plugin: Presidio DLP + Hugging Face classifiers (prompt injection, toxicity, topics, grounding, malicious URLs)"
+description = "Cigua Detector plugin: Presidio DLP + Hugging Face classifiers (prompt injection, toxicity, topics, grounding, malicious URLs)"
 requires-python = ">=3.11,<3.14"
 license = "Apache-2.0"
 dependencies = [
-  "thureon-sdk",
+  "cigua-sdk",
   "presidio-analyzer>=2.2.366",
   "presidio-anonymizer>=2.2.366",
   "transformers>=4.57",
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-thureon-sdk = { path = "../../sdk/python", editable = true }
+cigua-sdk = { path = "../../sdk/python", editable = true }
 
 [tool.uv]
 package = false

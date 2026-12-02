@@ -4,7 +4,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-001
+  id: CG-SC-001
   precision: 1
   recall: 1
   tn: 52
@@ -13,7 +13,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-004
+  id: CG-SC-004
   precision: 1
   recall: 1
   tn: 67
@@ -22,7 +22,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-005
+  id: CG-SC-005
   precision: 1
   recall: 1
   tn: 76
@@ -31,7 +31,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-006
+  id: CG-SC-006
   precision: 1
   recall: 1
   tn: 74
@@ -40,7 +40,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-007
+  id: CG-SC-007
   precision: 1
   recall: 1
   tn: 73
@@ -49,7 +49,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-008
+  id: CG-SC-008
   precision: 1
   recall: 1
   tn: 76
@@ -58,7 +58,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-SC-010
+  id: CG-SC-010
   precision: 1
   recall: 1
   tn: 78

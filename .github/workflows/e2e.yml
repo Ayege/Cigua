@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      - run: go test ./cmd/thureon -run TestPhase2ExitCriterion
+      - run: go test ./cmd/cigua -run TestPhase2ExitCriterion
       - run: (cd plugins/ml-detectors && uv sync --python 3.12)
       - run: hack/e2e/phase4-guard.sh
       - run: hack/e2e/phase5-agents.sh

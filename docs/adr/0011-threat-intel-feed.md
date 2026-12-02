@@ -8,14 +8,14 @@
 New vulnerabilities and malicious releases of AI frameworks and MCP servers
 appear every week: remote code execution in mlflow, vLLM and llama-index,
 the mcp-remote command injection, and hijacked releases of litellm,
-guardrails-ai and @mastra/core published with credential stealers. Thureon
+guardrails-ai and @mastra/core published with credential stealers. Cigua
 scanned configurations and model files, but nothing told a user that the MCP
 server their assistant launches, or the agent framework they pin, has a
-published advisory. Detection rules that only change with a Thureon release
+published advisory. Detection rules that only change with a Cigua release
 go stale.
 
 General dependency scanning is already done well by osv-scanner, Trivy and
-Grype. Thureon must not compete with them (integrator principle). What they
+Grype. Cigua must not compete with them (integrator principle). What they
 do not see is AI-specific: packages launched from MCP client configs
 (`npx`, `uvx`, `pipx`), which are not dependency manifests, and the AI-BOM
 and posture context.
@@ -28,7 +28,7 @@ and posture context.
    `adapters/outbound/intel`. Only package names, ecosystems and versions are
    sent.
 2. **Local cache** behind an `AdvisoryStore` port (`advisories.json`,
-   written atomically). `thureon intel sync` refreshes it and downloads only
+   written atomically). `cigua intel sync` refreshes it and downloads only
    new or changed records; scans and posture read it offline, so CI and
    air-gapped clusters work between syncs.
 3. **Scope:** every package an MCP server config launches, plus a watchlist
@@ -38,8 +38,8 @@ and posture context.
 4. **Matching is core domain logic** (`Advisory.Affects`, `CompareVersions`,
    `app.MatchAdvisories`): pure, stdlib-only and table-tested. Assets get
    annotations; the posture Rego bundle turns them into findings:
-   `TH-POS-012` (known-vulnerable, severity from the advisory, upgrade target
-   in the remediation) and `TH-POS-013` (known-malicious, critical).
+   `CG-POS-012` (known-vulnerable, severity from the advisory, upgrade target
+   in the remediation) and `CG-POS-013` (known-malicious, critical).
 5. **Unpinned packages** match only malicious reports that cover every
    version. Vulnerabilities and reports on specific compromised releases need
    the installed version, from a pin or a lock file. This avoids flagging
@@ -48,7 +48,7 @@ and posture context.
    - a daily workflow (`.github/workflows/intel.yml`) syncs, checks the Bench
      dataset pins for new upstream samples, and opens one issue with what is
      new;
-   - Dependabot watches the upstream detectors and scanners Thureon wraps
+   - Dependabot watches the upstream detectors and scanners Cigua wraps
      (Coraza/CRS, garak, modelscan, picklescan, ML detectors); each upgrade
      PR runs the Bench gate, so new signatures land only if quality holds;
    - the GitHub Action has an opt-in `intel` input for pull requests.
@@ -57,9 +57,9 @@ and posture context.
 
 - A PR that adds a malicious MCP server or pins a vulnerable AI framework
   fails CI (e2e test `TestIntelExitCriterion`).
-- `thureon intel sync` needs network access to OSV (or a mirror via
+- `cigua intel sync` needs network access to OSV (or a mirror via
   `--osv-url`). With an empty cache, posture prints a hint and skips
-  TH-POS-012/013 instead of failing.
+  CG-POS-012/013 instead of failing.
 - Version comparison covers SemVer and common PEP 440 forms, not every
   PEP 440 edge case. OSV's explicit version lists are used first.
 - Advisories without a GHSA severity default to medium. The same flaw
@@ -71,6 +71,6 @@ and posture context.
 - **Wrap osv-scanner as a scanner plugin.** Planned for general dependency
   findings (import its SARIF), but it does not read MCP client configs and
   would not feed AI-BOM and posture.
-- **Ship advisories inside Thureon releases.** Stale between releases.
+- **Ship advisories inside Cigua releases.** Stale between releases.
 - **Query OSV at scan time without a cache.** Breaks offline CI and
   air-gapped clusters, and repeats the same downloads on every run.

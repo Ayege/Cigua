@@ -1,5 +1,5 @@
-// Package scanapi is a client for the thureon-guard Scan API approval
-// endpoints, used by the `thureon approvals` commands and the console.
+// Package scanapi is a client for the cigua-guard Scan API approval
+// endpoints, used by the `cigua approvals` commands and the console.
 package scanapi
 
 import (
@@ -12,14 +12,14 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Client calls a Scan API.
 type Client struct {
-	BaseURL string // e.g. http://thureon-guard:8080
+	BaseURL string // e.g. http://cigua-guard:8080
 	// Token is the bearer key. Deciding approvals needs an approver key
-	// (THUREON_APPROVER_KEYS on the guard).
+	// (CIGUA_APPROVER_KEYS on the guard).
 	Token string
 	HTTP  *http.Client // default: 10s timeout
 }

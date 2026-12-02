@@ -3,7 +3,7 @@
 Draft answers for the CNCF Sandbox application form. Not submitted; requires
 the maintainers' decisions listed in the session record.
 
-- **Project name:** Thureon
+- **Project name:** Cigua
 - **Description:** Open-source AI security platform: gateway guard (Envoy
   ext_proc), agent security (SPIFFE identity, tool-call policy, approvals),
   AI supply chain (model/skill/MCP scanning, signing, Kyverno admission), red

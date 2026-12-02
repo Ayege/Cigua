@@ -1,5 +1,5 @@
 {{define "content"}}{{$c := .Body}}
-<p class="muted">Every catalog id, rated from the best Thureon Bench scorecard (target: F1 ≥ 90% and false-positive rate ≤ 1%). Ids without a scorecard are shown as not measured, never as covered (ADR-0018).</p>
+<p class="muted">Every catalog id, rated from the best Cigua Bench scorecard (target: F1 ≥ 90% and false-positive rate ≤ 1%). Ids without a scorecard are shown as not measured, never as covered (ADR-0018).</p>
 <section class="kpis small">
   <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $c.Counts "meets target"}}</div></div>
   <div class="kpi"><div class="k">Deterministic</div><div class="v good">{{index $c.Counts "deterministic"}}</div></div>

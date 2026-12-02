@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleRuntimeDecision is the Rego rule combining detections and profile into an action.
-const RuleRuntimeDecision = "thureon/runtime/decision"
+const RuleRuntimeDecision = "cigua/runtime/decision"
 
 // InspectContent fans content out to detector plugins in parallel with
 // per-detector deadlines, asks OPA for the action, and publishes findings.

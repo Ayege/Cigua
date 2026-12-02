@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Custodian ingests Cloud Custodian (CNCF Incubating, ADR-0007) output: each
 // policy directory holds metadata.json (policy.resource) and resources.json.
-// Thureon ships the policies in deploy/custodian; Custodian runs them in the
+// Cigua ships the policies in deploy/custodian; Custodian runs them in the
 // customer's cloud account with its own credentials.
 type Custodian struct{ OutputDir string }
 

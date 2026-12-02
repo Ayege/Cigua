@@ -1,5 +1,5 @@
 // Package systemcard renders AI system cards (Phase 20.5) as Markdown and
-// JSON from the AI-BOM, Thureon Bench scorecards, red-team reports, posture
+// JSON from the AI-BOM, Cigua Bench scorecards, red-team reports, posture
 // findings and the register. Cards hold identifiers, versions, digests and
 // metrics only, never prompts or content (SEC-09).
 package systemcard
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 type cardJSON struct {
@@ -82,7 +82,7 @@ func Gaps(c domain.SystemCard) []string {
 		g = append(g, "no AI-BOM components")
 	}
 	if len(c.Scorecards) == 0 {
-		g = append(g, "no Thureon Bench scorecard for the detectors protecting it")
+		g = append(g, "no Cigua Bench scorecard for the detectors protecting it")
 	}
 	if len(c.RedTeam) == 0 {
 		g = append(g, "no red-team campaign")
@@ -124,7 +124,7 @@ func Markdown(c domain.SystemCard) string {
 	}
 	w("# System card: %s\n\n", md(title))
 	w("> %s\n\n", c.Disclaimer)
-	w("Generated %s by Thureon.\n\n", c.Generated.UTC().Format(time.RFC3339))
+	w("Generated %s by Cigua.\n\n", c.Generated.UTC().Format(time.RFC3339))
 	w("## Register\n\n")
 	if r := c.Register; r != nil {
 		w("| Field | Value |\n|---|---|\n")
@@ -155,7 +155,7 @@ func Markdown(c domain.SystemCard) string {
 		}
 		w("\n")
 	}
-	w("## Detection quality (Thureon Bench)\n\n")
+	w("## Detection quality (Cigua Bench)\n\n")
 	if len(c.Scorecards) == 0 {
 		w("No scorecard.\n\n")
 	} else {

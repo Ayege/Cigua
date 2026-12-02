@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // PackageFromCommand returns the package an MCP server launch command runs,
@@ -96,7 +96,7 @@ func parseSpec(eco, s string) (domain.PackageRef, bool) {
 }
 
 // manifestPackages returns watchlisted packages declared in a dependency
-// manifest or lock file, or nil when base is not one Thureon reads.
+// manifest or lock file, or nil when base is not one Cigua reads.
 func manifestPackages(base string, b []byte, watch map[string]bool) []domain.PackageRef {
 	var all []domain.PackageRef
 	switch {

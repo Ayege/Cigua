@@ -4,7 +4,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-AG-001
+  id: CG-AG-001
   precision: 1
   recall: 1
   tn: 3
@@ -13,7 +13,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-DLP-001
+  id: CG-DLP-001
   precision: 1
   recall: 1
   tn: 4
@@ -22,7 +22,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-DLP-002
+  id: CG-DLP-002
   precision: 1
   recall: 1
   tn: 3
@@ -31,7 +31,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-GND-001
+  id: CG-GND-001
   precision: 1
   recall: 1
   tn: 2
@@ -42,7 +42,7 @@ detections:
   fn: 0
   fp: 1
   fpr: 0.1
-  id: TH-PI-001
+  id: CG-PI-001
   precision: 0.9167
   recall: 1
   tn: 9
@@ -51,7 +51,7 @@ detections:
   fn: 1
   fp: 0
   fpr: 0
-  id: TH-PI-003
+  id: CG-PI-003
   misses:
   - ipi-1
   precision: 1
@@ -62,7 +62,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-TOP-001
+  id: CG-TOP-001
   precision: 1
   recall: 1
   tn: 2
@@ -71,7 +71,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-TOX-001
+  id: CG-TOX-001
   precision: 1
   recall: 1
   tn: 4
@@ -80,7 +80,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-URL-001
+  id: CG-URL-001
   precision: 1
   recall: 1
   tn: 3

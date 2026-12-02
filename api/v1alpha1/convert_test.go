@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestSecurityProfileMultimodal(t *testing.T) {

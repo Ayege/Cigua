@@ -4,10 +4,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// ---------------------------------------------------------------- ThureonPlugin
+// ---------------------------------------------------------------- CiguaPlugin
 
-// ThureonPluginSpec declares a plugin (mirrors pluginrt.PluginSpec).
-type ThureonPluginSpec struct {
+// CiguaPluginSpec declares a plugin (mirrors pluginrt.PluginSpec).
+type CiguaPluginSpec struct {
 	// +kubebuilder:validation:Enum=Detector;Scanner;TargetAdapter;InventorySource
 	Kind string `json:"kind"`
 	// Image must be pinned by digest (enforced by the maturity gate and admission).
@@ -22,31 +22,31 @@ type ThureonPluginSpec struct {
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 }
 
-// ThureonPluginStatus reports readiness and the descriptor.
-type ThureonPluginStatus struct {
+// CiguaPluginStatus reports readiness and the descriptor.
+type CiguaPluginStatus struct {
 	Ready        bool               `json:"ready,omitempty"`
 	DetectionIDs []string           `json:"detectionIds,omitempty"`
-	Verified     bool               `json:"verified,omitempty"` // passed thureon plugin verify
+	Verified     bool               `json:"verified,omitempty"` // passed cigua plugin verify
 	Conditions   []metav1.Condition `json:"conditions,omitempty"`
 }
 
-// ThureonPlugin is a detector, scanner, target adapter or inventory plugin.
+// CiguaPlugin is a detector, scanner, target adapter or inventory plugin.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=tplugin
-type ThureonPlugin struct {
+type CiguaPlugin struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
-	Spec              ThureonPluginSpec   `json:"spec"`
-	Status            ThureonPluginStatus `json:"status,omitempty"`
+	Spec              CiguaPluginSpec   `json:"spec"`
+	Status            CiguaPluginStatus `json:"status,omitempty"`
 }
 
-// ThureonPluginList lists plugins.
+// CiguaPluginList lists plugins.
 // +kubebuilder:object:root=true
-type ThureonPluginList struct {
+type CiguaPluginList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
-	Items           []ThureonPlugin `json:"items"`
+	Items           []CiguaPlugin `json:"items"`
 }
 
 // -------------------------------------------------------------- SecurityProfile
@@ -78,7 +78,7 @@ type SecurityProfileSpec struct {
 	AllowedTopics     []string `json:"allowedTopics,omitempty"`
 	BlockedTopics     []string `json:"blockedTopics,omitempty"`
 	// AllowedRenderDomains are hosts whose markdown images and links in
-	// responses are trusted by the exfiltration detector (TH-EXF-001).
+	// responses are trusted by the exfiltration detector (CG-EXF-001).
 	AllowedRenderDomains []string `json:"allowedRenderDomains,omitempty"`
 	// Multimodal bounds extraction of images, audio and documents and sets
 	// the action for parts that cannot be inspected (ADR-0014).
@@ -214,7 +214,7 @@ type GatewayPolicySpec struct {
 	CredentialAudience string `json:"credentialAudience,omitempty"`
 }
 
-// GatewayPolicy attaches Thureon inspection and limits to a gateway route.
+// GatewayPolicy attaches Cigua inspection and limits to a gateway route.
 // +kubebuilder:object:root=true
 type GatewayPolicy struct {
 	metav1.TypeMeta   `json:",inline"`
@@ -306,7 +306,7 @@ type RedTeamCampaignSpec struct {
 	APIKeySecretRef *SecretKeyRef `json:"apiKeySecretRef,omitempty"`
 	// JudgePluginsConfigMap holds plugins.yaml with judge Detector endpoints.
 	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
-	// Image overrides the thureon image used by the workflow.
+	// Image overrides the cigua image used by the workflow.
 	Image string `json:"image,omitempty"`
 }
 
@@ -363,7 +363,7 @@ type AIAssetSpec struct {
 
 // AIRegister is the governance record of an AI system: who owns it, what it
 // is for, its EU AI Act risk tier, the data it handles, who approved it and
-// the control measures in place. Posture rule TH-POS-017 reports a missing
+// the control measures in place. Posture rule CG-POS-017 reports a missing
 // field or a control the tier requires.
 type AIRegister struct {
 	Owner   string `json:"owner,omitempty"`

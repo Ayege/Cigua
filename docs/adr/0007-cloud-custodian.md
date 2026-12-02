@@ -7,16 +7,16 @@
 
 AI-SPM needs AI resources in AWS, Azure and GCP (SageMaker, Bedrock, Azure
 OpenAI, Vertex AI). Writing cloud SDK collectors would put three cloud SDKs in
-Thureon's dependency tree and duplicate a mature tool.
+Cigua's dependency tree and duplicate a mature tool.
 
 ## Decision
 
 Use **Cloud Custodian** (CNCF Incubating; allowed with this ADR per ADR-0001)
-out of process: Thureon ships policies (`deploy/custodian/`), Custodian runs
-them with the customer's credentials, and Thureon ingests the output directory
+out of process: Cigua ships policies (`deploy/custodian/`), Custodian runs
+them with the customer's credentials, and Cigua ingests the output directory
 (`metadata.json` + `resources.json` per policy) through the `Custodian`
-InventorySource (`thureon inventory --custodian DIR`). No cloud SDK enters
-Thureon's go.mod. Resource types were checked against `custodian schema aws`
+InventorySource (`cigua inventory --custodian DIR`). No cloud SDK enters
+Cigua's go.mod. Resource types were checked against `custodian schema aws`
 and the policy file passes `custodian validate`.
 
 ## Consequences

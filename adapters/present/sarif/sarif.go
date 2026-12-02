@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 const schema = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -41,7 +41,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 			"id":               id,
 			"name":             strings.ReplaceAll(title, " ", ""),
 			"shortDescription": map[string]any{"text": title},
-			"helpUri":          "https://github.com/thureon/thureon/blob/main/catalog/detections.yaml",
+			"helpUri":          "https://github.com/cigua/cigua/blob/main/catalog/detections.yaml",
 			"properties": map[string]any{
 				"tags":              tags,
 				"security-severity": securitySeverity(cat.Severity(domain.DetectionID(id))),
@@ -64,7 +64,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 			"message":   map[string]any{"text": msg},
 			"locations": []any{map[string]any{"physicalLocation": loc}},
 			"partialFingerprints": map[string]any{
-				"thureon/v1": fmt.Sprintf("%s:%s:%d:%s", f.DetectionID, f.Resource.Location, f.Resource.Line, f.Source),
+				"cigua/v1": fmt.Sprintf("%s:%s:%d:%s", f.DetectionID, f.Resource.Location, f.Resource.Line, f.Source),
 			},
 			"properties": map[string]any{"source": f.Source, "severity": f.Severity.String()},
 		})
@@ -80,8 +80,8 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 		"version": "2.1.0",
 		"runs": []any{map[string]any{
 			"tool": map[string]any{"driver": map[string]any{
-				"name": "Thureon", "version": toolVersion,
-				"informationUri": "https://github.com/thureon/thureon", "rules": rules,
+				"name": "Cigua", "version": toolVersion,
+				"informationUri": "https://github.com/cigua/cigua", "rules": rules,
 			}},
 			"results": results,
 		}},

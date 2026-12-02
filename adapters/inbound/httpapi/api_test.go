@@ -10,26 +10,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func newAPI(t *testing.T, seen *map[string]string) *httptest.Server {
 	t.Helper()
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		*seen = c.Attributes
 		if bytes.Contains(c.Body, []byte("attack")) {
-			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9}}}, nil
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
 		}
 		return ports.DetectResult{}, nil
 	}}}
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
 		if len(in["detections"].([]any)) > 0 {
-			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"TH-PI-001"}}}
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
 		}
 		return domain.Decision{Action: domain.ActionAllow}
 	}}}
@@ -76,7 +76,7 @@ func TestScanAPICompressedRequests(t *testing.T) {
 	}
 }
 
-// A caller must not allowlist its own exfiltration host (TH-EXF-001).
+// A caller must not allowlist its own exfiltration host (CG-EXF-001).
 func TestScanAPIRenderAllowlistComesFromProfile(t *testing.T) {
 	var seen map[string]string
 	srv := newAPI(t, &seen)

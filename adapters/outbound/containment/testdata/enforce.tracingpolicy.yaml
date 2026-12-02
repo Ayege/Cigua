@@ -2,9 +2,9 @@ apiVersion: cilium.io/v1alpha1
 kind: TracingPolicyNamespaced
 metadata:
   labels:
-    app.kubernetes.io/managed-by: thureon
-    thureon.dev/agentpolicy: support
-  name: thureon-containment-support
+    app.kubernetes.io/managed-by: cigua
+    cigua.dev/agentpolicy: support
+  name: cigua-containment-support
   namespace: agents
 spec:
   kprobes:

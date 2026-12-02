@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestReceiver(t *testing.T) {
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-SC-001", Title: "Pickle", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2002}})
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-SC-001", Title: "Pickle", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2002}})
 	pub := &fakes.Publisher{}
-	scans := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle"}}, Results: map[string][]domain.Finding{"pickle": {{DetectionID: "TH-SC-001"}}}}
+	scans := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle"}}, Results: map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001"}}}}
 	sa := &app.ScanArtifact{Scanners: scans, Publisher: pub, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{},
 		Policy: &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleCIGate: func(map[string]any) domain.Decision { return domain.Decision{} }}}}
 	rc := &Receiver{Scan: sa, Publisher: pub, Catalog: cat, IDs: &fakes.IDGen{}}
@@ -35,7 +35,7 @@ func TestReceiver(t *testing.T) {
 	}
 	// Structured mode scanner output.
 	resp, err = http.Post(srv.URL, "application/cloudevents+json", bytes.NewBufferString(
-		`{"specversion":"1.0","id":"2","type":"`+TypeScannerOutput+`","source":"thureon/scanner/modelscan","data":{"detection_id":"TH-SC-001","message":"os.system","location":"m.pkl"}}`))
+		`{"specversion":"1.0","id":"2","type":"`+TypeScannerOutput+`","source":"cigua/scanner/modelscan","data":{"detection_id":"CG-SC-001","message":"os.system","location":"m.pkl"}}`))
 	if err != nil || resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("scanner output: %v %v", err, resp.StatusCode)
 	}

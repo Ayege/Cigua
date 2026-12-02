@@ -5,7 +5,7 @@
 
 ## Context
 
-Thureon's value depends on interoperating with SIEMs, CI systems, registries and
+Cigua's value depends on interoperating with SIEMs, CI systems, registries and
 Kubernetes. Each integration needs a stable wire format.
 
 ## Decision

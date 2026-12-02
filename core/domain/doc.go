@@ -1,4 +1,4 @@
-// Package domain holds Thureon's entities and value objects (Finding, Verdict,
+// Package domain holds Cigua's entities and value objects (Finding, Verdict,
 // Asset, Detection, Severity, Action, ...).
 //
 // Dependency rule (ADR-0003): this package may import the Go standard library

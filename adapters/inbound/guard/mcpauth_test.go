@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 const resource = "https://mcp.acme.example/mcp"
@@ -208,7 +208,7 @@ func TestPassedThroughTokenIsReported(t *testing.T) {
 	tok := s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"}))
 	out := e.AuthorizeHeaders(Meta{RequestID: "r", Route: "mcp", Path: "/mcp", Agent: "spiffe://a/b"}, "POST", "h", "Bearer "+tok)
 	if !out.Refused || len(pub.Findings) != 1 || pub.Findings[0].DetectionID != IDTokenMisuse {
-		t.Fatalf("want refusal and one TH-AG-008 finding, got %+v %+v", out, pub.Findings)
+		t.Fatalf("want refusal and one CG-AG-008 finding, got %+v %+v", out, pub.Findings)
 	}
 	if strings.Contains(pub.Findings[0].Message+pub.Findings[0].Evidence, tok) {
 		t.Fatal("the token must never appear in a finding")

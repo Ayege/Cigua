@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestPlanRegistry(t *testing.T) {
@@ -54,7 +54,7 @@ func TestOffPlanCallIsReported(t *testing.T) {
 		Inspect: &InspectContent{Policy: pol, Publisher: pub, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Detectors: &fakes.Detectors{}}}
 	_, _ = uc.Plans.Submit(domain.Plan{Agent: "a", Session: "s", Tools: []string{"crm/lookup"}}, "")
 	v, err := uc.Decide(context.Background(), domain.DefaultProfile(), domain.AgentPolicy{}, domain.ToolCall{Agent: "a", Session: "s", Server: "crm", Tool: "export"})
-	if err != nil || v.Action != domain.ActionRequireApproval || len(v.Findings) != 1 || v.Findings[0].DetectionID != "TH-AG-001" || v.Findings[0].Score != offPlanScore {
+	if err != nil || v.Action != domain.ActionRequireApproval || len(v.Findings) != 1 || v.Findings[0].DetectionID != "CG-AG-001" || v.Findings[0].Score != offPlanScore {
 		t.Fatalf("got %+v err %v", v, err)
 	}
 }

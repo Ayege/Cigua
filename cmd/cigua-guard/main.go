@@ -1,0 +1,160 @@
+// Command cigua-guard is the runtime guard: Envoy ext_proc server
+// (network intercept), Scan API (API intercept) and Prometheus metrics.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	"github.com/cigua/cigua/adapters/inbound/extproc"
+	"github.com/cigua/cigua/adapters/inbound/httpapi"
+	"github.com/cigua/cigua/adapters/outbound/audit"
+	"github.com/cigua/cigua/adapters/outbound/credentials"
+	"github.com/cigua/cigua/adapters/outbound/sys"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/internal/wiring"
+)
+
+var version = "0.0.0-dev"
+
+func main() {
+	extprocAddr := flag.String("extproc", ":9002", "Envoy ext_proc gRPC listen address")
+	httpAddr := flag.String("http", ":8080", "Scan API listen address")
+	metricsAddr := flag.String("metrics", ":9090", "Prometheus metrics listen address")
+	config := flag.String("config", "", "directory of SecurityProfile/GatewayPolicy/AgentPolicy YAML")
+	plugins := flag.String("plugins", "", "plugins file (Detector endpoints)")
+	profile := flag.String("profile", "", "default profile name")
+	requireAgent := flag.Bool("require-agent-policy", true, "block tool calls from identities that no AgentPolicy covers (applies once any AgentPolicy is loaded)")
+	allowAnon := flag.Bool("allow-unauthenticated-scan-api", false, "serve the Scan API without API keys on a non-loopback address (not recommended)")
+	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
+	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
+	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only")
+	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
+	var policyDirs, credRoutes stringList
+	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
+	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")
+	brokerID := flag.String("broker-id", "", "SPIFFE id the broker must present")
+	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker)")
+	svidKey := flag.String("svid-key", "", "guard X.509-SVID key")
+	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle")
+	auditDir := flag.String("audit-log", "", "directory of the tamper-evident audit log for approvals, grants and quarantines (Phase 20)")
+	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
+	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
+	flag.Parse()
+
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
+		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
+		RequireAgentPolicy: *requireAgent, Registry: reg,
+		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
+	})
+	if err != nil {
+		log.Error("build guard", "err", err)
+		os.Exit(1)
+	}
+	defer g.Close()
+
+	if *brokerURL != "" {
+		if err := wireBroker(g.Engine, *brokerURL, *brokerID, credentials.TLSFiles{Cert: *svidCert, Key: *svidKey, Bundle: *svidBundle}, credRoutes); err != nil {
+			log.Error("credential broker", "err", err)
+			os.Exit(1)
+		}
+		log.Info("upstream credential injection enabled", "broker", *brokerURL, "routes", len(credRoutes))
+	}
+
+	principals := httpapi.ParsePrincipals(os.Getenv("CIGUA_API_KEYS"), os.Getenv("CIGUA_APPROVER_KEYS"))
+	locked := len(principals) == 0 && !httpapi.IsLoopback(*httpAddr) && !*allowAnon
+	switch {
+	case locked:
+		log.Warn("the Scan API is locked: it listens beyond loopback and CIGUA_API_KEYS is empty; /v1 calls are refused until a key is set (health checks still answer)")
+	case len(principals) == 0:
+		log.Warn("the Scan API is unauthenticated", "listen", *httpAddr)
+	}
+
+	gs := grpc.NewServer()
+	ep := extproc.New(g.Engine, sys.IDGen{})
+	ep.InspectResponses = !*noResp
+	ep.IdentityHeader = *identityHeader
+	extprocv3.RegisterExternalProcessorServer(gs, ep)
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(gs, hs)
+	lis, err := net.Listen("tcp", *extprocAddr)
+	if err != nil {
+		log.Error("listen ext_proc", "err", err)
+		os.Exit(1)
+	}
+	go func() { _ = gs.Serve(lis) }()
+
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked}
+	if *auditDir != "" {
+		trail := &app.AuditTrail{Store: &audit.FileStore{Dir: *auditDir}, Clock: sys.Clock{}, Name: "cigua-guard"}
+		api.Audit = func(ctx context.Context, rec domain.AuditRecord) error { _, err := trail.Append(ctx, rec); return err }
+	}
+	apiSrv := &http.Server{Addr: *httpAddr, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("scan api", "err", err)
+		}
+	}()
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = metSrv.ListenAndServe() }()
+
+	// Hot reload: the operator renders CRDs into the ConfigMap mounted at --config.
+	if *config != "" {
+		go func() {
+			t := time.NewTicker(*reloadEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if changed, err := g.Reload(); err != nil {
+						log.Error("config reload rejected; keeping previous configuration", "err", err)
+					} else if changed {
+						log.Info("configuration reloaded", "profiles", len(g.Current().Profiles), "agent_policies", len(g.Current().AgentPolicies))
+					}
+				}
+			}
+		}()
+	}
+	log.Info("cigua-guard ready", "extproc", *extprocAddr, "scan_api", *httpAddr, "metrics", *metricsAddr,
+		"detectors", len(g.Detectors.Detectors()), "profiles", len(g.Bundle.Profiles), "agent_policies", len(g.Bundle.AgentPolicies))
+	<-ctx.Done()
+	hs.Shutdown()
+	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = apiSrv.Shutdown(sctx)
+	_ = metSrv.Shutdown(sctx)
+	gs.GracefulStop()
+}
+
+type stringList []string
+
+func (s *stringList) String() string     { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }

@@ -1,0 +1,138 @@
+{{- if .Values.broker.enabled }}
+{{- /* Secrets the broker may read: the kubernetesSecret sources only. */}}
+{{- $secretNames := list }}
+{{- range .Values.broker.sources }}
+{{- if and (eq .type "kubernetesSecret") .kubernetesSecret }}
+{{- $secretNames = append $secretNames .kubernetesSecret.name }}
+{{- end }}
+{{- end }}
+# Credential broker (Phase 17.3, SEC-06): its own Deployment and service
+# account, no co-located detectors, reachable only from the guard over mTLS.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data:
+  broker.yaml: |
+    maxTTL: {{ .Values.broker.maxTTL }}
+    ratePerMinute: {{ .Values.broker.ratePerMinute }}
+    {{- with .Values.broker.jwtSVID }}
+    jwtSVID: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    grants: {{- toYaml .Values.broker.grants | nindent 6 }}
+    sources: {{- toYaml .Values.broker.sources | nindent 6 }}
+{{- if $secretNames }}
+---
+# Read access to the named Secrets only (least privilege, SEC-13).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: {{- toYaml (uniq $secretNames) | nindent 6 }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-broker}
+subjects:
+  - {kind: ServiceAccount, name: cigua-broker, namespace: {{ .Release.Namespace }}}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+    app.kubernetes.io/name: cigua-broker
+spec:
+  replicas: {{ .Values.broker.replicas }}
+  selector: {matchLabels: {app.kubernetes.io/name: cigua-broker}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cigua-broker, app.kubernetes.io/part-of: cigua}
+      annotations:
+        checksum/config: {{ toYaml .Values.broker | sha256sum }}
+    spec:
+      serviceAccountName: cigua-broker
+      # The API token is mounted only when a source reads Kubernetes Secrets.
+      automountServiceAccountToken: {{ if $secretNames }}true{{ else }}false{{ end }}
+      {{- include "cigua.spread" "cigua-broker" | nindent 6 }}
+      containers:
+        - name: broker
+          image: {{ include "cigua.image" (list .Values.image .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/usr/local/bin/cigua-broker]
+          args:
+            - -listen=:8443
+            - -metrics=:9090
+            - -config=/etc/cigua/broker/broker.yaml
+            - -tls-cert=/var/run/cigua/svid/{{ .Values.broker.tls.files.cert }}
+            - -tls-key=/var/run/cigua/svid/{{ .Values.broker.tls.files.key }}
+            - -tls-bundle=/var/run/cigua/svid/{{ .Values.broker.tls.files.bundle }}
+            - -allowed-callers={{ include "cigua.brokerCallers" . }}
+            - -audit-log=-
+          ports:
+            - {name: mtls, containerPort: 8443}
+            - {name: metrics, containerPort: 9090}
+          readinessProbe: {httpGet: {path: /healthz, port: metrics}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: metrics}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/cigua/broker, readOnly: true}
+            - {name: svid, mountPath: /var/run/cigua/svid, readOnly: true}
+            {{- with .Values.broker.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources: {{- toYaml .Values.broker.resources | nindent 12 }}
+          {{- include "cigua.securityContext" . | nindent 10 }}
+      volumes:
+        - {name: config, configMap: {name: cigua-broker}}
+        - name: svid
+          {{- toYaml .Values.broker.tls.volume | nindent 10 }}
+        {{- with .Values.broker.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: cigua-broker}
+  ports:
+    - {name: https-mtls, port: 8443, targetPort: mtls}
+    - {name: metrics, port: 9090, targetPort: metrics}
+{{- if gt (int .Values.broker.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cigua-broker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: cigua-broker}}
+{{- end }}
+{{- end }}

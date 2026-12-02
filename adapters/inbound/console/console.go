@@ -1,11 +1,11 @@
-// Package console is Thureon's built-in web console (ADR-0025): a
-// server-rendered, read-mostly UI over data Thureon already has (CRDs,
+// Package console is Cigua's built-in web console (ADR-0025): a
+// server-rendered, read-mostly UI over data Cigua already has (CRDs,
 // PolicyReports, Bench scorecards, Prometheus metrics, the Scan API). Its only
 // action is deciding human approvals.
 //
 // Security (ADR-0012): no inline scripts or external assets (strict CSP),
 // html/template escaping, CSRF tokens on every POST, and either a trusted
-// gateway identity header (in cluster) or a one-time local token (thureon ui).
+// gateway identity header (in cluster) or a one-time local token (cigua ui).
 package console
 
 import (
@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Data is everything the console reads, plus its one action.
@@ -104,7 +104,7 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const cookieName = "thureon_console"
+const cookieName = "cigua_console"
 
 // New validates the configuration and parses the templates.
 func New(s *Server) (*Server, error) {
@@ -211,7 +211,7 @@ func (s *Server) authed(h func(http.ResponseWriter, *http.Request, user)) http.H
 		u, ok := s.authenticate(w, r)
 		if !ok {
 			if w.Header().Get("Location") == "" {
-				http.Error(w, "unauthorized: open the URL printed by `thureon ui`, or sign in through the gateway", http.StatusUnauthorized)
+				http.Error(w, "unauthorized: open the URL printed by `cigua ui`, or sign in through the gateway", http.StatusUnauthorized)
 			}
 			return
 		}

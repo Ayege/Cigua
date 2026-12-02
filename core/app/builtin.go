@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Built-in detectors are small, deterministic rules that close known bypasses
@@ -17,8 +17,8 @@ import (
 
 // Built-in detector names, as they appear in verdicts and metrics.
 const (
-	DetectorExfil    = "thureon-exfil"
-	DetectorPackages = "thureon-packages"
+	DetectorExfil    = "cigua-exfil"
+	DetectorPackages = "cigua-packages"
 	builtinVersion   = "0.1.0"
 )
 
@@ -29,7 +29,7 @@ const AttrAllowedRenderDomains = "allowed_render_domains"
 
 // BuiltinDetectors is a ports.DetectorRunner for the built-in rules.
 type BuiltinDetectors struct {
-	// Packages enables TH-CODE-002/003; nil disables the package detector.
+	// Packages enables CG-CODE-002/003; nil disables the package detector.
 	Packages *PackageGuard
 }
 

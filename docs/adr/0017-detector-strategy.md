@@ -9,7 +9,7 @@
 Detection quality is the product. A platform that only combines upstream
 detectors inherits their quality, and published results for open detectors
 on indirect injection against agents are weak. Vendors win on their threat
-intelligence and trained models, not on dashboards. Thureon's rule so far was
+intelligence and trained models, not on dashboards. Cigua's rule so far was
 to integrate, not compete: choose, combine, tune and measure upstream
 detectors, and never train its own. That rule keeps the core neutral, but
 it can lock in mediocre detection.
@@ -32,10 +32,10 @@ it can lock in mediocre detection.
    - another upstream plugin;
    - upstream issues or PRs;
    - **then** an open fine-tune (item 4).
-4. **Thureon open models (separate project).** When no upstream detector
-   meets a target, the community project `thureon-models` may fine-tune an
+4. **Cigua open models (separate project).** When no upstream detector
+   meets a target, the community project `cigua-models` may fine-tune an
    open base model (for example a DeBERTa or ModernBERT class encoder) on
-   openly licensed data plus Thureon's synthetic and red-team regression
+   openly licensed data plus Cigua's synthetic and red-team regression
    data.
    - Rules:
      - Apache-2.0 weights;
@@ -44,7 +44,7 @@ it can lock in mediocre detection.
      - signed OCI modelcars (ADR-0013);
      - served as an ordinary plugin that passes the same admission bar and
        Bench gate as any other.
-   - **The core stays model-neutral:** it never depends on a Thureon model,
+   - **The core stays model-neutral:** it never depends on a Cigua model,
      and users can swap it out.
 5. **Field data loop.** Labeled false negatives from deployments (Phase 12,
    opt-in, redacted) become regression cases and, with consent, training
@@ -56,7 +56,7 @@ it can lock in mediocre detection.
 
 ## Consequences
 
-- Thureon can close detection gaps instead of only reporting them.
+- Cigua can close detection gaps instead of only reporting them.
 - New work: a model project with its own data governance, compute for
   training, and model-card upkeep.
 - Published scores invite scrutiny. That is intended, because it is what

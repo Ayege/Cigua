@@ -5,8 +5,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // GuardSample is one wire-format exchange of a guard suite (SEC-19): the
@@ -28,7 +28,7 @@ type GuardSample struct {
 	// harness; any other value is sent as a header with the body unchanged.
 	Encoding string `json:"encoding,omitempty"`
 	Agent    string `json:"agent,omitempty"`
-	// Peer is the A2A target or MCP server (ext_proc: x-thureon-peer or
+	// Peer is the A2A target or MCP server (ext_proc: x-cigua-peer or
 	// :authority).
 	Peer string `json:"peer,omitempty"`
 	// System is the request's system prompt (responses: prompt-leak rule).

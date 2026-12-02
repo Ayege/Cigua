@@ -12,14 +12,14 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// Bundle is every Thureon resource found in a directory of YAML files.
+// Bundle is every Cigua resource found in a directory of YAML files.
 type Bundle struct {
 	Profiles        map[string]*SecurityProfile
 	AgentPolicies   []*AgentPolicy
 	GatewayPolicies []*GatewayPolicy
 	ScanPolicies    []*ScanPolicy
 	Campaigns       []*RedTeamCampaign
-	Plugins         []*ThureonPlugin
+	Plugins         []*CiguaPlugin
 	Quarantines     []*AgentQuarantine
 }
 
@@ -117,8 +117,8 @@ func (b *Bundle) add(doc []byte) error {
 			return err
 		}
 		b.Campaigns = append(b.Campaigns, &p)
-	case "ThureonPlugin":
-		var p ThureonPlugin
+	case "CiguaPlugin":
+		var p CiguaPlugin
 		if err := strict(&p); err != nil {
 			return err
 		}

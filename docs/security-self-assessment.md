@@ -1,4 +1,4 @@
-# Thureon security self-assessment
+# Cigua security self-assessment
 
 Format: CNCF TAG Security self-assessment. Status: draft for the CNCF Sandbox
 application (2026-12-01).
@@ -7,7 +7,7 @@ application (2026-12-01).
 
 | | |
 |---|---|
-| Software | Thureon (repository: to be published, see open decisions) |
+| Software | Cigua (repository: to be published, see open decisions) |
 | Security provider | Yes: AI security platform |
 | Languages | Go (core, guard, operator, worker, CLI), Python (plugin SDK and detector plugins), TypeScript (Backstage plugin) |
 | SBOM | Generated per release (goreleaser + buildx SBOM attestations) |
@@ -15,15 +15,15 @@ application (2026-12-01).
 
 ## Overview
 
-Thureon secures LLM applications and AI agents across shift-left (CLI, CI,
+Cigua secures LLM applications and AI agents across shift-left (CLI, CI,
 pre-commit), supply chain (signing, attestations, Kyverno admission), runtime
 (Envoy ext_proc guard, Scan API), agent security (identity, tool-call policy,
 approvals), red teaming and AI posture (inventory, PolicyReports, AI-BOM).
 
 ### Actors
 
-CLI (developer/CI), thureon-guard (inline, stateless), thureon-operator
-(cluster controller), thureon-worker (event-driven scans), detector/scanner
+CLI (developer/CI), cigua-guard (inline, stateless), cigua-operator
+(cluster controller), cigua-worker (event-driven scans), detector/scanner
 plugins (out of process), OPA (embedded), Kyverno, Envoy/Envoy Gateway, SPIRE.
 
 ### Actions

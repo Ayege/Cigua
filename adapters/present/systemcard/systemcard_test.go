@@ -7,21 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func card() domain.SystemCard {
 	return domain.SystemCard{Name: "support-bot", Version: "1.4", Kind: "endpoint", Generated: time.Unix(0, 0), Disclaimer: domain.ComplianceDisclaimer,
 		Register:   &domain.RegisterEntry{Owner: "ml-team", Purpose: "customer support | triage", RiskTier: "high", ApprovedBy: "ciso", DataCategories: []string{"personal"}},
 		Components: []domain.CardComponent{{Type: "machine-learning-model", Name: "llama-guard", Version: "3", Hashes: []string{"sha256:ab"}}},
-		Scorecards: []domain.CardScore{{Detector: "coraza-crs", Version: "0.2.0", Suite: "seed", ID: "TH-SQL-001", Precision: 1, Recall: 0.9, Samples: 6}},
+		Scorecards: []domain.CardScore{{Detector: "coraza-crs", Version: "0.2.0", Suite: "seed", ID: "CG-SQL-001", Precision: 1, Recall: 0.9, Samples: 6}},
 		RedTeam:    []domain.CardRedTeam{{Campaign: "nightly", Suite: "smoke", Risk: 12, Attempted: 24, Succeeded: 2, Passed: true}},
-		Posture:    []string{"TH-POS-009 image not pinned by digest"}}
+		Posture:    []string{"CG-POS-009 image not pinned by digest"}}
 }
 
 func TestMarkdownAndJSON(t *testing.T) {
 	m := Markdown(card())
-	for _, want := range []string{"# System card: support-bot 1.4", "customer support \\| triage", "TH-SQL-001", "| nightly | smoke | 12 | 2 / 24 | passed |", domain.ComplianceDisclaimer} {
+	for _, want := range []string{"# System card: support-bot 1.4", "customer support \\| triage", "CG-SQL-001", "| nightly | smoke | 12 | 2 / 24 | passed |", domain.ComplianceDisclaimer} {
 		if !strings.Contains(m, want) {
 			t.Errorf("markdown missing %q:\n%s", want, m)
 		}

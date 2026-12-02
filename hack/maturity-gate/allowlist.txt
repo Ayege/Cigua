@@ -1,5 +1,5 @@
-# Thureon maturity-gate allowlist (ADR-0001). Single source of truth for
-# what may ship in Thureon binaries, images and charts.
+# Cigua maturity-gate allowlist (ADR-0001). Single source of truth for
+# what may ship in Cigua binaries, images and charts.
 #
 # Format:  <kind>  <prefix>  <tier>  [# note]
 #   kind   go     = Go module path (direct requires in go.mod)

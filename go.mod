@@ -1,4 +1,4 @@
-module github.com/thureon/thureon
+module github.com/cigua/cigua
 
 go 1.26.0
 

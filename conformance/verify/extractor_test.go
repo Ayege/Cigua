@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/plugins/toy-extractor/toy"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/plugins/toy-extractor/toy"
 )
 
 func serveExtractor(t *testing.T, srv pluginv1.ExtractorServer) pluginv1.ExtractorClient {
@@ -41,7 +41,7 @@ func TestToyExtractorPasses(t *testing.T) {
 type greedy struct{ toy.Server }
 
 func (greedy) Extract(_ context.Context, r *pluginv1.ExtractRequest) (*pluginv1.ExtractResponse, error) {
-	return &pluginv1.ExtractResponse{Segments: []*pluginv1.Segment{{Text: "THUREON CONFORMANCE MARKER and much more text"}}}, nil
+	return &pluginv1.ExtractResponse{Segments: []*pluginv1.Segment{{Text: "CIGUA CONFORMANCE MARKER and much more text"}}}, nil
 }
 
 func TestLimitIgnoringExtractorFails(t *testing.T) {

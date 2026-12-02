@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Thureon's design rules live in `thureon.skill` (a zip; `thureon/SKILL.md` inside).
+Cigua's design rules live in `thureon.skill` (a zip; `thureon/SKILL.md` inside). The skill keeps
+the project's former name, Thureon (renamed to Cigua in ADR-0026).
 Follow them for all design, code, plugin, policy and build work.
 
 ## Always keep README and docs current

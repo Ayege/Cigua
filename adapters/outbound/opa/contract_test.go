@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/thureon/thureon/core/app"
+	"github.com/cigua/cigua/core/app"
 )
 
 // TestUseCaseRulesExist guards the contract between core/app rule names and

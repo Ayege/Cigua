@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 20 exit criterion (ADR-0021): `thureon compliance report --framework
+# Phase 20 exit criterion (ADR-0021): `cigua compliance report --framework
 # eu-ai-act` produces a signed OSCAL bundle that validates against the pinned
 # NIST schema; every control shows evidence or a named gap; tampering with one
 # audit record is detected. No cluster needed.
@@ -24,9 +24,9 @@ expect_fail() { # name, command... (must exit non-zero)
 }
 
 log "build"
-go build -o bin/thureon ./cmd/thureon
+go build -o bin/cigua ./cmd/cigua
 go build -o bin/mockllm ./hack/mockllm
-T=bin/thureon
+T=bin/cigua
 $T keygen --out "$WORK/signer" >/dev/null
 $T keygen --out "$WORK/other" >/dev/null
 
@@ -64,7 +64,7 @@ d = json.load(open(sys.argv[1]))["assessment-results"]
 res = d["results"][0]
 bad = []
 for f in res.get("findings", []):
-    st = {p["name"]: p["value"] for p in f.get("props", [])}.get("thureon-status")
+    st = {p["name"]: p["value"] for p in f.get("props", [])}.get("cigua-status")
     if st not in ("evidence", "gap"):
         bad.append(f["target"]["target-id"] + ": status " + str(st))
     if st == "gap" and not f["description"].startswith("Gaps: "):
@@ -77,7 +77,7 @@ if bad:
     print("\n".join(bad)); sys.exit(1)
 print("%d findings, %d not applicable" % (len(res.get("findings", [])), len(excluded)))
 PY
-check "TH-POS-017 gap is named (support-bot lacks accuracy_robustness)" grep -q "accuracy_robustness" "$WORK/report/report.md"
+check "CG-POS-017 gap is named (support-bot lacks accuracy_robustness)" grep -q "accuracy_robustness" "$WORK/report/report.md"
 check "no conformity claim anywhere" bash -c "! grep -riE 'compliant|certified' '$WORK/report'"
 echo '{"tampered":true}' >>"$WORK/report/assessment-results.json"
 expect_fail "modified report fails verification" $T compliance verify "$WORK/report" --key "$WORK/signer.pub"
@@ -85,7 +85,7 @@ expect_fail "modified report fails verification" $T compliance verify "$WORK/rep
 log "system cards"
 check "cards written" $T compliance cards --register examples/compliance/register.yaml --bench bench/scorecards \
   --redteam "$WORK/redteam.json" --bom "$WORK/aibom.json" -o "$WORK/cards"
-check "support-bot card has register, scorecards and red team" bash -c "grep -q 'customer-support-ml' '$WORK/cards/support-bot.md' && grep -q 'Thureon Bench' '$WORK/cards/support-bot.md' && grep -q 'smoke' '$WORK/cards/support-bot.md'"
+check "support-bot card has register, scorecards and red team" bash -c "grep -q 'customer-support-ml' '$WORK/cards/support-bot.md' && grep -q 'Cigua Bench' '$WORK/cards/support-bot.md' && grep -q 'smoke' '$WORK/cards/support-bot.md'"
 
 if [ $fail -ne 0 ]; then exit 1; fi
 log "Phase 20 exit criterion: PASS"

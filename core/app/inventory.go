@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RulePosture evaluates posture rules over the asset inventory.
-const RulePosture = "thureon/posture/decision"
+const RulePosture = "cigua/posture/decision"
 
 // DiscoverAssets runs inventory sources and stores the merged inventory.
 type DiscoverAssets struct {

@@ -388,14 +388,14 @@ wheels = [
 ]
 
 [[package]]
-name = "thureon-asr-extractor"
+name = "cigua-asr-extractor"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "av" },
     { name = "faster-whisper" },
     { name = "numpy" },
-    { name = "thureon-sdk" },
+    { name = "cigua-sdk" },
 ]
 
 [package.dev-dependencies]
@@ -408,14 +408,14 @@ requires-dist = [
     { name = "av", specifier = "==19.0.2" },
     { name = "faster-whisper", specifier = "==1.2.1" },
     { name = "numpy", specifier = "==2.5.5" },
-    { name = "thureon-sdk", editable = "../../sdk/python" },
+    { name = "cigua-sdk", editable = "../../sdk/python" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = "==9.2.0" }]
 
 [[package]]
-name = "thureon-sdk"
+name = "cigua-sdk"
 version = "0.1.0"
 source = { editable = "../../sdk/python" }
 dependencies = [

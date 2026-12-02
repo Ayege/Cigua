@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // toStrings converts a policy output list to strings.

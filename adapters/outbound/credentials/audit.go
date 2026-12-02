@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // FileAuditor appends one JSON line per issuance or denial. Records never

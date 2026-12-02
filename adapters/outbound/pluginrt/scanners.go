@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // ScannerFinding is the scanner output contract (one JSON object per line).
@@ -83,7 +83,7 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	if s.Image != "" && len(s.Command) == 0 && isURL {
 		// Endpoint scanners (red teaming) need the network but no filesystem.
 		args := []string{"run", "--rm", "--read-only", "--tmpfs", "/tmp", "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
-			"-e", "THUREON_TARGET=" + target, "-e", "THUREON_CONFIG=" + string(cfg)}
+			"-e", "CIGUA_TARGET=" + target, "-e", "CIGUA_CONFIG=" + string(cfg)}
 		for k, v := range s.Env {
 			args = append(args, "-e", k+"="+v)
 		}
@@ -97,7 +97,7 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 			inside = "/target/" + filepath.Base(target)
 		}
 		args := []string{"run", "--rm", "--network", "none", "--read-only", "--security-opt", "no-new-privileges",
-			"--cap-drop", "ALL", "-v", mount + ":/target:ro", "-e", "THUREON_TARGET=" + inside, "-e", "THUREON_CONFIG=" + string(cfg)}
+			"--cap-drop", "ALL", "-v", mount + ":/target:ro", "-e", "CIGUA_TARGET=" + inside, "-e", "CIGUA_CONFIG=" + string(cfg)}
 		for k, v := range s.Env {
 			args = append(args, "-e", k+"="+v)
 		}
@@ -107,7 +107,7 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 		target = mount
 	} else {
 		cmd = exec.CommandContext(ctx, s.Command[0], s.Command[1:]...) // #nosec G204 -- plugin spec is operator config
-		cmd.Env = append(os.Environ(), "THUREON_TARGET="+target, "THUREON_CONFIG="+string(cfg))
+		cmd.Env = append(os.Environ(), "CIGUA_TARGET="+target, "CIGUA_CONFIG="+string(cfg))
 		for k, v := range s.Env {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}

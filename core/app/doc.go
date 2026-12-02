@@ -1,4 +1,4 @@
-// Package app contains Thureon's use cases (InspectContent, ScanArtifact,
+// Package app contains Cigua's use cases (InspectContent, ScanArtifact,
 // AdmitArtifact, RunCampaign, DecideToolCall, ScoreRisk, ...). The same use
 // cases serve every surface: CLI, CI, admission, runtime guard and workers.
 //

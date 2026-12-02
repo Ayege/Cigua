@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	schema "github.com/thureon/thureon/contracts/oscal"
-	"github.com/thureon/thureon/core/domain"
+	schema "github.com/cigua/cigua/contracts/oscal"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func sampleReport() domain.ComplianceReport {
 	ev := []domain.Evidence{
-		{Kind: domain.EvidenceDetection, Source: "plugins.yaml", Digest: "sha256:" + strings.Repeat("ab", 32), Covers: []domain.DetectionID{"TH-PI-001"}, Passed: true, Detail: "2 detectors cover 1 id"},
+		{Kind: domain.EvidenceDetection, Source: "plugins.yaml", Digest: "sha256:" + strings.Repeat("ab", 32), Covers: []domain.DetectionID{"CG-PI-001"}, Passed: true, Detail: "2 detectors cover 1 id"},
 		{Kind: domain.EvidenceRedTeam, Source: "redteam-report.json", Passed: false, Detail: "risk 64 above the gate"},
 		{Kind: domain.EvidenceAudit, Passed: true},
 	}
@@ -42,7 +42,7 @@ func TestRenderValidatesAgainstTheVendoredSchema(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("OSCAL output is invalid:\n%s", strings.Join(errs, "\n"))
 	}
-	if dir := os.Getenv("THUREON_OSCAL_SAMPLE_DIR"); dir != "" { // for the Python cross-check in CI
+	if dir := os.Getenv("CIGUA_OSCAL_SAMPLE_DIR"); dir != "" { // for the Python cross-check in CI
 		_ = os.WriteFile(filepath.Join(dir, "sample-assessment-results.json"), b, 0o600)
 	}
 	var doc map[string]any

@@ -33,16 +33,16 @@ func TestSeverities(t *testing.T) {
 
 func TestProfileDefaults(t *testing.T) {
 	p := Profile{DefaultAction: ActionFlag, FailureModes: map[Direction]FailureMode{DirectionPrompt: FailClosed},
-		Detections: map[DetectionID]DetectionRule{"TH-PI-001": {Enabled: false}}}
+		Detections: map[DetectionID]DetectionRule{"CG-PI-001": {Enabled: false}}}
 	// Tool traffic fails closed and chat fails open unless configured.
 	if p.FailureMode(DirectionToolCall) != FailClosed || p.FailureMode(DirectionToolResult) != FailClosed ||
 		p.FailureMode(DirectionResponse) != FailOpen || p.FailureMode(DirectionPrompt) != FailClosed {
 		t.Error("failure-mode defaults broken")
 	}
-	if p.Rule("TH-PI-001").Enabled {
+	if p.Rule("CG-PI-001").Enabled {
 		t.Error("explicit rule ignored")
 	}
-	if r := p.Rule("TH-DLP-001"); !r.Enabled || r.Action != ActionFlag || r.Threshold != 0.5 {
+	if r := p.Rule("CG-DLP-001"); !r.Enabled || r.Action != ActionFlag || r.Threshold != 0.5 {
 		t.Errorf("default rule = %+v", r)
 	}
 }
@@ -51,18 +51,18 @@ func TestCatalogAndScores(t *testing.T) {
 	e := func(id string, sev Severity) CatalogEntry {
 		return CatalogEntry{ID: DetectionID(id), Title: id, Category: CategoryPromptInjection, DefaultSeverity: sev, OCSFClass: 2004}
 	}
-	c, err := NewCatalog([]CatalogEntry{e("TH-B", SeverityHigh), e("TH-A", SeverityLow)})
+	c, err := NewCatalog([]CatalogEntry{e("CG-B", SeverityHigh), e("CG-A", SeverityLow)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all := c.All(); len(all) != 2 || c.Severity("TH-B") != SeverityHigh {
+	if all := c.All(); len(all) != 2 || c.Severity("CG-B") != SeverityHigh {
 		t.Fatalf("catalog = %+v", all)
 	}
 	for _, bad := range [][]CatalogEntry{
-		{e("TH-A", SeverityLow), e("TH-A", SeverityLow)},                                // duplicate
-		{{ID: "TH-C", DefaultSeverity: SeverityLow, OCSFClass: 1}},                      // no category
-		{{ID: "TH-C", Category: CategoryPromptInjection, OCSFClass: 1}},                 // no severity
-		{{ID: "TH-C", Category: CategoryPromptInjection, DefaultSeverity: SeverityLow}}, // no OCSF class
+		{e("CG-A", SeverityLow), e("CG-A", SeverityLow)},                                // duplicate
+		{{ID: "CG-C", DefaultSeverity: SeverityLow, OCSFClass: 1}},                      // no category
+		{{ID: "CG-C", Category: CategoryPromptInjection, OCSFClass: 1}},                 // no severity
+		{{ID: "CG-C", Category: CategoryPromptInjection, DefaultSeverity: SeverityLow}}, // no OCSF class
 		{{}}, // no id
 	} {
 		if _, err := NewCatalog(bad); err == nil {
@@ -74,11 +74,11 @@ func TestCatalogAndScores(t *testing.T) {
 	if s.Precision != 1 || s.Recall != 0 || s.F1 != 0 || s.FPR != 0 {
 		t.Errorf("empty-class scores = %+v", s)
 	}
-	sc := Scorecard{Detections: []DetectionScore{{ID: "TH-A", F1: 0.5}}}
-	if d, ok := sc.Score("TH-A"); !ok || d.F1 != 0.5 {
+	sc := Scorecard{Detections: []DetectionScore{{ID: "CG-A", F1: 0.5}}}
+	if d, ok := sc.Score("CG-A"); !ok || d.F1 != 0.5 {
 		t.Error("Score lookup broken")
 	}
-	if _, ok := sc.Score("TH-Z"); ok {
+	if _, ok := sc.Score("CG-Z"); ok {
 		t.Error("missing id found")
 	}
 }

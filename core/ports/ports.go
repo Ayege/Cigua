@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // DetectorRef describes one inline detector plugin.
@@ -42,13 +42,13 @@ type ScannerRef struct {
 	Kinds   []string // target kinds it handles
 }
 
-// ScannerRunner runs batch Scanner plugins (THUREON_TARGET in, findings out).
+// ScannerRunner runs batch Scanner plugins (CIGUA_TARGET in, findings out).
 type ScannerRunner interface {
 	Scanners() []ScannerRef
 	Scan(ctx context.Context, scanner string, t ScanTarget) ([]domain.Finding, error)
 }
 
-// PolicyDecider evaluates a rule of the Rego bundle (e.g. "thureon/runtime/decision").
+// PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").
 // Inputs are plain maps so the contract with Rego stays visible in the use case.
 type PolicyDecider interface {
 	Decide(ctx context.Context, rule string, input map[string]any) (domain.Decision, error)
@@ -117,7 +117,7 @@ type Clock interface{ Now() time.Time }
 // IDGen produces unique ids.
 type IDGen interface{ NewID() string }
 
-// ScorecardStore persists Thureon Bench scorecards (one per detector, version
+// ScorecardStore persists Cigua Bench scorecards (one per detector, version
 // and suite). It feeds the plugin index, `detector: auto` and the upgrade gate.
 type ScorecardStore interface {
 	Put(ctx context.Context, s domain.Scorecard) error
@@ -158,7 +158,7 @@ type ExtractorRunner interface {
 }
 
 // PackageNameIndex is an offline snapshot of the package names each registry
-// lists (PyPI, npm), filled by `thureon intel sync`. It answers from memory
+// lists (PyPI, npm), filled by `cigua intel sync`. It answers from memory
 // and never queries a registry (SEC-14).
 type PackageNameIndex interface {
 	// Lookup reports whether the registry of ecosystem lists name. covered is

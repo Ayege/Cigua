@@ -1,8 +1,8 @@
-// Package v1alpha1 contains the thureon.dev/v1alpha1 API types (CRDs).
+// Package v1alpha1 contains the cigua.dev/v1alpha1 API types (CRDs).
 // The same YAML documents are read by the CLI, CI action and operator.
 //
 // +kubebuilder:object:generate=true
-// +groupName=thureon.dev
+// +groupName=cigua.dev
 package v1alpha1
 
 import (
@@ -11,7 +11,7 @@ import (
 )
 
 // GroupVersion is the API group and version.
-var GroupVersion = schema.GroupVersion{Group: "thureon.dev", Version: "v1alpha1"}
+var GroupVersion = schema.GroupVersion{Group: "cigua.dev", Version: "v1alpha1"}
 
 // SchemeBuilder registers the types.
 var (
@@ -21,7 +21,7 @@ var (
 
 func addKnownTypes(s *runtime.Scheme) error {
 	s.AddKnownTypes(GroupVersion,
-		&ThureonPlugin{}, &ThureonPluginList{},
+		&CiguaPlugin{}, &CiguaPluginList{},
 		&SecurityProfile{}, &SecurityProfileList{},
 		&ScanPolicy{}, &ScanPolicyList{},
 		&GatewayPolicy{}, &GatewayPolicyList{},

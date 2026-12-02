@@ -3,7 +3,7 @@ package app
 import (
 	"sort"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Coverage honesty (ADR-0018): for every detection id a profile enables, say
@@ -21,8 +21,8 @@ const (
 
 // Posture ids for coverage gaps.
 const (
-	IDDetectionOnly domain.DetectionID = "TH-POS-020" // critical id relies on detection only
-	IDNotCovered    domain.DetectionID = "TH-POS-021" // enabled id not covered or below target
+	IDDetectionOnly domain.DetectionID = "CG-POS-020" // critical id relies on detection only
+	IDNotCovered    domain.DetectionID = "CG-POS-021" // enabled id not covered or below target
 )
 
 // CoverageSource is something that can produce a detection id: a detector
@@ -57,7 +57,7 @@ type CoverageRow struct {
 	// Detector evidence (best source for the id).
 	Detector, Version, Suite string
 	F1, Recall, FPR          float64
-	InternalOnly             bool // measured only on Thureon's own suites
+	InternalOnly             bool // measured only on Cigua's own suites
 	Stale                    bool // scorecard for another version than the one running
 	Reason                   string
 }
@@ -65,7 +65,7 @@ type CoverageRow struct {
 // CoverageReport is the result.
 type CoverageReport struct {
 	Rows     []CoverageRow
-	Findings []domain.Finding // TH-POS-020 / TH-POS-021
+	Findings []domain.Finding // CG-POS-020 / CG-POS-021
 }
 
 // Counts returns the number of rows per status.

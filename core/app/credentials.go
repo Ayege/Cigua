@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Credential brokering (Phase 17.1, SEC-06): agents hold no reusable secret.
@@ -178,7 +178,7 @@ func (uc *MintCredential) audit(ctx context.Context, r ports.MintRequest, now ti
 	if uc.Auditor == nil {
 		return ErrMintAudit
 	}
-	err := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "thureon-broker", Action: action, Subject: r.Agent,
+	err := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "cigua-broker", Action: action, Subject: r.Agent,
 		Detail: map[string]string{"audience": r.Audience, "tool": r.Tool, "task": r.Task, "credential_id": c.ID,
 			"expires_at": c.ExpiresAt.UTC().Format(time.RFC3339), "cached": strconv.FormatBool(cached)}})
 	if err != nil {
@@ -191,7 +191,7 @@ func (uc *MintCredential) audit(ctx context.Context, r ports.MintRequest, now ti
 // together with the refusal; the request stays refused either way.
 func (uc *MintCredential) deny(ctx context.Context, r ports.MintRequest, now time.Time, err error) error {
 	if uc.Auditor != nil {
-		if aerr := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "thureon-broker", Action: "credential.deny",
+		if aerr := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "cigua-broker", Action: "credential.deny",
 			Subject: r.Agent, Detail: map[string]string{"audience": r.Audience, "tool": r.Tool, "task": r.Task, "reason": err.Error()}}); aerr != nil {
 			return errors.Join(err, fmt.Errorf("%w: %v", ErrMintAudit, aerr))
 		}

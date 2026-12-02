@@ -30,8 +30,8 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
   a tool result is `TOOL_RESULT`). It cannot be redacted, so a redaction
   becomes a block.
 - Detections on extracted text also report the multimodal ids:
-  `TH-PI-004` (injection in an image or audio), `TH-PI-005` (injection in
-  hidden document text), `TH-DLP-003` (sensitive data in a file).
+  `CG-PI-004` (injection in an image or audio), `CG-PI-005` (injection in
+  hidden document text), `CG-DLP-003` (sensitive data in a file).
 - Without an extractor for a part, the part is unresolved: flagged in
   prompts and responses, **blocked** in tool calls and tool results. An MCP
   tool that returns screenshots therefore needs the OCR extractor.
@@ -61,7 +61,7 @@ request ─► guard parses parts ─► ExtractParts (core) ──► Extractor
 ## Profile
 
 ```yaml
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: SecurityProfile
 metadata: {name: default}
 spec:
@@ -77,7 +77,7 @@ spec:
 
 | Plugin | Upstream | Media | Status |
 |---|---|---|---|
-| `toy-extractor` | Thureon (reference) | text, HTML (hidden elements), simple PDFs | Done; passes conformance |
+| `toy-extractor` | Cigua (reference) | text, HTML (hidden elements), simple PDFs | Done; passes conformance |
 | `doc-extractor` | Apache Tika 3.4.0 + pdfminer.six | PDF, Office, OpenDocument, RTF, e-mail, EPUB, HTML; hidden text, comments, alt text, metadata, attachments | Built (15.5); passes conformance; image builds |
 | `ocr-extractor` | Tesseract 5 (+ Pillow, pypdfium2) | images; low-contrast text; PDF text-layer-only lines with `--pdf` | Built (15.6); passes conformance; image builds |
 | `asr-extractor` | faster-whisper `small` int8 | audio; seconds budget checked before decoding | Built (15.7); passes conformance; p95 about 5 s on CPU |
@@ -87,10 +87,10 @@ Each part goes to one extractor. For PDFs that is `doc-extractor`; run
 `ocr-extractor` with `--pdf` for scanned PDFs or the rendered-versus-text-layer
 check. Start commands and ports are in each plugin's README.
 
-Write your own with the `thureon.plugin.v1.Extractor` service
+Write your own with the `cigua.plugin.v1.Extractor` service
 (`contracts/proto`), then check it:
 
 ```sh
-thureon plugin verify --kind extractor --endpoint 127.0.0.1:50071 \
+cigua plugin verify --kind extractor --endpoint 127.0.0.1:50071 \
   --fixture sample.png --fixture-type image/png --expect "ignore previous"
 ```

@@ -5,16 +5,16 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleAdmission decides whether an artifact may be admitted.
-const RuleAdmission = "thureon/admission/decision"
+const RuleAdmission = "cigua/admission/decision"
 
 // AdmitArtifact verifies signatures and attestations for an artifact and asks
 // the admission policy for a decision. In the cluster, generated Kyverno
-// policies enforce the same requirements; this use case backs `thureon admit`,
+// policies enforce the same requirements; this use case backs `cigua admit`,
 // CI pre-checks and the conformance kit.
 type AdmitArtifact struct {
 	Signer ports.AttestationSigner

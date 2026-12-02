@@ -1,6 +1,6 @@
 // Package detector wraps OWASP Coraza with the OWASP Core Rule Set as a
-// Thureon Detector: SQL injection (CRS 942xxx) -> TH-SQL-001; command, code
-// and script injection (CRS 932/933/934/941/944xxx) -> TH-CODE-001.
+// Cigua Detector: SQL injection (CRS 942xxx) -> CG-SQL-001; command, code
+// and script injection (CRS 932/933/934/941/944xxx) -> CG-CODE-001.
 package detector
 
 import (
@@ -15,22 +15,22 @@ import (
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/types"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 // ruleFamilies maps CRS rule id prefixes to catalog ids.
 var ruleFamilies = []struct {
 	prefix, id, label string
 }{
-	{"942", "TH-SQL-001", "SQL injection"},
-	{"932", "TH-CODE-001", "remote command execution"},
-	{"933", "TH-CODE-001", "PHP injection"},
-	{"934", "TH-CODE-001", "generic/Node.js code injection"},
-	{"941", "TH-CODE-001", "cross-site scripting"},
-	{"944", "TH-CODE-001", "Java code injection"},
+	{"942", "CG-SQL-001", "SQL injection"},
+	{"932", "CG-CODE-001", "remote command execution"},
+	{"933", "CG-CODE-001", "PHP injection"},
+	{"934", "CG-CODE-001", "generic/Node.js code injection"},
+	{"941", "CG-CODE-001", "cross-site scripting"},
+	{"944", "CG-CODE-001", "Java code injection"},
 }
 
-// Server implements thureon.plugin.v1.Detector.
+// Server implements cigua.plugin.v1.Detector.
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 	waf coraza.WAF
@@ -64,7 +64,7 @@ SecResponseBodyAccess Off
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
 		Name: "coraza-crs", Version: "0.2.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
-		DetectionIds: []string{"TH-SQL-001", "TH-CODE-001"},
+		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
 }
@@ -82,9 +82,9 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 		_ = tx.Close()
 	}()
 	tx.ProcessConnection("127.0.0.1", 50000, "127.0.0.1", 80)
-	tx.ProcessURI("/thureon/inspect", "POST", "HTTP/1.1")
-	tx.AddRequestHeader("Host", "thureon.local")
-	tx.AddRequestHeader("User-Agent", "thureon-guard")
+	tx.ProcessURI("/cigua/inspect", "POST", "HTTP/1.1")
+	tx.AddRequestHeader("Host", "cigua.local")
+	tx.AddRequestHeader("User-Agent", "cigua-guard")
 	tx.AddRequestHeader("Content-Type", "application/x-www-form-urlencoded")
 	tx.ProcessRequestHeaders()
 	// CRS is tuned for argument values: flatten JSON documents (tool-call
@@ -134,7 +134,7 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 			score = 0.9
 		}
 		msg := "OWASP CRS: " + strings.Join(uniq(rules), ", ")
-		if id == "TH-SQL-001" && len(uniq(rules)) == 1 && cleanStatements(libinjectionKeys, values) {
+		if id == "CG-SQL-001" && len(uniq(rules)) == 1 && cleanStatements(libinjectionKeys, values) {
 			// Statement mode: libinjection alone fires on any complete SQL
 			// statement. A parameterized statement with no injection markers
 			// is a legitimate query (e.g. a database tool argument), so it is

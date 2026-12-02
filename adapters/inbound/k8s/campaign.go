@@ -14,8 +14,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/thureon/thureon/adapters/outbound/argo"
-	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/cigua/cigua/adapters/outbound/argo"
+	"github.com/cigua/cigua/api/v1alpha1"
 )
 
 // RedTeamCampaignReconciler schedules campaigns as Argo CronWorkflows (or a
@@ -24,7 +24,7 @@ type RedTeamCampaignReconciler struct {
 	Client client.Client
 }
 
-// +kubebuilder:rbac:groups=thureon.dev,resources=redteamcampaigns;redteamcampaigns/status,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=cigua.dev,resources=redteamcampaigns;redteamcampaigns/status,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=argoproj.io,resources=cronworkflows;workflows,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile implements reconcile.Reconciler.

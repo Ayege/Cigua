@@ -2,9 +2,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   labels:
-    app.kubernetes.io/managed-by: thureon
-    thureon.dev/agentpolicy: support
-  name: thureon-containment-support
+    app.kubernetes.io/managed-by: cigua
+    cigua.dev/agentpolicy: support
+  name: cigua-containment-support
   namespace: agents
 spec:
   egress:

@@ -1,5 +1,5 @@
 {{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}
-{{if not $b.Configured}}<div class="card empty">Approvals need the guard's Scan API: start the console with <code>--scan-api URL</code> and an approver key in <code>THUREON_CONSOLE_APPROVER_KEY</code>.</div>
+{{if not $b.Configured}}<div class="card empty">Approvals need the guard's Scan API: start the console with <code>--scan-api URL</code> and an approver key in <code>CIGUA_CONSOLE_APPROVER_KEY</code>.</div>
 {{else if $b.Error}}<div class="warn">Scan API: {{$b.Error}}</div>
 {{else if not $b.Pending}}<div class="card empty">No tool calls are waiting for a human decision.</div>
 {{else}}

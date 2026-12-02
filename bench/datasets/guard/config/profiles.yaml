@@ -3,7 +3,7 @@
 # built-ins), so CI can gate it without model downloads. The suite measures
 # whether content reaches the detectors and whether policy applies, not the
 # quality of an ML detector.
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: SecurityProfile
 metadata:
   name: default
@@ -13,9 +13,9 @@ spec:
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
   detectorTimeoutMs: 3000
   detections:
-    - {id: TH-DLP-001, action: redact, threshold: "0.6"}
+    - {id: CG-DLP-001, action: redact, threshold: "0.6"}
 ---
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata:
   name: bench-agents

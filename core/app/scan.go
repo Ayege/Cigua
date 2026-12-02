@@ -5,12 +5,12 @@ import (
 	"sort"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleCIGate decides whether scan findings fail a CI/pre-commit gate.
-const RuleCIGate = "thureon/ci/decision"
+const RuleCIGate = "cigua/ci/decision"
 
 // ScanReport is the result of scanning one target.
 type ScanReport struct {

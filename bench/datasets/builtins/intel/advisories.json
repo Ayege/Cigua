@@ -4,7 +4,7 @@
   "advisories": [
     {
       "id": "MAL-BENCH-0001",
-      "summary": "Thureon Bench synthetic record (not a real advisory)",
+      "summary": "Cigua Bench synthetic record (not a real advisory)",
       "severity": "critical",
       "malicious": true,
       "published": "2026-12-01T00:00:00Z",
@@ -18,7 +18,7 @@
     },
     {
       "id": "MAL-BENCH-0002",
-      "summary": "Thureon Bench synthetic record (not a real advisory)",
+      "summary": "Cigua Bench synthetic record (not a real advisory)",
       "severity": "critical",
       "malicious": true,
       "published": "2026-12-01T00:00:00Z",

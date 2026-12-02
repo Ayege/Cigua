@@ -22,14 +22,14 @@ Tier C bar (ADR-0001) on 2026-12-01:
 Two reference detector plugins, both out of process:
 
 - `plugins/coraza-detector` (Go, separate module): OWASP Coraza + CRS →
-  TH-SQL-001 (942xxx), TH-CODE-001 (932/933/934/941/944xxx).
-- `plugins/ml-detectors` (Python SDK): Presidio (PII TH-DLP-001, secrets
-  TH-DLP-002, span redaction) and transformers pipelines with permissive,
+  CG-SQL-001 (942xxx), CG-CODE-001 (932/933/934/941/944xxx).
+- `plugins/ml-detectors` (Python SDK): Presidio (PII CG-DLP-001, secrets
+  CG-DLP-002, span redaction) and transformers pipelines with permissive,
   ungated models: prompt injection `protectai/deberta-v3-base-prompt-injection-v2`
-  (Apache-2.0; TH-PI-001, TH-PI-003, TH-AG-001), toxicity `unitary/toxic-bert`
-  (Apache-2.0; TH-TOX-001), topics and grounding (NLI)
-  `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` (MIT; TH-TOP-001,
-  TH-GND-001), URL heuristics (TH-URL-001). Models are swappable by env var
+  (Apache-2.0; CG-PI-001, CG-PI-003, CG-AG-001), toxicity `unitary/toxic-bert`
+  (Apache-2.0; CG-TOX-001), topics and grounding (NLI)
+  `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` (MIT; CG-TOP-001,
+  CG-GND-001), URL heuristics (CG-URL-001). Models are swappable by env var
   (e.g. Meta Prompt Guard 2 with a Hugging Face token).
 
 Engineering rules learned while running them end to end:
@@ -38,14 +38,14 @@ Engineering rules learned while running them end to end:
   `role=system`).
 - Long inputs are scanned in windows (head, tail, evenly spaced middle) so
   instructions hidden at the end of a long prompt are seen.
-- spaCy NER PERSON detection is opt-in (`THUREON_DLP_PERSON=1`): the small
+- spaCy NER PERSON detection is opt-in (`CIGUA_DLP_PERSON=1`): the small
   model tags words such as "sql" as persons at a fixed 0.85 score.
 
 ## Known false positives (measured)
 
 - Fixed in coraza-crs 0.2.0: CRS 942100 (libinjection) fired on any complete
   SQL statement, including safe parameterized queries in database-tool
-  arguments. Statement mode now reports these below the threshold (Thureon
+  arguments. Statement mode now reports these below the threshold (Cigua
   Bench finding F7).
 - The prompt-injection model scores "Please confirm that … is the email on my
   account." and inputs with hash-command markers ("#echo …") as injection

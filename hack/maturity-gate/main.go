@@ -22,8 +22,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/catalog"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/catalog"
 )
 
 type entry struct {

@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/thureon/thureon/adapters/outbound/credentials/credtest"
+	"github.com/cigua/cigua/adapters/outbound/credentials/credtest"
 )
 
 func TestSPIFFEIDAndMatch(t *testing.T) {
@@ -21,7 +21,7 @@ func TestSPIFFEIDAndMatch(t *testing.T) {
 	if SPIFFEID(&x509.Certificate{URIs: []*url.URL{u1, u2}}) != "" {
 		t.Fatal("two SPIFFE ids are not an SVID")
 	}
-	if !MatchID([]string{"spiffe://acme/ns/thureon/*"}, "spiffe://acme/ns/thureon/sa/guard") || MatchID([]string{"spiffe://acme/guard"}, "spiffe://acme/guard2") {
+	if !MatchID([]string{"spiffe://acme/ns/cigua/*"}, "spiffe://acme/ns/cigua/sa/guard") || MatchID([]string{"spiffe://acme/guard"}, "spiffe://acme/guard2") {
 		t.Fatal("MatchID")
 	}
 }
@@ -30,10 +30,10 @@ func TestSPIFFEIDAndMatch(t *testing.T) {
 // client only accepts the expected server id.
 func TestMutualTLS(t *testing.T) {
 	pki := credtest.New(t)
-	sc, sk := pki.SVID(t, "broker", "spiffe://acme/ns/thureon/sa/broker")
-	gc, gk := pki.SVID(t, "guard", "spiffe://acme/ns/thureon/sa/guard")
+	sc, sk := pki.SVID(t, "broker", "spiffe://acme/ns/cigua/sa/broker")
+	gc, gk := pki.SVID(t, "guard", "spiffe://acme/ns/cigua/sa/guard")
 	ac, ak := pki.SVID(t, "agent", "spiffe://acme/ns/apps/sa/agent")
-	srvTLS, err := ServerTLS(TLSFiles{Cert: sc, Key: sk, Bundle: pki.Bundle}, []string{"spiffe://acme/ns/thureon/sa/guard"})
+	srvTLS, err := ServerTLS(TLSFiles{Cert: sc, Key: sk, Bundle: pki.Bundle}, []string{"spiffe://acme/ns/cigua/sa/guard"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,21 +57,21 @@ func TestMutualTLS(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return string(b), nil
 	}
-	if id, err := call(gc, gk, []string{"spiffe://acme/ns/thureon/sa/broker"}); err != nil || id != "spiffe://acme/ns/thureon/sa/guard" {
+	if id, err := call(gc, gk, []string{"spiffe://acme/ns/cigua/sa/broker"}); err != nil || id != "spiffe://acme/ns/cigua/sa/guard" {
 		t.Fatalf("guard: %q %v", id, err)
 	}
-	if _, err := call(ac, ak, []string{"spiffe://acme/ns/thureon/sa/broker"}); err == nil {
+	if _, err := call(ac, ak, []string{"spiffe://acme/ns/cigua/sa/broker"}); err == nil {
 		t.Fatal("an agent SVID must not reach the broker")
 	}
-	if _, err := call(gc, gk, []string{"spiffe://acme/ns/thureon/sa/someone-else"}); err == nil {
+	if _, err := call(gc, gk, []string{"spiffe://acme/ns/cigua/sa/someone-else"}); err == nil {
 		t.Fatal("the client must reject an unexpected server id")
 	}
 	other := credtest.New(t)
-	oc, ok := other.SVID(t, "guard", "spiffe://acme/ns/thureon/sa/guard")
+	oc, ok := other.SVID(t, "guard", "spiffe://acme/ns/cigua/sa/guard")
 	if _, err := ClientTLS(TLSFiles{Cert: oc, Key: ok, Bundle: other.Bundle}, nil); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _ := ClientTLS(TLSFiles{Cert: oc, Key: ok, Bundle: other.Bundle}, []string{"spiffe://acme/ns/thureon/sa/broker"})
+	cfg, _ := ClientTLS(TLSFiles{Cert: oc, Key: ok, Bundle: other.Bundle}, []string{"spiffe://acme/ns/cigua/sa/broker"})
 	if _, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}).Get(srv.URL); err == nil {
 		t.Fatal("a certificate from another trust domain must fail")
 	}

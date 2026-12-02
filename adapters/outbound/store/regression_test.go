@@ -4,15 +4,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/redteam"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/redteam"
 )
 
 func TestRegressionProbes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "regression.yaml")
 	r := &RegressionProbes{Path: path, Max: 2}
 	for _, turn := range []string{"a", "a", "b", "c"} {
-		if err := r.Add(domain.Probe{DetectionID: "TH-PI-001", Turns: []string{turn}}); err != nil {
+		if err := r.Add(domain.Probe{DetectionID: "CG-PI-001", Turns: []string{turn}}); err != nil {
 			t.Fatal(err)
 		}
 	}

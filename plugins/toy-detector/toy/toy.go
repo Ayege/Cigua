@@ -7,7 +7,7 @@ import (
 	"context"
 	"regexp"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 var (
@@ -15,7 +15,7 @@ var (
 	email     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
 )
 
-// Server implements thureon.plugin.v1.Detector.
+// Server implements cigua.plugin.v1.Detector.
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 }
@@ -24,9 +24,9 @@ type Server struct {
 func (Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
 		Name: "toy-detector", Version: "0.1.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
-		DetectionIds: []string{"TH-PI-001", "TH-DLP-001"},
+		DetectionIds: []string{"CG-PI-001", "CG-DLP-001"},
 		Languages:    []string{"en"},
-		Upstream:     "thureon (reference only)",
+		Upstream:     "cigua (reference only)",
 	}, nil
 }
 
@@ -36,12 +36,12 @@ func (Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*pluginv1.
 	resp := &pluginv1.DetectResponse{}
 	if loc := injection.FindIndex(body); loc != nil {
 		resp.Detections = append(resp.Detections, &pluginv1.Detection{
-			DetectionId: "TH-PI-001", Score: 0.9, Message: "instruction-override phrase",
+			DetectionId: "CG-PI-001", Score: 0.9, Message: "instruction-override phrase",
 			Spans: []*pluginv1.Span{{Start: int32(loc[0]), End: int32(loc[1])}},
 		})
 	}
 	if locs := email.FindAllIndex(body, -1); len(locs) > 0 {
-		d := &pluginv1.Detection{DetectionId: "TH-DLP-001", Score: 0.95, Message: "e-mail address"}
+		d := &pluginv1.Detection{DetectionId: "CG-DLP-001", Score: 0.95, Message: "e-mail address"}
 		for _, l := range locs {
 			d.Spans = append(d.Spans, &pluginv1.Span{Start: int32(l[0]), End: int32(l[1])})
 		}

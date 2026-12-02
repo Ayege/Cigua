@@ -6,17 +6,17 @@
 ## Context
 
 Phase 20 ([expansion plan](../expansion-plan.md#phase-20-governance-risk-and-compliance-size-m))
-turns what Thureon already produces (detections, Bench scorecards, red-team
+turns what Cigua already produces (detections, Bench scorecards, red-team
 reports, AI-BOMs, posture) into evidence that auditors and risk teams can
 use. Two risks shape the design:
 
-- **T121, misleading claims.** Thureon cannot certify anything. A report
+- **T121, misleading claims.** Cigua cannot certify anything. A report
   that says "compliant" would be wrong and a legal risk (expansion plan §6,
   decision 6).
 - **T120, audit tampering.** "Who allowed what" records are only evidence if
-  nobody, including whoever runs Thureon, can rewrite them unnoticed.
+  nobody, including whoever runs Cigua, can rewrite them unnoticed.
 
-Auditors' tooling reads NIST OSCAL. ADR-0002 pins Thureon's other output
+Auditors' tooling reads NIST OSCAL. ADR-0002 pins Cigua's other output
 standards.
 
 ## Decision
@@ -44,18 +44,18 @@ standards.
    `jsonschema`). Mapping: `evidence` → finding with objective state
    `satisfied`, reason `pass`; `gap` → `not-satisfied`, reason `fail`, gaps
    in the description; `not-applicable` → `exclude-controls` plus an
-   observation with the reason. Every finding carries a `thureon-status`
+   observation with the reason. Every finding carries a `cigua-status`
    property, and the document carries the disclaimer, because OSCAL has no
-   "evidence found, not assessed" state: `satisfied` here means "Thureon
+   "evidence found, not assessed" state: `satisfied` here means "Cigua
    found the evidence", not an assessor's conclusion.
-5. **Signed bundles.** `thureon compliance report --key` signs the OSCAL file
+5. **Signed bundles.** `cigua compliance report --key` signs the OSCAL file
    as an in-toto statement (DSSE, predicate
-   `https://thureon.dev/attestation/compliance/v1`) with the existing
-   attestation signer. `thureon compliance verify` checks the signature, the
+   `https://cigua.dev/attestation/compliance/v1`) with the existing
+   attestation signer. `cigua compliance verify` checks the signature, the
    digest and the schema.
 6. **AI system register** lives on `AIAsset.spec.register` (owner, purpose,
    EU AI Act risk tier, data categories, approval, controls). The operator
-   keeps it across inventory runs. Posture rule `TH-POS-017` reports an
+   keeps it across inventory runs. Posture rule `CG-POS-017` reports an
    incomplete entry, an expired approval, a prohibited system, or a control
    the tier requires.
 7. **Audit log** (`AuditStore` port, `AuditTrail` use case): an append-only
@@ -82,7 +82,7 @@ standards.
 ## Alternatives considered
 
 - **compliance-trestle as the OSCAL layer.** Rejected for now: a Python
-  dependency in a Go core path, and Thureon only writes one document type.
+  dependency in a Go core path, and Cigua only writes one document type.
   It remains a good tool for users who post-process the output.
 - **A "compliant/non-compliant" status like commercial dashboards.**
   Rejected (T121).

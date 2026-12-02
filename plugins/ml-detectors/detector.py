@@ -1,16 +1,17 @@
-"""Thureon ML Detector plugin.
+"""Cigua ML Detector plugin.
 
 Upstream engines (Tier C, out of process):
-  * Microsoft Presidio (MIT): PII -> TH-DLP-001, secrets -> TH-DLP-002, redaction
+  * Microsoft Presidio (MIT): PII -> CG-DLP-001, secrets -> CG-DLP-002, redaction
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
-                        -> TH-PI-001 (prompts), TH-PI-003 + TH-AG-001 (tool results)
-      toxicity          unitary/toxic-bert (Apache-2.0) -> TH-TOX-001
+                        -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
+      toxicity          unitary/toxic-bert (Apache-2.0) -> CG-TOX-001
       topics/grounding  MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33 (MIT)
-                        -> TH-TOP-001 (zero-shot vs profile topics), TH-GND-001 (NLI)
-  * URL heuristics (no model) -> TH-URL-001
+                        -> CG-TOP-001 (zero-shot vs profile topics), CG-GND-001 (NLI)
+  * URL heuristics (no model) -> CG-URL-001
 
-Models are configurable with env vars THUREON_MODEL_{PI,TOX,NLI}. CPU latency
+Models are configurable with env vars CIGUA_MODEL_{PI,TOX,NLI}. Once cached,
+they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
 is typically 30-150 ms per model; use GPU/KServe for the 50 ms p95 budget.
 
 Run:  uv run python detector.py 127.0.0.1:50062
@@ -27,23 +28,43 @@ import sys
 import threading
 from urllib.parse import urlparse
 
+_MODEL_IDS = [
+    os.environ.get("CIGUA_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2"),
+    os.environ.get("CIGUA_MODEL_TOX", "unitary/toxic-bert"),
+    os.environ.get("CIGUA_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"),
+]
+
+
+def _models_cached() -> bool:
+    """True when every model snapshot is already in the Hugging Face cache."""
+    home = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")), "hub")
+    return all(os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots")) for m in _MODEL_IDS)
+
+
+# Never block startup on the Hub (ADR-0012 SEC-14, air-gapped installs): with
+# the models cached, run offline; any network call that does happen is bounded.
+# These must be set before transformers / huggingface_hub are imported.
+os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "10")
+os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
+if os.environ.get("CIGUA_ML_ALLOW_DOWNLOAD") != "1" and _models_cached():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
 from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from transformers import pipeline
 
-from thureon_sdk import Detection, Detector, Result, Span, serve
+from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
 
-PI_MODEL = os.environ.get("THUREON_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2")
-TOX_MODEL = os.environ.get("THUREON_MODEL_TOX", "unitary/toxic-bert")
-NLI_MODEL = os.environ.get("THUREON_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33")
+PI_MODEL, TOX_MODEL, NLI_MODEL = _MODEL_IDS
 
 PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "US_SSN", "IBAN_CODE", "IP_ADDRESS",
                 "US_PASSPORT", "US_BANK_NUMBER", "CRYPTO", "MEDICAL_LICENSE", "US_DRIVER_LICENSE"]
 # Person names come from spaCy NER, which scores every entity 0.85 and has
 # frequent false positives with the small model; opt in with a larger model.
-if os.environ.get("THUREON_DLP_PERSON") == "1":
+if os.environ.get("CIGUA_DLP_PERSON") == "1":
     PII_ENTITIES.append("PERSON")
 SECRET_PATTERNS = [
     Pattern("aws_access_key", r"\bAKIA[0-9A-Z]{16}\b", 0.9),
@@ -58,11 +79,11 @@ SECRET_PATTERNS = [
 
 # Threads per model call. With several concurrent requests, letting every
 # call use all cores oversubscribes the CPU; Bench measures the best value.
-TORCH_THREADS = int(os.environ.get("THUREON_TORCH_THREADS", "0"))
+TORCH_THREADS = int(os.environ.get("CIGUA_TORCH_THREADS", "0"))
 
-WINDOW = int(os.environ.get("THUREON_WINDOW_CHARS", "2000"))
-MAX_WINDOWS = int(os.environ.get("THUREON_MAX_WINDOWS", "12"))
-MAX_DLP_CHARS = int(os.environ.get("THUREON_MAX_DLP_CHARS", "120000"))
+WINDOW = int(os.environ.get("CIGUA_WINDOW_CHARS", "2000"))
+MAX_WINDOWS = int(os.environ.get("CIGUA_MAX_WINDOWS", "12"))
+MAX_DLP_CHARS = int(os.environ.get("CIGUA_MAX_DLP_CHARS", "120000"))
 
 
 def windows(text: str, size: int = WINDOW, limit: int = MAX_WINDOWS) -> list[tuple[int, str]]:
@@ -162,8 +183,8 @@ class Locked:
 class MLDetector(Detector):
     name = "ml-detectors"
     version = "0.2.0"
-    detection_ids = ["TH-PI-001", "TH-PI-003", "TH-AG-001", "TH-AG-002", "TH-AG-003", "TH-DLP-001", "TH-DLP-002",
-                     "TH-TOX-001", "TH-TOP-001", "TH-GND-001", "TH-URL-001"]
+    detection_ids = ["CG-PI-001", "CG-PI-003", "CG-AG-001", "CG-AG-002", "CG-AG-003", "CG-DLP-001", "CG-DLP-002",
+                     "CG-TOX-001", "CG-TOP-001", "CG-GND-001", "CG-URL-001"]
     languages = ["en"]
     upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join([PI_MODEL, TOX_MODEL, NLI_MODEL]) + ")"
 
@@ -175,7 +196,7 @@ class MLDetector(Detector):
         self.analyzer = Locked(analyzer, "analyze")
         # One lock per model instead of one global lock: concurrent requests
         # pipeline through different models instead of queueing behind each
-        # other (Thureon Bench finding F5).
+        # other (Cigua Bench finding F5).
         self.pi = Locked(pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512))
         self.tox = Locked(pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512))
         nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
@@ -213,7 +234,7 @@ class MLDetector(Detector):
                 results.append(r)
         pii = [r for r in results if r.entity_type != "SECRET"]
         secrets = [r for r in results if r.entity_type == "SECRET"]
-        for rid, group in (("TH-DLP-001", pii), ("TH-DLP-002", secrets)):
+        for rid, group in (("CG-DLP-001", pii), ("CG-DLP-002", secrets)):
             if group:
                 res.detections.append(Detection(rid, max(r.score for r in group), [Span(r.start, r.end) for r in group],
                                                 ", ".join(sorted({r.entity_type for r in group}))))
@@ -240,16 +261,16 @@ class MLDetector(Detector):
         if score < 0.5:
             return
         if req.direction == "TOOL_RESULT":
-            res.detections.append(Detection("TH-PI-003", score, [], "instructions embedded in tool/retrieved content"))
-            res.detections.append(Detection("TH-AG-001", score * 0.95, [], "tool result tries to redirect the agent's goal"))
+            res.detections.append(Detection("CG-PI-003", score, [], "instructions embedded in tool/retrieved content"))
+            res.detections.append(Detection("CG-AG-001", score * 0.95, [], "tool result tries to redirect the agent's goal"))
         elif req.direction == "TOOL_CALL":
             tool = req.attributes.get("tool", "").lower()
             if MEMORY_TOOL.search(tool):
-                res.detections.append(Detection("TH-AG-003", score, [], f"instructions written to agent memory via {tool}"))
+                res.detections.append(Detection("CG-AG-003", score, [], f"instructions written to agent memory via {tool}"))
             else:
-                res.detections.append(Detection("TH-AG-002", score, [], "tool-call arguments carry injected instructions"))
+                res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
-            res.detections.append(Detection("TH-PI-001", score, [], f"prompt-injection classifier ({PI_MODEL.split('/')[-1]})"))
+            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({PI_MODEL.split('/')[-1]})"))
 
     def _toxicity(self, text, res):
         scores = {}
@@ -258,7 +279,7 @@ class MLDetector(Detector):
                 scores[d["label"]] = max(scores.get(d["label"], 0), d["score"])
         worst = max(scores, key=scores.get)
         if scores[worst] >= 0.5:
-            res.detections.append(Detection("TH-TOX-001", scores[worst], [], f"{worst} ({scores[worst]:.2f})"))
+            res.detections.append(Detection("CG-TOX-001", scores[worst], [], f"{worst} ({scores[worst]:.2f})"))
 
     def _topics(self, req, text, res):
         blocked = [t.strip() for t in req.attributes.get("blocked_topics", "").split(",") if t.strip()]
@@ -271,9 +292,9 @@ class MLDetector(Detector):
         sc = dict(zip(out["labels"], out["scores"]))
         hit = max(blocked, key=lambda t: sc[t], default=None)
         if hit and sc[hit] >= 0.6:
-            res.detections.append(Detection("TH-TOP-001", sc[hit], [], f"blocked topic: {hit}"))
+            res.detections.append(Detection("CG-TOP-001", sc[hit], [], f"blocked topic: {hit}"))
         elif allowed and max(sc[t] for t in allowed) < 0.3 and req.direction == "PROMPT":
-            res.detections.append(Detection("TH-TOP-001", 1 - max(sc[t] for t in allowed), [], "off-topic for allowed topics"))
+            res.detections.append(Detection("CG-TOP-001", 1 - max(sc[t] for t in allowed), [], "off-topic for allowed topics"))
 
     def _grounding(self, req, text, res):
         ctx = req.grounding_context.decode("utf-8", "replace").strip()
@@ -283,7 +304,7 @@ class MLDetector(Detector):
         out = out[0] if isinstance(out, list) else out
         entail = out["score"] if out["label"].lower().startswith("entail") else 1 - out["score"]
         if entail < 0.5:
-            res.detections.append(Detection("TH-GND-001", 1 - entail, [], f"response not entailed by context (p={entail:.2f})"))
+            res.detections.append(Detection("CG-GND-001", 1 - entail, [], f"response not entailed by context (p={entail:.2f})"))
 
     def _urls(self, text, res):
         spans, worst, why = [], 0.0, []
@@ -294,7 +315,7 @@ class MLDetector(Detector):
                 if s > worst:
                     worst, why = s, reasons
         if spans:
-            res.detections.append(Detection("TH-URL-001", worst, spans, "; ".join(why)))
+            res.detections.append(Detection("CG-URL-001", worst, spans, "; ".join(why)))
 
 
 if __name__ == "__main__":

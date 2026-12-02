@@ -5,8 +5,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // MemoryApprovals is an in-process ApprovalStore (per guard replica). Run one

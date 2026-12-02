@@ -14,7 +14,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
-CLUSTER=${CLUSTER:-thureon-p17}
+CLUSTER=${CLUSTER:-cigua-p17}
 TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
 PIDS=()
 cleanup() {
@@ -30,13 +30,13 @@ check() { # name expected actual
 }
 
 log "build"
-go build -o "$WORK/thureon-guard" ./cmd/thureon-guard
-go build -o "$WORK/thureon" ./cmd/thureon
+go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
+go build -o "$WORK/cigua" ./cmd/cigua
 
-log "start thureon-guard (no detector plugins: the decisions below are policy only)"
+log "start cigua-guard (no detector plugins: the decisions below are policy only)"
 mkdir -p "$WORK/config" "$WORK/audit"
 cat >"$WORK/config/policy.yaml" <<'EOF'
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata: {name: support}
 spec:
@@ -51,7 +51,7 @@ spec:
   requireGrant: false
 EOF
 cat >"$WORK/config/grants.yaml" <<'EOF'
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata: {name: billing}
 spec:
@@ -61,8 +61,8 @@ spec:
   requireGrant: true
 EOF
 echo 'plugins: []' >"$WORK/plugins.yaml"
-THUREON_API_KEYS="bot=apptok" THUREON_APPROVER_KEYS="alice=atok" \
-  "$WORK/thureon-guard" -extproc 127.0.0.1:19002 -http 127.0.0.1:18088 -metrics 127.0.0.1:19099 \
+CIGUA_API_KEYS="bot=apptok" CIGUA_APPROVER_KEYS="alice=atok" \
+  "$WORK/cigua-guard" -extproc 127.0.0.1:19002 -http 127.0.0.1:18088 -metrics 127.0.0.1:19099 \
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -audit-log "$WORK/audit" >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 60); do curl -sf http://127.0.0.1:18088/healthz >/dev/null && break; sleep 0.5; done
 
@@ -101,7 +101,7 @@ check "maxCalls exhausted" block "$(msg $B t9 /mcp request "$(call refund '{"amo
 log "kill switch (17.9): stopped within 5 s"
 check "before quarantine" allow "$(msg $A t3 /mcp request "$(call lookup_x '{}')")"
 start=$(python3 -c 'import time; print(time.time())')
-THUREON_APPROVER_KEY=atok "$WORK/thureon" agent quarantine --agent $A --reason "e2e kill switch" --api $API >/dev/null
+CIGUA_APPROVER_KEY=atok "$WORK/cigua" agent quarantine --agent $A --reason "e2e kill switch" --api $API >/dev/null
 action=$(msg $A t3 /mcp request "$(call lookup_x '{}')")
 elapsed=$(python3 -c "import time; print('%.2f' % (time.time()-$start))")
 check "quarantined agent blocked" block "$action"
@@ -109,7 +109,7 @@ check "within 5 seconds" yes "$(python3 -c "print('yes' if $elapsed < 5 else 'no
 printf '       (quarantine to first blocked call: %ss)\n' "$elapsed"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'authorization: Bearer apptok' -d "{\"agent\":\"$A\",\"reason\":\"x\"}" $API/v1/quarantine)
 check "an application key cannot quarantine" 403 "$code"
-THUREON_APPROVER_KEY=atok "$WORK/thureon" agent release --agent $A --api $API >/dev/null
+CIGUA_APPROVER_KEY=atok "$WORK/cigua" agent release --agent $A --api $API >/dev/null
 check "released" allow "$(msg $A t4 /mcp request "$(call lookup_x '{}')")"
 check "quarantine, release and grant are in the audit log" yes "$(grep -c 'agent\.\(quarantine\|release\|grant\)' "$WORK"/audit/* 2>/dev/null | awk -F: '{s+=$NF} END {print (s>=3)?"yes":"no"}')"
 
@@ -122,7 +122,7 @@ if [ -z "${SKIP_CLUSTER:-}" ]; then
   kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for enforce in false true; do
     cat >"$WORK/cont.yaml" <<EOF
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata: {name: support-$enforce}
 spec:
@@ -134,7 +134,7 @@ spec:
     exec: ["/usr/bin/python3", "/usr/bin/git"]
     enforce: $enforce
 EOF
-    "$WORK/thureon" agent containment -n agents "$WORK/cont.yaml" | grep -v '^#' >"$WORK/rendered-$enforce.yaml"
+    "$WORK/cigua" agent containment -n agents "$WORK/cont.yaml" | grep -v '^#' >"$WORK/rendered-$enforce.yaml"
     if kubectl apply -f "$WORK/rendered-$enforce.yaml" >"$WORK/apply-$enforce.log" 2>&1; then r=accepted; else r=rejected; cat "$WORK/apply-$enforce.log"; fi
     check "enforce=$enforce policies accepted by the API server" accepted "$r"
   done

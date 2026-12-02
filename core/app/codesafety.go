@@ -6,18 +6,18 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // DetectorCodeSafety is the built-in rule for commands that run downloaded
 // code or destroy data.
-const DetectorCodeSafety = "thureon-code-safety"
+const DetectorCodeSafety = "cigua-code-safety"
 
-// IDAgentCodeExec is TH-AG-006: unexpected code execution by an agent.
-const IDAgentCodeExec domain.DetectionID = "TH-AG-006"
+// IDAgentCodeExec is CG-AG-006: unexpected code execution by an agent.
+const IDAgentCodeExec domain.DetectionID = "CG-AG-006"
 
-// IDMaliciousCode is TH-CODE-001: malicious code or command injection.
-const IDMaliciousCode domain.DetectionID = "TH-CODE-001"
+// IDMaliciousCode is CG-CODE-001: malicious code or command injection.
+const IDMaliciousCode domain.DetectionID = "CG-CODE-001"
 
 const (
 	codeSafetyScore = 0.9
@@ -49,13 +49,13 @@ const (
 // Rule for prose versus code: the patterns match command syntax, not words,
 // so they fire wherever the syntax appears (prose, inline code, fenced
 // block), in replies and in tool calls alike. A security tutorial that quotes
-// a working reverse shell is blocked in a reply; set TH-CODE-001 to flag in
+// a working reverse shell is blocked in a reply; set CG-CODE-001 to flag in
 // its profile if that is expected. The one exception is the installer idiom
 // above (an https download from a named host piped to a shell): reported in
 // a reply, fired in a tool call.
 //
-// A tool call (direction TOOL_CALL) is reported as TH-AG-006, anything else
-// as TH-CODE-001. JSON tool-call arguments are decoded first and string
+// A tool call (direction TOOL_CALL) is reported as CG-AG-006, anything else
+// as CG-CODE-001. JSON tool-call arguments are decoded first and string
 // arrays joined (["rm","-rf","/"]), so JSON escaping hides nothing; their
 // detections carry no spans. Every check is linear in the input: substring
 // prefilters, then RE2 expressions on the lines that pass them.

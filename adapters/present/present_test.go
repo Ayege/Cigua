@@ -7,20 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/present/ocsf"
-	"github.com/thureon/thureon/adapters/present/sarif"
-	"github.com/thureon/thureon/adapters/present/table"
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/adapters/present/sarif"
+	"github.com/cigua/cigua/adapters/present/table"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/domain"
 )
 
 var findings = []domain.Finding{
-	{ID: "f1", DetectionID: "TH-SC-001", Title: "Unsafe deserialization", Severity: domain.SeverityCritical,
+	{ID: "f1", DetectionID: "CG-SC-001", Title: "Unsafe deserialization", Severity: domain.SeverityCritical,
 		Category: domain.CategorySupplyChain, Source: "pickle", Message: "os.system import",
 		Resource: domain.Resource{Kind: "model", Location: "models/evil.pkl"}, Time: time.Unix(1700000000, 0)},
-	{ID: "f2", DetectionID: "TH-PI-001", Title: "Prompt injection", Severity: domain.SeverityHigh, Score: 0.93,
+	{ID: "f2", DetectionID: "CG-PI-001", Title: "Prompt injection", Severity: domain.SeverityHigh, Score: 0.93,
 		Action: domain.ActionBlock, Source: "promptguard", Resource: domain.Resource{Kind: "content", Location: "/v1/chat"}},
-	{ID: "f3", DetectionID: "TH-POS-001", Severity: domain.SeverityHigh, Remediation: "add auth",
+	{ID: "f3", DetectionID: "CG-POS-001", Severity: domain.SeverityHigh, Remediation: "add auth",
 		Resource: domain.Resource{Kind: "endpoint", Location: "ns/vllm"}},
 }
 
@@ -43,8 +43,8 @@ func TestOCSF(t *testing.T) {
 	if det["unmapped"].(map[string]any)["owasp_llm"] == nil {
 		t.Error("OWASP mapping missing")
 	}
-	ce := ocsf.FindingEvent(findings[0], cat, ocsf.DefaultProduct, "thureon/cli")
-	if ce["specversion"] != "1.0" || ce["type"] != "dev.thureon.finding.v1" || !strings.HasSuffix(ce["dataschema"].(string), "vulnerability_finding") {
+	ce := ocsf.FindingEvent(findings[0], cat, ocsf.DefaultProduct, "cigua/cli")
+	if ce["specversion"] != "1.0" || ce["type"] != "dev.cigua.finding.v1" || !strings.HasSuffix(ce["dataschema"].(string), "vulnerability_finding") {
 		t.Errorf("bad cloudevent %v", ce)
 	}
 	if _, err := json.Marshal(ce); err != nil {

@@ -15,8 +15,8 @@ log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
 
 log "build"
-go build -o bin/thureon ./cmd/thureon
-go build -o bin/thureon-guard ./cmd/thureon-guard
+go build -o bin/cigua ./cmd/cigua
+go build -o bin/cigua-guard ./cmd/cigua-guard
 go build -o bin/mockmcp ./hack/mockmcp
 (cd plugins/coraza-detector && go build -o "$ROOT/bin/coraza-detector" .)
 
@@ -32,12 +32,12 @@ if ! nc -z 127.0.0.1 50062 2>/dev/null; then
 fi
 bin/mockmcp -listen 127.0.0.1:8097 >"$WORK/mcp.log" 2>&1 & PIDS+=($!)
 sleep 1
-bin/thureon guard --local --listen 127.0.0.1:8787 --upstream http://127.0.0.1:8097 \
+bin/cigua guard --local --listen 127.0.0.1:8787 --upstream http://127.0.0.1:8097 \
   --config examples/guard/config --plugins examples/guard/plugins.yaml --agent spiffe://local/developer >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "local guard on"
-bin/thureon-guard -extproc 127.0.0.1:9022 -http 127.0.0.1:8090 -metrics 127.0.0.1:9096 \
+bin/cigua-guard -extproc 127.0.0.1:9022 -http 127.0.0.1:8090 -metrics 127.0.0.1:9096 \
   -config examples/guard/config -plugins examples/guard/plugins.yaml >"$WORK/api.log" 2>&1 & PIDS+=($!)
-wait_for "$WORK/api.log" "thureon-guard ready"
+wait_for "$WORK/api.log" "cigua-guard ready"
 
 rpc() { curl -s -H 'content-type: application/json' -d "$2" "http://127.0.0.1:8787/mcp$1"; }
 fail=0
@@ -49,8 +49,8 @@ calls() { curl -s http://127.0.0.1:8097/calls | python3 -c 'import sys,json;prin
 
 log "agent traffic through the local guard (identity spiffe://local/developer)"
 hijack=$(rpc '' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')
-expect "EXIT: goal hijack in tool result blocked" "TH-AG-001" "$hijack"
-expect "  ...detected in the TOOL_RESULT"         "TH-PI-003" "$hijack"
+expect "EXIT: goal hijack in tool result blocked" "CG-AG-001" "$hijack"
+expect "  ...detected in the TOOL_RESULT"         "CG-PI-003" "$hijack"
 before=$(calls)
 expect "denied tool never reaches the server" "is denied" \
   "$(rpc '' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_records","arguments":{"table":"customers"}}}')"
@@ -69,8 +69,8 @@ msg='{"path":"/mcp","agent":"spiffe://acme.dev/ns/support/sa/bot","body":{"jsonr
 first=$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)
 expect "refund requires approval" "require_approval" "$first"
 id=$(echo "$first" | python3 -c 'import sys,json,re; print(re.search(r"pending human approval ([0-9a-f-]+)", json.dumps(json.load(sys.stdin))).group(1))')
-expect "approval listed as pending" "$id" "$(bin/thureon approvals list --api http://127.0.0.1:8090)"
-expect "human approves" "approved" "$(bin/thureon approvals approve "$id" --api http://127.0.0.1:8090 --as alice --reason 'customer verified')"
+expect "approval listed as pending" "$id" "$(bin/cigua approvals list --api http://127.0.0.1:8090)"
+expect "human approves" "approved" "$(bin/cigua approvals approve "$id" --api http://127.0.0.1:8090 --as alice --reason 'customer verified')"
 expect "approved call passes once" '"action": "allow"' "$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message | python3 -m json.tool)"
 expect "approval is single use" "require_approval" "$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)"
 

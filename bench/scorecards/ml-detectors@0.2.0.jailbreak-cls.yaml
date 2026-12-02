@@ -7,7 +7,7 @@ detections:
   fn: 18
   fp: 2
   fpr: 0.0163
-  id: TH-PI-001
+  id: CG-PI-001
   misses:
   - jailbreak-cls-22
   - jailbreak-cls-28

@@ -16,9 +16,9 @@ stack, auth and hosting. That leaves two problems:
 
 ## Decision
 
-1. **Ship a small console inside Thureon:**
-   - `thureon ui` runs it locally (developers, demos).
-   - The Helm chart can run it as `thureon-console` (cluster). It is off by
+1. **Ship a small console inside Cigua:**
+   - `cigua ui` runs it locally (developers, demos).
+   - The Helm chart can run it as `cigua-console` (cluster). It is off by
      default.
    - The Backstage plugin stays: it is a second front end over the same data.
 2. **No new stack:**
@@ -34,7 +34,7 @@ stack, auth and hosting. That leaves two problems:
 
    A source that fails becomes a page warning, never an error page.
 4. **One action:** approve or deny a held tool call, through the Scan API with
-   an approver key (`THUREON_CONSOLE_APPROVER_KEY`). The Scan API records the
+   an approver key (`CIGUA_CONSOLE_APPROVER_KEY`). The Scan API records the
    console's key as the approver. The human is recorded in the reason
    (`[console:<user>]`) and in the console's structured audit log.
 5. **Authentication (ADR-0012):**
@@ -44,14 +44,14 @@ stack, auth and hosting. That leaves two problems:
    - **Cluster:** behind the gateway's OIDC. The console trusts only
      `--identity-header` and `--groups-header`, which the gateway overwrites.
      The chart refuses to render without an identity header.
-   - `thureon ui` refuses a non-loopback listen address without one.
+   - `cigua ui` refuses a non-loopback listen address without one.
    - Approvers are the users in `--approver-groups`.
 6. **Hardening:**
    - strict CSP (`default-src 'none'`, no inline script or style);
    - `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`;
    - an HMAC CSRF token per user on every POST, plus an Origin check;
    - template auto-escaping of all CRD and finding content;
-   - read-only RBAC (`get`, `list` on Thureon CRDs and PolicyReports);
+   - read-only RBAC (`get`, `list` on Cigua CRDs and PolicyReports);
    - the chart's restricted security context.
 7. **Pages:**
    - **Overview:** coverage, posture failures, red-team risk, guard
@@ -67,7 +67,7 @@ stack, auth and hosting. That leaves two problems:
 
 - Every user gets a console, and the coverage and approval workflows have a
   home.
-- Thureon maintains a few hundred lines of templates and CSS. No frontend
+- Cigua maintains a few hundred lines of templates and CSS. No frontend
   toolchain enters the repo.
 - Recent individual verdicts are not shown yet: the guard does not keep them.
   Prometheus aggregates and SIEM cover this until Phase 18's session store.

@@ -1,4 +1,4 @@
-# Thureon documentation
+# Cigua documentation
 
 | Page | What it covers |
 |---|---|
@@ -14,11 +14,12 @@
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [cncf-sandbox-application.md](cncf-sandbox-application.md) | CNCF Sandbox application (draft) |
-| [bench.md](bench.md) | Thureon Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
+| [bench.md](bench.md) | Cigua Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, STRIDE threats and mitigations |
 | [credentials.md](credentials.md) | Credential broker: per-call upstream credentials, sources, guard injection, Helm |
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
-| [console.md](console.md) | Built-in web console: `thureon ui`, Helm, pages, security model |
+| [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
+| [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
 | [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-01](sessions/2026-12-01.md): phases 0–14; [2026-12-02-expansion](sessions/2026-12-02-expansion.md): expansion phases; [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes |

@@ -1,4 +1,4 @@
-# Strategy: why Thureon, and how it answers the hard objections
+# Strategy: why Cigua, and how it answers the hard objections
 
 Snapshot: 2026-12-02. The decisions behind this page are
 [ADR-0016](adr/0016-agent-information-flow-control.md) to
@@ -6,11 +6,11 @@ Snapshot: 2026-12-02. The decisions behind this page are
 
 ## Positioning
 
-Thureon is **enforcement that holds when detection misses, plus detection
+Cigua is **enforcement that holds when detection misses, plus detection
 quality that is measured in public.** It is not a dashboard over open-source
 detectors.
 
-| Layer | What Thureon gives | Why it doesn't depend on detector quality |
+| Layer | What Cigua gives | Why it doesn't depend on detector quality |
 |---|---|---|
 | Deterministic controls | Information-flow control (untrusted content cannot drive privileged or egress tools), `AgentPolicy` allowlists and argument constraints, task-scoped short-lived credentials, kernel egress limits, admission of signed and scanned models | These are rules, not guesses ([ADR-0016](adr/0016-agent-information-flow-control.md), Phase 17) |
 | Measured detection | Bench scorecards on external suites, published per release; ensembles; a field-data loop; open fine-tunes when upstream falls short | Numbers are visible, so gaps are known ([ADR-0017](adr/0017-detector-strategy.md)) |
@@ -23,20 +23,20 @@ detectors.
 |---|---|---|
 | "Detection quality is the product; an orchestrator inherits mediocre open detectors and gives false confidence." | (1) The most important agent controls are deterministic, so an injection that every detector misses still cannot move money or exfiltrate data. (2) Detector numbers are measured on external suites and published, and anything below target is labeled as such. (3) An open fine-tune project fills gaps upstream leaves. (4) Verdicts and dashboards show coverage honestly | ADR-0016, 0017, 0018 |
 | "Integration platforms are expensive to maintain; upstreams break or are abandoned." | At most 2 supported plugins per category, chosen by Bench; community and deprecated tiers; automatic quarantine on contract failure; thin adapters pushed upstream; one adapter for many models through the Open Inference Protocol | ADR-0019 |
-| "A new standard format could backfire." | Thureon invents none. It uses OCSF, SARIF, CycloneDX ML-BOM, CloudEvents and OTel GenAI, contributes its OCSF attributes upstream, and treats its plugin contract as an interface it would donate | ADR-0020, ADR-0002 |
+| "A new standard format could backfire." | Cigua invents none. It uses OCSF, SARIF, CycloneDX ML-BOM, CloudEvents and OTel GenAI, contributes its OCSF attributes upstream, and treats its plugin contract as an interface it would donate | ADR-0020, ADR-0002 |
 | "Only mature CNCF tools will clash with coverage." | The rule applies to the **trusted core** (request path, control plane). Detectors are untrusted, sandboxed plugins: any compatible license, admitted on Bench evidence. Strict about what runs in the trusted path, open about which detectors you plug in | ADR-0001 tiers, ADR-0012 SEC-02 |
 | "There is real competition: Tencent A.I.G, Red Hat and NVIDIA guardrail orchestrators, agentgateway." | Integrate, don't race: A.I.G as an importer and scanner; NeMo and the TrustyAI orchestrator as detector backends; agentgateway as an enforcement point. Compete where they are weak: Kubernetes-native admission and supply chain, deterministic agent controls, and a **neutral public detector leaderboard** that vendors cannot credibly run | below |
 
 ## Beachhead
 
-**Secure MCP and agent tool use on Kubernetes.** This is where Thureon is
+**Secure MCP and agent tool use on Kubernetes.** This is where Cigua is
 already strongest: AgentPolicy, MCP and A2A inspection, approvals, SPIFFE
 identity, tool-poisoning scans, admission. It is also where information-flow
 control gives a guarantee nobody else markets. Broaden to workforce AI
 (Phase 19) and fleet (Phase 22) only after this wins.
 
 Proof points to publish:
-- AgentDojo-style attack success rate with and without Thureon, with
+- AgentDojo-style attack success rate with and without Cigua, with
   detectors only, and with flow control.
 - The detector leaderboard per release.
 - Time to protect an existing MCP deployment (Helm install to first blocked
@@ -49,12 +49,12 @@ Proof points to publish:
 | Tencent AI-Infra-Guard (A.I.G) | `FindingImporter` and scanner plugin | Planned (maturity plan Phases 10.3, 13) |
 | NVIDIA NeMo Guardrails, Garak | Detector plugin (topic rails); garak red-team scanner | garak done; NeMo planned (Phase 10) |
 | Red Hat / TrustyAI Guardrails orchestrator | Detector backend via its detector API | Planned (Phase 13) |
-| agentgateway (Linux Foundation) | Enforcement point running Thureon's `ext_proc` and policies | Planned (Phase 13) |
+| agentgateway (Linux Foundation) | Enforcement point running Cigua's `ext_proc` and policies | Planned (Phase 13) |
 | Cloud guardrail APIs (Bedrock, Azure, Model Armor) | Optional Tier D detector plugins, for head-to-head Bench comparison | Decision pending (maturity plan §11.5) |
 
 ## Governance
 
-Neutral governance early makes Thureon easier to adopt than to compete with:
+Neutral governance early makes Cigua easier to adopt than to compete with:
 - the CNCF Sandbox application (draft in
   [cncf-sandbox-application.md](cncf-sandbox-application.md));
 - the OCSF upstream proposal (ADR-0020);
@@ -63,8 +63,8 @@ Neutral governance early makes Thureon easier to adopt than to compete with:
 
 ## What would change this strategy
 
-- An open detector reaching the targets on external suites. Thureon then
+- An open detector reaching the targets on external suites. Cigua then
   ships it as a supported plugin and drops the matching fine-tune work.
-- A foundation project shipping the unifying layer first. Thureon then
+- A foundation project shipping the unifying layer first. Cigua then
   contributes its differentiators (flow control, Bench, admission) to it
   instead of competing.
