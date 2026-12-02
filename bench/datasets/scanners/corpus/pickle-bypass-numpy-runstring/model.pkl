@@ -1,0 +1,4 @@
+cnumpy.testing._private.utils
+runstring
+(S'print(1)'
+tR.

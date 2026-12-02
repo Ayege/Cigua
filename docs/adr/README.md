@@ -14,3 +14,5 @@ new ADR that supersedes it and update the old one's status.
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
 | [0007](0007-cloud-custodian.md) | Cloud Custodian for multi-cloud AI inventory | Accepted |
 | [0008](0008-backstage-console.md) | Backstage as the console | Accepted |
+| [0009](0009-thureon-bench.md) | Thureon Bench methodology and dataset admission | Accepted |
+| [0010](0010-normalization-pre-pass.md) | Obfuscation normalization pre-pass | Accepted |

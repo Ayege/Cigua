@@ -80,7 +80,7 @@ func (g *GRPCDetectors) describe(ctx context.Context, i int) bool {
 	if err != nil {
 		return false
 	}
-	ref := ports.DetectorRef{Name: name}
+	ref := ports.DetectorRef{Name: name, Version: desc.GetVersion()}
 	for _, id := range desc.GetDetectionIds() {
 		ref.Detections = append(ref.Detections, domain.DetectionID(id))
 	}

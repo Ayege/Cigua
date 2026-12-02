@@ -169,7 +169,7 @@ make lint          # golangci-lint (depguard layer rules, gosec)
 make policy-test   # Rego unit tests
 make coverage      # coverage ratchet (core, adapters)
 make fuzz          # fuzz parsers of untrusted input
-make bench-gate    # Thureon Bench regression gate (Coraza)
+make bench-gate    # Thureon Bench regression gate (Coraza + built-in scanners)
 make proto         # regenerate gRPC stubs (buf)
 ```
 
@@ -191,7 +191,7 @@ make proto         # regenerate gRPC stubs (buf)
 - **Secure supply chain for Thureon itself.** SHA-pinned CI actions, gosec and dependency maturity gates, cosign keyless-signed images, SLSA build provenance, SBOMs, OpenSSF Scorecard. See the [security self-assessment](docs/security-self-assessment.md).
 - **Kubernetes-native operations.** CRDs (`SecurityProfile`, `AgentPolicy`, `ScanPolicy`, `RedTeamCampaign`, `AIAsset`, ...), hot-reloaded guard configuration, least-privilege RBAC generated from code, NetworkPolicies that cut detector egress.
 - **Observable.** Verdict, detection, latency, token and cost metrics; alert rules; a Grafana dashboard; OCSF findings to your SIEM.
-- **Measured.** [Thureon Bench](docs/bench.md) publishes detector and scanner scorecards ([baseline results](bench/reports/2026-12-02-baseline.md)) and gates regressions in CI.
+- **Measured.** [Thureon Bench](docs/bench.md) publishes detector and scanner scorecards ([baseline](bench/reports/2026-12-02-baseline.md), [after fixes](bench/reports/2026-12-02-after-fixes.md)) and gates regressions in CI.
 - **Tested end to end.** Every capability has an end-to-end suite against real infrastructure:
 
 | Suite | Proves |

@@ -24,6 +24,9 @@ type InspectContent struct {
 	Catalog   *domain.Catalog
 	Clock     ports.Clock
 	IDs       ports.IDGen
+	// NoNormalize disables the obfuscation pre-pass (Normalize). By default
+	// each detector also sees the normalized text when it differs.
+	NoNormalize bool
 }
 
 type detectorOutcome struct {
@@ -133,7 +136,7 @@ func (uc *InspectContent) runDetectors(ctx context.Context, p domain.Profile, c 
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
-				r, err := uc.Detectors.Detect(dctx, name, c)
+				r, err := detectNormalized(dctx, uc.Detectors, name, c, !uc.NoNormalize)
 				done <- detectorOutcome{name: name, result: r, err: err}
 			}()
 			select {

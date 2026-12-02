@@ -1,0 +1,97 @@
+package domain
+
+import "testing"
+
+func TestActions(t *testing.T) {
+	for _, n := range []string{"allow", "FLAG", "redact", "require_approval", "Block"} {
+		a, err := ParseAction(n)
+		if err != nil || !equalFold(a.String(), n) {
+			t.Errorf("ParseAction(%q) = %v, %v", n, a, err)
+		}
+	}
+	// Unknown input fails closed.
+	if a, err := ParseAction("permit"); err == nil || a != ActionBlock {
+		t.Errorf("unknown action = %v, %v; want block + error", a, err)
+	}
+	if Action(99).String() != "block" || Stricter(ActionRedact, ActionFlag) != ActionRedact || Stricter(ActionAllow, ActionBlock) != ActionBlock {
+		t.Error("action ordering broken")
+	}
+}
+
+func TestSeverities(t *testing.T) {
+	fs := []Finding{{Severity: SeverityLow}, {Severity: SeverityCritical}, {Severity: SeverityMedium}}
+	if MaxSeverity(fs) != SeverityCritical || MaxSeverity(nil) != SeverityUnknown {
+		t.Error("MaxSeverity broken")
+	}
+	if !fs[1].AtLeast(SeverityHigh) || fs[0].AtLeast(SeverityMedium) {
+		t.Error("AtLeast broken")
+	}
+	if _, err := ParseSeverity("catastrophic"); err == nil {
+		t.Error("unknown severity accepted")
+	}
+}
+
+func TestProfileDefaults(t *testing.T) {
+	p := Profile{DefaultAction: ActionFlag, FailureModes: map[Direction]FailureMode{DirectionPrompt: FailClosed},
+		Detections: map[DetectionID]DetectionRule{"TH-PI-001": {Enabled: false}}}
+	// Tool traffic fails closed and chat fails open unless configured.
+	if p.FailureMode(DirectionToolCall) != FailClosed || p.FailureMode(DirectionToolResult) != FailClosed ||
+		p.FailureMode(DirectionResponse) != FailOpen || p.FailureMode(DirectionPrompt) != FailClosed {
+		t.Error("failure-mode defaults broken")
+	}
+	if p.Rule("TH-PI-001").Enabled {
+		t.Error("explicit rule ignored")
+	}
+	if r := p.Rule("TH-DLP-001"); !r.Enabled || r.Action != ActionFlag || r.Threshold != 0.5 {
+		t.Errorf("default rule = %+v", r)
+	}
+}
+
+func TestCatalogAndScores(t *testing.T) {
+	e := func(id string, sev Severity) CatalogEntry {
+		return CatalogEntry{ID: DetectionID(id), Title: id, Category: CategoryPromptInjection, DefaultSeverity: sev, OCSFClass: 2004}
+	}
+	c, err := NewCatalog([]CatalogEntry{e("TH-B", SeverityHigh), e("TH-A", SeverityLow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := c.All(); len(all) != 2 || c.Severity("TH-B") != SeverityHigh {
+		t.Fatalf("catalog = %+v", all)
+	}
+	for _, bad := range [][]CatalogEntry{
+		{e("TH-A", SeverityLow), e("TH-A", SeverityLow)},                                // duplicate
+		{{ID: "TH-C", DefaultSeverity: SeverityLow, OCSFClass: 1}},                      // no category
+		{{ID: "TH-C", Category: CategoryPromptInjection, OCSFClass: 1}},                 // no severity
+		{{ID: "TH-C", Category: CategoryPromptInjection, DefaultSeverity: SeverityLow}}, // no OCSF class
+		{{}}, // no id
+	} {
+		if _, err := NewCatalog(bad); err == nil {
+			t.Errorf("invalid catalog accepted: %+v", bad)
+		}
+	}
+	s := DetectionScore{TP: 0, FP: 0, FN: 0, TN: 3}
+	s.Derive()
+	if s.Precision != 1 || s.Recall != 0 || s.F1 != 0 || s.FPR != 0 {
+		t.Errorf("empty-class scores = %+v", s)
+	}
+	sc := Scorecard{Detections: []DetectionScore{{ID: "TH-A", F1: 0.5}}}
+	if d, ok := sc.Score("TH-A"); !ok || d.F1 != 0.5 {
+		t.Error("Score lookup broken")
+	}
+	if _, ok := sc.Score("TH-Z"); ok {
+		t.Error("missing id found")
+	}
+}
+
+func equalFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i]|0x20, b[i]|0x20
+		if x != y {
+			return false
+		}
+	}
+	return true
+}

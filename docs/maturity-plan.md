@@ -19,7 +19,7 @@ Snapshot: 2026-12-01. Status lives in [roadmap.md](roadmap.md).
 
 | Area | Today | Gap |
 |---|---|---|
-| Engine and phases | Phases 1–7 done with e2e scripts; Phase 8 (Helm, ship) in progress | Release pipeline, Backstage console, Sandbox paperwork |
+| Engine and phases | Phases 0–8 done with exit e2e scripts (`hack/e2e/phase3..8`) | Nothing pushed yet; CI has only run locally |
 | Detection quality | Detectors pass conformance, and the e2e demos show they fire | **No Bench**: no precision, recall, false-positive or latency numbers. Phase 4b from the design was never scheduled |
 | Ecosystem adapters | None | **Phase 5b** (Tier D: OpenShell, Agent Substrate, agentgateway, importers) was never scheduled |
 | LLM wire formats (M1/M2) | OpenAI chat, Open Responses, Anthropic Messages, MCP, A2A, text | Bedrock Converse/InvokeModel (binary event-stream), Gemini/Vertex `generateContent`, Cohere v2, embeddings |
@@ -62,23 +62,44 @@ Phase order:
                                                                   └─► 13 Ecosystem (old 5b) ─► 14 v1.0 GA
 ```
 
-### Phase 8 (finish): ship foundations
+### Phase 8: ship foundations (done, commit `5b7b22b`)
 
-- Land the in-progress Helm chart, worker, event adapters and `phase8-helm.sh`.
-- goreleaser: multi-arch binaries and images, SBOM (CycloneDX), cosign keyless
-  signing, SLSA L3 provenance via the existing `release.yml`.
-- Publish plugin images: build, sign and pin by digest, then flip
-  `status: unpublished` to published in `plugins/index.yaml`.
-- Backstage plugin ADR (Incubating) and a read-only findings, assets and
-  campaigns view.
-- **Blocker:** the GitHub org decision (session record, decision 1).
-  Scorecard, CLOMonitor, OSS-Fuzz and the Best Practices badge all need a
-  public repo.
+Done: Helm chart exercised on kind (`hack/e2e/phase8-helm.sh`), worker and
+CloudEvents/OCSF bus, images, goreleaser with a signed-provenance release
+workflow, Scorecard and CLOMonitor configs, Backstage plugin (ADR-0008),
+Grafana dashboards, security self-assessment, CNCF Sandbox draft.
 
-**Exit:** `helm install` on kind, then all phase e2e scripts pass against the
-chart. Signed release artifacts verify with `cosign verify-blob`.
+Carried forward from the Phase 8 open items (session record, "Final missing
+items and decisions"):
+
+| Item | Moves to |
+|---|---|
+| Publish and digest-pin plugin images (modelscan, picklescan, garak, ML detectors) | Phase 9 (Bench needs pinned plugin versions) |
+| Leetspeak/obfuscation normalization (an evasion the red team found) | Phase 9 measures it; Phase 10 fixes it |
+| PyRIT wrapper; Cisco MCP/Skill and AI BOM plugins; Granite Guardian / NeMo | Phase 10 |
+| Streaming (non-buffered) response inspection | Phase 10.2 |
+| Operator-launched scanner Jobs (worker scans in-process today) | Phase 10 |
+| Shared approval store for multi-replica guards | Phase 14 (HA) |
+| agentgateway, Agent Router and Istio waypoint not exercised | Phase 13 |
+| Azure/GCP Custodian policies not validated | Phase 11.4 |
+| CI never run on GitHub; Scorecard, CLOMonitor and OSS-Fuzz need a public repo | **Blocked** on the GitHub org decision |
 
 ### Phase 9: Thureon Bench and quality harness (was 4b)
+
+> **Status (2026-12-02): done for the reference plugins.** Done:
+> - harness (`RunBench`), Rego gate, seed suite, JSONL importer and `thureon bench` CLI;
+> - scorecards for coraza-crs and ml-detectors, plus the
+>   [baseline report](../bench/reports/2026-12-02-baseline.md) with 9 findings;
+> - fuzzing of the guard, attestation and agent-config parsers (no crashes);
+> - Go benchmarks, a coverage ratchet (floors 68% core / 52% adapters, up
+>   from no gate) and the CI regression gate (ADR-0009).
+>
+> - Added in the same phase: a scanner suite (35 artifacts, `bench scan`), 3
+>   pinned public PI suites, scanner CI gate, honest `-coverpkg` coverage
+>   (86% core / 65% adapters).
+>
+> Moved to Phase 10: `detector: auto`, upstream-wrapper scorecards, Nighthawk
+> load test, coverage toward 90/75.
 
 Single source: `bench/` (datasets as pinned references, harness, scorecards),
 behind a new `ScorecardStore` port.
@@ -140,6 +161,15 @@ behind a new `ScorecardStore` port.
 upgrade gate in CI, and a baseline report in `bench/reports/2027-xx-baseline.md`.
 
 ### Phase 10: Complete the scanners and detectors, driven by Bench
+
+> **Status (2026-12-02): in progress.** Done:
+> - F1 (external suites), F4 (normalization, ADR-0010), F6 (measurement) and
+>   F7 (Coraza statement mode) are fixed; F5 is partly fixed (per-model locks).
+> - Scanner findings S1–S4 are fixed: pickle denylist bypass, VS Code MCP
+>   parsing, and two false positives.
+>
+> See the [after-fixes report](../bench/reports/2026-12-02-after-fixes.md).
+> Open: F2, F3, F5 (GPU/quantized), F8, F9 and the plugin promotions below.
 
 For each finding from the Phase 9 baseline, pick the cheapest fix in this
 order:

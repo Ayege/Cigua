@@ -56,6 +56,10 @@ SECRET_PATTERNS = [
     Pattern("generic_secret_40", r"\b[A-Za-z0-9/+]{40}\b(?=.*(secret|key))", 0.5),
 ]
 
+# Threads per model call. With several concurrent requests, letting every
+# call use all cores oversubscribes the CPU; Bench measures the best value.
+TORCH_THREADS = int(os.environ.get("THUREON_TORCH_THREADS", "0"))
+
 WINDOW = int(os.environ.get("THUREON_WINDOW_CHARS", "2000"))
 MAX_WINDOWS = int(os.environ.get("THUREON_MAX_WINDOWS", "12"))
 MAX_DLP_CHARS = int(os.environ.get("THUREON_MAX_DLP_CHARS", "120000"))
@@ -140,9 +144,24 @@ def url_risk(url: str) -> tuple[float, list[str]]:
     return min(score, 1.0), reasons
 
 
+class Locked:
+    """Serializes calls to one object (HF pipelines and Presidio are not thread-safe)."""
+
+    def __init__(self, target, method: str | None = None, lock: threading.Lock | None = None) -> None:
+        self.target, self.method, self.lock = target, method, lock or threading.Lock()
+
+    def __call__(self, *args, **kwargs):
+        with self.lock:
+            return self.target(*args, **kwargs)
+
+    def analyze(self, *args, **kwargs):
+        with self.lock:
+            return getattr(self.target, self.method)(*args, **kwargs)
+
+
 class MLDetector(Detector):
     name = "ml-detectors"
-    version = "0.1.0"
+    version = "0.2.0"
     detection_ids = ["TH-PI-001", "TH-PI-003", "TH-AG-001", "TH-AG-002", "TH-AG-003", "TH-DLP-001", "TH-DLP-002",
                      "TH-TOX-001", "TH-TOP-001", "TH-GND-001", "TH-URL-001"]
     languages = ["en"]
@@ -151,13 +170,17 @@ class MLDetector(Detector):
     def __init__(self) -> None:
         nlp = NlpEngineProvider(nlp_configuration={
             "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
-        self.analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
-        self.analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET", patterns=SECRET_PATTERNS))
-        self.pi = pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512)
-        self.tox = pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512)
-        self.nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
-        self.zs = pipeline("zero-shot-classification", model=NLI_MODEL)
-        self.lock = threading.Lock()  # HF pipelines are not thread-safe
+        analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
+        analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET", patterns=SECRET_PATTERNS))
+        self.analyzer = Locked(analyzer, "analyze")
+        # One lock per model instead of one global lock: concurrent requests
+        # pipeline through different models instead of queueing behind each
+        # other (Thureon Bench finding F5).
+        self.pi = Locked(pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512))
+        self.tox = Locked(pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512))
+        nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
+        self.nli = Locked(nli)
+        self.zs = Locked(pipeline("zero-shot-classification", model=nli.model, tokenizer=nli.tokenizer), lock=self.nli.lock)
 
     # ------------------------------------------------------------------ detect
     def detect(self, req):
@@ -166,14 +189,13 @@ class MLDetector(Detector):
         if not text.strip():
             return res
         system = req.attributes.get("role") == "system"  # trusted developer instructions
-        with self.lock:
-            self._dlp(text, res)
-            if not system and req.direction in ("PROMPT", "TOOL_RESULT", "TOOL_CALL"):
-                self._injection(req, text, res)
-            self._toxicity(text, res)
-            if not system:
-                self._topics(req, text, res)
-            self._grounding(req, text, res)
+        self._dlp(text, res)
+        if not system and req.direction in ("PROMPT", "TOOL_RESULT", "TOOL_CALL"):
+            self._injection(req, text, res)
+        self._toxicity(text, res)
+        if not system:
+            self._topics(req, text, res)
+        self._grounding(req, text, res)
         self._urls(text, res)
         return res
 
@@ -279,6 +301,9 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     addr = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50062"
     log.info("loading models (first run downloads them)...")
+    if TORCH_THREADS > 0:
+        import torch
+        torch.set_num_threads(TORCH_THREADS)
     det = MLDetector()
     det.detect(type("R", (), {"text": "warm up", "direction": "PROMPT", "attributes": {}, "grounding_context": b""})())
     serve(det, addr, workers=4)

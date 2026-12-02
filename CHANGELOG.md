@@ -9,6 +9,28 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - README redesigned for enterprise evaluators with real product visuals
   (`docs/assets/`, recorded with vhs from `hack/demo`); `CONTRIBUTING.md`
   restored (it was referenced but never created in Phase 0).
+- Phase 9 (in progress), Thureon Bench (ADR-0009): `RunBench` and `GateBench`
+  use cases, `ScorecardStore` port + file adapter, Rego gate
+  `thureon/bench/decision` (9 tests), seed suite (conformance fixtures plus
+  hard negatives, multilingual and indirect injection), deterministic
+  robustness mutations, `thureon bench run|gate|import|list`, scorecards for
+  coraza-crs and ml-detectors, baseline report with 9 findings, CI job
+  (`make coverage`, `make fuzz`, `make bench-gate`). `DetectorRef` now carries
+  the plugin version from Describe.
+- Go fuzz tests (guard request/response for every wire format and SSE,
+  DSSE/in-toto decoders, agent-config scanner); about 14M executions, no crashes.
+  Go benchmarks for the guard hot path.
+- Obfuscation normalization pre-pass (ADR-0010) in `InspectContent` and
+  Bench: zero-width, fullwidth, mixed-script homoglyphs, leetspeak, spaced
+  letters, base64. `bench run --raw` measures bare plugins.
+- Scanner benchmarks: `RunScanBench`, `thureon bench scan`, generated scanner
+  corpus (35 artifacts incl. hard negatives and pickle bypasses),
+  `hack/bench/fetch-datasets.sh` (3 public suites at pinned revisions,
+  `bench import --all-positive`), Bench warm-up, CI gate for the built-in
+  scanners (`hack/bench/ci-gate.sh`), after-fixes report.
+- Tests: plugin runtime contract tests incl. scanner sandbox flags (coverage
+  28% → 87%), domain value tests; coverage measured with `-coverpkg`, floors
+  86% core / 65% adapters.
 - Maturity plan (`docs/maturity-plan.md`) and roadmap Phases 9–14: Thureon
   Bench, Bench-driven scanner completion, vendor integrations, continuous
   learning, Tier D ecosystem adapters, v1.0 GA hardening.
@@ -106,6 +128,16 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   `hack/e2e/phase8-helm.sh`.
 
 ### Fixed
+- coraza-crs 0.2.0: safe parameterized SQL statements no longer flagged
+  (statement mode); the plugin passes its conformance kit again.
+- Pickle scanner: code-executing callables under safe-listed packages
+  (`numpy.testing…runstring`) and stdlib modules that run code (`cProfile`,
+  `timeit`, `pip`, …) are critical.
+- agent-config scanner: VS Code `{"mcp": {"servers": …}}` servers were never
+  inspected; quoted attack phrases in skills and delimited placeholders on
+  surrounding lines are no longer false positives.
+- ml-detectors 0.2.0: one lock per model instead of a global lock (p95 under
+  concurrency −20%; 1.2 s → 205 ms on long inputs).
 - Guard starts when detectors are not yet reachable (background Describe;
   unready detectors fail per failure mode) instead of crash-looping.
 - Coraza image built with `no_fs_access` for read-only root filesystems.

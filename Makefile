@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools
+.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate
 
 all: ci
 
@@ -56,6 +56,29 @@ generate: proto crds
 
 policy-test:
 	$(GO) test ./adapters/outbound/opa/ -run TestBundleUnitTests -v
+
+# Coverage ratchet (Phase 9). Raise the floors as coverage grows; targets are
+# core 90% and adapters 75%.
+COVER_CORE     ?= 86
+COVER_ADAPTERS ?= 65
+coverage:
+	$(GO) test -coverpkg=./core/... -coverprofile=coverage.core.out ./core/...
+	$(GO) test -coverpkg=./adapters/... -coverprofile=coverage.adapters.out ./adapters/...
+	hack/coverage-gate.sh coverage.core.out $(COVER_CORE) core
+	hack/coverage-gate.sh coverage.adapters.out $(COVER_ADAPTERS) adapters
+
+# Short fuzzing pass over every parser of untrusted bytes (FUZZTIME per target).
+FUZZTIME ?= 20s
+fuzz:
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzRequest$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzResponse$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/attest/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
+
+# Thureon Bench regression gate: Coraza detector + built-in scanners (no model downloads).
+bench-gate: build
+	hack/bench/ci-gate.sh
 
 clean:
 	rm -rf bin

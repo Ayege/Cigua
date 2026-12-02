@@ -29,6 +29,14 @@ MAX_BYTES = 2 * 1024**3
 
 # module -> names ("*" = every name). Mirrors the dangerous sets used by picklescan/ModelScan.
 DANGEROUS = {
+    # Checked before SAFE_PREFIXES: code-executing callables under safe-listed
+    # packages, and stdlib modules that run code (published denylist bypasses,
+    # found by Thureon Bench).
+    "numpy.testing": "*", "numpy.f2py": "*", "numpy.distutils": "*", "numpy": {"load"},
+    "torch.serialization": {"load"}, "torch._inductor": "*", "torch.jit": {"load"},
+    "cProfile": "*", "profile": "*", "timeit": "*", "pip": "*", "bdb": "*", "trace": "*",
+    "doctest": "*", "pydoc": "*", "idlelib": "*", "lib2to3": "*", "venv": "*", "ensurepip": "*",
+    "distutils": "*", "setuptools": "*", "zipimport": "*", "imp": "*", "pkgutil": "*",
     "os": "*", "posix": "*", "nt": "*", "subprocess": "*", "sys": "*", "socket": "*",
     "shutil": "*", "runpy": "*", "pty": "*", "commands": "*", "webbrowser": "*",
     "ctypes": "*", "importlib": "*", "marshal": "*", "code": "*", "pdb": "*",

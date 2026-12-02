@@ -19,8 +19,8 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Layer | Package | Contains | May import |
 |---|---|---|---|
 | Entities | `core/domain` | `Finding`, `Verdict`, `Asset`, `Detection`, `Campaign`, `TrustDecision`, `RiskScore`; value objects `Severity`, `Action`, `Category` | stdlib only |
-| Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `DecideToolCall`, `ScoreRisk`, `TrustSkill` | `core/domain`, `core/ports` |
-| Ports | `core/ports` | `DetectorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `Clock`, `IDGen` | `core/domain` |
+| Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `DecideToolCall`, `ScoreRisk`, `TrustSkill`, `RunBench`, `RunScanBench`, `GateBench`, `Normalize` (pre-pass) | `core/domain`, `core/ports` |
+| Ports | `core/ports` | `DetectorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `Clock`, `IDGen` | `core/domain` |
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF, CycloneDX, PolicyReport, CLI table/JSON | domain |
 | Drivers | `cmd/` | `thureon`, `thureon-guard`, `thureon-operator`, `thureon-worker` | everything (wiring only) |
@@ -53,6 +53,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI) or Pods/Jobs (cluster), same `DetectorRunner` port |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
+| Detector quality | Thureon Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`thureon/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
 | Standard versions | `contracts/VERSIONS` | Codegen, presenters, docs |
 

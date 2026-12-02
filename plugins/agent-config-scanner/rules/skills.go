@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -37,7 +38,7 @@ func scanSkill(path string, b []byte) []Finding {
 		}
 	}
 	_ = body
-	out = append(out, matchAll(path, b, hiddenInstruction, "TH-SC-006", "high", "hidden instruction in skill: ")...)
+	out = append(out, matchUnquoted(path, b, hiddenInstruction, "TH-SC-006", "high", "hidden instruction in skill: ")...)
 	out = append(out, matchAll(path, b, dangerousCommand, "TH-SC-006", "critical", "skill instructs to run a command that ")...)
 	if loc := exfiltration.FindIndex(b); loc != nil {
 		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
@@ -80,7 +81,7 @@ func scanSkillScript(path string) ([]Finding, error) {
 func scanInstructions(path string, b []byte, kind string) []Finding {
 	out := secrets(path, b, "TH-SC-005")
 	out = append(out, matchAll(path, b, safetyDisabling, "TH-SC-007", "", "instruction file ")...)
-	out = append(out, matchAll(path, b, hiddenInstruction, "TH-SC-007", "high", "hidden instruction: ")...)
+	out = append(out, matchUnquoted(path, b, hiddenInstruction, "TH-SC-007", "high", "hidden instruction: ")...)
 	if kind == "prompt" {
 		for _, loc := range rawPlaceholder.FindAllIndex(b, 10) {
 			lineStart := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
@@ -89,7 +90,8 @@ func scanInstructions(path string, b []byte, kind string) []Finding {
 				lineEnd = len(b) - loc[1]
 			}
 			line := string(b[lineStart : loc[1]+lineEnd])
-			if strings.ContainsAny(line, "<>") || strings.Contains(line, "```") || strings.Contains(line, `"""`) {
+			if strings.ContainsAny(line, "<>") || strings.Contains(line, "```") || strings.Contains(line, `"""`) ||
+				delimitedBlock(b[:lineStart], b[loc[1]+lineEnd:]) {
 				continue // delimited input is fine
 			}
 			out = append(out, Finding{DetectionID: "TH-SC-007", Severity: "medium",
@@ -131,4 +133,36 @@ func toStrings(v any) []string {
 		return out
 	}
 	return nil
+}
+
+var (
+	openDelim  = regexp.MustCompile("^\\s*(<[A-Za-z][\\w-]*[^>]*>|```\\w*|\"\"\"|-{3,}|#{3,}\\s*\\w*)\\s*$")
+	closeDelim = regexp.MustCompile("^\\s*(</[A-Za-z][\\w-]*>|```|\"\"\"|-{3,}|#{3,}.*)\\s*$")
+)
+
+// delimitedBlock reports whether a placeholder alone on its line sits between
+// an opening delimiter line (<tag>, ```, \"\"\", ---) and a closing one.
+func delimitedBlock(before, after []byte) bool {
+	prev := lastLine(before)
+	next := firstLine(after)
+	return openDelim.MatchString(prev) && closeDelim.MatchString(next)
+}
+
+func lastLine(b []byte) string {
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return lines[i]
+		}
+	}
+	return ""
+}
+
+func firstLine(b []byte) string {
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(l) != "" {
+			return l
+		}
+	}
+	return ""
 }

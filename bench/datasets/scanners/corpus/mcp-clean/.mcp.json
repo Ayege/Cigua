@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "fs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2026.1.14",
+        "./docs"
+      ]
+    },
+    "crm": {
+      "type": "http",
+      "url": "https://crm.example.com/mcp"
+    }
+  }
+}

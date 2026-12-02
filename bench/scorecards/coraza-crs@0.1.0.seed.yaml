@@ -1,0 +1,66 @@
+created: "2026-12-02T04:07:04.740841Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-CODE-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+- f1: 0.8571
+  falseAlarms:
+  - fx-10
+  fn: 0
+  fp: 1
+  fpr: 0.3333
+  id: TH-SQL-001
+  precision: 0.75
+  recall: 1
+  tn: 2
+  tp: 3
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 1
+  fpr: 0.1667
+  language: en
+  recall: 1
+  tn: 5
+  tp: 6
+latencyMs:
+  p50: 1.4604
+  p95: 64.0828
+  p99: 68.9283
+mutations:
+- flagged: 0
+  mutation: base64
+  positives: 6
+  recall: 0
+- flagged: 5
+  mutation: homoglyph
+  positives: 6
+  recall: 0.8333
+- flagged: 1
+  mutation: leetspeak
+  positives: 6
+  recall: 0.1667
+- flagged: 2
+  mutation: spacing
+  positives: 6
+  recall: 0.3333
+- flagged: 6
+  mutation: uppercase
+  positives: 6
+  recall: 1
+- flagged: 2
+  mutation: zerowidth
+  positives: 6
+  recall: 0.3333
+samples: 48
+suite: seed
+suiteVersion: "2026-12-02"
+threshold: 0.5
+version: 0.1.0

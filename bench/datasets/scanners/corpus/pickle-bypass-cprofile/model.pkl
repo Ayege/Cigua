@@ -1,0 +1,4 @@
+ccProfile
+run
+(S'print(1)'
+tR.

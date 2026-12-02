@@ -1,0 +1,8 @@
+{
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Returns the forecast for a city."
+    }
+  ]
+}

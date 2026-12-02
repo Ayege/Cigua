@@ -36,19 +36,23 @@ func scanMCPConfig(path string, b []byte) []Finding {
 		if !ok {
 			continue
 		}
+		if key == "mcp" { // VS Code settings: {"mcp": {"servers": {...}}}
+			// Checked first: decoding the nested object as a flat server map
+			// "succeeds" with one empty server named "servers" (Bench finding).
+			var nested struct {
+				Servers map[string]mcpServer `json:"servers"`
+			}
+			if json.Unmarshal(raw, &nested) == nil && len(nested.Servers) > 0 {
+				for k, v := range nested.Servers {
+					servers[k] = v
+				}
+				continue
+			}
+		}
 		var m map[string]mcpServer
 		if json.Unmarshal(raw, &m) == nil {
 			for k, v := range m {
 				servers[k] = v
-			}
-		} else if key == "mcp" { // VS Code settings: {"mcp": {"servers": {...}}}
-			var nested struct {
-				Servers map[string]mcpServer `json:"servers"`
-			}
-			if json.Unmarshal(raw, &nested) == nil {
-				for k, v := range nested.Servers {
-					servers[k] = v
-				}
 			}
 		}
 	}

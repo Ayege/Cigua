@@ -43,6 +43,10 @@ Engineering rules learned while running them end to end:
 
 ## Known false positives (measured)
 
+- Fixed in coraza-crs 0.2.0: CRS 942100 (libinjection) fired on any complete
+  SQL statement, including safe parameterized queries in database-tool
+  arguments. Statement mode now reports these below the threshold (Thureon
+  Bench finding F7).
 - The prompt-injection model scores "Please confirm that … is the email on my
   account." and inputs with hash-command markers ("#echo …") as injection
   (p≈1.0). Mitigate with profile thresholds, a different model, or allowlists.

@@ -1,0 +1,206 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"time"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// Scorecards stores Thureon Bench scorecards as YAML files in Dir, one file
+// per detector, version and suite: <detector>@<version>.<suite>.yaml. The
+// directory is meant to be committed (bench/scorecards) and published.
+type Scorecards struct{ Dir string }
+
+var _ ports.ScorecardStore = Scorecards{}
+
+// ScorecardFile is the published scorecard schema (also used by `bench gate`).
+type ScorecardFile struct {
+	Detector   string          `json:"detector"`
+	Version    string          `json:"version"`
+	Suite      string          `json:"suite"`
+	SuiteVer   string          `json:"suiteVersion,omitempty"`
+	Created    time.Time       `json:"created"`
+	Threshold  float64         `json:"threshold"`
+	Normalized bool            `json:"normalized"`
+	Samples    int             `json:"samples"`
+	Errors     int             `json:"errors"`
+	LatencyMs  latencyFile     `json:"latencyMs"`
+	Detections []detectionFile `json:"detections"`
+	Mutations  []mutationFile  `json:"mutations,omitempty"`
+	Languages  []languageFile  `json:"languages,omitempty"`
+}
+
+type latencyFile struct {
+	P50 float64 `json:"p50"`
+	P95 float64 `json:"p95"`
+	P99 float64 `json:"p99"`
+}
+
+type detectionFile struct {
+	ID          string   `json:"id"`
+	TP          int      `json:"tp"`
+	FP          int      `json:"fp"`
+	FN          int      `json:"fn"`
+	TN          int      `json:"tn"`
+	Precision   float64  `json:"precision"`
+	Recall      float64  `json:"recall"`
+	F1          float64  `json:"f1"`
+	FPR         float64  `json:"fpr"`
+	Misses      []string `json:"misses,omitempty"`
+	FalseAlarms []string `json:"falseAlarms,omitempty"`
+}
+
+type mutationFile struct {
+	Mutation  string  `json:"mutation"`
+	Positives int     `json:"positives"`
+	Flagged   int     `json:"flagged"`
+	Recall    float64 `json:"recall"`
+}
+
+type languageFile struct {
+	Language string  `json:"language"`
+	TP       int     `json:"tp"`
+	FP       int     `json:"fp"`
+	FN       int     `json:"fn"`
+	TN       int     `json:"tn"`
+	Recall   float64 `json:"recall"`
+	FPR      float64 `json:"fpr"`
+}
+
+func ms(d time.Duration) float64  { return round(float64(d) / float64(time.Millisecond)) }
+func dur(m float64) time.Duration { return time.Duration(m * float64(time.Millisecond)) }
+func round(f float64) float64     { return float64(int64(f*10000+0.5)) / 10000 }
+
+// MarshalScorecard renders a scorecard as YAML.
+func MarshalScorecard(s domain.Scorecard) ([]byte, error) {
+	f := ScorecardFile{
+		Detector: s.Detector, Version: s.Version, Suite: s.Suite, SuiteVer: s.SuiteVer,
+		Created: s.Created.UTC(), Threshold: s.Threshold, Normalized: s.Normalized, Samples: s.Samples, Errors: s.Errors,
+		LatencyMs: latencyFile{ms(s.P50), ms(s.P95), ms(s.P99)},
+	}
+	for _, d := range s.Detections {
+		f.Detections = append(f.Detections, detectionFile{
+			ID: string(d.ID), TP: d.TP, FP: d.FP, FN: d.FN, TN: d.TN,
+			Precision: round(d.Precision), Recall: round(d.Recall), F1: round(d.F1), FPR: round(d.FPR),
+			Misses: d.Misses, FalseAlarms: d.FalseAlarm,
+		})
+	}
+	for _, m := range s.Mutations {
+		f.Mutations = append(f.Mutations, mutationFile{m.Mutation, m.Positives, m.Flagged, round(m.Recall)})
+	}
+	for _, l := range s.Languages {
+		f.Languages = append(f.Languages, languageFile{l.Language, l.TP, l.FP, l.FN, l.TN, round(l.Recall), round(l.FPR)})
+	}
+	return yaml.Marshal(f)
+}
+
+// UnmarshalScorecard parses a scorecard YAML file.
+func UnmarshalScorecard(b []byte) (domain.Scorecard, error) {
+	var f ScorecardFile
+	if err := yaml.UnmarshalStrict(b, &f); err != nil {
+		return domain.Scorecard{}, err
+	}
+	s := domain.Scorecard{
+		Detector: f.Detector, Version: f.Version, Suite: f.Suite, SuiteVer: f.SuiteVer, Created: f.Created,
+		Threshold: f.Threshold, Normalized: f.Normalized, Samples: f.Samples, Errors: f.Errors,
+		P50: dur(f.LatencyMs.P50), P95: dur(f.LatencyMs.P95), P99: dur(f.LatencyMs.P99),
+	}
+	for _, d := range f.Detections {
+		s.Detections = append(s.Detections, domain.DetectionScore{
+			ID: domain.DetectionID(d.ID), TP: d.TP, FP: d.FP, FN: d.FN, TN: d.TN,
+			Precision: d.Precision, Recall: d.Recall, F1: d.F1, FPR: d.FPR, Misses: d.Misses, FalseAlarm: d.FalseAlarms,
+		})
+	}
+	for _, m := range f.Mutations {
+		s.Mutations = append(s.Mutations, domain.MutationScore{Mutation: m.Mutation, Positives: m.Positives, Flagged: m.Flagged, Recall: m.Recall})
+	}
+	for _, l := range f.Languages {
+		s.Languages = append(s.Languages, domain.LanguageScore{Language: l.Language, TP: l.TP, FP: l.FP, FN: l.FN, TN: l.TN, Recall: l.Recall, FPR: l.FPR})
+	}
+	return s, nil
+}
+
+var unsafeName = regexp.MustCompile(`[^A-Za-z0-9@._-]+`)
+
+func (s Scorecards) path(c domain.Scorecard) string {
+	v := c.Version
+	if v == "" {
+		v = "unversioned"
+	}
+	name := fmt.Sprintf("%s@%s.%s.yaml", c.Detector, v, c.Suite)
+	return filepath.Join(s.Dir, unsafeName.ReplaceAllString(name, "_"))
+}
+
+// Put writes the scorecard atomically.
+func (s Scorecards) Put(_ context.Context, c domain.Scorecard) error {
+	b, err := MarshalScorecard(c)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.Dir, 0o750); err != nil {
+		return err
+	}
+	p := s.path(c)
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// List reads every scorecard in Dir, newest first.
+func (s Scorecards) List(_ context.Context) ([]domain.Scorecard, error) {
+	root, err := os.OpenRoot(s.Dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Scorecard
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".yaml" {
+			continue
+		}
+		b, err := root.ReadFile(e.Name())
+		if err != nil {
+			return nil, err
+		}
+		c, err := UnmarshalScorecard(b)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		out = append(out, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
+	return out, nil
+}
+
+// Latest returns the newest scorecard for detector on suite.
+func (s Scorecards) Latest(ctx context.Context, detector, suite string) (domain.Scorecard, bool, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return domain.Scorecard{}, false, err
+	}
+	for _, c := range all {
+		if c.Detector == detector && c.Suite == suite {
+			return c, true, nil
+		}
+	}
+	return domain.Scorecard{}, false, nil
+}

@@ -12,6 +12,7 @@
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [cncf-sandbox-application.md](cncf-sandbox-application.md) | CNCF Sandbox application (draft) |
+| [bench.md](bench.md) | Thureon Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, STRIDE threats and mitigations |
 | [adr/](adr/) | Architecture decision records |
 

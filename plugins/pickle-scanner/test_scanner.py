@@ -23,6 +23,16 @@ class ScannerTest(unittest.TestCase):
     def test_protocol0_os_system(self):
         self.assertIn(("TH-SC-001", "critical"), self.ids(EVIL_P0))
 
+    def test_denylist_beats_safe_prefix(self):
+        # numpy.* is safe-listed, but numpy.testing runstring executes code.
+        evil = b"cnumpy.testing._private.utils\nrunstring\n(S'print(1)'\ntR."
+        self.assertIn(("TH-SC-001", "critical"), self.ids(evil))
+        for mod, name in (("cProfile", "run"), ("timeit", "timeit"), ("pip", "main")):
+            data = f"c{mod}\n{name}\n(S'x'\ntR.".encode()
+            self.assertIn(("TH-SC-001", "critical"), self.ids(data), mod)
+        benign = b"cnumpy.core.multiarray\n_reconstruct\n(t."
+        self.assertNotIn("TH-SC-001", [i for i, _ in self.ids(benign)])
+
     def test_stack_global(self):
         imports, err = scanner.pickle_globals(EVIL_P4)
         self.assertIsNone(err)

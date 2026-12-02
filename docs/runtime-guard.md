@@ -21,6 +21,16 @@ All three use the same engine (`adapters/inbound/guard` → `core/app`).
 | A2A JSON-RPC (AAIF) | message parts → PROMPT; peer authorization via AgentPolicy.allowedPeers | task/message parts → RESPONSE |
 | SSE streams | — | deltas reassembled (chat, Responses, Anthropic) and inspected |
 
+## Obfuscation normalization
+
+Before policy, each detector also sees a normalized copy of the text when
+normalization changes it. The copy has zero-width characters removed,
+fullwidth forms folded, mixed-script homoglyphs mapped, leetspeak words folded,
+spaced-out letters joined and base64 payloads decoded. Detections are merged
+per id (higher score wins). Plain text pays no extra detector call
+([ADR-0010](adr/0010-normalization-pre-pass.md)). Detector plugins must be
+safe for concurrent `Detect` calls.
+
 ## Actions
 
 `allow`, `flag`, `redact` (spans replaced by `[REDACTED]` inside the original

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--privileged",
+        "img@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ]
+    }
+  }
+}

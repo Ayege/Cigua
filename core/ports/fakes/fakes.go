@@ -254,3 +254,37 @@ func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
 	return out, nil
 }
+
+// Scorecards is an in-memory ScorecardStore.
+type Scorecards struct {
+	mu    sync.Mutex
+	Cards []domain.Scorecard
+}
+
+func (s *Scorecards) Put(_ context.Context, c domain.Scorecard) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Cards = append(s.Cards, c)
+	return nil
+}
+
+func (s *Scorecards) Latest(_ context.Context, detector, suite string) (domain.Scorecard, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var best domain.Scorecard
+	found := false
+	for _, c := range s.Cards {
+		if c.Detector == detector && c.Suite == suite && (!found || !c.Created.Before(best.Created)) {
+			best, found = c, true
+		}
+	}
+	return best, found, nil
+}
+
+func (s *Scorecards) List(context.Context) ([]domain.Scorecard, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.Scorecard(nil), s.Cards...), nil
+}
+
+var _ ports.ScorecardStore = (*Scorecards)(nil)

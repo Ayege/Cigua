@@ -14,3 +14,11 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs |
 
 `index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `thureon plugin verify`.
+
+## Rules for plugin authors
+
+- `Detect` must be safe for concurrent calls: the guard calls a detector on
+  the original text and on its normalized copy in parallel
+  ([ADR-0010](../docs/adr/0010-normalization-pre-pass.md)).
+- Every plugin is measured by [Thureon Bench](../docs/bench.md); a release
+  must not regress its committed scorecard (`thureon bench gate`).

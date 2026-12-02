@@ -29,7 +29,7 @@ boundary. Each mitigation names where it is implemented and how it is tested.
 
 | ID | Boundary | STRIDE | Threat | Mitigation (where) | Verified by |
 |---|---|---|---|---|---|
-| T1 | 1 | T | Prompt injection / jailbreak evading detectors | Multiple detectors; windowed scanning of long inputs; multilingual model; role-aware inspection (`adapters/inbound/guard`); red-team regression from blocked prompts (`--retain-blocked-prompts`) | phase4/6 e2e; **residual: leetspeak evades the classifier (found by red team)** |
+| T1 | 1 | T | Prompt injection / jailbreak evading detectors | Multiple detectors; windowed scanning of long inputs; multilingual model; role-aware inspection (`adapters/inbound/guard`); red-team regression from blocked prompts (`--retain-blocked-prompts`) | phase4/6 e2e; normalization pre-pass (ADR-0010), Bench mutation scores; **residual: translation / multi-turn splitting** |
 | T2 | 1, 4 | E | Indirect injection / goal hijack via tool results | TOOL_RESULT inspection for chat, Responses, Anthropic, MCP; TH-PI-003 + TH-AG-001; AgentPolicy; tool calls/results fail closed | phase5 e2e (hijack in MCP result blocked) |
 | T3 | 2 | I | Malicious plugin exfiltrates content | Tier C bar, digest pinning (maturity gate), sandboxed scanners (`--network none --read-only --cap-drop ALL`), NetworkPolicy: detectors get no egress (Helm), content only via gRPC | maturity-gate tests; chart |
 | T4 | 2 | D | Slow/crashing detector stalls traffic | Per-detector deadlines; failure modes per direction; detectors may start late (background Describe); Envoy `failOpen: false` | core tests; pluginrt test; phase4 (fail-closed 500 observed) |
@@ -45,11 +45,16 @@ boundary. Each mitigation names where it is implemented and how it is tested.
 | T14 | 1 | T | Detector false positives cause denial of service to legitimate users | Thresholds per profile; role-aware inspection; documented known FPs (ADR-0006); flag actions for noisy detections | phase4 e2e |
 | T15 | 1 | E | Self-approval or approval replay of risky tool calls | Approvals single-use, exact-arguments hash, expiry, agent cannot approve itself | approvals test |
 | T16 | 5 | S | Offline key-only attestations are not admitted by Kyverno 1.20 | Use keyless signing (Rekor) or a self-hosted Rekor (ADR-0005) | phase3 notes |
+| T17 | build | T | Detector plugin upgrade silently degrades detection or over-blocks | Thureon Bench scorecards and Rego regression gate in CI (ADR-0009) | `make bench-gate`, bench Rego tests |
+| T19 | 1 | E | Pickle payload uses a callable outside the denylist (e.g. under a safe-listed package) | Denylist checked before safe prefixes; code-executing stdlib modules denied; unknown imports reported; scanner corpus with published bypasses | scanner Bench suite, pickle tests |
+| T18 | build | I | Benchmark datasets or scorecards leak attack payloads or personal data | Scorecards hold sample ids only; public datasets imported locally from pinned revisions, not committed; seed suite is synthetic | bench store tests; ADR-0009 |
 
 ## Residual risks and open items
 
-- Leetspeak/obfuscated injection evades the current classifier: add a
-  normalization pre-pass or a second model.
+- Obfuscated injection: mitigated by the normalization pre-pass (ADR-0010).
+  Leetspeak recall rose from 0.47 to 0.81 (ML) and from 0.17 to 0.83
+  (Coraza); base64, zero-width and homoglyph recall is now 0.97–1.0.
+  Translation and multi-turn splitting remain open.
 - Approvals are stored per guard replica (in memory).
 - Streamed responses are inspected after reassembly (no partial streaming).
 - Detector model quality (owned by plugin projects; measured by red teaming).

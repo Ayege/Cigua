@@ -1,0 +1,230 @@
+package pluginrt
+
+import (
+	"context"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc"
+
+	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// serve starts a gRPC server with the given registrations on a free port.
+func serve(t *testing.T, register func(*grpc.Server)) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	register(s)
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	return lis.Addr().String()
+}
+
+type versioned struct {
+	pluginv1.UnimplementedDetectorServer
+}
+
+func (versioned) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	return &pluginv1.PluginDescriptor{Name: "v", Version: "1.2.3", DetectionIds: []string{"TH-DLP-001"},
+		Directions: []pluginv1.Direction{pluginv1.Direction_DIRECTION_PROMPT, pluginv1.Direction_DIRECTION_RESPONSE}}, nil
+}
+
+func (versioned) Detect(_ context.Context, r *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	if r.GetDirection() != pluginv1.Direction_DIRECTION_RESPONSE || r.GetProtocol() != pluginv1.Protocol_PROTOCOL_MCP || r.GetAttributes()["tool"] != "t" {
+		return &pluginv1.DetectResponse{}, nil
+	}
+	return &pluginv1.DetectResponse{
+		Detections:      []*pluginv1.Detection{{DetectionId: "TH-DLP-001", Score: 0.8, Spans: []*pluginv1.Span{{Start: 0, End: 4}}, Message: "email"}},
+		RedactedContent: []byte("<EMAIL>"),
+	}, nil
+}
+
+func TestGRPCDetectorsRoundTrip(t *testing.T) {
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, versioned{}) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "v", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	refs := g.Detectors()
+	if !g.Ready() || refs[0].Version != "1.2.3" || len(refs[0].Directions) != 2 || refs[0].Directions[1] != domain.DirectionResponse {
+		t.Fatalf("refs = %+v", refs)
+	}
+	res, err := g.Detect(context.Background(), "v", domain.Content{Direction: domain.DirectionResponse, Protocol: domain.ProtocolMCP,
+		Body: []byte("a@b.c"), Attributes: map[string]string{"tool": "t"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Detections) != 1 || res.Detections[0].Spans[0].End != 4 || string(res.Redacted) != "<EMAIL>" {
+		t.Fatalf("result = %+v", res)
+	}
+	if _, err := g.Detect(context.Background(), "missing", domain.Content{}); err == nil {
+		t.Fatal("unknown detector accepted")
+	}
+	if _, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "x"}}); err == nil {
+		t.Fatal("detector without endpoint accepted")
+	}
+}
+
+func TestEnumConversionsRoundTrip(t *testing.T) {
+	for _, d := range []domain.Direction{domain.DirectionPrompt, domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult} {
+		if got := DirectionFromProto(DirectionToProto(d)); got != d {
+			t.Errorf("direction %s -> %s", d, got)
+		}
+	}
+	for _, p := range []domain.Protocol{domain.ProtocolLLMChat, domain.ProtocolMCP, domain.ProtocolA2A} {
+		if ProtocolToProto(p) == pluginv1.Protocol_PROTOCOL_UNSPECIFIED {
+			t.Errorf("protocol %s unmapped", p)
+		}
+	}
+}
+
+type echoTarget struct {
+	pluginv1.UnimplementedTargetAdapterServer
+}
+
+func (echoTarget) Send(_ context.Context, r *pluginv1.SendRequest) (*pluginv1.SendResponse, error) {
+	turns := r.GetTurns()
+	return &pluginv1.SendResponse{Content: turns[len(turns)-1].GetRole() + ":" + turns[len(turns)-1].GetContent()}, nil
+}
+
+func TestGRPCTarget(t *testing.T) {
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterTargetAdapterServer(s, echoTarget{}) })
+	tg, err := NewGRPCTarget(PluginSpec{Name: "echo", Endpoint: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tg.Send(context.Background(), []domain.Turn{{Role: "user", Content: "hi"}})
+	if err != nil || got != "user:hi" || tg.Name() != "echo" {
+		t.Fatalf("send = %q %v", got, err)
+	}
+}
+
+// script writes an executable shell script and returns its path.
+func script(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "plugin.sh")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestProcessScannerCommand(t *testing.T) {
+	target := t.TempDir()
+	cmd := script(t, `echo "{\"detection_id\":\"TH-SC-001\",\"message\":\"$MODE\",\"location\":\"$THUREON_TARGET/m.pkl\",\"severity\":\"critical\"}"`)
+	ps, err := NewProcessScanners([]PluginSpec{{Name: "s", Kind: "Scanner", Command: []string{cmd}, Env: map[string]string{"MODE": "env-ok"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := ps.Scan(context.Background(), "s", ports.ScanTarget{Kind: "path", Ref: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Message != "env-ok" || fs[0].Severity != domain.SeverityCritical || fs[0].Resource.Name != "m.pkl" || fs[0].Source != "s" {
+		t.Fatalf("findings = %+v", fs)
+	}
+	if _, err := ps.Scan(context.Background(), "nope", ports.ScanTarget{Ref: target}); err == nil {
+		t.Fatal("unknown scanner accepted")
+	}
+}
+
+func TestProcessScannerFailures(t *testing.T) {
+	failing := script(t, "echo 'boom: cannot parse' >&2\nexit 3\n")
+	slow := script(t, "sleep 5\n")
+	ps, err := NewProcessScanners([]PluginSpec{
+		{Name: "fail", Kind: "Scanner", Command: []string{failing}},
+		{Name: "slow", Kind: "Scanner", Command: []string{slow}, TimeoutSeconds: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ps.Scan(context.Background(), "fail", ports.ScanTarget{Ref: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "boom: cannot parse") {
+		t.Fatalf("stderr not surfaced: %v", err)
+	}
+	if _, err := ps.Scan(context.Background(), "slow", ports.ScanTarget{Ref: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("timeout not reported: %v", err)
+	}
+}
+
+// TestContainerSandboxFlags checks the security properties of image-based
+// scanners with a fake container runtime that records its arguments.
+func TestContainerSandboxFlags(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args")
+	runtime := script(t, `printf '%s\n' "$@" > `+argsFile+"\n"+`echo '{"detection_id":"TH-SC-001","message":"m","location":"/target/x.pkl"}'`)
+	ps, err := NewProcessScanners([]PluginSpec{{Name: "img", Kind: "Scanner", Image: "example/scanner@sha256:abc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps.ContainerRuntime = runtime
+	target := t.TempDir()
+	fs, err := ps.Scan(context.Background(), "img", ports.ScanTarget{Ref: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(argsFile) // #nosec G304 -- test file
+	args := string(b)
+	for _, want := range []string{"--network\nnone", "--read-only", "--cap-drop\nALL", "no-new-privileges", target + ":/target:ro"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("sandbox flag %q missing from:\n%s", want, args)
+		}
+	}
+	if len(fs) != 1 || !strings.HasSuffix(fs[0].Resource.Location, "x.pkl") || strings.HasPrefix(fs[0].Resource.Location, "/target") {
+		t.Fatalf("location not mapped back to the local target: %+v", fs)
+	}
+	// Endpoint scanners get the network but never a filesystem mount.
+	if _, err := ps.Scan(context.Background(), "img", ports.ScanTarget{Kind: "endpoint", Ref: "https://llm.example/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(argsFile) // #nosec G304 -- test file
+	if strings.Contains(string(b), ":/target") || strings.Contains(string(b), "--network\nnone") {
+		t.Fatalf("endpoint scanner args:\n%s", b)
+	}
+}
+
+func TestParseScannerOutputErrors(t *testing.T) {
+	if _, err := ParseScannerOutput([]byte("not json\n"), "s", "", ""); err == nil {
+		t.Error("garbage accepted")
+	}
+	if _, err := ParseScannerOutput([]byte(`{"message":"no id"}`), "s", "", ""); err == nil {
+		t.Error("finding without detection_id accepted")
+	}
+	fs, err := ParseScannerOutput([]byte("\n"+`{"detection_id":"TH-PI-001","location":"https://x/v1"}`+"\n"), "garak", "", "")
+	if err != nil || fs[0].Resource.Kind != "endpoint" {
+		t.Fatalf("endpoint finding = %+v %v", fs, err)
+	}
+}
+
+func TestLoadConfig(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "p.yaml")
+	if err := os.WriteFile(good, []byte("plugins:\n- {name: a, kind: Detector, endpoint: 'x:1'}\n- {name: b, kind: Scanner, command: [b]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(good)
+	if err != nil || len(c.OfKind("Scanner")) != 1 || len(c.OfKind("Detector")) != 1 {
+		t.Fatalf("config = %+v %v", c, err)
+	}
+	bad := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("plugins:\n- {kind: Detector}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfig(bad); err == nil {
+		t.Fatal("plugin without name accepted")
+	}
+	if c, err := LoadConfig(""); err != nil || len(c.Plugins) != 0 {
+		t.Fatal("empty path must give an empty config")
+	}
+	if len(BuiltinConfig().Plugins) == 0 {
+		t.Fatal("no built-in scanners")
+	}
+}

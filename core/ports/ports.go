@@ -10,6 +10,7 @@ import (
 // DetectorRef describes one inline detector plugin.
 type DetectorRef struct {
 	Name       string
+	Version    string               // plugin version (from Describe)
 	Detections []domain.DetectionID // catalog ids it implements (from Describe)
 	Directions []domain.Direction   // empty means all
 }
@@ -36,8 +37,9 @@ type ScanTarget struct {
 
 // ScannerRef describes one batch scanner plugin.
 type ScannerRef struct {
-	Name  string
-	Kinds []string // target kinds it handles
+	Name    string
+	Version string   // plugin version, when known
+	Kinds   []string // target kinds it handles
 }
 
 // ScannerRunner runs batch Scanner plugins (THUREON_TARGET in, findings out).
@@ -114,3 +116,12 @@ type Clock interface{ Now() time.Time }
 
 // IDGen produces unique ids.
 type IDGen interface{ NewID() string }
+
+// ScorecardStore persists Thureon Bench scorecards (one per detector, version
+// and suite). It feeds the plugin index, `detector: auto` and the upgrade gate.
+type ScorecardStore interface {
+	Put(ctx context.Context, s domain.Scorecard) error
+	// Latest returns the most recent scorecard for a detector on a suite.
+	Latest(ctx context.Context, detector, suite string) (domain.Scorecard, bool, error)
+	List(ctx context.Context) ([]domain.Scorecard, error)
+}
