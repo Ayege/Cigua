@@ -227,7 +227,7 @@ A (M0, M1, M2; G2-G10, G14 batch) ─► L (launch track) ─► B (views) ─�
 | L3 | **G6, asr-extractor audio-only rebuild** (decision 6) | Image license check: no GPL libraries in the image; conformance passes |
 | L4 | **G13 preparation**: everything that can be checked before the first push (workflow syntax and pinned actions, release dry-run with goreleaser, image builds for every Dockerfile, SBOM and signing steps in dry-run, CONTRIBUTING and SECURITY current). The push and the org stay with the user (decision 4) | `goreleaser release --snapshot` and every image build succeed locally; `actionlint` clean |
 | L5 | **Fresh-user quickstart**: follow the README and docs from a clean machine state (new kind cluster, no caches) and fix every step that fails or is unclear; measure "Helm install to first blocked attack" | A scripted run of the quickstart passes; the measured time is in the README |
-| L6 | **Review aids for human maintainers**: CODEOWNERS by area, a security-critical code map (guard, policy, credentials, admission, audit) with the invariants each file must keep, and a review checklist | Files exist and are referenced from CONTRIBUTING; every security-critical path has an owner and listed invariants |
+| L6 | **Review aids for human maintainers**: CODEOWNERS by area, a security-critical code map (guard, policy, credentials, admission, audit) with the invariants each file must keep, and a review checklist | **Done**: `.github/CODEOWNERS`, [security-critical-code.md](security-critical-code.md) (11 areas with invariants and tests), [review-checklist.md](review-checklist.md); linked from CONTRIBUTING and the PR template |
 
 Human review of the security-critical code is not something a session can
 complete. L6 prepares it; the maintainers do it.

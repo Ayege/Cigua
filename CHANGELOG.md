@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (launch track L6)
+- Review aids for human maintainers: `.github/CODEOWNERS` by area, a
+  [security-critical code map](docs/security-critical-code.md) (guard,
+  tool-call authorization, Scan API auth, MCP OAuth, credentials, policy,
+  audit, shared state, admission, plugin runtime, normalization) with the
+  invariants each must keep and the tests that hold them, and a
+  [review checklist](docs/review-checklist.md). Linked from CONTRIBUTING and
+  the PR template.
+
 ### Fixed (testing guide problems)
 - Tool calls: human approval is resolved in the tool-call use case, so the
   `tool_call` decision event records the final outcome (`allow` after an

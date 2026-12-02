@@ -37,7 +37,7 @@ this part).
 | 4 | Problems found while writing this guide (below) | Yes: a first-time tester hits them | This session | Done |
 | 5 | Release dry run: goreleaser snapshot, every image build, signing and SBOM in dry run | Yes | This session (launch track L4) | Planned |
 | 6 | Audio extractor rebuilt against an audio-only FFmpeg (LGPL only) | Only for publishing that image | This session (L3) | Planned |
-| 7 | Human review of the security-critical code (guard, policy, credentials, admission, audit) | Should block a security product | Maintainers; review aids planned (L6) | Not started |
+| 7 | Human review of the security-critical code (guard, policy, credentials, admission, audit) | Should block a security product | Maintainers; review aids ready (L6: [code map](security-critical-code.md), [checklist](review-checklist.md), CODEOWNERS) | Review not started |
 | 8 | Console views with filters, alerting | No: the search API and CLI exist | This session (M3, M4) | After launch track |
 
 **Problems found while writing this guide** (all reproduced, all fixed; none

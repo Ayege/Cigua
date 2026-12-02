@@ -13,3 +13,4 @@
 - [ ] Inline path: latency budget and failure mode stated
 - [ ] Version/maturity claims re-verified (cncf.io, schema.ocsf.io)
 - [ ] **README.md and docs/ updated** to match this change
+- [ ] Security-critical paths ([map](../docs/security-critical-code.md)): reviewed with the [review checklist](../docs/review-checklist.md)

@@ -28,6 +28,16 @@ Thank you for helping. Design discussion in issues is as welcome as code.
 8. Do version or maturity claims look stale? Re-verify (cncf.io, schema.ocsf.io).
 9. Are `README.md`, `docs/` and `CHANGELOG.md` updated?
 
+## Security-critical code
+
+Changes to the guard, tool-call authorization, Scan API authentication, MCP
+authorization, credentials, the policy bundle, the audit log, shared state,
+admission, the plugin runtime or normalization are security-critical. The
+[security-critical code map](docs/security-critical-code.md) lists the
+invariants each area must keep; review those pull requests with the
+[review checklist](docs/review-checklist.md). Owners are in
+[.github/CODEOWNERS](.github/CODEOWNERS).
+
 ## Development
 
 ```sh
