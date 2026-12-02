@@ -1,0 +1,76 @@
+name: Thureon scan
+description: >-
+  Scan MCP configs, Agent Skills, AGENTS.md, system prompts and model files with
+  Thureon, upload SARIF to code scanning, and fail on the SecurityProfile gate.
+branding:
+  icon: shield
+  color: blue
+inputs:
+  path:
+    description: Path to scan
+    default: "."
+  profile:
+    description: SecurityProfile YAML (same file as in-cluster)
+    default: ""
+  plugins:
+    description: Plugins file (default .thureon/plugins.yaml or built-in scanners)
+    default: ""
+  policy-dir:
+    description: Directory of custom Rego rules (package thureon.custom)
+    default: ""
+  sarif:
+    description: SARIF output path
+    default: thureon.sarif
+  upload-sarif:
+    description: Upload SARIF to GitHub code scanning (needs security-events write)
+    default: "true"
+outputs:
+  sarif:
+    description: SARIF file path
+    value: ${{ inputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/../../go.mod
+        cache-dependency-path: ${{ github.action_path }}/../../go.sum
+    - name: Build Thureon
+      shell: bash
+      env:
+        SRC: ${{ github.action_path }}/../..
+        OUT: ${{ runner.temp }}/thureon-bin
+      run: |
+        mkdir -p "$OUT"
+        (cd "$SRC" && go build -o "$OUT/thureon" ./cmd/thureon \
+          && go build -o "$OUT/thureon-agent-config-scanner" ./plugins/agent-config-scanner \
+          && install -m 0755 plugins/pickle-scanner/scanner.py "$OUT/thureon-pickle-scanner")
+        echo "$OUT" >> "$GITHUB_PATH"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_PROFILE: ${{ inputs.profile }}
+        IN_PLUGINS: ${{ inputs.plugins }}
+        IN_POLICY_DIR: ${{ inputs.policy-dir }}
+        IN_SARIF: ${{ inputs.sarif }}
+      run: |
+        args=(ci "$IN_PATH" --sarif "$IN_SARIF")
+        [ -n "$IN_PROFILE" ] && args+=(--profile "$IN_PROFILE")
+        [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
+        [ -n "$IN_POLICY_DIR" ] && args+=(--policy-dir "$IN_POLICY_DIR")
+        set +e
+        thureon "${args[@]}"
+        echo "exit=$?" >> "$GITHUB_OUTPUT"
+    - name: Upload SARIF
+      if: always() && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      with:
+        sarif_file: ${{ inputs.sarif }}
+        category: thureon
+    - name: Gate
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit }}
+      run: exit "${CODE:-2}"

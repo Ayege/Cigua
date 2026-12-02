@@ -1,0 +1,10 @@
+# Example .thureon/plugins.yaml: reference scanners plus upstream wrappers
+# running as sandboxed containers (network none, read-only target).
+plugins:
+  - {name: agent-config, kind: Scanner, command: [thureon-agent-config-scanner]}
+  - {name: pickle, kind: Scanner, command: [thureon-pickle-scanner], kinds: [model]}
+  # Build with `docker build -f plugins/upstream-scanners/Dockerfile.modelscan -t thureon/modelscan plugins/upstream-scanners`
+  # and pin by digest in production.
+  - {name: modelscan, kind: Scanner, image: thureon/modelscan, kinds: [model], timeoutSeconds: 600}
+  # Runtime detectors (thureon guard, plugin verify):
+  - {name: toy, kind: Detector, endpoint: "127.0.0.1:50051"}

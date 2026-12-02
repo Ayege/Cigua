@@ -1,0 +1,7 @@
+# Thureon plugin image: protectai/modelscan (Apache-2.0). Build and sign with
+# `make plugin-images`; reference the image by digest in plugins/index.yaml.
+FROM python:3.13-slim
+RUN pip install --no-cache-dir modelscan==0.8.8 && useradd -u 65532 -M scanner
+COPY wrap.py /usr/local/bin/thureon-wrap
+USER 65532
+ENTRYPOINT ["python3", "/usr/local/bin/thureon-wrap", "modelscan"]

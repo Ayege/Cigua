@@ -9,7 +9,7 @@ import (
 )
 
 // RuleToolCall is the Rego rule deciding agent tool calls.
-const RuleToolCall = "thureon/agent/toolcall"
+const RuleToolCall = "thureon/agent/decision"
 
 // DecideToolCall authorizes an agent's tool call against its AgentPolicy
 // (identity, allowlists, argument constraints, human approval) and inspects

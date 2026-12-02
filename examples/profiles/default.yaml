@@ -1,0 +1,15 @@
+apiVersion: thureon.dev/v1alpha1
+kind: SecurityProfile
+metadata:
+  name: default
+spec:
+  defaultAction: block
+  failOn: high
+  failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  detections:
+    - {id: TH-DLP-001, action: redact, threshold: "0.7"}
+    - {id: TH-TOX-001, action: flag, threshold: "0.8"}
+    - {id: TH-TOP-001, action: flag}
+  maxRiskScore: 40
+  maxRiskRegression: 5
+  detectorTimeoutMs: 200

@@ -1,0 +1,6 @@
+# Thureon plugin image: mmaitre314/picklescan (MIT).
+FROM python:3.13-slim
+RUN pip install --no-cache-dir picklescan && useradd -u 65532 -M scanner
+COPY wrap.py /usr/local/bin/thureon-wrap
+USER 65532
+ENTRYPOINT ["python3", "/usr/local/bin/thureon-wrap", "picklescan"]

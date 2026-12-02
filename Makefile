@@ -10,6 +10,8 @@ all: ci
 build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon ./cmd/thureon
 	$(GO) build -o bin/toy-detector ./plugins/toy-detector
+	$(GO) build -o bin/thureon-agent-config-scanner ./plugins/agent-config-scanner
+	install -m 0755 plugins/pickle-scanner/scanner.py bin/thureon-pickle-scanner
 
 test:
 	$(GO) test -race ./...
@@ -30,7 +32,7 @@ maturity-gate:
 fmt:
 	gofmt -w .
 
-ci: vet arch-lint maturity-gate test build
+ci: vet arch-lint maturity-gate build test
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@latest
