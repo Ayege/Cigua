@@ -12,3 +12,4 @@ new ADR that supersedes it and update the old one's status.
 | [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |
 | [0005](0005-kyverno-imagevalidatingpolicy.md) | Kyverno ImageValidatingPolicy; attestations need Rekor | Accepted |
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
+| [0007](0007-cloud-custodian.md) | Cloud Custodian for multi-cloud AI inventory | Accepted |

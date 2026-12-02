@@ -1,0 +1,1 @@
+[{"name": "acme-openai", "kind": "OpenAI", "properties": {"publicNetworkAccess": "Enabled"}}]

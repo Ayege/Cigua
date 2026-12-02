@@ -38,7 +38,7 @@ violations contains v if {
 violations contains v if {
 	some a in input.assets
 	a.kind == "model"
-	prop(a, "signed") != "true"
+	not prop(a, "signed") in {"true", "enforced"}
 	v := {"asset_id": a.id, "detection_id": "TH-POS-005", "message": sprintf("model %s has no verified signature", [a.name]), "remediation": "Sign with OpenSSF model-signing (thureon sign) and enforce admission."}
 }
 
@@ -70,6 +70,21 @@ violations contains v if {
 	img != ""
 	not contains(img, "@sha256:")
 	v := {"asset_id": a.id, "detection_id": "TH-POS-009", "message": sprintf("%s %s image %s is not pinned by digest", [a.kind, a.name, img]), "remediation": "Pin images by digest."}
+}
+
+violations contains v if {
+	some a in input.assets
+	a.kind == "agent"
+	prop(a, "agent_policy") == "none"
+	v := {"asset_id": a.id, "detection_id": "TH-POS-010", "message": sprintf("agent %s (%s) has no AgentPolicy: its tool calls are not authorized", [a.name, prop(a, "spiffe_id")]), "remediation": "Create an AgentPolicy for this identity (zero trust: default block)."}
+}
+
+violations contains v if {
+	some a in input.assets
+	a.kind == "endpoint"
+	a.source == "traffic"
+	prop(a, "via_gateway") != "true"
+	v := {"asset_id": a.id, "detection_id": "TH-POS-011", "message": sprintf("service %s calls %s directly, bypassing the AI gateway", [prop(a, "service"), prop(a, "provider_host")]), "remediation": "Route LLM traffic through the Thureon gateway (Envoy Gateway + guard)."}
 }
 
 decision := {"allowed": count(violations) == 0, "action": "flag", "reasons": [], "violations": [v | some v in violations]}

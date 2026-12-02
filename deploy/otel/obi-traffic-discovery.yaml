@@ -1,0 +1,34 @@
+# Zero-code AI traffic discovery: OpenTelemetry eBPF Instrumentation (OBI)
+# captures HTTP client spans from every pod without code changes; the OTel
+# Collector writes them as OTLP JSON lines that `thureon inventory --otlp` and
+# the posture rule TH-POS-011 (LLM calls bypassing the gateway) consume.
+# Image tags must be pinned by digest in production.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thureon-otel-collector
+  namespace: thureon-system
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: 0.0.0.0:4317}
+          http: {endpoint: 0.0.0.0:4318}
+    processors:
+      filter/llm:
+        error_mode: ignore
+        traces:
+          span:
+            - 'attributes["gen_ai.system"] == nil and not IsMatch(attributes["server.address"], "(api\\.openai\\.com|api\\.anthropic\\.com|.*openai\\.azure\\.com|bedrock-runtime\\..*|generativelanguage\\.googleapis\\.com)")'
+      batch: {}
+    exporters:
+      file/thureon:
+        path: /var/thureon/traffic/spans.jsonl
+        rotation: {max_megabytes: 100, max_backups: 3}
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [filter/llm, batch]
+          exporters: [file/thureon]

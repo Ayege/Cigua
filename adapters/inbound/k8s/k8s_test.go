@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -21,7 +22,10 @@ import (
 
 	"github.com/thureon/thureon/adapters/outbound/argo"
 	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/thureon/thureon/core/app"
 	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+	"github.com/thureon/thureon/core/ports/fakes"
 )
 
 func scheme(t *testing.T) *runtime.Scheme {
@@ -181,3 +185,40 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 }
 
 var argoGVK = argo.CronWorkflowGVK
+
+type staticSource struct{ assets []domain.Asset }
+
+func (s staticSource) Name() string                                     { return "static" }
+func (s staticSource) Discover(context.Context) ([]domain.Asset, error) { return s.assets, nil }
+
+func TestInventoryLoop(t *testing.T) {
+	s := scheme(t)
+	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{ManagedByLabelKey: "thureon"}}}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(stale).Build()
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RulePosture: func(in map[string]any) domain.Decision {
+		a := in["assets"].([]any)[0].(map[string]any)
+		return domain.Decision{Extra: map[string]any{"violations": []any{map[string]any{"asset_id": a["id"], "detection_id": "TH-POS-001", "message": "public"}}}}
+	}}}
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-POS-001", Title: "Public endpoint", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
+	l := &InventoryLoop{Client: c, Fallback: "thureon-system",
+		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
+			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai", "exposure": "public"}}}}}},
+		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+	if err := l.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var as v1alpha1.AIAssetList
+	_ = c.List(context.Background(), &as)
+	if len(as.Items) != 1 || as.Items[0].Spec.Name != "vllm" {
+		t.Fatalf("want only the vllm AIAsset (stale removed), got %+v", as.Items)
+	}
+	pr := &unstructured.Unstructured{}
+	pr.SetGroupVersionKind(schema.GroupVersionKind{Group: "wgpolicyk8s.io", Version: "v1alpha2", Kind: "PolicyReport"})
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "thureon-ai-posture"}, pr); err != nil {
+		t.Fatalf("PolicyReport not written: %v", err)
+	}
+	res, _, _ := unstructured.NestedSlice(pr.Object, "results")
+	if len(res) != 1 || res[0].(map[string]any)["policy"] != "TH-POS-001" {
+		t.Fatalf("unexpected results %v", res)
+	}
+}

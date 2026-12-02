@@ -82,6 +82,13 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   scanner plugin (verified), `actions/redteam`, e2e `phase6-redteam.sh`.
 - Endpoint targets for scanners (`thureon scan --kind endpoint URL`).
 
+- Phase 7 inventory & posture: Kubernetes, filesystem, OTLP traffic and
+  Cloud Custodian inventory sources; posture rules TH-POS-010/011;
+  `thureon inventory|posture|bom`; CycloneDX 1.7 AI-BOM (schema-validated);
+  PolicyReports; operator inventory loop (AIAssets + PolicyReports); Falco AI
+  rules (validated); Custodian AWS policies (validated); OBI collector config;
+  ADR-0007; e2e `phase7-posture.sh`.
+
 ### Fixed
 - Coraza plugin flattens JSON into arguments (CRS 932370/932380 fired on raw JSON).
 - Injection classifier runs only on natural-language tool arguments.

@@ -5,6 +5,7 @@ package main
 import (
 	"flag"
 	"os"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -14,7 +15,13 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/thureon/thureon/adapters/inbound/k8s"
+	"github.com/thureon/thureon/adapters/outbound/inventory"
+	"github.com/thureon/thureon/adapters/outbound/opa"
+	"github.com/thureon/thureon/adapters/outbound/sys"
 	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/thureon/thureon/catalog"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/ports"
 )
 
 func main() {
@@ -23,6 +30,8 @@ func main() {
 	leader := flag.Bool("leader-elect", false, "enable leader election")
 	ns := flag.String("namespace", "thureon-system", "namespace of the guard ConfigMap")
 	cmName := flag.String("guard-config", "thureon-guard-config", "guard ConfigMap name")
+	invEvery := flag.Duration("inventory-interval", 5*time.Minute, "AI inventory and posture interval (0 disables)")
+	trustDomain := flag.String("trust-domain", "cluster.local", "SPIFFE trust domain")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -48,6 +57,14 @@ func main() {
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName}).SetupWithManager(mgr))
+	if *invEvery > 0 {
+		pol, err := opa.New()
+		must(err)
+		cat := catalog.Default()
+		must(mgr.Add(&k8s.InventoryLoop{Client: mgr.GetClient(), Interval: *invEvery, Fallback: *ns,
+			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain}}},
+			Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}}))
+	}
 	for _, r := range extraReconcilers {
 		must(r(mgr))
 	}
