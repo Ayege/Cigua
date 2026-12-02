@@ -69,7 +69,7 @@ func (t *TokenExchange) Mint(ctx context.Context, r ports.MintRequest) (ports.Cr
 	if t.ClientID != "" {
 		req, _ := http.NewRequest(http.MethodPost, "http://x", nil)
 		req.SetBasicAuth(url.QueryEscape(t.ClientID), url.QueryEscape(t.Secret))
-		h.Set("Authorization", req.Header.Get("Authorization"))
+		h.Set(headerAuthorization, req.Header.Get(headerAuthorization))
 	}
 	now := nowOf(t.Now)
 	tr, err := postForm(ctx, t.HTTPClient, t.Endpoint, form, h)
@@ -79,5 +79,5 @@ func (t *TokenExchange) Mint(ctx context.Context, r ports.MintRequest) (ports.Cr
 	if tr.AccessToken == "" {
 		return ports.Credential{}, errors.New("token exchange: response has no access_token")
 	}
-	return ports.Credential{Audience: r.Audience, Header: "Authorization", Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
+	return ports.Credential{Audience: r.Audience, Header: headerAuthorization, Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
 }

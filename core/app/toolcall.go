@@ -69,19 +69,13 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 	}
 	if fl, _ := dec.Extra["flow"].(map[string]any); fl != nil && v.Action == domain.ActionRequireApproval && v.Control == "flow" && uc.Inspect != nil {
 		// A flow decision is a deterministic goal-hijack signal.
-		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", strings.Join(toStrings(fl["hits"]), "; "), domain.Content{
-			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
-			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
-		}, v.Action); ok {
+		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", strings.Join(toStrings(fl["hits"]), "; "), toolCallContent(call, nil), v.Action); ok {
 			d.Detector, f.Source = "cigua-flow", "cigua-flow"
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
 		}
 	}
 	if off, _ := dec.Extra["off_plan"].(bool); off && uc.Inspect != nil {
-		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", "tool call outside the plan declared for session "+call.Session, domain.Content{
-			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
-			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
-		}, v.Action); ok {
+		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", "tool call outside the plan declared for session "+call.Session, toolCallContent(call, nil), v.Action); ok {
 			d.Score = offPlanScore
 			f.Score = offPlanScore
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
@@ -100,15 +94,7 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 
 	if uc.Inspect != nil && v.Action != domain.ActionBlock && !call.ArgsInspected {
 		body, _ := json.Marshal(call.Arguments)
-		iv, err := uc.Inspect.Inspect(ctx, p, domain.Content{
-			RequestID: call.RequestID,
-			Direction: domain.DirectionToolCall,
-			Protocol:  call.Protocol,
-			Body:      body,
-			Attributes: map[string]string{
-				"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server,
-			},
-		})
+		iv, err := uc.Inspect.Inspect(ctx, p, toolCallContent(call, body))
 		if err != nil {
 			return v, err
 		}
@@ -146,10 +132,7 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 		return
 	}
 	d := domain.Detection{ID: id, Score: 1, Detector: "cigua-agent-policy", Message: strings.Join(v.Reasons, "; ")}
-	f := uc.Inspect.findingFor(d, domain.Content{
-		RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
-		Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
-	}, v.Action, uc.Inspect.Clock.Now())
+	f := uc.Inspect.findingFor(d, toolCallContent(call, nil), v.Action, uc.Inspect.Clock.Now())
 	f.Attributes["tool"], f.Attributes["server"] = call.Tool, call.Server
 	v.Detections = append(v.Detections, d)
 	v.Findings = append(v.Findings, f)
@@ -210,4 +193,11 @@ func agentPolicyInput(ap domain.AgentPolicy) map[string]any {
 		"default_action":   ap.DefaultAction.String(),
 		"allowed_peers":    stringsToAny(ap.AllowedPeers),
 	}
+}
+
+// toolCallContent is the content for findings and argument inspection of a
+// tool call (one place for the attributes every report carries).
+func toolCallContent(call domain.ToolCall, body []byte) domain.Content {
+	return domain.Content{RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol, Body: body,
+		Attributes: map[string]string{AttrAgent: call.Agent, "tool": call.Tool, "server": call.Server}}
 }

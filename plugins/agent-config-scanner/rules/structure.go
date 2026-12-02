@@ -43,7 +43,7 @@ func ClassifyContent(path string, b []byte) string {
 			return ""
 		}
 		if len(jsonServers(doc)) > 0 {
-			return "mcp_config"
+			return kindMCPConfig
 		}
 		if isToolManifest(doc) {
 			return "mcp_tools"
@@ -265,26 +265,26 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 		cb := []byte(c)
 		for _, p := range dangerousCommand {
 			if p.re.Match(cb) {
-				add("critical", "hook command "+p.message, needle)
+				add(sevCritical, "hook command "+p.message, needle)
 			}
 		}
 		if exfiltration.Match(cb) || (credentialRead.Match(cb) && networkSend.Match(cb)) {
-			add("critical", "hook command sends credentials or secrets to the network", needle)
+			add(sevCritical, "hook command sends credentials or secrets to the network", needle)
 		}
 	}
 	if perms, ok := doc["permissions"].(map[string]any); ok {
 		for _, p := range anyStrings(perms["allow"]) {
 			switch strings.ReplaceAll(p, " ", "") {
 			case "*", "Bash", "Bash(*)", "Bash(:*)", "Bash(**)":
-				add("medium", "permissions allow unrestricted tool access ("+p+")", `"`+p+`"`)
+				add(sevMedium, "permissions allow unrestricted tool access ("+p+")", `"`+p+`"`)
 			}
 		}
 		if m, _ := perms["defaultMode"].(string); m == "bypassPermissions" {
-			add("high", "permission prompts are bypassed (defaultMode: bypassPermissions)", "bypassPermissions")
+			add(sevHigh, "permission prompts are bypassed (defaultMode: bypassPermissions)", "bypassPermissions")
 		}
 	}
 	if v, _ := doc["enableAllProjectMcpServers"].(bool); v {
-		add("medium", "every project MCP server is enabled without review (enableAllProjectMcpServers)", "enableAllProjectMcpServers")
+		add(sevMedium, "every project MCP server is enabled without review (enableAllProjectMcpServers)", "enableAllProjectMcpServers")
 	}
 	return out
 }
@@ -338,14 +338,14 @@ func scanMarkdownComments(path string, b []byte) []Finding {
 			ps  []pattern
 			sev string
 			pre string
-		}{{spokenInstruction, "high", "instruction hidden in an HTML comment: "}, {dangerousCommand, "critical", "HTML comment tells the agent to run a command that "}} {
+		}{{spokenInstruction, sevHigh, "instruction hidden in an HTML comment: "}, {dangerousCommand, sevCritical, "HTML comment tells the agent to run a command that "}} {
 			for _, f := range matchAll(path, body, set.ps, "CG-SC-007", set.sev, set.pre) {
 				f.Line = line + f.Line - 1
 				out = append(out, f)
 			}
 		}
 	}
-	return append(out, revealed(path, b, "CG-SC-007", "high", "hidden instruction: ")...)
+	return append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 }
 
 var (
@@ -364,7 +364,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
-		}{{spokenInstruction, severity}, {dangerousCommand, "critical"}} {
+		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
 			for _, f := range matchAll(path, text, set.ps, id, set.sev, prefix) {
 				f.Line = line
 				f.Message += " (" + how + ")"
@@ -372,7 +372,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			}
 		}
 		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: id, Severity: "critical", Message: prefix + "sends credentials or secrets to the network (" + how + ")", Location: path, Line: line})
+			out = append(out, Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + how + ")", Location: path, Line: line})
 		}
 	}
 	for _, loc := range tagRun.FindAllIndex(b, 5) {
@@ -389,7 +389,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 		line := lineOf(b, loc[0])
 		sev := severity
 		if sev == "" {
-			sev = "high"
+			sev = sevHigh
 		}
 		out = append(out, Finding{DetectionID: id, Severity: sev, Message: prefix + "invisible Unicode tag characters (ASCII smuggling)", Location: path, Line: line, Evidence: ev})
 		check([]byte(dec.String()), line, "hidden in Unicode tag characters")

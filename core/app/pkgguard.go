@@ -135,7 +135,7 @@ func (g *PackageGuard) unknown(in Install, known map[string]map[string]bool) boo
 	case "conda", "mamba", "micromamba":
 		return false
 	}
-	if in.Ref.Ecosystem == "npm" && strings.HasPrefix(in.Ref.Name, "@") {
+	if in.Ref.Ecosystem == domain.EcosystemNPM && strings.HasPrefix(in.Ref.Name, "@") {
 		return false
 	}
 	if known[in.Ref.Ecosystem][strings.TrimPrefix(in.Ref.Key(), domain.PackageKey(in.Ref.Ecosystem, ""))] {
@@ -319,9 +319,9 @@ var flagValue = map[string]bool{"-r": true, "--requirement": true, "-c": true, "
 
 // More value flags per ecosystem (pip's -v is "verbose"; gem's is a version).
 var ecoFlagValue = map[string]map[string]bool{
-	"conda":     {"-n": true, "--name": true, "--channel": true, "--file": true},
-	"crates.io": {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, "--index": true},
-	"RubyGems":  {"-v": true, "--version": true, "-s": true, "--source": true},
+	"conda":                  {"-n": true, "--name": true, "--channel": true, "--file": true},
+	domain.EcosystemCratesIO: {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, "--index": true},
+	"RubyGems":               {"-v": true, "--version": true, "-s": true, "--source": true},
 }
 
 // Flags that name the index or repository packages are fetched from.
@@ -353,14 +353,14 @@ func ParseInstalls(text string) []Install {
 	for _, m := range cmds {
 		cmd := text[m[2]:m[3]]
 		tool, _, _ := strings.Cut(cmd, " ")
-		eco, flags := "PyPI", map[string]bool(nil)
+		eco, flags := domain.EcosystemPyPI, map[string]bool(nil)
 		switch tool {
 		case "npm", "yarn", "pnpm", "bun", "npx":
 			eco = "npm"
 		case "conda", "mamba", "micromamba":
 			flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
 		case "cargo":
-			eco = "crates.io"
+			eco = domain.EcosystemCratesIO
 		case "go":
 			eco = "Go"
 		case "gem", "bundle":
@@ -561,7 +561,7 @@ func pyprojectDeps(text string, out []Install) []Install {
 		body, base := text[m[2]:m[3]], m[2]
 		for _, l := range rePoetryLine.FindAllStringSubmatchIndex(body, -1) {
 			if name := body[l[2]:l[3]]; name != "python" {
-				out = append(out, Install{Ref: domain.PackageRef{Ecosystem: "PyPI", Name: name}, Start: base + l[2], End: base + l[3]})
+				out = append(out, Install{Ref: domain.PackageRef{Ecosystem: domain.EcosystemPyPI, Name: name}, Start: base + l[2], End: base + l[3]})
 			}
 		}
 	}
@@ -579,7 +579,7 @@ func parseRequirement(line string, off int) (Install, bool) {
 	if name, src, ok := strings.Cut(line, "@"); ok && strings.Contains(src, "://") {
 		name = strings.TrimSpace(name)
 		if rePyName.MatchString(name) && !strings.ContainsAny(name, "<>=!~;, ") {
-			return Install{Ref: domain.PackageRef{Ecosystem: "PyPI", Name: name}, Start: off, End: off + len(line), Direct: strings.TrimSpace(src)}, true
+			return Install{Ref: domain.PackageRef{Ecosystem: domain.EcosystemPyPI, Name: name}, Start: off, End: off + len(line), Direct: strings.TrimSpace(src)}, true
 		}
 		return Install{}, false
 	}

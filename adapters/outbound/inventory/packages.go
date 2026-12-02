@@ -36,17 +36,17 @@ func PackageFromCommand(command string, args []string) (domain.PackageRef, bool)
 		}
 		eco, rest = "npm", rest[1:]
 	case "uvx":
-		eco = "PyPI"
+		eco = domain.EcosystemPyPI
 	case "uv":
 		if len(rest) < 2 || rest[0] != "tool" || rest[1] != "run" {
 			return domain.PackageRef{}, false
 		}
-		eco, rest = "PyPI", rest[2:]
+		eco, rest = domain.EcosystemPyPI, rest[2:]
 	case "pipx":
 		if len(rest) == 0 || rest[0] != "run" {
 			return domain.PackageRef{}, false
 		}
-		eco, rest = "PyPI", rest[1:]
+		eco, rest = domain.EcosystemPyPI, rest[1:]
 	default:
 		return domain.PackageRef{}, false
 	}
@@ -110,13 +110,13 @@ func manifestPackages(base string, b []byte, watch map[string]bool) []domain.Pac
 			if line == "" || line[0] == '#' || line[0] == '-' {
 				continue
 			}
-			if p, ok := parseSpec("PyPI", line); ok {
+			if p, ok := parseSpec(domain.EcosystemPyPI, line); ok {
 				all = append(all, p)
 			}
 		}
 	case base == "pyproject.toml":
 		for _, m := range quoted.FindAllStringSubmatch(string(b), -1) {
-			if p, ok := parseSpec("PyPI", m[1]); ok {
+			if p, ok := parseSpec(domain.EcosystemPyPI, m[1]); ok {
 				all = append(all, p)
 			}
 		}
@@ -177,7 +177,7 @@ func tomlLockPackages(b []byte) []domain.PackageRef {
 		line := strings.TrimSpace(sc.Text())
 		switch {
 		case line == "[[package]]":
-			out = append(out, domain.PackageRef{Ecosystem: "PyPI"})
+			out = append(out, domain.PackageRef{Ecosystem: domain.EcosystemPyPI})
 			cur = &out[len(out)-1]
 		case strings.HasPrefix(line, "["):
 			cur = nil

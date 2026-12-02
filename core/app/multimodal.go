@@ -2,8 +2,9 @@ package app
 
 import "github.com/cigua/cigua/core/domain"
 
-// Content attributes set by adapters on text extracted from a part.
+// Content attributes set by adapters.
 const (
+	AttrAgent    = "spiffe_id" // workload identity of the caller
 	AttrPartKind = "part_kind" // image | audio | document | file
 	AttrHidden   = "hidden"    // "true" for text invisible when rendered
 )

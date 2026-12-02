@@ -7,6 +7,13 @@ import (
 	"time"
 )
 
+// Package ecosystems as OSV names them.
+const (
+	EcosystemPyPI     = "PyPI"
+	EcosystemNPM      = "npm"
+	EcosystemCratesIO = "crates.io"
+)
+
 // PackageRef names one package version in an ecosystem ("PyPI", "npm").
 // An empty Version means unpinned.
 type PackageRef struct {

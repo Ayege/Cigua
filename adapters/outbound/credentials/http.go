@@ -94,6 +94,9 @@ func stripURL(err error) error {
 
 // hostOf returns the host of a URL for error messages (no path or query,
 // which can carry tokens).
+// headerAuthorization is where bearer credentials go.
+const headerAuthorization = "Authorization"
+
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {

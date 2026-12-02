@@ -51,5 +51,5 @@ func (a *AzureFederated) Mint(ctx context.Context, r ports.MintRequest) (ports.C
 	if tr.AccessToken == "" {
 		return ports.Credential{}, errors.New("azure: response has no access_token")
 	}
-	return ports.Credential{Audience: r.Audience, Header: "Authorization", Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
+	return ports.Credential{Audience: r.Audience, Header: headerAuthorization, Value: bearer(tr.AccessToken), ExpiresAt: expiry(now, tr.ExpiresIn)}, nil
 }

@@ -32,6 +32,8 @@ Phases 9â€“14 are detailed in the [maturity plan](maturity-plan.md). Phases 15â€
 
 ## Open items
 
+The consolidated list of open items, with owners and exit tests, and the plan for query, views and alerting is in [completion-plan.md](completion-plan.md).
+
 See the end of the [session record](sessions/2026-12-01.md#missing-items-and-decisions) for the live list.
 
 ## Phase 0 open items (historical)

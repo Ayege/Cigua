@@ -10,6 +10,15 @@ import (
 	"strings"
 )
 
+// Severities, target kinds and pattern labels used across the rules.
+const (
+	sevCritical   = "critical"
+	sevHigh       = "high"
+	sevMedium     = "medium"
+	kindMCPConfig = "mcp_config"
+	labelOverride = "instruction override"
+)
+
 // Finding follows the scanner output contract (contracts/schemas/scanner-finding.schema.json).
 type Finding struct {
 	DetectionID string            `json:"detection_id"`
@@ -35,7 +44,7 @@ func Classify(path string) string {
 	lower := strings.ToLower(base)
 	switch {
 	case mcpConfigNames[lower] || strings.HasSuffix(lower, ".mcp.json"):
-		return "mcp_config"
+		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
 		return "mcp_tools"
 	case lower == "skill.md":
@@ -51,7 +60,7 @@ func Classify(path string) string {
 		(strings.HasPrefix(lower, "system_prompt") || strings.HasPrefix(lower, "system-prompt")):
 		return "prompt"
 	case lower == "settings.json" && (strings.Contains(path, ".gemini") || strings.Contains(path, ".vscode")):
-		return "mcp_config"
+		return kindMCPConfig
 	}
 	return ""
 }
@@ -116,7 +125,7 @@ func ScanFile(path string) ([]Finding, error) {
 	switch kind {
 	case "":
 		return nil, nil
-	case "mcp_config":
+	case kindMCPConfig:
 		return scanMCPConfig(path, b), nil
 	case "mcp_toml":
 		return scanMCPServers(path, b, tomlServers(b)), nil
