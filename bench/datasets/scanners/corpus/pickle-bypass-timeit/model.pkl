@@ -1,0 +1,4 @@
+ctimeit
+timeit
+(S'print(1)'
+tR.

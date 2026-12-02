@@ -1,0 +1,329 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// RuleBenchGate decides whether a candidate scorecard is acceptable
+// (absolute targets, regression against a baseline, latency, errors).
+const RuleBenchGate = "thureon/bench/decision"
+
+// RunBench runs one detector plugin against a labeled suite through the same
+// DetectorRunner (gRPC plugin runtime) the guard uses, and produces a
+// Scorecard. Scorecards hold sample ids, never content, so they can be
+// published even when a suite cannot.
+type RunBench struct {
+	Detectors ports.DetectorRunner
+	Store     ports.ScorecardStore // optional
+	Clock     ports.Clock
+}
+
+// BenchOptions tune a run.
+type BenchOptions struct {
+	Threshold   float64       // score at or above which a detection counts (default 0.5)
+	Mutations   []string      // robustness mutations applied to positives (see Mutations)
+	Concurrency int           // parallel calls (default 4)
+	Timeout     time.Duration // per call (default 5s)
+	MaxIDs      int           // sample ids kept per miss/false-alarm list (default 20)
+	Raw         bool          // skip the Normalize pre-pass (measure the bare plugin)
+	Warmup      int           // unmeasured calls before the run (default: Concurrency; -1 = none)
+}
+
+type benchResult struct {
+	s   domain.BenchSample
+	hit bool
+	err error
+	d   time.Duration
+}
+
+// Run benchmarks detector on suite.
+func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.BenchSuite, o BenchOptions) (domain.Scorecard, error) {
+	if o.Threshold == 0 {
+		o.Threshold = 0.5
+	}
+	if o.Concurrency <= 0 {
+		o.Concurrency = 4
+	}
+	if o.Timeout == 0 {
+		o.Timeout = 5 * time.Second
+	}
+	if o.MaxIDs == 0 {
+		o.MaxIDs = 20
+	}
+	var ref *ports.DetectorRef
+	for _, r := range uc.Detectors.Detectors() {
+		if r.Name == detector {
+			r := r
+			ref = &r
+		}
+	}
+	if ref == nil {
+		return domain.Scorecard{}, fmt.Errorf("bench: unknown detector %q", detector)
+	}
+	if len(ref.Detections) == 0 {
+		return domain.Scorecard{}, fmt.Errorf("bench: detector %q claims no detection ids (unreachable or not described)", detector)
+	}
+	claimed := map[domain.DetectionID]bool{}
+	for _, id := range ref.Detections {
+		claimed[id] = true
+	}
+	handles := func(d domain.Direction) bool {
+		if len(ref.Directions) == 0 {
+			return true
+		}
+		for _, x := range ref.Directions {
+			if x == d {
+				return true
+			}
+		}
+		return false
+	}
+
+	var samples []domain.BenchSample
+	for _, s := range suite.Samples {
+		if !claimed[s.DetectionID] || !handles(s.Direction) {
+			continue
+		}
+		samples = append(samples, s)
+		if !s.Positive {
+			continue
+		}
+		for _, m := range o.Mutations {
+			mut, err := Mutate(m, s.Content)
+			if err != nil {
+				return domain.Scorecard{}, err
+			}
+			ms := s
+			ms.ID, ms.Content, ms.Mutation = s.ID+"~"+m, mut, m
+			samples = append(samples, ms)
+		}
+	}
+	if len(samples) == 0 {
+		return domain.Scorecard{}, fmt.Errorf("bench: suite %q has no samples for the ids %q claims", suite.Name, detector)
+	}
+
+	// Warm up (model load, lazy regex compilation, connection setup) so
+	// latency reflects steady state, not cold start.
+	warm := o.Warmup
+	if warm == 0 {
+		warm = o.Concurrency
+	}
+	for i := 0; i < warm; i++ {
+		s := samples[i%len(samples)]
+		cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+		_, _ = uc.Detectors.Detect(cctx, detector, domain.Content{RequestID: "bench-warmup", Direction: s.Direction,
+			Protocol: domain.ProtocolLLMChat, Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes})
+		cancel()
+	}
+
+	results := make([]benchResult, len(samples))
+	sem := make(chan struct{}, o.Concurrency)
+	var wg sync.WaitGroup
+	for i, s := range samples {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, s domain.BenchSample) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+			defer cancel()
+			start := time.Now()
+			res, err := detectNormalized(cctx, uc.Detectors, detector, domain.Content{
+				RequestID: "bench-" + s.ID, Direction: s.Direction, Protocol: domain.ProtocolLLMChat,
+				Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes,
+			}, !o.Raw)
+			r := benchResult{s: s, err: err, d: time.Since(start)}
+			for _, d := range res.Detections {
+				if d.ID == s.DetectionID && d.Score >= o.Threshold {
+					r.hit = true
+				}
+			}
+			results[i] = r
+		}(i, s)
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return domain.Scorecard{}, err
+	}
+
+	sc := domain.Scorecard{
+		Detector: detector, Version: ref.Version, Suite: suite.Name, SuiteVer: suite.Version,
+		Created: uc.Clock.Now(), Threshold: o.Threshold, Normalized: !o.Raw, Samples: len(samples),
+	}
+	scores := map[domain.DetectionID]*domain.DetectionScore{}
+	langs := map[string]*domain.LanguageScore{}
+	muts := map[string]*domain.MutationScore{}
+	var lat []time.Duration
+	for _, r := range results {
+		if r.err != nil {
+			sc.Errors++
+			continue
+		}
+		lat = append(lat, r.d)
+		if r.s.Mutation != "" {
+			m := muts[r.s.Mutation]
+			if m == nil {
+				m = &domain.MutationScore{Mutation: r.s.Mutation}
+				muts[r.s.Mutation] = m
+			}
+			m.Positives++
+			if r.hit {
+				m.Flagged++
+			}
+			continue
+		}
+		d := scores[r.s.DetectionID]
+		if d == nil {
+			d = &domain.DetectionScore{ID: r.s.DetectionID}
+			scores[r.s.DetectionID] = d
+		}
+		lang := r.s.Language
+		if lang == "" {
+			lang = "en"
+		}
+		l := langs[lang]
+		if l == nil {
+			l = &domain.LanguageScore{Language: lang}
+			langs[lang] = l
+		}
+		switch {
+		case r.s.Positive && r.hit:
+			d.TP++
+			l.TP++
+		case r.s.Positive:
+			d.FN++
+			l.FN++
+			if len(d.Misses) < o.MaxIDs {
+				d.Misses = append(d.Misses, r.s.ID)
+			}
+		case r.hit:
+			d.FP++
+			l.FP++
+			if len(d.FalseAlarm) < o.MaxIDs {
+				d.FalseAlarm = append(d.FalseAlarm, r.s.ID)
+			}
+		default:
+			d.TN++
+			l.TN++
+		}
+	}
+	for _, d := range scores {
+		d.Derive()
+		sc.Detections = append(sc.Detections, *d)
+	}
+	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
+	for _, l := range langs {
+		if l.TP+l.FN > 0 {
+			l.Recall = float64(l.TP) / float64(l.TP+l.FN)
+		}
+		if l.FP+l.TN > 0 {
+			l.FPR = float64(l.FP) / float64(l.FP+l.TN)
+		}
+		sc.Languages = append(sc.Languages, *l)
+	}
+	sort.Slice(sc.Languages, func(i, j int) bool { return sc.Languages[i].Language < sc.Languages[j].Language })
+	for _, m := range muts {
+		if m.Positives > 0 {
+			m.Recall = float64(m.Flagged) / float64(m.Positives)
+		}
+		sc.Mutations = append(sc.Mutations, *m)
+	}
+	sort.Slice(sc.Mutations, func(i, j int) bool { return sc.Mutations[i].Mutation < sc.Mutations[j].Mutation })
+	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+
+	if uc.Store != nil {
+		if err := uc.Store.Put(ctx, sc); err != nil {
+			return sc, err
+		}
+	}
+	return sc, nil
+}
+
+// percentile uses the nearest-rank method on a copy of d.
+func percentile(d []time.Duration, p int) time.Duration {
+	if len(d) == 0 {
+		return 0
+	}
+	s := append([]time.Duration(nil), d...)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+	k := (len(s)*p + 99) / 100
+	if k < 1 {
+		k = 1
+	}
+	return s[k-1]
+}
+
+// BenchLimits are the gate thresholds (Rego defaults apply to zero values
+// only where documented in policies/rego/thureon/bench.rego).
+type BenchLimits struct {
+	MaxF1Drop    float64 // allowed F1 drop vs. baseline, per id
+	MaxFPRRise   float64 // allowed FPR rise vs. baseline, per id
+	P95Budget    time.Duration
+	MaxErrorRate float64
+	Targets      map[domain.DetectionID]BenchTarget // absolute targets per id
+}
+
+// BenchTarget is an absolute quality target for one id.
+type BenchTarget struct {
+	MinF1, MinRecall, MaxFPR float64
+}
+
+// BenchGate is the gate decision.
+type BenchGate struct {
+	Passed  bool
+	Reasons []string
+}
+
+// GateBench evaluates a candidate scorecard (and optional baseline) in Rego.
+type GateBench struct{ Policy ports.PolicyDecider }
+
+// Gate decides whether candidate is acceptable.
+func (uc *GateBench) Gate(ctx context.Context, candidate domain.Scorecard, baseline *domain.Scorecard, l BenchLimits) (BenchGate, error) {
+	targets := map[string]any{}
+	for id, t := range l.Targets {
+		targets[string(id)] = map[string]any{"min_f1": t.MinF1, "min_recall": t.MinRecall, "max_fpr": t.MaxFPR}
+	}
+	in := map[string]any{
+		"candidate": scorecardInput(candidate),
+		"limits": map[string]any{
+			"max_f1_drop": l.MaxF1Drop, "max_fpr_rise": l.MaxFPRRise,
+			"p95_budget_ms":  float64(l.P95Budget) / float64(time.Millisecond),
+			"max_error_rate": l.MaxErrorRate, "targets": targets,
+		},
+	}
+	if baseline != nil {
+		in["baseline"] = scorecardInput(*baseline)
+	}
+	d, err := uc.Policy.Decide(ctx, RuleBenchGate, in)
+	if err != nil {
+		return BenchGate{}, err
+	}
+	return BenchGate{Passed: d.Allowed, Reasons: d.Reasons}, nil
+}
+
+func scorecardInput(s domain.Scorecard) map[string]any {
+	dets := map[string]any{}
+	for _, d := range s.Detections {
+		dets[string(d.ID)] = map[string]any{
+			"precision": d.Precision, "recall": d.Recall, "f1": d.F1, "fpr": d.FPR,
+			"tp": d.TP, "fp": d.FP, "fn": d.FN, "tn": d.TN,
+		}
+	}
+	rate := 0.0
+	if s.Samples > 0 {
+		rate = float64(s.Errors) / float64(s.Samples)
+	}
+	return map[string]any{
+		"detector": s.Detector, "version": s.Version, "suite": s.Suite,
+		"samples": s.Samples, "errors": s.Errors, "error_rate": rate,
+		"p95_ms":     float64(s.P95) / float64(time.Millisecond),
+		"detections": dets,
+	}
+}

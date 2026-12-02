@@ -14,6 +14,7 @@ plugins:
     upstream: thureon
     license: Apache-2.0
     detections: [TH-SC-004, TH-SC-005, TH-SC-006, TH-SC-007, TH-SC-008, TH-SC-010]
+    bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
   - name: pickle
     kind: Scanner
@@ -21,6 +22,7 @@ plugins:
     upstream: thureon
     license: Apache-2.0
     detections: [TH-SC-001, TH-SC-009]
+    bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
   - name: toy-detector
     kind: Detector
@@ -118,6 +120,7 @@ plugins:
     license: Apache-2.0
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [TH-SQL-001, TH-CODE-001]
+    bench: bench/scorecards/coraza-crs@0.2.0.seed.yaml
     status: reference
   - name: ml-detectors
     kind: Detector
@@ -125,6 +128,7 @@ plugins:
     upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006)
     license: Apache-2.0 (plugin); MIT/Apache-2.0 (models)
     detections: [TH-PI-001, TH-PI-003, TH-AG-001, TH-DLP-001, TH-DLP-002, TH-TOX-001, TH-TOP-001, TH-GND-001, TH-URL-001]
+    bench: [bench/scorecards/ml-detectors@0.2.0.seed.yaml, bench/scorecards/ml-detectors@0.2.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.2.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.2.0.gandalf.yaml]
     status: reference
 
   # --- Red teaming (M5) ----------------------------------------------------------------

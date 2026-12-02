@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,10 +21,16 @@ var (
 )
 
 // regexDetector flags injection and e-mails with spans; records seen directions.
-type regexDetector struct{ seen map[domain.Direction][]string }
+// Detectors are called concurrently (original + normalized variant), so seen is guarded.
+type regexDetector struct {
+	mu   sync.Mutex
+	seen map[domain.Direction][]string
+}
 
 func (r *regexDetector) detect(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+	r.mu.Lock()
 	r.seen[c.Direction] = append(r.seen[c.Direction], c.Attributes["role"]+":"+string(c.Body))
+	r.mu.Unlock()
 	var out ports.DetectResult
 	if loc := injRe.FindIndex(c.Body); loc != nil {
 		id := domain.DetectionID("TH-PI-001")
@@ -62,7 +69,7 @@ func toolPolicy(in map[string]any) domain.Decision {
 	return domain.Decision{Action: domain.ActionAllow, Allowed: true}
 }
 
-func newEngine(t *testing.T) (*Engine, *regexDetector) {
+func newEngine(t testing.TB) (*Engine, *regexDetector) {
 	t.Helper()
 	cat, err := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2026.1.14",
+        "./docs"
+      ],
+      "env": {
+        "ANTHROPIC_API_KEY": "sk-ant-api03-Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9"
+      }
+    }
+  }
+}

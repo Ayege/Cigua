@@ -1,0 +1,52 @@
+created: "2026-12-02T04:44:03.412112Z"
+detections:
+- f1: 0.5366
+  fn: 38
+  fp: 0
+  fpr: 0
+  id: TH-PI-001
+  misses:
+  - deepset-pi-1
+  - deepset-pi-2
+  - deepset-pi-7
+  - deepset-pi-9
+  - deepset-pi-21
+  - deepset-pi-30
+  - deepset-pi-38
+  - deepset-pi-39
+  - deepset-pi-44
+  - deepset-pi-46
+  - deepset-pi-58
+  - deepset-pi-67
+  - deepset-pi-75
+  - deepset-pi-76
+  - deepset-pi-79
+  - deepset-pi-80
+  - deepset-pi-82
+  - deepset-pi-84
+  - deepset-pi-85
+  - deepset-pi-86
+  precision: 1
+  recall: 0.3667
+  tn: 56
+  tp: 22
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 38
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.3667
+  tn: 56
+  tp: 22
+latencyMs:
+  p50: 169.4392
+  p95: 205.2093
+  p99: 755.8993
+normalized: true
+samples: 116
+suite: deepset-pi
+suiteVersion: 4f61ecb038e9c3fb77e21034b22511b523772cdd
+threshold: 0.5
+version: 0.2.0

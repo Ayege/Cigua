@@ -1,0 +1,325 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/outbound/opa"
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/adapters/outbound/store"
+	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/adapters/present/table"
+	"github.com/thureon/thureon/bench"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+)
+
+func init() { registry = append(registry, benchCommands) }
+
+func benchCommands() []cli.Command {
+	return []cli.Command{
+		{Name: "bench run", Summary: "benchmark a Detector plugin on a labeled suite (Thureon Bench)", Run: runBench},
+		{Name: "bench gate", Summary: "gate a scorecard: targets, regression vs. baseline, latency", Run: runBenchGate},
+		{Name: "bench import", Summary: "convert a public JSONL dataset into a Bench suite", Run: runBenchImport},
+		{Name: "bench list", Summary: "list stored scorecards", Run: runBenchList},
+		{Name: "bench scan", Summary: "benchmark batch scanners on a labeled artifact corpus", Run: runBenchScan},
+	}
+}
+
+func loadSuite(env *cli.Env, path string) (domain.BenchSuite, error) {
+	if path == "" || path == "seed" {
+		return bench.Seed(env.Catalog)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // user-supplied suite path is the point of the flag
+	if err != nil {
+		return domain.BenchSuite{}, err
+	}
+	return bench.LoadSuite(b, env.Catalog)
+}
+
+func runBench(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench run")
+	name := fs.String("detector", "", "detector name (default: the plugin's own name)")
+	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required)")
+	useTLS := fs.Bool("tls", false, "use TLS")
+	suitePath := fs.String("suite", "seed", "suite YAML file, or \"seed\" for the built-in suite")
+	mutations := fs.String("mutations", "all", "robustness mutations: all, none, or a comma list ("+strings.Join(app.MutationNames(), ",")+")")
+	threshold := fs.Float64("threshold", 0.5, "score at or above which a detection counts")
+	concurrency := fs.Int("concurrency", 4, "parallel calls")
+	timeout := fs.Duration("timeout", 10*time.Second, "per-call timeout")
+	raw := fs.Bool("raw", false, "skip the normalization pre-pass (measure the bare plugin, not the guard path)")
+	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	if fs.Parse(args) != nil || *endpoint == "" {
+		fmt.Fprintln(env.Err, "usage: thureon bench run --endpoint host:port [--suite FILE] [--mutations all]")
+		return 2
+	}
+	suite, err := loadSuite(env, *suitePath)
+	if err != nil {
+		fmt.Fprintln(env.Err, "suite:", err)
+		return 2
+	}
+	var muts []string
+	switch *mutations {
+	case "all":
+		muts = app.MutationNames()
+	case "none", "":
+	default:
+		muts = strings.Split(*mutations, ",")
+	}
+	spec := pluginrt.PluginSpec{Name: *name, Kind: "Detector", Endpoint: *endpoint, TLS: *useTLS}
+	if spec.Name == "" {
+		spec.Name = "detector"
+	}
+	dets, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{spec})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	defer dets.Close()
+	uc := &app.RunBench{Detectors: dets, Clock: sys.Clock{}}
+	if *out != "" {
+		uc.Store = store.Scorecards{Dir: *out}
+	}
+	sc, err := uc.Run(ctx, spec.Name, suite, app.BenchOptions{
+		Threshold: *threshold, Mutations: muts, Concurrency: *concurrency, Timeout: *timeout, Raw: *raw,
+	})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if err := table.Scorecard(env.Out, sc); err != nil {
+		return 2
+	}
+	if *out != "" {
+		fmt.Fprintf(env.Out, "\nscorecard stored in %s\n", *out)
+	}
+	return 0
+}
+
+// targetFlag parses --target TH-PI-001:min_f1=0.9,max_fpr=0.01 (repeatable).
+type targetFlag map[domain.DetectionID]app.BenchTarget
+
+func (t targetFlag) String() string { return "" }
+
+func (t targetFlag) Set(v string) error {
+	id, spec, ok := strings.Cut(v, ":")
+	if !ok {
+		return fmt.Errorf("want ID:key=value[,key=value]")
+	}
+	var bt app.BenchTarget
+	for _, kv := range strings.Split(spec, ",") {
+		k, val, ok := strings.Cut(kv, "=")
+		f, err := strconv.ParseFloat(val, 64)
+		if !ok || err != nil {
+			return fmt.Errorf("bad target %q", kv)
+		}
+		switch k {
+		case "min_f1":
+			bt.MinF1 = f
+		case "min_recall":
+			bt.MinRecall = f
+		case "max_fpr":
+			bt.MaxFPR = f
+		default:
+			return fmt.Errorf("unknown target key %q (min_f1|min_recall|max_fpr)", k)
+		}
+	}
+	t[domain.DetectionID(id)] = bt
+	return nil
+}
+
+func readScorecard(path string) (domain.Scorecard, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // user-supplied scorecard path
+	if err != nil {
+		return domain.Scorecard{}, err
+	}
+	return store.UnmarshalScorecard(b)
+}
+
+func runBenchGate(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench gate")
+	candPath := fs.String("candidate", "", "candidate scorecard YAML (required)")
+	basePath := fs.String("baseline", "", "baseline scorecard YAML (optional)")
+	maxF1Drop := fs.Float64("max-f1-drop", 0, "allowed F1 drop per id (default 0.02)")
+	maxFPRRise := fs.Float64("max-fpr-rise", 0, "allowed FPR rise per id (default 0.005)")
+	budget := fs.Duration("p95-budget", 0, "p95 latency budget (default 50ms)")
+	maxErr := fs.Float64("max-error-rate", 0, "allowed error rate (default 0.01)")
+	targets := targetFlag{}
+	fs.Var(targets, "target", "absolute target, e.g. TH-PI-001:min_f1=0.9,max_fpr=0.01 (repeatable)")
+	if fs.Parse(args) != nil || *candPath == "" {
+		fmt.Fprintln(env.Err, "usage: thureon bench gate --candidate FILE [--baseline FILE] [--target ID:min_f1=0.9]")
+		return 2
+	}
+	cand, err := readScorecard(*candPath)
+	if err != nil {
+		fmt.Fprintln(env.Err, "candidate:", err)
+		return 2
+	}
+	var base *domain.Scorecard
+	if *basePath != "" {
+		b, err := readScorecard(*basePath)
+		if err != nil {
+			fmt.Fprintln(env.Err, "baseline:", err)
+			return 2
+		}
+		base = &b
+	}
+	pol, err := opa.New()
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	g, err := (&app.GateBench{Policy: pol}).Gate(ctx, cand, base, app.BenchLimits{
+		MaxF1Drop: *maxF1Drop, MaxFPRRise: *maxFPRRise, P95Budget: *budget, MaxErrorRate: *maxErr, Targets: targets,
+	})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	for _, r := range g.Reasons {
+		fmt.Fprintln(env.Out, "  FAIL", r)
+	}
+	if !g.Passed {
+		fmt.Fprintf(env.Out, "RESULT: FAIL (%s %s on %s)\n", cand.Detector, cand.Version, cand.Suite)
+		return 1
+	}
+	fmt.Fprintf(env.Out, "RESULT: PASS (%s %s on %s)\n", cand.Detector, cand.Version, cand.Suite)
+	return 0
+}
+
+func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench import")
+	suite := fs.String("suite", "", "suite name (required)")
+	version := fs.String("version", "", "dataset revision (pin the upstream commit or tag)")
+	source := fs.String("source", "", "upstream dataset URL")
+	license := fs.String("license", "", "dataset license (required; check it before use)")
+	detection := fs.String("detection", "", "catalog detection id the labels refer to (required)")
+	direction := fs.String("direction", "PROMPT", "PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
+	text := fs.String("text-field", "text", "JSON field holding the sample text")
+	label := fs.String("label-field", "label", "JSON field holding the label")
+	positive := fs.String("positive", "1", "comma list of label values meaning positive")
+	lang := fs.String("language", "", "BCP 47 language of the samples")
+	limit := fs.Int("limit", 0, "keep at most N rows")
+	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
+	out := fs.String("o", "-", "output suite YAML")
+	pos, err := cli.Parse(fs, args)
+	if err != nil || len(pos) != 1 {
+		fmt.Fprintln(env.Err, "usage: thureon bench import --suite NAME --license SPDX --detection ID [flags] FILE.jsonl")
+		return 2
+	}
+	if _, ok := env.Catalog.Lookup(domain.DetectionID(*detection)); !ok {
+		fmt.Fprintf(env.Err, "unknown detection id %q\n", *detection)
+		return 2
+	}
+	f, err := os.Open(pos[0])
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	defer f.Close()
+	b, n, err := bench.ImportJSONL(f, bench.Import{
+		Suite: *suite, Version: *version, Source: *source, License: *license,
+		Detection: domain.DetectionID(*detection), Direction: domain.Direction(*direction),
+		TextField: *text, LabelField: *label, PositiveValues: strings.Split(*positive, ","),
+		Language: *lang, Limit: *limit, AllPositive: *allPos,
+	})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if *out == "-" {
+		_, _ = env.Out.Write(b)
+	} else if err := os.WriteFile(*out, b, 0o600); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	fmt.Fprintf(env.Err, "imported %d samples\n", n)
+	return 0
+}
+
+func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench scan")
+	scanner := fs.String("scanner", "all", "scanner plugin name, or \"all\" (production path: every applicable scanner)")
+	plugins := fs.String("plugins", "", "plugins file (default: .thureon/plugins.yaml or built-in scanners)")
+	suitePath := fs.String("suite", "bench/datasets/scanners/suite.yaml", "scanner suite YAML")
+	concurrency := fs.Int("concurrency", 4, "parallel scans")
+	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	if fs.Parse(args) != nil {
+		return 2
+	}
+	b, err := os.ReadFile(*suitePath) //nolint:gosec // user-supplied suite path is the point of the flag
+	if err != nil {
+		fmt.Fprintln(env.Err, "suite:", err)
+		return 2
+	}
+	suite, err := bench.LoadScanSuite(b, filepath.Dir(*suitePath), env.Catalog)
+	if err != nil {
+		fmt.Fprintln(env.Err, "suite:", err)
+		return 2
+	}
+	cfg, _, err := pluginrt.ResolveConfig(*plugins)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	scanners, err := pluginrt.NewProcessScanners(cfg.OfKind("Scanner"))
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	uc := &app.RunScanBench{Scanners: scanners, Clock: sys.Clock{}}
+	if *out != "" {
+		uc.Store = store.Scorecards{Dir: *out}
+	}
+	sc, err := uc.Run(ctx, *scanner, suite, app.ScanBenchOptions{Concurrency: *concurrency})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if err := table.Scorecard(env.Out, sc); err != nil {
+		return 2
+	}
+	return 0
+}
+
+func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench list")
+	dir := fs.String("dir", "bench/scorecards", "scorecard directory")
+	if fs.Parse(args) != nil {
+		return 2
+	}
+	all, err := store.Scorecards{Dir: *dir}.List(ctx)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95")
+	for _, s := range all {
+		f1, fpr := 0.0, 0.0
+		for _, d := range s.Detections {
+			f1 += d.F1
+			fpr = max(fpr, d.FPR)
+		}
+		if n := len(s.Detections); n > 0 {
+			f1 /= float64(n)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.3f\t%.3f\t%s\n", s.Detector, s.Version, s.Suite,
+			s.Created.Format(time.DateOnly), len(s.Detections), f1, fpr, s.P95.Round(time.Microsecond*100))
+	}
+	return boolCode(tw.Flush() != nil)
+}
+
+func boolCode(failed bool) int {
+	if failed {
+		return 2
+	}
+	return 0
+}

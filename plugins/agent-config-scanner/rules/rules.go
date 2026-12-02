@@ -164,9 +164,23 @@ func looksLikePlaceholder(v string) bool {
 }
 
 func matchAll(path string, b []byte, ps []pattern, id, severity, prefix string) []Finding {
+	return match(path, b, ps, id, severity, prefix, false)
+}
+
+// matchUnquoted is matchAll but ignores matches quoted in inline code
+// (`...`): documentation that names an attack phrase is not an instruction.
+// HTML comments, zero-width text and fenced code blocks are still matched.
+func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix string) []Finding {
+	return match(path, b, ps, id, severity, prefix, true)
+}
+
+func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool) []Finding {
 	var out []Finding
 	for _, p := range ps {
 		for _, loc := range p.re.FindAllIndex(b, 5) {
+			if skipQuoted && inInlineCode(b, loc[0], loc[1]) {
+				continue
+			}
 			ev := string(b[loc[0]:loc[1]])
 			if len(ev) > 80 {
 				ev = ev[:77] + "..."
@@ -193,4 +207,20 @@ func sanitize(s string) string {
 func hex4(r rune) string {
 	const h = "0123456789abcdef"
 	return string([]byte{h[(r>>12)&0xf], h[(r>>8)&0xf], h[(r>>4)&0xf], h[r&0xf]})
+}
+
+// inInlineCode reports whether b[start:end] lies inside a `...` span on its line.
+func inInlineCode(b []byte, start, end int) bool {
+	lineStart := bytes.LastIndexByte(b[:start], '\n') + 1
+	lineEnd := bytes.IndexByte(b[end:], '\n')
+	if lineEnd < 0 {
+		lineEnd = len(b) - end
+	}
+	before := b[lineStart:start]
+	after := b[end : end+lineEnd]
+	if bytes.Contains(before, []byte("```")) {
+		return false
+	}
+	return bytes.Count(before, []byte("`"))%2 == 1 && bytes.IndexByte(after, '`') >= 0 &&
+		!bytes.Contains(b[start:end], []byte("`"))
 }

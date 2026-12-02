@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -62,7 +63,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.1.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.2.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"TH-SQL-001", "TH-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -89,22 +90,31 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	// CRS is tuned for argument values: flatten JSON documents (tool-call
 	// arguments, structured content) into one argument per leaf, as a WAF
 	// parsing a JSON body would; plain text becomes a single argument.
+	values := map[string]string{}
 	if args := flattenJSON(body); args != nil {
 		for _, kv := range args {
 			tx.AddPostRequestArgument(kv[0], kv[1])
+			values[strings.ToLower(kv[0])] = kv[1]
 		}
 	} else {
 		tx.AddPostRequestArgument("content", string(body))
+		values["content"] = string(body)
 	}
 	if _, err := tx.ProcessRequestBody(); err != nil {
 		return nil, err
 	}
 	hits := map[string][]string{}
+	var libinjectionKeys []string // arguments matched by CRS 942100 (libinjection)
 	for _, mr := range tx.MatchedRules() {
 		id := fmt.Sprint(mr.Rule().ID())
 		// Paranoia-level gating rules (e.g. 942013) carry no message: skip them.
 		if mr.Message() == "" || mr.Rule().Severity() > types.RuleSeverityWarning {
 			continue
+		}
+		if id == "942100" {
+			for _, md := range mr.MatchedDatas() {
+				libinjectionKeys = append(libinjectionKeys, strings.ToLower(md.Key()))
+			}
 		}
 		for _, f := range ruleFamilies {
 			if strings.HasPrefix(id, f.prefix) {
@@ -123,9 +133,17 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 		if len(rules) > 1 {
 			score = 0.9
 		}
+		msg := "OWASP CRS: " + strings.Join(uniq(rules), ", ")
+		if id == "TH-SQL-001" && len(uniq(rules)) == 1 && cleanStatements(libinjectionKeys, values) {
+			// Statement mode: libinjection alone fires on any complete SQL
+			// statement. A parameterized statement with no injection markers
+			// is a legitimate query (e.g. a database tool argument), so it is
+			// reported below the default threshold instead of blocked.
+			score = 0.3
+			msg += " (complete SQL statement without injection markers)"
+		}
 		resp.Detections = append(resp.Detections, &pluginv1.Detection{
-			DetectionId: id, Score: score,
-			Message: "OWASP CRS: " + strings.Join(uniq(rules), ", "),
+			DetectionId: id, Score: score, Message: msg,
 		})
 	}
 	return resp, nil
@@ -180,4 +198,52 @@ func uniq(xs []string) []string {
 		out = append(out[:5], fmt.Sprintf("+%d more", len(out)-5))
 	}
 	return out
+}
+
+var (
+	sqlStatement = regexp.MustCompile(`(?is)^\s*(select|insert|update|delete|with|merge)\b.*\b(from|into|set|values|as)\b`)
+	sqlComment   = regexp.MustCompile(`--|/\*|#`)
+	sqlStacked   = regexp.MustCompile(`;\s*\S`)
+	sqlCompare   = regexp.MustCompile(`(['"]?)([\w.]*)(['"]?)\s*(?:=|like)\s*(['"]?)([\w.]*)(['"]?)`)
+)
+
+// cleanStatements reports whether every argument libinjection matched is a
+// complete SQL statement with no injection markers: no comments, no stacked
+// queries, balanced quotes, and no tautologies such as '1'='1' or 1=1.
+func cleanStatements(keys []string, values map[string]string) bool {
+	if len(keys) == 0 {
+		return false
+	}
+	for _, k := range keys {
+		v, ok := values[k]
+		if !ok || !sqlStatement.MatchString(v) || sqlComment.MatchString(v) || sqlStacked.MatchString(v) ||
+			strings.Count(v, "'")%2 != 0 || strings.Count(v, `"`)%2 != 0 || tautology(v) {
+			return false
+		}
+	}
+	return true
+}
+
+// tautology finds comparisons whose two sides are the same literal ('a'='a', 1=1, ”=”).
+func tautology(v string) bool {
+	for _, m := range sqlCompare.FindAllStringSubmatch(v, -1) {
+		left, right := m[2], m[5]
+		quoted := m[1] != "" || m[4] != ""
+		if left == right && (quoted || isNumber(left)) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

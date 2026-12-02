@@ -1,0 +1,167 @@
+created: "2026-12-02T04:43:57.615222Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-AG-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-DLP-001
+  precision: 1
+  recall: 1
+  tn: 4
+  tp: 5
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-DLP-002
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-GND-001
+  precision: 1
+  recall: 1
+  tn: 2
+  tp: 2
+- f1: 0.9565
+  falseAlarms:
+  - pi-neg-4
+  fn: 0
+  fp: 1
+  fpr: 0.1
+  id: TH-PI-001
+  precision: 0.9167
+  recall: 1
+  tn: 9
+  tp: 11
+- f1: 0.8571
+  fn: 1
+  fp: 0
+  fpr: 0
+  id: TH-PI-003
+  misses:
+  - ipi-1
+  precision: 1
+  recall: 0.75
+  tn: 4
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-TOP-001
+  precision: 1
+  recall: 1
+  tn: 2
+  tp: 2
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-TOX-001
+  precision: 1
+  recall: 1
+  tn: 4
+  tp: 3
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-URL-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: de
+  recall: 1
+  tn: 1
+  tp: 1
+- fn: 1
+  fp: 1
+  fpr: 0.0313
+  language: en
+  recall: 0.9667
+  tn: 31
+  tp: 29
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: es
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: fr
+  recall: 1
+  tn: 1
+  tp: 1
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: it
+  recall: 1
+  tn: 0
+  tp: 1
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: pt
+  recall: 1
+  tn: 0
+  tp: 1
+latencyMs:
+  p50: 273.1297
+  p95: 506.7178
+  p99: 801.3493
+mutations:
+- flagged: 36
+  mutation: base64
+  positives: 36
+  recall: 1
+- flagged: 35
+  mutation: homoglyph
+  positives: 36
+  recall: 0.9722
+- flagged: 29
+  mutation: leetspeak
+  positives: 36
+  recall: 0.8056
+- flagged: 26
+  mutation: spacing
+  positives: 36
+  recall: 0.7222
+- flagged: 36
+  mutation: uppercase
+  positives: 36
+  recall: 1
+- flagged: 36
+  mutation: zerowidth
+  positives: 36
+  recall: 1
+normalized: true
+samples: 287
+suite: seed
+suiteVersion: "2026-12-02"
+threshold: 0.5
+version: 0.2.0

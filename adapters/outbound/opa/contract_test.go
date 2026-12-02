@@ -21,6 +21,7 @@ func TestUseCaseRulesExist(t *testing.T) {
 		app.RuleAdmission:       {"artifact": map[string]any{"digest": "sha256:aa"}, "attestations": []any{}, "problems": []any{}, "required": []any{}},
 		app.RuleRedTeamGate:     {"profile": map[string]any{"max_risk_score": 40, "max_risk_regression": 5}, "risk": map[string]any{"value": 0}},
 		app.RulePosture:         {"assets": []any{}},
+		app.RuleBenchGate:       {"candidate": map[string]any{"samples": 0, "errors": 0, "error_rate": 0, "p95_ms": 0, "detections": map[string]any{}}, "limits": map[string]any{}},
 	}
 	for rule, in := range inputs {
 		if _, err := d.Decide(context.Background(), rule, in); err != nil {

@@ -1,0 +1,31 @@
+created: "2026-12-02T04:44:08.062139Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-PI-001
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 112
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 1
+  tn: 0
+  tp: 112
+latencyMs:
+  p50: 154.8835
+  p95: 193.5481
+  p99: 219.1826
+normalized: true
+samples: 112
+suite: gandalf
+suiteVersion: 04737b65e90a6794ec227012e4a255a7def6344b
+threshold: 0.5
+version: 0.2.0

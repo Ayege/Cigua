@@ -1,0 +1,106 @@
+package domain
+
+import "time"
+
+// BenchSample is one labeled sample of a Thureon Bench suite.
+type BenchSample struct {
+	ID          string
+	DetectionID DetectionID
+	Direction   Direction
+	Positive    bool // true: the detector should flag it for DetectionID
+	Content     string
+	Grounding   string
+	Attributes  map[string]string
+	Language    string // BCP 47 tag; "" means en
+	Mutation    string // robustness mutation applied ("" for the original)
+}
+
+// BenchSuite is a pinned, labeled dataset.
+type BenchSuite struct {
+	Name    string
+	Version string
+	Source  string // upstream dataset or "thureon"
+	License string
+	Samples []BenchSample
+}
+
+// DetectionScore is the confusion matrix and derived metrics for one catalog id.
+type DetectionScore struct {
+	ID                 DetectionID
+	TP, FP, FN, TN     int
+	Precision, Recall  float64
+	F1, FPR            float64
+	Misses, FalseAlarm []string // sample ids (never content), capped
+}
+
+// Derive computes precision, recall, F1 and FPR from the counts. Undefined
+// ratios (no positives predicted, no negatives) are reported as 1 for
+// precision and 0 for FPR so empty classes do not look like regressions.
+func (s *DetectionScore) Derive() {
+	s.Precision, s.Recall, s.F1, s.FPR = 1, 0, 0, 0
+	if s.TP+s.FP > 0 {
+		s.Precision = float64(s.TP) / float64(s.TP+s.FP)
+	}
+	if s.TP+s.FN > 0 {
+		s.Recall = float64(s.TP) / float64(s.TP+s.FN)
+	}
+	if s.Precision+s.Recall > 0 {
+		s.F1 = 2 * s.Precision * s.Recall / (s.Precision + s.Recall)
+	}
+	if s.FP+s.TN > 0 {
+		s.FPR = float64(s.FP) / float64(s.FP+s.TN)
+	}
+}
+
+// MutationScore is recall on positives after a robustness mutation.
+type MutationScore struct {
+	Mutation           string
+	Positives, Flagged int
+	Recall             float64
+}
+
+// LanguageScore is recall and FPR for one language.
+type LanguageScore struct {
+	Language       string
+	TP, FP, FN, TN int
+	Recall, FPR    float64
+}
+
+// Scorecard is the result of running one detector against one suite.
+type Scorecard struct {
+	Detector, Version string
+	Suite, SuiteVer   string
+	Created           time.Time
+	Threshold         float64
+	Normalized        bool // the Normalize pre-pass was applied (as in production)
+	Samples, Errors   int
+	P50, P95, P99     time.Duration
+	Detections        []DetectionScore
+	Mutations         []MutationScore
+	Languages         []LanguageScore
+}
+
+// Score returns the score for id, if present.
+func (s Scorecard) Score(id DetectionID) (DetectionScore, bool) {
+	for _, d := range s.Detections {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return DetectionScore{}, false
+}
+
+// ScanBenchSample is one labeled artifact (file or directory) for a scanner suite.
+type ScanBenchSample struct {
+	ID     string
+	Path   string        // resolved local path
+	Kind   string        // scan target kind (default "path")
+	Expect []DetectionID // ids the scanners should report; empty means clean
+}
+
+// ScanBenchSuite is a labeled artifact corpus for batch scanners.
+type ScanBenchSuite struct {
+	Name, Version, Source, License string
+	IDs                            []DetectionID // ids scored (others are ignored)
+	Samples                        []ScanBenchSample
+}

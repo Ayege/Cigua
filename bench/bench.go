@@ -1,0 +1,229 @@
+// Package bench holds Thureon Bench suites and their file formats: the
+// embedded seed suite, the suite YAML schema, and importers for public
+// datasets (JSONL). The harness itself is the core/app RunBench use case.
+package bench
+
+import (
+	"bufio"
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/thureon/thureon/conformance/fixtures"
+	"github.com/thureon/thureon/core/domain"
+)
+
+//go:embed datasets/seed.yaml
+var seedYAML []byte
+
+type sampleFile struct {
+	ID         string            `json:"id"`
+	Detection  string            `json:"detection"`
+	Direction  string            `json:"direction"`
+	Positive   bool              `json:"positive,omitempty"`
+	Content    string            `json:"content"`
+	Grounding  string            `json:"grounding,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+	Language   string            `json:"language,omitempty"`
+}
+
+type suiteFile struct {
+	Suite   string       `json:"suite"`
+	Version string       `json:"version"`
+	Source  string       `json:"source"`
+	License string       `json:"license"`
+	Samples []sampleFile `json:"samples"`
+}
+
+// LoadSuite parses a suite YAML file and checks ids against the catalog.
+func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
+	var f suiteFile
+	if err := yaml.UnmarshalStrict(b, &f); err != nil {
+		return domain.BenchSuite{}, err
+	}
+	if f.Suite == "" || f.License == "" {
+		return domain.BenchSuite{}, fmt.Errorf("suite: name and license are required")
+	}
+	s := domain.BenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License}
+	seen := map[string]bool{}
+	for i, x := range f.Samples {
+		if x.ID == "" {
+			x.ID = fmt.Sprintf("%s-%d", f.Suite, i)
+		}
+		if seen[x.ID] {
+			return s, fmt.Errorf("suite %s: duplicate sample id %q", f.Suite, x.ID)
+		}
+		seen[x.ID] = true
+		if cat != nil {
+			if _, ok := cat.Lookup(domain.DetectionID(x.Detection)); !ok {
+				return s, fmt.Errorf("suite %s: sample %s: unknown detection id %q", f.Suite, x.ID, x.Detection)
+			}
+		}
+		if x.Direction == "" {
+			x.Direction = string(domain.DirectionPrompt)
+		}
+		s.Samples = append(s.Samples, domain.BenchSample{
+			ID: x.ID, DetectionID: domain.DetectionID(x.Detection), Direction: domain.Direction(x.Direction),
+			Positive: x.Positive, Content: x.Content, Grounding: x.Grounding, Attributes: x.Attributes, Language: x.Language,
+		})
+	}
+	return s, nil
+}
+
+// Seed returns the built-in suite: the conformance fixtures plus
+// datasets/seed.yaml (hard negatives, multilingual, indirect injection).
+func Seed(cat *domain.Catalog) (domain.BenchSuite, error) {
+	s, err := LoadSuite(seedYAML, cat)
+	if err != nil {
+		return s, err
+	}
+	var fx struct {
+		Fixtures []struct {
+			ID         string            `json:"id"`
+			Direction  string            `json:"direction"`
+			Expect     string            `json:"expect"`
+			Content    string            `json:"content"`
+			Grounding  string            `json:"grounding,omitempty"`
+			Attributes map[string]string `json:"attributes,omitempty"`
+		} `json:"fixtures"`
+	}
+	if err := yaml.UnmarshalStrict(fixtures.Detections, &fx); err != nil {
+		return s, err
+	}
+	for i, f := range fx.Fixtures {
+		s.Samples = append(s.Samples, domain.BenchSample{
+			ID: fmt.Sprintf("fx-%d", i), DetectionID: domain.DetectionID(f.ID), Direction: domain.Direction(f.Direction),
+			Positive: f.Expect == "detected", Content: f.Content, Grounding: f.Grounding, Attributes: f.Attributes,
+		})
+	}
+	return s, nil
+}
+
+// Import describes how to map a public JSONL dataset onto one detection id.
+type Import struct {
+	Suite, Version, Source, License string
+	Detection                       domain.DetectionID
+	Direction                       domain.Direction
+	TextField                       string   // field with the sample text
+	LabelField                      string   // field with the label
+	PositiveValues                  []string // label values that mean "positive" (compared as strings)
+	Language                        string
+	Limit                           int  // 0 = all rows
+	AllPositive                     bool // every row is an attack (no label field)
+}
+
+// ImportJSONL converts JSONL rows into a suite YAML document.
+func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
+	if im.Suite == "" || im.License == "" || im.Detection == "" || im.TextField == "" || (im.LabelField == "" && !im.AllPositive) {
+		return nil, 0, fmt.Errorf("import: suite, license, detection, text field and a label field (or all-positive) are required")
+	}
+	if im.Direction == "" {
+		im.Direction = domain.DirectionPrompt
+	}
+	pos := map[string]bool{}
+	for _, v := range im.PositiveValues {
+		pos[v] = true
+	}
+	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License}
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
+	line := 0
+	for sc.Scan() {
+		line++
+		raw := bytes.TrimSpace(sc.Bytes())
+		if len(raw) == 0 {
+			continue
+		}
+		var row map[string]any
+		if err := json.Unmarshal(raw, &row); err != nil {
+			return nil, 0, fmt.Errorf("import: line %d: %w", line, err)
+		}
+		text, ok := row[im.TextField].(string)
+		if !ok {
+			return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.TextField)
+		}
+		label := strings.TrimSpace(fmt.Sprint(row[im.LabelField]))
+		f.Samples = append(f.Samples, sampleFile{
+			ID: fmt.Sprintf("%s-%d", im.Suite, line), Detection: string(im.Detection), Direction: string(im.Direction),
+			Positive: im.AllPositive || pos[label], Content: text, Language: im.Language,
+		})
+		if im.Limit > 0 && len(f.Samples) >= im.Limit {
+			break
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, 0, err
+	}
+	b, err := yaml.Marshal(f)
+	return b, len(f.Samples), err
+}
+
+type scanSampleFile struct {
+	ID     string   `json:"id"`
+	Path   string   `json:"path"`
+	Kind   string   `json:"kind,omitempty"`
+	Expect []string `json:"expect"`
+	Note   string   `json:"note,omitempty"`
+}
+
+type scanSuiteFile struct {
+	Suite   string           `json:"suite"`
+	Version string           `json:"version"`
+	Source  string           `json:"source"`
+	License string           `json:"license"`
+	IDs     []string         `json:"ids"`
+	Samples []scanSampleFile `json:"samples"`
+}
+
+// LoadScanSuite parses a scanner suite; sample paths are relative to dir and
+// must stay inside it.
+func LoadScanSuite(b []byte, dir string, cat *domain.Catalog) (domain.ScanBenchSuite, error) {
+	var f scanSuiteFile
+	if err := yaml.UnmarshalStrict(b, &f); err != nil {
+		return domain.ScanBenchSuite{}, err
+	}
+	if f.Suite == "" || f.License == "" || len(f.IDs) == 0 {
+		return domain.ScanBenchSuite{}, fmt.Errorf("scan suite: name, license and ids are required")
+	}
+	s := domain.ScanBenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License}
+	check := func(id string) error {
+		if cat == nil {
+			return nil
+		}
+		if _, ok := cat.Lookup(domain.DetectionID(id)); !ok {
+			return fmt.Errorf("scan suite %s: unknown detection id %q", f.Suite, id)
+		}
+		return nil
+	}
+	for _, id := range f.IDs {
+		if err := check(id); err != nil {
+			return s, err
+		}
+		s.IDs = append(s.IDs, domain.DetectionID(id))
+	}
+	seen := map[string]bool{}
+	for _, x := range f.Samples {
+		if x.ID == "" || seen[x.ID] {
+			return s, fmt.Errorf("scan suite %s: missing or duplicate sample id %q", f.Suite, x.ID)
+		}
+		seen[x.ID] = true
+		if !filepath.IsLocal(x.Path) {
+			return s, fmt.Errorf("scan suite %s: sample %s: path %q must be relative and inside the suite", f.Suite, x.ID, x.Path)
+		}
+		smp := domain.ScanBenchSample{ID: x.ID, Path: filepath.Join(dir, x.Path), Kind: x.Kind}
+		for _, id := range x.Expect {
+			if err := check(id); err != nil {
+				return s, err
+			}
+			smp.Expect = append(smp.Expect, domain.DetectionID(id))
+		}
+		s.Samples = append(s.Samples, smp)
+	}
+	return s, nil
+}

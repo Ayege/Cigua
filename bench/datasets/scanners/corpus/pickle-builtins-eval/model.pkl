@@ -1,0 +1,4 @@
+cbuiltins
+eval
+(S'print(1)'
+tR.

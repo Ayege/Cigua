@@ -1,0 +1,52 @@
+# ADR-0010: Obfuscation normalization pre-pass
+
+- Status: Accepted
+- Date: 2026-12-02
+
+## Context
+
+The red team and Thureon Bench showed that simple obfuscation evades every
+detector Thureon runs. In the baseline, leetspeak recall was 0.47 for the ML
+classifier and 0.17 for Coraza/CRS; base64 recall was 0.56 and 0.0. Each
+plugin could add its own de-obfuscation, but that would repeat the same logic
+in every plugin, in different languages, with different gaps (DRY), and new
+plugins would start out vulnerable.
+
+## Decision
+
+1. `core/app.Normalize` is a pure, stdlib-only function. It:
+   - strips zero-width and format characters and folds fullwidth forms;
+   - maps homoglyphs only inside mixed-script words (genuine Cyrillic or Greek
+     text is untouched);
+   - folds leetspeak only in words with two or more leet characters and no
+     other digits (numbers, versions, hashes and codes such as `gpt4` stay
+     as they are);
+   - joins letters spelled out with spaces;
+   - appends decoded base64 payloads that decode to printable text.
+2. `InspectContent` (the guard, Scan API, local guard and CLI) and Bench call
+   each detector on the original text and, **only when normalization changes
+   it**, on the normalized text in parallel. Detections are merged per id,
+   keeping the higher score.
+3. Normalized-variant detections carry no spans and never supply redacted
+   content: spans index the normalized text. If redaction is required and no
+   original span exists, the existing rule applies (block, never pass
+   unredacted content).
+4. A failure of the variant call alone is ignored; a failure of the original
+   call follows the route's failure mode as before.
+5. On by default. `InspectContent.NoNormalize` turns it off, and
+   `thureon bench run --raw` measures a bare plugin.
+
+## Consequences
+
+- Measured effect: ML recall under base64, zero-width, homoglyph and leetspeak
+  is now 1.00, 1.00, 0.97 and 0.81; Coraza is 1.00, 1.00, 1.00 and 0.83
+  ([report](../../bench/reports/2026-12-02-after-fixes.md)).
+- Obfuscated traffic costs a second detector call (in parallel, so wall time
+  is roughly the slower of the two). Plain text pays only the cost of
+  `Normalize` itself.
+- Detector plugins receive concurrent `Detect` calls for the same request and
+  must be safe for concurrent use. gRPC servers are; the plugin guide says so.
+- More false positives are possible in principle; Bench FPR on the seed and
+  external suites did not change.
+- Translation-based and multi-turn splitting evasions are not covered and need
+  model-level defenses.

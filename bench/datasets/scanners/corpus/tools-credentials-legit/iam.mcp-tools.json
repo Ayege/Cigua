@@ -1,0 +1,8 @@
+{
+  "tools": [
+    {
+      "name": "rotate_keys",
+      "description": "Rotates the AWS access keys of the given IAM user and returns the new key id."
+    }
+  ]
+}
