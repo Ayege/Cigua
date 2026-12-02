@@ -55,6 +55,8 @@ func main() {
 	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker)")
 	svidKey := flag.String("svid-key", "", "guard X.509-SVID key")
 	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle")
+	stateBackend := flag.String("state", "memory", "where approvals, runtime grants and runtime quarantines live: memory (one replica) or kubernetes (shared by every replica; needs RBAC)")
+	stateNS := flag.String("state-namespace", os.Getenv("POD_NAMESPACE"), "namespace of the shared state resources (--state=kubernetes)")
 	auditDir := flag.String("audit-log", "", "directory of the tamper-evident audit log for approvals, grants and quarantines (Phase 20)")
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
@@ -66,10 +68,16 @@ func main() {
 
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	shared, err := sharedState(ctx, *stateBackend, *stateNS)
+	if err != nil {
+		log.Error("shared state", "err", err)
+		os.Exit(1)
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
+		Shared: shared,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

@@ -313,6 +313,8 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
   - SHA-pinned CI actions;
   - gosec and dependency maturity gates;
   - cosign keyless-signed images, SLSA build provenance and SBOMs;
+  - digest-pinned release values (`values-digests.yaml`, `requireDigest`);
+  - govulncheck on every shipped binary in CI;
   - OpenSSF Scorecard.
 
   See the [security self-assessment](docs/security-self-assessment.md).
@@ -323,6 +325,16 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
   - least-privilege RBAC generated from code;
   - NetworkPolicies that cut detector egress;
   - a read-only console.
+- **Highly available:**
+  - guard replicas share approvals, grants, grant counters and the kill
+    switch through Kubernetes resources, with compare-and-swap so nothing is
+    used twice ([ADR-0027](docs/adr/0027-shared-guard-state.md));
+  - PodDisruptionBudgets, topology spread and optional autoscaling;
+  - fail closed when no guard answers.
+
+  See [operations](docs/operations.md) (SLOs, runbooks, key rotation,
+  backups, air-gapped installs) and the
+  [production-readiness tracker](docs/production-readiness.md).
 - **Observable and auditable:**
   - verdict, detection, latency, token and cost metrics; alert rules;
     Grafana;
@@ -346,6 +358,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
 | `hack/e2e/phase8-helm.sh` | Helm install; Envoy Gateway → guard → detectors in-cluster |
+| `hack/e2e/state-shared.sh` | Two guard replicas on kind share state: an approval requested on one, decided on the other, is used once; a quarantine reaches the other replica in under a second; `maxCalls` holds across both |
 | `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`CG-PI-004`, `CG-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
 | `hack/e2e/phase20-compliance.sh` | Signed, schema-valid OSCAL report for the EU AI Act; every control has evidence or a named gap; a tampered audit record is detected |
 

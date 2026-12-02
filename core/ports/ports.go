@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cigua/cigua/core/domain"
@@ -214,4 +215,36 @@ type CredentialBroker interface {
 // carry credential values. The Phase 20 audit log can implement it.
 type MintAuditor interface {
 	Record(ctx context.Context, r domain.AuditRecord) error
+}
+
+// ErrConflict is returned by shared stores when an update raced another
+// writer (stale Version). Callers treat it as "not done": fail closed.
+var ErrConflict = errors.New("conflict: the record changed concurrently")
+
+// QuarantineStore shares runtime quarantines (kill switch) across guard
+// replicas.
+type QuarantineStore interface {
+	Put(ctx context.Context, q domain.Quarantine) error
+	// Delete lifts a runtime quarantine; false when there was none.
+	Delete(ctx context.Context, agent string) (bool, error)
+	List(ctx context.Context) ([]domain.Quarantine, error)
+}
+
+// GrantUse identifies one use counter: a grant used by an agent in a session.
+type GrantUse struct {
+	GrantID, Agent, Session string
+}
+
+// GrantStore shares runtime task grants and grant use counters across guard
+// replicas, so maxCalls and the TTL hold for the whole fleet.
+type GrantStore interface {
+	Create(ctx context.Context, g domain.Grant) error
+	// List returns runtime grants that have not expired at now.
+	List(ctx context.Context, now time.Time) ([]domain.Grant, error)
+	// Use atomically records one call under a grant. It returns false, and
+	// records nothing, when the grant already reached maxCalls (0: unlimited)
+	// or its ttl since first use (0: none) has passed.
+	Use(ctx context.Context, u GrantUse, maxCalls int, ttl time.Duration, now time.Time) (bool, error)
+	// Uses returns the recorded calls and first-use time for a counter.
+	Uses(ctx context.Context, u GrantUse) (calls int, first time.Time, err error)
 }

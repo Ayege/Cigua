@@ -29,3 +29,4 @@ new ADR that supersedes it and update the old one's status.
 | [0021](0021-oscal-compliance-evidence.md) | Compliance evidence as OSCAL, never a conformity claim | Accepted |
 | [0025](0025-built-in-console.md) | A built-in web console | Accepted |
 | [0026](0026-rename-to-cigua.md) | Rename the project to Cigua | Accepted |
+| [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted |

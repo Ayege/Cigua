@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -17,6 +18,9 @@ type GrantLedger struct {
 	IDs   ports.IDGen
 	// MaxRuntimeTTL caps runtime grants (default 8h).
 	MaxRuntimeTTL time.Duration
+	// Store shares runtime grants and use counters across guard replicas
+	// (ADR-0027). Nil: process memory (single replica, local guard).
+	Store ports.GrantStore
 
 	mu      sync.Mutex
 	runtime []domain.Grant
@@ -49,10 +53,15 @@ func (l *GrantLedger) Create(g domain.Grant, by string) (domain.Grant, error) {
 	if g.TTL > maxTTL {
 		g.TTL = maxTTL
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	now := l.Clock.Now()
 	g.ID, g.GrantedBy, g.ExpiresAt = l.IDs.NewID(), by, now.Add(g.TTL)
+	if l.Store != nil {
+		ctx, cancel := storeCtx()
+		defer cancel()
+		return g, l.Store.Create(ctx, g)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	kept := l.runtime[:0]
 	for _, r := range l.runtime {
 		if now.Before(r.ExpiresAt) {
@@ -74,10 +83,13 @@ func (l *GrantLedger) Find(pol domain.AgentPolicy, call domain.ToolCall) (domain
 		}
 		return domain.Grant{}, false
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	now := l.Clock.Now()
 	cands := append([]domain.Grant(nil), pol.Grants...)
+	if l.Store != nil {
+		return l.findShared(pol, call, cands, now)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	for _, r := range l.runtime {
 		if r.Agent == call.Agent && now.Before(r.ExpiresAt) {
 			cands = append(cands, r)
@@ -104,10 +116,48 @@ func (l *GrantLedger) Find(pol domain.AgentPolicy, call domain.ToolCall) (domain
 	return domain.Grant{}, false
 }
 
-// Use records one call under a grant.
-func (l *GrantLedger) Use(g domain.Grant, call domain.ToolCall) {
+// findShared is Find against the shared store. A store error fails closed:
+// no grant covers the call.
+func (l *GrantLedger) findShared(pol domain.AgentPolicy, call domain.ToolCall, cands []domain.Grant, now time.Time) (domain.Grant, bool) {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	runtime, err := l.Store.List(ctx, now)
+	if err != nil {
+		return domain.Grant{}, false
+	}
+	for _, r := range runtime {
+		if r.Agent == call.Agent {
+			cands = append(cands, r)
+		}
+	}
+	for _, g := range cands {
+		if (g.Session != "" && g.Session != call.Session) || !grantCovers(g, call) {
+			continue
+		}
+		calls, first, err := l.Store.Uses(ctx, ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: call.Session})
+		if err != nil {
+			continue
+		}
+		if calls > 0 && ((g.MaxCalls > 0 && calls >= g.MaxCalls) || (g.TTL > 0 && now.Sub(first) > g.TTL)) {
+			continue
+		}
+		return g, true
+	}
+	return domain.Grant{}, false
+}
+
+// Use records one call under a grant. With a shared store the use is an
+// atomic claim: false when another replica took the last call first or the
+// store failed, and the caller must then block.
+func (l *GrantLedger) Use(ctx context.Context, g domain.Grant, call domain.ToolCall) bool {
 	if l == nil {
-		return
+		return true
+	}
+	if l.Store != nil {
+		sctx, cancel := context.WithTimeout(ctx, storeTimeout)
+		defer cancel()
+		ok, err := l.Store.Use(sctx, ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: call.Session}, g.MaxCalls, g.TTL, l.Clock.Now())
+		return err == nil && ok
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -121,6 +171,14 @@ func (l *GrantLedger) Use(g domain.Grant, call domain.ToolCall) {
 		l.uses[k] = u
 	}
 	u.calls++
+	return true
+}
+
+// storeTimeout bounds shared-store calls on the request path.
+const storeTimeout = 2 * time.Second
+
+func storeCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), storeTimeout)
 }
 
 // useKey counts policy grants per agent and session: the same grant in a

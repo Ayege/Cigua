@@ -61,8 +61,11 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 	if c, _ := dec.Extra["control"].(string); c != "" {
 		v.Control = c
 	}
-	if covered && v.Action != domain.ActionBlock {
-		uc.Grants.Use(grant, call)
+	if covered && v.Action != domain.ActionBlock && !uc.Grants.Use(ctx, grant, call) {
+		// Another replica used the last call of this grant first, or the
+		// shared store is unreachable: fail closed (SEC-01).
+		v.Action = domain.ActionBlock
+		v.Reasons = append(v.Reasons, "grant "+grant.ID+" has no calls left (or its use could not be recorded): blocked")
 	}
 	if fl, _ := dec.Extra["flow"].(map[string]any); fl != nil && v.Action == domain.ActionRequireApproval && v.Control == "flow" && uc.Inspect != nil {
 		// A flow decision is a deterministic goal-hijack signal.

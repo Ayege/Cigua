@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate
+.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln
 
 all: ci
 
@@ -40,6 +40,17 @@ tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
 	GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@latest
+
+# Known-vulnerable dependencies reachable from Cigua's code (Go vulnerability
+# database; build-time tool only, golang.org/x/vuln).
+# Binary mode scans the shipped binaries' modules and symbols; source mode
+# cannot type-check go1.27 standard-library code yet (golang.org/x/tools).
+VULN_BINS = cigua cigua-guard cigua-operator cigua-worker cigua-broker
+vuln:
+	@test -x bin/tools/govulncheck || GOBIN=$(CURDIR)/bin/tools $(GO) install golang.org/x/vuln/cmd/govulncheck@latest
+	@mkdir -p bin/vuln
+	@for b in $(VULN_BINS); do $(GO) build -o bin/vuln/$$b ./cmd/$$b || exit 1; done
+	@for b in $(VULN_BINS); do echo "== $$b"; bin/tools/govulncheck -mode=binary bin/vuln/$$b || exit 1; done
 
 proto: tools
 	bin/tools/buf lint

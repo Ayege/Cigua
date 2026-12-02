@@ -1,0 +1,106 @@
+# Operating Cigua in production
+
+This guide covers sizing, high availability, SLOs, runbooks, key rotation,
+backups and air-gapped installs. The checklist that tracks what is done is
+[production-readiness.md](production-readiness.md).
+
+## High availability
+
+| Component | Default | Notes |
+|---|---|---|
+| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server) |
+| Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
+| `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails |
+| `cigua-console` | Off by default; 1 replica, read-only RBAC | Must sit behind the gateway's OIDC ([console](console.md)) |
+| Envoy `ext_proc` | `failure_mode_allow: false` | If every guard is down, Envoy refuses traffic (fail closed) |
+
+**Token budgets** (`GatewayPolicy.spec.tokensPerMinute`) are enforced per
+guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate
+limiting on the route (a `BackendTrafficPolicy` with `rateLimit.global`). Or
+divide the budget by the replica count.
+
+## SLOs and alerts
+
+| SLO | Target | Signal |
+|---|---|---|
+| Guard availability | 99.9% of requests get a verdict | `cigua_verdicts_total` rate vs. Envoy `ext_proc` errors |
+| Added latency (guard + detectors), chat | p95 ≤ 150 ms on CPU with Coraza only; per-detector p95 ≤ 50 ms with GPU/KServe ML | `cigua_inspection_seconds` histogram |
+| Detector health | < 0.1% failed or timed-out calls per detector | `cigua_detector_failures_total` |
+| Kill switch | An agent is blocked at every replica within 5 s | `hack/e2e/state-shared.sh` |
+| Coverage | No critical id `not-covered` on any route | `cigua coverage`, `CG-POS-020/021` PolicyReports |
+
+The shipped `PrometheusRule` alerts on block-rate spikes
+(`CiguaBlockedRateHigh`), detector failures (`CiguaDetectorFailures`) and
+goal-hijack detections (`CiguaGoalHijackDetected`). Measure your own baseline with the load
+generator:
+
+```sh
+go run ./hack/load -url http://<guard-or-envoy>/v1/chat/completions -c 32 -d 60s -size 2000
+go run ./hack/load -url http://<guard>:8080/v1/scan -scan -token "$CIGUA_API_KEY" -c 16 -d 60s
+```
+
+## Runbooks
+
+### Guard pods are down or crash-looping
+1. `kubectl -n cigua-system describe deploy cigua-guard` and the pod logs.
+   Look for a config render error, a missing Secret, or the shared-state
+   cache not syncing (RBAC).
+2. While no guard answers, Envoy refuses traffic (fail closed). That is
+   intended.
+3. Shared state: `kubectl auth can-i list toolapprovals.cigua.dev
+   --as=system:serviceaccount:cigua-system:cigua-guard -n cigua-system`.
+
+### A detector is degraded
+1. `cigua_detector_failures_total` rises, and verdicts carry
+   `failed_detectors`.
+2. Tool calls fail closed. Chat follows the profile (`failureModes`).
+3. Roll back to the last good plugin image (digest-pinned). Its scorecard
+   still holds because Bench gates upgrades.
+
+### Stop an agent now (kill switch)
+```sh
+cigua agent quarantine --api https://cigua-guard:8080 --agent spiffe://… --reason "…"
+# or: kubectl apply an AgentQuarantine (same effect, every replica)
+cigua agent release --api https://cigua-guard:8080 --agent spiffe://…   # or delete the AgentQuarantine
+```
+Both are audited. An agent identity can't quarantine or release itself.
+With `guard.state: kubernetes`, one `--api` is enough: every replica shares
+the quarantine. With memory state, repeat `--api` for every replica.
+
+### Approvals pile up
+`cigua ui` or `cigua approvals list` shows pending approvals. The guards
+delete expired approvals, expired runtime grants and their counters every 10
+minutes (one hour of grace). Policy-grant counters are kept.
+
+## Key rotation
+
+| Secret | How to rotate without downtime |
+|---|---|
+| Scan API keys (`guard.apiKeysSecret`, key `keys`) | Keys are a comma-separated list. Add the new key, roll the guard, move clients, remove the old key, roll again |
+| Approver keys (`guard.approverKeysSecret`) | Same procedure. Approver keys can decide approvals, so rotate them on any staff change |
+| Console approver key (`console.approverKeySecret`) | Add a new approver key on the guard first, then update the console Secret, then remove the old one |
+| Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
+| Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy |
+
+## Backups
+
+- **CRDs and resources:** back up the `cigua.dev` resources with your
+  cluster backup tool (for example Velero, CNCF):
+  - configuration: profiles, policies, campaigns, assets;
+  - state: approvals, grants, quarantines.
+- **Audit log:** `--audit-log` writes a hash-chained log with signed
+  checkpoints (Phase 20). Ship it to WORM storage, and verify it with
+  `cigua compliance verify`.
+- **Threat-intel cache and scorecards:** these can be rebuilt with
+  `cigua intel sync` and Bench. No backup is needed.
+
+## Air-gapped installs
+
+- Images are digest-pinned and signed. Mirror them, then set
+  `image.requireDigest=true`.
+- **ML detectors start offline** when their models are cached. Bake the
+  models into the image, or pre-populate the Hugging Face cache volume. Set
+  `CIGUA_ML_ALLOW_DOWNLOAD=1` only to refresh them. Any network call is
+  time-bounded, so a missing route can't hang startup.
+- Threat intel: run `cigua intel sync` where there is network, then copy the
+  cache directory (`CIGUA_INTEL_DIR`).

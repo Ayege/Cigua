@@ -1,0 +1,85 @@
+# ADR-0027: Shared guard state in Kubernetes resources
+
+- Status: Accepted (implements D-16)
+- Date: 2026-12-02
+
+## Context
+
+The guard kept human approvals, runtime task grants with their use counters,
+and runtime quarantines in process memory. The Helm chart runs two guard
+replicas by default, so in production:
+- an approval decided through one replica was invisible to the other;
+- a single-use approval could be used once per replica;
+- a grant's `maxCalls` held per replica rather than fleet-wide;
+- a kill switch issued through the Scan API stopped the agent at only one
+  replica.
+
+Quarantines created as `AgentQuarantine` resources reached every replica, but
+only through the operator's ConfigMap render and the kubelet's sync, which can
+take a minute or more. That misses the 5-second target.
+
+## Decision
+
+1. **New resources** (`cigua.dev/v1alpha1`):
+   - `ToolApproval` for held tool calls;
+   - `AgentGrant` for runtime task grants;
+   - `GrantUsage` for fleet-wide use counters.
+
+   Runtime quarantines reuse `AgentQuarantine`, so a kill switch from the API
+   is visible with `kubectl` and lifted by deleting it. All state lives in
+   `spec`, so one `Update` is one compare-and-swap.
+2. **Ports:** `QuarantineStore` and `GrantStore`, plus the existing
+   `ApprovalStore`. `domain.Approval.Version` carries the optimistic
+   concurrency token. A stale update returns `ports.ErrConflict`, and callers
+   fail closed: the call is held or blocked, never approved twice.
+3. **Atomic grant claims.** `GrantLedger.Use` is now a claim that returns
+   false when another replica took the last call. The tool-call decision
+   then blocks (SEC-01).
+4. **Reads:**
+   - Quarantines and grants are read on the request path, through a
+     namespace-scoped watch cache (controller-runtime informers). Propagation
+     is well under the 5-second kill-switch target.
+   - Approvals and counters, which sit behind a compare-and-swap, are read
+     directly from the API server. A lagging cache therefore never turns an
+     approved call into a spurious conflict.
+5. **Defaults:**
+   - `cigua-guard --state=kubernetes|memory`.
+   - The Helm chart sets `guard.state: kubernetes`, with a namespaced Role
+     (get, list, watch, create, update on the state kinds; create and delete
+     on quarantines) and `POD_NAMESPACE`.
+   - The chart **refuses** `state: memory` with more than one replica.
+   - The local guard and single-replica installs keep memory.
+6. **No new dependency:** the Kubernetes API and controller-runtime are
+   already in the trusted core. A separate datastore (Valkey) is still
+   unneeded at current volumes. Approvals and grants are human-scale, not
+   per-request.
+
+## Consequences
+
+- Approvals, grants and the kill switch behave as one guard across replicas
+  and restarts. This is proven by `hack/e2e/state-shared.sh` on kind.
+- Each held or granted tool call costs one or two API-server round trips.
+  Plain chat and allowed tool calls are unaffected.
+- State objects are collected by the guards themselves, every 10 minutes
+  with one hour of grace:
+  - expired approvals and runtime grants are deleted, along with counters of
+    runtime grants that are gone;
+  - counters of AgentPolicy grants are kept, so their `maxCalls` budget
+    never resets;
+  - deletes are idempotent, so every replica can collect.
+- With shared state, hand-made `AgentQuarantine` resources must be in the
+  guard's namespace. The store reads them live; the operator-rendered copy
+  is no longer merged, because it lags and would keep a lifted quarantine
+  alive.
+- Token budgets remain per replica. Use Envoy Gateway global rate limiting
+  for a fleet-wide token ceiling (documented in `docs/operations.md`).
+
+## Alternatives considered
+
+- **Valkey or Redis:** a new datastore to run, secure and back up for
+  human-scale state. Kept as an option behind the same ports if volume
+  grows.
+- **ConfigMap of all state:** one object for everything means constant
+  write conflicts and a 1 MiB limit.
+- **Sticky sessions to one replica:** breaks on rollouts and doesn't share
+  the kill switch.

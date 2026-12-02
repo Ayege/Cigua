@@ -19,6 +19,13 @@ operator:
 guard:
   enabled: true
   replicas: 2
+  # Where approvals, runtime grants and runtime quarantines live (ADR-0027).
+  # kubernetes: shared by every replica (cigua.dev resources, namespaced RBAC).
+  # memory: process memory; only valid with replicas: 1.
+  state: kubernetes
+  # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
+  # kubernetes (every replica shares state).
+  autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}
   # Header the gateway sets from authenticated identity (JWT claimToHeaders).
   # Leave empty when callers use mTLS (x-forwarded-client-cert).
   identityHeader: x-cigua-agent

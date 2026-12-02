@@ -159,4 +159,8 @@ type Approval struct {
 	Created   time.Time
 	Decided   time.Time
 	ExpiresAt time.Time
+	// Version is the store's optimistic-concurrency token (opaque). A store
+	// shared by several guards rejects an Update whose Version is stale, so a
+	// single-use approval can never be used twice.
+	Version string
 }

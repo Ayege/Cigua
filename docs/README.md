@@ -19,6 +19,8 @@
 | [credentials.md](credentials.md) | Credential broker: per-call upstream credentials, sources, guard injection, Helm |
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
+| [operations.md](operations.md) | Running in production: HA, SLOs, runbooks, key rotation, backups, air-gapped installs |
+| [production-readiness.md](production-readiness.md) | Every production gap with its status and exit test, plus the load baseline |
 | [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
