@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // RFC 8693 constants (URNs, not credentials).

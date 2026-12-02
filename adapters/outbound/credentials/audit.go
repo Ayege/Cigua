@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // FileAuditor appends one JSON line per issuance or denial. Records never

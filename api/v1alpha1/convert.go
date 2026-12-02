@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ToDomain converts a SecurityProfile into the domain profile, starting from

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/download-artifact@v4   # pin by SHA in your repo
         with: {name: redteam-baseline, path: baseline}
         continue-on-error: true
-      - uses: cigua/cigua/actions/redteam@main   # pin by SHA
+      - uses: ayege/cigua/actions/redteam@main   # pin by SHA
         with:
           target: ${{ env.PREVIEW_URL }}/v1
           model: support-bot

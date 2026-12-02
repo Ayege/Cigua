@@ -17,8 +17,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 type domainAuditRecord = domain.AuditRecord

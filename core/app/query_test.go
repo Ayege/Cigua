@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 var qnow = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)

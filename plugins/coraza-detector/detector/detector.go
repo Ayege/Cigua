@@ -16,7 +16,7 @@ import (
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/types"
 
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 // ruleFamilies maps CRS rule id prefixes to catalog ids.

@@ -1,4 +1,4 @@
-module github.com/cigua/cigua/plugins/coraza-detector
+module github.com/ayege/cigua/plugins/coraza-detector
 
 go 1.26.0
 
@@ -7,7 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/corazawaf/coraza-coreruleset/v4 v4.25.0
 	github.com/corazawaf/coraza/v3 v3.8.1
-	github.com/cigua/cigua v0.0.0
+	github.com/ayege/cigua v0.0.0
 	google.golang.org/grpc v1.85.0
 )
 
@@ -34,4 +34,4 @@ require (
 	rsc.io/binaryregexp v0.2.0 // indirect
 )
 
-replace github.com/cigua/cigua => ../..
+replace github.com/ayege/cigua => ../..

@@ -10,14 +10,14 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/adapters/outbound/store"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func init() { registry = append(registry, coverageCommands) }

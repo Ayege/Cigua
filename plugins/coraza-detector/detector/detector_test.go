@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 func TestCRS(t *testing.T) {

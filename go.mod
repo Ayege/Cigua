@@ -1,4 +1,4 @@
-module github.com/cigua/cigua
+module github.com/ayege/cigua
 
 go 1.26.0
 

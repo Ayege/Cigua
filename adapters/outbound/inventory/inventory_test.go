@@ -12,8 +12,8 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func deploy(ns, name, image string, labels map[string]string, mut func(*appsv1.Deployment)) *appsv1.Deployment {

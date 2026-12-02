@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/findingstore"
-	"github.com/cigua/cigua/adapters/present/activity"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/adapters/present/sarif"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/findingstore"
+	"github.com/ayege/cigua/adapters/present/activity"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func init() { registry = append(registry, findingsCommands) }

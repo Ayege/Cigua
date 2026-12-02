@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/catalog"
 )
 
 func TestSeed(t *testing.T) {

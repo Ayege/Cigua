@@ -22,7 +22,7 @@ import (
 	"strings"
 )
 
-const modulePath = "github.com/cigua/cigua"
+const modulePath = "github.com/ayege/cigua"
 
 // layer lists the module-internal packages a directory tree may import.
 type layer struct {

@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/inbound/guard"
-	"github.com/cigua/cigua/adapters/outbound/store"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/adapters/present/table"
-	"github.com/cigua/cigua/bench"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/present/table"
+	"github.com/ayege/cigua/bench"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 // runBenchGuard replays a guard suite (wire-format exchanges) through the

@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Registry-name snapshots (expansion plan 10.A5, CG-CODE-004).

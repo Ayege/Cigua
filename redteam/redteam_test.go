@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestBuiltinLibrary(t *testing.T) {

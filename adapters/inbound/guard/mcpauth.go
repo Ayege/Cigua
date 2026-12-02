@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // MCP authorization enforcement point (Phase 17.4, threat T134).

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/policies"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/policies"
 )
 
 var now = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)

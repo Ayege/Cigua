@@ -18,12 +18,12 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/inbound/console"
-	"github.com/cigua/cigua/adapters/outbound/consoledata"
-	"github.com/cigua/cigua/adapters/outbound/scanapi"
-	"github.com/cigua/cigua/adapters/outbound/store"
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/inbound/console"
+	"github.com/ayege/cigua/adapters/outbound/consoledata"
+	"github.com/ayege/cigua/adapters/outbound/scanapi"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 func init() { registry = append(registry, uiCommands) }

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Event types handled by the worker.

@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // MintRequestJSON and MintResponseJSON are the wire format of

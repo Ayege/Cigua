@@ -16,10 +16,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/guard"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // API serves the Scan API.

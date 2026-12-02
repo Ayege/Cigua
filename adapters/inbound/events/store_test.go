@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/findingstore"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/outbound/findingstore"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestReceiverStoresFindingsAndDecisions(t *testing.T) {

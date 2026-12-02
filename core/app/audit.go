@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // PredicateAuditCheckpoint is the in-toto predicate type of a signed audit

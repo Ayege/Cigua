@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestDetectExfil(t *testing.T) {

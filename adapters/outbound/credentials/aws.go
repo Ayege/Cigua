@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // AWSWebIdentity mints temporary AWS credentials with STS

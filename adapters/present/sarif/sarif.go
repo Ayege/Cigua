@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 const schema = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -41,7 +41,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 			"id":               id,
 			"name":             strings.ReplaceAll(title, " ", ""),
 			"shortDescription": map[string]any{"text": title},
-			"helpUri":          "https://github.com/cigua/cigua/blob/main/catalog/detections.yaml",
+			"helpUri":          "https://github.com/ayege/cigua/blob/main/catalog/detections.yaml",
 			"properties": map[string]any{
 				"tags":              tags,
 				"security-severity": securitySeverity(cat.Severity(domain.DetectionID(id))),
@@ -81,7 +81,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 		"runs": []any{map[string]any{
 			"tool": map[string]any{"driver": map[string]any{
 				"name": "Cigua", "version": toolVersion,
-				"informationUri": "https://github.com/cigua/cigua", "rules": rules,
+				"informationUri": "https://github.com/ayege/cigua", "rules": rules,
 			}},
 			"results": results,
 		}},

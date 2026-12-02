@@ -11,13 +11,13 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/adapters/outbound/kyverno"
-	"github.com/cigua/cigua/adapters/outbound/opa"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/kyverno"
+	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func init() { registry = append(registry, supplyCommands) }

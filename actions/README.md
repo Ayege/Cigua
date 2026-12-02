@@ -8,7 +8,7 @@ permissions:
   security-events: write   # SARIF upload
 steps:
   - uses: actions/checkout@<sha>
-  - uses: cigua/cigua/actions/scan@<sha>
+  - uses: ayege/cigua/actions/scan@<sha>
     with:
       profile: .cigua/profile.yaml   # optional SecurityProfile (same file as in-cluster)
       policy-dir: policies/custom      # optional custom Rego rules

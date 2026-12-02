@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
-	"github.com/cigua/cigua/plugins/toy-extractor/toy"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/plugins/toy-extractor/toy"
 )
 
 func serveExtractor(t *testing.T, srv pluginv1.ExtractorServer) pluginv1.ExtractorClient {

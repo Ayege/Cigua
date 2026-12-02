@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // IDExfilURL is CG-EXF-001: data exfiltration through a URL in model output.

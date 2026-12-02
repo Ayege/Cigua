@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // TrustSkill runs the trust lifecycle for Agent Skills (and MCP servers):

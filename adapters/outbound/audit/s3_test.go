@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/adapters/outbound/credentials"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 var testCreds = credentials.AWSCredentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "secret", SessionToken: "tok"}

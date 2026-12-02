@@ -7,7 +7,7 @@ import (
 	"context"
 	"regexp"
 
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 var (

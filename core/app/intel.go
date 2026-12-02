@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Asset properties that carry package identity (set by inventory sources)

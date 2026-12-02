@@ -88,7 +88,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (palmchat), and has a new logo and a tropical color system with computed
   WCAG 2.2 contrast (`docs/brand.md`, `hack/brand/palette.py`). Migration for
   pre-release users:
-  - Go module: `github.com/thureon/thureon` → `github.com/cigua/cigua`.
+  - Go module: `github.com/thureon/thureon` → `github.com/ayege/cigua`; the GitHub repository is now `Ayege/Cigua` (renamed from `Ayege/Thureon`; old URLs redirect). Images are `ghcr.io/ayege/*` (lowercase).
   - Binaries: `thureon*` → `cigua*`.
   - Kubernetes API group: `thureon.dev` → `cigua.dev` (`ThureonPlugin` →
     `CiguaPlugin`).

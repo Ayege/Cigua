@@ -1,6 +1,6 @@
 package app
 
-import "github.com/cigua/cigua/core/domain"
+import "github.com/ayege/cigua/core/domain"
 
 // Content attributes set by adapters.
 const (

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // RuleRedTeamGate decides whether a campaign passes (absolute and regression thresholds).

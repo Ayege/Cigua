@@ -7,9 +7,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func init() { registry = append(registry, mcpCommands) }

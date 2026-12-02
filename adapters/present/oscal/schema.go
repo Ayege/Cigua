@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	schema "github.com/cigua/cigua/contracts/oscal"
+	schema "github.com/ayege/cigua/contracts/oscal"
 )
 
 // Validate checks an OSCAL assessment-results document against the vendored

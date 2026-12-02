@@ -23,10 +23,10 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/cigua/cigua/adapters/outbound/credentials"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports"
 )
 
 var version = "0.0.0-dev"

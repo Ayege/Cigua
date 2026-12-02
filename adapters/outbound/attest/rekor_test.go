@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // FakeRekor is an in-process Rekor: it keeps an RFC 6962 Merkle tree of

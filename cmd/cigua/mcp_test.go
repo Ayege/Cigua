@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
 )
 
 func TestMCPServer(t *testing.T) {

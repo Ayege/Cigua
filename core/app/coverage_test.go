@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestComputeCoverage(t *testing.T) {

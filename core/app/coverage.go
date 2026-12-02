@@ -3,7 +3,7 @@ package app
 import (
 	"sort"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Coverage honesty (ADR-0018): for every detection id a profile enables, say

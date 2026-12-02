@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func signer(t *testing.T) *attest.Signer {

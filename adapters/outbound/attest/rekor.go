@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Rekor anchors signed audit checkpoints in a Rekor transparency log

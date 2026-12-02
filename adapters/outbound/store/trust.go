@@ -10,8 +10,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // FileTrust is a JSON-file TrustStore (default .cigua/trust.json). In the

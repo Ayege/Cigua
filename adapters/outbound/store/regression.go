@@ -9,8 +9,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/redteam"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/redteam"
 )
 
 // RegressionProbes appends blocked runtime prompts to a probe file that red

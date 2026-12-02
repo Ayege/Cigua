@@ -38,7 +38,7 @@ See the end of the [session record](sessions/2026-12-01.md#missing-items-and-dec
 
 ## Phase 0 open items (historical)
 
-- Confirm `github.com/cigua` is available, create the org, push, and see CI go green.
+- ~~Confirm the GitHub org.~~ The repository is `github.com/Ayege/Cigua` (renamed 2026-12-02); `github.com/cigua` is an unrelated user. Push and see CI go green.
 - Pin GitHub Actions to commit SHAs (Dependabot then keeps them current).
 - Re-verify gRPC's CNCF level at cncf.io/projects (allowlisted as Incubating under ADR-0001).
 - Add maintainers to `MAINTAINERS.md`.

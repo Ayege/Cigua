@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
 )
 
 // TestPhase2ExitCriterion: a repo with a malicious pickle and a poisoned MCP

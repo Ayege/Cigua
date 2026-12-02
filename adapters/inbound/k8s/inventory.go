@@ -13,10 +13,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/cigua/cigua/adapters/present/policyreport"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/present/policyreport"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // +kubebuilder:rbac:groups=apps,resources=deployments;statefulsets,verbs=get;list;watch

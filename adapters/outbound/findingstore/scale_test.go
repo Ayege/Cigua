@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // TestScaleOneMillion is the M1.2 exit test: 1M findings, p95 query under

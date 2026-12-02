@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // The field registries for findings and decisions (ADR-0028): the single

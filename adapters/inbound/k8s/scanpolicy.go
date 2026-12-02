@@ -14,8 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/cigua/cigua/adapters/outbound/kyverno"
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/outbound/kyverno"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // ClusterPolicyGVK is the generated Kyverno policy kind (ImageValidatingPolicy).

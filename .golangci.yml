@@ -35,19 +35,19 @@ linters:
         core-domain:
           list-mode: strict
           files: ["**/core/domain/**"]
-          allow: [$gostd, github.com/cigua/cigua/core/domain]
+          allow: [$gostd, github.com/ayege/cigua/core/domain]
         core-ports:
           list-mode: strict
           files: ["**/core/ports/**"]
-          allow: [$gostd, github.com/cigua/cigua/core/domain, github.com/cigua/cigua/core/ports]
+          allow: [$gostd, github.com/ayege/cigua/core/domain, github.com/ayege/cigua/core/ports]
         core-app:
           list-mode: strict
           files: ["**/core/app/**"]
-          allow: [$gostd, github.com/cigua/cigua/core/domain, github.com/cigua/cigua/core/ports, github.com/cigua/cigua/core/app]
+          allow: [$gostd, github.com/ayege/cigua/core/domain, github.com/ayege/cigua/core/ports, github.com/ayege/cigua/core/app]
         no-cmd-imports:
           files: ["$all", "!**/cmd/**"]
           deny:
-            - pkg: github.com/cigua/cigua/cmd
+            - pkg: github.com/ayege/cigua/cmd
               desc: cmd/ is wiring only; nothing may import it
   exclusions:
     generated: strict

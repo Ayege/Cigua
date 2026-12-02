@@ -11,9 +11,9 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 type fakeData struct {

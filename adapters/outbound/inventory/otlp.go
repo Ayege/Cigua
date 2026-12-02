@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // OTLP discovers LLM usage from OpenTelemetry spans (zero-code traffic

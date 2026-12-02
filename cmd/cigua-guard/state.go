@@ -11,9 +11,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/cluster"
 
-	"github.com/cigua/cigua/adapters/outbound/kubestate"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/outbound/kubestate"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 // sharedState builds the state backend (ADR-0027). "kubernetes" keeps

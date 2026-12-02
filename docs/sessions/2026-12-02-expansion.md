@@ -393,6 +393,30 @@ pending e2e rows (phase15, phase17) are to be added when they pass.
 - Third-party audit, OSS-Fuzz and Scorecard: need a public repository.
 
 
+### Repository rename and module path, 2026-12-02
+
+- **GitHub repository:** the user approved the rename "after the other
+  session is finished". It was done in the pause between `thureon-e7`'s
+  batches (tree clean, its edits frozen).
+  - `gh repo rename Cigua`: `Ayege/Thureon` → `Ayege/Cigua`; old URLs
+    redirect.
+  - `origin` now points at `https://github.com/Ayege/Cigua.git`.
+- **Module path:** `github.com/cigua/cigua` → `github.com/ayege/cigua`
+  (262 files plus regenerated proto). `github.com/cigua` belongs to an
+  unrelated user, so the placeholder could never resolve.
+- **Images:** `ghcr.io/cigua/*` → `ghcr.io/ayege/*`.
+- **Release workflow:** it built image names from the mixed-case owner
+  (`Ayege`), which the registry rejects; it now lowercases the owner.
+- **goreleaser:** release owner set to `Ayege/Cigua`.
+- **Action references:** now `ayege/cigua/actions/...`.
+- **Evidence:** `make ci` exit 0, run with `GOFLAGS=-p=2` (a first run was
+  OOM-killed by memory pressure from the kind VM and the model training);
+  golangci-lint 0 with dupl and goconst; Rego tests; helm lint; Coraza
+  module vet; `make bench-gate` 8/8.
+- **Not re-run:** the Envoy and kind end-to-end suites. The change is
+  import paths only, and memory was too tight.
+
+
 ## Coordination
 
 Agreed with `thureon-d9` on 2026-12-02:

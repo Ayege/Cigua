@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cigua/cigua/plugins/agent-config-scanner/rules"
+	"github.com/ayege/cigua/plugins/agent-config-scanner/rules"
 )
 
 func main() {

@@ -12,7 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // podScheme adds core types (pods) to the package's test scheme.

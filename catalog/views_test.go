@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
+	"github.com/ayege/cigua/core/app"
 )
 
 // Every shipped view parses against its registry and names real columns.

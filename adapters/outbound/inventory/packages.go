@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // PackageFromCommand returns the package an MCP server launch command runs,

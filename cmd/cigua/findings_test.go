@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/httpapi"
-	"github.com/cigua/cigua/adapters/outbound/findingstore"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/inbound/httpapi"
+	"github.com/ayege/cigua/adapters/outbound/findingstore"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // M1.5 exit test: the CLI on a local store and the Scan API on the same

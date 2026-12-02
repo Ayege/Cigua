@@ -13,8 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/cigua/cigua/adapters/outbound/scanapi"
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/outbound/scanapi"
+	"github.com/ayege/cigua/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
