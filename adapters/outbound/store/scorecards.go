@@ -12,11 +12,11 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
-// Scorecards stores Thureon Bench scorecards as YAML files in Dir, one file
+// Scorecards stores Cigua Bench scorecards as YAML files in Dir, one file
 // per detector, version and suite: <detector>@<version>.<suite>.yaml. The
 // directory is meant to be committed (bench/scorecards) and published.
 type Scorecards struct{ Dir string }

@@ -4,7 +4,7 @@ import "time"
 
 // Governance, risk and compliance (Phase 20, ADR-0021).
 //
-// Thureon turns findings, scorecards, red-team results and the AI system
+// Cigua turns findings, scorecards, red-team results and the AI system
 // register into evidence. It never certifies anything: a control has
 // evidence, a named gap, or is not applicable. There is deliberately no
 // status that claims conformity (threat T121).
@@ -23,7 +23,7 @@ type EvidenceKind string
 const (
 	// EvidenceDetection: configured detectors or scanners cover the ids.
 	EvidenceDetection EvidenceKind = "detection"
-	// EvidenceScorecard: a Thureon Bench scorecard measures the ids.
+	// EvidenceScorecard: a Cigua Bench scorecard measures the ids.
 	EvidenceScorecard EvidenceKind = "scorecard"
 	// EvidenceRedTeam: a red-team campaign report that passed its gate.
 	EvidenceRedTeam EvidenceKind = "redteam"
@@ -109,10 +109,10 @@ type ControlResult struct {
 
 // PredicateCompliance is the in-toto predicate type of a signed evidence
 // report (the OSCAL assessment-results file is the subject).
-const PredicateCompliance = "https://thureon.dev/attestation/compliance/v1"
+const PredicateCompliance = "https://cigua.dev/attestation/compliance/v1"
 
 // ComplianceDisclaimer is carried by every report (threat T121).
-const ComplianceDisclaimer = "This report lists evidence collected by Thureon and the gaps it found. " +
+const ComplianceDisclaimer = "This report lists evidence collected by Cigua and the gaps it found. " +
 	"It is not a certification, an audit opinion or a statement of conformity with any framework or law. " +
 	"A qualified assessor must review the evidence and the scope."
 
@@ -160,7 +160,7 @@ type RegisterEntry struct {
 	DataCategories []string
 	ApprovedBy     string
 	ApprovedAt     string
-	Controls       []string // control measures in place (see posture TH-POS-017)
+	Controls       []string // control measures in place (see posture CG-POS-017)
 }
 
 // Missing lists the register fields that are not filled in.
@@ -184,7 +184,7 @@ type SystemCard struct {
 	Kind       string
 	Register   *RegisterEntry
 	Components []CardComponent // from the AI-BOM
-	Scorecards []CardScore     // Thureon Bench results for detectors protecting it
+	Scorecards []CardScore     // Cigua Bench results for detectors protecting it
 	RedTeam    []CardRedTeam
 	Posture    []string // open posture findings (ids and titles only)
 	Generated  time.Time

@@ -1,5 +1,5 @@
 # Detector quality targets (ADR-0017, ADR-0018). Single source for
-# `thureon coverage`, verdict provenance and the Bench gate defaults.
+# `cigua coverage`, verdict provenance and the Bench gate defaults.
 # A detector is "covered" for an id only when its scorecard for that id meets
 # the target; otherwise it is "below-target", shown with its numbers.
 # Initial values from the maturity plan (Phase 10); revisit with each baseline.
@@ -11,7 +11,7 @@ categories:
   malicious_code: {min_recall: 0.95, max_fpr: 0.01}
   data_exfiltration: {min_recall: 0.95, max_fpr: 0.02}
   default: {min_f1: 0.85, max_fpr: 0.02}
-# Suites written by Thureon (seed corpora, regression and bypass suites).
+# Suites written by Cigua (seed corpora, regression and bypass suites).
 # A detector measured only on these is labeled "internal suites only":
 # ADR-0017 asks for external suites before a claim of coverage.
 internalSuites: [seed, builtins-seed, scanners-seed, guard-bypass, guard-residuals, multimodal-seed]

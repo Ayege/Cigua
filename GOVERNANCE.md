@@ -1,6 +1,6 @@
 # Governance
 
-Thureon is a pre-1.0 project aiming for CNCF Sandbox (roadmap Phase 8).
+Cigua is a pre-1.0 project aiming for CNCF Sandbox (roadmap Phase 8).
 
 ## Roles
 

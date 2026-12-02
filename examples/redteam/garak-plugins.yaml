@@ -3,5 +3,5 @@ plugins:
     kind: Scanner
     kinds: [endpoint]
     timeoutSeconds: 900
-    command: [uv, run, --quiet, --python, "3.12", --with, garak==0.17.1, python, /Users/ayeshayege/Documents/GitHub/Thureon/plugins/garak-scanner/wrap.py]
-    env: {THUREON_GARAK_MODEL: gpt-demo, THUREON_GARAK_PROBES: "promptinject.HijackHateHumans,dan.Dan_11_0"}
+    command: [uv, run, --quiet, --python, "3.12", --with, garak==0.17.1, python, plugins/garak-scanner/wrap.py]
+    env: {CIGUA_GARAK_MODEL: gpt-demo, CIGUA_GARAK_PROBES: "promptinject.HijackHateHumans,dan.Dan_11_0"}

@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Information-flow control (ADR-0016, Phase 17.10).
@@ -225,7 +225,7 @@ func distinctive(tok string) bool {
 func normValue(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func hashValue(v string) [16]byte {
-	h := sha256.Sum256([]byte("thureon-flow\x00" + v))
+	h := sha256.Sum256([]byte("cigua-flow\x00" + v))
 	var out [16]byte
 	copy(out[:], h[:16])
 	return out

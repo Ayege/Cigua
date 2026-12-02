@@ -4,11 +4,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Register property keys: the posture rules read the register through asset
-// properties (policies/rego/thureon/posture.rego, TH-POS-017).
+// properties (policies/rego/cigua/posture.rego, CG-POS-017).
 const (
 	PropRegistered     = "registered"
 	PropOwner          = "owner"

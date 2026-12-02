@@ -20,9 +20,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Kubernetes discovers AI workloads, model serving and agents in a cluster.
@@ -117,7 +117,7 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			// Phase 17.8: sandboxing of agents that execute code.
 			"runtime_class": runtimeClass(w.pod), "executes_code": fmt.Sprint(executesCode(w.annos, img)),
 		}
-		if a := w.annos["thureon.dev/auth"]; a != "" {
+		if a := w.annos["cigua.dev/auth"]; a != "" {
 			props["auth"] = a
 		} else {
 			props["auth"] = "none"
@@ -129,13 +129,13 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			}
 		}
 		if kind == domain.AssetMCPServer {
-			if u := w.annos["thureon.dev/mcp-url"]; u != "" {
+			if u := w.annos["cigua.dev/mcp-url"]; u != "" {
 				props["url"], props["transport"] = u, "http"
 			}
 		}
 		out = append(out, domain.Asset{Kind: kind, Name: w.name, Location: w.ns + "/" + strings.ToLower(w.kind) + "/" + w.name, Properties: props})
 		// Model shipped as a modelcar / OCI image referenced by annotation.
-		if m := w.annos["thureon.dev/model-image"]; m != "" {
+		if m := w.annos["cigua.dev/model-image"]; m != "" {
 			out = append(out, modelAsset(m, w.ns, sps.Items))
 		}
 	}
@@ -160,13 +160,13 @@ func (k *Kubernetes) inScope(ns string) bool {
 
 func classify(w workload, img string) (domain.AssetKind, string) {
 	for _, l := range []map[string]string{w.labels, w.podLabels} {
-		if v := l["thureon.dev/asset-kind"]; v != "" {
+		if v := l["cigua.dev/asset-kind"]; v != "" {
 			return domain.AssetKind(v), "labeled"
 		}
-		if l["thureon.dev/agent"] == "true" {
+		if l["cigua.dev/agent"] == "true" {
 			return domain.AssetAgent, "labeled"
 		}
-		if l["thureon.dev/mcp-server"] == "true" {
+		if l["cigua.dev/mcp-server"] == "true" {
 			return domain.AssetMCPServer, "labeled"
 		}
 	}
@@ -310,9 +310,9 @@ func runtimeClass(p corev1.PodSpec) string {
 }
 
 // executesCode reports an agent that runs code it generates: declared with
-// the thureon.dev/executes-code annotation, or a known code-interpreter image.
+// the cigua.dev/executes-code annotation, or a known code-interpreter image.
 func executesCode(annos map[string]string, img string) bool {
-	if v, ok := annos["thureon.dev/executes-code"]; ok {
+	if v, ok := annos["cigua.dev/executes-code"]; ok {
 		return v == "true"
 	}
 	img = strings.ToLower(img)

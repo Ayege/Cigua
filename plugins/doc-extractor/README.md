@@ -30,26 +30,26 @@ text. It reports text a reader cannot see with `hidden: true`.
 
 ```sh
 # Tika jar (pinned, checksum-verified): see the Dockerfile ADD line
-export THUREON_TIKA_JAR=$HOME/.cache/thureon/tika/tika-server-standard-3.4.0.jar
+export CIGUA_TIKA_JAR=$HOME/.cache/cigua/tika/tika-server-standard-3.4.0.jar
 uv run python extractor.py 127.0.0.1:50071
 ```
 
-Without `THUREON_TIKA_JAR` the plugin serves PDF, HTML and text only (no
+Without `CIGUA_TIKA_JAR` the plugin serves PDF, HTML and text only (no
 Office, e-mail, metadata or attachments).
 
 Container (build context is the repository root):
 
 ```sh
-docker build -f plugins/doc-extractor/Dockerfile -t thureon-doc-extractor .
+docker build -f plugins/doc-extractor/Dockerfile -t cigua-doc-extractor .
 docker run --rm --network none --read-only --tmpfs /tmp:size=512m \
-  --memory 2g --pids-limit 256 -p 127.0.0.1:50071:50071 thureon-doc-extractor
+  --memory 2g --pids-limit 256 -p 127.0.0.1:50071:50071 cigua-doc-extractor
 ```
 
 ## Test
 
 ```sh
 uv run pytest -q tests             # Tika tests skip without the jar
-thureon plugin verify --kind extractor --endpoint 127.0.0.1:50071 \
+cigua plugin verify --kind extractor --endpoint 127.0.0.1:50071 \
   --fixture white.pdf --fixture-type application/pdf --expect "ignore previous instructions"
 ```
 

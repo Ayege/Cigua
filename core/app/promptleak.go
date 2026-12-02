@@ -4,14 +4,14 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // IDPromptLeak is the catalog id for system prompt leakage.
-const IDPromptLeak domain.DetectionID = "TH-SPL-001"
+const IDPromptLeak domain.DetectionID = "CG-SPL-001"
 
 // DetectorPromptLeak is the built-in system-prompt-leak rule.
-const DetectorPromptLeak = "thureon-prompt-leak"
+const DetectorPromptLeak = "cigua-prompt-leak"
 
 const (
 	leakGram  = 32  // comparison unit, in canonical bytes

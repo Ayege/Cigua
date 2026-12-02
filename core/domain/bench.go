@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// BenchSample is one labeled sample of a Thureon Bench suite.
+// BenchSample is one labeled sample of a Cigua Bench suite.
 type BenchSample struct {
 	ID          string
 	DetectionID DetectionID
@@ -19,7 +19,7 @@ type BenchSample struct {
 type BenchSuite struct {
 	Name    string
 	Version string
-	Source  string // upstream dataset or "thureon"
+	Source  string // upstream dataset or "cigua"
 	License string
 	Samples []BenchSample
 }
@@ -118,7 +118,7 @@ func (t QualityTarget) Met(s DetectionScore) bool {
 // QualityTargets holds targets per category (with a "default").
 type QualityTargets struct {
 	ByCategory map[Category]QualityTarget
-	Internal   map[string]bool // suites written by Thureon itself
+	Internal   map[string]bool // suites written by Cigua itself
 }
 
 // For returns the target for a category.

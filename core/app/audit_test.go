@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 // stmtSigner keeps the statement in the payload so Verify returns it; the

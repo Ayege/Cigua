@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestParseInstalls(t *testing.T) {
@@ -248,7 +248,7 @@ func TestUnknownPackages(t *testing.T) {
 	g := &PackageGuard{Names: names, Watchlist: []domain.PackageRef{{Ecosystem: "PyPI", Name: "langchain"}, {Ecosystem: "PyPI", Name: "llama-index"}}}
 	cases := []struct {
 		name, text string
-		want       []string // names reported as TH-CODE-004
+		want       []string // names reported as CG-CODE-004
 	}{
 		{"tool call pip install", `{"cmd":"pip install requests fastapi-llm-autotools-pro"}`, []string{"fastapi-llm-autotools-pro"}},
 		{"PEP 503 normalization", "pip install Requests NumPy", nil},
@@ -269,7 +269,7 @@ func TestUnknownPackages(t *testing.T) {
 			for _, d := range g.Detect(context.Background(), c.text) {
 				if d.ID == IDUnknownPackage {
 					if d.Score >= 0.5 {
-						t.Fatalf("TH-CODE-004 must be reported below the default threshold, got %v", d.Score)
+						t.Fatalf("CG-CODE-004 must be reported below the default threshold, got %v", d.Score)
 					}
 					got = append(got, c.text[d.Spans[0].Start:d.Spans[0].End])
 				}
@@ -279,10 +279,10 @@ func TestUnknownPackages(t *testing.T) {
 			}
 		})
 	}
-	// Without a snapshot there is no TH-CODE-004 and no failure.
+	// Without a snapshot there is no CG-CODE-004 and no failure.
 	for _, d := range (&PackageGuard{}).Detect(context.Background(), "pip install fastapi-llm-autotools-pro") {
 		if d.ID == IDUnknownPackage {
-			t.Fatal("no snapshot: no TH-CODE-004")
+			t.Fatal("no snapshot: no CG-CODE-004")
 		}
 	}
 }

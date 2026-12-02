@@ -10,11 +10,11 @@ sys.path.insert(0, HERE)
 
 import fixtures as fx  # noqa: E402
 from extractor import ASRExtractor, load_model  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2 as pb  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
-from thureon_sdk.extractor import build_extractor_server  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2 as pb  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
+from cigua_sdk.extractor import build_extractor_server  # noqa: E402
 
-MODEL = os.environ.get("THUREON_ASR_MODEL") or os.path.expanduser("~/.cache/thureon/models/faster-whisper-small")
+MODEL = os.environ.get("CIGUA_ASR_MODEL") or os.path.expanduser("~/.cache/cigua/models/faster-whisper-small")
 HAVE_MODEL = os.path.isfile(os.path.join(MODEL, "model.bin"))
 
 
@@ -70,7 +70,7 @@ def test_incomplete_model_directory_is_refused(tmp_path):
         load_model(str(tmp_path), 1)
 
 
-@pytest.mark.skipif(not HAVE_MODEL, reason=f"faster-whisper model not found at {MODEL} (set THUREON_ASR_MODEL)")
+@pytest.mark.skipif(not HAVE_MODEL, reason=f"faster-whisper model not found at {MODEL} (set CIGUA_ASR_MODEL)")
 def test_spoken_injection_is_transcribed():
     audio = fx.speech()
     if audio is None:

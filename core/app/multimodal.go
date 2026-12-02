@@ -1,6 +1,6 @@
 package app
 
-import "github.com/thureon/thureon/core/domain"
+import "github.com/cigua/cigua/core/domain"
 
 // Content attributes set by adapters on text extracted from a part.
 const (
@@ -10,9 +10,9 @@ const (
 
 // Multimodal catalog ids (Phase 15).
 const (
-	IDMediaInjection  domain.DetectionID = "TH-PI-004" // injection in an image or audio
-	IDHiddenText      domain.DetectionID = "TH-PI-005" // hidden text in a document
-	IDSensitiveInFile domain.DetectionID = "TH-DLP-003"
+	IDMediaInjection  domain.DetectionID = "CG-PI-004" // injection in an image or audio
+	IDHiddenText      domain.DetectionID = "CG-PI-005" // hidden text in a document
+	IDSensitiveInFile domain.DetectionID = "CG-DLP-003"
 )
 
 // deriveMultimodal adds the multimodal ids for detections on extracted text,
@@ -31,7 +31,7 @@ func deriveMultimodal(cat *domain.Catalog, attrs map[string]string, dets []domai
 			return
 		}
 		if b, ok := best[id]; !ok || from.Score > b.Score {
-			best[id] = domain.Detection{ID: id, Score: from.Score, Detector: "thureon-multimodal",
+			best[id] = domain.Detection{ID: id, Score: from.Score, Detector: "cigua-multimodal",
 				Message: "derived from " + string(from.ID) + " on text extracted from a " + kind + " part"}
 		}
 	}

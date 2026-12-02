@@ -15,8 +15,8 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Options configure an HTTP target.

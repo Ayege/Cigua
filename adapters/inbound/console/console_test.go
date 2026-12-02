@@ -11,9 +11,9 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/domain"
 )
 
 type fakeData struct {
@@ -39,10 +39,10 @@ func newFake() *fakeData {
 			Assets:        []v1alpha1.AIAsset{{Spec: v1alpha1.AIAssetSpec{Kind: "model", Name: "<script>alert(1)</script>", Location: "ns/x"}}},
 			Campaigns: []*v1alpha1.RedTeamCampaign{{ObjectMeta: metav1.ObjectMeta{Name: "nightly"},
 				Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-time.Hour)}, RiskScore: &risk, Passed: &passed}}},
-			Findings: []ReportResult{{Rule: "TH-POS-004", Result: "fail", Severity: "high", Resource: "Deployment/vllm", Message: "privileged"}},
+			Findings: []ReportResult{{Rule: "CG-POS-004", Result: "fail", Severity: "high", Resource: "Deployment/vllm", Message: "privileged"}},
 			Scorecards: []domain.Scorecard{{Detector: "ml", Version: "1", Suite: "seed", Detections: []domain.DetectionScore{
-				{ID: "TH-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005},
-				{ID: "TH-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
+				{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005},
+				{ID: "CG-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
 			Metrics: &Metrics{Window: "24h", Verdicts: map[string]float64{"allow": 90, "block": 10}},
 		},
 		pending: []domain.Approval{{ID: "ap-1", Agent: "spiffe://x/a", Server: "billing", Tool: "refund",
@@ -115,7 +115,7 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 	if strings.Contains(inv, "<script>alert(1)</script>") || !strings.Contains(inv, "&lt;script&gt;") {
 		t.Fatal("asset names must be HTML-escaped")
 	}
-	if b := do(h, "GET", "/", nil, cookie).Body.String(); !strings.Contains(b, "64") || !strings.Contains(b, "TH-POS-004") || !strings.Contains(b, "10%") {
+	if b := do(h, "GET", "/", nil, cookie).Body.String(); !strings.Contains(b, "64") || !strings.Contains(b, "CG-POS-004") || !strings.Contains(b, "10%") {
 		t.Fatal("overview must show risk score, failing posture and block rate")
 	}
 	if w := do(h, "GET", "/static/console.css", nil, nil); w.Code != 200 {
@@ -164,8 +164,8 @@ func TestBuildCoverage(t *testing.T) {
 	for _, r := range c.Rows {
 		status[r.ID] = r.Status
 	}
-	if status["TH-PI-001"] != StatusMeets || status["TH-TOX-001"] != StatusBelow || status["TH-SQL-001"] != StatusUnmeasured ||
-		status["TH-AG-002"] != StatusDeterministic {
+	if status["CG-PI-001"] != StatusMeets || status["CG-TOX-001"] != StatusBelow || status["CG-SQL-001"] != StatusUnmeasured ||
+		status["CG-AG-002"] != StatusDeterministic {
 		t.Fatalf("statuses: %v", status)
 	}
 	if c.Rows[0].Status != StatusBelow {

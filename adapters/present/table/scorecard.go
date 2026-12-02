@@ -6,10 +6,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
-// Scorecard writes a Thureon Bench scorecard for terminals.
+// Scorecard writes a Cigua Bench scorecard for terminals.
 func Scorecard(w io.Writer, s domain.Scorecard) error {
 	v := s.Version
 	if v == "" {

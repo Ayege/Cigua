@@ -12,15 +12,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/thureon/thureon/adapters/present/ocsf"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // CloudEvents is a FindingPublisher posting one CloudEvent per finding.
 type CloudEvents struct {
-	Sink    string // e.g. http://broker-ingress.knative-eventing.svc/thureon/default
-	Source  string // e.g. thureon/guard
+	Sink    string // e.g. http://broker-ingress.knative-eventing.svc/cigua/default
+	Source  string // e.g. cigua/guard
 	Catalog *domain.Catalog
 	Product ocsf.Product
 	Headers map[string]string // e.g. Authorization for a SIEM endpoint

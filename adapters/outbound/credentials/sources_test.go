@@ -17,8 +17,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 type domainAuditRecord = domain.AuditRecord
@@ -140,7 +140,7 @@ func TestAWSWebIdentity(t *testing.T) {
 		t.Fatalf("credential %+v", c)
 	}
 	if got.Get("Action") != "AssumeRoleWithWebIdentity" || got.Get("WebIdentityToken") != brokerSVID || got.Get("DurationSeconds") != "900" ||
-		!strings.HasPrefix(got.Get("RoleSessionName"), "thureon-") || strings.Contains(got.Get("RoleSessionName"), "spiffe") {
+		!strings.HasPrefix(got.Get("RoleSessionName"), "cigua-") || strings.Contains(got.Get("RoleSessionName"), "spiffe") {
 		t.Fatalf("form %v", got)
 	}
 	for name, h := range map[string]func(w http.ResponseWriter, r *http.Request, f url.Values){
@@ -221,17 +221,17 @@ func TestAzureFederated(t *testing.T) {
 }
 
 func TestKubernetesSecret(t *testing.T) {
-	kube := fake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "thureon", Name: "github"}, Data: map[string][]byte{"token": []byte("ghs_abc")}})
-	k := &KubernetesSecret{Client: kube, Namespace: "thureon", Name: "github", Key: "token"}
+	kube := fake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: "cigua", Name: "github"}, Data: map[string][]byte{"token": []byte("ghs_abc")}})
+	k := &KubernetesSecret{Client: kube, Namespace: "cigua", Name: "github", Key: "token"}
 	c, err := k.Mint(context.Background(), mreq)
 	if err != nil || c.Header != "Authorization" || c.Value != "Bearer ghs_abc" || !c.ExpiresAt.IsZero() {
 		t.Fatalf("%+v %v", c, err)
 	}
-	k2 := &KubernetesSecret{Client: kube, Namespace: "thureon", Name: "github", Key: "token", Header: "X-Api-Key"}
+	k2 := &KubernetesSecret{Client: kube, Namespace: "cigua", Name: "github", Key: "token", Header: "X-Api-Key"}
 	if c, _ := k2.Mint(context.Background(), mreq); c.Header != "X-Api-Key" || c.Value != "ghs_abc" {
 		t.Fatalf("custom header: %+v", c)
 	}
-	for _, bad := range []*KubernetesSecret{{Client: kube, Namespace: "thureon", Name: "missing", Key: "token"}, {Client: kube, Namespace: "thureon", Name: "github", Key: "nope"}, {}} {
+	for _, bad := range []*KubernetesSecret{{Client: kube, Namespace: "cigua", Name: "missing", Key: "token"}, {Client: kube, Namespace: "cigua", Name: "github", Key: "nope"}, {}} {
 		if _, err := bad.Mint(context.Background(), mreq); err == nil || strings.Contains(err.Error(), "ghs_abc") {
 			t.Fatalf("want an error without the secret, got %v", err)
 		}
@@ -276,7 +276,7 @@ grants:
 sources:
   - audience: api.github.com
     type: kubernetesSecret
-    kubernetesSecret: {namespace: thureon, name: github, key: token}
+    kubernetesSecret: {namespace: cigua, name: github, key: token}
   - audience: keycloak
     type: tokenExchange
     tokenExchange: {endpoint: "https://kc/token", clientID: broker, clientSecretFile: `+secret+`, actorToken: true}
@@ -393,5 +393,5 @@ func TestClientCallsBroker(t *testing.T) {
 }
 
 func auditRec(action string) domainAuditRecord {
-	return domainAuditRecord{Time: fixedNow, Actor: "thureon-broker", Action: action, Subject: "spiffe://acme/agent", Detail: map[string]string{"audience": "a"}}
+	return domainAuditRecord{Time: fixedNow, Actor: "cigua-broker", Action: action, Subject: "spiffe://acme/agent", Detail: map[string]string{"audience": "a"}}
 }

@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // serve starts a gRPC server with the given registrations on a free port.
@@ -34,7 +34,7 @@ type versioned struct {
 }
 
 func (versioned) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
-	return &pluginv1.PluginDescriptor{Name: "v", Version: "1.2.3", DetectionIds: []string{"TH-DLP-001"},
+	return &pluginv1.PluginDescriptor{Name: "v", Version: "1.2.3", DetectionIds: []string{"CG-DLP-001"},
 		Directions: []pluginv1.Direction{pluginv1.Direction_DIRECTION_PROMPT, pluginv1.Direction_DIRECTION_RESPONSE}}, nil
 }
 
@@ -43,7 +43,7 @@ func (versioned) Detect(_ context.Context, r *pluginv1.DetectRequest) (*pluginv1
 		return &pluginv1.DetectResponse{}, nil
 	}
 	return &pluginv1.DetectResponse{
-		Detections:      []*pluginv1.Detection{{DetectionId: "TH-DLP-001", Score: 0.8, Spans: []*pluginv1.Span{{Start: 0, End: 4}}, Message: "email"}},
+		Detections:      []*pluginv1.Detection{{DetectionId: "CG-DLP-001", Score: 0.8, Spans: []*pluginv1.Span{{Start: 0, End: 4}}, Message: "email"}},
 		RedactedContent: []byte("<EMAIL>"),
 	}, nil
 }
@@ -121,7 +121,7 @@ func script(t *testing.T, body string) string {
 
 func TestProcessScannerCommand(t *testing.T) {
 	target := t.TempDir()
-	cmd := script(t, `echo "{\"detection_id\":\"TH-SC-001\",\"message\":\"$MODE\",\"location\":\"$THUREON_TARGET/m.pkl\",\"severity\":\"critical\"}"`)
+	cmd := script(t, `echo "{\"detection_id\":\"CG-SC-001\",\"message\":\"$MODE\",\"location\":\"$CIGUA_TARGET/m.pkl\",\"severity\":\"critical\"}"`)
 	ps, err := NewProcessScanners([]PluginSpec{{Name: "s", Kind: "Scanner", Command: []string{cmd}, Env: map[string]string{"MODE": "env-ok"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestProcessScannerFailures(t *testing.T) {
 // scanners with a fake container runtime that records its arguments.
 func TestContainerSandboxFlags(t *testing.T) {
 	argsFile := filepath.Join(t.TempDir(), "args")
-	runtime := script(t, `printf '%s\n' "$@" > `+argsFile+"\n"+`echo '{"detection_id":"TH-SC-001","message":"m","location":"/target/x.pkl"}'`)
+	runtime := script(t, `printf '%s\n' "$@" > `+argsFile+"\n"+`echo '{"detection_id":"CG-SC-001","message":"m","location":"/target/x.pkl"}'`)
 	ps, err := NewProcessScanners([]PluginSpec{{Name: "img", Kind: "Scanner", Image: "example/scanner@sha256:abc"}})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestParseScannerOutputErrors(t *testing.T) {
 	if _, err := ParseScannerOutput([]byte(`{"message":"no id"}`), "s", "", ""); err == nil {
 		t.Error("finding without detection_id accepted")
 	}
-	fs, err := ParseScannerOutput([]byte("\n"+`{"detection_id":"TH-PI-001","location":"https://x/v1"}`+"\n"), "garak", "", "")
+	fs, err := ParseScannerOutput([]byte("\n"+`{"detection_id":"CG-PI-001","location":"https://x/v1"}`+"\n"), "garak", "", "")
 	if err != nil || fs[0].Resource.Kind != "endpoint" {
 		t.Fatalf("endpoint finding = %+v %v", fs, err)
 	}

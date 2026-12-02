@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Kill switch and task grants (Phase 17.5, 17.9). Both change what an agent
@@ -21,7 +21,7 @@ func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if !ok {
 		if len(a.principals()) == 0 && !a.Locked {
 			// Local, keyless use: the approver names itself (as for approvals).
-			if n := r.Header.Get("X-Thureon-Approver"); n != "" {
+			if n := r.Header.Get("X-Cigua-Approver"); n != "" {
 				return n, true
 			}
 		}

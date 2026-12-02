@@ -11,7 +11,7 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// PluginSpec mirrors the spec of the ThureonPlugin CRD so one file works
+// PluginSpec mirrors the spec of the CiguaPlugin CRD so one file works
 // locally and in-cluster.
 type PluginSpec struct {
 	Name     string            `json:"name"`
@@ -26,7 +26,7 @@ type PluginSpec struct {
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 }
 
-// Config is a plugins file (thureon-plugins.yaml).
+// Config is a plugins file (cigua-plugins.yaml).
 type Config struct {
 	Plugins []PluginSpec `json:"plugins"`
 }

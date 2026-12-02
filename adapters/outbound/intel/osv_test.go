@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/outbound/store"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/outbound/store"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // fakeOSV serves querybatch (with one paginated result) and vulns records.

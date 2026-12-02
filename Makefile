@@ -1,4 +1,4 @@
-# Thureon developer targets. `make ci` runs exactly what CI runs.
+# Cigua developer targets. `make ci` runs exactly what CI runs.
 GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
@@ -8,12 +8,12 @@ LDFLAGS := -X main.version=$(VERSION)
 all: ci
 
 build:
-	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon ./cmd/thureon
-	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon-broker ./cmd/thureon-broker
+	$(GO) build -ldflags "$(LDFLAGS)" -o bin/cigua ./cmd/cigua
+	$(GO) build -ldflags "$(LDFLAGS)" -o bin/cigua-broker ./cmd/cigua-broker
 	$(GO) build -o bin/toy-detector ./plugins/toy-detector
 	$(GO) build -o bin/toy-extractor ./plugins/toy-extractor
-	$(GO) build -o bin/thureon-agent-config-scanner ./plugins/agent-config-scanner
-	install -m 0755 plugins/pickle-scanner/scanner.py bin/thureon-pickle-scanner
+	$(GO) build -o bin/cigua-agent-config-scanner ./plugins/agent-config-scanner
+	install -m 0755 plugins/pickle-scanner/scanner.py bin/cigua-pickle-scanner
 
 test:
 	$(GO) test -race ./...
@@ -46,12 +46,12 @@ proto: tools
 	bin/tools/buf generate
 
 proto-python:
-	uv run --with grpcio-tools==1.71.0 python -m grpc_tools.protoc -I contracts/proto --python_out=sdk/python/src --grpc_python_out=sdk/python/src --pyi_out=sdk/python/src contracts/proto/thureon/plugin/v1/plugin.proto
+	uv run --with grpcio-tools==1.71.0 python -m grpc_tools.protoc -I contracts/proto --python_out=sdk/python/src --grpc_python_out=sdk/python/src --pyi_out=sdk/python/src contracts/proto/cigua/plugin/v1/plugin.proto
 
 crds:
 	@test -x bin/tools/controller-gen || GOBIN=$(CURDIR)/bin/tools $(GO) install sigs.k8s.io/controller-tools/cmd/controller-gen@latest
 	bin/tools/controller-gen object paths=./api/...
-	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/thureon/crds
+	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/cigua/crds
 
 # generate regenerates every derived file (Go stubs, deepcopy, CRDs).
 generate: proto crds
@@ -83,7 +83,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 
-# Thureon Bench regression gate: Coraza detector + built-in scanners (no model downloads).
+# Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build
 	hack/bench/ci-gate.sh
 

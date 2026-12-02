@@ -10,7 +10,7 @@
 //   - not-applicable: the control is listed in exclude-controls, and an
 //     observation records why.
 //
-// Every finding carries a thureon-status property with the Thureon status,
+// Every finding carries a cigua-status property with the Cigua status,
 // and the document carries the disclaimer: "satisfied" means evidence was
 // found, not that an assessor concluded conformity.
 package oscal
@@ -24,16 +24,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Version is the pinned OSCAL version (contracts/VERSIONS).
 const Version = "1.1.3"
 
-// NS is the namespace of Thureon-specific OSCAL properties.
-const NS = "https://thureon.dev/ns/oscal"
+// NS is the namespace of Cigua-specific OSCAL properties.
+const NS = "https://cigua.dev/ns/oscal"
 
-// uuidNS is the UUIDv5 namespace for Thureon OSCAL identifiers.
+// uuidNS is the UUIDv5 namespace for Cigua OSCAL identifiers.
 var uuidNS = [16]byte{0x6b, 0x9e, 0x2c, 0x1a, 0x7d, 0x3f, 0x4e, 0x58, 0x9a, 0x01, 0x5c, 0x7e, 0x21, 0x43, 0x8f, 0xd2}
 
 // UUID returns a deterministic UUIDv5 for name, so the same report input
@@ -196,7 +196,7 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 	doc := assessmentResults{
 		UUID: UUID(seed + "|ar"),
 		Metadata: metadata{
-			Title:        text("Thureon evidence report: "+r.Framework.Title, "Thureon evidence report"),
+			Title:        text("Cigua evidence report: "+r.Framework.Title, "Cigua evidence report"),
 			LastModified: ts(r.Generated), Version: text(toolVersion, "0.0.0-dev"), OSCALVersion: Version,
 			Props: []prop{
 				{Name: "framework", NS: NS, Value: text(r.Framework.ID, "unknown")},
@@ -207,9 +207,9 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 			},
 			Remarks: text(r.Disclaimer, domain.ComplianceDisclaimer),
 		},
-		ImportAP: importAP{Href: "#" + planRes, Remarks: "Thureon generated these results from automated evidence; no separate assessment plan was imported."},
+		ImportAP: importAP{Href: "#" + planRes, Remarks: "Cigua generated these results from automated evidence; no separate assessment plan was imported."},
 	}
-	bm := []resource{{UUID: planRes, Title: "Assessment scope", Description: text("Controls of "+r.Framework.Title+" from catalog/controls.yaml, evaluated against evidence collected by Thureon.", "Thureon control catalog"),
+	bm := []resource{{UUID: planRes, Title: "Assessment scope", Description: text("Controls of "+r.Framework.Title+" from catalog/controls.yaml, evaluated against evidence collected by Cigua.", "Cigua control catalog"),
 		Props: []prop{{Name: "framework-url", NS: NS, Value: text(r.Framework.URL, "none")}}}}
 
 	// One back-matter resource per evidence source file, one observation per
@@ -251,7 +251,7 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 	}
 
 	res := result{UUID: UUID(seed + "|result"), Title: text(r.Framework.Title, r.Framework.ID),
-		Description: text(fmt.Sprintf("Evidence and gaps for %d controls of %s %s. AI systems in scope: %s.", len(r.Results), r.Framework.Title, r.Framework.Version, scope(r.Scope)), "Thureon evidence report"),
+		Description: text(fmt.Sprintf("Evidence and gaps for %d controls of %s %s. AI systems in scope: %s.", len(r.Results), r.Framework.Title, r.Framework.Version, scope(r.Scope)), "Cigua evidence report"),
 		Start:       ts(r.Generated), Remarks: text(r.Disclaimer, domain.ComplianceDisclaimer),
 		Props: []prop{{Name: "framework", NS: NS, Value: text(r.Framework.ID, "unknown")}}}
 	var include, exclude []controlID
@@ -261,16 +261,16 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 			exclude = append(exclude, controlID{ControlID: id})
 			observations = append(observations, observation{UUID: UUID(seed + "|na|" + id), Title: text("Not applicable: "+cr.Control.Ref, "Not applicable"),
 				Description: text(cr.Reason, "not applicable"), Methods: []string{"EXAMINE"}, Collected: ts(r.Generated),
-				Props: []prop{{Name: "thureon-status", NS: NS, Value: string(domain.StatusNotApplicable)}, {Name: "control-id", NS: NS, Value: id}}})
+				Props: []prop{{Name: "cigua-status", NS: NS, Value: string(domain.StatusNotApplicable)}, {Name: "control-id", NS: NS, Value: id}}})
 			continue
 		}
 		include = append(include, controlID{ControlID: id})
 		f := finding{UUID: UUID(seed + "|finding|" + id), Title: text(cr.Control.Ref+" "+cr.Control.Title, id),
-			Props:  []prop{{Name: "thureon-status", NS: NS, Value: string(cr.Status)}},
+			Props:  []prop{{Name: "cigua-status", NS: NS, Value: string(cr.Status)}},
 			Target: target{Type: "objective-id", TargetID: id}}
 		if cr.Status == domain.StatusEvidence {
 			f.Target.Status = status{State: "satisfied", Reason: "pass"}
-			f.Description = "Thureon found the evidence this control asks for. This is not an assessor's conclusion."
+			f.Description = "Cigua found the evidence this control asks for. This is not an assessor's conclusion."
 		} else {
 			f.Target.Status = status{State: "not-satisfied", Reason: "fail"}
 			f.Description = text("Gaps: "+strings.Join(cr.Gaps, "; ")+".", "Gap.")
@@ -280,7 +280,7 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 		}
 		res.Findings = append(res.Findings, f)
 	}
-	sel := controlSelection{Description: "Controls evaluated by Thureon; excluded controls are not applicable to the registered AI systems."}
+	sel := controlSelection{Description: "Controls evaluated by Cigua; excluded controls are not applicable to the registered AI systems."}
 	sel.IncludeControls, sel.ExcludeControls = include, exclude
 	if len(include) == 0 && len(exclude) == 0 {
 		return nil, fmt.Errorf("oscal: report has no controls")

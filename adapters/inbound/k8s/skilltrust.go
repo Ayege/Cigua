@@ -9,8 +9,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // SkillTrustReconciler applies the desired trust state through the domain
@@ -20,7 +20,7 @@ type SkillTrustReconciler struct {
 	Now    func() time.Time
 }
 
-// +kubebuilder:rbac:groups=thureon.dev,resources=skilltrusts;skilltrusts/status,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=cigua.dev,resources=skilltrusts;skilltrusts/status,verbs=get;list;watch;update;patch
 
 // Reconcile implements reconcile.Reconciler.
 func (r *SkillTrustReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -41,7 +41,7 @@ func (r *SkillTrustReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		now = r.Now
 	}
 	d := domain.TrustDecision{Digest: st.Spec.Digest, Name: st.Spec.Name, State: current}
-	actor := st.GetAnnotations()["thureon.dev/actor"]
+	actor := st.GetAnnotations()["cigua.dev/actor"]
 	if actor == "" {
 		actor = "operator"
 	}

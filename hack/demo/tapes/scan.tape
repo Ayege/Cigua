@@ -3,7 +3,7 @@ Set FontSize 13
 Set Width 1460
 Set Height 660
 Set Shell "bash"
-Set Theme "TokyoNight"
+Set Theme { "name": "Cigua", "background": "#0D1513", "foreground": "#E9EFEC", "cursor": "#3CC4C9", "selection": "#0F3A3C", "black": "#141E1B", "red": "#FF7B72", "green": "#4CC26E", "yellow": "#E0B341", "blue": "#5AA9FF", "magenta": "#FF6FA0", "cyan": "#3CC4C9", "white": "#E9EFEC", "brightBlack": "#6F857E", "brightRed": "#FF7B72", "brightGreen": "#7FC79B", "brightYellow": "#CDB676", "brightBlue": "#5AA9FF", "brightMagenta": "#FF6FA0", "brightCyan": "#3CC4C9", "brightWhite": "#FFFFFF" }
 Set Padding 24
 Set WindowBar Colorful
 Set TypingSpeed 25ms
@@ -13,7 +13,7 @@ Enter
 Show
 Type "# Shift-left: scan an agent repo in CI (MCP configs, Agent Skills, AGENTS.md, models)"
 Enter
-Type "cd examples/vulnerable-agent-repo && thureon ci . --sarif /tmp/thureon.sarif | cut -c1-150"
+Type "cd examples/vulnerable-agent-repo && cigua ci . --sarif /tmp/cigua.sarif | cut -c1-150"
 Enter
 Sleep 4s
 Screenshot docs/assets/scan.png

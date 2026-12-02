@@ -12,8 +12,8 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func deploy(ns, name, image string, labels map[string]string, mut func(*appsv1.Deployment)) *appsv1.Deployment {
@@ -34,7 +34,7 @@ func TestKubernetesDiscovery(t *testing.T) {
 	objs := []runtime.Object{
 		deploy("ai", "vllm", "vllm/vllm-openai:v0.11.0", map[string]string{"app": "vllm"}, nil),
 		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "vllm", Namespace: "ai"}, Spec: corev1.ServiceSpec{Type: corev1.ServiceTypeLoadBalancer, Selector: map[string]string{"app": "vllm"}}},
-		deploy("ai", "planner", "ghcr.io/acme/planner:1", map[string]string{"app": "planner", "thureon.dev/agent": "true"}, func(d *appsv1.Deployment) {
+		deploy("ai", "planner", "ghcr.io/acme/planner:1", map[string]string{"app": "planner", "cigua.dev/agent": "true"}, func(d *appsv1.Deployment) {
 			d.Spec.Template.Spec.ServiceAccountName = "planner"
 			d.Spec.Template.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{Privileged: &priv}
 		}),
@@ -71,7 +71,7 @@ func TestKubernetesDiscovery(t *testing.T) {
 }
 
 func TestOTLPDiscovery(t *testing.T) {
-	as, err := (&OTLP{Files: []string{"testdata/otlp.jsonl"}, GatewayHosts: []string{"ai-gateway.thureon-system"}}).Discover(context.Background())
+	as, err := (&OTLP{Files: []string{"testdata/otlp.jsonl"}, GatewayHosts: []string{"ai-gateway.cigua-system"}}).Discover(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

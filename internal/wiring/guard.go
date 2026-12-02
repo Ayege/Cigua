@@ -1,5 +1,5 @@
 // Package wiring builds runtime components from configuration. It is the
-// shared composition root for cmd/thureon and cmd/thureon-guard.
+// shared composition root for cmd/cigua and cmd/cigua-guard.
 package wiring
 
 import (
@@ -15,19 +15,19 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/adapters/outbound/events"
-	"github.com/thureon/thureon/adapters/outbound/intel"
-	"github.com/thureon/thureon/adapters/outbound/opa"
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/adapters/outbound/store"
-	"github.com/thureon/thureon/adapters/outbound/sys"
-	"github.com/thureon/thureon/adapters/present/ocsf"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/adapters/outbound/events"
+	"github.com/cigua/cigua/adapters/outbound/intel"
+	"github.com/cigua/cigua/adapters/outbound/opa"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/adapters/outbound/store"
+	"github.com/cigua/cigua/adapters/outbound/sys"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // GuardOptions configure the runtime guard.
@@ -44,16 +44,16 @@ type GuardOptions struct {
 	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint).
 	Sink    string
 	Version string
-	// IntelDir is the threat-intel cache (`thureon intel sync`) used by the
-	// built-in package detector (TH-CODE-002). Empty: typosquat checks only.
+	// IntelDir is the threat-intel cache (`cigua intel sync`) used by the
+	// built-in package detector (CG-CODE-002). Empty: typosquat checks only.
 	IntelDir string
 	// ScorecardDir holds Bench scorecards; verdicts then carry each fired
 	// detector's measured recall and FPR (ADR-0018). Empty: the first of
-	// $THUREON_SCORECARDS, /usr/share/thureon/scorecards, bench/scorecards
+	// $CIGUA_SCORECARDS, /usr/share/cigua/scorecards, bench/scorecards
 	// that exists.
 	ScorecardDir string
-	// NoBuiltinDetectors disables the built-in rules (TH-EXF-001,
-	// TH-CODE-001..004, TH-AG-006, TH-SPL-001).
+	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
+	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
 	NoBuiltinDetectors bool
 }
 
@@ -249,8 +249,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		}
 	}
 	if o.Sink != "" {
-		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "thureon/guard", Catalog: cat,
-			Product: ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: o.Version}}
+		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "cigua/guard", Catalog: cat,
+			Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: o.Version}}
 	}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}},
 		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}}}
@@ -314,15 +314,15 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
 
 // BuiltinDetectors returns the built-in rules: exfiltration URLs
-// (TH-EXF-001), system-prompt leaks (TH-SPL-001), dangerous commands
-// (TH-CODE-001, TH-AG-006) and package installs (TH-CODE-002/003/004)
+// (CG-EXF-001), system-prompt leaks (CG-SPL-001), dangerous commands
+// (CG-CODE-001, CG-AG-006) and package installs (CG-CODE-002/003/004)
 // checked against the AI package watchlist and, when intelDir is set, the
 // local threat-intel cache and registry-name snapshots.
 func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 	pg := &app.PackageGuard{Watchlist: catalog.AIPackages(), Clock: sys.Clock{}}
 	if intelDir != "" {
 		pg.Advisories = &store.Advisories{Dir: intelDir}
-		// Registry-name snapshots (`intel sync --names`), for TH-CODE-004.
+		// Registry-name snapshots (`intel sync --names`), for CG-CODE-004.
 		names := &intel.NameIndex{Dir: intelDir}
 		go func() { _ = names.Load() }() // in the background: startup does not wait for millions of names
 		pg.Names = names
@@ -332,7 +332,7 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 
 // scorecardDir resolves where Bench scorecards are read from.
 func scorecardDir(explicit string) string {
-	cands := []string{explicit, os.Getenv("THUREON_SCORECARDS"), "/usr/share/thureon/scorecards", filepath.Join("bench", "scorecards")}
+	cands := []string{explicit, os.Getenv("CIGUA_SCORECARDS"), "/usr/share/cigua/scorecards", filepath.Join("bench", "scorecards")}
 	for _, c := range cands {
 		if c == "" {
 			continue

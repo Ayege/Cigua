@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Principal is an authenticated caller of the Scan API.
@@ -26,8 +26,8 @@ type Principal struct {
 	Approver bool
 }
 
-// ParsePrincipals reads comma-separated key lists (THUREON_API_KEYS and
-// THUREON_APPROVER_KEYS). Each entry is "token", "name=token" or
+// ParsePrincipals reads comma-separated key lists (CIGUA_API_KEYS and
+// CIGUA_APPROVER_KEYS). Each entry is "token", "name=token" or
 // "name=token@spiffe://trust.domain/agents/*". Unnamed keys are called
 // key-1, key-2, ... (approver-1, ...).
 func ParsePrincipals(apiKeys, approverKeys string) []Principal {

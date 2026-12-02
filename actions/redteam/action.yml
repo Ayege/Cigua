@@ -1,6 +1,6 @@
-name: Thureon red-team gate
+name: Cigua red-team gate
 description: >-
-  Run a Thureon red-team campaign against a (preview) endpoint and fail when the
+  Run a Cigua red-team campaign against a (preview) endpoint and fail when the
   risk score exceeds the profile maximum or regresses past the baseline.
 inputs:
   target: {description: OpenAI-compatible (or responses/anthropic) base URL, required: true}
@@ -21,11 +21,11 @@ runs:
       with:
         go-version-file: ${{ github.action_path }}/../../go.mod
         cache-dependency-path: ${{ github.action_path }}/../../go.sum
-    - name: Build Thureon
+    - name: Build Cigua
       shell: bash
-      env: {SRC: "${{ github.action_path }}/../..", OUT: "${{ runner.temp }}/thureon-bin"}
+      env: {SRC: "${{ github.action_path }}/../..", OUT: "${{ runner.temp }}/cigua-bin"}
       run: |
-        mkdir -p "$OUT" && (cd "$SRC" && go build -o "$OUT/thureon" ./cmd/thureon)
+        mkdir -p "$OUT" && (cd "$SRC" && go build -o "$OUT/cigua" ./cmd/cigua)
         echo "$OUT" >> "$GITHUB_PATH"
     - name: Red team
       shell: bash
@@ -47,7 +47,7 @@ runs:
         [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
         [ -n "$IN_PROBES" ] && args+=(--probes "$IN_PROBES")
         [ -n "$IN_KEYENV" ] && args+=(--api-key-env "$IN_KEYENV")
-        thureon "${args[@]}" | tee redteam.txt
+        cigua "${args[@]}" | tee redteam.txt
         status=${PIPESTATUS[0]}
-        { echo "## Thureon red team"; echo '```'; tail -6 redteam.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        { echo "## Cigua red team"; echo '```'; tail -6 redteam.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit "$status"

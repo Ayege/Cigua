@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 // Server implements pluginv1.ExtractorServer.
@@ -24,7 +24,7 @@ type Server struct {
 // Describe implements the contract.
 func (Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{Name: "toy-extractor", Version: "0.1.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_EXTRACTOR,
-		MediaTypes: []string{"text/plain", "text/html", "application/pdf"}, Upstream: "thureon (reference)"}, nil
+		MediaTypes: []string{"text/plain", "text/html", "application/pdf"}, Upstream: "cigua (reference)"}, nil
 }
 
 var (

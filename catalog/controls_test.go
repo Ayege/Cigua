@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestDefaultControls(t *testing.T) {
@@ -60,7 +60,7 @@ func TestParseControlsRejectsBadInput(t *testing.T) {
 	for name, y := range map[string]string{
 		"unknown framework":   "frameworks: [{id: a}]\ncontrols: [{id: x, framework: b, evidence: [{kind: audit}]}]",
 		"duplicate control":   "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a, evidence: [{kind: audit}]}, {id: x, framework: a, evidence: [{kind: audit}]}]",
-		"unknown detection":   "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a, detections: [TH-NOPE-001], evidence: [{kind: audit}]}]",
+		"unknown detection":   "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a, detections: [CG-NOPE-001], evidence: [{kind: audit}]}]",
 		"unknown kind":        "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a, evidence: [{kind: vibes}]}]",
 		"no evidence":         "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a}]",
 		"unknown risk tier":   "frameworks: [{id: a}]\ncontrols: [{id: x, framework: a, applies_to: [huge], evidence: [{kind: audit}]}]",

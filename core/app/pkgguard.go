@@ -9,20 +9,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Package detections in generated code and shell tool calls.
 const (
-	// IDMaliciousPackage is TH-CODE-002: install of a known-malicious package.
-	IDMaliciousPackage domain.DetectionID = "TH-CODE-002"
-	// IDTyposquatPackage is TH-CODE-003: install of a probable typosquat of a
+	// IDMaliciousPackage is CG-CODE-002: install of a known-malicious package.
+	IDMaliciousPackage domain.DetectionID = "CG-CODE-002"
+	// IDTyposquatPackage is CG-CODE-003: install of a probable typosquat of a
 	// well-known AI package.
-	IDTyposquatPackage domain.DetectionID = "TH-CODE-003"
-	// IDUnknownPackage is TH-CODE-004: install of a name its registry does
+	IDTyposquatPackage domain.DetectionID = "CG-CODE-003"
+	// IDUnknownPackage is CG-CODE-004: install of a name its registry does
 	// not list (a hallucinated name, or one an attacker can still register).
-	IDUnknownPackage domain.DetectionID = "TH-CODE-004"
+	IDUnknownPackage domain.DetectionID = "CG-CODE-004"
 )
 
 const (
@@ -37,19 +37,19 @@ const (
 	// unknownPackageScore: a name missing from the registry snapshot.
 	// Reported, not fired, by default: the snapshot can be up to a day old
 	// and private packages are installed from the default index when pip or
-	// npm is configured with a private mirror Thureon cannot see. A profile
+	// npm is configured with a private mirror Cigua cannot see. A profile
 	// makes it flag or block with a lower threshold.
 	unknownPackageScore = 0.45
 )
 
 // PackageGuard checks package installs against the local threat-intel cache
-// (AdvisoryStore, filled by `thureon intel sync`) and against the AI package
+// (AdvisoryStore, filled by `cigua intel sync`) and against the AI package
 // watchlist. It never queries a registry on the request path (SEC-14).
 type PackageGuard struct {
 	Advisories ports.AdvisoryStore // optional: without it only typosquats are found
 	Watchlist  []domain.PackageRef // well-known names typosquats imitate
 	// Names is the offline registry-name snapshot (optional): without it no
-	// TH-CODE-004 is reported.
+	// CG-CODE-004 is reported.
 	Names ports.PackageNameIndex
 	Clock ports.Clock
 	// Refresh is how long the in-memory advisory index is reused (default 5m).
@@ -358,7 +358,7 @@ func ParseInstalls(text string) []Install {
 		case "npm", "yarn", "pnpm", "bun", "npx":
 			eco = "npm"
 		case "conda", "mamba", "micromamba":
-			flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Thureon tracks
+			flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
 		case "cargo":
 			eco = "crates.io"
 		case "go":

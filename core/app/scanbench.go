@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RunScanBench measures batch scanners on a labeled artifact corpus: for each

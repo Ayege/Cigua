@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleToolCall is the Rego rule deciding agent tool calls.
-const RuleToolCall = "thureon/agent/decision"
+const RuleToolCall = "cigua/agent/decision"
 
 // DecideToolCall authorizes an agent's tool call against its AgentPolicy
 // (identity, allowlists, argument constraints, human approval) and inspects
@@ -20,7 +20,7 @@ type DecideToolCall struct {
 	Inspect *InspectContent // optional: argument inspection (TOOL_CALL direction)
 	// Plans enables plan conformance (Phase 17.6): a call outside the plan
 	// the agent declared for its session needs approval and is reported as
-	// a goal-hijack signal (TH-AG-001).
+	// a goal-hijack signal (CG-AG-001).
 	Plans *PlanRegistry
 	// Flow tracks untrusted content for information-flow control
 	// (ADR-0016). Nil: no session provenance, but tool classes and the
@@ -30,7 +30,7 @@ type DecideToolCall struct {
 	Grants *GrantLedger
 }
 
-// offPlanScore is the TH-AG-001 score of a call outside the declared plan.
+// offPlanScore is the CG-AG-001 score of a call outside the declared plan.
 const offPlanScore = 0.8
 
 // Decide returns the verdict for one tool call. Policy errors fail closed.
@@ -66,16 +66,16 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 	}
 	if fl, _ := dec.Extra["flow"].(map[string]any); fl != nil && v.Action == domain.ActionRequireApproval && v.Control == "flow" && uc.Inspect != nil {
 		// A flow decision is a deterministic goal-hijack signal.
-		if d, f, ok := uc.Inspect.Report(ctx, "TH-AG-001", strings.Join(toStrings(fl["hits"]), "; "), domain.Content{
+		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", strings.Join(toStrings(fl["hits"]), "; "), domain.Content{
 			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
 			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
 		}, v.Action); ok {
-			d.Detector, f.Source = "thureon-flow", "thureon-flow"
+			d.Detector, f.Source = "cigua-flow", "cigua-flow"
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
 		}
 	}
 	if off, _ := dec.Extra["off_plan"].(bool); off && uc.Inspect != nil {
-		if d, f, ok := uc.Inspect.Report(ctx, "TH-AG-001", "tool call outside the plan declared for session "+call.Session, domain.Content{
+		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", "tool call outside the plan declared for session "+call.Session, domain.Content{
 			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
 			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
 		}, v.Action); ok {
@@ -85,11 +85,11 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 		}
 	}
 	if v.Action == domain.ActionBlock {
-		// A policy denial is a finding of its own (TH-AG-002 unauthorized
-		// call, TH-AG-004 identity outside the policy, TH-AG-005 A2A peer).
+		// A policy denial is a finding of its own (CG-AG-002 unauthorized
+		// call, CG-AG-004 identity outside the policy, CG-AG-005 A2A peer).
 		id, _ := dec.Extra["detection"].(string)
 		if id == "" {
-			id = "TH-AG-002"
+			id = "CG-AG-002"
 		}
 		uc.deny(ctx, &v, domain.DetectionID(id), call)
 		return v, nil
@@ -126,11 +126,11 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 }
 
 // Unmatched returns the blocking verdict for a tool call from an identity
-// that no AgentPolicy covers (zero trust), with a TH-AG-004 finding.
+// that no AgentPolicy covers (zero trust), with a CG-AG-004 finding.
 func (uc *DecideToolCall) Unmatched(ctx context.Context, p domain.Profile, call domain.ToolCall) domain.Verdict {
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name, Action: domain.ActionBlock,
 		Reasons: []string{"no AgentPolicy for identity \"" + call.Agent + "\" (zero trust)"}}
-	uc.deny(ctx, &v, "TH-AG-004", call)
+	uc.deny(ctx, &v, "CG-AG-004", call)
 	return v
 }
 
@@ -142,7 +142,7 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 	if _, ok := uc.Inspect.Catalog.Lookup(id); !ok {
 		return
 	}
-	d := domain.Detection{ID: id, Score: 1, Detector: "thureon-agent-policy", Message: strings.Join(v.Reasons, "; ")}
+	d := domain.Detection{ID: id, Score: 1, Detector: "cigua-agent-policy", Message: strings.Join(v.Reasons, "; ")}
 	f := uc.Inspect.findingFor(d, domain.Content{
 		RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
 		Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thureon reference model-file scanner (Scanner plugin, stdlib only).
+"""Cigua reference model-file scanner (Scanner plugin, stdlib only).
 
 Walks pickle opcodes with ``pickletools.genops`` and NEVER unpickles or loads
 a model. Files are selected by content, not by name:
@@ -15,11 +15,11 @@ a model. Files are selected by content, not by name:
   points outside the model directory
 
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
-  TH-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
+  CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       GGUF template escape
-  TH-SC-001 high      import outside the known-safe list; ONNX path traversal
-  TH-SC-001 medium    unparseable pickle
-  TH-SC-009 info      every import found (input for custom Rego rules)
+  CG-SC-001 high      import outside the known-safe list; ONNX path traversal
+  CG-SC-001 medium    unparseable pickle
+  CG-SC-009 info      every import found (input for custom Rego rules)
 
 This is a reference implementation. Production deployments should add the
 upstream ModelScan, picklescan and Fickling plugins (see plugins/index.yaml).
@@ -208,7 +208,7 @@ def findings_for(location: str, data: bytes, strict: bool = True, member: str = 
     out = []
 
     def add(sev: str, msg: str, **kw):
-        f = {"detection_id": "TH-SC-001", "severity": sev, "location": location, "message": msg + where, **kw}
+        f = {"detection_id": "CG-SC-001", "severity": sev, "location": location, "message": msg + where, **kw}
         if member:
             f["attributes"] = {"member": member}
         out.append(f)
@@ -225,7 +225,7 @@ def findings_for(location: str, data: bytes, strict: bool = True, member: str = 
         attrs = {"globals": ",".join(sorted(set(imports)))}
         if member:
             attrs["member"] = member
-        out.append({"detection_id": "TH-SC-009", "severity": "info", "location": location,
+        out.append({"detection_id": "CG-SC-009", "severity": "info", "location": location,
                     "message": f"{len(set(imports))} import(s) in pickle" + where, "attributes": attrs})
     return out
 
@@ -294,7 +294,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     low = name.lower()
 
     def add(sev: str, msg: str, evidence: str = ""):
-        f = {"detection_id": "TH-SC-001", "severity": sev, "location": location, "message": msg + where}
+        f = {"detection_id": "CG-SC-001", "severity": sev, "location": location, "message": msg + where}
         if evidence:
             f["evidence"] = evidence[:120]
         if member:
@@ -440,9 +440,9 @@ def scan(target: str) -> list[dict]:
 
 
 def main() -> int:
-    target = os.environ.get("THUREON_TARGET") or (sys.argv[1] if len(sys.argv) > 1 else "")
+    target = os.environ.get("CIGUA_TARGET") or (sys.argv[1] if len(sys.argv) > 1 else "")
     if not target:
-        print("THUREON_TARGET is not set", file=sys.stderr)
+        print("CIGUA_TARGET is not set", file=sys.stderr)
         return 2
     for f in scan(target):
         sys.stdout.write(json.dumps(f) + "\n")

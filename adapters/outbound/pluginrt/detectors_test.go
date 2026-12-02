@@ -8,8 +8,8 @@ import (
 
 	"google.golang.org/grpc"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/core/domain"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 type stub struct {
@@ -17,11 +17,11 @@ type stub struct {
 }
 
 func (stub) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
-	return &pluginv1.PluginDescriptor{Name: "s", DetectionIds: []string{"TH-PI-001"}}, nil
+	return &pluginv1.PluginDescriptor{Name: "s", DetectionIds: []string{"CG-PI-001"}}, nil
 }
 
 func (stub) Detect(context.Context, *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
-	return &pluginv1.DetectResponse{Detections: []*pluginv1.Detection{{DetectionId: "TH-PI-001", Score: 0.9}}}, nil
+	return &pluginv1.DetectResponse{Detections: []*pluginv1.Detection{{DetectionId: "CG-PI-001", Score: 0.9}}}, nil
 }
 
 func TestDetectorStartsLateIsDescribedLater(t *testing.T) {
@@ -54,7 +54,7 @@ func TestDetectorStartsLateIsDescribedLater(t *testing.T) {
 	for !g.Ready() && time.Now().Before(deadline) {
 		time.Sleep(200 * time.Millisecond)
 	}
-	if !g.Ready() || g.Detectors()[0].Detections[0] != "TH-PI-001" {
+	if !g.Ready() || g.Detectors()[0].Detections[0] != "CG-PI-001" {
 		t.Fatal("detector was not described after it came up")
 	}
 }

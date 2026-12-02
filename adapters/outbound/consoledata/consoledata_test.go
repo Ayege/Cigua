@@ -13,8 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/thureon/thureon/adapters/outbound/scanapi"
-	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/cigua/cigua/adapters/outbound/scanapi"
+	"github.com/cigua/cigua/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -53,8 +53,8 @@ func TestClusterMode(t *testing.T) {
 	_ = v1alpha1.AddToScheme(sch)
 	pr := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "wgpolicyk8s.io/v1alpha2", "kind": "PolicyReport",
-		"metadata": map[string]any{"name": "thureon", "namespace": "ai"},
-		"results": []any{map[string]any{"policy": "thureon", "rule": "TH-POS-004", "result": "fail", "severity": "high",
+		"metadata": map[string]any{"name": "cigua", "namespace": "ai"},
+		"results": []any{map[string]any{"policy": "cigua", "rule": "CG-POS-004", "result": "fail", "severity": "high",
 			"message": "privileged", "resources": []any{map[string]any{"kind": "Deployment", "name": "vllm"}}}},
 	}}
 	for _, k := range []string{"PolicyReport", "ClusterPolicyReport"} {

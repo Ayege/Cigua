@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestGlobMatch(t *testing.T) {
@@ -31,7 +31,7 @@ func TestGlobMatch(t *testing.T) {
 func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	dir := t.TempDir()
 	write := func(action string) {
-		y := "apiVersion: thureon.dev/v1alpha1\nkind: SecurityProfile\nmetadata:\n  name: default\nspec:\n  defaultAction: " + action + "\n"
+		y := "apiVersion: cigua.dev/v1alpha1\nkind: SecurityProfile\nmetadata:\n  name: default\nspec:\n  defaultAction: " + action + "\n"
 		if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(y), 0o600); err != nil {
 			t.Fatal(err)
 		}

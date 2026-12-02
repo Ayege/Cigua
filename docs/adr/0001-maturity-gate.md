@@ -5,7 +5,7 @@
 
 ## Context
 
-A security platform inherits the risk of every dependency it ships. Thureon
+A security platform inherits the risk of every dependency it ships. Cigua
 aims for CNCF Sandbox and enterprise adoption, so its runtime must be built on
 projects with proven governance, security processes and longevity.
 
@@ -14,7 +14,7 @@ projects with proven governance, security processes and longevity.
 Three tiers, enforced by `hack/maturity-gate` in CI against
 `hack/maturity-gate/allowlist.txt` (the single source of truth).
 
-**Tier A: core runtime dependencies** (anything in Thureon images or charts)
+**Tier A: core runtime dependencies** (anything in Cigua images or charts)
 
 - CNCF **Graduated** by default. CNCF **Incubating** needs an ADR. **Sandbox is forbidden.**
 - Approved Graduated: Kubernetes, Envoy (+ Envoy Gateway), Istio, OPA (+
@@ -40,8 +40,8 @@ Three tiers, enforced by `hack/maturity-gate` in CI against
 **Tier C: detector plugins**, out of process only, behind the plugin contract.
 Admission bar: Apache-2.0/MIT/BSD license; foundation or established-org
 steward, or ≥3 maintainers from ≥2 orgs; a release in the last 6 months;
-SECURITY.md; image pinned by digest, SBOM, cosign-signed (Thureon builds and
-signs it if upstream does not); passes `thureon plugin verify`. Re-check
+SECURITY.md; image pinned by digest, SBOM, cosign-signed (Cigua builds and
+signs it if upstream does not); passes `cigua plugin verify`. Re-check
 governance of tools that changed owners.
 
 **Build-time tooling** (never shipped): buf, kubebuilder/controller-gen,

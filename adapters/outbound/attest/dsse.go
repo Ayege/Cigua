@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // PayloadType is the DSSE payload type for in-toto statements.

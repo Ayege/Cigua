@@ -1,4 +1,4 @@
-# Keeps Thureon and the upstream detectors and scanners it wraps current.
+# Keeps Cigua and the upstream detectors and scanners it wraps current.
 # Upstream releases often add attack probes and signatures (garak probes, CRS
 # rules, scanner denylists); each upgrade PR runs `make bench-gate`, so a
 # regression in detection quality blocks the merge.

@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
-// IDExfilURL is TH-EXF-001: data exfiltration through a URL in model output.
-const IDExfilURL domain.DetectionID = "TH-EXF-001"
+// IDExfilURL is CG-EXF-001: data exfiltration through a URL in model output.
+const IDExfilURL domain.DetectionID = "CG-EXF-001"
 
 // Markdown, HTML and CSS that a chat UI renders, and that can carry data to
 // an attacker's server. Two kinds of sink:

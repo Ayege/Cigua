@@ -1,7 +1,7 @@
-name: Thureon scan
+name: Cigua scan
 description: >-
   Scan MCP configs, Agent Skills, AGENTS.md, system prompts and model files with
-  Thureon, upload SARIF to code scanning, and fail on the SecurityProfile gate.
+  Cigua, upload SARIF to code scanning, and fail on the SecurityProfile gate.
 branding:
   icon: shield
   color: blue
@@ -13,14 +13,14 @@ inputs:
     description: SecurityProfile YAML (same file as in-cluster)
     default: ""
   plugins:
-    description: Plugins file (default .thureon/plugins.yaml or built-in scanners)
+    description: Plugins file (default .cigua/plugins.yaml or built-in scanners)
     default: ""
   policy-dir:
-    description: Directory of custom Rego rules (package thureon.custom)
+    description: Directory of custom Rego rules (package cigua.custom)
     default: ""
   sarif:
     description: SARIF output path
-    default: thureon.sarif
+    default: cigua.sarif
   upload-sarif:
     description: Upload SARIF to GitHub code scanning (needs security-events write)
     default: "true"
@@ -28,7 +28,7 @@ inputs:
     description: >-
       Also check AI packages and MCP servers in the path against current
       advisories (OSV; sends package names and versions only) and run the
-      posture rules (TH-POS-012 vulnerable, TH-POS-013 malicious)
+      posture rules (CG-POS-012 vulnerable, CG-POS-013 malicious)
     default: "false"
   intel-fail-on:
     description: Lowest posture severity that fails the job when intel is on
@@ -44,16 +44,16 @@ runs:
       with:
         go-version-file: ${{ github.action_path }}/../../go.mod
         cache-dependency-path: ${{ github.action_path }}/../../go.sum
-    - name: Build Thureon
+    - name: Build Cigua
       shell: bash
       env:
         SRC: ${{ github.action_path }}/../..
-        OUT: ${{ runner.temp }}/thureon-bin
+        OUT: ${{ runner.temp }}/cigua-bin
       run: |
         mkdir -p "$OUT"
-        (cd "$SRC" && go build -o "$OUT/thureon" ./cmd/thureon \
-          && go build -o "$OUT/thureon-agent-config-scanner" ./plugins/agent-config-scanner \
-          && install -m 0755 plugins/pickle-scanner/scanner.py "$OUT/thureon-pickle-scanner")
+        (cd "$SRC" && go build -o "$OUT/cigua" ./cmd/cigua \
+          && go build -o "$OUT/cigua-agent-config-scanner" ./plugins/agent-config-scanner \
+          && install -m 0755 plugins/pickle-scanner/scanner.py "$OUT/cigua-pickle-scanner")
         echo "$OUT" >> "$GITHUB_PATH"
     - name: Scan
       id: scan
@@ -70,7 +70,7 @@ runs:
         [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
         [ -n "$IN_POLICY_DIR" ] && args+=(--policy-dir "$IN_POLICY_DIR")
         set +e
-        thureon "${args[@]}"
+        cigua "${args[@]}"
         echo "exit=$?" >> "$GITHUB_OUTPUT"
     - name: Threat intel
       id: intel
@@ -79,18 +79,18 @@ runs:
       env:
         IN_PATH: ${{ inputs.path }}
         IN_FAIL_ON: ${{ inputs.intel-fail-on }}
-        THUREON_INTEL_DIR: ${{ runner.temp }}/thureon-intel
+        CIGUA_INTEL_DIR: ${{ runner.temp }}/cigua-intel
       run: |
         set +e
-        thureon intel sync --no-watchlist --path "$IN_PATH" || { echo "exit=2" >> "$GITHUB_OUTPUT"; exit 0; }
-        thureon posture --path "$IN_PATH" --fail-on "$IN_FAIL_ON"
+        cigua intel sync --no-watchlist --path "$IN_PATH" || { echo "exit=2" >> "$GITHUB_OUTPUT"; exit 0; }
+        cigua posture --path "$IN_PATH" --fail-on "$IN_FAIL_ON"
         echo "exit=$?" >> "$GITHUB_OUTPUT"
     - name: Upload SARIF
       if: always() && inputs.upload-sarif == 'true'
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
       with:
         sarif_file: ${{ inputs.sarif }}
-        category: thureon
+        category: cigua
     - name: Gate
       shell: bash
       env:

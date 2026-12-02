@@ -1,6 +1,6 @@
 // Package evidence collects compliance evidence (Phase 20, ADR-0021) from
-// the files Thureon already produces: the plugin index and plugins file,
-// SecurityProfile/AgentPolicy/GatewayPolicy configuration, Thureon Bench
+// the files Cigua already produces: the plugin index and plugins file,
+// SecurityProfile/AgentPolicy/GatewayPolicy configuration, Cigua Bench
 // scorecards, red-team reports, CycloneDX AI-BOMs, the AI system register
 // (AIAsset manifests), the audit log and model signatures. Evidence holds
 // ids, counts and digests, never content (SEC-09).
@@ -23,14 +23,14 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/adapters/outbound/attest"
-	"github.com/thureon/thureon/adapters/outbound/audit"
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/adapters/outbound/store"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/outbound/attest"
+	"github.com/cigua/cigua/adapters/outbound/audit"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/adapters/outbound/store"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Digest returns sha256:<hex> of a file, or of a directory (the digest of
@@ -94,7 +94,7 @@ func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners boo
 	}
 	var out []domain.Evidence
 	if len(builtin) > 0 {
-		out = append(out, domain.Evidence{Kind: domain.EvidenceDetection, Source: "thureon (built-in rules)", Covers: keep(builtin), Passed: true,
+		out = append(out, domain.Evidence{Kind: domain.EvidenceDetection, Source: "cigua (built-in rules)", Covers: keep(builtin), Passed: true,
 			Detail: fmt.Sprintf("built-in rules cover %d id(s)", len(keep(builtin))), Time: now})
 	}
 	if indexPath == "" {
@@ -197,11 +197,11 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionI
 	}
 	for _, ap := range b.AgentPolicies {
 		add("agent-policy", fmt.Sprintf("AgentPolicy %s: %d allow, %d deny rule(s), default %s", ap.Name, len(ap.Spec.Allow), len(ap.Spec.Deny), ap.Spec.DefaultAction),
-			"TH-AG-002", "TH-AG-004")
+			"CG-AG-002", "CG-AG-004")
 		if len(ap.Spec.RequireApproval) > 0 {
-			add("approvals", fmt.Sprintf("AgentPolicy %s: %d human-approval rule(s)", ap.Name, len(ap.Spec.RequireApproval)), "TH-AG-002")
+			add("approvals", fmt.Sprintf("AgentPolicy %s: %d human-approval rule(s)", ap.Name, len(ap.Spec.RequireApproval)), "CG-AG-002")
 		}
-		add("a2a-peers", fmt.Sprintf("AgentPolicy %s: %d allowed A2A peer pattern(s); others denied", ap.Name, len(ap.Spec.AllowedPeers)), "TH-AG-005")
+		add("a2a-peers", fmt.Sprintf("AgentPolicy %s: %d allowed A2A peer pattern(s); others denied", ap.Name, len(ap.Spec.AllowedPeers)), "CG-AG-005")
 	}
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.TokensPerMinute > 0 || gp.Spec.RequestsPerMinute > 0 {
@@ -211,7 +211,7 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionI
 	return out, disabled, nil
 }
 
-// Scorecards reports Thureon Bench scorecards: each measured id (at least
+// Scorecards reports Cigua Bench scorecards: each measured id (at least
 // one true positive) is covered.
 func Scorecards(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardScore, error) {
 	files, err := expand(paths, ".yaml", ".yml")
@@ -255,7 +255,7 @@ type redteamReport struct {
 	Reasons    []string  `json:"reasons"`
 }
 
-// RedTeam reports red-team campaign reports (`thureon redteam run --out`).
+// RedTeam reports red-team campaign reports (`cigua redteam run --out`).
 func RedTeam(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardRedTeam, error) {
 	files, err := expand(paths, ".json")
 	if err != nil {
@@ -405,7 +405,7 @@ func Register(now time.Time, source string, assets []*v1alpha1.AIAsset) (domain.
 	return stamp(ev, now), entries
 }
 
-// Posture evaluates the posture rules (including TH-POS-017) on the
+// Posture evaluates the posture rules (including CG-POS-017) on the
 // registered assets. It returns one passing item for the evaluation and one
 // failing item per open violation.
 func Posture(ctx context.Context, uc *app.EvaluatePosture, source string, assets []*v1alpha1.AIAsset) ([]domain.Evidence, []domain.Finding, error) {
@@ -553,10 +553,10 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
-var idPattern = regexp.MustCompile(`"(TH-[A-Z]+-\d{3})"`)
+var idPattern = regexp.MustCompile(`"(CG-[A-Z]+-\d{3})"`)
 
 // RuleIDs returns the catalog ids that a Rego file of the embedded bundle
-// emits (string literals such as "TH-POS-017"), so posture and agent-policy
+// emits (string literals such as "CG-POS-017"), so posture and agent-policy
 // rules count as detection coverage only when a rule exists for the id.
 func RuleIDs(bundle fs.FS, file string, cat *domain.Catalog) ([]domain.DetectionID, error) {
 	b, err := fs.ReadFile(bundle, file)

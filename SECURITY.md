@@ -14,7 +14,7 @@ Security Advisory and a CVE where applicable.
 
 ## Supported versions
 
-Thureon has no releases yet. Once it does, the latest minor release receives
+Cigua has no releases yet. Once it does, the latest minor release receives
 security fixes.
 
 ## Scope
@@ -24,4 +24,4 @@ Helm chart. Detector plugins built from upstream projects: we triage and forward
 to the upstream project, and we rebuild and re-sign affected images.
 
 See [docs/threat-model.md](docs/threat-model.md) for the assets and trust
-boundaries Thureon defends.
+boundaries Cigua defends.

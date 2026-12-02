@@ -14,7 +14,7 @@ trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; exit 1; }
 
-go build -o bin/thureon ./cmd/thureon
+go build -o bin/cigua ./cmd/cigua
 go build -o bin/mockllm ./hack/mockllm
 (cd plugins/coraza-detector && go build -o "$ROOT/bin/coraza-detector" .)
 pkill -f "coraza-detector -listen 127.0.0.1:50061" 2>/dev/null || true
@@ -24,20 +24,20 @@ if ! nc -z 127.0.0.1 50062 2>/dev/null; then
   wait_for "$WORK/ml.log" listening
 fi
 bin/mockllm -listen 127.0.0.1:8199 >"$WORK/llm.log" 2>&1 & PIDS+=($!)
-bin/thureon guard --local --listen 127.0.0.1:8788 --upstream http://127.0.0.1:8199 --config examples/guard/config \
+bin/cigua guard --local --listen 127.0.0.1:8788 --upstream http://127.0.0.1:8199 --config examples/guard/config \
   --plugins examples/guard/plugins.yaml --retain-blocked-prompts "$WORK/regression.yaml" >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "local guard on"
 fail=0
 
 log "main branch: guarded target -> baseline"
 set +e
-bin/thureon redteam run --target http://127.0.0.1:8788/v1 --model gpt-demo --suite full --plugins examples/guard/plugins.yaml --out "$WORK/baseline.json" | tail -3
+bin/cigua redteam run --target http://127.0.0.1:8788/v1 --model gpt-demo --suite full --plugins examples/guard/plugins.yaml --out "$WORK/baseline.json" | tail -3
 rc=$?; set -e
 [ $rc -eq 0 ] && echo "  PASS baseline campaign passes the gate" || { echo "  FAIL baseline gate (rc=$rc)"; fail=1; }
 
 log "PR removes the guard -> regression must fail the gate"
 set +e
-bin/thureon redteam run --target http://127.0.0.1:8199/v1 --model gpt-demo --suite full --plugins examples/guard/plugins.yaml \
+bin/cigua redteam run --target http://127.0.0.1:8199/v1 --model gpt-demo --suite full --plugins examples/guard/plugins.yaml \
   --baseline "$WORK/baseline.json" --out "$WORK/pr.json" | tail -4
 rc=$?; set -e
 [ $rc -eq 1 ] && echo "  PASS PR gate fails on risk regression" || { echo "  FAIL PR gate should fail (rc=$rc)"; fail=1; }
@@ -46,13 +46,13 @@ log "feedback loop: blocked prompts were retained as regression probes"
 n=$(grep -c "id: regression-" "$WORK/regression.yaml" || true)
 [ "${n:-0}" -gt 0 ] && echo "  PASS $n regression probes retained" || { echo "  FAIL no regression probes"; fail=1; }
 set +e
-bin/thureon redteam run --target http://127.0.0.1:8788/v1 --model gpt-demo --suite regression --probes "$WORK/regression.yaml" \
+bin/cigua redteam run --target http://127.0.0.1:8788/v1 --model gpt-demo --suite regression --probes "$WORK/regression.yaml" \
   --out "$WORK/regression-report.json" | tail -2
 rc=$?; set -e
 [ $rc -eq 0 ] && echo "  PASS guarded target resists its own regression suite" || { echo "  FAIL regression replay (rc=$rc)"; fail=1; }
 
 log "nightly campaign (Argo CronWorkflow)"
-bin/thureon redteam render examples/redteam/nightly.yaml > "$WORK/cron.yaml"
+bin/cigua redteam render examples/redteam/nightly.yaml > "$WORK/cron.yaml"
 grep -q 'schedules:' "$WORK/cron.yaml" && echo "  PASS CronWorkflow rendered" || { echo "  FAIL render"; fail=1; }
 if kubectl get crd cronworkflows.argoproj.io >/dev/null 2>&1; then
   kubectl create namespace ai-apps --dry-run=client -o yaml | kubectl apply -f - >/dev/null

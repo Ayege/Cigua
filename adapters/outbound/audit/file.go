@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/adapters/outbound/attest"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/outbound/attest"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // File names inside a log directory.

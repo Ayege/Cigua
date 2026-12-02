@@ -14,7 +14,7 @@ new ADR that supersedes it and update the old one's status.
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
 | [0007](0007-cloud-custodian.md) | Cloud Custodian for multi-cloud AI inventory | Accepted |
 | [0008](0008-backstage-console.md) | Backstage as the console | Accepted |
-| [0009](0009-thureon-bench.md) | Thureon Bench methodology and dataset admission | Accepted |
+| [0009](0009-cigua-bench.md) | Cigua Bench methodology and dataset admission | Accepted |
 | [0010](0010-normalization-pre-pass.md) | Obfuscation normalization pre-pass | Accepted |
 | [0011](0011-threat-intel-feed.md) | Threat-intel feed for AI packages and MCP servers | Accepted |
 | [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted |
@@ -28,3 +28,4 @@ new ADR that supersedes it and update the old one's status.
 | [0020](0020-standards-posture.md) | Standards posture: build on existing standards, contribute upstream | Accepted |
 | [0021](0021-oscal-compliance-evidence.md) | Compliance evidence as OSCAL, never a conformity claim | Accepted |
 | [0025](0025-built-in-console.md) | A built-in web console | Accepted |
+| [0026](0026-rename-to-cigua.md) | Rename the project to Cigua | Accepted |

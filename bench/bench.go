@@ -1,4 +1,4 @@
-// Package bench holds Thureon Bench suites and their file formats: the
+// Package bench holds Cigua Bench suites and their file formats: the
 // embedded seed suite, the suite YAML schema, and importers for public
 // datasets (JSONL). The harness itself is the core/app RunBench use case.
 package bench
@@ -15,8 +15,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/conformance/fixtures"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/conformance/fixtures"
+	"github.com/cigua/cigua/core/domain"
 )
 
 //go:embed datasets/seed.yaml

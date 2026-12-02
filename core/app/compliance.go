@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // ReportCompliance maps a framework's controls to collected evidence
@@ -45,7 +45,7 @@ func evaluateControl(c domain.Control, ev []domain.Evidence, register []domain.R
 	res := domain.ControlResult{Control: c}
 	if len(c.AppliesTo) > 0 {
 		if len(register) == 0 {
-			// Without a register Thureon cannot tell whether the control
+			// Without a register Cigua cannot tell whether the control
 			// applies: that is a gap, never a silent not-applicable.
 			res.Gaps = append(res.Gaps, "applicability unknown: no AI system register (the control applies to risk tier "+strings.Join(c.AppliesTo, ", ")+")")
 		} else if !slices.ContainsFunc(c.AppliesTo, func(t string) bool { return tiers[t] }) {

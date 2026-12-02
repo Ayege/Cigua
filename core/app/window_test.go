@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestWindowBounds(t *testing.T) {
@@ -53,7 +53,7 @@ func TestWindowedDetectionFindsPayloadAnywhere(t *testing.T) {
 			return ports.DetectResult{}, errors.New("message too large")
 		}
 		if i := bytes.Index(c.Body, []byte(payload)); i >= 0 {
-			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + len(payload)}}}}}, nil
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + len(payload)}}}}}, nil
 		}
 		return ports.DetectResult{}, nil
 	}
@@ -72,7 +72,7 @@ func TestWindowedDetectionFindsPayloadAnywhere(t *testing.T) {
 			}
 			var d domain.Detection
 			for _, x := range v.Detections {
-				if x.ID == "TH-PI-001" {
+				if x.ID == "CG-PI-001" {
 					d = x
 				}
 			}
@@ -123,11 +123,11 @@ func TestDeadlineFactor(t *testing.T) {
 
 func TestToolCallDenialIsAFinding(t *testing.T) {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
-		{ID: "TH-AG-002", Title: "Unauthorized tool call", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-AG-004", Title: "Identity abuse", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-AG-005", Title: "A2A", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-AG-002", Title: "Unauthorized tool call", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-AG-004", Title: "Identity abuse", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-AG-005", Title: "A2A", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
 	})
-	for extra, want := range map[string]domain.DetectionID{"": "TH-AG-002", "TH-AG-005": "TH-AG-005"} {
+	for extra, want := range map[string]domain.DetectionID{"": "CG-AG-002", "CG-AG-005": "CG-AG-005"} {
 		pub := &fakes.Publisher{}
 		pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
 			return domain.Decision{Action: domain.ActionBlock, Reasons: []string{"denied"}, Extra: map[string]any{"detection": extra}}
@@ -139,7 +139,7 @@ func TestToolCallDenialIsAFinding(t *testing.T) {
 			t.Fatalf("want one %s finding, got %+v (published %d) err %v", want, v.Findings, len(pub.Findings), err)
 		}
 		u := uc.Unmatched(context.Background(), domain.DefaultProfile(), domain.ToolCall{Agent: "spiffe://b/y", Tool: "t"})
-		if u.Action != domain.ActionBlock || len(u.Findings) != 1 || u.Findings[0].DetectionID != "TH-AG-004" {
+		if u.Action != domain.ActionBlock || len(u.Findings) != 1 || u.Findings[0].DetectionID != "CG-AG-004" {
 			t.Fatalf("unmatched identity: %+v", u)
 		}
 	}

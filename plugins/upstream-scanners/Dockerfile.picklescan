@@ -1,8 +1,8 @@
-# Thureon plugin image: mmaitre314/picklescan (MIT). Version pinned in
+# Cigua plugin image: mmaitre314/picklescan (MIT). Version pinned in
 # picklescan/requirements.txt. Build context: plugins/upstream-scanners.
 FROM python:3.13-slim
 COPY picklescan/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && useradd -u 65532 -M scanner
-COPY wrap.py /usr/local/bin/thureon-wrap
+COPY wrap.py /usr/local/bin/cigua-wrap
 USER 65532
-ENTRYPOINT ["python3", "/usr/local/bin/thureon-wrap", "picklescan"]
+ENTRYPOINT ["python3", "/usr/local/bin/cigua-wrap", "picklescan"]

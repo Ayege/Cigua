@@ -1,5 +1,5 @@
-# AI packages Thureon tracks for known vulnerabilities and malicious releases
-# (TH-POS-012 / TH-POS-013). `thureon intel sync` always refreshes advisories
+# AI packages Cigua tracks for known vulnerabilities and malicious releases
+# (CG-POS-012 / CG-POS-013). `cigua intel sync` always refreshes advisories
 # for these, and the filesystem inventory reports them from requirements,
 # pyproject, lock and package.json files. Every package an MCP server config
 # launches (npx, uvx, pipx, ...) is tracked too, watchlisted or not.

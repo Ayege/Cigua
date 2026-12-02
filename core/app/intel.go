@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Asset properties that carry package identity (set by inventory sources)
@@ -108,7 +108,7 @@ func packageOf(a domain.Asset) (domain.PackageRef, bool) {
 
 // MatchAdvisories returns a copy of assets where every package-bearing asset
 // is annotated with the advisories that affect its version. Posture rules
-// (thureon/posture) turn the annotations into findings.
+// (cigua/posture) turn the annotations into findings.
 func MatchAdvisories(assets []domain.Asset, advs []domain.Advisory) []domain.Asset {
 	byPkg := map[string][]domain.Advisory{}
 	for _, a := range advs {

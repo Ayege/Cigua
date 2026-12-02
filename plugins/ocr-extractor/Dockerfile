@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1.7
-# Thureon Extractor plugin: ocr-extractor (Phase 15.6, ADR-0014).
+# Cigua Extractor plugin: ocr-extractor (Phase 15.6, ADR-0014).
 # Tesseract 5 (Apache-2.0), Pillow (MIT-CMU), pypdfium2 (Apache-2.0/BSD-3).
 #
 # Build from the repository root:
-#   docker build -f plugins/ocr-extractor/Dockerfile -t thureon-ocr-extractor .
+#   docker build -f plugins/ocr-extractor/Dockerfile -t cigua-ocr-extractor .
 # Run with no network, a read-only root and a writable /tmp:
 #   docker run --rm --network none --read-only --tmpfs /tmp:size=512m \
-#     --memory 2g --pids-limit 256 -p 127.0.0.1:50072:50072 thureon-ocr-extractor
-# Add --pdf (or THUREON_OCR_PDF=1) to also claim application/pdf (text-layer diff).
+#     --memory 2g --pids-limit 256 -p 127.0.0.1:50072:50072 cigua-ocr-extractor
+# Add --pdf (or CIGUA_OCR_PDF=1) to also claim application/pdf (text-layer diff).
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2e4e1e333f7d67fbdd923d00a506a516a
 
@@ -23,7 +23,7 @@ RUN uv sync --frozen --no-dev --no-editable --python /usr/local/bin/python3
 
 FROM ${PYTHON_IMAGE}
 # Debian bookworm ships Tesseract 5.3 with the English model. Add
-# tesseract-ocr-<lang> packages for more languages (THUREON_OCR_LANGS).
+# tesseract-ocr-<lang> packages for more languages (CIGUA_OCR_LANGS).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/* \

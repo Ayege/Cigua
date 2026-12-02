@@ -13,11 +13,11 @@ import (
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc/metadata"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 // fakeStream replays ProcessingRequests and records the responses.
@@ -66,22 +66,22 @@ func respBody(b string) *extprocv3.ProcessingRequest {
 	return &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseBody{ResponseBody: &extprocv3.HttpBody{Body: []byte(b), EndOfStream: true}}}
 }
 
-// engine: "attack" -> TH-PI-001 block, e-mail -> TH-DLP-001 redact, tools named delete_* denied.
+// engine: "attack" -> CG-PI-001 block, e-mail -> CG-DLP-001 redact, tools named delete_* denied.
 func newServer(t *testing.T) (*Server, *string) {
 	t.Helper()
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
-		{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
+		{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 	})
 	agent := new(string)
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		*agent = c.Attributes["spiffe_id"]
 		var out ports.DetectResult
 		if bytes.Contains(c.Body, []byte("attack")) {
-			out.Detections = append(out.Detections, domain.Detection{ID: "TH-PI-001", Score: 0.9})
+			out.Detections = append(out.Detections, domain.Detection{ID: "CG-PI-001", Score: 0.9})
 		}
 		if i := bytes.Index(c.Body, []byte("a@b.co")); i >= 0 {
-			out.Detections = append(out.Detections, domain.Detection{ID: "TH-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + 6}}})
+			out.Detections = append(out.Detections, domain.Detection{ID: "CG-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + 6}}})
 		}
 		return out, nil
 	}}}
@@ -92,7 +92,7 @@ func newServer(t *testing.T) (*Server, *string) {
 			for _, d := range in["detections"].([]any) {
 				id := d.(map[string]any)["id"]
 				fired = append(fired, id)
-				if id == "TH-DLP-001" {
+				if id == "CG-DLP-001" {
 					act = domain.Stricter(act, domain.ActionRedact)
 				} else {
 					act = domain.ActionBlock
@@ -131,7 +131,7 @@ func TestRequestBlockedWithImmediateResponse(t *testing.T) {
 	s, _ := newServer(t)
 	out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"attack"}]}`))
 	ir := out[1].GetImmediateResponse()
-	if ir == nil || ir.GetStatus().GetCode() != 403 || !bytes.Contains(ir.GetBody(), []byte("TH-PI-001")) {
+	if ir == nil || ir.GetStatus().GetCode() != 403 || !bytes.Contains(ir.GetBody(), []byte("CG-PI-001")) {
 		t.Fatalf("want a 403 immediate response naming the detection, got %v", out[1])
 	}
 }
@@ -226,7 +226,7 @@ func TestIdentity(t *testing.T) {
 		{"last XFCC element is the immediate client", "", []string{"x-forwarded-client-cert", xfcc}, "spiffe://acme.dev/ns/support/sa/bot"},
 		{"XFCC wins over the identity header", "x-agent", []string{"x-forwarded-client-cert", xfcc, "x-agent", "spiffe://evil/x"}, "spiffe://acme.dev/ns/support/sa/bot"},
 		{"identity header when enabled", "x-agent", []string{"x-agent", "spiffe://jwt/sub"}, "spiffe://jwt/sub"},
-		{"identity header ignored unless enabled", "", []string{"x-agent", "spiffe://evil/x", "x-thureon-agent", "spiffe://evil/y"}, ""},
+		{"identity header ignored unless enabled", "", []string{"x-agent", "spiffe://evil/x", "x-cigua-agent", "spiffe://evil/y"}, ""},
 		{"non-SPIFFE URI ignored", "", []string{"x-forwarded-client-cert", "URI=https://evil"}, ""},
 	}
 	for _, c := range cases {
@@ -243,7 +243,7 @@ func TestIdentity(t *testing.T) {
 
 // Phase 17.4: the MCP route's OAuth policy is enforced on request headers
 // (GET streams have no body), the client token is removed, and a token
-// minted for another resource is refused and reported as TH-AG-008.
+// minted for another resource is refused and reported as CG-AG-008.
 func TestMCPAuthorizationAtHeaders(t *testing.T) {
 	s, _ := newServer(t)
 	pub := &fakes.Publisher{}
@@ -259,7 +259,7 @@ func TestMCPAuthorizationAtHeaders(t *testing.T) {
 		}
 		return nil
 	}
-	out := run(t, s, reqHeaders(":path", "/mcp", ":method", "GET", ":authority", "mcp.example", "x-thureon-route", "mcp"))
+	out := run(t, s, reqHeaders(":path", "/mcp", ":method", "GET", ":authority", "mcp.example", "x-cigua-route", "mcp"))
 	ir := out[0].GetImmediateResponse()
 	if ir == nil || ir.GetStatus().GetCode() != 401 {
 		t.Fatalf("GET without a token must be refused at headers: %v", out[0])

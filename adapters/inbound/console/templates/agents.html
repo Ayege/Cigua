@@ -1,5 +1,5 @@
 {{define "content"}}
-{{if not .Snap.AgentPolicies}}<div class="card empty">No AgentPolicies. Agents without one have no tool-call authorization (posture rule <code>TH-POS-010</code>).</div>{{end}}
+{{if not .Snap.AgentPolicies}}<div class="card empty">No AgentPolicies. Agents without one have no tool-call authorization (posture rule <code>CG-POS-010</code>).</div>{{end}}
 {{range .Snap.AgentPolicies}}
 <div class="card">
   <h2>{{.Name}} <span class="muted small">default: {{if .Spec.DefaultAction}}{{.Spec.DefaultAction}}{{else}}block{{end}}</span></h2>

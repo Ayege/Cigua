@@ -1,4 +1,4 @@
-"""Thureon asr-extractor: Extractor plugin for audio (Phase 15.7, ADR-0014).
+"""Cigua asr-extractor: Extractor plugin for audio (Phase 15.7, ADR-0014).
 
 Upstream engines (Tier C, out of process):
   * faster-whisper (MIT, SYSTRAN) on CTranslate2 (MIT) with the Whisper
@@ -16,9 +16,9 @@ Segments carry their time range ("t:12.5-14.0"). Speech is the visible
 channel of audio, so segments are not marked hidden.
 
 Run:  uv run python extractor.py 127.0.0.1:50073
-Env:  THUREON_ASR_MODEL        model directory (default /models/faster-whisper-small)
-      THUREON_ASR_CONCURRENCY  parallel transcriptions (default 1)
-      THUREON_ASR_THREADS      CPU threads per transcription (default 2)
+Env:  CIGUA_ASR_MODEL        model directory (default /models/faster-whisper-small)
+      CIGUA_ASR_CONCURRENCY  parallel transcriptions (default 1)
+      CIGUA_ASR_THREADS      CPU threads per transcription (default 2)
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import threading
 import grpc
 import numpy as np
 
-from thureon_sdk import ExtractError, ExtractResult, Extractor, Segment, run_python_worker, serve_extractor
+from cigua_sdk import ExtractError, ExtractResult, Extractor, Segment, run_python_worker, serve_extractor
 
 log = logging.getLogger("asr-extractor")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -84,9 +84,9 @@ class ASRExtractor(Extractor):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    path = os.environ.get("THUREON_ASR_MODEL", "/models/faster-whisper-small")
-    model = load_model(path, int(os.environ.get("THUREON_ASR_THREADS", "2")))
-    serve_extractor(ASRExtractor(model, int(os.environ.get("THUREON_ASR_CONCURRENCY", "1"))),
+    path = os.environ.get("CIGUA_ASR_MODEL", "/models/faster-whisper-small")
+    model = load_model(path, int(os.environ.get("CIGUA_ASR_THREADS", "2")))
+    serve_extractor(ASRExtractor(model, int(os.environ.get("CIGUA_ASR_CONCURRENCY", "1"))),
                     sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50073")
 
 

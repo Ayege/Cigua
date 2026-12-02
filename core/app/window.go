@@ -5,8 +5,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Windowed detection (threat T129, ADR-0015).
@@ -16,7 +16,7 @@ import (
 // content would pass uninspected: padding becomes a bypass. Content larger
 // than one window is therefore split into overlapping windows, each sent as
 // its own Detect call, and the results merged. A detector that still fails
-// on such content blocks it (policies/rego/thureon/runtime.rego).
+// on such content blocks it (policies/rego/cigua/runtime.rego).
 const (
 	// WindowBytes is the largest body sent to a detector in one call.
 	WindowBytes = 64 << 10

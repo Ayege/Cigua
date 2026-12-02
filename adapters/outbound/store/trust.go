@@ -10,11 +10,11 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
-// FileTrust is a JSON-file TrustStore (default .thureon/trust.json). In the
+// FileTrust is a JSON-file TrustStore (default .cigua/trust.json). In the
 // cluster the SkillTrust CRD plays this role.
 type FileTrust struct {
 	Path string

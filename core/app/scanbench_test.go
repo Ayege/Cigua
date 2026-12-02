@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 type pathScanner struct {
@@ -33,13 +33,13 @@ func (p pathScanner) Scan(_ context.Context, name string, t ports.ScanTarget) ([
 
 func TestRunScanBench(t *testing.T) {
 	sc := pathScanner{byPath: map[string][]domain.DetectionID{
-		"a:mal.pkl":    {"TH-SC-001", "TH-SC-009"}, // SC-009 is not scored
-		"b:mal.pkl":    {"TH-SC-001"},
-		"a:clean.json": {"TH-SC-004"}, // false alarm
+		"a:mal.pkl":    {"CG-SC-001", "CG-SC-009"}, // SC-009 is not scored
+		"b:mal.pkl":    {"CG-SC-001"},
+		"a:clean.json": {"CG-SC-004"}, // false alarm
 	}}
-	suite := domain.ScanBenchSuite{Name: "s", IDs: []domain.DetectionID{"TH-SC-001", "TH-SC-004"}, Samples: []domain.ScanBenchSample{
-		{ID: "mal", Path: "mal.pkl", Expect: []domain.DetectionID{"TH-SC-001"}},
-		{ID: "bypass", Path: "bypass.pkl", Expect: []domain.DetectionID{"TH-SC-001"}},
+	suite := domain.ScanBenchSuite{Name: "s", IDs: []domain.DetectionID{"CG-SC-001", "CG-SC-004"}, Samples: []domain.ScanBenchSample{
+		{ID: "mal", Path: "mal.pkl", Expect: []domain.DetectionID{"CG-SC-001"}},
+		{ID: "bypass", Path: "bypass.pkl", Expect: []domain.DetectionID{"CG-SC-001"}},
 		{ID: "clean", Path: "clean.json"},
 		{ID: "err", Path: "broken"},
 	}}
@@ -52,11 +52,11 @@ func TestRunScanBench(t *testing.T) {
 	if card.Errors != 1 || len(card.Detections) != 2 || len(store.Cards) != 1 {
 		t.Fatalf("card = %+v", card)
 	}
-	pkl, _ := card.Score("TH-SC-001")
+	pkl, _ := card.Score("CG-SC-001")
 	if pkl.TP != 1 || pkl.FN != 1 || pkl.TN != 1 || pkl.Misses[0] != "bypass" {
 		t.Fatalf("SC-001 = %+v", pkl)
 	}
-	mcp, _ := card.Score("TH-SC-004")
+	mcp, _ := card.Score("CG-SC-004")
 	if mcp.FP != 1 || mcp.FalseAlarm[0] != "clean" {
 		t.Fatalf("SC-004 = %+v", mcp)
 	}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the public Thureon Bench suites from Hugging Face at pinned revisions
+# Fetch the public Cigua Bench suites from Hugging Face at pinned revisions
 # and convert them into suite YAML in bench/datasets/external/ (git-ignored:
 # public datasets are imported locally, not committed; ADR-0009).
 #
@@ -15,7 +15,7 @@ check=false
 [ "${1:-}" = "--check" ] && check=true
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/bench/datasets/external"
-thureon="${THUREON:-$root/bin/thureon}"
+cigua="${CIGUA:-$root/bin/cigua}"
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -59,8 +59,8 @@ for d in "${datasets[@]}"; do
   fi
   rows "$ds" "$split" >"$tmp/$name.jsonl"
   # shellcheck disable=SC2086 # extra holds optional flags
-  "$thureon" bench import --suite "$name" --version "$sha" --source "https://huggingface.co/datasets/$ds" \
-    --license "$license" --detection TH-PI-001 --text-field "$text" ${label:+--label-field "$label"} \
+  "$cigua" bench import --suite "$name" --version "$sha" --source "https://huggingface.co/datasets/$ds" \
+    --license "$license" --detection CG-PI-001 --text-field "$text" ${label:+--label-field "$label"} \
     ${positive:+--positive "$positive"} $extra -o "$out/$name.yaml" "$tmp/$name.jsonl"
 done
 if $check; then

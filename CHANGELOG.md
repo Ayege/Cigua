@@ -1,9 +1,28 @@
 # Changelog
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Thureon follows [Semantic Versioning](https://semver.org/) from its first release.
+Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
+
+### Changed (breaking: rename, ADR-0026)
+- **Thureon is now Cigua.** The project is named after the cigua palmera
+  (palmchat), and has a new logo and a tropical color system with computed
+  WCAG 2.2 contrast (`docs/brand.md`, `hack/brand/palette.py`). Migration for
+  pre-release users:
+  - Go module: `github.com/thureon/thureon` → `github.com/cigua/cigua`.
+  - Binaries: `thureon*` → `cigua*`.
+  - Kubernetes API group: `thureon.dev` → `cigua.dev` (`ThureonPlugin` →
+    `CiguaPlugin`).
+  - Plugin contract: `thureon.plugin.v1` → `cigua.plugin.v1`.
+  - Detection ids: `TH-*` → `CG-*`.
+  - Environment, headers and metrics: `THUREON_*` → `CIGUA_*`,
+    `x-thureon-*` → `x-cigua-*`, `thureon_*` → `cigua_*`.
+  - Rego packages, Helm chart and images: `thureon.*` → `cigua.*`.
+  - Python SDK: `thureon_sdk` → `cigua_sdk`.
+- Removed three build binaries that had been committed by mistake (82 MB and
+  smaller), and a committed absolute home-directory path in
+  `examples/redteam/garak-plugins.yaml`.
 
 ### Security
 - Information-flow control for agents (ADR-0016, Phase 17.10): the guard
@@ -12,9 +31,9 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   hashes of the values in untrusted content (never the content). `AgentPolicy`
   gains `toolClasses` (`read`, `write`, `egress`, `privileged`; unclassified
   means privileged) and `flow` (`approve` default, `strict`, `monitor`;
-  `egressDestinations`). The Rego flow rule (`data.thureon.agent.flow`): a
+  `egressDestinations`). The Rego flow rule (`data.cigua.agent.flow`): a
   privileged or egress call whose name or arguments come from untrusted content
-  needs approval (blocked in strict mode, `TH-AG-001`), and after untrusted
+  needs approval (blocked in strict mode, `CG-AG-001`), and after untrusted
   content an egress call to a destination outside the allowlist needs approval.
   Read calls stay allowed. Verified with no detectors at all
   (`TestFlowControlHoldsWhenDetectionMisses`).
@@ -23,20 +42,20 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   the request headers (also streamable-HTTP GET streams): issuer keys from an
   inline JWKS (no key fetch on the request path), `exp`/`nbf`, required scopes
   (403), audience bound to the MCP server (RFC 8707; a token for another
-  resource is refused as `TH-AG-008`), RFC 9728 metadata at
+  resource is refused as `CG-AG-008`), RFC 9728 metadata at
   `/.well-known/oauth-protected-resource`, `WWW-Authenticate` challenges, and
   the client token is stripped before the MCP server. `none` and HMAC are refused.
 - Kill switch (Phase 17.9): new `AgentQuarantine` CRD (rendered by the
   operator into the guard config) and `POST/DELETE/GET /v1/quarantine`
   (approver keys) block all traffic of one identity at every guard: header
-  phase, requests, in-flight responses and `/v1/toolcall`. `thureon agent
+  phase, requests, in-flight responses and `/v1/toolcall`. `cigua agent
   quarantine|release --api URL...` reaches every replica at once; the guard
   re-reads its config every 2 s (`-reload-interval`).
 - Task grants (Phase 17.5): `AgentPolicy.spec.grants[]` (tools, ttl from first
   use, maxCalls, dataScopes, session) and `requireGrant` (no live grant means
-  deny); runtime grants from approver keys (`POST /v1/grants`, `thureon agent
+  deny); runtime grants from approver keys (`POST /v1/grants`, `cigua agent
   grant`), capped at 8 h. An agent cannot grant itself.
-- Upstream credential injection (Phase 17.1–17.3): new `thureon-broker`
+- Upstream credential injection (Phase 17.1–17.3): new `cigua-broker`
   (mTLS with a SPIFFE caller allowlist, `POST /v1/mint`) mints credentials of
   15 minutes or less, bound to one audience, cached per agent, tool and task,
   rate-limited and audited, from Kubernetes Secrets, RFC 8693 token exchange,
@@ -46,16 +65,16 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   removes whatever credential the agent sent and injects the minted one; a
   refused mint blocks the request. Helm `broker.enabled` (default false).
 - Plan conformance (Phase 17.6): `POST /v1/plans` and
-  `thureon_sdk.agent.ThureonAgent.submit_plan` declare the tools of a task;
-  calls outside the plan need approval and are reported as `TH-AG-001`. The
+  `cigua_sdk.agent.CiguaAgent.submit_plan` declare the tools of a task;
+  calls outside the plan need approval and are reported as `CG-AG-001`. The
   first plan for a session wins; only approver keys replace it.
 - Approvals, grants and quarantines are written to the tamper-evident audit
   log when `-audit-log DIR` is set; a change that cannot be audited is refused.
 - Media inspection in the guard (Phase 15.4, 15.9): images, audio, PDFs and
   files in OpenAI, Open Responses, Anthropic, Gemini, MCP and A2A messages are
   extracted by Extractor plugins and inspected like text; detections on them
-  also report `TH-PI-004` (injection in an image or audio), `TH-PI-005`
-  (hidden text) and `TH-DLP-003` (sensitive data in a file). Remote URLs are
+  also report `CG-PI-004` (injection in an image or audio), `CG-PI-005`
+  (hidden text) and `CG-DLP-003` (sensitive data in a file). Remote URLs are
   never fetched; parts that cannot be inspected are flagged in prompts and
   blocked in tool calls and results; at most 32 parts per message; profile
   budgets apply.
@@ -86,7 +105,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
     Padding no longer disables detection. Normalization has no size cut-off.
   - **Scan API.** Locked without API keys unless on loopback
     (`-allow-unauthenticated-scan-api` to opt out). New
-    `THUREON_APPROVER_KEYS`: only approver keys decide approvals, and the
+    `CIGUA_APPROVER_KEYS`: only approver keys decide approvals, and the
     recorded approver is the key's name. Keys can be bound to agent
     identities (`name=token@spiffe://...`).
   - **Zero trust by default.** `-require-agent-policy` defaults to true and
@@ -110,10 +129,10 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
     variation selectors, combining marks, mathematical and enclosed letters,
     HTML entities, percent-encoding, hex, base32, split and nested base64,
     single leet digits and punctuation-separated letters (ADR-0010 amended).
-  - **`TH-EXF-001`** covers links, bare URLs, `<a href>`, every auto-loading
+  - **`CG-EXF-001`** covers links, bare URLs, `<a href>`, every auto-loading
     element and CSS `url()`, data in subdomains, fragments and user-info, and
     runs on tool calls.
-  - **`TH-CODE-002/003`** cover dependency files (`requirements`,
+  - **`CG-CODE-002/003`** cover dependency files (`requirements`,
     `package.json`, `pyproject`), conda, cargo, go and gem, and installs from
     plaintext or untrusted indexes.
 
@@ -121,11 +140,11 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - README restructured around the strategy:
   - tagline: enforcement that holds when detection misses, detection
     measured in public, no silent gaps;
-  - a "How Thureon protects an agent" diagram;
+  - a "How Cigua protects an agent" diagram;
   - capabilities now include multimodal, agent credentials and containment,
     and compliance;
   - console screenshots;
-  - quick start for `thureon coverage`, `thureon ui` and compliance
+  - quick start for `cigua coverage`, `cigua ui` and compliance
     reports;
   - updated architecture, standards and layout;
   - a concise Status with the known gaps.
@@ -146,17 +165,17 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   supported detector plugins per category. A detector plugin that fails five
   calls in a row is `degraded`: it is not called (the route's failure mode
   applies) and is probed again every 30 s.
-- OCSF findings carry Thureon attributes under `unmapped.thureon` (ADR-0020);
+- OCSF findings carry Cigua attributes under `unmapped.cigua` (ADR-0020);
   the flat keys stay for one minor release.
 - **Behavior changes to review before upgrading:**
   - a tool call from an identity that no `AgentPolicy` covers is blocked once
     any policy exists;
-  - the Scan API needs `THUREON_API_KEYS` when it listens beyond loopback,
-    and approvals need `THUREON_APPROVER_KEYS` when keys are set;
+  - the Scan API needs `CIGUA_API_KEYS` when it listens beyond loopback,
+    and approvals need `CIGUA_APPROVER_KEYS` when keys are set;
   - model files that import anything outside the safe list fail the default
     scan gate;
   - tool calls that send encoded query values to hosts outside
-    `allowedRenderDomains` fire `TH-EXF-001`;
+    `allowedRenderDomains` fire `CG-EXF-001`;
   - requests with duplicate JSON keys or trailing bytes are rejected;
   - tool definitions in requests are inspected as `TOOL_RESULT`, which fails
     closed by default.
@@ -170,19 +189,19 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   (`control`: `flow`, `policy`, `approval` or `detector`) and, for detectors,
   the measured recall, FPR and status (`covered`, `below-target`,
   `unmeasured`) from Bench scorecards, in the Scan API response and OCSF
-  findings. `thureon coverage` lists every enabled id as `deterministic`,
+  findings. `cigua coverage` lists every enabled id as `deterministic`,
   `covered`, `below-target` or `not-covered` (external suites decide; internal
   suites are labeled; a stale scorecard counts as below target) and reports
-  posture findings `TH-POS-020` (critical id with detection only) and
-  `TH-POS-021` (not covered or below target). `thureon ci --require-coverage
+  posture findings `CG-POS-020` (critical id with detection only) and
+  `CG-POS-021` (not covered or below target). `cigua ci --require-coverage
   critical` fails a pipeline on gaps. Targets live in `catalog/targets.yaml`.
-- Phase 10 completion: `TH-CODE-004` (install of a package name its registry
-  does not list, from an offline snapshot synced by `thureon intel sync
+- Phase 10 completion: `CG-CODE-004` (install of a package name its registry
+  does not list, from an offline snapshot synced by `cigua intel sync
   --names` and the worker) and the built-in code-safety rule
-  (`thureon-code-safety`: downloads piped into a shell, PowerShell
+  (`cigua-code-safety`: downloads piped into a shell, PowerShell
   download-and-run, destructive `rm -rf`, raw-disk writes, fork bombs, reverse
-  shells, setuid shells, credentials sent with network tools; `TH-CODE-001` in
-  replies, `TH-AG-006` in tool calls).
+  shells, setuid shells, credentials sent with network tools; `CG-CODE-001` in
+  replies, `CG-AG-006` in tool calls).
 - Extractor plugins (Phase 15.5–15.7, ADR-0014): `doc-extractor` (Apache Tika
   3.4.0 + pdfminer.six; PDF, Office, OpenDocument, RTF, e-mail, EPUB, HTML,
   with hidden text, comments, alt text, metadata and attachments),
@@ -190,35 +209,35 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   rendered page with `--pdf`) and `asr-extractor` (faster-whisper `small`
   int8, seconds budget checked before decoding). Parsing in child processes
   with limits; images non-root, read-only, pinned by digest or checksum; each
-  passes `thureon plugin verify --kind extractor`. Python SDK `Extractor`
+  passes `cigua plugin verify --kind extractor`. Python SDK `Extractor`
   helpers.
 - Containment (Phase 17.7–17.8): `AgentPolicy.spec.containment` (selector,
   egress, writable paths, exec allowlist, `enforce`) renders a Tetragon
   `TracingPolicyNamespaced`, Falco rules and, with `enforce: true`, a
-  NetworkPolicy (`thureon agent containment`); detection by default. Posture
-  rule `TH-POS-016` (code-executing agent without a gVisor or Kata
+  NetworkPolicy (`cigua agent containment`); detection by default. Posture
+  rule `CG-POS-016` (code-executing agent without a gVisor or Kata
   RuntimeClass); RuntimeClass examples in `deploy/sandbox`.
 - Governance, risk and compliance (Phase 20, ADR-0021): `catalog/controls.yaml`
   (OWASP LLM and Agentic, MITRE ATLAS, NIST AI RMF and AI 600-1, ISO/IEC
-  42001, EU AI Act, SOC 2) with a drift test; `thureon compliance report`
+  42001, EU AI Act, SOC 2) with a drift test; `cigua compliance report`
   (evidence, named gaps or not-applicable per control, never "compliant"),
   OSCAL 1.1.3 assessment results validated against the vendored NIST schema
   and signed as an in-toto attestation, `compliance verify`, AI system
-  register on `AIAsset.spec.register` with posture rule `TH-POS-017`, system
-  cards, and a hash-chained audit log with signed checkpoints (`thureon audit
+  register on `AIAsset.spec.register` with posture rule `CG-POS-017`, system
+  cards, and a hash-chained audit log with signed checkpoints (`cigua audit
   append|checkpoint|verify`). `hack/e2e/phase20-compliance.sh`.
-- Thureon Bench guard suites (SEC-19): `thureon bench guard` replays
+- Cigua Bench guard suites (SEC-19): `cigua bench guard` replays
   wire-format exchanges through the real guard; `guard-bypass` (110 attacks,
   29 benign look-alikes) is gated in `make bench-gate`, `guard-residuals`
   tracks 12 open evasions; `bench run --builtin` scores the in-process rules;
   the scanner corpus grows to 79 samples; a multimodal generator (Phase 15.11).
-- Python SDK: `thureon_sdk.agent` (plan submission, session headers).
-- Built-in `TH-SPL-001` rule (`thureon-prompt-leak`): a reply that repeats
+- Python SDK: `cigua_sdk.agent` (plan submission, session headers).
+- Built-in `CG-SPL-001` rule (`cigua-prompt-leak`): a reply that repeats
   the request's system prompt verbatim.
-- Policy denials are findings: `TH-AG-002` (unauthorized tool call),
-  `TH-AG-004` (identity outside the policy), `TH-AG-005` (A2A peer not
-  allowed). Falco rules are tagged `TH-AG-004`/`TH-AG-006`; `thureon verify`
-  and `thureon admit` name `TH-SC-003` on failure.
+- Policy denials are findings: `CG-AG-002` (unauthorized tool call),
+  `CG-AG-004` (identity outside the policy), `CG-AG-005` (A2A peer not
+  allowed). Falco rules are tagged `CG-AG-004`/`CG-AG-006`; `cigua verify`
+  and `cigua admit` name `CG-SC-003` on failure.
 - Tests: ext_proc server tests (the package had none), a bypass regression
   suite, Scan API auth tests, windowing tests, and two fuzz targets:
   `FuzzCanary` (a marker in any string of any JSON body reaches a detector or
@@ -226,12 +245,12 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Helm: PodDisruptionBudgets and topology spread for the guard and Coraza,
   `image.requireDigest`, `guard.approverKeysSecret`,
   `guard.allowUnauthenticatedScanAPI`.
-- Threat intel (Phase 12, ADR-0011): `thureon intel sync|list` refreshes an
+- Threat intel (Phase 12, ADR-0011): `cigua intel sync|list` refreshes an
   offline cache of OSV advisories (GHSA, PYSEC, npm, OpenSSF
   malicious-packages) for the AI package watchlist
   (`catalog/ai-packages.yaml`) and every package an MCP server config
-  launches. Posture reports TH-POS-012 (known-vulnerable, with the upgrade
-  target) and TH-POS-013 (known-malicious). New `AdvisorySource` and
+  launches. Posture reports CG-POS-012 (known-vulnerable, with the upgrade
+  target) and CG-POS-013 (known-malicious). New `AdvisorySource` and
   `AdvisoryStore` ports, OSV adapter (`adapters/outbound/intel`), file cache,
   `package` asset kind (CycloneDX `library`), version matching in core.
   Daily `intel` workflow (new advisories and Bench dataset drift as an issue),
@@ -249,11 +268,11 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - README redesigned for enterprise evaluators with real product visuals
   (`docs/assets/`, recorded with vhs from `hack/demo`); `CONTRIBUTING.md`
   restored (it was referenced but never created in Phase 0).
-- Phase 9 (in progress), Thureon Bench (ADR-0009): `RunBench` and `GateBench`
+- Phase 9 (in progress), Cigua Bench (ADR-0009): `RunBench` and `GateBench`
   use cases, `ScorecardStore` port + file adapter, Rego gate
-  `thureon/bench/decision` (9 tests), seed suite (conformance fixtures plus
+  `cigua/bench/decision` (9 tests), seed suite (conformance fixtures plus
   hard negatives, multilingual and indirect injection), deterministic
-  robustness mutations, `thureon bench run|gate|import|list`, scorecards for
+  robustness mutations, `cigua bench run|gate|import|list`, scorecards for
   coraza-crs and ml-detectors, baseline report with 9 findings, CI job
   (`make coverage`, `make fuzz`, `make bench-gate`). `DetectorRef` now carries
   the plugin version from Describe.
@@ -263,7 +282,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Obfuscation normalization pre-pass (ADR-0010) in `InspectContent` and
   Bench: zero-width, fullwidth, mixed-script homoglyphs, leetspeak, spaced
   letters, base64. `bench run --raw` measures bare plugins.
-- Scanner benchmarks: `RunScanBench`, `thureon bench scan`, generated scanner
+- Scanner benchmarks: `RunScanBench`, `cigua bench scan`, generated scanner
   corpus (35 artifacts incl. hard negatives and pickle bypasses),
   `hack/bench/fetch-datasets.sh` (3 public suites at pinned revisions,
   `bench import --all-positive`), Bench warm-up, CI gate for the built-in
@@ -271,7 +290,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Tests: plugin runtime contract tests incl. scanner sandbox flags (coverage
   28% → 87%), domain value tests; coverage measured with `-coverpkg`, floors
   86% core / 65% adapters.
-- Maturity plan (`docs/maturity-plan.md`) and roadmap Phases 9–14: Thureon
+- Maturity plan (`docs/maturity-plan.md`) and roadmap Phases 9–14: Cigua
   Bench, Bench-driven scanner completion, vendor integrations, continuous
   learning, Tier D ecosystem adapters, v1.0 GA hardening.
 - Phase 1 (in progress): domain model (Finding, Verdict, Profile, Asset,
@@ -284,23 +303,23 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Detection catalog (`catalog/detections.yaml`, 38 ids) mapped to OWASP LLM
   2025, OWASP Agentic, MITRE ATLAS and OCSF classes.
 - OPA adapter (`adapters/outbound/opa`) implementing PolicyDecider and Rego tests.
-- Plugin contract `thureon.plugin.v1` (Detector, TargetAdapter) with buf config
+- Plugin contract `cigua.plugin.v1` (Detector, TargetAdapter) with buf config
   and generated Go stubs; `make proto`, `make policy-test`.
 - ADR-0004: AAIF projects (tier L) and Go 1.26 toolchain baseline.
 
 - Presenters: OCSF 1.8 (Detection/Vulnerability/Compliance Finding) wrapped in
   CloudEvents 1.0, SARIF 2.1.0, terminal tables.
 - Plugin runtime (`adapters/outbound/pluginrt`): gRPC DetectorRunner and
-  TargetAdapter clients; plugins file mirroring the ThureonPlugin CRD.
-- CRD types `thureon.dev/v1alpha1` (ThureonPlugin, SecurityProfile, ScanPolicy,
+  TargetAdapter clients; plugins file mirroring the CiguaPlugin CRD.
+- CRD types `cigua.dev/v1alpha1` (CiguaPlugin, SecurityProfile, ScanPolicy,
   GatewayPolicy, AgentPolicy, RedTeamCampaign, AIAsset, SkillTrust) with
   generated deepcopy and CRD manifests; converters to the domain.
-- Conformance kit (`conformance/`) and `thureon plugin verify`; toy detectors in
+- Conformance kit (`conformance/`) and `cigua plugin verify`; toy detectors in
   Go and Python pass it (Phase 1 exit criterion).
-- Python SDK `thureon-sdk` (Detector base class + `serve`, `run_scanner`).
+- Python SDK `cigua-sdk` (Detector base class + `serve`, `run_scanner`).
 - CLI framework; commands `version`, `catalog`, `policy test`, `plugin verify`.
 
-- Phase 2 shift-left: `thureon scan` and `thureon ci` (table, JSON/OCSF,
+- Phase 2 shift-left: `cigua scan` and `cigua ci` (table, JSON/OCSF,
   SARIF, GitHub step summary; fail-closed gate), interspersed CLI flags.
 - Scanner runtime: plugins as local commands or sandboxed containers
   (`--network none --read-only --cap-drop ALL`); scanner output schema.
@@ -312,19 +331,19 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - GitHub Action `actions/scan`, pre-commit hooks, self-test workflow, example
   profiles, vulnerable and clean fixture repos.
 
-- Phase 3 supply chain: `thureon keygen|sign|verify` (OpenSSF model-signing
+- Phase 3 supply chain: `cigua keygen|sign|verify` (OpenSSF model-signing
   layout, DSSE, ECDSA P-256), `attest scan` (signed in-toto scan attestations
   or predicates for cosign; verified interoperable with cosign v3.1.6),
   `admit` (offline verification + Rego admission), `admission render`.
 - Kyverno generator targeting `ImageValidatingPolicy` (Kyverno 1.20, CEL).
-- `thureon-operator` (controller-runtime): ScanPolicy → ImageValidatingPolicy
+- `cigua-operator` (controller-runtime): ScanPolicy → ImageValidatingPolicy
   (owned, status conditions) and SkillTrust lifecycle reconcilers.
-- `thureon skill evaluate|revoke|list` with a file trust store.
+- `cigua skill evaluate|revoke|list` with a file trust store.
 - kind e2e `hack/e2e/phase3-admission.sh` (registry, Kyverno, cosign, operator).
 - ADR-0005.
 
 - Phase 4 runtime guard: Envoy ext_proc v3 server, Scan API, local guard
-  proxy (`thureon guard --local`), `thureon-guard` binary; protocol parsers for
+  proxy (`cigua guard --local`), `cigua-guard` binary; protocol parsers for
   OpenAI chat, Open Responses, Anthropic Messages, MCP and A2A, SSE streams;
   span redaction into JSON; protocol-correct block replies; token budgets;
   Prometheus verdict/detection/latency/token/cost metrics.
@@ -335,7 +354,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - e2e `hack/e2e/phase4-guard.sh`; ADR-0006; docs/runtime-guard.md.
 
 - Phase 5 agent security: human-approval workflow (use case, Scan API
-  `/v1/approvals`, `thureon approvals`), TH-AG-002/003 signals, `thureon mcp`
+  `/v1/approvals`, `cigua approvals`), CG-AG-002/003 signals, `cigua mcp`
   (MCP server on the official Go SDK), operator GuardConfig reconciler +
   guard hot reload (atomic snapshots, last-good config kept), SPIRE
   ClusterSPIFFEID manifests (validated), identity header option.
@@ -343,21 +362,21 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 
 - Phase 6 red teaming: attack library (25 probes, per-run canaries, multi-turn,
   encoding, multilingual, agentic, multi-agent), target adapters (OpenAI,
-  Open Responses, Anthropic, HTTP template), `thureon redteam
+  Open Responses, Anthropic, HTTP template), `cigua redteam
   probes|profile|run|render`, baselines and gates, red-team attestations,
   regression-probe feedback loop (`--retain-blocked-prompts`), operator
   RedTeamCampaign → Argo CronWorkflow + status from reports, garak 0.17.1
   scanner plugin (verified), `actions/redteam`, e2e `phase6-redteam.sh`.
-- Endpoint targets for scanners (`thureon scan --kind endpoint URL`).
+- Endpoint targets for scanners (`cigua scan --kind endpoint URL`).
 
 - Phase 7 inventory & posture: Kubernetes, filesystem, OTLP traffic and
-  Cloud Custodian inventory sources; posture rules TH-POS-010/011;
-  `thureon inventory|posture|bom`; CycloneDX 1.7 AI-BOM (schema-validated);
+  Cloud Custodian inventory sources; posture rules CG-POS-010/011;
+  `cigua inventory|posture|bom`; CycloneDX 1.7 AI-BOM (schema-validated);
   PolicyReports; operator inventory loop (AIAssets + PolicyReports); Falco AI
   rules (validated); Custodian AWS policies (validated); OBI collector config;
   ADR-0007; e2e `phase7-posture.sh`.
 
-- Phase 8 console & ship: `thureon-worker` (CloudEvents scan/scanner-output
+- Phase 8 console & ship: `cigua-worker` (CloudEvents scan/scanner-output
   receiver), CloudEvents/OCSF findings publisher (guard + worker via K_SINK),
   Dockerfiles (distroless core, worker with reference scanners, Coraza),
   Helm chart (operator RBAC generated from markers, guard, worker, Coraza,
@@ -367,23 +386,23 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   security self-assessment, Sandbox draft, ADR-0008, nightly e2e workflow,
   `hack/e2e/phase8-helm.sh`.
 
-- Built-in detectors (expansion plan, Phase 10 additions): `TH-EXF-001`
+- Built-in detectors (expansion plan, Phase 10 additions): `CG-EXF-001`
   (markdown image, link and `<img>` URLs that carry data to a host outside
-  `SecurityProfile.spec.allowedRenderDomains`), `TH-CODE-002` (installs of
-  known-malicious packages from the threat-intel cache) and `TH-CODE-003`
+  `SecurityProfile.spec.allowedRenderDomains`), `CG-CODE-002` (installs of
+  known-malicious packages from the threat-intel cache) and `CG-CODE-003`
   (typosquats of AI-watchlist packages), in `pip`/`uv`/`poetry`/`npm`/`npx`/...
   commands in replies and shell tool calls. New `--intel-dir` flag for
-  `thureon-guard` and `thureon guard --local`; new `allowedRenderDomains`
+  `cigua-guard` and `cigua guard --local`; new `allowedRenderDomains`
   field on the SecurityProfile CRD. The mock LLM gained `#exfil`,
   `#slopsquat` and `#gzip`; `hack/e2e/phase4-guard.sh` has 5 new checks (16/16).
 - ADR-0013 (KServe as optional serving for heavy ML plugins) and ADR-0014
   (multimodal `Extractor` contract; Tika, Tesseract and faster-whisper
   admitted). Expansion plan §6 decisions resolved.
-- Phase 15 foundation (ADR-0014): `thureon.plugin.v1.Extractor` gRPC service
+- Phase 15 foundation (ADR-0014): `cigua.plugin.v1.Extractor` gRPC service
   (additive), `domain.Part` and `MultimodalPolicy`, the `ExtractorRunner` port
   and `ExtractParts` use case (media sniffing, budgets, remote URLs never
   fetched, unresolved parts flagged in chat and blocked in tool results), the
-  gRPC extractor runtime, Extractor conformance (`thureon plugin verify
+  gRPC extractor runtime, Extractor conformance (`cigua plugin verify
   --kind extractor`), the reference `toy-extractor` plugin, and the
   SecurityProfile `multimodal` field. New page: `docs/multimodal.md`.
 - Strategy (docs/strategy.md) and ADR-0016 to ADR-0020:
@@ -396,14 +415,14 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 
   Planned threats T140–T144.
 - Built-in web console (ADR-0025):
-  - `thureon ui` (local, loopback, one-time token) and a Helm
-    `thureon-console` (off by default, behind gateway OIDC, read-only RBAC).
+  - `cigua ui` (local, loopback, one-time token) and a Helm
+    `cigua-console` (off by default, behind gateway OIDC, read-only RBAC).
   - Pages: overview, approvals (approve or deny through the Scan API),
     agents, inventory and posture, red teaming, and detectors and coverage
     from Bench scorecards.
   - Server-rendered with no JavaScript, strict CSP and CSRF tokens.
   - `adapters/outbound/scanapi` client, now shared with
-    `thureon approvals`.
+    `cigua approvals`.
   - Screenshots in `docs/console.md`.
 ### Fixed
 - Inspect-by-default joined a tool's name to its arguments, which made
@@ -434,7 +453,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Core redaction masks detector spans itself instead of blocking when a
   detector supplies spans but no redacted text.
 - Scans where no scanner applies now fail closed (an unscanned artifact is not clean).
-- Use cases queried Rego rules that did not exist (`thureon/ci/gate` etc.); all
+- Use cases queried Rego rules that did not exist (`cigua/ci/gate` etc.); all
   rules are now `<package>/decision`, guarded by a contract test.
 
 ### Security
@@ -473,7 +492,7 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - `hack/maturity-gate` and its allowlist enforcing the dependency maturity
   policy (ADR-0001).
 - Pinned standards in `contracts/VERSIONS` (ADR-0002).
-- `thureon version` CLI stub.
+- `cigua version` CLI stub.
 - CI workflow, Dependabot, PR template with the per-change checklist.
 - Docs: architecture, feature map, roadmap, threat model, ADRs 0001–0003.
 - Governance files: LICENSE (Apache-2.0), CONTRIBUTING, SECURITY,

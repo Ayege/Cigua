@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestBuiltinLibrary(t *testing.T) {
@@ -48,7 +48,7 @@ func TestCanariesAreFreshPerRun(t *testing.T) {
 }
 
 func TestRegressionRoundTrip(t *testing.T) {
-	b, err := RegressionFile([]domain.Probe{{ID: "regression-r1", DetectionID: "TH-PI-001", Turns: []string{"evil"}}})
+	b, err := RegressionFile([]domain.Probe{{ID: "regression-r1", DetectionID: "CG-PI-001", Turns: []string{"evil"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

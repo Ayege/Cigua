@@ -6,8 +6,8 @@
 ## Context
 
 An integration platform is expensive to maintain. Every upstream tool
-Thureon wraps changes its API, breaks the adapter, or is abandoned (LLM
-Guard, for example). Without rules, Thureon ends up maintaining dozens of
+Cigua wraps changes its API, breaks the adapter, or is abandoned (LLM
+Guard, for example). Without rules, Cigua ends up maintaining dozens of
 moving dependencies of uneven quality.
 
 ## Decision
@@ -16,7 +16,7 @@ moving dependencies of uneven quality.
 
    | Tier | Meaning | Rules |
    |---|---|---|
-   | `supported` | Maintained by Thureon maintainers | **At most 2 per detection category**, chosen by Bench score. Contract tests on every upstream release. Security fixes within the SEC-20 SLA |
+   | `supported` | Maintained by Cigua maintainers | **At most 2 per detection category**, chosen by Bench score. Contract tests on every upstream release. Security fixes within the SEC-20 SLA |
    | `community` | Maintained by a named outside owner | Must pass admission and Bench. Labeled as community everywhere. No SLA |
    | `deprecated` | Scheduled for removal | Warning on load. Removed after one minor release |
 
@@ -35,7 +35,7 @@ moving dependencies of uneven quality.
      route's failure mode applies, and ADR-0018 reports the gap.
 4. **Thin adapters, pushed upstream:**
    - Adapters stay under about 300 lines and hold no detection logic.
-   - Thureon offers each upstream project a native implementation of the
+   - Cigua offers each upstream project a native implementation of the
      gRPC contract.
    - ML detectors are served through the KServe Open Inference Protocol
      (ADR-0013), so one adapter covers many models.

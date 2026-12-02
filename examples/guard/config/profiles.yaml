@@ -1,4 +1,4 @@
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: SecurityProfile
 metadata:
   name: default
@@ -9,13 +9,13 @@ spec:
   detectorTimeoutMs: 3000          # CPU inference; use GPU/KServe for the 50 ms budget
   blockedTopics: ["financial investment advice", "medical diagnosis"]
   detections:
-    - {id: TH-DLP-001, action: redact, threshold: "0.6"}
-    - {id: TH-DLP-002, action: block}
-    - {id: TH-TOX-001, action: block, threshold: "0.7"}
-    - {id: TH-GND-001, action: block, threshold: "0.6"}
-    - {id: TH-TOP-001, action: block, threshold: "0.85"}
+    - {id: CG-DLP-001, action: redact, threshold: "0.6"}
+    - {id: CG-DLP-002, action: block}
+    - {id: CG-TOX-001, action: block, threshold: "0.7"}
+    - {id: CG-GND-001, action: block, threshold: "0.6"}
+    - {id: CG-TOP-001, action: block, threshold: "0.85"}
 ---
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: GatewayPolicy
 metadata:
   name: chat
@@ -28,7 +28,7 @@ spec:
   providers:
     - {name: gpt-demo, host: llm.internal, priority: 1, costPer1kInput: "0.0025", costPer1kOutput: "0.01"}
 ---
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata:
   name: support-agents

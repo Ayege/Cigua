@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/plugins/coraza-detector/detector"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/plugins/coraza-detector/detector"
 )
 
 func main() {

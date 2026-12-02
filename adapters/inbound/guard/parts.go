@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // MaxParts bounds the parts extracted from one message (SEC-04). Parts past

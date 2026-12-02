@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // RuleBenchGate decides whether a candidate scorecard is acceptable
 // (absolute targets, regression against a baseline, latency, errors).
-const RuleBenchGate = "thureon/bench/decision"
+const RuleBenchGate = "cigua/bench/decision"
 
 // RunBench runs one detector plugin against a labeled suite through the same
 // DetectorRunner (gRPC plugin runtime) the guard uses, and produces a
@@ -261,7 +261,7 @@ func percentile(d []time.Duration, p int) time.Duration {
 }
 
 // BenchLimits are the gate thresholds (Rego defaults apply to zero values
-// only where documented in policies/rego/thureon/bench.rego).
+// only where documented in policies/rego/cigua/bench.rego).
 type BenchLimits struct {
 	MaxF1Drop    float64 // allowed F1 drop vs. baseline, per id
 	MaxFPRRise   float64 // allowed FPR rise vs. baseline, per id
@@ -359,7 +359,7 @@ type RunGuardBench struct {
 }
 
 // Run evaluates every sample with eval and returns the scorecard. detector
-// names the configuration under test (e.g. "thureon-guard").
+// names the configuration under test (e.g. "cigua-guard").
 func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suite GuardBenchSuite, eval GuardEvaluator, o BenchOptions) (domain.Scorecard, error) {
 	if o.Concurrency <= 0 {
 		o.Concurrency = 4

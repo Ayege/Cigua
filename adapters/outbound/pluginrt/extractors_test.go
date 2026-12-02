@@ -6,10 +6,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/thureon/thureon/conformance/fixtures"
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/plugins/toy-extractor/toy"
+	"github.com/cigua/cigua/conformance/fixtures"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/plugins/toy-extractor/toy"
 )
 
 func TestGRPCExtractors(t *testing.T) {

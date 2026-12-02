@@ -1,4 +1,4 @@
-// Package verify is the plugin conformance kit behind `thureon plugin verify`.
+// Package verify is the plugin conformance kit behind `cigua plugin verify`.
 // It checks a Detector plugin against the contract: descriptor, catalog ids,
 // fixtures, score and span bounds, redaction, robustness and latency budget.
 package verify
@@ -12,10 +12,10 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/conformance/fixtures"
-	pluginv1 "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/conformance/fixtures"
+	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Fixture is one sample.

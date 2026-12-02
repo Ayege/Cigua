@@ -7,7 +7,7 @@
 
 Detectors are probabilistic. Published evaluations of open-source detectors
 against indirect prompt injection on agents report low detection rates, and
-Thureon Bench shows that the best open models leave real gaps. A platform
+Cigua Bench shows that the best open models leave real gaps. A platform
 whose agent protection depends only on those detectors gives users false
 confidence: one missed injection in a tool result can still drive a
 privileged tool call.
@@ -34,7 +34,7 @@ That gives a guarantee that does not depend on detection.
    `read`, `write`, `egress` (sends data out), or `privileged` (money,
    identity, deletion, code execution). An unclassified tool counts as
    `privileged` (fail closed).
-3. **The flow rule (Rego `thureon/agent/flow`):**
+3. **The flow rule (Rego `cigua/agent/flow`):**
    - **Untrusted content may not choose or fill a privileged or egress call.**
      A tool call that follows untrusted content in the same turn, and whose
      name or arguments match untrusted spans, gets `require_approval`. The
@@ -57,7 +57,7 @@ That gives a guarantee that does not depend on detection.
 
 - An injected instruction in a tool result can no longer move money or
   exfiltrate data on its own, even when every detector misses it. This is
-  the guarantee Thureon markets.
+  the guarantee Cigua markets.
 - More approvals in agent flows that mix untrusted content with privileged
   tools. Teams tune this through tool classes and destination allowlists,
   never by lowering the rule.

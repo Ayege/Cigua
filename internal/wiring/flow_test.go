@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // ADR-0016 end to end with the real Rego bundle and no detectors at all: an
@@ -15,7 +15,7 @@ import (
 // cannot drive a privileged or egress call. Read calls stay allowed.
 func TestFlowControlHoldsWhenDetectionMisses(t *testing.T) {
 	dir := t.TempDir()
-	pol := `apiVersion: thureon.dev/v1alpha1
+	pol := `apiVersion: cigua.dev/v1alpha1
 kind: AgentPolicy
 metadata: {name: support}
 spec:

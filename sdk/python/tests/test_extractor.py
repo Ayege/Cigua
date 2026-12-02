@@ -3,10 +3,10 @@ import sys
 import grpc
 import pytest
 
-from thureon.plugin.v1 import plugin_pb2 as pb
-from thureon.plugin.v1 import plugin_pb2_grpc as pbg
-from thureon_sdk import ExtractError, Extractor, ExtractResult, Segment, run_isolated
-from thureon_sdk.extractor import build_extractor_server, cap_text
+from cigua.plugin.v1 import plugin_pb2 as pb
+from cigua.plugin.v1 import plugin_pb2_grpc as pbg
+from cigua_sdk import ExtractError, Extractor, ExtractResult, Segment, run_isolated
+from cigua_sdk.extractor import build_extractor_server, cap_text
 
 
 class Upper(Extractor):

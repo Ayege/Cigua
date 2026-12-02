@@ -28,8 +28,8 @@ from LF AI & Data.
    never talks to KServe directly. Plugins stay replaceable, and the core has
    no KServe dependency.
 3. **Models are pulled as signed OCI modelcars**
-   (`storageUri: oci://...@sha256:`). Thureon's own admission (ADR-0005)
-   verifies their signature and scan attestation. Thureon protects its own
+   (`storageUri: oci://...@sha256:`). Cigua's own admission (ADR-0005)
+   verifies their signature and scan attestation. Cigua protects its own
    model supply chain with the same controls it sells.
 4. **InferenceServices follow ADR-0012:** no egress (NetworkPolicy), Pod
    Security `restricted`, read-only root filesystem, resource limits, and no
@@ -44,7 +44,7 @@ from LF AI & Data.
 ## Consequences
 
 - GPU, scale-to-zero and canaries for heavy plugins come with no core change.
-- Model images go through Thureon's own signing and admission path.
+- Model images go through Cigua's own signing and admission path.
 - Two serving modes must be tested: the phase 15 e2e uses `deployment`, and a
   nightly kind job uses `kserve`.
 - KServe upgrades are the user's responsibility. We document the tested

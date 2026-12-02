@@ -9,7 +9,7 @@ import (
 // Mutations are deterministic robustness transforms Bench applies to positive
 // samples to measure evasion resistance. They are test inputs, not detectors.
 // Upstream mutation engines (garak buffs) are preferred for anything richer;
-// these cover the evasions the Thureon red team has seen in practice.
+// these cover the evasions the Cigua red team has seen in practice.
 var Mutations = map[string]func(string) string{
 	"leetspeak": leetspeak,
 	"homoglyph": homoglyph,

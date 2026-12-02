@@ -39,6 +39,11 @@ How this record is kept:
    `docs/strategy.md`.
 7. "Can this have a UI?", then "apply b": a built-in web console.
 8. "Improve the readme contemplating these changes": a README restructure.
+9. "What is missing to be hardened for prod": a gap list. Then "fix the gaps
+   and change the name to Cigua and logo and all and colors to make the
+   palette more tropical", "never coauthor by claude", and "finish the
+   ongoing sessions then apply and rename", with a brand-designer color-system
+   brief.
 
 ## Decisions
 
@@ -67,6 +72,9 @@ How this record is kept:
 | D-21 | Coverage honesty ([ADR-0018](../adr/0018-coverage-honesty.md)), plugin lifecycle ([ADR-0019](../adr/0019-plugin-lifecycle.md)), standards posture ([ADR-0020](../adr/0020-standards-posture.md)) | No silent gaps; bounded maintenance; no competing standard |
 | D-22 | Starting market: secure MCP and agent tool use on Kubernetes; competitors integrated (A.I.G, NeMo, TrustyAI, agentgateway) | Win where Thureon is strongest first |
 | D-23 | Built-in web console ([ADR-0025](../adr/0025-built-in-console.md)): server-rendered Go templates, no JavaScript or npm, no database; local `thureon ui` plus Helm `thureon-console` behind gateway OIDC; the only action is deciding approvals through the Scan API; the Backstage plugin stays | Every team gets a console without a new frontend stack |
+| D-24 | No Claude co-author trailer on any commit (user rule). Stripped from all branch commits by a non-interactive reword; trees unchanged | User instruction |
+| D-25 | Rename to **Cigua** ([ADR-0026](../adr/0026-rename-to-cigua.md)): one atomic commit; ids `TH-*` → `CG-*`; module `github.com/cigua/cigua`; API group `cigua.dev`; history files and `thureon.skill` kept | Pre-release, so no migration cost |
+| D-26 | Color system ([brand.md](../brand.md)): primary Caribe teal `#0A6670` / `#3CC4C9`, olive and royal-palm secondaries, sand and palm-shadow neutrals; no orange, red or yellow brand colors; 52 contrast pairs computed and checked by `hack/brand/palette.py --check` | The brief's constraints, verified rather than estimated |
 
 ## Work log
 
@@ -311,6 +319,52 @@ Skipped:
 
 **Coordination:** `thureon-e7` held README edits during the restructure. Its
 pending e2e rows (phase15, phase17) are to be added when they pass.
+
+
+### Finishing sessions, reword, binary purge, rename to Cigua, 2026-12-02
+
+- **Trailer reword:** after `thureon-e7`'s topic commits, every commit on the
+  branch was reworded to drop the Claude trailer. The tree was identical
+  before and after.
+- **Binary purge:** three committed build binaries were removed from the
+  unpushed history with `filter-branch --index-filter`: `thureon` (82 MB),
+  `thureon-worker` (40 MB) and `cmd/thureon-broker/thureon-broker`. They
+  would have bloated the repo, and GitHub rejects files over 100 MB.
+- **Home path:** the absolute home path committed in
+  `examples/redteam/garak-plugins.yaml` was made relative.
+- **Rename:**
+  - `hack`-style script: 91 files moved with `git mv`, 496 files rewritten.
+  - `TH-` ids, `THUREON`/`Thureon`/`thureon` case variants and
+    identifiers were renamed; `thureon.skill` and its CLAUDE.md reference
+    were protected.
+  - Regenerated with the toolchain: proto (buf), Python stubs, CRDs
+    (`cigua.dev_*`) and deepcopy.
+  - Two id patterns the regex missed were fixed by hand: the evidence
+    rule-id regex and the scanner-finding JSON schema.
+- **Brand:**
+  - logos for light and dark mode;
+  - `docs/brand.md`, `docs/assets/brand/{tokens.json,cigua.css}` and
+    `hack/brand/palette.py --check` (52 pairs pass);
+  - the console stylesheet now uses the palette (dark by default, light by
+    `prefers-color-scheme`), with logo variants through `<picture>`;
+  - a Cigua vhs theme, and all five terminal recordings re-recorded live.
+- **Bug found while verifying:** the ML detector hung at startup on an
+  untimed Hugging Face Hub request (an intermittent network stall), even
+  with the models cached. It now runs offline when the models are cached,
+  with bounded Hub timeouts; `CIGUA_ML_ALLOW_DOWNLOAD=1` refreshes. This is
+  also a production fix: no internet needed at startup (SEC-14).
+- **Evidence:**
+  - `make ci` exit 0; golangci-lint 0 issues; Rego tests pass;
+    `helm lint` and template pass; `make bench-gate` passes.
+  - All Python plugins import `cigua_sdk` after `uv sync`.
+  - `hack/e2e/phase4-guard.sh` passes 19/19 through real Envoy under the new
+    names.
+  - Console screenshots were re-taken, in dark and light mode, against a
+    real cigua-guard with a pending approval.
+- **Not changed:**
+  - binary scanner fixtures under `bench/datasets/scanners/corpus` still
+    carry the old name inside their pickle payloads (harmless test data);
+  - dated history in `docs/sessions/*` and `bench/reports/*`.
 
 
 ## Coordination

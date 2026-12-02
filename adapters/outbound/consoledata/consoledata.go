@@ -1,5 +1,5 @@
 // Package consoledata assembles the console's read model (ADR-0025) from
-// sources Thureon already has: the Kubernetes API (cluster mode) or a config
+// sources Cigua already has: the Kubernetes API (cluster mode) or a config
 // directory (local mode), Bench scorecards, Prometheus and the Scan API. A
 // source that fails becomes a warning; the console never fails because one
 // source is down.
@@ -19,11 +19,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/thureon/thureon/adapters/inbound/console"
-	"github.com/thureon/thureon/adapters/outbound/scanapi"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/inbound/console"
+	"github.com/cigua/cigua/adapters/outbound/scanapi"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Source implements console.Data.
@@ -148,11 +148,11 @@ func reportResults(u unstructured.Unstructured) []console.ReportResult {
 
 // metrics queries guard aggregates over the last 24 hours.
 func (s *Source) metrics(ctx context.Context) (*console.Metrics, error) {
-	verdicts, err := s.query(ctx, `sum by (action) (increase(thureon_verdicts_total[24h]))`, "action")
+	verdicts, err := s.query(ctx, `sum by (action) (increase(cigua_verdicts_total[24h]))`, "action")
 	if err != nil {
 		return nil, err
 	}
-	top, err := s.query(ctx, `topk(5, sum by (detection_id) (increase(thureon_detections_total[24h])))`, "detection_id")
+	top, err := s.query(ctx, `topk(5, sum by (detection_id) (increase(cigua_detections_total[24h])))`, "detection_id")
 	if err != nil {
 		return nil, err
 	}

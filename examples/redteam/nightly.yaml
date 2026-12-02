@@ -1,4 +1,4 @@
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: RedTeamCampaign
 metadata:
   name: support-bot-nightly
@@ -11,4 +11,4 @@ spec:
   suites: [full]
   baseline: 5
   apiKeySecretRef: {name: support-bot-llm, key: api-key}
-  judgePluginsConfigMap: thureon-judges
+  judgePluginsConfigMap: cigua-judges

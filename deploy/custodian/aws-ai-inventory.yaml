@@ -1,7 +1,7 @@
 # Cloud Custodian (CNCF Incubating, ADR-0007) policies that inventory AI
-# resources for Thureon. Run in your account, then ingest:
+# resources for Cigua. Run in your account, then ingest:
 #   custodian run -s out deploy/custodian/aws-ai-inventory.yaml
-#   thureon posture --custodian out --policyreport cloud-posture.yaml
+#   cigua posture --custodian out --policyreport cloud-posture.yaml
 # Validated with `custodian validate`.
 policies:
   - name: sagemaker-endpoints
@@ -18,7 +18,7 @@ policies:
     resource: aws.s3
     filters:
       - type: global-grants
-      - "tag:thureon.dev/dataset": present
+      - "tag:cigua.dev/dataset": present
   - name: bedrock-agents
     resource: aws.bedrock-agent
   - name: bedrock-custom-models

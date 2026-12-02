@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // PredicateAuditCheckpoint is the in-toto predicate type of a signed audit
 // checkpoint.
-const PredicateAuditCheckpoint = "https://thureon.dev/attestation/audit-checkpoint/v1"
+const PredicateAuditCheckpoint = "https://cigua.dev/attestation/audit-checkpoint/v1"
 
 // AuditTrail is the tamper-evident audit log (Phase 20.6, threat T120).
 // Entries form a SHA-256 hash chain: each entry hashes its sequence number,
@@ -28,7 +28,7 @@ type AuditTrail struct {
 	Store  ports.AuditStore
 	Signer ports.AttestationSigner // signs and verifies checkpoints
 	Clock  ports.Clock
-	// Name identifies the log in checkpoint subjects (default "thureon-audit").
+	// Name identifies the log in checkpoint subjects (default "cigua-audit").
 	Name string
 
 	mu sync.Mutex // serializes Append within one process
@@ -36,7 +36,7 @@ type AuditTrail struct {
 
 func (uc *AuditTrail) name() string {
 	if uc.Name == "" {
-		return "thureon-audit"
+		return "cigua-audit"
 	}
 	return uc.Name
 }

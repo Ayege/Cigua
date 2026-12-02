@@ -11,11 +11,11 @@ a bespoke web UI adds a frontend stack, auth and hosting to maintain.
 ## Decision
 
 Ship a **Backstage** (CNCF Incubating; allowed with this ADR per ADR-0001)
-frontend plugin, `console/backstage-plugin-thureon`. It reads Thureon's CRDs
+frontend plugin, `console/backstage-plugin-cigua`. It reads Cigua's CRDs
 (`AIAsset`, `RedTeamCampaign`) and PolicyReports through the Backstage
-Kubernetes proxy, so it needs no Thureon backend, database or extra
+Kubernetes proxy, so it needs no Cigua backend, database or extra
 credentials. Metrics dashboards ship as a Grafana dashboard
-(`deploy/grafana/thureon-dashboard.json`) over the guard's Prometheus metrics.
+(`deploy/grafana/cigua-dashboard.json`) over the guard's Prometheus metrics.
 
 ## Consequences
 

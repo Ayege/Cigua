@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // GCPWorkloadIdentity mints a Google access token through Workload Identity

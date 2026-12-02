@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1.7
-# Thureon Extractor plugin: doc-extractor (Phase 15.5, ADR-0014).
+# Cigua Extractor plugin: doc-extractor (Phase 15.5, ADR-0014).
 # Apache Tika 3.4.0 (Apache-2.0) + pdfminer.six (MIT), sandboxed per SEC-02.
 #
 # Build from the repository root:
-#   docker build -f plugins/doc-extractor/Dockerfile -t thureon-doc-extractor .
+#   docker build -f plugins/doc-extractor/Dockerfile -t cigua-doc-extractor .
 # Run with no network, a read-only root and a writable /tmp:
 #   docker run --rm --network none --read-only --tmpfs /tmp:size=512m \
-#     --memory 2g --pids-limit 256 -p 127.0.0.1:50071:50071 thureon-doc-extractor
+#     --memory 2g --pids-limit 256 -p 127.0.0.1:50071:50071 cigua-doc-extractor
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2e4e1e333f7d67fbdd923d00a506a516a
 
@@ -34,7 +34,7 @@ COPY --from=build /opt/venv /opt/venv
 COPY plugins/doc-extractor/extractor.py plugins/doc-extractor/worker.py plugins/doc-extractor/tika-config.xml /app/
 RUN chmod 0444 /opt/tika/tika-server-standard.jar /app/*
 ENV PATH=/opt/venv/bin:$PATH \
-    THUREON_TIKA_JAR=/opt/tika/tika-server-standard.jar \
+    CIGUA_TIKA_JAR=/opt/tika/tika-server-standard.jar \
     TMPDIR=/tmp \
     PYTHONDONTWRITEBYTECODE=1 \
     JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=/tmp -Duser.home=/tmp"

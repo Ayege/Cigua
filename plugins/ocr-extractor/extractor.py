@@ -1,4 +1,4 @@
-"""Thureon ocr-extractor: Extractor plugin for images and scanned PDFs (Phase 15.6, ADR-0014).
+"""Cigua ocr-extractor: Extractor plugin for images and scanned PDFs (Phase 15.6, ADR-0014).
 
 Upstream engines (Tier C, out of process):
   * Tesseract 5 (Apache-2.0) with Leptonica (BSD-2), run as a child process
@@ -11,13 +11,13 @@ What it reports:
   * low-contrast text: ink within a few gray levels of the background, which
     a human misses and a vision model reads ("frame:N/hidden:low-contrast");
   * text in image metadata (PNG text chunks, EXIF), flagged hidden;
-  * PDFs (opt-in, --pdf or THUREON_OCR_PDF=1): the OCR of each rendered page,
+  * PDFs (opt-in, --pdf or CIGUA_OCR_PDF=1): the OCR of each rendered page,
     and the text-layer lines that do not appear on the rendered page
     ("page:N/hidden:text-layer-only"): white-on-white, covered or clipped
     text that a model reading the text layer would follow.
 
 Nothing is fetched. Run:  uv run python extractor.py [--pdf] 127.0.0.1:50072
-Env: THUREON_OCR_LANGS (default "eng"), TESSERACT_BIN (default "tesseract").
+Env: CIGUA_OCR_LANGS (default "eng"), TESSERACT_BIN (default "tesseract").
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ import time
 
 import grpc
 
-from thureon_sdk import ExtractError, ExtractResult, Extractor, Segment, run_isolated, run_python_worker, serve_extractor
+from cigua_sdk import ExtractError, ExtractResult, Extractor, Segment, run_isolated, run_python_worker, serve_extractor
 
 log = logging.getLogger("ocr-extractor")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -153,8 +153,8 @@ class OCRExtractor(Extractor):
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     args = [a for a in sys.argv[1:] if a != "--pdf"]
-    pdf = "--pdf" in sys.argv[1:] or os.environ.get("THUREON_OCR_PDF") == "1"
-    ext = OCRExtractor(os.environ.get("TESSERACT_BIN", "tesseract"), os.environ.get("THUREON_OCR_LANGS", "eng"), pdf)
+    pdf = "--pdf" in sys.argv[1:] or os.environ.get("CIGUA_OCR_PDF") == "1"
+    ext = OCRExtractor(os.environ.get("TESSERACT_BIN", "tesseract"), os.environ.get("CIGUA_OCR_LANGS", "eng"), pdf)
     serve_extractor(ext, args[0] if args else "127.0.0.1:50072")
 
 

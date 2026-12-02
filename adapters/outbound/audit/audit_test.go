@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/outbound/attest"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/outbound/attest"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func signer(t *testing.T) *attest.Signer {

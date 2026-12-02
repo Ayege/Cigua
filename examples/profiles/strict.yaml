@@ -1,4 +1,4 @@
-apiVersion: thureon.dev/v1alpha1
+apiVersion: cigua.dev/v1alpha1
 kind: SecurityProfile
 metadata:
   name: strict
@@ -7,6 +7,6 @@ spec:
   failOn: medium
   failureModes: {PROMPT: closed, RESPONSE: closed, TOOL_CALL: closed, TOOL_RESULT: closed}
   detections:
-    - {id: TH-DLP-001, action: block, threshold: "0.5"}
+    - {id: CG-DLP-001, action: block, threshold: "0.5"}
   maxRiskScore: 20
   maxRiskRegression: 0

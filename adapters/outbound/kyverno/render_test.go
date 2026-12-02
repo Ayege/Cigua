@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestRender(t *testing.T) {
@@ -23,9 +23,9 @@ func TestRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(p)
-	for _, want := range []string{`"kind":"ImageValidatingPolicy"`, `"name":"thureon-models"`, `"Deny"`, `"insecureIgnoreTlog":true`,
-		`"type":"https://thureon.dev/attestation/scan/v1"`, "extractPayload(image, attestations.att0).passed == true",
-		"verifyImageSignatures(image, [attestors.thureon])", `"glob":"registry.example/models/*"`} {
+	for _, want := range []string{`"kind":"ImageValidatingPolicy"`, `"name":"cigua-models"`, `"Deny"`, `"insecureIgnoreTlog":true`,
+		`"type":"https://cigua.dev/attestation/scan/v1"`, "extractPayload(image, attestations.att0).passed == true",
+		"verifyImageSignatures(image, [attestors.cigua])", `"glob":"registry.example/models/*"`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("rendered policy missing %q:\n%s", want, b)
 		}

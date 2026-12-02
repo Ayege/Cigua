@@ -20,12 +20,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/thureon/thureon/adapters/outbound/argo"
-	"github.com/thureon/thureon/api/v1alpha1"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/outbound/argo"
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func scheme(t *testing.T) *runtime.Scheme {
@@ -49,7 +49,7 @@ func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
 	}
 	got := &unstructured.Unstructured{}
 	got.SetGroupVersionKind(ClusterPolicyGVK)
-	if err := c.Get(context.Background(), client.ObjectKey{Name: "thureon-models"}, got); err != nil {
+	if err := c.Get(context.Background(), client.ObjectKey{Name: "cigua-models"}, got); err != nil {
 		t.Fatalf("ClusterPolicy not created: %v", err)
 	}
 	if got.GetOwnerReferences()[0].Name != "models" {
@@ -58,7 +58,7 @@ func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
 	// Update the ScanPolicy; the ClusterPolicy follows.
 	var cur v1alpha1.ScanPolicy
 	_ = c.Get(context.Background(), req.NamespacedName, &cur)
-	if cur.Status.GeneratedPolicy != "thureon-models" {
+	if cur.Status.GeneratedPolicy != "cigua-models" {
 		t.Fatalf("status not updated: %+v", cur.Status)
 	}
 	cur.Spec.Mode = "Audit"
@@ -68,7 +68,7 @@ func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
 	if _, err := r.Reconcile(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
-	_ = c.Get(context.Background(), client.ObjectKey{Name: "thureon-models"}, got)
+	_ = c.Get(context.Background(), client.ObjectKey{Name: "cigua-models"}, got)
 	acts := got.Object["spec"].(map[string]any)["validationActions"].([]any)
 	if acts[0] != "Audit" {
 		t.Fatalf("policy not updated: %v", acts)
@@ -122,15 +122,15 @@ func TestSkillTrustLifecycle(t *testing.T) {
 func TestGuardConfigRendersConfigMap(t *testing.T) {
 	s := scheme(t)
 	_ = corev1.AddToScheme(s)
-	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "thureon-system"}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
+	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "cigua-system"}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
 	ap := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "support", Namespace: "agents"}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://x/*"}}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(prof, ap).Build()
-	r := &GuardConfigReconciler{Client: c, Namespace: "thureon-system", Name: "thureon-guard-config"}
+	r := &GuardConfigReconciler{Client: c, Namespace: "cigua-system", Name: "cigua-guard-config"}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{}); err != nil {
 		t.Fatal(err)
 	}
 	var cm corev1.ConfigMap
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "thureon-system", Name: "thureon-guard-config"}, &cm); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "cigua-system", Name: "cigua-guard-config"}, &cm); err != nil {
 		t.Fatal(err)
 	}
 	y, ok := cm.Data["agentpolicy.agents.support.yaml"]
@@ -156,7 +156,7 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}, JudgePluginsConfigMap: "judges"}}
 	finished := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow",
-		"metadata": map[string]any{"name": "thureon-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"thureon.dev/campaign": "nightly"}},
+		"metadata": map[string]any{"name": "cigua-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"cigua.dev/campaign": "nightly"}},
 		"status": map[string]any{"phase": "Failed", "finishedAt": "2026-12-01T02:10:00Z", "nodes": map[string]any{
 			"n1": map[string]any{"outputs": map[string]any{"parameters": []any{map[string]any{"name": "report",
 				"value": `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`}}}}}},
@@ -168,11 +168,11 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 	}
 	cw := &unstructured.Unstructured{}
 	cw.SetGroupVersionKind(argoGVK)
-	if err := cl.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "thureon-rt-nightly"}, cw); err != nil {
+	if err := cl.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "cigua-rt-nightly"}, cw); err != nil {
 		t.Fatalf("CronWorkflow not created: %v", err)
 	}
 	b, _ := json.Marshal(cw.Object)
-	for _, want := range []string{`"schedules":["0 2 * * *"]`, `"--baseline-risk","10"`, `"secretKeyRef":{"key":"key","name":"llm"}`, `/etc/thureon/plugins/plugins.yaml`} {
+	for _, want := range []string{`"schedules":["0 2 * * *"]`, `"--baseline-risk","10"`, `"secretKeyRef":{"key":"key","name":"llm"}`, `/etc/cigua/plugins/plugins.yaml`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("CronWorkflow missing %s", want)
 		}
@@ -193,14 +193,14 @@ func (s staticSource) Discover(context.Context) ([]domain.Asset, error) { return
 
 func TestInventoryLoop(t *testing.T) {
 	s := scheme(t)
-	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{ManagedByLabelKey: "thureon"}}}
+	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{ManagedByLabelKey: "cigua"}}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(stale).Build()
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RulePosture: func(in map[string]any) domain.Decision {
 		a := in["assets"].([]any)[0].(map[string]any)
-		return domain.Decision{Extra: map[string]any{"violations": []any{map[string]any{"asset_id": a["id"], "detection_id": "TH-POS-001", "message": "public"}}}}
+		return domain.Decision{Extra: map[string]any{"violations": []any{map[string]any{"asset_id": a["id"], "detection_id": "CG-POS-001", "message": "public"}}}}
 	}}}
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-POS-001", Title: "Public endpoint", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
-	l := &InventoryLoop{Client: c, Fallback: "thureon-system",
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-POS-001", Title: "Public endpoint", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
+	l := &InventoryLoop{Client: c, Fallback: "cigua-system",
 		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
 			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai", "exposure": "public"}}}}}},
 		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
@@ -214,17 +214,17 @@ func TestInventoryLoop(t *testing.T) {
 	}
 	pr := &unstructured.Unstructured{}
 	pr.SetGroupVersionKind(schema.GroupVersionKind{Group: "wgpolicyk8s.io", Version: "v1alpha2", Kind: "PolicyReport"})
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "thureon-ai-posture"}, pr); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "cigua-ai-posture"}, pr); err != nil {
 		t.Fatalf("PolicyReport not written: %v", err)
 	}
 	res, _, _ := unstructured.NestedSlice(pr.Object, "results")
-	if len(res) != 1 || res[0].(map[string]any)["policy"] != "TH-POS-001" {
+	if len(res) != 1 || res[0].(map[string]any)["policy"] != "CG-POS-001" {
 		t.Fatalf("unexpected results %v", res)
 	}
 }
 
 // The register is written by people: an inventory run keeps it and posture
-// sees it (Phase 20.4, TH-POS-017).
+// sees it (Phase 20.4, CG-POS-017).
 func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 	s := scheme(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()

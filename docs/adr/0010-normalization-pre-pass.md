@@ -5,8 +5,8 @@
 
 ## Context
 
-The red team and Thureon Bench showed that simple obfuscation evades every
-detector Thureon runs. In the baseline, leetspeak recall was 0.47 for the ML
+The red team and Cigua Bench showed that simple obfuscation evades every
+detector Cigua runs. In the baseline, leetspeak recall was 0.47 for the ML
 classifier and 0.17 for Coraza/CRS; base64 recall was 0.56 and 0.0. Each
 plugin could add its own de-obfuscation, but that would repeat the same logic
 in every plugin, in different languages, with different gaps (DRY), and new
@@ -34,7 +34,7 @@ plugins would start out vulnerable.
 4. A failure of the variant call alone is ignored; a failure of the original
    call follows the route's failure mode as before.
 5. On by default. `InspectContent.NoNormalize` turns it off, and
-   `thureon bench run --raw` measures a bare plugin.
+   `cigua bench run --raw` measures a bare plugin.
 
 ## Consequences
 

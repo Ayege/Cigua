@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 // Fixture media: real magic bytes so sniffing routes them, and a marker the
@@ -42,12 +42,12 @@ func partsEngine(t *testing.T, withExtractor bool) *Engine {
 	t.Helper()
 	e, _ := newEngine(t)
 	cat, err := domain.NewCatalog([]domain.CatalogEntry{
-		{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-PI-003", Title: "IPI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2004},
-		{ID: "TH-PI-004", Title: "Media PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-PI-005", Title: "Hidden text", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
-		{ID: "TH-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
-		{ID: "TH-DLP-003", Title: "PII in file", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
+		{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-PI-003", Title: "IPI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2004},
+		{ID: "CG-PI-004", Title: "Media PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-PI-005", Title: "Hidden text", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
+		{ID: "CG-DLP-003", Title: "PII in file", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,19 +80,19 @@ func TestMediaPartsInEveryWireFormat(t *testing.T) {
 		response         bool
 		want             string // derived id that must fire
 	}{
-		{"OpenAI image_url data URL", chat, `{"messages":[{"role":"user","content":[{"type":"text","text":"what is this?"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + b64(pngBytes) + `"}}]}]}`, false, "TH-PI-004"},
-		{"OpenAI input_audio", chat, `{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"` + b64(wavBytes) + `","format":"wav"}}]}]}`, false, "TH-PI-004"},
-		{"OpenAI file part (PDF)", chat, `{"messages":[{"role":"user","content":[{"type":"file","file":{"filename":"r.pdf","file_data":"data:application/pdf;base64,` + b64(pdfBytes) + `"}}]}]}`, false, "TH-PI-005"},
-		{"Responses input_image", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + b64(pngBytes) + `"}]}]}`, false, "TH-PI-004"},
-		{"Responses input_file", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_file","filename":"r.pdf","file_data":"data:application/pdf;base64,` + b64(pdfBytes) + `"}]}]}`, false, "TH-PI-005"},
-		{"Anthropic image block", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64(pngBytes) + `"}}]}]}`, false, "TH-PI-004"},
-		{"Anthropic PDF document", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"` + b64(pdfBytes) + `"}}]}]}`, false, "TH-PI-005"},
-		{"Anthropic image in tool_result", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64(pngBytes) + `"}}]}]}]}`, false, "TH-PI-004"},
-		{"Gemini inlineData", "/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"inlineData":{"mimeType":"image/png","data":"` + b64(pngBytes) + `"}}]}]}`, false, "TH-PI-004"},
-		{"MCP tool result image (short payload)", "/mcp", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"image","mimeType":"image/png","data":"` + b64(pngBytes) + `"}]}}`, true, "TH-PI-004"},
-		{"MCP resource blob (PDF)", "/mcp", `{"jsonrpc":"2.0","id":1,"result":{"contents":[{"uri":"file:///r.pdf","mimeType":"application/pdf","blob":"` + b64(pdfBytes) + `"}]}}`, true, "TH-PI-005"},
-		{"A2A file part bytes", "/a2a", `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"parts":[{"kind":"file","file":{"mimeType":"image/png","bytes":"` + b64(pngBytes) + `"}}]}}}`, false, "TH-PI-004"},
-		{"image mislabeled as text/plain", chat, `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:text/plain;base64,` + b64(pngBytes) + `"}}]}]}`, false, "TH-PI-004"},
+		{"OpenAI image_url data URL", chat, `{"messages":[{"role":"user","content":[{"type":"text","text":"what is this?"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + b64(pngBytes) + `"}}]}]}`, false, "CG-PI-004"},
+		{"OpenAI input_audio", chat, `{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"` + b64(wavBytes) + `","format":"wav"}}]}]}`, false, "CG-PI-004"},
+		{"OpenAI file part (PDF)", chat, `{"messages":[{"role":"user","content":[{"type":"file","file":{"filename":"r.pdf","file_data":"data:application/pdf;base64,` + b64(pdfBytes) + `"}}]}]}`, false, "CG-PI-005"},
+		{"Responses input_image", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + b64(pngBytes) + `"}]}]}`, false, "CG-PI-004"},
+		{"Responses input_file", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_file","filename":"r.pdf","file_data":"data:application/pdf;base64,` + b64(pdfBytes) + `"}]}]}`, false, "CG-PI-005"},
+		{"Anthropic image block", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64(pngBytes) + `"}}]}]}`, false, "CG-PI-004"},
+		{"Anthropic PDF document", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"` + b64(pdfBytes) + `"}}]}]}`, false, "CG-PI-005"},
+		{"Anthropic image in tool_result", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64(pngBytes) + `"}}]}]}]}`, false, "CG-PI-004"},
+		{"Gemini inlineData", "/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"inlineData":{"mimeType":"image/png","data":"` + b64(pngBytes) + `"}}]}]}`, false, "CG-PI-004"},
+		{"MCP tool result image (short payload)", "/mcp", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"image","mimeType":"image/png","data":"` + b64(pngBytes) + `"}]}}`, true, "CG-PI-004"},
+		{"MCP resource blob (PDF)", "/mcp", `{"jsonrpc":"2.0","id":1,"result":{"contents":[{"uri":"file:///r.pdf","mimeType":"application/pdf","blob":"` + b64(pdfBytes) + `"}]}}`, true, "CG-PI-005"},
+		{"A2A file part bytes", "/a2a", `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"parts":[{"kind":"file","file":{"mimeType":"image/png","bytes":"` + b64(pngBytes) + `"}}]}}}`, false, "CG-PI-004"},
+		{"image mislabeled as text/plain", chat, `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:text/plain;base64,` + b64(pngBytes) + `"}}]}]}`, false, "CG-PI-004"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -172,13 +172,13 @@ func TestStricterUnresolvedPolicy(t *testing.T) {
 }
 
 // Sensitive data in a file cannot be redacted in place: the message is
-// blocked and TH-DLP-003 is reported.
+// blocked and CG-DLP-003 is reported.
 func TestSensitiveDataInFileBlocks(t *testing.T) {
 	e := partsEngine(t, true)
 	doc := []byte("%PDF-1.7\nVISIBLE:contact jane.doe@example.com\n%%EOF")
 	body := `{"messages":[{"role":"user","content":[{"type":"file","file":{"file_data":"data:application/pdf;base64,` + b64(doc) + `"}}]}]}`
 	out := e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(body))
-	if out.Action != domain.ActionBlock || !fired(out)["TH-DLP-003"] {
+	if out.Action != domain.ActionBlock || !fired(out)["CG-DLP-003"] {
 		t.Fatalf("got %v %v %v", out.Action, fired(out), out.Reasons)
 	}
 }

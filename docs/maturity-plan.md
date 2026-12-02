@@ -1,6 +1,6 @@
 # Maturity plan (Phases 9–14)
 
-Goal: take Thureon from "every phase demoed end to end" to a **v1.0 that teams
+Goal: take Cigua from "every phase demoed end to end" to a **v1.0 that teams
 can trust in production**. That means broad vendor coverage, complete scanners,
 measured detection quality, a learning loop, and documentation for both users
 and contributors.
@@ -84,10 +84,10 @@ items and decisions"):
 | Azure/GCP Custodian policies not validated | Phase 11.4 |
 | CI never run on GitHub; Scorecard, CLOMonitor and OSS-Fuzz need a public repo | **Blocked** on the GitHub org decision |
 
-### Phase 9: Thureon Bench and quality harness (was 4b)
+### Phase 9: Cigua Bench and quality harness (was 4b)
 
 > **Status (2026-12-02): done for the reference plugins.** Done:
-> - harness (`RunBench`), Rego gate, seed suite, JSONL importer and `thureon bench` CLI;
+> - harness (`RunBench`), Rego gate, seed suite, JSONL importer and `cigua bench` CLI;
 > - scorecards for coraza-crs and ml-detectors, plus the
 >   [baseline report](../bench/reports/2026-12-02-baseline.md) with 9 findings;
 > - fuzzing of the guard, attestation and agent-config parsers (no crashes);
@@ -105,7 +105,7 @@ Single source: `bench/` (datasets as pinned references, harness, scorecards),
 behind a new `ScorecardStore` port.
 
 **9.1 Harness**
-- `thureon bench run --detector <name> --suite <suite>` replays a dataset
+- `cigua bench run --detector <name> --suite <suite>` replays a dataset
   through the *same* `InspectContent` use case and plugin runtime used in
   production. This tests the real pipeline, not the bare model.
 - Outputs `bench/scorecards/<plugin>@<version>.yaml` with, per detection id:
@@ -131,7 +131,7 @@ behind a new `ScorecardStore` port.
 | Detection | Candidate corpora |
 |---|---|
 | Prompt injection / jailbreak | deepset prompt-injections, JailbreakBench, HarmBench, WildJailbreak, Lakera Gandalf/PINT, BIPIA (indirect), garak probe outputs |
-| Over-blocking (benign) | XSTest, benign chat samples, Thureon "hard negatives" (security talk that is not an attack) |
+| Over-blocking (benign) | XSTest, benign chat samples, Cigua "hard negatives" (security talk that is not an attack) |
 | Agent / tool-result hijack | AgentDojo, InjecAgent |
 | DLP | ai4privacy PII sets (check the license per version), synthetic Presidio-generated data |
 | Toxicity | ToxicChat (non-commercial; internal use only if allowed), Jigsaw-derived sets |
@@ -139,7 +139,7 @@ behind a new `ScorecardStore` port.
 | SQLi / command injection | CRS regression tests, public payload lists, benign SQL-heavy prompts |
 | Code safety | CyberSecEval (PurpleLlama) |
 | Model / supply chain | ModelScan and picklescan test corpora, published malicious-model research samples (sandboxed) |
-| Field data | `thureon-field` private split built by Phase 12 (never published) |
+| Field data | `cigua-field` private split built by Phase 12 (never published) |
 
 **9.3 Gates and selection**
 - CI gate: a plugin upgrade fails if F1 drops more than 2 points or benign FPR
@@ -190,7 +190,7 @@ Record every change with its scorecard delta in the CHANGELOG.
 - Model formats: safetensors header/metadata checks, **GGUF and
   `tokenizer_config.json` Jinja chat-template injection**, ONNX external-data
   path traversal, Keras Lambda layers, TF SavedModel ops, joblib/NumPy pickles.
-  Prefer upstream (ModelScan) and add a Thureon rule only when nothing upstream
+  Prefer upstream (ModelScan) and add a Cigua rule only when nothing upstream
   covers the format.
 - Promote Cisco MCP Scanner and Cisco Skill Scanner to plugins (YARA engine;
   LLM and Cisco API engines off by default).
@@ -275,7 +275,7 @@ recorded fixtures, an example and a vendor guide page.
 
 **11.4 CI/CD, registries, clouds**
 - CI: GitLab CI component, Azure DevOps task, Jenkins, Bitbucket and Tekton
-  task, all wrapping the same `thureon ci` (container image plus profile).
+  task, all wrapping the same `cigua ci` (container image plus profile).
 - Registries: OCI (ECR, GAR, ACR, Harbor), HF Hub, MLflow and Kubeflow Model
   Registry as `ArtifactFetcher` adapters for scanning and admission.
 - Cloud AI-SPM (Custodian policies plus mappings): Bedrock Guardrails,
@@ -296,7 +296,7 @@ fixtures. A finding reaches at least three SIEMs in an e2e run.
 
 ### Phase 12: Continuous learning
 
-Thureon learns by **selecting, tuning and regression-testing**, not by
+Cigua learns by **selecting, tuning and regression-testing**, not by
 training its own models.
 
 ```
@@ -329,10 +329,10 @@ runtime verdict ─► feedback (TP/FP label, appeal) ─► redacted sample sto
 - **Threat intel ingestion (scheduled):** new garak/PyRIT probes, MITRE ATLAS
   and OWASP updates, AVID and OSV advisories for AI packages. The output is
   catalog updates, new red-team probes and new posture rules, opened as PRs.
-  **Done (2026-12-02, ADR-0011):** `thureon intel sync|list` with an OSV
+  **Done (2026-12-02, ADR-0011):** `cigua intel sync|list` with an OSV
   `AdvisorySource` and an offline `AdvisoryStore` cache; MCP launch commands
   and the AI package watchlist are matched in core (`MatchAdvisories`) and
-  reported as TH-POS-012 (vulnerable) and TH-POS-013 (malicious); a daily
+  reported as CG-POS-012 (vulnerable) and CG-POS-013 (malicious); a daily
   workflow opens an issue with new advisories and Bench dataset drift;
   Dependabot proposes upstream detector and probe upgrades (Coraza/CRS,
   garak, modelscan, picklescan, ML detectors), each gated by Bench; the scan
@@ -342,7 +342,7 @@ runtime verdict ─► feedback (TP/FP label, appeal) ─► redacted sample sto
   detection on label sources, and a hard rule that labels never remove a
   BLOCK decision without review.
 - **Dataset export:** labeled field data as JSONL/HF datasets so users or
-  upstream maintainers can fine-tune *their* detectors. Thureon then benchmarks
+  upstream maintainers can fine-tune *their* detectors. Cigua then benchmarks
   the result as a new plugin version.
 
 **Exit:** a false positive labeled in the console produces a calibrated

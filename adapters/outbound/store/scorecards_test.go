@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestScorecardsRoundTrip(t *testing.T) {
@@ -13,7 +13,7 @@ func TestScorecardsRoundTrip(t *testing.T) {
 	st := Scorecards{Dir: t.TempDir()}
 	old := domain.Scorecard{Detector: "ml", Version: "1.0", Suite: "seed", Created: time.Unix(100, 0),
 		Threshold: 0.5, Samples: 10, P95: 12500 * time.Microsecond,
-		Detections: []domain.DetectionScore{{ID: "TH-PI-001", TP: 4, FN: 1, TN: 5, Precision: 1, Recall: 0.8, F1: 0.8889, Misses: []string{"p3"}}},
+		Detections: []domain.DetectionScore{{ID: "CG-PI-001", TP: 4, FN: 1, TN: 5, Precision: 1, Recall: 0.8, F1: 0.8889, Misses: []string{"p3"}}},
 		Mutations:  []domain.MutationScore{{Mutation: "leetspeak", Positives: 5, Flagged: 1, Recall: 0.2}},
 		Languages:  []domain.LanguageScore{{Language: "es", TP: 1, Recall: 1}},
 	}

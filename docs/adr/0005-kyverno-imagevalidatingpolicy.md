@@ -21,7 +21,7 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
 
 ## Decision
 
-- The operator and `thureon admission render` generate
+- The operator and `cigua admission render` generate
   `ImageValidatingPolicy` (v1): `verifyImageSignatures`,
   `verifyAttestationSignatures` and `extractPayload(...).passed == true` CEL
   validations, namespace selector, `Deny`/`Audit` actions.
@@ -29,7 +29,7 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
   Fulcio, entries in Rekor) or with keys plus a Rekor log
   (`ScanPolicy.spec.transparencyLog: true`). Offline key-only attestations
   are not admitted by Kyverno 1.20.
-- `thureon admit` (Thureon's own verifier, same Rego admission rule) works
+- `cigua admit` (Cigua's own verifier, same Rego admission rule) works
   offline and backs CI pre-checks.
 
 ## Consequences
@@ -42,7 +42,7 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
 
 ## Alternatives considered
 
-- **A Thureon admission webhook**: duplicates Kyverno (a Graduated project)
+- **A Cigua admission webhook**: duplicates Kyverno (a Graduated project)
   and violates the "mature tools only" principle.
 - **Uploading test signatures to public Rekor** from local runs: publishes
   data externally; not done without the maintainer's approval.

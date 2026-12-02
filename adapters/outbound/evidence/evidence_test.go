@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/catalog"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/policies"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/policies"
 )
 
 var now = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
@@ -41,10 +41,10 @@ func TestDetectionAndPolicy(t *testing.T) {
 			t.Errorf("policy evidence missing tag %s", want)
 		}
 	}
-	disabled["TH-DLP-001"] = true
+	disabled["CG-DLP-001"] = true
 	dir := t.TempDir()
 	plugins := write(t, dir, "plugins.yaml", "plugins:\n  - {name: toy-detector, kind: Detector, endpoint: \"x:1\"}\n  - {name: mystery, kind: Detector, endpoint: \"x:2\"}\n")
-	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, true, []domain.DetectionID{"TH-EXF-001"}, disabled)
+	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, true, []domain.DetectionID{"CG-EXF-001"}, disabled)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +54,12 @@ func TestDetectionAndPolicy(t *testing.T) {
 		all = append(all, e.Covers...)
 		details = append(details, e.Detail)
 	}
-	for _, want := range []domain.DetectionID{"TH-EXF-001", "TH-PI-001", "TH-SC-001"} {
+	for _, want := range []domain.DetectionID{"CG-EXF-001", "CG-PI-001", "CG-SC-001"} {
 		if !slices.Contains(all, want) {
 			t.Errorf("coverage missing %s: %v", want, all)
 		}
 	}
-	if slices.Contains(all, "TH-DLP-001") {
+	if slices.Contains(all, "CG-DLP-001") {
 		t.Error("an id a profile disables is not coverage")
 	}
 	if !strings.Contains(strings.Join(details, ";"), "not in the plugin index: mystery") {
@@ -106,8 +106,8 @@ func TestRegisterAndRuleIDs(t *testing.T) {
 	if ev, _ := Register(now, "register.yaml", assets); ev.Passed || !strings.Contains(ev.Detail, "code-review-agent (missing owner)") {
 		t.Fatalf("incomplete entry must be named: %+v", ev)
 	}
-	ids, err := RuleIDs(policies.Bundle, "rego/thureon/posture.rego", catalog.Default())
-	if err != nil || !slices.Contains(ids, "TH-POS-017") || !slices.Contains(ids, "TH-POS-001") {
+	ids, err := RuleIDs(policies.Bundle, "rego/cigua/posture.rego", catalog.Default())
+	if err != nil || !slices.Contains(ids, "CG-POS-017") || !slices.Contains(ids, "CG-POS-001") {
 		t.Fatalf("posture rule ids: %v %v", ids, err)
 	}
 	if ev, err := Audit(context.Background(), now, t.TempDir(), nil); err != nil || ev.Passed {

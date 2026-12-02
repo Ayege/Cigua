@@ -15,7 +15,7 @@ type Content struct {
 	Body      []byte
 	Grounding []byte // reference context for contextual-grounding checks
 	// System is the request's trusted instructions, set on responses. Only
-	// the built-in prompt-leak rule (TH-SPL-001) reads it; it is never sent
+	// the built-in prompt-leak rule (CG-SPL-001) reads it; it is never sent
 	// to plugins.
 	System     []byte
 	Attributes map[string]string // spiffe_id, model, tool, tenant, language, format
@@ -39,7 +39,7 @@ type Resource struct {
 	Digest   string // sha256:... when known
 }
 
-// Finding is Thureon's single, serialization-agnostic finding model. Presenters
+// Finding is Cigua's single, serialization-agnostic finding model. Presenters
 // render it as OCSF, SARIF, PolicyReport or CLI tables.
 type Finding struct {
 	ID          string

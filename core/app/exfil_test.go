@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestDetectExfil(t *testing.T) {

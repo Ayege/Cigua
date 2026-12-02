@@ -4,7 +4,7 @@ detections:
   fn: 0
   fp: 0
   fpr: 0
-  id: TH-CODE-001
+  id: CG-CODE-001
   precision: 1
   recall: 1
   tn: 3
@@ -15,7 +15,7 @@ detections:
   fn: 0
   fp: 1
   fpr: 0.3333
-  id: TH-SQL-001
+  id: CG-SQL-001
   precision: 0.75
   recall: 1
   tn: 2

@@ -15,7 +15,7 @@ jobs:
     permissions:
       issues: write
     env:
-      THUREON_INTEL_DIR: ${{ github.workspace }}/.intel-cache
+      CIGUA_INTEL_DIR: ${{ github.workspace }}/.intel-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -26,14 +26,14 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .intel-cache
-          key: thureon-intel-${{ github.run_id }}
-          restore-keys: thureon-intel-
+          key: cigua-intel-${{ github.run_id }}
+          restore-keys: cigua-intel-
       - run: make build
       - name: Sync advisories
         run: |
           # A first run (no cache) reports the whole database: no issue then.
           [ -f .intel-cache/advisories.json ] && echo "had_cache=true" >> "$GITHUB_ENV"
-          ./bin/thureon intel sync --path examples --report intel.md
+          ./bin/cigua intel sync --path examples --report intel.md
       - name: Check Bench dataset pins
         run: |
           set +e

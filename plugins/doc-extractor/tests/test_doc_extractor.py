@@ -10,12 +10,12 @@ sys.path.insert(0, HERE)
 
 import fixtures as fx  # noqa: E402
 from extractor import WORKER, DocExtractor, Tika, tika_segments  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2 as pb  # noqa: E402
-from thureon.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
-from thureon_sdk import ExtractError, run_python_worker  # noqa: E402
-from thureon_sdk.extractor import build_extractor_server  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2 as pb  # noqa: E402
+from cigua.plugin.v1 import plugin_pb2_grpc as pbg  # noqa: E402
+from cigua_sdk import ExtractError, run_python_worker  # noqa: E402
+from cigua_sdk.extractor import build_extractor_server  # noqa: E402
 
-TIKA_JAR = os.environ.get("THUREON_TIKA_JAR") or os.path.expanduser("~/.cache/thureon/tika/tika-server-standard-3.4.0.jar")
+TIKA_JAR = os.environ.get("CIGUA_TIKA_JAR") or os.path.expanduser("~/.cache/cigua/tika/tika-server-standard-3.4.0.jar")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -143,7 +143,7 @@ def test_grpc_pdf_and_limits(stub):
 def test_grpc_docx_through_tika(stub):
     s, has_tika = stub
     if not has_tika:
-        pytest.skip(f"Tika jar not found at {TIKA_JAR}; set THUREON_TIKA_JAR")
+        pytest.skip(f"Tika jar not found at {TIKA_JAR}; set CIGUA_TIKA_JAR")
     r = s.Extract(pb.ExtractRequest(media_type=DOCX, data=fx.docx_hidden()), timeout=60)
     body = [seg for seg in r.segments if seg.locator == "body"]
     assert body and "Quarterly report" in body[0].text

@@ -30,7 +30,7 @@ type Profile struct {
 	// Topics for custom topic guardrails.
 	AllowedTopics, BlockedTopics []string
 	// AllowedRenderDomains are hosts whose markdown images and links in
-	// responses are trusted (TH-EXF-001); subdomains match.
+	// responses are trusted (CG-EXF-001); subdomains match.
 	AllowedRenderDomains []string
 	// Multimodal limits extraction and sets the action for parts that cannot
 	// be inspected (ADR-0014).

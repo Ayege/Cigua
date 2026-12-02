@@ -1,4 +1,4 @@
-# Standalone Envoy with the Thureon guard as ext_proc (network intercept).
+# Standalone Envoy with the Cigua guard as ext_proc (network intercept).
 # Used by hack/e2e/phase4-guard.sh; mirrors what EnvoyExtensionPolicy sets up
 # in Envoy Gateway (deploy/gateway/).
 static_resources:
@@ -26,8 +26,8 @@ static_resources:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
                       mutations:
                         request_mutations:
-                          - append: {header: {key: x-thureon-route, value: chat}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
-                          - append: {header: {key: x-thureon-agent, value: "spiffe://acme.dev/ns/support/sa/bot"}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
+                          - append: {header: {key: x-cigua-route, value: chat}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
+                          - append: {header: {key: x-cigua-agent, value: "spiffe://acme.dev/ns/support/sa/bot"}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
                   # Decode compressed request bodies BEFORE ext_proc so the guard
                   # inspects what the upstream will execute (T100). Response
                   # decompression is off here: the guard asks upstreams for
@@ -65,7 +65,7 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
                       grpc_service:
-                        envoy_grpc: {cluster_name: thureon}
+                        envoy_grpc: {cluster_name: cigua}
                         timeout: 30s
                       failure_mode_allow: false   # fail closed if the guard is down
                       message_timeout: 30s
@@ -84,7 +84,7 @@ static_resources:
       load_assignment:
         cluster_name: llm
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: host.docker.internal, port_value: 8099}}}}]}]
-    - name: thureon
+    - name: cigua
       type: STRICT_DNS
       dns_lookup_family: V4_ONLY
       typed_extension_protocol_options:
@@ -92,5 +92,5 @@ static_resources:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config: {http2_protocol_options: {}}
       load_assignment:
-        cluster_name: thureon
+        cluster_name: cigua
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: host.docker.internal, port_value: 9002}}}}]}]

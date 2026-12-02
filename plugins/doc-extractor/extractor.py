@@ -1,4 +1,4 @@
-"""Thureon doc-extractor: Extractor plugin for documents (Phase 15.5, ADR-0014).
+"""Cigua doc-extractor: Extractor plugin for documents (Phase 15.5, ADR-0014).
 
 Upstream engines (Tier C, out of process):
   * Apache Tika 3.x server (Apache-2.0, ASF): text, metadata and embedded files
@@ -17,8 +17,8 @@ Nothing here fetches remote content. Every parse runs in a child process with
 a timeout and memory limits, so a hostile file can kill only that child.
 
 Run:  uv run python extractor.py 127.0.0.1:50071
-Env:  THUREON_TIKA_JAR   path to tika-server-standard-<version>.jar (required)
-      THUREON_TIKA_PORT  local port for the Tika child (default 9998)
+Env:  CIGUA_TIKA_JAR   path to tika-server-standard-<version>.jar (required)
+      CIGUA_TIKA_PORT  local port for the Tika child (default 9998)
       JAVA_BIN           java executable (default "java")
 """
 
@@ -37,7 +37,7 @@ import urllib.request
 
 import grpc
 
-from thureon_sdk import ExtractError, ExtractResult, Extractor, Segment, run_python_worker, serve_extractor
+from cigua_sdk import ExtractError, ExtractResult, Extractor, Segment, run_python_worker, serve_extractor
 
 log = logging.getLogger("doc-extractor")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,10 +96,10 @@ class Tika:
             if self.proc is not None and self.proc.poll() is None:
                 self.proc.kill()
             if not os.path.isfile(self.jar):
-                raise RuntimeError(f"Tika jar not found: {self.jar} (set THUREON_TIKA_JAR)")
+                raise RuntimeError(f"Tika jar not found: {self.jar} (set CIGUA_TIKA_JAR)")
             with socket.socket() as s:  # fail fast if something else owns the port
                 if s.connect_ex(("127.0.0.1", self.port)) == 0:
-                    raise RuntimeError(f"port {self.port} is already in use; set THUREON_TIKA_PORT")
+                    raise RuntimeError(f"port {self.port} is already in use; set CIGUA_TIKA_PORT")
             tmp = os.environ.get("TMPDIR", "/tmp")
             args = [
                 self.java, "-Xmx512m", "-XX:+ExitOnOutOfMemoryError", f"-Djava.io.tmpdir={tmp}",
@@ -233,13 +233,13 @@ class DocExtractor(Extractor):
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     addr = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50071"
-    jar = os.environ.get("THUREON_TIKA_JAR", "")
+    jar = os.environ.get("CIGUA_TIKA_JAR", "")
     tika = None
     if jar:
-        tika = Tika(jar, int(os.environ.get("THUREON_TIKA_PORT", "9998")), os.environ.get("JAVA_BIN", "java"))
+        tika = Tika(jar, int(os.environ.get("CIGUA_TIKA_PORT", "9998")), os.environ.get("JAVA_BIN", "java"))
         tika.ensure()
     else:
-        log.warning("THUREON_TIKA_JAR is not set: PDF and HTML only (no Office, e-mail or attachments)")
+        log.warning("CIGUA_TIKA_JAR is not set: PDF and HTML only (no Office, e-mail or attachments)")
     try:
         serve_extractor(DocExtractor(tika), addr)
     finally:

@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Thureon follows the
+Cigua follows the
 [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/main/code-of-conduct.md).
 
 Report unacceptable behavior to the maintainers listed in

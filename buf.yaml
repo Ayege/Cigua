@@ -4,7 +4,7 @@ modules:
 lint:
   use: [STANDARD]
   # Service and RPC names are part of the published contract
-  # (thureon.plugin.v1.Detector/Detect); see docs/architecture.md.
+  # (cigua.plugin.v1.Detector/Detect); see docs/architecture.md.
   except:
     - SERVICE_SUFFIX
     - RPC_REQUEST_RESPONSE_UNIQUE

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestLocalGuardBlocksAndForwards(t *testing.T) {
@@ -28,16 +28,16 @@ func TestLocalGuardBlocksAndForwards(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
 	}))
 	defer up.Close()
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		if strings.Contains(string(c.Body), "attack") {
-			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9}}}, nil
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
 		}
 		return ports.DetectResult{}, nil
 	}}}
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
 		if len(in["detections"].([]any)) > 0 {
-			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"TH-PI-001"}}}
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
 		}
 		return domain.Decision{Action: domain.ActionAllow}
 	}}}
@@ -51,7 +51,7 @@ func TestLocalGuardBlocksAndForwards(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 403 || !strings.Contains(string(b), "TH-PI-001") || upstreamSaw != "" {
+	if resp.StatusCode != 403 || !strings.Contains(string(b), "CG-PI-001") || upstreamSaw != "" {
 		t.Fatalf("attack must be blocked before upstream: %d %s (upstream saw %q)", resp.StatusCode, b, upstreamSaw)
 	}
 	resp, err = http.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{"messages":[{"role":"user","content":"hello"}]}`))
@@ -59,7 +59,7 @@ func TestLocalGuardBlocksAndForwards(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 || !strings.Contains(string(b), `"ok"`) || !strings.Contains(upstreamSaw, "hello") || resp.Header.Get("X-Thureon-Action") != "allow" {
+	if resp.StatusCode != 200 || !strings.Contains(string(b), `"ok"`) || !strings.Contains(upstreamSaw, "hello") || resp.Header.Get("X-Cigua-Action") != "allow" {
 		t.Fatalf("clean request must pass: %d %s", resp.StatusCode, b)
 	}
 }
@@ -75,16 +75,16 @@ func TestLocalGuardDecodesCompressedBodies(t *testing.T) {
 		_, _ = w.Write(gzipBytes(`{"choices":[{"message":{"role":"assistant","content":"an attack in the reply"}}]}`))
 	}))
 	defer up.Close()
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		if strings.Contains(string(c.Body), "attack") {
-			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9}}}, nil
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
 		}
 		return ports.DetectResult{}, nil
 	}}}
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
 		if len(in["detections"].([]any)) > 0 {
-			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"TH-PI-001"}}}
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
 		}
 		return domain.Decision{Action: domain.ActionAllow}
 	}}}

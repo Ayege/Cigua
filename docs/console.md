@@ -1,25 +1,29 @@
 # Console
 
-Thureon has a built-in web console ([ADR-0025](adr/0025-built-in-console.md)).
+Cigua has a built-in web console ([ADR-0025](adr/0025-built-in-console.md)).
 It shows coverage, approvals, agents, inventory and posture, red teaming, and
 detector quality. Its only action is approving or denying a held tool call.
-The [Backstage plugin](../console/backstage-plugin-thureon) remains available
+The [Backstage plugin](../console/backstage-plugin-cigua) remains available
 as a second front end.
 
-![Overview](assets/console-overview.png)
+![Overview (dark mode)](assets/console-overview.png)
+
+The console follows the system's light or dark setting and uses the [Cigua color system](brand.md).
+
+![Overview (light mode)](assets/console-overview-light.png)
 
 ## Run it locally
 
 ```sh
-thureon ui --config examples/guard/config            # profiles, agent policies, campaigns from YAML
-# Thureon console: http://127.0.0.1:8090/?token=…     # open this URL once
+cigua ui --config examples/guard/config            # profiles, agent policies, campaigns from YAML
+# Cigua console: http://127.0.0.1:8090/?token=…     # open this URL once
 ```
 
 | Flag | Purpose |
 |---|---|
 | `--config DIR` | Local mode: SecurityProfile, AgentPolicy and RedTeamCampaign YAML |
 | `--cluster` | Cluster mode: CRDs and PolicyReports through your kubeconfig (read-only) |
-| `--scan-api URL` | A thureon-guard Scan API, for the approvals page. Set `THUREON_CONSOLE_APPROVER_KEY` to an approver key (`THUREON_APPROVER_KEYS` on the guard) |
+| `--scan-api URL` | A cigua-guard Scan API, for the approvals page. Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
 | `--prometheus URL` | Guard verdict and detection counts for the last 24 hours |
 | `--scorecards DIR` | Bench scorecards (default `bench/scorecards`) for the coverage view |
 | `--identity-header`, `--groups-header`, `--approver-groups` | Gateway mode (below) |
@@ -42,10 +46,10 @@ thureon ui --config examples/guard/config            # profiles, agent policies,
 ## In the cluster
 
 ```sh
-helm upgrade --install thureon deploy/helm/thureon \
+helm upgrade --install cigua deploy/helm/cigua \
   --set console.enabled=true \
   --set console.approverGroups=security-oncall \
-  --set console.approverKeySecret=thureon-console-key \
+  --set console.approverKeySecret=cigua-console-key \
   --set console.prometheus=http://prometheus-operated.monitoring:9090
 ```
 
@@ -54,9 +58,9 @@ helm upgrade --install thureon deploy/helm/thureon \
   as `x-auth-request-email` and `x-auth-request-groups`, and **overwrites**
   any client-supplied values. The chart refuses to render without
   `console.identityHeader`.
-- RBAC is read-only: `get` and `list` on Thureon CRDs and PolicyReports.
+- RBAC is read-only: `get` and `list` on Cigua CRDs and PolicyReports.
 - The pod runs with the restricted security context. Scorecards ship in the
-  image at `/usr/share/thureon/scorecards`.
+  image at `/usr/share/cigua/scorecards`.
 
 ## Security
 
@@ -76,4 +80,4 @@ helm upgrade --install thureon deploy/helm/thureon \
   Phase 18 session store exists.
 - The coverage view is measured per detection id from Bench scorecards. It
   does not yet know which detectors a given route runs. Route-level coverage
-  comes with ADR-0018's `thureon coverage`.
+  comes with ADR-0018's `cigua coverage`.

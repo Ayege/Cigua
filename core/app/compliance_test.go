@@ -4,28 +4,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports/fakes"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports/fakes"
 )
 
 func TestReportCompliance(t *testing.T) {
 	fw := domain.Framework{ID: "fw", Title: "FW"}
 	controls := []domain.Control{
-		{ID: "c-detect", Framework: "fw", Detections: []domain.DetectionID{"TH-PI-001", "TH-DLP-001"},
+		{ID: "c-detect", Framework: "fw", Detections: []domain.DetectionID{"CG-PI-001", "CG-DLP-001"},
 			Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidenceDetection}, {Kind: domain.EvidenceScorecard}}},
 		{ID: "c-redteam", Framework: "fw", Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidenceRedTeam}}},
 		{ID: "c-high", Framework: "fw", AppliesTo: []string{domain.TierHigh}, Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidenceAudit}}},
 		{ID: "c-gpai", Framework: "fw", AppliesTo: []string{domain.TierGPAI}, Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidenceAIBOM}}},
-		{ID: "c-posture", Framework: "fw", Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidencePosture, IDs: []domain.DetectionID{"TH-POS-017"}}}},
-		{ID: "c-posture-other", Framework: "fw", Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidencePosture, IDs: []domain.DetectionID{"TH-POS-005"}}}},
+		{ID: "c-posture", Framework: "fw", Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidencePosture, IDs: []domain.DetectionID{"CG-POS-017"}}}},
+		{ID: "c-posture-other", Framework: "fw", Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidencePosture, IDs: []domain.DetectionID{"CG-POS-005"}}}},
 	}
 	ev := []domain.Evidence{
-		{Kind: domain.EvidenceDetection, Source: "plugins.yaml", Covers: []domain.DetectionID{"TH-PI-001", "TH-DLP-001"}, Passed: true},
-		{Kind: domain.EvidenceScorecard, Source: "sc.yaml", Covers: []domain.DetectionID{"TH-PI-001"}, Passed: true},
+		{Kind: domain.EvidenceDetection, Source: "plugins.yaml", Covers: []domain.DetectionID{"CG-PI-001", "CG-DLP-001"}, Passed: true},
+		{Kind: domain.EvidenceScorecard, Source: "sc.yaml", Covers: []domain.DetectionID{"CG-PI-001"}, Passed: true},
 		{Kind: domain.EvidenceRedTeam, Source: "rt.json", Passed: false, Detail: "risk 64 above 40"},
 		{Kind: domain.EvidenceAudit, Source: "audit", Passed: true},
 		{Kind: domain.EvidencePosture, Source: "register", Passed: true},
-		{Kind: domain.EvidencePosture, Source: "register", Covers: []domain.DetectionID{"TH-POS-017"}, Passed: false, Detail: "chatbot lacks human_oversight"},
+		{Kind: domain.EvidencePosture, Source: "register", Covers: []domain.DetectionID{"CG-POS-017"}, Passed: false, Detail: "chatbot lacks human_oversight"},
 	}
 	reg := []domain.RegisterEntry{{Asset: "chatbot", RiskTier: domain.TierHigh}}
 	r, err := (&ReportCompliance{Clock: fakes.Clock{T: t0}}).Report(fw, controls, ev, reg)
@@ -48,7 +48,7 @@ func TestReportCompliance(t *testing.T) {
 		}
 	}
 	gaps := strings.Join(r.Results[0].Gaps, ";")
-	if !strings.Contains(gaps, "TH-DLP-001") || strings.Contains(gaps, "TH-PI-001") {
+	if !strings.Contains(gaps, "CG-DLP-001") || strings.Contains(gaps, "CG-PI-001") {
 		t.Errorf("c-detect gaps must name exactly the unmeasured id: %v", gaps)
 	}
 	if !strings.Contains(strings.Join(r.Results[1].Gaps, ";"), "risk 64") {
@@ -59,7 +59,7 @@ func TestReportCompliance(t *testing.T) {
 	}
 }
 
-// Without a register, tier-scoped controls are a gap: Thureon cannot tell
+// Without a register, tier-scoped controls are a gap: Cigua cannot tell
 // whether they apply, so it never silently drops them.
 func TestComplianceWithoutRegisterIsAGap(t *testing.T) {
 	c := []domain.Control{{ID: "c", Framework: "fw", AppliesTo: []string{domain.TierHigh}, Evidence: []domain.EvidenceRequirement{{Kind: domain.EvidenceAudit}}}}

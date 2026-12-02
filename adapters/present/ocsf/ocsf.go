@@ -6,21 +6,21 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Version is the pinned OCSF schema version (contracts/VERSIONS).
 const Version = "1.8.0"
 
-// Product identifies Thureon in OCSF metadata.
+// Product identifies Cigua in OCSF metadata.
 type Product struct {
 	Name, Vendor, Version string
 }
 
 // DefaultProduct is used when the caller does not set one.
-var DefaultProduct = Product{Name: "Thureon", Vendor: "Thureon", Version: "0.0.0-dev"}
+var DefaultProduct = Product{Name: "Cigua", Vendor: "Cigua", Version: "0.0.0-dev"}
 
-// Class uids used by Thureon.
+// Class uids used by Cigua.
 const (
 	ClassVulnerabilityFinding = 2002
 	ClassComplianceFinding    = 2003
@@ -130,7 +130,7 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	if class == ClassComplianceFinding {
 		ev["compliance"] = map[string]any{
 			"control": string(f.DetectionID), "status_id": 3, "status": "Fail",
-			"standards": []string{"Thureon AI posture"},
+			"standards": []string{"Cigua AI posture"},
 		}
 		if f.Remediation != "" {
 			ev["remediation"] = map[string]any{"desc": f.Remediation}
@@ -139,7 +139,7 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	if f.Evidence != "" {
 		ev["evidences"] = []any{map[string]any{"data": map[string]any{"excerpt": f.Evidence}}}
 	}
-	unmapped := map[string]any{"thureon_source": f.Source, "thureon_action": f.Action.String()}
+	unmapped := map[string]any{"cigua_source": f.Source, "cigua_action": f.Action.String()}
 	if known {
 		if len(e.OWASPLLM) > 0 {
 			unmapped["owasp_llm"] = e.OWASPLLM
@@ -162,30 +162,30 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	if f.Resource.Digest != "" {
 		unmapped["digest"] = f.Resource.Digest
 	}
-	// ADR-0020: Thureon's own attributes live under unmapped.thureon until
+	// ADR-0020: Cigua's own attributes live under unmapped.cigua until
 	// the OCSF upstream proposal is accepted. The flat keys above stay for
 	// one minor release (deprecated) so existing consumers keep working.
 	th := map[string]any{"source": f.Source, "action": f.Action.String(), "detection_id": string(f.DetectionID)}
 	for k, v := range unmapped {
 		switch k {
-		case "thureon_source", "thureon_action":
+		case "cigua_source", "cigua_action":
 		default:
 			th[k] = v
 		}
 	}
-	unmapped["thureon"] = th
+	unmapped["cigua"] = th
 	ev["unmapped"] = unmapped
 	return ev
 }
 
 // CloudEvent event types (docs/architecture.md).
 const (
-	TypeFinding           = "dev.thureon.finding.v1"
-	TypeVerdict           = "dev.thureon.verdict.v1"
-	TypeAssetDiscovered   = "dev.thureon.asset.discovered.v1"
-	TypeScanRequested     = "dev.thureon.scan.requested.v1"
-	TypeCampaignCompleted = "dev.thureon.campaign.completed.v1"
-	TypeTrustChanged      = "dev.thureon.trust.changed.v1"
+	TypeFinding           = "dev.cigua.finding.v1"
+	TypeVerdict           = "dev.cigua.verdict.v1"
+	TypeAssetDiscovered   = "dev.cigua.asset.discovered.v1"
+	TypeScanRequested     = "dev.cigua.scan.requested.v1"
+	TypeCampaignCompleted = "dev.cigua.campaign.completed.v1"
+	TypeTrustChanged      = "dev.cigua.trust.changed.v1"
 )
 
 // CloudEvent wraps data in a CloudEvents 1.0 structured-mode envelope.

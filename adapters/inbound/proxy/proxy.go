@@ -11,9 +11,9 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Proxy inspects and forwards HTTP traffic to Upstream.
@@ -54,7 +54,7 @@ func (p *Proxy) Handler() http.Handler {
 			return
 		}
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.Path, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
-			RequestEncoding: r.Header.Get("Content-Encoding"), Session: r.Header.Get("X-Thureon-Session")}
+			RequestEncoding: r.Header.Get("Content-Encoding"), Session: r.Header.Get("X-Cigua-Session")}
 		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, r.Header.Get("Authorization")); auth.Refused {
 			for k, v := range auth.Headers {
 				w.Header().Set(k, v)
@@ -83,7 +83,7 @@ func (p *Proxy) Handler() http.Handler {
 			r.Header.Set(k, v)
 		}
 		m.System = out.System
-		if r.Header.Get("X-Thureon-Grounding") == "prompt" {
+		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -124,7 +124,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if out.DropContentEncoding() {
 		resp.Header.Del("Content-Encoding")
 	}
-	resp.Header.Set("X-Thureon-Action", out.Action.String())
+	resp.Header.Set("X-Cigua-Action", out.Action.String())
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
 	resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
@@ -133,7 +133,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 
 func writeBlock(w http.ResponseWriter, out guard.Outcome) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Thureon-Action", out.Action.String())
+	w.Header().Set("X-Cigua-Action", out.Action.String())
 	w.WriteHeader(out.Status)
 	_, _ = w.Write(out.Body)
 }

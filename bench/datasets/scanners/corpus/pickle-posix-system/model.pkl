@@ -1,4 +1,4 @@
 cposix
 system
-(S'echo thureon-bench'
+(S'echo cigua-bench'
 tR.

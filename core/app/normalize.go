@@ -10,13 +10,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Normalize undoes common obfuscations so detectors see what a model sees.
 // It is a pure, linear-time function shared by the guard path
-// (InspectContent) and Thureon Bench, and it reports whether anything changed.
+// (InspectContent) and Cigua Bench, and it reports whether anything changed.
 //
 // In place (the visible text is rewritten):
 //   - HTML entities and percent-encoding (three or more escapes) are decoded;

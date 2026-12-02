@@ -14,8 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"github.com/thureon/thureon/adapters/outbound/kyverno"
-	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/cigua/cigua/adapters/outbound/kyverno"
+	"github.com/cigua/cigua/api/v1alpha1"
 )
 
 // ClusterPolicyGVK is the generated Kyverno policy kind (ImageValidatingPolicy).
@@ -27,7 +27,7 @@ type ScanPolicyReconciler struct {
 	Client client.Client
 }
 
-// +kubebuilder:rbac:groups=thureon.dev,resources=scanpolicies;scanpolicies/status,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=cigua.dev,resources=scanpolicies;scanpolicies/status,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=policies.kyverno.io,resources=imagevalidatingpolicies,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile implements reconcile.Reconciler.

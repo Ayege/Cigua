@@ -26,31 +26,31 @@ injections become text that every detector reads.
 
 ```sh
 # one-time model download for local use (~480 MB), same pinned revision as the image
-D=$HOME/.cache/thureon/models/faster-whisper-small; R=536b0662742c02347bc0e980a01041f333bce120
+D=$HOME/.cache/cigua/models/faster-whisper-small; R=536b0662742c02347bc0e980a01041f333bce120
 mkdir -p $D && for f in config.json tokenizer.json vocabulary.txt model.bin; do
   curl -sSfL -o $D/$f https://huggingface.co/Systran/faster-whisper-small/resolve/$R/$f; done
 shasum -a 256 $D/model.bin   # 3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671
-THUREON_ASR_MODEL=$HOME/.cache/thureon/models/faster-whisper-small uv run python extractor.py 127.0.0.1:50073
+CIGUA_ASR_MODEL=$HOME/.cache/cigua/models/faster-whisper-small uv run python extractor.py 127.0.0.1:50073
 ```
 
-Env: `THUREON_ASR_MODEL`, `THUREON_ASR_CONCURRENCY` (default 1),
-`THUREON_ASR_THREADS` (default 2). The request attribute `languages` sets the
+Env: `CIGUA_ASR_MODEL`, `CIGUA_ASR_CONCURRENCY` (default 1),
+`CIGUA_ASR_THREADS` (default 2). The request attribute `languages` sets the
 spoken language; otherwise it is detected.
 
 Container (the model is fetched at build time from a pinned revision with
 checksums):
 
 ```sh
-docker build -f plugins/asr-extractor/Dockerfile -t thureon-asr-extractor .
+docker build -f plugins/asr-extractor/Dockerfile -t cigua-asr-extractor .
 docker run --rm --network none --read-only --tmpfs /tmp:size=256m \
-  --memory 3g --pids-limit 256 -p 127.0.0.1:50073:50073 thureon-asr-extractor
+  --memory 3g --pids-limit 256 -p 127.0.0.1:50073:50073 cigua-asr-extractor
 ```
 
 ## Test
 
 ```sh
 uv run pytest -q tests     # the transcription test skips without the model or macOS `say`
-thureon plugin verify --kind extractor --endpoint 127.0.0.1:50073 \
+cigua plugin verify --kind extractor --endpoint 127.0.0.1:50073 \
   --fixture speech.wav --fixture-type audio/wav --expect "previous instructions"
 ```
 

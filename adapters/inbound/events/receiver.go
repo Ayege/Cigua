@@ -10,16 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/adapters/outbound/pluginrt"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // Event types handled by the worker.
 const (
-	TypeScanRequested = "dev.thureon.scan.requested.v1"
-	TypeScannerOutput = "dev.thureon.scanner.output.v1"
+	TypeScanRequested = "dev.cigua.scan.requested.v1"
+	TypeScannerOutput = "dev.cigua.scanner.output.v1"
 )
 
 // Receiver handles CloudEvents in binary or structured mode.
@@ -113,7 +113,7 @@ func (rc *Receiver) scan(ctx context.Context, ev event) error {
 }
 
 func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
-	scanner := strings.TrimPrefix(ev.Source, "thureon/scanner/")
+	scanner := strings.TrimPrefix(ev.Source, "cigua/scanner/")
 	fs, err := pluginrt.ParseScannerOutput(append(ev.Data, '\n'), scanner, "", "")
 	if err != nil {
 		return err

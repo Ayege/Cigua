@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // Coverage targets (maturity plan Phase 10; ADR-0017). A detection id "meets
@@ -64,7 +64,7 @@ func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
 			}
 		}
 		// Tool-call authorization is a rule, not a guess, once agents have a policy.
-		if e.ID == "TH-AG-002" && len(snap.AgentPolicies) > 0 {
+		if e.ID == "CG-AG-002" && len(snap.AgentPolicies) > 0 {
 			row.Status, row.Detector, row.Suite = StatusDeterministic, "AgentPolicy", ""
 		}
 		cov.Counts[row.Status]++

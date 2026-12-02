@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // AzureFederated mints a Microsoft Entra access token with a federated

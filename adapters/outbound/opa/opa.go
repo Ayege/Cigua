@@ -16,11 +16,11 @@ import (
 	"github.com/open-policy-agent/opa/v1/rego"
 	"github.com/open-policy-agent/opa/v1/tester"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/policies"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/policies"
 )
 
-// Decider evaluates rules like "thureon/runtime/decision".
+// Decider evaluates rules like "cigua/runtime/decision".
 type Decider struct {
 	modules map[string]string
 	mu      sync.Mutex
@@ -159,7 +159,7 @@ type TestResult struct {
 }
 
 // Test runs the Rego unit tests of the embedded bundle plus extra directories
-// (the engine behind `thureon policy test`).
+// (the engine behind `cigua policy test`).
 func Test(ctx context.Context, extraDirs ...string) ([]TestResult, error) {
 	mods, err := loadModules(true, extraDirs...)
 	if err != nil {

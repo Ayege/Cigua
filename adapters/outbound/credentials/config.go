@@ -12,11 +12,11 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/ports"
 )
 
-// Config is the thureon-broker configuration file. Secret values are never
+// Config is the cigua-broker configuration file. Secret values are never
 // inline: they come from Kubernetes Secrets, files or JWT-SVIDs.
 type Config struct {
 	MaxTTL        Duration `json:"maxTTL,omitempty"`

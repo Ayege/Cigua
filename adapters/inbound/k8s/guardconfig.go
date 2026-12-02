@@ -14,19 +14,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
-	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/cigua/cigua/api/v1alpha1"
 )
 
 // GuardConfigReconciler renders SecurityProfiles, GatewayPolicies and
-// AgentPolicies into one ConfigMap that every thureon-guard mounts at
+// AgentPolicies into one ConfigMap that every cigua-guard mounts at
 // --config and hot-reloads. One declaration drives the whole fleet.
 type GuardConfigReconciler struct {
 	Client    client.Client
-	Namespace string // where the ConfigMap lives (thureon-system)
-	Name      string // ConfigMap name (thureon-guard-config)
+	Namespace string // where the ConfigMap lives (cigua-system)
+	Name      string // ConfigMap name (cigua-guard-config)
 }
 
-// +kubebuilder:rbac:groups=thureon.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
+// +kubebuilder:rbac:groups=cigua.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update
 
 // Reconcile implements reconcile.Reconciler (single-key: always renders all).
@@ -90,7 +90,7 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 	err := r.Client.Get(ctx, key, cm)
 	if apierrors.IsNotFound(err) {
 		cm = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
-			Labels: map[string]string{ManagedByLabelKey: "thureon"}}, Data: data}
+			Labels: map[string]string{ManagedByLabelKey: "cigua"}}, Data: data}
 		return ctrl.Result{}, r.Client.Create(ctx, cm)
 	}
 	if err != nil {

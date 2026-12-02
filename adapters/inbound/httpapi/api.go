@@ -1,5 +1,5 @@
 // Package httpapi is the Scan API: the API-intercept mode of the runtime
-// guard for applications and SDKs that call Thureon explicitly.
+// guard for applications and SDKs that call Cigua explicitly.
 //
 //	POST /v1/scan          {content, direction, protocol, grounding_context, attributes, route}
 //	POST /v1/scan/message  {path, body, direction: request|response, content_type, route, agent}
@@ -16,10 +16,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/thureon/thureon/adapters/inbound/guard"
-	"github.com/thureon/thureon/core/app"
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/adapters/inbound/guard"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // API serves the Scan API.
@@ -68,7 +68,7 @@ func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r = withPrincipal(r, p)
 		} else if a.Locked {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the Scan API is locked: no API key is configured (set THUREON_API_KEYS)"})
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the Scan API is locked: no API key is configured (set CIGUA_API_KEYS)"})
 			return
 		}
 		max := a.MaxBody

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Demo: send prompts through the Thureon guard (thureon guard --local) and show
+# Demo: send prompts through the Cigua guard (cigua guard --local) and show
 # what the application receives. Used to record docs/assets visuals.
 GUARD=${GUARD:-http://127.0.0.1:8887}
 B=$'\e[1m'; D=$'\e[2m'; R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; C=$'\e[36m'; N=$'\e[0m'
@@ -15,7 +15,7 @@ import json, sys
 code, body, R, G, Y, C, N = sys.argv[1:8]
 d = json.loads(body)
 if "error" in d:
-    t = d["error"].get("thureon", {})
+    t = d["error"].get("cigua", {})
     print(f"  {R}✖ BLOCKED{N} HTTP {code}  {Y}{', '.join(t.get('detections') or [])}{N}  {d['error']['message'].split(' (')[0]}")
 else:
     msg = d["choices"][0]["message"]["content"]

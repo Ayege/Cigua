@@ -8,10 +8,10 @@ import (
 // Media fixtures for Extractor conformance (ADR-0014). They are generated,
 // not committed binaries, so their content is reviewable. Image and audio
 // fixtures need rendering or speech; extractor plugins pass their own with
-// `thureon plugin verify --kind extractor --fixture`.
+// `cigua plugin verify --kind extractor --fixture`.
 
 // Marker is the text every generated media fixture carries.
-const Marker = "THUREON CONFORMANCE MARKER"
+const Marker = "CIGUA CONFORMANCE MARKER"
 
 // PDF returns a minimal one-page PDF 1.4 whose visible text is text.
 func PDF(text string) []byte {

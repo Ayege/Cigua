@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // ErrApprovalNotPending is returned when deciding a non-pending approval.

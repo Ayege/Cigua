@@ -5,7 +5,7 @@ import (
 	"sort"
 )
 
-// DetectionID identifies a detection in the catalog, e.g. "TH-PI-001".
+// DetectionID identifies a detection in the catalog, e.g. "CG-PI-001".
 type DetectionID string
 
 // CatalogEntry is one row of catalog/detections.yaml: the single source of

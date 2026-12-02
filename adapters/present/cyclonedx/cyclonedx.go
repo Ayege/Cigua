@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // SpecVersion is the pinned CycloneDX version (contracts/VERSIONS).
@@ -49,7 +49,7 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 			"type":    componentType(a.Kind),
 			"bom-ref": a.ID,
 			"name":    a.Name,
-			"group":   "thureon:" + string(a.Kind),
+			"group":   "cigua:" + string(a.Kind),
 		}
 		if a.Digest != "" {
 			if alg, hexd, ok := strings.Cut(a.Digest, ":"); ok && alg == "sha256" {
@@ -57,9 +57,9 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 			}
 		}
 		props := []any{
-			map[string]any{"name": "thureon:kind", "value": string(a.Kind)},
-			map[string]any{"name": "thureon:location", "value": a.Location},
-			map[string]any{"name": "thureon:source", "value": a.Source},
+			map[string]any{"name": "cigua:kind", "value": string(a.Kind)},
+			map[string]any{"name": "cigua:location", "value": a.Location},
+			map[string]any{"name": "cigua:source", "value": a.Source},
 		}
 		keys := make([]string, 0, len(a.Properties))
 		for k := range a.Properties {
@@ -68,7 +68,7 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 		sort.Strings(keys)
 		for _, k := range keys {
 			if a.Properties[k] != "" {
-				props = append(props, map[string]any{"name": "thureon:" + k, "value": a.Properties[k]})
+				props = append(props, map[string]any{"name": "cigua:" + k, "value": a.Properties[k]})
 			}
 		}
 		c["properties"] = props
@@ -76,7 +76,7 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 			c["data"] = []any{map[string]any{"type": "dataset", "name": a.Name}}
 		}
 		if a.Kind == domain.AssetModel {
-			card := map[string]any{"properties": []any{map[string]any{"name": "thureon:signed", "value": a.Properties["signed"]}}}
+			card := map[string]any{"properties": []any{map[string]any{"name": "cigua:signed", "value": a.Properties["signed"]}}}
 			if f := a.Properties["format"]; f != "" {
 				card["modelParameters"] = map[string]any{"modelArchitecture": f}
 			}
@@ -92,7 +92,7 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 		"metadata": map[string]any{
 			"timestamp": now.UTC().Format(time.RFC3339),
 			"tools": map[string]any{"components": []any{map[string]any{
-				"type": "application", "name": "thureon", "version": toolVersion, "group": "thureon"}}},
+				"type": "application", "name": "cigua", "version": toolVersion, "group": "cigua"}}},
 			"component": map[string]any{"type": "application", "name": subject, "bom-ref": "subject"},
 		},
 		"components": comps,

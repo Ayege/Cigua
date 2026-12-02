@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 // OTLP discovers LLM usage from OpenTelemetry spans (zero-code traffic
@@ -19,7 +19,7 @@ import (
 // conventions are used when present (enrichment only, ADR-0002).
 type OTLP struct {
 	Files []string
-	// GatewayHosts are hosts of the Thureon gateway; calls through them are governed.
+	// GatewayHosts are hosts of the Cigua gateway; calls through them are governed.
 	GatewayHosts []string
 }
 

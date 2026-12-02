@@ -10,11 +10,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/thureon/thureon/core/ports"
+	"github.com/cigua/cigua/core/ports"
 )
 
 // MintRequestJSON and MintResponseJSON are the wire format of
-// POST /v1/mint on thureon-broker.
+// POST /v1/mint on cigua-broker.
 type MintRequestJSON struct {
 	Agent        string `json:"agent"`
 	Audience     string `json:"audience"`
@@ -38,10 +38,10 @@ type MintResponseJSON struct {
 // ErrBrokerDenied is returned when the broker refuses a mint (403, 429).
 var ErrBrokerDenied = errors.New("credential broker denied the request")
 
-// Client calls thureon-broker over mTLS. It implements
+// Client calls cigua-broker over mTLS. It implements
 // ports.CredentialBroker, so the guard can depend on the port only.
 type Client struct {
-	Endpoint   string       // https://thureon-broker:8443
+	Endpoint   string       // https://cigua-broker:8443
 	HTTPClient *http.Client // with ClientTLS
 }
 

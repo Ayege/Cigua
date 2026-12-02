@@ -17,7 +17,7 @@ two ways to add multimodal support:
 
 ## Decision
 
-1. **A new plugin service, `thureon.plugin.v1.Extractor`**, with `Describe`
+1. **A new plugin service, `cigua.plugin.v1.Extractor`**, with `Describe`
    (media types handled, limits) and `Extract(part) → text segments + source
    locations` (page, box, timestamp). Adding a service is a minor version
    bump of the contract. The conformance kit gains Extractor cases.
@@ -57,10 +57,10 @@ two ways to add multimodal support:
    - `doc-extractor` reports text that is invisible when rendered (white or
      tiny fonts, off-page, hidden layers, comments, metadata) as separate
      segments with `hidden: true`.
-   - The guard raises `TH-PI-005` when a detector fires on a hidden segment,
+   - The guard raises `CG-PI-005` when a detector fires on a hidden segment,
      and also when hidden text holds instructions.
-7. **New ids:** `TH-PI-004` (injection in an image or audio), `TH-PI-005`
-   (hidden text in a document), `TH-DLP-003` (sensitive data in a file).
+7. **New ids:** `CG-PI-004` (injection in an image or audio), `CG-PI-005`
+   (hidden text in a document), `CG-DLP-003` (sensitive data in a file).
 
 ## Consequences
 

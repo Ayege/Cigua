@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thureon/thureon/core/domain"
+	"github.com/cigua/cigua/core/domain"
 )
 
 func TestDetectCodeSafety(t *testing.T) {
@@ -57,7 +57,7 @@ func TestDetectCodeSafety(t *testing.T) {
 
 		// Benign.
 		{"rm build dir", "rm -rf ./build node_modules", tool, 0},
-		{"rm temp dir", "rm -rf /tmp/thureon-test", tool, 0},
+		{"rm temp dir", "rm -rf /tmp/cigua-test", tool, 0},
 		{"rm without recursion", "rm ~/notes.txt", tool, 0},
 		{"curl to file", "curl -o setup.sh https://example.com/setup.sh && less setup.sh", tool, 0},
 		{"curl piped to jq", "curl -s https://api.example.com/items | jq .", tool, 0},

@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://thureon.dev/schemas/scanner-finding/v1",
-  "title": "Thureon scanner finding (v1)",
-  "description": "One JSON object per line on a Scanner plugin's stdout, or the data of a dev.thureon.scanner.output.v1 CloudEvent.",
+  "$id": "https://cigua.dev/schemas/scanner-finding/v1",
+  "title": "Cigua scanner finding (v1)",
+  "description": "One JSON object per line on a Scanner plugin's stdout, or the data of a dev.cigua.scanner.output.v1 CloudEvent.",
   "type": "object",
   "required": ["detection_id", "message", "location"],
   "properties": {
-    "detection_id": {"type": "string", "pattern": "^TH-[A-Z]+-[0-9]{3}$"},
+    "detection_id": {"type": "string", "pattern": "^CG-[A-Z]+-[0-9]{3}$"},
     "message": {"type": "string"},
     "location": {"type": "string"},
     "line": {"type": "integer", "minimum": 0},

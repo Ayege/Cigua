@@ -30,7 +30,7 @@ How to read this plan:
 | Compressed (`Content-Encoding`) request bodies may skip inspection | Guard bypass | 10 (pull forward) |
 | No detection of exfiltration through response URLs or of hallucinated package names | Data theft; malicious package installs | 10 (pull forward) |
 | Images, audio, PDF and Office files are not inspected | Injection and DLP bypass | 15 |
-| RAG and dataset layer only partly covered (TH-POS-008) | Indirect injection; cross-tenant leaks | 16 |
+| RAG and dataset layer only partly covered (CG-POS-008) | Indirect injection; cross-tenant leaks | 16 |
 | Agents hold long-lived credentials | A hijacked agent keeps broad privileges | 17 |
 | Detection works per request only | Multi-turn attacks, slow exfiltration, agent drift | 18 |
 | Workforce AI use (SaaS, browser, IDE agents) is out of scope | Main source of enterprise AI data loss | 19 |
@@ -52,7 +52,7 @@ an ADR that names the exception and the residual risk.
 | SEC-04 | **Budgets on everything.** Every request has explicit maximums for bytes, decompressed bytes, decompression ratio, pages, frames, audio seconds, decode depth and wall time. Over budget triggers the failure mode. | Unit tests per budget; Bench "budget" cases |
 | SEC-05 | **No outbound fetch of user-supplied URLs.** The guard never fetches a URL found in content by default. Opt-in fetching goes through a single fetcher that blocks private, link-local and metadata IP ranges, re-checks after redirects and DNS resolution, and is limited by an allowlist and a size cap. | SSRF test suite (169.254.169.254, `[::1]`, DNS rebinding) |
 | SEC-06 | **Agents hold no reusable secrets.** Credentials are minted per call, live at most 15 minutes, are bound to an audience and are never logged. `Authorization` and `Cookie` headers and token fields are redacted from every log, span and finding. | Log-redaction test; e2e checks that the agent pod has no secret mounts |
-| SEC-07 | **mTLS everywhere with SPIFFE identities.** Every Thureon component gets a default-deny NetworkPolicy. Detectors and extractors get no egress at all. | Chart tests; e2e network probe |
+| SEC-07 | **mTLS everywhere with SPIFFE identities.** Every Cigua component gets a default-deny NetworkPolicy. Detectors and extractors get no egress at all. | Chart tests; e2e network probe |
 | SEC-08 | **Data minimization.** Content is never stored by default. Any store (sample, quarantine, session, vault) is opt-in, redacted by DLP *before* the write, encrypted with AES-256-GCM using KMS envelope keys, scoped to a tenant, and has a TTL (default 30 days). Crypto-shredding removes it when a tenant is deleted. | Store contract tests; threat-model entries |
 | SEC-09 | **Evidence never echoes sensitive data.** This extends T10 to every new finding type: canary values, credentials, PII and tokens. | `TestSensitiveEvidenceIsNeverEchoed` extended per id |
 | SEC-10 | **Policy changes only through signed bundles.** Changes go through PR review with Rego tests and a simulator report (Phase 22). The operator rejects unsigned bundles. Learning or automation never relaxes a BLOCK decision without human review. | `opa test`; bundle signature verification test |
@@ -115,7 +115,7 @@ Maturity levels were checked on 2026-12-02. Re-check them at ADR time.
 | OpenBao | Optional external vault for the pseudonymization map | MPL-2.0 | OpenSSF Sandbox (2025) | example | Adapter behind the `TokenVault` port, off by default | — |
 | Confidential Containers | Confidential inference | Apache-2.0 | CNCF Sandbox | example | Docs example only | — |
 | Argo CD, Flux | GitOps distribution of signed policy bundles | Apache-2.0 | CNCF Graduated | A | Examples + verification in operator | — |
-| Envoy Gateway `SecurityPolicy` (OIDC/JWT) | Console and API authentication | Apache-2.0 | CNCF Graduated | A | Gateway config; Thureon trusts only headers the gateway overwrites (T9) | — |
+| Envoy Gateway `SecurityPolicy` (OIDC/JWT) | Console and API authentication | Apache-2.0 | CNCF Graduated | A | Gateway config; Cigua trusts only headers the gateway overwrites (T9) | — |
 | Backstage | Console views | Apache-2.0 | CNCF Incubating | A-adr | Existing (ADR-0008) | — |
 
 Rejected or excluded:
@@ -150,8 +150,8 @@ Size is relative: S (days), M (1–2 weeks), L (3+ weeks).
 > - **10.A2:** an undecodable body is *always* blocked. The guard cannot tell
 >   whether an undecodable body carries tool calls, so following the chat
 >   failure mode would be unsafe.
-> - **10.A5:** split into `TH-CODE-002` (known-malicious, from the intel cache)
->   and `TH-CODE-003` (typosquat of an AI-watchlist name, score 0.7).
+> - **10.A5:** split into `CG-CODE-002` (known-malicious, from the intel cache)
+>   and `CG-CODE-003` (typosquat of an AI-watchlist name, score 0.7).
 >   Detecting hallucinated names that don't exist at all needs an offline
 >   registry-name cache. That is a follow-up.
 > - **Envoy Gateway** has no request decompressor, so behind it the guard
@@ -165,9 +165,9 @@ Size is relative: S (days), M (1–2 weeks), L (3+ weeks).
 |---|---|---|
 | 10.A1 | Generated Envoy and Envoy Gateway config places the `decompressor` filter (gzip, brotli, zstd) **before** `ext_proc` | `deploy/envoy`, `deploy/gateway`, operator renderer |
 | 10.A2 | The guard rejects a body whose `content-encoding` is still not `identity` after the gateway. Tool calls fail closed; chat follows the profile. | `adapters/inbound/guard` |
-| 10.A3 | Scan API and local proxy decompress gzip and deflate with the standard library. Limits: 8 MiB decompressed, 100:1 ratio, one level of nesting. Other encodings get `415`. | `adapters/inbound/scanapi`, `cmd/thureon` |
-| 10.A4 | `TH-EXF-001` built-in detector: markdown image or link URLs whose query or path carries high-entropy data, prompt-derived spans or DLP hits. A domain allowlist per profile. | `adapters/outbound/builtin`, catalog, Rego |
-| 10.A5 | `TH-CODE-002`: package names in generated code and in shell tool calls are checked against `AdvisoryStore` and an offline registry-existence cache that the worker syncs. Unknown packages are flagged; malicious ones are blocked. | core use case + worker sync |
+| 10.A3 | Scan API and local proxy decompress gzip and deflate with the standard library. Limits: 8 MiB decompressed, 100:1 ratio, one level of nesting. Other encodings get `415`. | `adapters/inbound/scanapi`, `cmd/cigua` |
+| 10.A4 | `CG-EXF-001` built-in detector: markdown image or link URLs whose query or path carries high-entropy data, prompt-derived spans or DLP hits. A domain allowlist per profile. | `adapters/outbound/builtin`, catalog, Rego |
+| 10.A5 | `CG-CODE-002`: package names in generated code and in shell tool calls are checked against `AdvisoryStore` and an offline registry-existence cache that the worker syncs. Unknown packages are flagged; malicious ones are blocked. | core use case + worker sync |
 
 - **Threats:**
   - **T100:** compressed-body bypass. Controls: 10.A1–A3.
@@ -196,7 +196,7 @@ Size is relative: S (days), M (1–2 weeks), L (3+ weeks).
 >
 > `make ci` and lint are clean.
 >
-> **Update (2026-12-02):** session `thureon-e7` reports these built:
+> **Update (2026-12-02):** session `cigua-e7` reports these built:
 > - 15.4 (guard wire formats) and 15.9 (budgets end to end);
 > - 15.5–15.7 (Tika, Tesseract and faster-whisper plugins);
 > - 15.11 (Bench multimodal suite).
@@ -214,7 +214,7 @@ plugin.
 |---|---|---|
 | 15.1 | `domain.Part` (kind, media type, size, reference, extracted spans) inside `domain.Content`. Spans map detections back to the source part. | `core/domain` |
 | 15.2 | `Extractor` port and use-case step: parts are extracted once and fed to every detector (DRY with ADR-0010) | `core/ports`, `core/app` |
-| 15.3 | Proto `thureon.plugin.v1.Extractor` service (`Describe`, `Extract`) plus conformance cases | `contracts/`, `conformance/` |
+| 15.3 | Proto `cigua.plugin.v1.Extractor` service (`Describe`, `Extract`) plus conformance cases | `contracts/`, `conformance/` |
 | 15.4 | Wire formats: image, file and document parts in OpenAI chat, Open Responses, Anthropic, Gemini (Phase 11) and MCP resources. Inline base64 only; remote URLs are not fetched (SEC-05). | `adapters/inbound/guard` |
 | 15.5 | Plugin `doc-extractor` (Tika): text, hidden text (white or tiny fonts, off-page, hidden layers), comments, alt text, metadata | `plugins/doc-extractor` |
 | 15.6 | Plugin `ocr-extractor` (Tesseract) and visible-versus-text-layer diff for PDFs (instructions present in the text layer but not visible) | `plugins/ocr-extractor` |
@@ -225,8 +225,8 @@ plugin.
 | 15.11 | Bench multimodal suite: generator scripts (committed) produce synthetic images with rendered injections, PDFs with hidden text and TTS audio. No third-party samples are committed. | `bench/` |
 
 - **Contracts:**
-  - New ids: `TH-PI-004` (injection in image or audio), `TH-PI-005` (hidden
-    text in a document), `TH-DLP-003` (sensitive data in a file).
+  - New ids: `CG-PI-004` (injection in image or audio), `CG-PI-005` (hidden
+    text in a document), `CG-DLP-003` (sensitive data in a file).
   - Proto minor version bump.
 - **Threats:**
   - **T102:** hostile file exploits an extractor (Tika XXE, image decoder
@@ -274,15 +274,15 @@ SDK hooks (loaders).
 | 16.9 | Admission: training and fine-tuning jobs that reference a dataset without a passing attestation are denied (generated Kyverno policy) | operator, `deploy/` |
 
 - **Contracts:**
-  - New ids: `TH-RAG-001` (unauthorized retrieval), `TH-RAG-002` (poisoned
-    document), `TH-POS-014` (insecure vector store), `TH-EXF-002` (canary
+  - New ids: `CG-RAG-001` (unauthorized retrieval), `CG-RAG-002` (poisoned
+    document), `CG-POS-014` (insecure vector store), `CG-EXF-002` (canary
     triggered, critical).
   - New ports: `QuarantineStore`, `AccessChecker`.
 - **Threats:**
   - **T106:** cross-tenant retrieval leak. Controls: 16.3 strict drop, tenant
     taken from identity (SEC-13).
   - **T107:** corpus poisoning. Controls: 16.1 and 16.6.
-  - **T108:** Thureon itself leaks canary values. Control: canaries stored only
+  - **T108:** Cigua itself leaks canary values. Control: canaries stored only
     as hashes (SEC-09).
   - **T109:** an attacker splits an injection across chunks. Control: scan the
     whole document before chunking (16.1).
@@ -297,13 +297,13 @@ SDK hooks (loaders).
 - **Exit:**
   - A poisoned document is quarantined at ingestion.
   - User A cannot retrieve tenant B's chunk.
-  - A canary that appears in a response raises `TH-EXF-002`.
+  - A canary that appears in a response raises `CG-EXF-002`.
   - A training job that uses an unscanned dataset is denied.
 - **Docs:** rag-security.md (new), inventory-posture.md, threat model.
 
 ### Phase 17: Agent identity, credentials and containment. Size: L
 
-> **Status (2026-12-02):** session `thureon-e7` reports 17.1–17.10 built,
+> **Status (2026-12-02):** session `cigua-e7` reports 17.1–17.10 built,
 > including information-flow control (ADR-0016). Exit-criterion evidence is
 > tracked in [roadmap.md](roadmap.md).
 
@@ -319,18 +319,18 @@ nothing.
 | 17.3 | The broker runs as its own Deployment with its own service account, no co-located detectors, rate limits, and an audit record for every mint. TTL is 15 minutes or less, credentials are audience-bound, and they are cached per (agent, tool, task). | chart, operator |
 | 17.4 | MCP authorization enforcement point: OAuth 2.1 bearer validation, RFC 8707 resource indicators, RFC 9728 protected-resource metadata, PKCE required. Token passthrough and confused-deputy patterns are rejected. | guard (MCP) |
 | 17.5 | `AgentPolicy.spec.grants[]`: tools, TTL, maxCalls, dataScopes and session binding. Grants come from approvals or from a `CreateGrant` API that only authorized principals can call. An agent can never grant itself. | `api/v1alpha1`, core, Rego |
-| 17.6 | Plan conformance: SDK hooks submit the agent's plan, and tool calls outside it raise the `TH-AG-001` score in Rego | core, SDK hooks |
+| 17.6 | Plan conformance: SDK hooks submit the agent's plan, and tool calls outside it raise the `CG-AG-001` score in Rego | core, SDK hooks |
 | 17.7 | `AgentPolicy.spec.containment` (egress allowlist, writable paths, exec allowlist) generates a Tetragon TracingPolicy, Falco rules and a NetworkPolicy. Enforcement mode is opt-in per namespace; detection is the default. | operator |
-| 17.8 | Posture rule `TH-POS-016`: a code-executing agent without a sandbox RuntimeClass. gVisor and Kata examples. | `policies/rego/posture`, `deploy/` |
-| 17.9 | `AgentQuarantine` CRD and `thureon agent quarantine`: SPIRE entry delete (SVID TTL 5 minutes or less), an immediate guard denylist through hot-reload, session drain. Audited and reversible. | operator, guard, CLI |
-| 17.10 | **Information-flow control** ([ADR-0016](adr/0016-agent-information-flow-control.md)): provenance labels on every segment (`trusted`, `user`, `untrusted`); tool classes in `AgentPolicy` (`read`, `write`, `egress`, `privileged`; unclassified means privileged); Rego `thureon/agent/flow` rule: untrusted content may not choose or fill privileged or egress calls (approval, or block in strict mode), and untrusted data may not leave to destinations outside the allowlist; verdicts tagged `control: flow`. Optional plan binding extends 17.6 | core (`DecideToolCall`), guard, `api/v1alpha1`, Rego |
+| 17.8 | Posture rule `CG-POS-016`: a code-executing agent without a sandbox RuntimeClass. gVisor and Kata examples. | `policies/rego/posture`, `deploy/` |
+| 17.9 | `AgentQuarantine` CRD and `cigua agent quarantine`: SPIRE entry delete (SVID TTL 5 minutes or less), an immediate guard denylist through hot-reload, session drain. Audited and reversible. | operator, guard, CLI |
+| 17.10 | **Information-flow control** ([ADR-0016](adr/0016-agent-information-flow-control.md)): provenance labels on every segment (`trusted`, `user`, `untrusted`); tool classes in `AgentPolicy` (`read`, `write`, `egress`, `privileged`; unclassified means privileged); Rego `cigua/agent/flow` rule: untrusted content may not choose or fill privileged or egress calls (approval, or block in strict mode), and untrusted data may not leave to destinations outside the allowlist; verdicts tagged `control: flow`. Optional plan binding extends 17.6 | core (`DecideToolCall`), guard, `api/v1alpha1`, Rego |
 
 - **Contracts:**
   - New port: `CredentialBroker`.
   - New CRD: `AgentQuarantine`.
   - New fields: `grants`, `containment`.
-  - New ids: `TH-AG-008` (MCP token passthrough or confused deputy),
-    `TH-POS-016`.
+  - New ids: `CG-AG-008` (MCP token passthrough or confused deputy),
+    `CG-POS-016`.
 - **Threats:**
   - **T110:** broker compromise exposes every credential. Controls: 17.3
     isolation, KMS-held keys, mint audit, rate limits.
@@ -371,16 +371,16 @@ baselines); HA store decision (Phase 14).
 | 18.1 | `SessionStore` port: bounded, with a TTL, holding features and hashes rather than content (SEC-08). In-memory adapter now; the shared backend follows the Phase 14 decision. | `core/ports`, adapters |
 | 18.2 | Session correlation from W3C trace context and session headers. The guard emits OTel GenAI spans **without content** by default. | guard, OTel |
 | 18.3 | `AssessSession` use case: risk accumulator with decay, severity-escalation sequences, split-payload re-scan over a window of user turns (reusing normalization), cumulative DLP count (slow exfiltration), probing after blocks. Exposed as Rego input `session` so policy can step up: flag, then approval, then block. | `core/app`, Rego |
-| 18.4 | Behavioral baselines per agent and route (Prometheus recording rules plus EWMA and z-scores in the worker). `TH-AG-007` is flag-only by default; baseline windows are frozen and changes are reviewed. | worker, `deploy/` |
+| 18.4 | Behavioral baselines per agent and route (Prometheus recording rules plus EWMA and z-scores in the worker). `CG-AG-007` is flag-only by default; baseline windows are frozen and changes are reviewed. | worker, `deploy/` |
 | 18.5 | Correlation into OCSF Incident Findings (class 2005) with an attack-chain graph and ATLAS and OWASP mappings | core, presenters |
 | 18.6 | `ResponsePlaybook` CRD: Rego trigger and actions (quarantine agent, revoke skill, block session, ticket or notify webhook, red-team replay; secret rotation only with approval). Dry-run mode, rate limits per playbook, scope limits. | `api/v1alpha1`, worker (Argo/Knative) |
-| 18.7 | Forensic replay: a signed, redacted session bundle and `thureon replay --policy <bundle>` on the red-team runner | CLI, core |
+| 18.7 | Forensic replay: a signed, redacted session bundle and `cigua replay --policy <bundle>` on the red-team runner | CLI, core |
 | 18.8 | Model abuse: extraction patterns (volume and diversity of systematic queries) and denial of wallet (cost anomaly per identity) | core, Rego |
 
 - **Contracts:**
-  - New ids: `TH-AG-007` (behavior anomaly), `TH-MT-001` (multi-turn
-    escalation), `TH-EXF-003` (slow exfiltration), `TH-ABU-001` (model
-    extraction), `TH-ABU-002` (denial of wallet).
+  - New ids: `CG-AG-007` (behavior anomaly), `CG-MT-001` (multi-turn
+    escalation), `CG-EXF-003` (slow exfiltration), `CG-ABU-001` (model
+    extraction), `CG-ABU-002` (denial of wallet).
   - New CRD: `ResponsePlaybook`.
 - **Threats:**
   - **T113:** attacker triggers playbooks to deny service to legitimate agents.
@@ -413,14 +413,14 @@ grants); browser extension repo decision.
 | WP | Deliverable | Layer |
 |---|---|---|
 | 19.1 | `catalog/ai-apps.yaml` with schema and CI validation: domains, data use, training on input, residency, certifications, risk tier | `catalog/` |
-| 19.2 | Shadow AI discovery from Envoy access logs, CoreDNS logs and Hubble flows, mapped to the catalog. Raises `TH-POS-015`. | `adapters/outbound/inventory` |
-| 19.3 | `thureon hook <agent>` for Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and goose. Reads hook JSON on stdin, decides through the local guard, and fails closed for tool calls. MDM templates; posture flags missing or tampered hooks. | `cmd/thureon`, `deploy/mdm` |
-| 19.4 | Browser extension (separate repo): Manifest V3, host permissions only for catalog domains, no remote code, strict CSP, Scan API over mTLS or an OIDC device token, paste, upload and submit interception, offline behavior set by policy. Signed releases with an SBOM. | `thureon-browser` repo |
+| 19.2 | Shadow AI discovery from Envoy access logs, CoreDNS logs and Hubble flows, mapped to the catalog. Raises `CG-POS-015`. | `adapters/outbound/inventory` |
+| 19.3 | `cigua hook <agent>` for Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and goose. Reads hook JSON on stdin, decides through the local guard, and fails closed for tool calls. MDM templates; posture flags missing or tampered hooks. | `cmd/cigua`, `deploy/mdm` |
+| 19.4 | Browser extension (separate repo): Manifest V3, host permissions only for catalog domains, no remote code, strict CSP, Scan API over mTLS or an OIDC device token, paste, upload and submit interception, offline behavior set by policy. Signed releases with an SBOM. | `cigua-browser` repo |
 | 19.5 | Forward-proxy mode: Envoy dynamic forward proxy. TLS is intercepted **only** for catalog AI domains, using short-lived certificates from cert-manager with the CA key in KMS. Everything else is tunneled without inspection, and pinned-certificate apps bypass. | `deploy/`, operator |
 | 19.6 | Coaching: a block page with the reason, and a justified override that is logged as an approval record | guard, console |
 
 - **Contracts:**
-  - New ids: `TH-POS-015` (unsanctioned AI app), `TH-DLP-004` (sensitive
+  - New ids: `CG-POS-015` (unsanctioned AI app), `CG-DLP-004` (sensitive
     paste or upload to an external AI app).
 - **Threats:**
   - **T116:** extension supply chain. Controls: MV3, minimal permissions,
@@ -445,7 +445,7 @@ grants); browser extension repo decision.
 
 ### Phase 20: Governance, risk and compliance. Size: M
 
-> **Status (2026-12-02):** session `thureon-e7` reports Phase 20 built
+> **Status (2026-12-02):** session `cigua-e7` reports Phase 20 built
 > (OSCAL ADR-0021). Exit-criterion evidence is tracked in
 > [roadmap.md](roadmap.md).
 
@@ -460,7 +460,7 @@ red-team reports and AI-BOMs.
 | 20.1 | `catalog/controls.yaml`: OWASP LLM Top 10 2025, OWASP Agentic Top 10, MITRE ATLAS, NIST AI RMF and AI 600-1, ISO/IEC 42001, EU AI Act (articles 9–15 and GPAI), SOC 2 AI-relevant criteria. A drift test requires every detection id to map to at least one control. | `catalog/` |
 | 20.2 | `ComplianceReport` use case: framework to controls to evidence query to status `evidence` / `gap` / `not-applicable`. It never reports "compliant". | `core/app` |
 | 20.3 | OSCAL assessment-results output, validated in CI against the pinned NIST schema and signed as an in-toto attestation | presenters, `contracts/VERSIONS` |
-| 20.4 | AI system register: `AIAsset` gains owner, purpose, risk tier (EU AI Act categories), data categories and approval. Posture rule `TH-POS-017` flags a missing control for the tier. | `api/v1alpha1`, posture |
+| 20.4 | AI system register: `AIAsset` gains owner, purpose, risk tier (EU AI Act categories), data categories and approval. Posture rule `CG-POS-017` flags a missing control for the tier. | `api/v1alpha1`, posture |
 | 20.5 | Generated system cards (Markdown + JSON) from the AI-BOM, scorecards and red-team results | presenters |
 | 20.6 | `AuditLog` port: append-only SHA-256 hash chain, signed checkpoints, optional Rekor anchoring. Adapters: file, and object store with WORM (S3 Object Lock or equivalent). | `core/ports`, adapters |
 
@@ -476,7 +476,7 @@ red-team reports and AI-BOMs.
   - OSCAL schema validation.
   - Control-mapping drift test.
   - `hack/e2e/phase20-compliance.sh`.
-- **Exit:** `thureon compliance report --framework eu-ai-act` produces a
+- **Exit:** `cigua compliance report --framework eu-ai-act` produces a
   signed OSCAL bundle that validates against the schema. Every control shows
   evidence or a named gap. Tampering with one audit record is detected.
 - **Docs:** compliance.md (new), ADR-0002 update (OSCAL), threat model.
@@ -492,13 +492,13 @@ models a company owns.
 |---|---|---|
 | 21.1 | New action `TOKENIZE`: PII and secrets are replaced with deterministic tokens (HMAC-SHA256, per-tenant key derived with HKDF) before the provider sees them, and restored only in the RESPONSE to the same session and identity | `core/domain`, `core/app`, guard, Rego |
 | 21.2 | `TokenVault` port. Default adapter: Kubernetes Secret with KMS v2 envelope encryption (AES-256-GCM), TTL, crypto-shred on tenant deletion. OpenBao adapter as an example. | `core/ports`, adapters |
-| 21.3 | Residency routing: `providers.yaml` gains region and data-use fields; Rego rule `thureon/routing/decision` picks the route; Envoy Gateway routes on the header the guard sets. Failover routes are checked by the same rule, and if none complies the request is denied. | catalog, Rego, gateway |
+| 21.3 | Residency routing: `providers.yaml` gains region and data-use fields; Rego rule `cigua/routing/decision` picks the route; Envoy Gateway routes on the header the guard sets. Failover routes are checked by the same rule, and if none complies the request is denied. | catalog, Rego, gateway |
 | 21.4 | Encrypted modelcars (imgcrypt / ocicrypt). Keys come from KMS and are released only to pods that are admitted and SPIFFE-authenticated. Confidential Containers example. | operator, `deploy/` |
 | 21.5 | Model fingerprints: a per-tensor SHA-256 manifest recorded at signing (OMS). Posture finds copies running outside admitted workloads. | supply chain, posture |
 | 21.6 | Output provenance: C2PA verify and emit where the provider supports it (reusing the Phase 15 plugin) | guard |
 
 - **Contracts:**
-  - New ids: `TH-PRV-001` (residency violation), `TH-SC-011` (model weights
+  - New ids: `CG-PRV-001` (residency violation), `CG-SC-011` (model weights
     outside protected storage).
   - New port: `TokenVault`.
   - New action: `TOKENIZE`.
@@ -524,7 +524,7 @@ models a company owns.
 
 ### Phase 22: Fleet control plane and operator experience. Size: L
 
-**Goal:** run Thureon across many clusters, teams and tenants.
+**Goal:** run Cigua across many clusters, teams and tenants.
 
 **Dependencies:** Phase 12 (sample store for the simulator); Phase 20 (audit
 log); Phase 14 (HA).
@@ -566,11 +566,11 @@ alongside the phases above.
 
 | WP | Deliverable | Phase home |
 |---|---|---|
-| S.1 | Coverage honesty ([ADR-0018](adr/0018-coverage-honesty.md)): verdict provenance (`control`, measured recall and FPR); `thureon coverage`; posture `TH-POS-020` (detection-only critical id) and `TH-POS-021` (not covered or below target); `thureon ci --require-coverage`; console coverage view | 12 (data), 22 (console) |
-| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels; the `thureon-models` project when no upstream meets a target | 9/10 (Bench), then separate repo |
+| S.1 | Coverage honesty ([ADR-0018](adr/0018-coverage-honesty.md)): verdict provenance (`control`, measured recall and FPR); `cigua coverage`; posture `CG-POS-020` (detection-only critical id) and `CG-POS-021` (not covered or below target); `cigua ci --require-coverage`; console coverage view | 12 (data), 22 (console) |
+| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels; the `cigua-models` project when no upstream meets a target | 9/10 (Bench), then separate repo |
 | S.3 | Plugin lifecycle ([ADR-0019](adr/0019-plugin-lifecycle.md)): `tier` and `owner` in `plugins/index.yaml`; at most 2 supported plugins per category; deprecation triggers; automatic quarantine and a `degraded` runtime state | 10, 14 |
-| S.4 | Standards posture ([ADR-0020](adr/0020-standards-posture.md)): OCSF upstream proposal; contract framed as an interface; `thureon.` OTel attributes proposed upstream | 14 |
-| S.5 | Beachhead proof points ([strategy.md](strategy.md)): AgentDojo attack success with and without Thureon, and with flow control; public leaderboard page | 17 exit, 14 |
+| S.4 | Standards posture ([ADR-0020](adr/0020-standards-posture.md)): OCSF upstream proposal; contract framed as an interface; `cigua.` OTel attributes proposed upstream | 14 |
+| S.5 | Beachhead proof points ([strategy.md](strategy.md)): AgentDojo attack success with and without Cigua, and with flow control; public leaderboard page | 17 exit, 14 |
 
 ## 5. Milestones and order
 
@@ -599,12 +599,12 @@ plan update.
 | # | Decision | Reason | Recorded in |
 |---|---|---|---|
 | 1 | **Order: milestones A → B → C as planned.** Phase 19 stays in C | The bypass fixes and damage limits (10, 15, 17) protect every deployment. Workforce AI adds new client surfaces with their own attack surface, so it comes last | this plan |
-| 2a | **KServe accepted as optional serving** for heavy ML plugins. Plain Deployments stay the default; the plugin contract is unchanged; models are pulled as signed OCI modelcars | GPU and scale-to-zero without coupling the core to KServe; Thureon's admission protects its own models | [ADR-0013](adr/0013-kserve-ml-serving.md) |
+| 2a | **KServe accepted as optional serving** for heavy ML plugins. Plain Deployments stay the default; the plugin contract is unchanged; models are pulled as signed OCI modelcars | GPU and scale-to-zero without coupling the core to KServe; Cigua's admission protects its own models | [ADR-0013](adr/0013-kserve-ml-serving.md) |
 | 2b | **Extractor contract + Tika, Tesseract, faster-whisper admitted.** VLM and c2pa-rs wait for Bench results | One extraction pass for all detectors (DRY); hostile parsing out of process; no model admitted without a scorecard | [ADR-0014](adr/0014-multimodal-extraction.md) |
 | 2c | **OpenFGA: decided at the start of Phase 16**, behind the `AccessChecker` port. The Rego adapter ships first | Just-in-time: no dependency until a phase needs it. The port keeps both options open | Phase 16 ADR |
 | 2d | **Shared state:** approvals (low volume) move to a CRD-backed store in Phase 14, with no new dependency. Session state (high volume, Phase 18) gets a Valkey ADR only if a CRD or in-memory design cannot meet the latency target | Prefer the Kubernetes API over a new datastore; add Valkey only when measurements show it is needed | Phase 14 / 18 ADRs |
-| 3 | **Browser extension in a separate repo** (`thureon-browser`) with its own release, signing, SBOM and privacy notice | Different toolchain, store review and threat model. It stays a thin Scan API client | Phase 19 |
+| 3 | **Browser extension in a separate repo** (`cigua-browser`) with its own release, signing, SBOM and privacy notice | Different toolchain, store review and threat model. It stays a thin Scan API client | Phase 19 |
 | 4 | **Token vault default: Kubernetes Secrets + KMS v2** envelope encryption. TTL 24 h for tokens, 30 days for stores. OpenBao adapter as an example only | No new runtime dependency; KMS v2 is standard Kubernetes; OpenBao is OpenSSF Sandbox | Phase 21 |
 | 5 | **Kernel enforcement is detection by default**, with enforcement opt-in per namespace | Enforcing by default could kill legitimate agent workloads on day one. Detection first gives baseline data to write allowlists | [ADR-0012](adr/0012-expansion-security-baseline.md) |
-| 6 | **Compliance reports never say "compliant"**: they show evidence and named gaps | Thureon cannot certify; overclaiming is a legal and trust risk (T121) | [ADR-0012](adr/0012-expansion-security-baseline.md) |
+| 6 | **Compliance reports never say "compliant"**: they show evidence and named gaps | Cigua cannot certify; overclaiming is a legal and trust risk (T121) | [ADR-0012](adr/0012-expansion-security-baseline.md) |
 | 7 | **Commits:** two commits on a feature branch: threat intel (Phases 9/10/12) first, then the expansion work. Nothing is pushed without the maintainer's approval | Clear history per scope; the expansion work depends on the intel code; the repo now has a GitHub remote, so changes go through a reviewable branch | session record |

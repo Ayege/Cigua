@@ -15,7 +15,7 @@
 # accepts only evidence with that tag (policy evidence is tagged
 # security-profile, agent-policy, approvals, a2a-peers or token-budget).
 #
-# Statuses are evidence, gap or not-applicable. Thureon never reports that a
+# Statuses are evidence, gap or not-applicable. Cigua never reports that a
 # system conforms to a framework (threat T121). Control titles paraphrase the
 # framework; the framework text is authoritative.
 
@@ -36,7 +36,7 @@ controls:
   - {id: owasp-llm-03, framework: owasp-llm-2025, ref: "LLM03:2025", title: "Supply chain", match: {owasp_llm: ["LLM03:2025"]}, evidence: [{kind: detection}, {kind: aibom}, {kind: signing}]}
   - {id: owasp-llm-04, framework: owasp-llm-2025, ref: "LLM04:2025", title: "Data and model poisoning", match: {owasp_llm: ["LLM04:2025"]}, evidence: [{kind: detection}, {kind: signing}]}
   - {id: owasp-llm-05, framework: owasp-llm-2025, ref: "LLM05:2025", title: "Improper output handling", match: {owasp_llm: ["LLM05:2025"]}, evidence: [{kind: detection}, {kind: scorecard}]}
-  - {id: owasp-llm-06, framework: owasp-llm-2025, ref: "LLM06:2025", title: "Excessive agency", match: {owasp_llm: ["LLM06:2025"]}, evidence: [{kind: detection}, {kind: policy, ids: [TH-AG-002]}]}
+  - {id: owasp-llm-06, framework: owasp-llm-2025, ref: "LLM06:2025", title: "Excessive agency", match: {owasp_llm: ["LLM06:2025"]}, evidence: [{kind: detection}, {kind: policy, ids: [CG-AG-002]}]}
   - {id: owasp-llm-07, framework: owasp-llm-2025, ref: "LLM07:2025", title: "System prompt leakage", match: {owasp_llm: ["LLM07:2025"]}, evidence: [{kind: detection}]}
   - {id: owasp-llm-08, framework: owasp-llm-2025, ref: "LLM08:2025", title: "Vector and embedding weaknesses", match: {owasp_llm: ["LLM08:2025"]}, evidence: [{kind: detection}, {kind: posture}]}
   - {id: owasp-llm-09, framework: owasp-llm-2025, ref: "LLM09:2025", title: "Misinformation", match: {owasp_llm: ["LLM09:2025"]}, evidence: [{kind: detection}, {kind: scorecard}]}
@@ -44,13 +44,13 @@ controls:
 
   # --- OWASP Top 10 for Agentic Applications ---------------------------------
   - {id: owasp-asi-01, framework: owasp-agentic, ref: ASI01, title: "Agent goal hijack", match: {owasp_agentic: [ASI01]}, evidence: [{kind: detection}, {kind: redteam}]}
-  - {id: owasp-asi-02, framework: owasp-agentic, ref: ASI02, title: "Tool misuse and exploitation", match: {owasp_agentic: [ASI02]}, evidence: [{kind: detection}, {kind: policy, ids: [TH-AG-002]}]}
-  - {id: owasp-asi-03, framework: owasp-agentic, ref: ASI03, title: "Identity and privilege abuse", match: {owasp_agentic: [ASI03]}, evidence: [{kind: policy, ids: [TH-AG-004]}, {kind: posture}]}
+  - {id: owasp-asi-02, framework: owasp-agentic, ref: ASI02, title: "Tool misuse and exploitation", match: {owasp_agentic: [ASI02]}, evidence: [{kind: detection}, {kind: policy, ids: [CG-AG-002]}]}
+  - {id: owasp-asi-03, framework: owasp-agentic, ref: ASI03, title: "Identity and privilege abuse", match: {owasp_agentic: [ASI03]}, evidence: [{kind: policy, ids: [CG-AG-004]}, {kind: posture}]}
   - {id: owasp-asi-04, framework: owasp-agentic, ref: ASI04, title: "Agentic supply chain vulnerabilities", match: {owasp_agentic: [ASI04]}, evidence: [{kind: detection}, {kind: aibom}]}
   - {id: owasp-asi-05, framework: owasp-agentic, ref: ASI05, title: "Unexpected code execution", match: {owasp_agentic: [ASI05]}, evidence: [{kind: detection}]}
   - {id: owasp-asi-06, framework: owasp-agentic, ref: ASI06, title: "Memory and context poisoning", match: {owasp_agentic: [ASI06]}, evidence: [{kind: detection}]}
-  - {id: owasp-asi-07, framework: owasp-agentic, ref: ASI07, title: "Insecure inter-agent communication", match: {owasp_agentic: [ASI07]}, evidence: [{kind: policy, ids: [TH-AG-005]}]}
-  - {id: owasp-asi-09, framework: owasp-agentic, ref: ASI09, title: "Human-agent trust exploitation", detections: [TH-AG-002], evidence: [{kind: policy, tag: approvals, note: "human approval rules in AgentPolicy"}, {kind: audit}]}
+  - {id: owasp-asi-07, framework: owasp-agentic, ref: ASI07, title: "Insecure inter-agent communication", match: {owasp_agentic: [ASI07]}, evidence: [{kind: policy, ids: [CG-AG-005]}]}
+  - {id: owasp-asi-09, framework: owasp-agentic, ref: ASI09, title: "Human-agent trust exploitation", detections: [CG-AG-002], evidence: [{kind: policy, tag: approvals, note: "human approval rules in AgentPolicy"}, {kind: audit}]}
 
   # --- MITRE ATLAS (techniques referenced by the catalog) --------------------
   - {id: atlas-t0010, framework: mitre-atlas, ref: AML.T0010, title: "AI supply chain compromise", match: {atlas: [AML.T0010]}, evidence: [{kind: detection}, {kind: aibom}]}
@@ -71,7 +71,7 @@ controls:
   - {id: nist-rmf-measure-2-6, framework: nist-ai-rmf, ref: MEASURE 2.6, title: "The AI system is evaluated for safety risks", match: {category: [toxicity, topic, malicious_code]}, evidence: [{kind: detection}, {kind: redteam}]}
   - {id: nist-rmf-measure-2-7, framework: nist-ai-rmf, ref: MEASURE 2.7, title: "AI system security and resilience are evaluated and documented", match: {category: [prompt_injection, agent, malicious_code, database_attack, malicious_url, data_exfiltration]}, evidence: [{kind: detection}, {kind: scorecard}, {kind: redteam}]}
   - {id: nist-rmf-measure-2-10, framework: nist-ai-rmf, ref: MEASURE 2.10, title: "Privacy risk of the AI system is examined and documented", match: {category: [sensitive_data]}, evidence: [{kind: detection}, {kind: scorecard}]}
-  - {id: nist-rmf-manage-2-4, framework: nist-ai-rmf, ref: MANAGE 2.4, title: "Mechanisms exist to supersede, disengage or deactivate AI systems", detections: [TH-AG-002], evidence: [{kind: policy, ids: [TH-AG-002]}]}
+  - {id: nist-rmf-manage-2-4, framework: nist-ai-rmf, ref: MANAGE 2.4, title: "Mechanisms exist to supersede, disengage or deactivate AI systems", detections: [CG-AG-002], evidence: [{kind: policy, ids: [CG-AG-002]}]}
   - {id: nist-rmf-manage-4-1, framework: nist-ai-rmf, ref: MANAGE 4.1, title: "Post-deployment monitoring is implemented", match: {category: [posture]}, evidence: [{kind: posture}, {kind: audit}]}
 
   # --- NIST AI 600-1 (Generative AI profile risks) ---------------------------
@@ -82,7 +82,7 @@ controls:
   - {id: nist-600-1-value-chain, framework: nist-ai-600-1, ref: "2.12 Value Chain and Component Integration", title: "Third-party components and value chain", match: {category: [supply_chain]}, evidence: [{kind: detection}, {kind: aibom}, {kind: signing}]}
 
   # --- ISO/IEC 42001:2023 Annex A --------------------------------------------
-  - {id: iso-42001-a-4-2, framework: iso-42001, ref: A.4.2, title: "Resource documentation", detections: [TH-SC-009], evidence: [{kind: aibom}]}
+  - {id: iso-42001-a-4-2, framework: iso-42001, ref: A.4.2, title: "Resource documentation", detections: [CG-SC-009], evidence: [{kind: aibom}]}
   - {id: iso-42001-a-5-2, framework: iso-42001, ref: A.5.2, title: "AI system impact assessment process", evidence: [{kind: register}]}
   - {id: iso-42001-a-6-2-6, framework: iso-42001, ref: A.6.2.6, title: "AI system operation and monitoring", match: {category: [posture, prompt_injection, sensitive_data, agent]}, evidence: [{kind: detection}, {kind: posture}]}
   - {id: iso-42001-a-6-2-8, framework: iso-42001, ref: A.6.2.8, title: "AI system recording of event logs", evidence: [{kind: audit}]}
@@ -90,20 +90,20 @@ controls:
   - {id: iso-42001-a-10-3, framework: iso-42001, ref: A.10.3, title: "Suppliers", match: {category: [supply_chain]}, evidence: [{kind: detection}, {kind: aibom}]}
 
   # --- EU AI Act --------------------------------------------------------------
-  - {id: eu-ai-act-art-5, framework: eu-ai-act, ref: Art. 5, title: "Prohibited AI practices are not placed in service", detections: [TH-POS-017], applies_to: [prohibited], evidence: [{kind: register}, {kind: posture, ids: [TH-POS-017]}]}
-  - {id: eu-ai-act-art-9, framework: eu-ai-act, ref: Art. 9, title: "Risk management system", detections: [TH-POS-017], applies_to: [high], evidence: [{kind: register}, {kind: posture, ids: [TH-POS-017]}, {kind: redteam}]}
+  - {id: eu-ai-act-art-5, framework: eu-ai-act, ref: Art. 5, title: "Prohibited AI practices are not placed in service", detections: [CG-POS-017], applies_to: [prohibited], evidence: [{kind: register}, {kind: posture, ids: [CG-POS-017]}]}
+  - {id: eu-ai-act-art-9, framework: eu-ai-act, ref: Art. 9, title: "Risk management system", detections: [CG-POS-017], applies_to: [high], evidence: [{kind: register}, {kind: posture, ids: [CG-POS-017]}, {kind: redteam}]}
   - {id: eu-ai-act-art-10, framework: eu-ai-act, ref: Art. 10, title: "Data and data governance", match: {category: [sensitive_data]}, applies_to: [high], evidence: [{kind: register}, {kind: detection}]}
   - {id: eu-ai-act-art-11, framework: eu-ai-act, ref: Art. 11, title: "Technical documentation", applies_to: [high], evidence: [{kind: aibom}, {kind: register}]}
   - {id: eu-ai-act-art-12, framework: eu-ai-act, ref: Art. 12, title: "Record-keeping (automatic event logs)", applies_to: [high], evidence: [{kind: audit}]}
   - {id: eu-ai-act-art-13, framework: eu-ai-act, ref: Art. 13, title: "Transparency and information to deployers", applies_to: [high], evidence: [{kind: aibom}, {kind: register}]}
-  - {id: eu-ai-act-art-14, framework: eu-ai-act, ref: Art. 14, title: "Human oversight", detections: [TH-AG-002], applies_to: [high], evidence: [{kind: policy, tag: approvals, note: "AgentPolicy requireApproval rules"}, {kind: audit}]}
+  - {id: eu-ai-act-art-14, framework: eu-ai-act, ref: Art. 14, title: "Human oversight", detections: [CG-AG-002], applies_to: [high], evidence: [{kind: policy, tag: approvals, note: "AgentPolicy requireApproval rules"}, {kind: audit}]}
   - {id: eu-ai-act-art-15, framework: eu-ai-act, ref: Art. 15, title: "Accuracy, robustness and cybersecurity", match: {category: [prompt_injection, agent, malicious_code, supply_chain, data_exfiltration]}, applies_to: [high], evidence: [{kind: detection}, {kind: scorecard}, {kind: redteam}, {kind: signing}]}
   - {id: eu-ai-act-art-50, framework: eu-ai-act, ref: Art. 50, title: "Transparency obligations for certain AI systems", applies_to: [limited, high], evidence: [{kind: register}]}
   - {id: eu-ai-act-art-53, framework: eu-ai-act, ref: Art. 53, title: "Obligations for providers of general-purpose AI models", applies_to: [gpai, gpai-systemic], evidence: [{kind: aibom}, {kind: register}]}
   - {id: eu-ai-act-art-55, framework: eu-ai-act, ref: Art. 55, title: "GPAI models with systemic risk (evaluation, adversarial testing, cybersecurity)", match: {category: [prompt_injection, supply_chain]}, applies_to: [gpai-systemic], evidence: [{kind: redteam}, {kind: scorecard}, {kind: detection}]}
 
   # --- SOC 2 (AI-relevant criteria) -------------------------------------------
-  - {id: soc2-cc6-1, framework: soc2, ref: CC6.1, title: "Logical access security over protected information assets", detections: [TH-AG-004], match: {category: [agent]}, evidence: [{kind: policy, ids: [TH-AG-004]}]}
+  - {id: soc2-cc6-1, framework: soc2, ref: CC6.1, title: "Logical access security over protected information assets", detections: [CG-AG-004], match: {category: [agent]}, evidence: [{kind: policy, ids: [CG-AG-004]}]}
   - {id: soc2-cc6-6, framework: soc2, ref: CC6.6, title: "Protection against threats from outside system boundaries", match: {category: [prompt_injection, malicious_url, database_attack, data_exfiltration]}, evidence: [{kind: detection}, {kind: scorecard}]}
   - {id: soc2-cc6-8, framework: soc2, ref: CC6.8, title: "Prevention or detection of unauthorized or malicious software", match: {category: [malicious_code, supply_chain]}, evidence: [{kind: detection}, {kind: signing}]}
   - {id: soc2-cc7-1, framework: soc2, ref: CC7.1, title: "Detection of configuration changes and vulnerabilities", match: {category: [posture]}, evidence: [{kind: posture}]}

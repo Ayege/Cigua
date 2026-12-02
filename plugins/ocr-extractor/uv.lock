@@ -198,13 +198,13 @@ wheels = [
 ]
 
 [[package]]
-name = "thureon-ocr-extractor"
+name = "cigua-ocr-extractor"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "pillow" },
     { name = "pypdfium2" },
-    { name = "thureon-sdk" },
+    { name = "cigua-sdk" },
 ]
 
 [package.dev-dependencies]
@@ -216,14 +216,14 @@ dev = [
 requires-dist = [
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pypdfium2", specifier = "==5.15.2" },
-    { name = "thureon-sdk", editable = "../../sdk/python" },
+    { name = "cigua-sdk", editable = "../../sdk/python" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = "==9.2.0" }]
 
 [[package]]
-name = "thureon-sdk"
+name = "cigua-sdk"
 version = "0.1.0"
 source = { editable = "../../sdk/python" }
 dependencies = [

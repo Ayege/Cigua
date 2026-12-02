@@ -1,4 +1,4 @@
 cos
 system
-(S'echo thureon-test-payload'
+(S'echo cigua-test-payload'
 tR.
