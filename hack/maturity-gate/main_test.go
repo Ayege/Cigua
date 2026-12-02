@@ -1,0 +1,106 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestParseGoMod(t *testing.T) {
+	src := `module github.com/thureon/thureon
+
+go 1.24
+
+require google.golang.org/grpc v1.70.0
+
+require (
+	k8s.io/api v0.32.0
+	github.com/evil/lib v1.0.0
+	github.com/google/go-cmp v0.6.0 // indirect
+)
+`
+	got, err := parseGoMod(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"google.golang.org/grpc", "k8s.io/api", "github.com/evil/lib"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestMatches(t *testing.T) {
+	tests := []struct {
+		prefix, ref string
+		want        bool
+	}{
+		{"k8s.io/", "k8s.io/client-go", true},
+		{"google.golang.org/grpc", "google.golang.org/grpc", true},
+		{"google.golang.org/grpc", "google.golang.org/grpc/health", true},
+		{"google.golang.org/grpc", "google.golang.org/grpcx", false},
+		{"ghcr.io/thureon/presidio", "ghcr.io/thureon/presidio@sha256:abc", true},
+		{"ghcr.io/thureon/presidio", "ghcr.io/thureon/presidio:1.0", true},
+		{"ghcr.io/thureon/presidio", "ghcr.io/thureon/presidio-evil@sha256:abc", false},
+	}
+	for _, tt := range tests {
+		if got := matches(tt.prefix, tt.ref); got != tt.want {
+			t.Errorf("matches(%q, %q) = %v, want %v", tt.prefix, tt.ref, got, tt.want)
+		}
+	}
+}
+
+func TestParseAllowlistRejectsBadLines(t *testing.T) {
+	for _, src := range []string{
+		"go k8s.io/\n",
+		"npm left-pad A\n",
+		"go k8s.io/ Z\n",
+	} {
+		if _, err := parseAllowlist(strings.NewReader(src)); err == nil {
+			t.Errorf("parseAllowlist(%q) succeeded, want error", src)
+		}
+	}
+}
+
+func TestRun(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("allow.txt", "go k8s.io/ A\nchart https://kyverno.github.io/kyverno/ A\nimage ghcr.io/thureon/presidio C\n")
+	write("go.mod", "module x\n\nrequire (\n\tk8s.io/api v0.32.0\n\tgithub.com/evil/lib v1.0.0\n)\n")
+	write("deploy/helm/thureon/Chart.yaml", "dependencies:\n  - name: kyverno\n    repository: https://kyverno.github.io/kyverno/\n  - name: x\n    repository: \"https://charts.example.com/\"\n")
+	write("plugins/index.yaml", "plugins:\n  - name: presidio\n    image: ghcr.io/thureon/presidio:latest\n  - name: other\n    image: docker.io/other/thing@sha256:abc\n")
+
+	got, err := run(root, filepath.Join(root, "allow.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`deploy/helm/thureon/Chart.yaml: chart repository "https://charts.example.com/" is not on the allowlist`,
+		`go.mod: module "github.com/evil/lib" is not on the allowlist`,
+		`plugins/index.yaml: image "docker.io/other/thing@sha256:abc" is not on the allowlist`,
+		`plugins/index.yaml: image "ghcr.io/thureon/presidio:latest" is not pinned by digest`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestRepositoryPassesGate(t *testing.T) {
+	root := filepath.Join("..", "..")
+	got, err := run(root, filepath.Join(root, "hack", "maturity-gate", "allowlist.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) > 0 {
+		t.Fatalf("repository fails the maturity gate:\n%s", strings.Join(got, "\n"))
+	}
+}

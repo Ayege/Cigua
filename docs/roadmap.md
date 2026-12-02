@@ -1,0 +1,22 @@
+# Roadmap
+
+Order: engine first, then shift-left, then cluster.
+
+| Phase | Goal | Exit criteria | Status |
+|---|---|---|---|
+| 0 | **Foundations**: repo, ADR-0001 maturity gate, ADR-0002 standards, ADR-0003 clean-arch rules, CI (arch-lint, maturity-gate), threat model, governance files | CI green with an empty core | **Done locally**; CI green pending first push |
+| 1 | **Core engine + contracts**: domain, ports, use cases with fakes; proto + codegen (buf); detection catalog; OCSF/SARIF presenters; Python SDK; conformance kit | A toy detector passes `thureon plugin verify` | Next |
+| 2 | **Shift-left first**: CLI, pre-commit, GitHub Action; MCP-config, skill and model scanning locally; SARIF upload; `policy test` | A PR with a malicious pickle or a poisoned MCP config fails CI | Planned |
+| 3 | **Supply chain admission**: OMS signing, in-toto attestations, generated Kyverno policies, `SkillTrust` lifecycle, custom model rules in Rego | An unsigned or unscanned modelcar is denied on kind | Planned |
+| 4 | **Runtime guard + gateway**: ext_proc guard, Scan API, all M2 detections via plugins, OPA verdicts, token/cost metrics, local guard mode | The 8 runtime detection types demo end-to-end | Planned |
+| 5 | **Agent security**: SPIFFE identities, `AgentPolicy` tool-call rules, MCP/A2A inspection, AlignmentCheck plugin | A goal-hijack via tool result is blocked | Planned |
+| 6 | **Red teaming**: garak + PyRIT plugins, TargetAdapters, multi-turn/agentic campaigns, risk score, preview-env smoke gate, feedback loop | A nightly campaign plus a PR gate on risk regression | Planned |
+| 7 | **Inventory & posture**: K8s + cloud discovery (Cloud Custodian ADR), OBI tracer, AI-BOM, posture Rego, Falco AI rules, agent posture | AIAsset inventory + PolicyReports | Planned |
+| 8 | **Console & ship**: Backstage plugin (ADR), Helm, docs, OpenSSF Scorecard, CLOMonitor, security self-assessment, CNCF Sandbox application | Sandbox-ready | Planned |
+
+## Phase 0 open items
+
+- Confirm `github.com/thureon` is available, create the org, push, and see CI go green.
+- Pin GitHub Actions to commit SHAs (Dependabot then keeps them current).
+- Re-verify gRPC's CNCF level at cncf.io/projects (allowlisted as Incubating under ADR-0001).
+- Add maintainers to `MAINTAINERS.md`.

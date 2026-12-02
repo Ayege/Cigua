@@ -1,0 +1,52 @@
+# Thureon maturity-gate allowlist (ADR-0001). Single source of truth for
+# what may ship in Thureon binaries, images and charts.
+#
+# Format:  <kind>  <prefix>  <tier>  [# note]
+#   kind   go     = Go module path (direct requires in go.mod)
+#          chart  = Helm dependency repository URL (deploy/helm/*/Chart.yaml)
+#          image  = plugin image reference (plugins/index.yaml); must also be
+#                   pinned by @sha256 digest
+#   prefix ending in "/" matches the whole subtree; otherwise exact match or
+#          a sub-path of it.
+#   tier   A      = CNCF Graduated
+#          A-adr  = CNCF Incubating, approved by the ADR named in the note
+#          F      = foundation-governed non-CNCF allowed in core (OpenSSF)
+#          G      = Go project extended stdlib
+#          C      = Tier C detector plugin (passes the plugin admission bar)
+#
+# Re-verify levels at https://www.cncf.io/projects/ before adding a line.
+
+# --- Tier A: CNCF Graduated -------------------------------------------------
+go  k8s.io/                            A   # Kubernetes
+go  sigs.k8s.io/                       A   # Kubernetes SIGs (controller-runtime, yaml)
+go  github.com/envoyproxy/             A   # Envoy, go-control-plane (ext_proc API), Envoy Gateway
+go  istio.io/                          A   # Istio
+go  github.com/open-policy-agent/      A   # OPA, Gatekeeper, Conftest
+go  github.com/kyverno/                A   # Kyverno
+go  knative.dev/                       A   # Knative
+go  github.com/argoproj/               A   # Argo
+go  github.com/kedacore/               A   # KEDA
+go  go.opentelemetry.io/               A   # OpenTelemetry
+go  github.com/prometheus/             A   # Prometheus
+go  github.com/jaegertracing/          A   # Jaeger
+go  github.com/falcosecurity/          A   # Falco
+go  github.com/spiffe/                 A   # SPIFFE / SPIRE
+go  github.com/in-toto/                A   # in-toto
+go  github.com/theupdateframework/     A   # TUF
+go  helm.sh/                           A   # Helm
+go  github.com/cert-manager/           A   # cert-manager
+go  github.com/cilium/                 A   # Cilium
+go  github.com/cloudevents/            A   # CloudEvents
+
+# --- Tier A-adr: CNCF Incubating with ADR -----------------------------------
+go  google.golang.org/grpc             A-adr  # gRPC (Incubating), ADR-0001: required by Envoy ext_proc and the plugin contract
+go  google.golang.org/protobuf         A-adr  # protobuf runtime for gRPC, ADR-0001
+
+# --- Tier F: foundation-governed non-CNCF -----------------------------------
+go  github.com/sigstore/               F   # Sigstore, cosign, OpenSSF model-signing (OpenSSF)
+
+# --- Tier G: Go project extended stdlib --------------------------------------
+go  golang.org/x/                      G   # Go project; ADR-0001
+
+# --- chart / image entries are added with the Helm chart (Phase 3+) and
+# --- the plugin index (Phase 1+).

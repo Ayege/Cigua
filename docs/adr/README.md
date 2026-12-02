@@ -1,0 +1,11 @@
+# Architecture decision records
+
+One decision per file, numbered, never deleted. To change a decision, write a
+new ADR that supersedes it and update the old one's status.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0000](0000-template.md) | Template | — |
+| [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
+| [0002](0002-standards.md) | Pinned external standards | Accepted |
+| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted |
