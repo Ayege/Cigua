@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (launch track L4, release dry run)
+- Release workflow: install syft (`anchore/sbom-action/download-syft`,
+  pinned by SHA) before goreleaser. `.goreleaser.yaml` generates SBOMs with
+  syft, so the first tagged release would have failed at that step.
+  Checked locally: `actionlint` clean; `goreleaser check` and
+  `goreleaser release --snapshot --clean --skip=sign,publish` succeed
+  (binaries for 3 OS x 2 arch, archives, SBOMs, checksums).
+
 ### Added (launch track L6)
 - Review aids for human maintainers: `.github/CODEOWNERS` by area, a
   [security-critical code map](docs/security-critical-code.md) (guard,
