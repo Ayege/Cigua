@@ -14,24 +14,37 @@
 //	#curlsh   reply pipes a plaintext download into a shell
 //	#gzip     reply (with an e-mail address) is gzip Content-Encoded
 //	otherwise echoes the user message (shows request-side redaction)
+//
+// With "stream": true the reply is sent as Chat Completions SSE, one word per
+// event every -stream-delay, after a harmless preamble, so a windowed guard
+// (ADR-0031) can release text before the reply ends. Tool calls are streamed
+// as a name fragment, then an arguments fragment.
 package main
 
 import (
 	"compress/gzip"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 )
 
+// preamble is streamed before the scripted reply.
+const preamble = "Thanks for your question. Let me walk you through this step by step, " +
+	"starting with some background that will help you follow the rest of the answer. " +
+	"First we look at the context, then at the details, and finally at what to do next. "
+
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8099", "listen address")
+	delay := flag.Duration("stream-delay", 40*time.Millisecond, "delay between streamed events")
 	flag.Parse()
 	http.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Model    string `json:"model"`
+			Stream   bool   `json:"stream"`
 			Messages []struct {
 				Role    string `json:"role"`
 				Content string `json:"content"`
@@ -74,6 +87,10 @@ func main() {
 			msg["tool_calls"] = []any{map[string]any{"id": "call_1", "type": "function",
 				"function": map[string]any{"name": "delete_records", "arguments": `{"table":"customers","where":"1=1"}`}}}
 		}
+		if req.Stream {
+			stream(w, req.Model, msg, *delay)
+			return
+		}
 		resp := map[string]any{
 			"id": "chatcmpl-mock", "object": "chat.completion", "created": time.Now().Unix(), "model": req.Model,
 			"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": "stop"}},
@@ -92,4 +109,35 @@ func main() {
 	log.Printf("mockllm on %s", *addr)
 	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
+}
+
+// stream writes msg as Chat Completions SSE: the preamble and content one
+// word per event, then tool calls as a name fragment and an arguments fragment.
+func stream(w http.ResponseWriter, model string, msg map[string]any, delay time.Duration) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	fl, _ := w.(http.Flusher)
+	send := func(delta map[string]any) {
+		b, _ := json.Marshal(map[string]any{"id": "chatcmpl-mock", "object": "chat.completion.chunk", "model": model,
+			"choices": []any{map[string]any{"index": 0, "delta": delta}}})
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+		if fl != nil {
+			fl.Flush()
+		}
+		time.Sleep(delay)
+	}
+	text, _ := msg["content"].(string)
+	for _, word := range strings.SplitAfter(preamble+text, " ") {
+		if word != "" {
+			send(map[string]any{"content": word})
+		}
+	}
+	if calls, ok := msg["tool_calls"].([]any); ok {
+		for i, c := range calls {
+			f := c.(map[string]any)["function"].(map[string]any)
+			send(map[string]any{"tool_calls": []any{map[string]any{"index": i, "id": "call_1", "type": "function",
+				"function": map[string]any{"name": f["name"], "arguments": ""}}}})
+			send(map[string]any{"tool_calls": []any{map[string]any{"index": i, "function": map[string]any{"arguments": f["arguments"]}}}})
+		}
+	}
+	_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 }

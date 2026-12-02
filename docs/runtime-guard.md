@@ -169,9 +169,11 @@ spec:
 
 - **buffered** holds the whole reply and inspects it once. Users see no tokens
   until the reply ends.
-- **windowed** releases complete SSE events once they fill a window and pass
-  inspection. Each window is inspected with the last 512 bytes already
-  released, so a phrase split at a window edge is still caught. A block ends
+- **windowed** releases complete SSE events once they pass inspection,
+  always holding back the newest window: text is released only after the
+  window that follows it was inspected with it, so an attack shorter than
+  `windowBytes` is caught before any part of it is released. The last 512
+  bytes already released are inspected again as context. A block ends
   the stream with the protocol's error event (Chat Completions `error` then
   `[DONE]`, Anthropic `event: error`, Open Responses `event: error`), and
   later chunks are dropped. Tool-call fragments and redactions hold the rest
@@ -185,8 +187,10 @@ buffered. With Envoy, the ext_proc filter needs `allow_mode_override: true`
 (set in `deploy/envoy` and `deploy/gateway`); the guard switches only the
 matching responses to STREAMED. The local guard streams the same way.
 
-Trade-off: text released before a late detection has already reached the
-client. Keep `buffered` where that is not acceptable, for example strict DLP.
+Trade-off: an attack longer than one window, or one only the whole reply
+shows, can be partly released before it is detected. Keep `buffered` where
+that is not acceptable, for example strict DLP. End-to-end test:
+`hack/e2e/streaming.sh` (real Envoy).
 
 ## Actions
 
