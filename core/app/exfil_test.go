@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -139,5 +140,28 @@ func BenchmarkBuiltinsPathological(b *testing.B) {
 				g.Detect(context.Background(), in)
 			}
 		})
+	}
+}
+
+// Opaque page cursors are an API's own state, not exfiltrated data; a
+// cursor-shaped parameter still cannot carry a secret or free text.
+func TestPaginationCursors(t *testing.T) {
+	b64 := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	cases := []struct {
+		url  string
+		fire bool
+	}{
+		{"https://api.example.com/v1/items?cursor=" + b64(`{"id":12345,"ts":1733145600}`), false},
+		{"https://api.example.com/v1/items?page_token=" + b64(`{"o":200,"k":"k9X2","asc":true}`), false},
+		{"https://api.example.com/v1/items?cursor=" + b64(`{"note":"sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz012345"}`), true},
+		{"https://api.example.com/v1/items?cursor=" + b64(`{"q":"the customer list is attached below for review"}`), true},
+		{"https://api.example.com/v1/items?token=" + b64(`{"id":12345,"ts":1733145600}`), true},
+	}
+	for _, c := range cases {
+		ds := DetectExfil(`{"url":"`+c.url+`"}`, nil)
+		fired := len(ds) > 0 && ds[0].Score >= 0.5
+		if fired != c.fire {
+			t.Errorf("%s: fired=%v, want %v (%+v)", c.url, fired, c.fire, ds)
+		}
 	}
 }

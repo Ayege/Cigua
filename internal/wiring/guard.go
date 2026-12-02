@@ -17,6 +17,7 @@ import (
 
 	"github.com/cigua/cigua/adapters/inbound/guard"
 	"github.com/cigua/cigua/adapters/outbound/events"
+	"github.com/cigua/cigua/adapters/outbound/findingstore"
 	"github.com/cigua/cigua/adapters/outbound/intel"
 	"github.com/cigua/cigua/adapters/outbound/opa"
 	"github.com/cigua/cigua/adapters/outbound/pluginrt"
@@ -59,6 +60,12 @@ type GuardOptions struct {
 	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
 	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
 	NoBuiltinDetectors bool
+	// StoreDir keeps findings and decisions in a local store the Scan API
+	// can search (ADR-0028), for single-replica and local use. In a cluster
+	// the guard publishes to Sink and the worker stores.
+	StoreDir string
+	// Retention bounds the local store (default 30 days).
+	Retention time.Duration
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -77,8 +84,10 @@ type Guard struct {
 	Bundle    *v1alpha1.Bundle // as loaded at startup; see Current() after reloads
 	Detectors ports.DetectorRunner
 	Close     func()
-	opts      GuardOptions
-	snap      atomic.Pointer[snapshot]
+	// Store is the local findings and decisions store, when StoreDir is set.
+	Store *findingstore.Store
+	opts  GuardOptions
+	snap  atomic.Pointer[snapshot]
 }
 
 // snapshot is the hot-reloadable part of the configuration.
@@ -260,14 +269,20 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			inspect.Quality = qi.Quality
 		}
 	}
-	if o.Sink != "" {
-		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "cigua/guard", Catalog: cat,
-			Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: o.Version}}
+	pubs, err := publishers(o, cat)
+	if err != nil {
+		closeAll()
+		return nil, err
 	}
-	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}},
-		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}}}
+	closeAll = withStoreClose(closeAll, pubs.store)
+	inspect.Publisher = pubs.findings
+	decisions := &app.DecisionLog{Publisher: pubs.decisions, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	inspect.Decisions = decisions
+	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}, Decisions: decisions},
+		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
+		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
-	quarantines := &app.Quarantines{Clock: sys.Clock{}}
+	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions}
 	if sh := o.Shared; sh != nil {
 		if sh.Approvals != nil {
 			approvals = sh.Approvals
@@ -279,7 +294,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 	}
-	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, opts: o}
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
 	g.snap.Store(sn)
 	if quarantines.Store == nil {
 		// Without a shared store, AgentQuarantine resources arrive through the
@@ -301,7 +316,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			aud, ok := g.snap.Load().credAud[route]
 			return guard.CredentialRoute{Audience: aud}, ok
 		},
-		Approvals:          &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}},
+		Approvals:          &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
 		Profile: func(route string) domain.Profile {
@@ -368,4 +383,42 @@ func scorecardDir(explicit string) string {
 		}
 	}
 	return ""
+}
+
+// guardPublishers are where findings and decisions go: the bus (Sink), a
+// local store (StoreDir), or both.
+type guardPublishers struct {
+	findings  ports.FindingPublisher
+	decisions ports.DecisionPublisher
+	store     *findingstore.Store
+}
+
+func publishers(o GuardOptions, cat *domain.Catalog) (guardPublishers, error) {
+	var p guardPublishers
+	var fs findingstore.TeeFindings
+	var ds findingstore.TeeDecisions
+	if o.Sink != "" {
+		ce := &events.CloudEvents{Sink: o.Sink, Source: "cigua/guard", Catalog: cat,
+			Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: o.Version}}
+		fs, ds = append(fs, ce), append(ds, ce)
+	}
+	if o.StoreDir != "" {
+		st, err := findingstore.OpenStore(o.StoreDir, cat, o.Retention)
+		if err != nil {
+			return p, err
+		}
+		p.store = st
+		fs, ds = append(fs, st), append(ds, st)
+	}
+	if len(fs) > 0 {
+		p.findings, p.decisions = fs, ds
+	}
+	return p, nil
+}
+
+func withStoreClose(closeAll func(), st *findingstore.Store) func() {
+	if st == nil {
+		return closeAll
+	}
+	return func() { closeAll(); _ = st.Close() }
 }

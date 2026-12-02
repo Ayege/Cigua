@@ -38,3 +38,9 @@ topologySpreadConstraints:
 spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua-guard
 {{- end -}}
 {{- end }}
+
+{{/* The shared threat-intel volume (worker writes, guard reads). */}}
+{{- define "cigua.intelVolume" -}}
+- name: intel
+  persistentVolumeClaim: {claimName: {{ .Values.intel.persistence.existingClaim | default "cigua-intel" }}}
+{{- end }}

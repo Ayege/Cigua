@@ -3,11 +3,15 @@ package guard
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cigua/cigua/adapters/outbound/credentials"
 	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
 	"github.com/cigua/cigua/core/ports/fakes"
 )
 
@@ -70,5 +74,63 @@ func TestBlockedRequestsMintNothing(t *testing.T) {
 	denied := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_all","arguments":{}}}`
 	if out := e.Request(context.Background(), Meta{Route: "crm", Path: "/mcp"}, []byte(denied)); out.Action != domain.ActionBlock || b.Calls != 0 {
 		t.Fatalf("a denied call must not get a credential: %v calls %d", out.Action, b.Calls)
+	}
+}
+
+// awsBroker returns AWS credentials, as awsWebIdentity does.
+type awsBroker struct{}
+
+func (awsBroker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential, error) {
+	return ports.Credential{Audience: r.Audience, Fields: map[string]string{
+		"access_key_id": "ASIAEXAMPLE", "secret_access_key": "secret", "session_token": "tok", "region": "us-east-1"}}, nil
+}
+
+// G7: AWS credentials sign the forwarded request; the signature verifies
+// against an independent signing of the same request, and the agent's own
+// credential headers are removed.
+func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
+	e, _ := newEngine(t)
+	e.Broker = awsBroker{}
+	e.Now = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) }
+	e.CredentialRoute = func(string) (CredentialRoute, bool) {
+		return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
+	}
+	body := `{"messages":[{"role":"user","content":"hi"}]}`
+	m := Meta{Route: "bedrock", Path: "/model/m/converse", Method: "POST", Agent: "spiffe://a/b"}
+	out := e.Request(context.Background(), m, []byte(body))
+	if out.Action == domain.ActionBlock {
+		t.Fatalf("blocked: %v", out.Reasons)
+	}
+	auth := out.SetHeaders["authorization"]
+	if !strings.Contains(auth, "Credential=ASIAEXAMPLE/20261202/us-east-1/bedrock/aws4_request") || out.SetHeaders["x-amz-security-token"] != "tok" {
+		t.Fatalf("signing headers: %v", out.SetHeaders)
+	}
+	u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
+	h := http.Header{}
+	credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, []byte(body),
+		credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "secret", SessionToken: "tok"}, e.Now())
+	if h.Get("Authorization") != auth {
+		t.Fatalf("signature does not match an independent signing:\n%s\n%s", auth, h.Get("Authorization"))
+	}
+	for _, r := range out.RemoveHeaders {
+		if _, set := out.SetHeaders[r]; set {
+			t.Fatalf("header %s is both removed and set", r)
+		}
+	}
+	found := false
+	for _, r := range out.RemoveHeaders {
+		found = found || r == "x-api-key"
+	}
+	if !found {
+		t.Fatal("the agent's own credential headers must be removed")
+	}
+}
+
+func TestAWSSigningRefusesUnknownService(t *testing.T) {
+	e, _ := newEngine(t)
+	e.Broker = awsBroker{}
+	e.CredentialRoute = func(string) (CredentialRoute, bool) { return CredentialRoute{Audience: "api.example.com"}, true }
+	if out := e.Request(context.Background(), Meta{Route: "x", Path: "/"}, []byte(`{}`)); out.Action != domain.ActionBlock {
+		t.Fatalf("a host whose AWS region cannot be told must fail closed, got %v", out.Action)
 	}
 }

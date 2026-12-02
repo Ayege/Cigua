@@ -32,6 +32,8 @@ type InspectContent struct {
 	// Quality reports the measured quality of a detector for an id
 	// (ADR-0018); verdicts carry it for every finding. Optional.
 	Quality func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool)
+	// Decisions records every inspection verdict (ADR-0029). Optional.
+	Decisions *DecisionLog
 }
 
 type detectorOutcome struct {
@@ -42,6 +44,14 @@ type detectorOutcome struct {
 
 // Inspect returns the verdict for c under profile p.
 func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
+	v, err := uc.inspect(ctx, p, c)
+	if err == nil {
+		uc.Decisions.Record(ctx, inspectionEvent(c, v))
+	}
+	return v, err
+}
+
+func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
 	start := uc.Clock.Now()
 	c.Attributes = withProfileAttributes(p, c.Attributes)
 	outcomes := uc.runDetectors(ctx, p, c)
@@ -102,10 +112,10 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 
 	if len(v.Findings) > 0 {
 		// Probabilistic controls decided (ADR-0018); say how good they are.
-		v.Control = "detector"
+		v.Control = domain.ControlDetector
 		for i := range v.Findings {
 			f := &v.Findings[i]
-			f.Attributes["control"] = "detector"
+			f.Attributes["control"] = domain.ControlDetector
 			if uc.Quality == nil {
 				continue
 			}

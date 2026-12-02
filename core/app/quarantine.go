@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"sort"
 	"strings"
@@ -20,6 +21,8 @@ type Quarantines struct {
 	// Store shares runtime quarantines across guard replicas (ADR-0027), so
 	// one Scan API call stops the agent at every guard. Nil: process memory.
 	Store ports.QuarantineStore
+	// Decisions records quarantines and releases (ADR-0029). Optional.
+	Decisions *DecisionLog
 
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
@@ -38,6 +41,15 @@ func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
 
 // Add quarantines an identity at runtime.
 func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
+	got, err := q.add(e)
+	if err == nil {
+		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock,
+			Control: domain.ControlPolicy, Agent: got.Agent, Actor: got.By, Reasons: []string{got.Reason}})
+	}
+	return got, err
+}
+
+func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 	if e.Agent == "" || strings.ContainsAny(e.Agent, "*?") || e.By == "" {
 		return e, ErrQuarantineInvalid
 	}
@@ -62,6 +74,14 @@ func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 // Lift releases a runtime quarantine. CRD-backed entries are lifted by
 // deleting the resource, so the record of who decided stays in Kubernetes.
 func (q *Quarantines) Lift(agent string) bool {
+	ok := q.lift(agent)
+	if ok {
+		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent})
+	}
+	return ok
+}
+
+func (q *Quarantines) lift(agent string) bool {
 	if q.Store != nil {
 		ctx, cancel := storeCtx()
 		defer cancel()

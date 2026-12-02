@@ -1,4 +1,7 @@
 /bin/
+# binaries from `go build ./cmd/...` run at the repo root
+/cigua
+/cigua-*
 /dist/
 *.test
 *.out

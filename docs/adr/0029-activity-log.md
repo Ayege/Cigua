@@ -1,0 +1,56 @@
+# ADR-0029: Activity and decision log
+
+- Status: Accepted
+- Date: 2026-12-02
+
+## Context
+
+To investigate an agent, an operator needs to know what it did, why each
+call was allowed or stopped, and what it was reading at the time. Findings
+cover only what a detector or a policy flagged; decisions to allow were not
+recorded at all. Phase 18 (detection and response) needs a session timeline
+to build on.
+
+## Decision
+
+1. **One record, `domain.DecisionEvent`, for every decision.**
+   - **Kinds:** inspection verdicts, tool-call decisions, approval requests,
+     decisions and uses, grant creation and use, plan submissions,
+     quarantines and releases.
+   - **Each record carries:** the control that decided (ADR-0018); the
+     fired ids and worst coverage status; the tool class and flow facts
+     (ADR-0016); the plan, grant and approval used; and the actor for state
+     changes.
+2. **Recorded in core.**
+   - A `DecisionLog` with a `ports.DecisionPublisher` is held by every use
+     case that decides: `InspectContent`, `DecideToolCall`,
+     `ApproveToolCalls`, `GrantLedger`, `PlanRegistry` and `Quarantines`.
+   - Recording is best effort and never changes a decision. The audit log
+     (Phase 20) remains the record that must not be lost.
+3. **No content.**
+   - No prompt text, no evidence and no argument values: tool-call
+     arguments are kept as a `sha256:` digest, so identical calls correlate
+     without storing what was sent.
+   - Findings carry the redacted evidence.
+4. **Transport.** On the bus as `dev.cigua.decision.v1` CloudEvents.
+   - This is an internal Cigua event, not an interchange format (ADR-0020).
+   - Findings stay OCSF, and decisions are exported as JSON lines or CSV.
+5. **Timeline.** `GET /v1/activity?agent=&session=` returns an agent's
+   decisions joined with the findings of the same requests, newest first.
+
+## Consequences
+
+- Every decision becomes searchable (`cigua decisions`). The volume is about
+  one record per inspected message part and per tool call; retention bounds
+  it.
+- **Not yet joined:**
+  - Inspection decisions do not carry the session until the guard passes it
+    as an attribute (planned with the streaming work, G1).
+  - Audit-log entries are not joined into the timeline yet.
+
+## Alternatives considered
+
+- **OCSF for decisions:** OCSF has no good fit for "allowed tool call with
+  flow facts" today. Revisit with the OCSF upstream proposal (ADR-0020).
+- **Recording in the guard adapter:** decisions also happen in the Scan API
+  and the CLI. Core is the one place they all pass through.

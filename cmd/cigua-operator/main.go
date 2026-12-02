@@ -57,6 +57,7 @@ func main() {
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName}).SetupWithManager(mgr))
+	must((&k8s.QuarantineReconciler{Client: mgr.GetClient(), TrustDomain: *trustDomain}).SetupWithManager(mgr))
 	if *invEvery > 0 {
 		pol, err := opa.New()
 		must(err)

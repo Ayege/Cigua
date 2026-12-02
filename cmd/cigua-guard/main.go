@@ -25,10 +25,10 @@ import (
 
 	"github.com/cigua/cigua/adapters/inbound/extproc"
 	"github.com/cigua/cigua/adapters/inbound/httpapi"
-	"github.com/cigua/cigua/adapters/outbound/audit"
 	"github.com/cigua/cigua/adapters/outbound/credentials"
 	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/catalog"
 	"github.com/cigua/cigua/core/domain"
 	"github.com/cigua/cigua/internal/wiring"
 )
@@ -57,8 +57,13 @@ func main() {
 	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle")
 	stateBackend := flag.String("state", "memory", "where approvals, runtime grants and runtime quarantines live: memory (one replica) or kubernetes (shared by every replica; needs RBAC)")
 	stateNS := flag.String("state-namespace", os.Getenv("POD_NAMESPACE"), "namespace of the shared state resources (--state=kubernetes)")
-	auditDir := flag.String("audit-log", "", "directory of the tamper-evident audit log for approvals, grants and quarantines (Phase 20)")
+	auditDir := flag.String("audit-log", "", "tamper-evident audit log for approvals, grants and quarantines (Phase 20): a directory, or s3://BUCKET/PREFIX?region=R for S3 Object Lock (one chain per pod; AWS_* credentials)")
+	auditKey := flag.String("audit-key", "", "private key PEM: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries")
+	auditEvery := flag.Duration("audit-checkpoint-every", 5*time.Minute, "how often the audit log is checkpointed (with -audit-key)")
+	rekorURL := flag.String("rekor", "", "Rekor URL: anchor every audit checkpoint in the transparency log")
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
+	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
+	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
 
@@ -74,6 +79,7 @@ func main() {
 		os.Exit(1)
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
+		StoreDir: *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
@@ -93,7 +99,7 @@ func main() {
 		log.Info("upstream credential injection enabled", "broker", *brokerURL, "routes", len(credRoutes))
 	}
 
-	principals := httpapi.ParsePrincipals(os.Getenv("CIGUA_API_KEYS"), os.Getenv("CIGUA_APPROVER_KEYS"))
+	principals := httpapi.ParsePrincipals(os.Getenv("CIGUA_API_KEYS"), os.Getenv("CIGUA_APPROVER_KEYS"), os.Getenv("CIGUA_QUERY_KEYS"))
 	locked := len(principals) == 0 && !httpapi.IsLoopback(*httpAddr) && !*allowAnon
 	switch {
 	case locked:
@@ -117,9 +123,20 @@ func main() {
 	go func() { _ = gs.Serve(lis) }()
 
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked}
+	if g.Store != nil {
+		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
+			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}
+	}
 	if *auditDir != "" {
-		trail := &app.AuditTrail{Store: &audit.FileStore{Dir: *auditDir}, Clock: sys.Clock{}, Name: "cigua-guard"}
+		trail, err := guardAuditTrail(*auditDir, *auditKey, *rekorURL)
+		if err != nil {
+			log.Error("audit log", "err", err)
+			os.Exit(1)
+		}
 		api.Audit = func(ctx context.Context, rec domain.AuditRecord) error { _, err := trail.Append(ctx, rec); return err }
+		if trail.Signer != nil {
+			go checkpointLoop(ctx, trail, *auditEvery, log)
+		}
 	}
 	apiSrv := &http.Server{Addr: *httpAddr, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

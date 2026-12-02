@@ -87,6 +87,36 @@ Each part goes to one extractor. For PDFs that is `doc-extractor`; run
 `ocr-extractor` with `--pdf` for scanned PDFs or the rendered-versus-text-layer
 check. Start commands and ports are in each plugin's README.
 
+### In the cluster
+
+Enable the extractors you need in Helm:
+
+```yaml
+extractors:
+  doc-extractor: {enabled: true}
+  ocr-extractor: {enabled: true}
+  asr-extractor: {enabled: true}   # needs about 3 GiB of memory
+```
+
+- Each extractor runs as its own Deployment: non-root, read-only root
+  filesystem, an in-memory `/tmp`, and no service account token.
+- The guard is configured with each one as `kind: Extractor` automatically.
+- The `cigua-plugins` NetworkPolicy covers detectors and extractors alike: no
+  egress at all, and ingress only from the guard.
+- `hack/e2e/phase15-multimodal.sh` with `P15_CLUSTER=1` checks this on kind.
+  The extractors pass conformance in the cluster, cannot open any outbound
+  connection, and a control pod without the plugin label can (so the block
+  comes from the policy).
+
+Image hygiene (ADR-0014 amendment):
+- Base images are pinned by digest, and the Tika jar and Whisper model by
+  checksum.
+- Debian packages are pinned to exact versions. A security update that
+  removes a pinned version fails the build on purpose; bump the pin with the
+  base digest.
+- `asr-extractor` ships FFmpeg libraries under the LGPL; see the amendment
+  for what that means when you redistribute the image.
+
 Write your own with the `cigua.plugin.v1.Extractor` service
 (`contracts/proto`), then check it:
 

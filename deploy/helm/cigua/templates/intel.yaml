@@ -1,0 +1,19 @@
+{{- /*
+Registry-name snapshots for the hallucinated-package check (CG-CODE-004):
+the worker syncs them into this volume, the guard reads them (re-read at
+most every 5 minutes). No request-path lookups (SEC-14).
+*/ -}}
+{{- if and .Values.intel.enabled (not .Values.intel.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cigua-intel
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  accessModes: [{{ .Values.intel.persistence.accessMode }}]
+  {{- with .Values.intel.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.intel.persistence.size }}}}
+{{- end }}

@@ -28,13 +28,30 @@ type DecideToolCall struct {
 	Flow *ProvenanceTracker
 	// Grants tracks task grants (Phase 17.5).
 	Grants *GrantLedger
+	// Decisions records every tool-call decision (ADR-0029). Optional.
+	Decisions *DecisionLog
+}
+
+// callFacts are what the decision log keeps about how a call was decided.
+type callFacts struct {
+	flow    FlowFacts
+	offPlan bool
+	grantID string
 }
 
 // offPlanScore is the CG-AG-001 score of a call outside the declared plan.
 const offPlanScore = 0.8
 
-// Decide returns the verdict for one tool call. Policy errors fail closed.
+// Decide returns the verdict for one tool call and records it. Policy errors
+// fail closed.
 func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall) (domain.Verdict, error) {
+	var cf callFacts
+	v, err := uc.decide(ctx, p, ap, call, &cf)
+	uc.Decisions.Record(ctx, toolCallEvent(call, v, cf))
+	return v, err
+}
+
+func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall, cf *callFacts) (domain.Verdict, error) {
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name}
 	in := map[string]any{
 		"call":   toolCallInput(call),
@@ -44,12 +61,16 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 		in["plan"] = map[string]any{"tools": stringsToAny(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ap, call)
+	cf.flow = facts
 	in["flow"] = map[string]any{
 		"mode": orDefault(ap.FlowMode, domain.FlowApprove), "class": string(facts.Class), "untrusted": facts.Untrusted,
 		"tainted_name": facts.TaintedName, "tainted_args": stringsToAny(facts.TaintedArgs),
 		"destinations": stringsToAny(facts.Destinations), "off_allowlist": stringsToAny(facts.OffAllowlist),
 	}
 	grant, covered := uc.Grants.Find(ap, call)
+	if covered {
+		cf.grantID = grant.ID
+	}
 	in["grant"] = map[string]any{"required": ap.RequireGrant, "covered": covered, "id": grant.ID}
 	dec, err := uc.Policy.Decide(ctx, RuleToolCall, in)
 	if err != nil {
@@ -74,7 +95,9 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
 		}
 	}
-	if off, _ := dec.Extra["off_plan"].(bool); off && uc.Inspect != nil {
+	off, _ := dec.Extra["off_plan"].(bool)
+	cf.offPlan = off
+	if off && uc.Inspect != nil {
 		if d, f, ok := uc.Inspect.Report(ctx, "CG-AG-001", "tool call outside the plan declared for session "+call.Session, toolCallContent(call, nil), v.Action); ok {
 			d.Score = offPlanScore
 			f.Score = offPlanScore
@@ -120,6 +143,7 @@ func (uc *DecideToolCall) Unmatched(ctx context.Context, p domain.Profile, call 
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name, Action: domain.ActionBlock,
 		Reasons: []string{"no AgentPolicy for identity \"" + call.Agent + "\" (zero trust)"}}
 	uc.deny(ctx, &v, "CG-AG-004", call)
+	uc.Decisions.Record(ctx, toolCallEvent(call, v, callFacts{}))
 	return v
 }
 

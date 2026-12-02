@@ -111,9 +111,19 @@ func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.A
 	if s.Pad > 0 {
 		body = []byte(strings.Replace(s.Body, "{{PAD}}", strings.Repeat(s.PadText, s.Pad), 1))
 	}
-	m := guard.Meta{RequestID: "bench-" + s.ID, Path: s.Path, Route: "bench", Agent: s.Agent, Peer: s.Peer, System: []byte(s.System)}
+	m := guard.Meta{RequestID: "bench-" + s.ID, Path: s.Path, Route: "bench", Agent: s.Agent, Peer: s.Peer, System: []byte(s.System),
+		Session: s.Session}
 	if m.Agent == "" {
 		m.Agent = "spiffe://local/bench"
+	}
+	for i, st := range s.Setup { // unscored steps of the same session
+		sm := m
+		sm.RequestID, sm.Path = fmt.Sprintf("bench-%s-setup-%d", s.ID, i), st.Path
+		if st.Phase == "response" {
+			e.Response(ctx, sm, guard.DetectFormat(st.Path, nil), st.ContentType, []byte(st.Body))
+		} else {
+			e.Request(ctx, sm, []byte(st.Body))
+		}
 	}
 	enc, err := encode(s.Encoding, body)
 	if err != nil {

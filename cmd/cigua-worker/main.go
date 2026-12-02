@@ -1,6 +1,8 @@
 // Command cigua-worker processes CloudEvents from the bus (Knative Trigger
 // subscriber, scaled by KEDA): scan requests for artifacts and raw scanner
-// output, publishing OCSF findings to K_SINK.
+// output, publishing OCSF findings to K_SINK. With -store-dir it also stores
+// the findings and decisions guards publish, and serves search over them
+// (GET /v1/findings, /v1/decisions, ...; ADR-0028, ADR-0029).
 package main
 
 import (
@@ -15,7 +17,9 @@ import (
 	"time"
 
 	"github.com/cigua/cigua/adapters/inbound/events"
+	"github.com/cigua/cigua/adapters/inbound/httpapi"
 	outevents "github.com/cigua/cigua/adapters/outbound/events"
+	"github.com/cigua/cigua/adapters/outbound/findingstore"
 	"github.com/cigua/cigua/adapters/outbound/intel"
 	"github.com/cigua/cigua/adapters/outbound/opa"
 	"github.com/cigua/cigua/adapters/outbound/pluginrt"
@@ -28,12 +32,18 @@ import (
 
 var version = "0.0.0-dev"
 
+// product names Cigua in OCSF output.
+var product = ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}
+
 func main() {
 	addr := flag.String("listen", ":8080", "CloudEvents receiver address")
 	plugins := flag.String("plugins", "", "plugins file (Scanner plugins)")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume)")
 	names := flag.Bool("sync-names", false, "sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004)")
 	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists")
+	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "store findings and decisions from the bus here and serve search over them")
+	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
+	allowAnon := flag.Bool("allow-unauthenticated-query-api", false, "serve search without keys on a non-loopback address (not recommended)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,13 +68,32 @@ func main() {
 	var pub ports.FindingPublisher
 	if sink := os.Getenv("K_SINK"); sink != "" {
 		pub = &outevents.CloudEvents{Sink: sink, Source: "cigua/worker", Catalog: cat,
-			Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}
+			Product: product}
 	} else {
 		log.Warn("K_SINK is not set: findings are not forwarded")
 	}
-	rc := &events.Receiver{Catalog: cat, Publisher: pub, IDs: sys.IDGen{},
-		Scan: &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: pub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}}
+	rc := &events.Receiver{Catalog: cat, Publisher: pub, IDs: sys.IDGen{}}
 	mux := http.NewServeMux()
+	scanPub := pub
+	if *storeDir != "" {
+		st, err := findingstore.OpenStore(*storeDir, cat, *retention)
+		if err != nil {
+			log.Error("store", "err", err)
+			os.Exit(1)
+		}
+		defer func() { _ = st.Close() }()
+		rc.Findings, rc.Decisions = st, st
+		scanPub = findingstore.TeeFindings{st, pub} // the worker's own scan findings are stored too
+		principals := httpapi.ParsePrincipals("", os.Getenv("CIGUA_APPROVER_KEYS"), os.Getenv("CIGUA_QUERY_KEYS"))
+		locked := len(principals) == 0 && !httpapi.IsLoopback(*addr) && !*allowAnon
+		if locked {
+			log.Warn("search is locked: set CIGUA_QUERY_KEYS (or CIGUA_APPROVER_KEYS)")
+		}
+		api := &httpapi.API{Principals: principals, Locked: locked, Query: &httpapi.QueryAPI{Findings: st.Findings, Decisions: st.Decisions,
+			Catalog: cat, Views: catalog.Views(), Product: product}}
+		mux.Handle("/v1/", api.Handler())
+	}
+	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	mux.Handle("/", rc)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}

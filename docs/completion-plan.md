@@ -1,6 +1,6 @@
 # Completion plan: query, views, and closing every open item
 
-Snapshot: 2026-12-02. Owner: session `thureon-e7`. Status: **in progress** (M0 done).
+Snapshot: 2026-12-02. Owner: session `thureon-e7`. Status: **in progress** (Milestone A done; launch track next).
 
 This plan takes Cigua from "the controls work" to "an operator can find,
 filter and act on what Cigua saw". It also closes every open item left by the
@@ -113,11 +113,11 @@ exported, locally and in the cluster.
 
 | WP | Deliverable | Exit test |
 |---|---|---|
-| M1.1 | `domain.Query`, field registry, parser (fuzzed), evaluator | Property test: indexed evaluation equals brute-force filtering on random data; `FuzzQuery` |
-| M1.2 | `FindingStore` and `DecisionStore` ports and fakes; segmented store adapter with index, retention, compaction | 1M findings: p95 query under 300 ms on indexed fields (laptop); crash-safety test (kill during write, no corruption) |
-| M1.3 | Worker ingestion from CloudEvents; guard local-mode writer; every decision published (with `control` and coverage provenance) | e2e: a blocked request is queryable within 5 s |
-| M1.4 | Scan API `GET /v1/findings`, `/v1/decisions`, `/v1/facets`, `/v1/export` (OCSF, SARIF, CSV) with `query` keys | API tests: key scopes, pagination, cursor stability, export validates against OCSF/SARIF schemas |
-| M1.5 | CLI `cigua findings`, `cigua decisions` (table, JSON, `--view`, `--export`) | CLI tests reuse the API fakes; same results as the API |
+| M1.1 | `domain.Query`, field registry, parser (fuzzed), evaluator | **Done**: Property test: indexed evaluation equals brute-force filtering on random data; `FuzzQuery` |
+| M1.2 | `FindingStore` and `DecisionStore` ports and fakes; segmented store adapter with index, retention, compaction | **Done**: 1M findings: p95 query under 300 ms on indexed fields (laptop); crash-safety test (kill during write, no corruption) |
+| M1.3 | Worker ingestion from CloudEvents; guard local-mode writer; every decision published (with `control` and coverage provenance) | **Done**: e2e: a blocked request is queryable within 5 s |
+| M1.4 | Scan API `GET /v1/findings`, `/v1/decisions`, `/v1/facets`, `/v1/export` (OCSF, SARIF, CSV) with `query` keys | **Done**: API tests: key scopes, pagination, cursor stability, export validates against OCSF/SARIF schemas |
+| M1.5 | CLI `cigua findings`, `cigua decisions` (table, JSON, `--view`, `--export`) | **Done**: CLI tests reuse the API fakes; same results as the API |
 
 ### M2. Activity and decision log (ADR-0029, size M)
 
@@ -126,8 +126,8 @@ what was it reading at the time?" It builds the base for Phase 18.
 
 | WP | Deliverable | Exit test |
 |---|---|---|
-| M2.1 | Session-scoped decision records: tool, server, arguments digest (never values), class, flow facts, plan, grant used, approval id, control, coverage provenance | Unit tests; argument values never stored |
-| M2.2 | Timeline query per agent and session; join to findings and audit entries by request id | e2e: phase17 scenario produces a complete timeline |
+| M2.1 | Session-scoped decision records: tool, server, arguments digest (never values), class, flow facts, plan, grant used, approval id, control, coverage provenance | **Done**: Unit tests; argument values never stored |
+| M2.2 | Timeline query per agent and session; join to findings and audit entries by request id | **Done**: e2e: phase17 scenario produces a complete timeline |
 | M2.3 | Approval latency, flow-control hit rate and approvals-per-session metrics (Prometheus) | Metrics present; Grafana panels |
 
 ### M3. Views and filters (size L)
@@ -172,19 +172,19 @@ a decision.
 | # | Item | Source | Owner | Exit test |
 |---|---|---|---|---|
 | G1 | Inspection while streaming (hold-back window; tool calls released only when complete; Envoy `ext_proc` STREAMED) | PR-10 | e7 (ADR-0031) | e2e: SSE injection blocked mid-stream; first-token latency within budget |
-| G2 | Prompt-injection quality: recall 0.37 on deepset-pi; multilingual; ensembles; `detector: auto` | PR-11, roadmap 10 | e7 | Bench: external-suite F1 meets the target, or labeled below target with the next step (ADR-0017 order) |
-| G3 | Residual evasions: ROT13, reversed, whitespace splits for regex detectors, markdown emphasis, translation | Bench `guard-residuals` | e7 | Each moves to `guard-bypass` or gets a documented model-level owner |
-| G4 | False positives found by Bench: Coraza on `ls -la`; exfil on base64 pagination cursors | Bench report | e7 | `guard-bypass` FPR targets hold for `CG-CODE-001` and `CG-EXF-001` |
-| G5 | Phase 15 rest: VLM captioner (15.8), C2PA (15.10), no-egress check of extractor pods, multimodal suite in the CI gate | roadmap 15 | e7 | phase15 e2e on kind with NetworkPolicy; Bench gate includes multimodal |
-| G6 | Extractor release hygiene: LGPL note for asr (PyAV and FFmpeg), apt version pins; Tika stays on 3.x (decision 3) | extractor report | e7 | ADR-0014 amendment; reproducible image digests |
-| G7 | Phase 17 rest: SPIRE and broker in-cluster e2e (agent pod mounts no secret), SPIRE entry deletion on quarantine, AWS SigV4 at egress | roadmap 17 | e7 | phase17 e2e extended; quarantine removes the entry |
-| G8 | Flow-control noise: approvals per session in realistic agent traffic | ADR-0016 | e7 | Measured on an AgentDojo-style suite; tuning guide in agent-security.md |
-| G9 | `CG-CODE-004` live name lists verified; names sync in `intel.yml` and Helm | Phase 10 report | e7 | Real lists parsed; cluster guards receive the snapshot |
-| G10 | Audit: WORM S3 Object Lock binding, Rekor anchoring of checkpoints, audit logs per pod shipped to WORM | roadmap 20, PR-14b | e7 | WORM integration test against an S3-compatible test server; anchored checkpoint verifies |
+| G2 | Prompt-injection quality (0.3.0: deepset-pi F1 0.65; open fine-tune in progress, L2): recall 0.37 on deepset-pi; multilingual; ensembles; `detector: auto` | PR-11, roadmap 10 | e7 | Bench: external-suite F1 meets the target, or labeled below target with the next step (ADR-0017 order) |
+| G3 | Residual evasions: ROT13, reversed, whitespace splits for regex detectors, markdown emphasis, translation | Bench `guard-residuals` | e7 | **Done**: whitespace and emphasis splits, `curl | sh`, `rm -rf` moved to `guard-bypass`; ROT13, reversed text, translation and paraphrased leaks owned by the model work (L2) |
+| G4 | False positives found by Bench: Coraza on `ls -la`; exfil on base64 pagination cursors | Bench report | e7 | **Done**: Coraza 0.3.0 and the cursor rule; `CG-CODE-001` and `CG-EXF-001` gated at FPR 0 |
+| G5 | Phase 15 rest: VLM captioner (15.8), C2PA (15.10), no-egress check of extractor pods, multimodal suite in the CI gate | roadmap 15 | e7 | **Done**: extractors on kind with no egress; multimodal suite in the Bench gate (11/11). VLM (15.8) and C2PA (15.10) still open |
+| G6 | Extractor release hygiene (pins done; audio-only rebuild is L3): LGPL note for asr (PyAV and FFmpeg), apt version pins; Tika stays on 3.x (decision 3) | extractor report | e7 | ADR-0014 amendment; reproducible image digests |
+| G7 | Phase 17 rest: SPIRE and broker in-cluster e2e (agent pod mounts no secret), SPIRE entry deletion on quarantine, AWS SigV4 at egress | roadmap 17 | e7 | **Done**: SigV4 at the guard; SPIRE entry removed on quarantine (0.8 s on kind) and restored; SPIRE + broker path in phase17 e2e |
+| G8 | Flow-control noise: approvals per session in realistic agent traffic | ADR-0016 | e7 | **Done**: 12/12 injection-driven calls stopped, 0.33 approvals per benign session; tuning guide in agent-security.md |
+| G9 | `CG-CODE-004` live name lists verified; names sync in `intel.yml` and Helm | Phase 10 report | e7 | **Done**: live lists parsed (955,538 PyPI, 4,755,816 npm); daily canary sync; Helm `intel` volume |
+| G10 | Audit: WORM S3 Object Lock binding, Rekor anchoring of checkpoints, audit logs per pod shipped to WORM | roadmap 20, PR-14b | e7 | **Done**: S3 Object Lock store, per-pod shipping, Rekor anchoring with offline receipts |
 | G11 | Garbage collection of expired state objects | PR-14a | 9e | **Done** in `9df0832` (`kubestate.Collect` every 10 min) |
 | G12 | CRDs `v1alpha1` to `v1beta1` with conversion | PR-13 | 9e | Conversion webhook tests; upgrade e2e |
 | G13 | GitHub org, first push, CI on GitHub, OpenSSF Scorecard, OSS-Fuzz | PR-3, PR-15 | user | CI green on GitHub |
-| G14 | Plugin promotions to `supported` with external-suite scorecards; GPU or quantized serving | roadmap 10, ADR-0019 | e7 | Index tiers match Bench evidence |
+| G14 | Plugin promotions to `supported` with external-suite scorecards; GPU or quantized serving | roadmap 10, ADR-0019 | e7 | **Done**: tiers follow Bench evidence; maturity gate passes |
 
 ### M6. Remaining roadmap phases
 
@@ -203,18 +203,34 @@ the order and the entry criterion.
 
 ## 3. Order and milestones
 
+Reordered on 2026-12-02 at the user's request: what blocks a credible public
+alpha (v0.1) comes before the remaining views and alerting.
+
 ```
-M0 ─► M1 ─► M2 ─► M3 ─► M4
-        └► M5 (G1–G10, G14 run in parallel where files do not overlap)
-M6 phases follow their entry criteria
+A (M0, M1, M2; G2-G10, G14 batch) ─► L (launch track) ─► B (views) ─► C (alerting, rest) ─► D (phases)
 ```
 
 | Milestone | Contents | Done when |
 |---|---|---|
-| A | M0, M1 | Findings and decisions are queryable from the CLI and API; e2e green |
-| B | M2, M3.1–M3.4, G1, G4 | Agent activity and core views in the console; streaming inspection |
-| C | M3.5–M3.11, M4, G2, G3, G5–G10 | All views, alerting, every open item closed or owned by a later phase |
+| A | M0, M1, M2.1–M2.2, and the first gap batch: G3, G4, G5, G6 (pins), G7, G8, G9, G10, G14; G2 improved | Findings and decisions are queryable from the CLI and API; batch e2e green |
+| **L: launch track** | See the table below | A fresh user installs a release built by GitHub CI and sees a blocked attack, with streaming replies |
+| B | M2.3, M3.1–M3.11 | Every view in the console with filters, facets, saved views and export |
+| C | M4, the worker NetworkPolicy, any item still open | Alerting and suppression; nothing open without an owner |
 | D | M6 in order | Per phase exit criteria in the roadmap |
+
+### Milestone L: launch track
+
+| WP | Deliverable | Exit test |
+|---|---|---|
+| L1 | **G1, streaming inspection** (ADR-0031): Envoy `ext_proc` STREAMED mode for responses; text released through a hold-back window as it is inspected; tool calls released only when complete and authorized; the local proxy streams the same way | e2e: tokens reach the client before the reply ends; an injection late in the stream and a denied streamed tool call are stopped; first-token latency within budget |
+| L2 | **G2, open fine-tuned prompt-injection model** (decision 5) in `cigua-models`, wired into `ml-detectors` 0.4.0 if it beats 0.3.0 on the held-out suites | Bench scorecards on deepset-pi and gandalf; coverage shows the honest status |
+| L3 | **G6, asr-extractor audio-only rebuild** (decision 6) | Image license check: no GPL libraries in the image; conformance passes |
+| L4 | **G13 preparation**: everything that can be checked before the first push (workflow syntax and pinned actions, release dry-run with goreleaser, image builds for every Dockerfile, SBOM and signing steps in dry-run, CONTRIBUTING and SECURITY current). The push and the org stay with the user (decision 4) | `goreleaser release --snapshot` and every image build succeed locally; `actionlint` clean |
+| L5 | **Fresh-user quickstart**: follow the README and docs from a clean machine state (new kind cluster, no caches) and fix every step that fails or is unclear; measure "Helm install to first blocked attack" | A scripted run of the quickstart passes; the measured time is in the README |
+| L6 | **Review aids for human maintainers**: CODEOWNERS by area, a security-critical code map (guard, policy, credentials, admission, audit) with the invariants each file must keep, and a review checklist | Files exist and are referenced from CONTRIBUTING; every security-critical path has an owner and listed invariants |
+
+Human review of the security-critical code is not something a session can
+complete. L6 prepares it; the maintainers do it.
 
 ## 4. Threats this plan adds (planned)
 
@@ -228,7 +244,7 @@ M6 phases follow their entry criteria
 
 ## 5. Decisions (resolved 2026-12-02)
 
-The user applied the recommended options.
+The user applied the recommended options, then decided 5 and 6.
 
 | # | Decision | Reason |
 |---|---|---|
@@ -236,6 +252,8 @@ The user applied the recommended options.
 | 2 | **Retention: 30 days** for findings and decisions, configurable per deployment | Enough for investigations; bounds the sensitive data held (T150) |
 | 3 | **Tika stays on 3.x** (3.4.0 pinned by checksum) | ADR-0014 names the 3.x line; a move to 4.x needs its own ADR and Bench run |
 | 4 | **GitHub organization and first push: stays with the user** | Needs the user's account; G13 is blocked on it, and nothing else waits for it except G13 and Phase 11 |
+| 5 | **Prompt injection (G2): Cigua's own open fine-tuned model** (ADR-0017 step 4), in a separate `cigua-models` project: Apache-2.0 weights, permissively licensed data only, data and model cards, reproducible training; served as an ordinary plugin model behind the Bench gate. The gated Llama Prompt Guard 2 is not used | No clean multilingual upstream model exists; this keeps the stack open source |
+| 6 | **asr-extractor: rebuild PyAV against an audio-only FFmpeg** so the image is LGPL-only (no bundled x264/x265) | Avoids GPL obligations on redistribution |
 
 ## 6. Reporting
 

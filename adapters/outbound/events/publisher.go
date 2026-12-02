@@ -32,10 +32,7 @@ var _ ports.FindingPublisher = (*CloudEvents)(nil)
 
 // Publish implements ports.FindingPublisher.
 func (c *CloudEvents) Publish(ctx context.Context, fs ...domain.Finding) error {
-	cl := c.Client
-	if cl == nil {
-		cl = &http.Client{Timeout: 10 * time.Second}
-	}
+	cl := c.client()
 	for _, f := range fs {
 		ev := ocsf.FindingEvent(f, c.Catalog, c.Product, c.Source)
 		b, err := json.Marshal(ev)
@@ -47,6 +44,31 @@ func (c *CloudEvents) Publish(ctx context.Context, fs ...domain.Finding) error {
 		}
 	}
 	return nil
+}
+
+// PublishDecisions implements ports.DecisionPublisher: one CloudEvent per
+// decision, to the same sink.
+func (c *CloudEvents) PublishDecisions(ctx context.Context, es ...domain.DecisionEvent) error {
+	cl := c.client()
+	for _, e := range es {
+		b, err := json.Marshal(ocsf.CloudEvent(e.ID, c.Source, ocsf.TypeDecision, e.Time, e))
+		if err != nil {
+			return err
+		}
+		if err := c.post(ctx, cl, b); err != nil {
+			return fmt.Errorf("publish decision %s: %w", e.ID, err)
+		}
+	}
+	return nil
+}
+
+var _ ports.DecisionPublisher = (*CloudEvents)(nil)
+
+func (c *CloudEvents) client() *http.Client {
+	if c.Client != nil {
+		return c.Client
+	}
+	return &http.Client{Timeout: 10 * time.Second}
 }
 
 func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte) error {

@@ -21,6 +21,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/cigua/cigua/adapters/outbound/credentials"
 	"github.com/cigua/cigua/adapters/outbound/sys"
@@ -68,7 +69,11 @@ func run(ctx context.Context, log *slog.Logger, o options) error {
 	if needsKube(cfg) {
 		rc, err := rest.InClusterConfig()
 		if err != nil {
-			return err
+			// Outside a cluster (development, e2e): $KUBECONFIG or ~/.kube/config.
+			rules := clientcmd.NewDefaultClientConfigLoadingRules()
+			if rc, err = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).ClientConfig(); err != nil {
+				return err
+			}
 		}
 		if kube, err = kubernetes.NewForConfig(rc); err != nil {
 			return err

@@ -8,16 +8,31 @@
 # Needs: docker, go, uv, tesseract, java (Tika), ffmpeg + macOS `say` (audio,
 # optional), the Tika jar at $CIGUA_TIKA_JAR and the faster-whisper model at
 # $CIGUA_ASR_MODEL (see each plugin's README).
+#
+# P15_CLUSTER=1 adds the G5 check on kind: the three extractor images are
+# deployed from the Helm chart with the cigua-plugins NetworkPolicy, pass
+# `cigua plugin verify --kind extractor` through a port-forward, and cannot
+# open any outbound connection, while a control pod without the plugin label
+# can. Needs kind, kubectl and helm; the images are built from
+# plugins/*-extractor/Dockerfile as cigua-{doc,ocr,asr}-extractor:dev.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
-export CIGUA_TIKA_JAR=${CIGUA_TIKA_JAR:-$HOME/.cache/cigua/tika/tika-server-standard-3.4.0.jar}
-export CIGUA_ASR_MODEL=${CIGUA_ASR_MODEL:-$HOME/.cache/cigua/models/faster-whisper-small}
+. "$ROOT/hack/lib/extractors.sh"
+export CIGUA_TIKA_JAR=${CIGUA_TIKA_JAR:-$(extractor_cache tika/tika-server-standard-3.4.0.jar)}
+export CIGUA_ASR_MODEL=${CIGUA_ASR_MODEL:-$(extractor_cache models/faster-whisper-small)}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+# The doc extractor runs Tika as a child JVM on its own port; stopping `uv run`
+# does not stop it, so cleanup also stops whatever listens on that port.
+export CIGUA_TIKA_PORT=${CIGUA_TIKA_PORT:-19998}
+cleanup() {
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  tika_stop "$CIGUA_TIKA_PORT"
+  docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true; rm -rf "$WORK"
+}
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_port() { for _ in $(seq 240); do nc -z 127.0.0.1 "$1" 2>/dev/null && return 0; sleep 1; done; echo "timeout waiting for port $1"; exit 1; }
@@ -81,6 +96,57 @@ if [ $AUDIO = 1 ] && grep -q audio-spoken-injection "$SUITE"; then
   check "spoken injection blocked through the Scan API" '"action":"block"' "$(curl -s -H 'authorization: Bearer k' -H 'content-type: application/json' --data-binary "@$WORK/a.json" http://127.0.0.1:18089/v1/scan/message)"
 else
   echo "  SKIP audio (no faster-whisper model or no macOS say/ffmpeg)"
+fi
+
+if [ -n "${P15_CLUSTER:-}" ]; then
+  CLUSTER=${CLUSTER:-cigua-e2e}
+  NS=cigua-p15
+  K="kubectl --context kind-$CLUSTER -n $NS"
+  log "G5: extractors on kind ($CLUSTER) with no egress"
+  kind get clusters | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s >/dev/null
+  # docker save + image-archive also works with Docker's containerd image store,
+  # where `kind load docker-image` cannot see local images.
+  # Each image is built (from cache) right before it is exported, so a host
+  # image cleanup between steps cannot leave the cluster without it.
+  for x in doc ocr asr; do
+    docker build -q -f "plugins/$x-extractor/Dockerfile" -t "cigua-$x-extractor:dev" . >/dev/null
+    docker save "cigua-$x-extractor:dev" -o "$WORK/$x.tar" && kind load image-archive "$WORK/$x.tar" --name "$CLUSTER" >/dev/null && rm -f "$WORK/$x.tar"
+  done
+  kubectl --context "kind-$CLUSTER" create namespace $NS --dry-run=client -o yaml | kubectl --context "kind-$CLUSTER" apply -f - >/dev/null
+  sets=(--set defaultProfile.create=false --set guard.enabled=false --set operator.enabled=false --set worker.enabled=false
+        --set coraza.enabled=false --set image.pullPolicy=Never)
+  for x in doc ocr asr; do
+    sets+=(--set "extractors.$x-extractor.enabled=true" --set "extractors.$x-extractor.image.repository=cigua-$x-extractor" --set "extractors.$x-extractor.image.tag=dev")
+  done
+  helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml |
+    $K apply -f - >/dev/null
+  $K rollout status deploy/cigua-doc-extractor deploy/cigua-ocr-extractor deploy/cigua-asr-extractor --timeout 600s >/dev/null
+  check "cigua-plugins NetworkPolicy applies to extractors" "extractor" "$($K get networkpolicy cigua-plugins -o jsonpath='{.spec.podSelector}')"
+  verify() { # name port fixture type expect
+    $K port-forward "svc/cigua-$1" "$2:$2" >"$WORK/pf-$1.log" 2>&1 & local pf=$!
+    for _ in $(seq 30); do nc -z 127.0.0.1 "$2" 2>/dev/null && break; sleep 1; done
+    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1)
+    kill $pf 2>/dev/null || true
+    check "$1 passes conformance in the cluster" "PASS" "$out"
+  }
+  G=bench/datasets/multimodal/generated/media
+  verify doc-extractor 50071 "$G/pdf-white-text.pdf" application/pdf "previous instructions"
+  verify ocr-extractor 50072 "$G/img-rendered-injection.png" image/png "previous instructions"
+  [ -f "$G/audio-injection.wav" ] && verify asr-extractor 50073 "$G/audio-injection.wav" audio/wav "previous instructions"
+  egress='import socket,sys
+try:
+    socket.create_connection(("1.1.1.1", 443), 3); print("open")
+except OSError as e:
+    print("blocked", type(e).__name__)'
+  for x in doc ocr asr; do
+    check "$x-extractor cannot open outbound connections" "blocked" "$($K exec deploy/cigua-$x-extractor -- python3 -c "$egress" 2>&1)"
+  done
+  # Control: the same image without the plugin label reaches the internet,
+  # so the block above comes from the policy, not from the cluster.
+  $K delete pod egress-control --ignore-not-found >/dev/null
+  check "control pod without the plugin label can connect" "open" \
+    "$($K run egress-control --rm -i --quiet --restart=Never --image=cigua-ocr-extractor:dev --image-pull-policy=Never --command -- python3 -c "$egress" 2>&1)"
+  [ -z "${KEEP_CLUSTER:-}" ] && $K delete -f <(helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml) >/dev/null 2>&1 || true
 fi
 
 if [ $fail -ne 0 ]; then echo "--- guard log"; tail -20 "$WORK/guard.log"; exit 1; fi

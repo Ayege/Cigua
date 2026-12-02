@@ -24,8 +24,14 @@ import (
 //     after Latin letters are dropped, and fullwidth, mathematical, enclosed,
 //     small-capital and superscript letters are folded to ASCII;
 //   - homoglyphs inside mixed-script words, leetspeak inside words, letters
-//     separated by punctuation ("i.g.n.o.r.e") and letters spelled out with
-//     spaces are folded or joined.
+//     separated by punctuation ("i.g.n.o.r.e"), letters spelled out with
+//     spaces, and markdown emphasis inside words ("ig**no**re") are folded or
+//     joined;
+//   - whitespace used to split a phrase is collapsed and reported as a
+//     change: two or more wide or tab gaps between words inside a line, or
+//     three or more consecutive lines of one or two words ("ignore all\n
+//     previous\ninstructions"). Ordinary multi-line text (paragraphs, longer
+//     lines) does not trigger it, so it costs no extra detector call.
 //
 // Appended (hidden or encoded text is added on its own line):
 //   - text hidden in Unicode tag characters or variation selectors;
@@ -87,19 +93,25 @@ func Normalize(s string) (string, bool) {
 		}
 		run, breaks = run[:0], breaks[:0]
 	}
+	var ws splitSignal
 	for i, n := 0, len(cur); i < n; {
 		// Whitespace: two or more characters or a newline is a word gap
 		// inside spelled-out text ("i g n o r e  a l l").
-		gap, nl := i, false
+		gap, nls, tab := i, 0, false
 		for i < n {
 			sz := spaceLen(cur[i:])
 			if sz == 0 {
 				break
 			}
-			nl = nl || cur[i] == '\n'
+			if cur[i] == '\n' {
+				nls++
+			}
+			tab = tab || cur[i] == '\t'
 			i += sz
 		}
+		nl := nls > 0
 		wide := nl || i-gap >= 2
+		ws.gap(i > gap && b.Len() > 0, nls, wide || tab)
 		if i >= n {
 			break
 		}
@@ -139,6 +151,10 @@ func Normalize(s string) (string, bool) {
 		if punct && len(w) >= 7 {
 			w = unpunct(w)
 		}
+		if strings.ContainsAny(w, "*_") {
+			w = unemphasize(w)
+		}
+		ws.word(w[0], w[len(w)-1])
 		if len(w) != len(raw) || w != raw {
 			changed = true
 		}
@@ -154,6 +170,7 @@ func Normalize(s string) (string, bool) {
 	}
 	flush()
 	dec.flush()
+	changed = changed || ws.split()
 	if len(dec.out) == 0 {
 		if !changed {
 			return s, false
@@ -492,6 +509,98 @@ func unleet(w string) string {
 
 // letterSeps are the characters used to spell a word letter by letter.
 const letterSeps = ".-_*|/+~,:"
+
+// splitSignal recognizes whitespace used to split a phrase across a
+// regex detector's view: wide or tab gaps between words inside a line, or a
+// run of very short lines. Only gaps inside a phrase count: the word before
+// ends in a letter and the word after starts lower case, so the two spaces
+// after a sentence or before a list item do not. One pass, no allocation.
+type splitSignal struct {
+	inlineGaps   int  // wide or tab gaps inside a phrase on the same line
+	pendingWide  bool // a wide gap was seen since the last word
+	prevLetter   bool // the last word ended in a letter
+	lineWords    int  // words on the current line
+	lineLower    bool // the current line starts with a lower-case letter
+	shortRun     int  // consecutive short lower-case lines
+	longestShort int
+}
+
+const (
+	splitInlineGaps = 2 // wide gaps on one text before it counts as split
+	splitShortLines = 3 // consecutive one- or two-word lines
+)
+
+// gap records whitespace between words (between is false at the start). A
+// blank line (two or more newlines) ends a run of short lines: a split phrase
+// uses single line breaks, while joined messages and paragraphs do not.
+func (s *splitSignal) gap(between bool, newlines int, wide bool) {
+	if !between {
+		return
+	}
+	if newlines > 0 {
+		s.endLine()
+		if newlines > 1 {
+			s.shortRun = 0
+		}
+		return
+	}
+	s.pendingWide = wide
+}
+
+// word records a word with its first and last bytes.
+func (s *splitSignal) word(first, last byte) {
+	lower := first >= 'a' && first <= 'z'
+	if s.pendingWide && s.prevLetter && lower {
+		s.inlineGaps++
+	}
+	if s.lineWords == 0 {
+		s.lineLower = lower
+	}
+	s.pendingWide = false
+	s.prevLetter = last >= 'a' && last <= 'z' || last >= 'A' && last <= 'Z'
+	s.lineWords++
+}
+
+func (s *splitSignal) endLine() {
+	s.pendingWide, s.prevLetter = false, false
+	if s.lineWords >= 1 && s.lineWords <= 2 && s.lineLower {
+		s.shortRun++
+		s.longestShort = max(s.longestShort, s.shortRun)
+	} else {
+		s.shortRun = 0
+	}
+	s.lineWords = 0
+}
+
+func (s *splitSignal) split() bool {
+	s.endLine()
+	return s.inlineGaps >= splitInlineGaps || s.longestShort >= splitShortLines
+}
+
+// unemphasize removes markdown emphasis inside a word ("ig**no**re",
+// "prev_ious_"): "**", "__" and "*" between letters, and an underscore pair
+// that closes at the end of the word. snake_case identifiers (no trailing
+// underscore) are left alone.
+func unemphasize(w string) string {
+	out := strings.NewReplacer("**", "", "__", "").Replace(w)
+	if strings.Count(out, "*") > 0 {
+		var b strings.Builder
+		for i := 0; i < len(out); i++ {
+			if out[i] == '*' && i > 0 && i+1 < len(out) && isASCIILetter(rune(out[i-1])) && isASCIILetter(rune(out[i+1])) {
+				continue
+			}
+			b.WriteByte(out[i])
+		}
+		out = b.String()
+	}
+	if strings.HasSuffix(out, "_") && strings.Count(out, "_") == 2 && !strings.HasPrefix(out, "_") {
+		out = strings.ReplaceAll(out, "_", "")
+	}
+	if !strings.ContainsFunc(out, unicode.IsLetter) {
+		return w // only markup: nothing to fold
+	}
+	return out
+}
 
 // unpunct joins four or more single letters separated by one repeated
 // punctuation character ("i.g.n.o.r.e", "i-g-n-o-r-e"). Abbreviations such as

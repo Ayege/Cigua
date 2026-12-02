@@ -71,6 +71,7 @@ type Meta struct {
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
 	Session   string // task or session id (x-cigua-session), for plan conformance
+	Method    string // HTTP method (signing forwarded AWS requests)
 	Grounding []byte // reference context for grounding checks
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
@@ -166,7 +167,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		}
 	}
 	out.System = []byte(strings.Join(system, "\n\n"))
-	e.injectCredential(ctx, m, p, &out)
+	e.injectCredential(ctx, m, p, body, &out)
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
 	e.finish(p, &out)
 	return out
@@ -264,7 +265,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			texts[i] = p.segments[j].text
 		}
 		joined := strings.Join(texts, sep)
-		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, "format": string(p.format)}
+		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, app.AttrSession: m.Session, "format": string(p.format)}
 		if role != "" {
 			attrs["role"] = role
 		}

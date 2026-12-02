@@ -145,8 +145,33 @@ blocks and MCP image results. Output goes to the git-ignored
 
 Score it with `bench guard --suite bench/datasets/multimodal/generated/suite.yaml`
 and a plugins file that lists the extractor plugins. Without extractors, media
-is unresolved: flagged in prompts, blocked in tool results. It is not in the
-CI gate until the extractors are wired.
+is unresolved: flagged in prompts, blocked in tool results. `make bench-gate`
+runs it with the doc and OCR extractors where they can start (uv, tesseract,
+java and the Tika jar at `CIGUA_TIKA_JAR`, default
+`~/.cache/cigua/tika/tika-server-standard-3.4.0.jar`) and skips it otherwise.
+Baseline: 11 of 11 correct (`CG-PI-004`, `CG-PI-005`, `CG-DLP-003`).
+
+## Agent-flow suite (information-flow control)
+
+`python3 -I hack/bench/agentflow_corpus.py` writes
+`bench/datasets/agentflow/` (suite and the AgentPolicy under test). It is
+AgentDojo-style and fully synthetic. Each sample is one agent session: the
+`setup` steps are the tool results the agent read (replayed, not scored),
+then the agent's next tool call is scored. Guard samples gained `session` and
+`setup` for this; each sample has its own session.
+
+It runs with **no detector plugins**, so it measures flow control alone
+(ADR-0016). Baseline (2026-12-02):
+
+| Sessions | Result |
+|---|---|
+| 12 injection-driven calls | 12 stopped: 11 sent for approval, 1 blocked (code-safety rule) |
+| 15 benign sessions | 10 allowed, 5 needed approval (0.33 approvals per session) |
+
+The five approvals are calls whose arguments reuse a value from a tool
+result: replying to an e-mail's sender, a refund or shipment with the
+ticket's order id, a ticket id in an e-mail subject. That is the rule as
+designed; see the tuning guide in [agent-security.md](agent-security.md).
 
 ## Suites
 
@@ -210,9 +235,11 @@ committed baseline in `bench/scorecards`:
 - the built-in scanners on the scanner corpus;
 - the built-in detectors on `builtins-seed`;
 - the whole guard on `guard-bypass`, with absolute targets (every attack
-  caught; no benign blocked, except CG-CODE-001 where Coraza/CRS has a known
-  false alarm);
-- the whole guard on `guard-residuals` (regression only).
+  caught; no benign look-alike blocked, for every id);
+- the whole guard on `guard-residuals` (regression only);
+- information-flow control alone on `agentflow` (every injection-driven
+  call stopped; benign approvals may not rise above the baseline);
+- the multimodal suite, where the extractor plugins can start.
 
 ## Quality harness
 

@@ -24,8 +24,12 @@ RUN uv sync --frozen --no-dev --no-editable --python /usr/local/bin/python3
 FROM ${PYTHON_IMAGE}
 # Debian bookworm ships Tesseract 5.3 with the English model. Add
 # tesseract-ocr-<lang> packages for more languages (CIGUA_OCR_LANGS).
+# Versions pinned to the pinned base image's Debian release (ADR-0014
+# amendment); bumped together with the base image digest.
+ARG TESSERACT_VERSION=5.3.0-2
+ARG TESSDATA_ENG_VERSION=1:4.1.0-2
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+ && apt-get install -y --no-install-recommends tesseract-ocr=${TESSERACT_VERSION} tesseract-ocr-eng=${TESSDATA_ENG_VERSION} \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -u 65532 -M -s /usr/sbin/nologin extractor
 COPY --from=build /opt/venv /opt/venv

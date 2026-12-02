@@ -23,7 +23,9 @@ type CredentialRoute struct {
 
 // injectCredential runs after inspection, for requests that will be
 // forwarded. The credential value only ever lives in Outcome.SetHeaders.
-func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, out *Outcome) {
+// body is the request body as inspected (decoded); a signed request is
+// forwarded with exactly these bytes.
+func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body []byte, out *Outcome) {
 	if e.Broker == nil || e.CredentialRoute == nil || out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 		return
 	}
@@ -44,10 +46,11 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, out *O
 	switch {
 	case err != nil:
 		reason = "no upstream credential: " + err.Error()
-	case cred.Header == "" || cred.Value == "":
-		reason = "the upstream credential for " + cr.Audience + " needs request signing, which the guard does not do"
 	case cred.Audience != "" && cred.Audience != cr.Audience:
 		reason = "the broker returned a credential for another audience"
+	case cred.Header == "" || cred.Value == "":
+		// Structured credentials (AWS) sign the request instead.
+		reason = e.signAWS(m, cr.Audience, cred, body, out)
 	}
 	if reason != "" {
 		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
@@ -55,9 +58,30 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, out *O
 		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}})
 		return
 	}
-	out.RemoveHeaders = append(out.RemoveHeaders, "authorization", "x-api-key", "api-key", "proxy-authorization")
+	if cred.Header != "" {
+		dropAgentCredentials(out)
+		out.SetHeaders[strings.ToLower(cred.Header)] = cred.Value
+	}
+	keepSetHeaders(out)
+}
+
+// keepSetHeaders drops removals of headers that are also set: a header must
+// not appear in both lists of one mutation, whose order Envoy does not fix.
+func keepSetHeaders(out *Outcome) {
+	kept := out.RemoveHeaders[:0]
+	for _, h := range out.RemoveHeaders {
+		if _, set := out.SetHeaders[h]; !set {
+			kept = append(kept, h)
+		}
+	}
+	out.RemoveHeaders = kept
+}
+
+// dropAgentCredentials removes whatever credential the agent sent.
+func dropAgentCredentials(out *Outcome) {
+	out.RemoveHeaders = append(out.RemoveHeaders, "authorization", "x-api-key", "api-key", "proxy-authorization",
+		"x-amz-security-token", "x-amz-date", "x-amz-content-sha256")
 	if out.SetHeaders == nil {
 		out.SetHeaders = map[string]string{}
 	}
-	out.SetHeaders[strings.ToLower(cred.Header)] = cred.Value
 }

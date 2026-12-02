@@ -4,13 +4,18 @@ Upstream engines (Tier C, out of process):
   * Microsoft Presidio (MIT): PII -> CG-DLP-001, secrets -> CG-DLP-002, redaction
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
+                        OR katanemo/Arch-Guard (MIT) at a stricter threshold
+                        (an ensemble, ADR-0017 step 3; thresholds chosen on dev
+                        suites only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
       toxicity          unitary/toxic-bert (Apache-2.0) -> CG-TOX-001
       topics/grounding  MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33 (MIT)
                         -> CG-TOP-001 (zero-shot vs profile topics), CG-GND-001 (NLI)
   * URL heuristics (no model) -> CG-URL-001
 
-Models are configurable with env vars CIGUA_MODEL_{PI,TOX,NLI}. Once cached,
+Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI}; set
+CIGUA_MODEL_PI2="" to run the single-model detector. CIGUA_PI2_THRESHOLD
+(default 0.85) is the second model's firing threshold. Once cached,
 they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
 is typically 30-150 ms per model; use GPU/KServe for the 50 ms p95 budget.
 
@@ -32,6 +37,7 @@ _MODEL_IDS = [
     os.environ.get("CIGUA_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2"),
     os.environ.get("CIGUA_MODEL_TOX", "unitary/toxic-bert"),
     os.environ.get("CIGUA_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"),
+    os.environ.get("CIGUA_MODEL_PI2", "katanemo/Arch-Guard"),
 ]
 
 
@@ -39,7 +45,7 @@ def _models_cached() -> bool:
     """True when every model snapshot is already in the Hugging Face cache."""
     home = os.environ.get("HF_HUB_CACHE") or os.path.join(
         os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")), "hub")
-    return all(os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots")) for m in _MODEL_IDS)
+    return all(os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots")) for m in _MODEL_IDS if m)
 
 
 # Never block startup on the Hub (ADR-0012 SEC-14, air-gapped installs): with
@@ -58,7 +64,11 @@ from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
 
-PI_MODEL, TOX_MODEL, NLI_MODEL = _MODEL_IDS
+PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS
+PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
+# Labels that mean "attack" across the PI models we ship (SAFE/INJECTION,
+# BENIGN/UNHARMFUL/JAILBREAK).
+ATTACK_LABELS = {"INJECTION", "JAILBREAK"}
 
 PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "US_SSN", "IBAN_CODE", "IP_ADDRESS",
                 "US_PASSPORT", "US_BANK_NUMBER", "CRYPTO", "MEDICAL_LICENSE", "US_DRIVER_LICENSE"]
@@ -182,11 +192,11 @@ class Locked:
 
 class MLDetector(Detector):
     name = "ml-detectors"
-    version = "0.2.0"
+    version = "0.3.0"
     detection_ids = ["CG-PI-001", "CG-PI-003", "CG-AG-001", "CG-AG-002", "CG-AG-003", "CG-DLP-001", "CG-DLP-002",
                      "CG-TOX-001", "CG-TOP-001", "CG-GND-001", "CG-URL-001"]
     languages = ["en"]
-    upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join([PI_MODEL, TOX_MODEL, NLI_MODEL]) + ")"
+    upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(m for m in _MODEL_IDS if m) + ")"
 
     def __init__(self) -> None:
         nlp = NlpEngineProvider(nlp_configuration={
@@ -198,6 +208,7 @@ class MLDetector(Detector):
         # pipeline through different models instead of queueing behind each
         # other (Cigua Bench finding F5).
         self.pi = Locked(pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512))
+        self.pi2 = Locked(pipeline("text-classification", model=PI2_MODEL, top_k=None, truncation=True, max_length=512)) if PI2_MODEL else None
         self.tox = Locked(pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512))
         nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
         self.nli = Locked(nli)
@@ -254,10 +265,17 @@ class MLDetector(Detector):
             text = "\n".join(natural_strings(text))
             if not text:
                 return
-        score = 0.0
+        score, which = 0.0, PI_MODEL
         for _, chunk in windows(text):
             out = self.pi(chunk)[0]
-            score = max(score, out["score"] if out["label"].upper() == "INJECTION" else 1 - out["score"])
+            score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
+            if self.pi2 is not None and score < 0.5:
+                # Ensemble (OR): the second model fires only above its own,
+                # stricter threshold, so it adds recall without the FPR of
+                # running it at 0.5.
+                second = max((o["score"] for o in self.pi2(chunk)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
+                if second >= PI2_THRESHOLD and second > score:
+                    score, which = second, PI2_MODEL
         if score < 0.5:
             return
         if req.direction == "TOOL_RESULT":
@@ -270,7 +288,7 @@ class MLDetector(Detector):
             else:
                 res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
-            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({PI_MODEL.split('/')[-1]})"))
+            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]})"))
 
     def _toxicity(self, text, res):
         scores = {}

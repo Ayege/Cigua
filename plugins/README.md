@@ -39,3 +39,10 @@ Every admitted plugin in `index.yaml` has a support `tier` (`supported`,
 both and allows at most two supported detector plugins per category. A
 detector plugin that fails five calls in a row is marked degraded and skipped
 (the route's failure mode applies) until a probe succeeds.
+
+Tiers follow the Bench evidence (completion plan G14). `supported` means a
+deterministic reference implementation (the agent-config and pickle scanners,
+Coraza/CRS, the doc and OCR extractors) or a detector whose scorecard meets
+`catalog/targets.yaml` on an external suite. `ml-detectors` is `community`
+until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.3.0, against a 0.90 target.
+`asr-extractor` and `garak` are `community` until they have scorecards.

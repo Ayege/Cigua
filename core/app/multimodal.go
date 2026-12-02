@@ -4,9 +4,12 @@ import "github.com/cigua/cigua/core/domain"
 
 // Content attributes set by adapters.
 const (
-	AttrAgent    = "spiffe_id" // workload identity of the caller
-	AttrPartKind = "part_kind" // image | audio | document | file
-	AttrHidden   = "hidden"    // "true" for text invisible when rendered
+	AttrAgent     = "spiffe_id" // workload identity of the caller
+	AttrSession   = "session"   // task or session id (X-Cigua-Session)
+	AttrDirection = "direction"
+	AttrProtocol  = "protocol"
+	AttrPartKind  = "part_kind" // image | audio | document | file
+	AttrHidden    = "hidden"    // "true" for text invisible when rendered
 )
 
 // Multimodal catalog ids (Phase 15).

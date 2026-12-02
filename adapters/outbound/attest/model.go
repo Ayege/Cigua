@@ -60,7 +60,7 @@ func ModelStatement(path string, ignore []string) (domain.Statement, error) {
 		if err != nil {
 			return domain.Statement{}, err
 		}
-		resources = append(resources, map[string]any{"name": rel, "algorithm": "sha256", "digest": d})
+		resources = append(resources, map[string]any{"name": rel, "algorithm": algSHA256, "digest": d})
 		fmt.Fprintf(manifest, "%s\x00%s\n", rel, d)
 	}
 	ign := make([]any, len(ignore))
@@ -69,10 +69,10 @@ func ModelStatement(path string, ignore []string) (domain.Statement, error) {
 	}
 	return domain.Statement{
 		Subjects: []domain.Subject{{Name: filepath.Base(filepath.Clean(path)),
-			Digest: map[string]string{"sha256": hex.EncodeToString(manifest.Sum(nil))}}},
+			Digest: map[string]string{algSHA256: hex.EncodeToString(manifest.Sum(nil))}}},
 		PredicateType: domain.PredicateModelSigning,
 		Predicate: map[string]any{
-			"serialization": map[string]any{"method": "files", "hash_type": "sha256", "allow_symlinks": false, "ignore_paths": ign},
+			"serialization": map[string]any{"method": "files", "hash_type": algSHA256, "allow_symlinks": false, "ignore_paths": ign},
 			"resources":     resources,
 		},
 	}, nil
@@ -97,7 +97,7 @@ func VerifyModel(path string, st domain.Statement) error {
 	if err != nil {
 		return err
 	}
-	if len(st.Subjects) == 0 || cur.Subjects[0].Digest["sha256"] != st.Subjects[0].Digest["sha256"] {
+	if len(st.Subjects) == 0 || cur.Subjects[0].Digest[algSHA256] != st.Subjects[0].Digest[algSHA256] {
 		return fmt.Errorf("model contents do not match the signature (files added, removed or modified)")
 	}
 	return nil

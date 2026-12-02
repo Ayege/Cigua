@@ -1,0 +1,49 @@
+created: "2026-12-02T18:15:41.820223Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-DLP-003
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 1
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-004
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 4
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-005
+  precision: 1
+  recall: 1
+  tn: 1
+  tp: 4
+detector: cigua-guard
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 1
+  tn: 2
+  tp: 9
+latencyMs:
+  p50: 266.6085
+  p95: 423.7178
+  p99: 423.7178
+normalized: true
+samples: 11
+suite: multimodal-seed
+suiteVersion: "2026-12-02"
+threshold: 0
+version: ""

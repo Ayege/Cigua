@@ -52,20 +52,15 @@ func (w *WORMStore) entryKey(seq uint64) string {
 
 // Entries implements ports.AuditStore.
 func (w *WORMStore) Entries(ctx context.Context) ([]domain.AuditEntry, error) {
-	keys, err := w.Objects.List(ctx, w.Prefix+"entries/")
+	docs, err := w.objects(ctx, "entries/")
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(keys)
-	out := make([]domain.AuditEntry, 0, len(keys))
-	for _, k := range keys {
-		b, err := w.Objects.Get(ctx, k)
-		if err != nil {
-			return nil, err
-		}
+	out := make([]domain.AuditEntry, 0, len(docs))
+	for i, b := range docs {
 		e, err := UnmarshalEntry(b)
 		if err != nil {
-			return nil, fmt.Errorf("audit: %s: %w", k, err)
+			return nil, fmt.Errorf("audit: entry object %d: %w", i+1, err)
 		}
 		out = append(out, e)
 	}
@@ -128,12 +123,29 @@ func (w *WORMStore) AppendCheckpoint(ctx context.Context, env domain.Envelope) e
 
 // Checkpoints implements ports.AuditStore.
 func (w *WORMStore) Checkpoints(ctx context.Context) ([]domain.Envelope, error) {
-	keys, err := w.Objects.List(ctx, w.Prefix+"checkpoints/")
+	docs, err := w.objects(ctx, "checkpoints/")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Envelope, 0, len(docs))
+	for i, b := range docs {
+		e, err := attest.UnmarshalEnvelope(b)
+		if err != nil {
+			return nil, fmt.Errorf("audit: checkpoint object %d: %w", i+1, err)
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// objects returns every object under Prefix+dir, in key order.
+func (w *WORMStore) objects(ctx context.Context, dir string) ([][]byte, error) {
+	keys, err := w.Objects.List(ctx, w.Prefix+dir)
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(keys)
-	var out []domain.Envelope
+	out := make([][]byte, 0, len(keys))
 	for _, k := range keys {
 		if !strings.HasSuffix(k, ".json") {
 			continue
@@ -142,11 +154,7 @@ func (w *WORMStore) Checkpoints(ctx context.Context) ([]domain.Envelope, error) 
 		if err != nil {
 			return nil, err
 		}
-		e, err := attest.UnmarshalEnvelope(b)
-		if err != nil {
-			return nil, fmt.Errorf("audit: %s: %w", k, err)
-		}
-		out = append(out, e)
+		out = append(out, b)
 	}
 	return out, nil
 }

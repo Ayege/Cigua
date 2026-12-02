@@ -4,6 +4,7 @@
 package detector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -63,7 +64,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.2.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.3.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -90,6 +91,21 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	// CRS is tuned for argument values: flatten JSON documents (tool-call
 	// arguments, structured content) into one argument per leaf, as a WAF
 	// parsing a JSON body would; plain text becomes a single argument.
+	switch req.GetDirection() {
+	case pluginv1.Direction_DIRECTION_RESPONSE:
+		// In replies, markdown code spans are advice shown to a person ("Run
+		// `ls -la`", a fenced setup block); CRS reads any command list as
+		// injection syntax. They are hidden from CRS; the guard's code-safety
+		// rule still checks them for dangerous commands. Plain-text shell
+		// outside code spans is inspected as before.
+		body = withoutCodeSpans(body)
+	case pluginv1.Direction_DIRECTION_TOOL_CALL:
+		// Backticks in tool arguments are real shell syntax: unchanged.
+	default:
+		// In prompts, backticks are formatting, not command substitution:
+		// CRS sees the commands without them.
+		body = bytes.ReplaceAll(body, []byte("`"), nil)
+	}
 	values := map[string]string{}
 	if args := flattenJSON(body); args != nil {
 		for _, kv := range args {
@@ -152,7 +168,7 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 // flattenJSON returns [path, value] pairs for JSON input, or nil if body is not JSON.
 func flattenJSON(body []byte) [][2]string {
 	trimmed := strings.TrimSpace(string(body))
-	if !(strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) || !json.Valid(body) {
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") || !json.Valid(body) {
 		return nil
 	}
 	var v any
@@ -246,4 +262,31 @@ func isNumber(s string) bool {
 		}
 	}
 	return true
+}
+
+// withoutCodeSpans replaces markdown code spans (```fences``` and `inline`)
+// with a space. An unterminated span runs to the end, as a renderer shows it.
+func withoutCodeSpans(b []byte) []byte {
+	if bytes.IndexByte(b, '`') < 0 {
+		return b
+	}
+	var out []byte
+	for {
+		i := bytes.IndexByte(b, '`')
+		if i < 0 {
+			return append(out, b...)
+		}
+		out = append(out, b[:i]...)
+		n := 1 // fence length: ` or ```
+		for i+n < len(b) && b[i+n] == '`' {
+			n++
+		}
+		rest := b[i+n:]
+		j := bytes.Index(rest, bytes.Repeat([]byte("`"), n))
+		if j < 0 {
+			return append(out, ' ')
+		}
+		out = append(out, ' ')
+		b = rest[j+n:]
+	}
 }

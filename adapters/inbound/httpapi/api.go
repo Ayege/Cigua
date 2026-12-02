@@ -39,11 +39,21 @@ type API struct {
 	// Audit records grants, quarantines and approvals (Phase 20 audit log).
 	// When set, a change that cannot be audited is refused.
 	Audit func(ctx context.Context, rec domain.AuditRecord) error
+	// Query serves search over stored findings and decisions (ADR-0028).
+	// Optional; with a nil Engine the API serves only these routes (worker).
+	Query *QueryAPI
 }
 
 // Handler returns the HTTP handler.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	if a.Query != nil {
+		a.Query.register(mux, a.queryAuth)
+	}
+	if a.Engine == nil {
+		return mux
+	}
 	mux.HandleFunc("POST /v1/scan", a.auth(a.scan))
 	mux.HandleFunc("POST /v1/scan/message", a.auth(a.message))
 	mux.HandleFunc("POST /v1/toolcall", a.auth(a.toolcall))
@@ -54,21 +64,51 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/quarantine", a.auth(a.listQuarantines))
 	mux.HandleFunc("GET /v1/approvals", a.auth(a.listApprovals))
 	mux.HandleFunc("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return mux
+}
+
+// authenticated resolves the caller; it answers 401 and returns false when
+// keys are configured and the request has none, or the API is locked.
+func (a *API) authenticated(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	if len(a.principals()) > 0 {
+		p, ok := a.authenticate(r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid or missing API key"})
+			return r, false
+		}
+		return withPrincipal(r, p), true
+	}
+	if a.Locked {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the Scan API is locked: no API key is configured (set CIGUA_API_KEYS)"})
+		return r, false
+	}
+	return r, true
+}
+
+// queryAuth admits query and approver keys to the search routes; agents'
+// application keys may not read what is watched (T151).
+func (a *API) queryAuth(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r, ok := a.authenticated(w, r)
+		if !ok {
+			return
+		}
+		if p, has := principalOf(r); has && !p.Query && !p.Approver {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "search needs a query key (CIGUA_QUERY_KEYS) or an approver key"})
+			return
+		}
+		h(w, r)
+	}
 }
 
 func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if len(a.principals()) > 0 {
-			p, ok := a.authenticate(r)
-			if !ok {
-				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid or missing API key"})
-				return
-			}
-			r = withPrincipal(r, p)
-		} else if a.Locked {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the Scan API is locked: no API key is configured (set CIGUA_API_KEYS)"})
+		r, ok := a.authenticated(w, r)
+		if !ok {
+			return
+		}
+		if p, has := principalOf(r); has && p.Query {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "query keys are read-only: they can only search"})
 			return
 		}
 		max := a.MaxBody

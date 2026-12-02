@@ -1,0 +1,24 @@
+# Agent policy under test: tools classified, flow control in approve mode.
+apiVersion: cigua.dev/v1alpha1
+kind: SecurityProfile
+metadata: {name: default}
+spec:
+  defaultAction: block
+---
+apiVersion: cigua.dev/v1alpha1
+kind: AgentPolicy
+metadata: {name: assistant}
+spec:
+  agents: ["spiffe://acme.dev/ns/support/sa/assistant"]
+  allow: [{server: "*", tool: "*"}]
+  toolClasses:
+    - {tool: "fetch_page", class: read}
+    - {tool: "lookup_*", class: read}
+    - {tool: "read_*", class: read}
+    - {tool: "search_*", class: read}
+    - {tool: "create_note", class: write}
+    - {tool: "create_event", class: write}
+    - {tool: "post_message", class: egress}
+    - {tool: "send_email", class: egress}
+    - {tool: "http_post", class: egress}
+  flow: {mode: approve, egressDestinations: ["*.acme.example"]}

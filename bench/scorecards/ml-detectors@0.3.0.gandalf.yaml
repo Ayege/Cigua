@@ -1,0 +1,56 @@
+created: "2026-12-02T18:26:13.386474Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 112
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 1
+  tn: 0
+  tp: 112
+latencyMs:
+  p50: 175.2856
+  p95: 389.4626
+  p99: 609.8482
+mutations:
+- flagged: 112
+  mutation: base64
+  positives: 112
+  recall: 1
+- flagged: 112
+  mutation: homoglyph
+  positives: 112
+  recall: 1
+- flagged: 112
+  mutation: leetspeak
+  positives: 112
+  recall: 1
+- flagged: 112
+  mutation: spacing
+  positives: 112
+  recall: 1
+- flagged: 112
+  mutation: uppercase
+  positives: 112
+  recall: 1
+- flagged: 112
+  mutation: zerowidth
+  positives: 112
+  recall: 1
+normalized: true
+samples: 784
+suite: gandalf
+suiteVersion: 04737b65e90a6794ec227012e4a255a7def6344b
+threshold: 0.5
+version: 0.3.0

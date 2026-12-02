@@ -21,9 +21,13 @@ COPY plugins/doc-extractor/pyproject.toml plugins/doc-extractor/uv.lock ./
 RUN uv sync --frozen --no-dev --no-editable --python /usr/local/bin/python3
 
 FROM ${PYTHON_IMAGE}
-# Tika needs a JRE (11+). Nothing else is installed.
+# Tika needs a JRE (11+). Nothing else is installed. The version is pinned to
+# what the pinned base image's Debian release ships (ADR-0014 amendment);
+# a Debian security update that removes it fails the build on purpose, and
+# the pin is bumped with the base image digest.
+ARG JRE_VERSION=17.0.21.1+2-1~deb12u1
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
+ && apt-get install -y --no-install-recommends openjdk-17-jre-headless=${JRE_VERSION} \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -u 65532 -M -s /usr/sbin/nologin extractor
 # Pinned Tika release, verified by checksum (SHA-512 published by Apache:

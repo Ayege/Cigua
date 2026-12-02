@@ -1,0 +1,125 @@
+# Search: findings and decisions
+
+Cigua keeps every finding and every decision it makes, and lets you search,
+filter, count and export them ([ADR-0028](adr/0028-findings-store-and-query.md),
+[ADR-0029](adr/0029-activity-log.md)). One query language serves the CLI,
+the Scan API, saved views and (later) the console and alert rules.
+
+## Where the data lives
+
+| Deployment | Who writes | Who serves search |
+|---|---|---|
+| Local or one guard replica | `cigua-guard -store-dir DIR` | the guard's Scan API |
+| Cluster | guards publish CloudEvents (`K_SINK`); `cigua-store` (Helm `store.enabled`) stores them | `cigua-store` |
+| Large fleets | the SIEM, through the OCSF findings on the bus | your SIEM |
+
+The store keeps 30 days by default (`-retention`, Helm `store.retention`).
+It holds redacted evidence only. Decisions never hold content or argument
+values; tool-call arguments are kept as a `sha256:` digest.
+
+## Query language
+
+```
+severity>=high agent:spiffe://acme/* control:flow since:24h -action:allow "send_email"
+```
+
+| Term | Meaning |
+|---|---|
+| `field:value` | equals, case-insensitive; `*` makes it a glob; `field:a,b` is any of |
+| `field!=value` | not equal |
+| `field>=value`, `>`, `<=`, `<` | ordered: severity and action by rank, numbers numerically |
+| `field~value` | contains |
+| `-term` | negates the term |
+| `since:24h`, `until:2026-12-01` | time bounds: a duration back from now (`s`, `m`, `h`, `d`) or an RFC 3339 time or date |
+| `sort:time` | oldest first (default newest first) |
+| `limit:100` | page size (1–1000) |
+| `word` or `"a phrase"` | free text in titles, messages, reasons and evidence |
+
+All terms must match. An unknown field is an error, never ignored.
+Queries are bounded: 32 terms, 4096 characters, and at most 1M records read
+from disk. Indexed fields are answered from in-memory postings.
+
+## Fields
+
+`cigua findings --fields` and `cigua decisions --fields` list them, as does
+`GET /v1/fields`.
+
+**Findings:**
+- Indexed: `detection`, `category`, `severity`, `action`, `source`, `owasp`,
+  `agentic`, `atlas`, `agent`, `route`, `tool`, `server`, `direction`,
+  `protocol`, `control`, `coverage`, `resource_kind`.
+- Not indexed: `resource`, `location`, `model`, `request`, `uid`, `score`.
+
+**Decisions:**
+- Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
+  `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
+  `actor`, `direction`.
+- Not indexed: `protocol`, `profile`, `tainted_arg`, `off_allowlist`,
+  `grant`, `approval`, `args_digest`, `request`, `uid`.
+
+**Decision kinds:**
+- `inspection`, `tool_call`;
+- `approval_requested`, `approval_decided`, `approval_used`;
+- `grant_created`, `grant_used`, `plan_submitted`;
+- `quarantined`, `released`.
+
+## Saved views
+
+Defined once in `catalog/views.yaml`:
+- `high-severity-24h`
+- `flow-control-hits`
+- `detection-only-critical`
+- `pending-approvals`
+- `blocked-tool-calls`
+- `kill-switch`
+
+Use them with `--view NAME` or `?view=NAME`. Extra terms narrow the view.
+
+## CLI
+
+```sh
+cigua findings --store DIR 'severity>=high since:24h'
+cigua findings --api https://cigua-store --view high-severity-24h --format csv
+cigua decisions --api https://cigua-store 'kind:tool_call control:flow agent:spiffe://acme/*'
+cigua decisions --store DIR --facets control,tool 'since:7d'
+```
+
+- **Formats:** `table`, `json` and `csv` for both; `ocsf` and `sarif` for
+  findings.
+- **Remote mode** renders on the server through the same presenters, so
+  local and remote output are identical.
+- **API key:** set it in `CIGUA_QUERY_KEY`.
+
+## Scan API
+
+| Route | Returns |
+|---|---|
+| `GET /v1/findings?q=&view=&limit=&cursor=` | `{items: [OCSF events], next, scanned}` |
+| `GET /v1/decisions?q=&view=&limit=&cursor=` | `{items: [decisions], next, scanned}` |
+| `GET /v1/facets?collection=&q=&fields=a,b&top=` | counts per value |
+| `GET /v1/export?collection=&q=&view=&format=&columns=&limit=` | OCSF lines, SARIF, CSV, table or JSON lines; up to 100,000 records |
+| `GET /v1/activity?agent=&session=&since=` | one agent's timeline: decisions joined with the findings of the same requests |
+| `GET /v1/fields`, `GET /v1/views` | the registries and the saved views |
+
+**Access:**
+- Read-only query keys (`CIGUA_QUERY_KEYS`, `name=token`) and approver keys
+  can search. Query keys can do nothing else.
+- Application keys, which agents hold, cannot search: an agent must not
+  learn what is watched (T151).
+- Without keys, search is locked unless the server listens on loopback.
+
+**Cursors** are stable: records written between pages neither repeat nor
+shift the rest of a newest-first query.
+
+## Performance
+
+These figures come from a laptop with 1M findings (`CIGUA_SCALE_TEST=1 go
+test ./adapters/outbound/findingstore -run TestScaleOneMillion`). They are
+not a capacity guarantee.
+
+| | |
+|---|---|
+| Ingest | about 96,000 findings/s, one fsync per batch of 1,000 |
+| Reopen and re-index | 4.6 s |
+| Indexed queries | p50 0.5 ms, p95 2 ms (target 300 ms) |
+| Facets over all 1M | 8 ms |

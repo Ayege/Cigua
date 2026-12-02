@@ -5,12 +5,15 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/cigua/cigua/adapters/outbound/pluginrt"
+	"github.com/cigua/cigua/adapters/present/ocsf"
 	"github.com/cigua/cigua/core/app"
 	"github.com/cigua/cigua/core/domain"
 	"github.com/cigua/cigua/core/ports"
@@ -30,6 +33,10 @@ type Receiver struct {
 	Profile   func(name string) domain.Profile
 	IDs       ports.IDGen
 	MaxBody   int64
+	// Findings and Decisions store events that arrive from the bus
+	// (ADR-0028). They are never re-forwarded to Publisher, which would loop.
+	Findings  ports.FindingPublisher
+	Decisions ports.DecisionPublisher
 }
 
 type event struct {
@@ -79,8 +86,17 @@ func (rc *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = rc.scan(ctx, ev)
 	case TypeScannerOutput:
 		err = rc.scannerOutput(ctx, ev)
+	case ocsf.TypeFinding:
+		err = rc.storeFinding(ctx, ev)
+	case ocsf.TypeDecision:
+		err = rc.storeDecision(ctx, ev)
 	default:
 		http.Error(w, "unsupported event type "+ev.Type, http.StatusBadRequest)
+		return
+	}
+	var bad badEvent
+	if errors.As(err, &bad) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err != nil {
@@ -140,3 +156,30 @@ func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
 	}
 	return rc.Publisher.Publish(ctx, fs...)
 }
+
+// storeFinding stores an OCSF finding published by a guard or scanner.
+func (rc *Receiver) storeFinding(ctx context.Context, ev event) error {
+	if rc.Findings == nil {
+		return errors.New("no finding store configured")
+	}
+	f, err := ocsf.Decode(ev.Data)
+	if err != nil {
+		return badEvent{err}
+	}
+	return rc.Findings.Publish(ctx, f)
+}
+
+// storeDecision stores a decision event (ADR-0029).
+func (rc *Receiver) storeDecision(ctx context.Context, ev event) error {
+	if rc.Decisions == nil {
+		return errors.New("no decision store configured")
+	}
+	var d domain.DecisionEvent
+	if err := json.Unmarshal(ev.Data, &d); err != nil || d.ID == "" || d.Time.IsZero() {
+		return badEvent{fmt.Errorf("decision event needs an id and a time: %v", err)}
+	}
+	return rc.Decisions.PublishDecisions(ctx, d)
+}
+
+// badEvent marks a malformed event: 400, so the broker does not retry it.
+type badEvent struct{ error }
