@@ -1,0 +1,81 @@
+# AI packages Thureon tracks for known vulnerabilities and malicious releases
+# (TH-POS-012 / TH-POS-013). `thureon intel sync` always refreshes advisories
+# for these, and the filesystem inventory reports them from requirements,
+# pyproject, lock and package.json files. Every package an MCP server config
+# launches (npx, uvx, pipx, ...) is tracked too, watchlisted or not.
+#
+# General application dependencies are out of scope: use osv-scanner, Trivy or
+# Grype for those and import their SARIF (integrator, not competitor).
+pypi:
+  # LLM and agent frameworks
+  - langchain
+  - langchain-core
+  - langchain-community
+  - langchain-experimental
+  - langgraph
+  - llama-index
+  - llama-index-core
+  - haystack-ai
+  - crewai
+  - autogen-agentchat
+  - pyautogen
+  - semantic-kernel
+  - dspy
+  - smolagents
+  - openai-agents
+  - pydantic-ai
+  # MCP
+  - mcp
+  - fastmcp
+  # Provider SDKs and routers
+  - openai
+  - anthropic
+  - litellm
+  - google-genai
+  - ollama
+  # Serving and model tooling
+  - vllm
+  - transformers
+  - huggingface-hub
+  - safetensors
+  - torch
+  - tensorflow
+  - keras
+  - onnx
+  - onnxruntime
+  - sentence-transformers
+  - llama-cpp-python
+  - bentoml
+  - ray
+  - mlflow
+  - gradio
+  - streamlit
+  - text-generation
+  # Vector stores and RAG
+  - chromadb
+  - qdrant-client
+  - pymilvus
+  - weaviate-client
+  - lancedb
+  # Guardrails
+  - guardrails-ai
+  - nemoguardrails
+  - llm-guard
+npm:
+  - "@modelcontextprotocol/sdk"
+  - "@modelcontextprotocol/inspector"
+  - mcp-remote
+  - fastmcp
+  - langchain
+  - "@langchain/core"
+  - "@langchain/community"
+  - "@langchain/langgraph"
+  - llamaindex
+  - ai
+  - openai
+  - "@anthropic-ai/sdk"
+  - "@google/genai"
+  - "@openai/agents"
+  - "@mastra/core"
+  - ollama
+  - chromadb

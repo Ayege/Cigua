@@ -18,6 +18,7 @@ const (
 	AssetSkill     AssetKind = "skill"     // Agent Skills (AAIF) SKILL.md bundle
 	AssetAgentsMD  AssetKind = "agents_md" // AGENTS.md (AAIF) instruction file
 	AssetPrompt    AssetKind = "prompt"
+	AssetPackage   AssetKind = "package" // AI framework or MCP package dependency (ecosystem, package, version)
 )
 
 // Asset is one discovered AI asset.

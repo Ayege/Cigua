@@ -125,3 +125,19 @@ type ScorecardStore interface {
 	Latest(ctx context.Context, detector, suite string) (domain.Scorecard, bool, error)
 	List(ctx context.Context) ([]domain.Scorecard, error)
 }
+
+// AdvisorySource returns published advisories (vulnerabilities and malicious
+// packages) for packages. An empty PackageRef.Version asks for every
+// advisory of the package.
+type AdvisorySource interface {
+	Name() string
+	Query(ctx context.Context, pkgs []domain.PackageRef) ([]domain.Advisory, error)
+}
+
+// AdvisoryStore is the local threat-intel cache, so scans and posture work
+// offline and in air-gapped clusters between syncs.
+type AdvisoryStore interface {
+	// Put inserts or replaces advisories by ID.
+	Put(ctx context.Context, advs ...domain.Advisory) error
+	List(ctx context.Context) ([]domain.Advisory, error)
+}

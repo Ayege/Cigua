@@ -6,7 +6,13 @@
 # Each dataset's license was checked before it was added here. The script
 # fails if upstream moved past the pinned revision, so results stay comparable;
 # re-check the license and labels before bumping a revision.
+#
+#   fetch-datasets.sh           fetch and import every suite
+#   fetch-datasets.sh --check   only report datasets whose upstream moved
+#                               (exit 3); used by the scheduled intel workflow
 set -euo pipefail
+check=false
+[ "${1:-}" = "--check" ] && check=true
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/bench/datasets/external"
 thureon="${THUREON:-$root/bin/thureon}"
@@ -36,9 +42,17 @@ print(len(d["rows"]), file=sys.stderr)' "$tmp/page.json" 2>"$tmp/n")
   done
 }
 
+drift=0
 for d in "${datasets[@]}"; do
   IFS='|' read -r name ds rev license split text label positive extra <<<"$d"
   sha=$(curl -sf "https://huggingface.co/api/datasets/$ds" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["sha"])')
+  if $check; then
+    if [[ "$sha" != "$rev"* ]]; then
+      echo "- \`$ds\`: upstream is at \`$sha\`, pinned \`$rev\` (new samples: re-check license and labels, bump, re-run Bench)"
+      drift=1
+    fi
+    continue
+  fi
   if [[ "$sha" != "$rev"* ]]; then
     echo "$ds: upstream revision $sha differs from pinned $rev; re-check license and labels, then bump" >&2
     exit 1
@@ -49,4 +63,9 @@ for d in "${datasets[@]}"; do
     --license "$license" --detection TH-PI-001 --text-field "$text" ${label:+--label-field "$label"} \
     ${positive:+--positive "$positive"} $extra -o "$out/$name.yaml" "$tmp/$name.jsonl"
 done
+if $check; then
+  [ "$drift" = 0 ] && echo "all Bench datasets match their pins"
+  [ "$drift" = 0 ] || exit 3
+  exit 0
+fi
 echo "suites written to $out"

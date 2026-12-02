@@ -6,6 +6,18 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 ## [Unreleased]
 
 ### Added
+- Threat intel (Phase 12, ADR-0011): `thureon intel sync|list` refreshes an
+  offline cache of OSV advisories (GHSA, PYSEC, npm, OpenSSF
+  malicious-packages) for the AI package watchlist
+  (`catalog/ai-packages.yaml`) and every package an MCP server config
+  launches. Posture reports TH-POS-012 (known-vulnerable, with the upgrade
+  target) and TH-POS-013 (known-malicious). New `AdvisorySource` and
+  `AdvisoryStore` ports, OSV adapter (`adapters/outbound/intel`), file cache,
+  `package` asset kind (CycloneDX `library`), version matching in core.
+  Daily `intel` workflow (new advisories and Bench dataset drift as an issue),
+  `fetch-datasets.sh --check`, Dependabot for the wrapped detectors and
+  scanners (pins moved to `requirements.txt` files; picklescan now pinned),
+  and an opt-in `intel` input on the scan action.
 - README redesigned for enterprise evaluators with real product visuals
   (`docs/assets/`, recorded with vhs from `hack/demo`); `CONTRIBUTING.md`
   restored (it was referenced but never created in Phase 0).
@@ -128,6 +140,8 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   `hack/e2e/phase8-helm.sh`.
 
 ### Fixed
+- The filesystem inventory ignored VS Code MCP configs (`servers` and
+  `mcp.servers`), the same gap fixed in the agent-config scanner (S2).
 - coraza-crs 0.2.0: safe parameterized SQL statements no longer flagged
   (statement mode); the plugin passes its conformance kit again.
 - Pickle scanner: code-executing callables under safe-listed packages

@@ -288,3 +288,69 @@ func (s *Scorecards) List(context.Context) ([]domain.Scorecard, error) {
 }
 
 var _ ports.ScorecardStore = (*Scorecards)(nil)
+
+// Advisories is an in-memory AdvisorySource and AdvisoryStore.
+type Advisories struct {
+	mu   sync.Mutex
+	Advs []domain.Advisory
+	Err  error
+	// Queries records the package refs passed to Query.
+	Queries [][]domain.PackageRef
+}
+
+func (a *Advisories) Name() string { return "fake" }
+
+// Query returns the stored advisories that affect any queried package
+// (every advisory of the package when the version is empty).
+func (a *Advisories) Query(_ context.Context, pkgs []domain.PackageRef) ([]domain.Advisory, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.Queries = append(a.Queries, pkgs)
+	if a.Err != nil {
+		return nil, a.Err
+	}
+	var out []domain.Advisory
+	for _, adv := range a.Advs {
+		for _, p := range pkgs {
+			hit := false
+			for _, ap := range adv.Affected {
+				if domain.PackageKey(ap.Ecosystem, ap.Name) == p.Key() {
+					hit = p.Version == "" || func() bool { ok, _ := adv.Affects(p); return ok }()
+				}
+			}
+			if hit {
+				out = append(out, adv)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (a *Advisories) Put(_ context.Context, advs ...domain.Advisory) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, n := range advs {
+		replaced := false
+		for i := range a.Advs {
+			if a.Advs[i].ID == n.ID {
+				a.Advs[i], replaced = n, true
+			}
+		}
+		if !replaced {
+			a.Advs = append(a.Advs, n)
+		}
+	}
+	return nil
+}
+
+func (a *Advisories) List(context.Context) ([]domain.Advisory, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]domain.Advisory(nil), a.Advs...), nil
+}
+
+var (
+	_ ports.AdvisorySource = (*Advisories)(nil)
+	_ ports.AdvisoryStore  = (*Advisories)(nil)
+)

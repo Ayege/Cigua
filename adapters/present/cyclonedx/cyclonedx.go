@@ -25,6 +25,8 @@ func componentType(k domain.AssetKind) string {
 		return "data"
 	case domain.AssetAgentsMD, domain.AssetPrompt, domain.AssetSkill:
 		return "file"
+	case domain.AssetPackage:
+		return "library"
 	}
 	return "application"
 }

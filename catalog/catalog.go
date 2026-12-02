@@ -62,3 +62,26 @@ func Parse(b []byte) (*domain.Catalog, error) {
 	}
 	return domain.NewCatalog(entries)
 }
+
+//go:embed ai-packages.yaml
+var aiPackagesYAML []byte
+
+// AIPackages returns the AI package watchlist (catalog/ai-packages.yaml)
+// as unversioned package refs.
+func AIPackages() []domain.PackageRef {
+	var f struct {
+		PyPI []string `json:"pypi"`
+		NPM  []string `json:"npm"`
+	}
+	if err := yaml.Unmarshal(aiPackagesYAML, &f); err != nil {
+		panic(err) // embedded file; TestAIPackages guards it
+	}
+	out := make([]domain.PackageRef, 0, len(f.PyPI)+len(f.NPM))
+	for _, n := range f.PyPI {
+		out = append(out, domain.PackageRef{Ecosystem: "PyPI", Name: n})
+	}
+	for _, n := range f.NPM {
+		out = append(out, domain.PackageRef{Ecosystem: "npm", Name: n})
+	}
+	return out
+}

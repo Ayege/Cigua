@@ -1,3 +1,7 @@
+# Keeps Thureon and the upstream detectors and scanners it wraps current.
+# Upstream releases often add attack probes and signatures (garak probes, CRS
+# rules, scanner denylists); each upgrade PR runs `make bench-gate`, so a
+# regression in detection quality blocks the merge.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -8,3 +12,32 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Coraza and the OWASP Core Rule Set (new SQLi / command-injection rules).
+  - package-ecosystem: gomod
+    directory: /plugins/coraza-detector
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  # garak: new red-team probes.
+  - package-ecosystem: pip
+    directory: /plugins/garak-scanner
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  # Model-file scanners: new unsafe-callable signatures.
+  - package-ecosystem: pip
+    directory: /plugins/upstream-scanners/modelscan
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  - package-ecosystem: pip
+    directory: /plugins/upstream-scanners/picklescan
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  # ML detectors (Presidio, transformers, ...).
+  - package-ecosystem: pip
+    directory: /plugins/ml-detectors
+    schedule:
+      interval: weekly
+    labels: [detector-update]

@@ -1,0 +1,63 @@
+# Daily threat intel: refresh advisories for AI packages and MCP servers
+# (OSV: GHSA, PYSEC, npm, OpenSSF malicious-packages), check whether the
+# pinned Bench datasets gained new samples, and open one issue with what is
+# new. Upstream detector and probe releases arrive separately as Dependabot
+# PRs gated by `make bench-gate`.
+name: intel
+on:
+  schedule: [{cron: "23 5 * * *"}]
+  workflow_dispatch: {}
+permissions: read-all
+concurrency: {group: intel, cancel-in-progress: false}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      THUREON_INTEL_DIR: ${{ github.workspace }}/.intel-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      # The cache carries yesterday's advisories, so the report lists only
+      # what is new (and the sync downloads only new or changed records).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .intel-cache
+          key: thureon-intel-${{ github.run_id }}
+          restore-keys: thureon-intel-
+      - run: make build
+      - name: Sync advisories
+        run: |
+          # A first run (no cache) reports the whole database: no issue then.
+          [ -f .intel-cache/advisories.json ] && echo "had_cache=true" >> "$GITHUB_ENV"
+          ./bin/thureon intel sync --path examples --report intel.md
+      - name: Check Bench dataset pins
+        run: |
+          set +e
+          drift=$(hack/bench/fetch-datasets.sh --check)
+          code=$?
+          set -e
+          if [ "$code" = 3 ]; then
+            printf '\n## Bench datasets with new upstream samples\n\n%s\n' "$drift" >> intel.md
+            echo "drift=true" >> "$GITHUB_ENV"
+          elif [ "$code" != 0 ]; then
+            exit "$code"
+          fi
+      - name: Open an issue when something is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat intel.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "${had_cache:-}" != true ]; then
+            echo "initial sync: cache seeded, no issue"; exit 0
+          fi
+          if grep -q '\*\*0 new\*\*' intel.md && [ "${drift:-}" != true ]; then
+            echo "nothing new"; exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --label threat-intel \
+            --title "Threat intel $(date -u +%F): new AI advisories" --body-file intel.md \
+            || gh issue create --repo "$GITHUB_REPOSITORY" \
+                 --title "Threat intel $(date -u +%F): new AI advisories" --body-file intel.md

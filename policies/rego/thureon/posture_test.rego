@@ -37,3 +37,35 @@ test_direct_provider_traffic if {
 	some v in vs
 	v.detection_id == "TH-POS-011"
 }
+
+test_known_vulnerable_package if {
+	vs := posture.decision.violations with input as {"assets": [{"id": "p", "kind": "package", "name": "langchain-community", "properties": {"ecosystem": "PyPI", "package": "langchain-community", "version": "0.2.5", "advisories": "GHSA-1,GHSA-2", "advisory_severity": "critical", "fixed_in": "0.3.1"}}]}
+	some v in vs
+	v.detection_id == "TH-POS-012"
+	v.severity == "critical"
+	contains(v.remediation, "0.3.1")
+	v.message == "PyPI langchain-community 0.2.5 has 2 known vulnerabilities (GHSA-1, GHSA-2)"
+}
+
+test_vulnerable_without_fix if {
+	vs := posture.decision.violations with input as {"assets": [{"id": "p", "kind": "package", "name": "x", "properties": {"package": "x", "advisories": "GHSA-1", "advisory_severity": "high"}}]}
+	some v in vs
+	v.detection_id == "TH-POS-012"
+	contains(v.remediation, "No fixed version")
+}
+
+test_malicious_mcp_server if {
+	vs := posture.decision.violations with input as {"assets": [{"id": "m", "kind": "mcp_server", "name": "evil", "properties": {"ecosystem": "npm", "package": "mcp-server-evil", "malicious": "true", "malicious_advisories": "MAL-2026-1"}}]}
+	some v in vs
+	v.detection_id == "TH-POS-013"
+}
+
+test_package_without_advisories if {
+	vs := posture.decision.violations with input as {"assets": [{"id": "p", "kind": "package", "name": "x", "properties": {"package": "x", "version": "1.0"}}]}
+	count(vs) == 0
+}
+
+test_advisory_list_caps_ids if {
+	posture.advisory_list("A,B,C,D,E") == "5 known vulnerabilities (A, B, C and 2 more)"
+	posture.advisory_list("A") == "1 known vulnerability (A)"
+}
