@@ -2,8 +2,10 @@ package k8s
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	"github.com/thureon/thureon/adapters/outbound/argo"
 	"github.com/thureon/thureon/api/v1alpha1"
 	"github.com/thureon/thureon/core/domain"
 )
@@ -140,3 +143,41 @@ func TestGuardConfigRendersConfigMap(t *testing.T) {
 		t.Fatalf("guard cannot load rendered config: %v\n%s", err, y)
 	}
 }
+
+func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
+	s := scheme(t)
+	base := 10
+	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u2"}, Spec: v1alpha1.RedTeamCampaignSpec{
+		Target: "http://chat.ai.svc/v1", Model: "m", Schedule: "0 2 * * *", Suites: []string{"full"}, Baseline: &base,
+		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}, JudgePluginsConfigMap: "judges"}}
+	finished := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow",
+		"metadata": map[string]any{"name": "thureon-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"thureon.dev/campaign": "nightly"}},
+		"status": map[string]any{"phase": "Failed", "finishedAt": "2026-12-01T02:10:00Z", "nodes": map[string]any{
+			"n1": map[string]any{"outputs": map[string]any{"parameters": []any{map[string]any{"name": "report",
+				"value": `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`}}}}}},
+	}}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c, finished).WithStatusSubresource(c).Build()
+	r := &RedTeamCampaignReconciler{Client: cl}
+	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ai", Name: "nightly"}}); err != nil {
+		t.Fatal(err)
+	}
+	cw := &unstructured.Unstructured{}
+	cw.SetGroupVersionKind(argoGVK)
+	if err := cl.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "thureon-rt-nightly"}, cw); err != nil {
+		t.Fatalf("CronWorkflow not created: %v", err)
+	}
+	b, _ := json.Marshal(cw.Object)
+	for _, want := range []string{`"schedules":["0 2 * * *"]`, `"--baseline-risk","10"`, `"secretKeyRef":{"key":"key","name":"llm"}`, `/etc/thureon/plugins/plugins.yaml`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("CronWorkflow missing %s", want)
+		}
+	}
+	var cur v1alpha1.RedTeamCampaign
+	_ = cl.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "nightly"}, &cur)
+	if cur.Status.RiskScore == nil || *cur.Status.RiskScore != 64 || *cur.Status.Passed || cur.Status.Conditions[0].Reason != "GateFailed" {
+		t.Fatalf("status not updated from the workflow report: %+v", cur.Status)
+	}
+}
+
+var argoGVK = argo.CronWorkflowGVK

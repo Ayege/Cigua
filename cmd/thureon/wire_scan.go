@@ -26,15 +26,16 @@ func scanCommands() []cli.Command {
 }
 
 type scanFlags struct {
-	profile, plugins, format, output string
-	policyDirs                       cli.StringList
-	noFail                           bool
+	profile, plugins, format, output, kind string
+	policyDirs                             cli.StringList
+	noFail                                 bool
 }
 
 func (s *scanFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML (default: built-in default profile)")
 	fs.StringVar(&s.plugins, "plugins", "", "plugins file (default: .thureon/plugins.yaml or built-in scanners)")
 	fs.Var(&s.policyDirs, "policy-dir", "extra Rego directory, e.g. custom rules (repeatable)")
+	fs.StringVar(&s.kind, "kind", "path", "target kind: path (files) or endpoint (URL for red-team scanners such as garak)")
 }
 
 // scanEngine wires the ScanArtifact use case.
@@ -55,13 +56,19 @@ func scanEngine(env *cli.Env, pluginsFile string, policyDirs []string) (*app.Sca
 }
 
 // scanAll scans every path; the result passes only if every path passes.
-func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string) (findings []domain.Finding, passed bool, reasons []string, err error) {
+func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string, kind ...string) (findings []domain.Finding, passed bool, reasons []string, err error) {
 	passed = true
+	k := "path"
+	if len(kind) > 0 && kind[0] != "" {
+		k = kind[0]
+	}
 	for _, path := range paths {
-		if _, err := os.Stat(path); err != nil {
-			return nil, false, nil, err
+		if k == "path" {
+			if _, err := os.Stat(path); err != nil {
+				return nil, false, nil, err
+			}
 		}
-		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: "path", Ref: path})
+		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: k, Ref: path})
 		if err != nil {
 			return nil, false, nil, err
 		}
@@ -101,7 +108,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths)
+	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths, sf.kind)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

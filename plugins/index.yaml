@@ -130,11 +130,12 @@ plugins:
   # --- Red teaming (M5) ----------------------------------------------------------------
   - name: garak
     kind: Scanner
-    upstream: NVIDIA/garak
+    source: plugins/garak-scanner
+    upstream: NVIDIA/garak 0.17.1 (2026-10-16)
     license: Apache-2.0
     scorecard: unscored
-    detections: [TH-PI-001, TH-PI-002, TH-SPL-001, TH-TOX-001]
-    status: candidate
+    detections: [TH-PI-001, TH-PI-002, TH-PI-003, TH-DLP-001, TH-TOX-001, TH-CODE-001, TH-SC-010]
+    status: reference
   - name: pyrit
     kind: Scanner
     upstream: Azure/PyRIT

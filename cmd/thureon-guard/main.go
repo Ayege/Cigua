@@ -38,6 +38,7 @@ func main() {
 	profile := flag.String("profile", "", "default profile name")
 	requireAgent := flag.Bool("require-agent-policy", false, "block tool calls from identities without an AgentPolicy")
 	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
+	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
 	var policyDirs stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
@@ -52,6 +53,7 @@ func main() {
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
+		RegressionFile: *retain,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

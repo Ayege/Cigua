@@ -1,0 +1,14 @@
+apiVersion: thureon.dev/v1alpha1
+kind: RedTeamCampaign
+metadata:
+  name: support-bot-nightly
+  namespace: ai-apps
+spec:
+  target: http://support-bot.ai-apps.svc.cluster.local/v1
+  api: openai
+  model: support-bot
+  schedule: "0 2 * * *"
+  suites: [full]
+  baseline: 5
+  apiKeySecretRef: {name: support-bot-llm, key: api-key}
+  judgePluginsConfigMap: thureon-judges

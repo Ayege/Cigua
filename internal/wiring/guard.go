@@ -36,6 +36,9 @@ type GuardOptions struct {
 	DefaultProfile     string // profile name used when no GatewayPolicy matches
 	RequireAgentPolicy bool
 	Registry           prometheus.Registerer
+	// RegressionFile, when set, retains blocked prompts as red-team regression
+	// probes (opt-in: stores attack payloads).
+	RegressionFile string
 }
 
 // Guard is a built runtime guard.
@@ -209,6 +212,14 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			}
 			return domain.AgentPolicy{}, false
 		},
+	}
+	if o.RegressionFile != "" {
+		rp := &store.RegressionProbes{Path: o.RegressionFile}
+		g.Engine.OnBlockedPrompt = func(c domain.Content, v domain.Verdict) {
+			if p, ok := app.RegressionProbe(cat, c, v); ok {
+				_ = rp.Add(p)
+			}
+		}
 	}
 	return g, nil
 }

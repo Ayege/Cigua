@@ -39,8 +39,31 @@ spec:
           spec:
             description: RedTeamCampaignSpec schedules a campaign.
             properties:
+              api:
+                default: openai
+                description: 'API of the target: openai | responses | anthropic |
+                  http.'
+                type: string
+              apiKeySecretRef:
+                description: APIKeySecretRef holds the target API key.
+                properties:
+                  key:
+                    type: string
+                  name:
+                    type: string
+                required:
+                - key
+                - name
+                type: object
               baseline:
                 type: integer
+              image:
+                description: Image overrides the thureon image used by the workflow.
+                type: string
+              judgePluginsConfigMap:
+                description: JudgePluginsConfigMap holds plugins.yaml with judge Detector
+                  endpoints.
+                type: string
               model:
                 type: string
               profile:
@@ -48,7 +71,8 @@ spec:
               schedule:
                 type: string
               suites:
-                description: 'Suites: builtin, garak, pyrit, regression.'
+                description: 'Suites: smoke, full, regression (built-in attack library
+                  and probe files).'
                 items:
                   type: string
                 type: array
