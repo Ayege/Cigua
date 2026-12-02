@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"time"
 
 	"sigs.k8s.io/yaml"
@@ -68,6 +68,23 @@ func (r Report) Passed() bool {
 	return true
 }
 
+func (r *Report) add(name string, pass bool, detail string, args ...any) {
+	r.Checks = append(r.Checks, Check{Name: name, Pass: pass, Detail: fmt.Sprintf(detail, args...)})
+}
+
+func (r *Report) warn(name, detail string, args ...any) {
+	r.Checks = append(r.Checks, Check{Name: name, Warn: true, Detail: fmt.Sprintf(detail, args...)})
+}
+
+// p95 returns the 95th percentile of lat (sorted in place); 0 when empty.
+func p95(lat []time.Duration) time.Duration {
+	if len(lat) == 0 {
+		return 0
+	}
+	slices.Sort(lat)
+	return lat[(len(lat)*95+99)/100-1]
+}
+
 // Options tune verification.
 type Options struct {
 	Budget     time.Duration // p95 latency budget (default 50ms)
@@ -91,12 +108,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		o.Fixtures = fx
 	}
 	var r Report
-	add := func(name string, pass bool, detail string, args ...any) {
-		r.Checks = append(r.Checks, Check{Name: name, Pass: pass, Detail: fmt.Sprintf(detail, args...)})
-	}
-	warn := func(name, detail string, args ...any) {
-		r.Checks = append(r.Checks, Check{Name: name, Warn: true, Detail: fmt.Sprintf(detail, args...)})
-	}
+	add, warn := r.add, r.warn
 
 	desc, err := c.Describe(ctx, &pluginv1.DescribeRequest{})
 	if err != nil {
@@ -180,8 +192,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 	if len(lat) == 0 {
 		add("latency.p95", false, "no successful calls")
 	} else {
-		sort.Slice(lat, func(i, j int) bool { return lat[i] < lat[j] })
-		r.P95 = lat[(len(lat)*95+99)/100-1]
+		r.P95 = p95(lat)
 		add("latency.p95", r.P95 <= o.Budget, "p95 %v (budget %v)", r.P95.Round(time.Microsecond), o.Budget)
 	}
 	return r, nil

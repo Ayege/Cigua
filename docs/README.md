@@ -7,7 +7,8 @@
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |
 | [maturity-plan.md](maturity-plan.md) | Path to v1.0: Bench, scanner completion, vendors, continuous learning, docs, GA hardening |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20, open-source component register, per-phase work packages |
-| [runtime-guard.md](runtime-guard.md) | Runtime guard modes, protocols, Content-Encoding handling, built-in detectors, actions, limits, gateways |
+| [multimodal.md](multimodal.md) | Multimodal inspection: Extractor contract, media sniffing, budgets, unresolved parts, extractor plugins |
+| [runtime-guard.md](runtime-guard.md) | Runtime guard modes, inspect-by-default protocol handling, streams, large content, Content-Encoding, normalization, built-in detectors, Scan API authentication, actions, limits, gateways |
 | [agent-security.md](agent-security.md) | Agent identity, tool-call policy, approvals, goal-hijack, MCP/A2A, MCP server |
 | [red-teaming.md](red-teaming.md) | Attack library, targets, risk score, gates, scheduling, feedback loop, garak |
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
@@ -15,8 +16,12 @@
 | [cncf-sandbox-application.md](cncf-sandbox-application.md) | CNCF Sandbox application (draft) |
 | [bench.md](bench.md) | Thureon Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, STRIDE threats and mitigations |
+| [credentials.md](credentials.md) | Credential broker: per-call upstream credentials, sources, guard injection, Helm |
+| [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
+| [console.md](console.md) | Built-in web console: `thureon ui`, Helm, pages, security model |
+| [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
-| [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-01](sessions/2026-12-01.md): phases 0–14; [2026-12-02-expansion](sessions/2026-12-02-expansion.md): expansion phases |
+| [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-01](sessions/2026-12-01.md): phases 0–14; [2026-12-02-expansion](sessions/2026-12-02-expansion.md): expansion phases; [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes |
 
 Docs are updated in the same change as the code they describe (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).

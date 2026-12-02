@@ -26,6 +26,7 @@ func addKnownTypes(s *runtime.Scheme) error {
 		&ScanPolicy{}, &ScanPolicyList{},
 		&GatewayPolicy{}, &GatewayPolicyList{},
 		&AgentPolicy{}, &AgentPolicyList{},
+		&AgentQuarantine{}, &AgentQuarantineList{},
 		&RedTeamCampaign{}, &RedTeamCampaignList{},
 		&AIAsset{}, &AIAssetList{},
 		&SkillTrust{}, &SkillTrustList{},

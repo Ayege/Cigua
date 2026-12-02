@@ -41,11 +41,50 @@ spec:
             description: GatewayPolicySpec binds a gateway route to a SecurityProfile
               and limits.
             properties:
+              credentialAudience:
+                description: |-
+                  CredentialAudience makes the guard inject a broker-minted credential
+                  for this upstream audience (Phase 17.1).
+                type: string
               failureMode:
                 enum:
                 - open
                 - closed
                 type: string
+              mcpAuth:
+                description: MCPAuth enforces OAuth 2.1 for an MCP server on this
+                  route.
+                properties:
+                  authorizationServers:
+                    items:
+                      type: string
+                    type: array
+                  issuers:
+                    items:
+                      description: MCPIssuer is a trusted token issuer with its JWKS
+                        (JSON, inline).
+                      properties:
+                        issuer:
+                          type: string
+                        jwks:
+                          type: string
+                      required:
+                      - issuer
+                      - jwks
+                      type: object
+                    type: array
+                  keepToken:
+                    type: boolean
+                  requiredScopes:
+                    items:
+                      type: string
+                    type: array
+                  resource:
+                    type: string
+                required:
+                - issuers
+                - resource
+                type: object
               profile:
                 type: string
               protocols:

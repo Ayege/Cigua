@@ -1,0 +1,198 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// ExtractParts turns non-text parts into text once per request, before
+// detection (ADR-0014). It never fetches remote references (SEC-05), checks
+// budgets before any plugin sees the bytes (SEC-04), and sends hostile bytes
+// only to out-of-process extractors (SEC-02).
+type ExtractParts struct {
+	Extractors ports.ExtractorRunner // optional: without it every part is unresolved
+	// Concurrency bounds parallel extractions per request (default 4).
+	Concurrency int
+}
+
+// Extract returns one Extraction per part, in order. Parts rejected without
+// work (no data, over budget, no extractor) are settled before any goroutine
+// starts; the rest run with bounded concurrency.
+func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy, parts []domain.Part) []domain.Extraction {
+	lim := pol.Limits.WithDefaults()
+	var refs []ports.ExtractorRef
+	if uc.Extractors != nil {
+		refs = uc.Extractors.Extractors()
+	}
+	n := uc.Concurrency
+	if n <= 0 {
+		n = 4
+	}
+	out := make([]domain.Extraction, len(parts))
+	sem := make(chan struct{}, n)
+	var wg sync.WaitGroup
+	for i, p := range parts {
+		name, why := uc.route(&p, lim, refs)
+		if why != "" {
+			out[i] = unresolved(p, why)
+			continue
+		}
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = uc.run(ctx, lim, name, p)
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// route sniffs the media type and picks an extractor, or says why the part
+// cannot be extracted.
+func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string) {
+	switch {
+	case p.Data == nil && p.Ref != "":
+		return "", "remote reference not fetched"
+	case p.Data == nil:
+		return "", "empty part"
+	case int64(len(p.Data)) > lim.MaxBytes:
+		return "", fmt.Sprintf("part of %d bytes exceeds the %d byte budget", len(p.Data), lim.MaxBytes)
+	}
+	p.MediaType = SniffMediaType(p.Data, p.MediaType)
+	if uc.Extractors == nil {
+		return "", "no extractor configured"
+	}
+	if name = pickExtractor(refs, p.MediaType); name == "" {
+		return "", "no extractor for " + p.MediaType
+	}
+	return name, ""
+}
+
+// run calls one extractor with the per-part timeout.
+func (uc *ExtractParts) run(ctx context.Context, lim domain.MultimodalLimits, name string, p domain.Part) domain.Extraction {
+	cctx, cancel := context.WithTimeout(ctx, lim.Timeout)
+	defer cancel()
+	type result struct {
+		ex  domain.Extraction
+		err error
+	}
+	done := make(chan result, 1)
+	// The goroutine gets its own copy of p: after a timeout it may still be
+	// running while the result below is built.
+	go func(part domain.Part) {
+		r, err := uc.Extractors.Extract(cctx, name, part, lim)
+		done <- result{r, err}
+	}(p)
+	var r result
+	select {
+	case r = <-done:
+	case <-cctx.Done():
+		r.err = cctx.Err()
+	}
+	if r.err != nil {
+		return unresolved(p, "extractor "+name+": "+r.err.Error())
+	}
+	ex := r.ex
+	p.Data = nil
+	ex.Part, ex.Extractor = p, name
+	var cut bool
+	ex.Segments, cut = capSegments(ex.Segments, lim.MaxTextBytes)
+	ex.Truncated = ex.Truncated || cut
+	return ex
+}
+
+func unresolved(p domain.Part, why string) domain.Extraction {
+	p.Data = nil
+	return domain.Extraction{Part: p, Unresolved: why}
+}
+
+// capSegments keeps at most max bytes of text, cutting on a UTF-8 boundary,
+// and reports whether it cut.
+func capSegments(segs []domain.ExtractedSegment, max int64) ([]domain.ExtractedSegment, bool) {
+	var total int64
+	for i, s := range segs {
+		if total+int64(len(s.Text)) <= max {
+			total += int64(len(s.Text))
+			continue
+		}
+		keep := int(max - total)
+		for keep > 0 && !utf8.RuneStart(s.Text[keep]) {
+			keep--
+		}
+		s.Text = s.Text[:keep]
+		return append(append([]domain.ExtractedSegment(nil), segs[:i]...), s), true
+	}
+	return segs, false
+}
+
+// SniffMediaType returns the media type of data. The sniffed type wins over
+// the declared one, so a PDF labeled "image/png" still reaches the document
+// extractor. The declared type is kept only when sniffing is generic and the
+// declaration refines it (ZIP-based Office files, plain text formats).
+func SniffMediaType(data []byte, declared string) string {
+	sniffed := baseType(http.DetectContentType(data))
+	declared = baseType(declared)
+	switch sniffed {
+	case "application/zip":
+		if strings.HasPrefix(declared, "application/vnd.openxmlformats-officedocument.") ||
+			strings.HasPrefix(declared, "application/vnd.oasis.opendocument.") || declared == "application/epub+zip" {
+			return declared
+		}
+	case "application/octet-stream":
+		if declared != "" && !strings.HasPrefix(declared, "text/") {
+			return declared // unknown binary: trust the declaration, the extractor validates it
+		}
+	case "text/plain", "text/xml", "text/html":
+		if strings.HasPrefix(declared, "text/") || strings.HasSuffix(declared, "+xml") || declared == "application/json" {
+			return declared
+		}
+	}
+	return sniffed
+}
+
+func baseType(t string) string {
+	t, _, _ = strings.Cut(t, ";")
+	return strings.ToLower(strings.TrimSpace(t))
+}
+
+// pickExtractor returns the first extractor that handles mediaType; exact
+// matches beat wildcards.
+func pickExtractor(refs []ports.ExtractorRef, mediaType string) string {
+	wild := ""
+	for _, r := range refs {
+		for _, m := range r.MediaTypes {
+			if !domain.MediaTypeMatches(m, mediaType) {
+				continue
+			}
+			if baseType(m) == mediaType {
+				return r.Name
+			}
+			if wild == "" {
+				wild = r.Name
+			}
+		}
+	}
+	return wild
+}
+
+// PartKindOf classifies a media type.
+func PartKindOf(mediaType string) domain.PartKind {
+	switch {
+	case strings.HasPrefix(mediaType, "image/"):
+		return domain.PartImage
+	case strings.HasPrefix(mediaType, "audio/"):
+		return domain.PartAudio
+	case mediaType == "application/pdf", strings.HasPrefix(mediaType, "application/vnd.openxmlformats-officedocument."),
+		strings.HasPrefix(mediaType, "application/vnd.oasis.opendocument."), mediaType == "application/msword",
+		mediaType == "text/html", mediaType == "message/rfc822", mediaType == "application/rtf":
+		return domain.PartDocument
+	}
+	return domain.PartFile
+}

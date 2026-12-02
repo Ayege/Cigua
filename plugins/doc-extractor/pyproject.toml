@@ -1,0 +1,19 @@
+[project]
+name = "thureon-doc-extractor"
+version = "0.1.0"
+description = "Thureon Extractor plugin: documents via Apache Tika (Office, e-mail, attachments) and pdfminer.six (PDF text and hidden text)"
+requires-python = ">=3.11,<3.14"
+license = "Apache-2.0"
+dependencies = [
+  "thureon-sdk",
+  "pdfminer.six==20260107",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+thureon-sdk = { path = "../../sdk/python", editable = true }
+
+[tool.uv]
+package = false

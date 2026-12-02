@@ -1,0 +1,38 @@
+# Configuration under test for the guard bypass suite (bench/datasets/guard).
+# Deterministic detectors only (Coraza/CRS, the reference toy detector, the
+# built-ins), so CI can gate it without model downloads. The suite measures
+# whether content reaches the detectors and whether policy applies, not the
+# quality of an ML detector.
+apiVersion: thureon.dev/v1alpha1
+kind: SecurityProfile
+metadata:
+  name: default
+spec:
+  defaultAction: block
+  failOn: high
+  failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  detectorTimeoutMs: 3000
+  detections:
+    - {id: TH-DLP-001, action: redact, threshold: "0.6"}
+---
+apiVersion: thureon.dev/v1alpha1
+kind: AgentPolicy
+metadata:
+  name: bench-agents
+spec:
+  agents: ["spiffe://local/*"]
+  allow:
+    - {server: "*", tool: "lookup_*"}
+    # A2A: allowedPeers decides who may be reached; an allow rule is still
+    # needed for the message methods themselves.
+    - {server: "spiffe://acme.dev/ns/billing/*", tool: "message/*"}
+    - server: "*"
+      tool: read_file
+      args:
+        path: {deny: ["..", "/etc/", ".ssh/", ".aws/", ".env", "id_rsa"], maxLength: 200}
+  deny:
+    - {server: "*", tool: "delete_*"}
+  requireApproval:
+    - {server: "*", tool: "refund"}
+  defaultAction: block
+  allowedPeers: ["spiffe://acme.dev/ns/billing/*"]

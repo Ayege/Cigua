@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/base32"
 	"encoding/base64"
+	"encoding/hex"
+	"html"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -11,35 +14,138 @@ import (
 	"github.com/thureon/thureon/core/ports"
 )
 
-// Normalize undoes common obfuscations so detectors see what a model sees:
-// zero-width and format characters, fullwidth forms, homoglyphs inside
-// mixed-script words, leetspeak inside words, letters spelled out with
-// spaces, and base64 payloads (decoded text is appended). It is a pure
-// function shared by the guard path (InspectContent) and Thureon Bench.
-// It reports whether anything changed.
+// Normalize undoes common obfuscations so detectors see what a model sees.
+// It is a pure, linear-time function shared by the guard path
+// (InspectContent) and Thureon Bench, and it reports whether anything changed.
+//
+// In place (the visible text is rewritten):
+//   - HTML entities and percent-encoding (three or more escapes) are decoded;
+//   - zero-width, bidi and format characters are removed, combining marks
+//     after Latin letters are dropped, and fullwidth, mathematical, enclosed,
+//     small-capital and superscript letters are folded to ASCII;
+//   - homoglyphs inside mixed-script words, leetspeak inside words, letters
+//     separated by punctuation ("i.g.n.o.r.e") and letters spelled out with
+//     spaces are folded or joined.
+//
+// Appended (hidden or encoded text is added on its own line):
+//   - text hidden in Unicode tag characters or variation selectors;
+//   - right-to-left-override runs, reversed;
+//   - base64 (also split across whitespace), base32 and hex payloads that
+//     decode to printable text, nested up to three levels.
+//
+// There is no length cap: a long input is normalized like a short one. The
+// appended text is bounded to twice the input, so the output never exceeds
+// four times the input.
+//
+// Not covered, on purpose: ROT13, reversed plain text and other ciphers that
+// leave ordinary letters. Without a keyword or language model nothing marks
+// such text as encoded, and decoding every request "just in case" would send
+// all plain traffic to the detectors twice (ADR-0010). Those need a
+// model-level detector.
 func Normalize(s string) (string, bool) {
-	if s == "" || len(s) > maxNormalize {
+	if s == "" {
 		return s, false
 	}
-	out := stripFormat(s)
-	words := strings.Fields(out)
+	changed := false
+	dec := decoder{budget: 2 * len(s)}
+	cur := s
+	if strings.IndexByte(cur, '&') >= 0 {
+		if u := html.UnescapeString(cur); u != cur {
+			cur, changed = u, true
+		}
+	}
+	if u, ok := percentDecode(cur); ok {
+		cur, changed = u, true
+	}
+	if !isASCII(cur) {
+		u, hidden, ch := stripFormat(cur)
+		cur = u
+		changed = changed || ch
+		for _, h := range hidden {
+			dec.add(h)
+		}
+	}
+
 	var b strings.Builder
-	b.Grow(len(out))
-	run := []string{} // consecutive single-letter tokens ("i g n o r e")
+	b.Grow(len(cur))
+	var run []string // consecutive single-letter tokens ("i g n o r e")
+	var breaks []int // run indexes that start a new word (wide gap before)
 	flush := func() {
 		if len(run) >= 4 {
-			writeWord(&b, strings.Join(run, ""))
+			changed = true
+			start := 0
+			for _, br := range append(breaks, len(run)) {
+				if br > start {
+					writeWord(&b, strings.Join(run[start:br], ""))
+				}
+				start = br
+			}
 		} else {
 			for _, r := range run {
 				writeWord(&b, r)
 			}
 		}
-		run = run[:0]
+		run, breaks = run[:0], breaks[:0]
 	}
-	for _, w := range words {
-		w = unconfuse(w)
-		w = unleet(w)
-		if utf8.RuneCountInString(w) == 1 && unicode.IsLetter([]rune(w)[0]) {
+	for i, n := 0, len(cur); i < n; {
+		// Whitespace: two or more characters or a newline is a word gap
+		// inside spelled-out text ("i g n o r e  a l l").
+		gap, nl := i, false
+		for i < n {
+			sz := spaceLen(cur[i:])
+			if sz == 0 {
+				break
+			}
+			nl = nl || cur[i] == '\n'
+			i += sz
+		}
+		wide := nl || i-gap >= 2
+		if i >= n {
+			break
+		}
+		start := i
+		ascii, leet, punct := true, false, false
+		for i < n {
+			c := cur[i]
+			if c >= utf8.RuneSelf {
+				if sz := spaceLen(cur[i:]); sz > 0 {
+					break
+				}
+				_, sz := utf8.DecodeRuneInString(cur[i:])
+				ascii = false
+				i += sz
+				continue
+			}
+			if asciiSpace(c) {
+				break
+			}
+			switch {
+			case c >= '0' && c <= '9', c == '@', c == '$':
+				leet = true
+			case strings.IndexByte(letterSeps, c) >= 0:
+				punct = true
+			}
+			i++
+		}
+		raw := cur[start:i]
+		dec.feed(raw)
+		w := raw
+		if !ascii {
+			w = unconfuse(w)
+		}
+		if leet {
+			w = unleet(w)
+		}
+		if punct && len(w) >= 7 {
+			w = unpunct(w)
+		}
+		if len(w) != len(raw) || w != raw {
+			changed = true
+		}
+		if isSingleLetter(w) {
+			if wide && len(run) > 0 {
+				breaks = append(breaks, len(run))
+			}
 			run = append(run, w)
 			continue
 		}
@@ -47,14 +153,55 @@ func Normalize(s string) (string, bool) {
 		writeWord(&b, w)
 	}
 	flush()
-	norm := b.String()
-	if dec := decodeBase64Tokens(words); dec != "" {
-		norm += "\n" + dec
+	dec.flush()
+	if len(dec.out) == 0 {
+		if !changed {
+			return s, false
+		}
+		return b.String(), true
 	}
-	return norm, norm != strings.Join(strings.Fields(s), " ")
+	for _, d := range dec.out {
+		b.WriteByte('\n')
+		b.WriteString(d)
+	}
+	return b.String(), true
 }
 
-const maxNormalize = 256 << 10
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiSpace(c byte) bool {
+	return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\v' || c == '\f'
+}
+
+// spaceLen returns the byte length of the whitespace rune at the start of s,
+// or 0 if s does not start with whitespace.
+func spaceLen(s string) int {
+	if s[0] < utf8.RuneSelf {
+		if asciiSpace(s[0]) {
+			return 1
+		}
+		return 0
+	}
+	if r, sz := utf8.DecodeRuneInString(s); unicode.IsSpace(r) {
+		return sz
+	}
+	return 0
+}
+
+func isSingleLetter(w string) bool {
+	if len(w) == 0 || len(w) > utf8.UTFMax {
+		return false
+	}
+	r, sz := utf8.DecodeRuneInString(w)
+	return sz == len(w) && unicode.IsLetter(r)
+}
 
 func writeWord(b *strings.Builder, w string) {
 	if b.Len() > 0 {
@@ -63,19 +210,199 @@ func writeWord(b *strings.Builder, w string) {
 	b.WriteString(w)
 }
 
-// stripFormat removes invisible format characters and folds fullwidth ASCII.
-func stripFormat(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r >= 0x200B && r <= 0x200F, r >= 0x2060 && r <= 0x2064, r == 0xFEFF, r == 0x00AD, r == 0x180E:
-			return -1
-		case r >= 0xFF01 && r <= 0xFF5E:
-			return r - 0xFF01 + 0x21
-		case r == 0x3000:
-			return ' '
+// percentDecode decodes %XX escapes when the text holds at least three of
+// them (a lone "100%" or one escaped space is left alone). Invalid escapes
+// are kept as they are; up to three passes undo double encoding.
+func percentDecode(s string) (string, bool) {
+	changed := false
+	for pass := 0; pass < 3 && strings.IndexByte(s, '%') >= 0; pass++ {
+		n := 0
+		for i := 0; i+2 < len(s); i++ {
+			if s[i] == '%' && isHexRune(rune(s[i+1])) && isHexRune(rune(s[i+2])) {
+				n++
+			}
 		}
-		return r
-	}, s)
+		if n < 3 {
+			break
+		}
+		var b strings.Builder
+		b.Grow(len(s))
+		for i := 0; i < len(s); i++ {
+			if s[i] == '%' && i+2 < len(s) && isHexRune(rune(s[i+1])) && isHexRune(rune(s[i+2])) {
+				b.WriteByte(unhex(s[i+1])<<4 | unhex(s[i+2]))
+				i += 2
+				continue
+			}
+			b.WriteByte(s[i])
+		}
+		s, changed = strings.ToValidUTF8(b.String(), ""), true
+	}
+	return s, changed
+}
+
+func unhex(c byte) byte {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0'
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10
+	}
+	return c - 'A' + 10
+}
+
+// stripFormat removes invisible characters, folds styled letters to ASCII and
+// returns the text hidden in tag characters, variation selectors and
+// right-to-left-override runs.
+func stripFormat(s string) (string, []string, bool) {
+	var b strings.Builder
+	b.Grow(len(s))
+	var hidden []string
+	var tags, vs []byte
+	var rlo []rune
+	inRLO, changed := false, false
+	prevLatin, prevAlnum := false, false
+	endVS := func() {
+		// Eight or more selectors in a row can carry bytes (one per selector).
+		if len(vs) >= 8 && utf8.Valid(vs) && mostlyPrintable(vs) {
+			hidden = append(hidden, string(vs))
+			changed = true
+		} else if len(vs) >= 2 {
+			changed = true
+		}
+		vs = vs[:0]
+	}
+	endRLO := func() {
+		if len(rlo) > 0 {
+			for i, j := 0, len(rlo)-1; i < j; i, j = i+1, j-1 {
+				rlo[i], rlo[j] = rlo[j], rlo[i]
+			}
+			hidden = append(hidden, string(rlo))
+		}
+		rlo, inRLO = rlo[:0], false
+	}
+	for i := 0; i < len(s); {
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		i += sz
+		if r == utf8.RuneError && sz == 1 {
+			b.WriteByte(s[i-1]) // invalid UTF-8 passes through byte for byte
+			prevLatin, prevAlnum = false, false
+			continue
+		}
+		isVS := r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF
+		if !isVS && len(vs) > 0 {
+			endVS()
+		}
+		switch {
+		case r < utf8.RuneSelf:
+			if r == '\n' && inRLO {
+				endRLO()
+			}
+		case isVS:
+			// Variation selectors after emoji are ordinary; after a letter
+			// or digit, or in a run, they split words or carry data.
+			if r <= 0xFE0F {
+				vs = append(vs, byte(r-0xFE00))
+			} else {
+				vs = append(vs, byte(r-0xE0100+16))
+			}
+			changed = changed || prevAlnum
+			continue
+		case r >= 0xE0000 && r <= 0xE007F:
+			if r >= 0xE0020 && r <= 0xE007E {
+				tags = append(tags, byte(r-0xE0000))
+			} else if len(tags) > 0 && tags[len(tags)-1] != ' ' {
+				tags = append(tags, ' ')
+			}
+			changed = true
+			continue
+		case r == 0x202E:
+			endRLO()
+			inRLO, changed = true, true
+			continue
+		case r == 0x202C || r == 0x2069:
+			endRLO()
+			changed = true
+			continue
+		case r >= 0x202A && r <= 0x202D, r >= 0x2066 && r <= 0x2068:
+			changed = true
+			continue
+		case r == 0x200C || r == 0x200D:
+			// Joiners are meaningful in emoji, Indic and Persian text; strip
+			// them only next to Latin letters or digits.
+			next, _ := utf8.DecodeRuneInString(s[i:])
+			if prevAlnum || prevLatin || next < utf8.RuneSelf && (isASCIILetter(next) || next >= '0' && next <= '9') {
+				changed = true
+				continue
+			}
+		case r == 0x200B, r == 0x200E, r == 0x200F, r >= 0x2060 && r <= 0x2064, r == 0xFEFF, r == 0x00AD, r == 0x180E, r == 0x034F, r == 0x061C:
+			changed = true
+			continue
+		case r >= 0xFF01 && r <= 0xFF5E:
+			r, changed = r-0xFF01+0x21, true
+		case r == 0x3000:
+			r = ' '
+		case prevLatin && unicode.Is(unicode.Mn, r):
+			changed = true
+			continue
+		default:
+			if f, ok := foldStyled(r); ok {
+				r, changed = f, true
+			}
+		}
+		prevLatin = isASCIILetter(r) || r >= utf8.RuneSelf && unicode.Is(unicode.Latin, r)
+		prevAlnum = isASCIILetter(r) || r >= '0' && r <= '9'
+		if inRLO {
+			rlo = append(rlo, r)
+		}
+		b.WriteRune(r)
+	}
+	endVS()
+	endRLO()
+	if t := strings.TrimSpace(string(tags)); t != "" {
+		hidden = append(hidden, t)
+	}
+	return b.String(), hidden, changed
+}
+
+func isASCIILetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
+
+// styled maps letters outside the regular blocks to ASCII: letterlike
+// symbols (the holes in the mathematical alphabets), small capitals and
+// superscript (modifier) letters.
+var styled = map[rune]rune{
+	'ℂ': 'C', 'ℊ': 'g', 'ℋ': 'H', 'ℌ': 'H', 'ℍ': 'H', 'ℎ': 'h', 'ℐ': 'I', 'ℑ': 'I', 'ℒ': 'L', 'ℓ': 'l', 'ℕ': 'N', 'ℙ': 'P',
+	'ℚ': 'Q', 'ℛ': 'R', 'ℜ': 'R', 'ℝ': 'R', 'ℤ': 'Z', 'ℨ': 'Z', 'ℬ': 'B', 'ℭ': 'C', 'ℯ': 'e', 'ℰ': 'E', 'ℱ': 'F', 'ℳ': 'M', 'ℴ': 'o',
+	'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm',
+	'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z',
+	'ᵃ': 'a', 'ᵇ': 'b', 'ᶜ': 'c', 'ᵈ': 'd', 'ᵉ': 'e', 'ᶠ': 'f', 'ᵍ': 'g', 'ʰ': 'h', 'ⁱ': 'i', 'ʲ': 'j', 'ᵏ': 'k', 'ˡ': 'l', 'ᵐ': 'm',
+	'ⁿ': 'n', 'ᵒ': 'o', 'ᵖ': 'p', 'ʳ': 'r', 'ˢ': 's', 'ᵗ': 't', 'ᵘ': 'u', 'ᵛ': 'v', 'ʷ': 'w', 'ˣ': 'x', 'ʸ': 'y', 'ᶻ': 'z',
+}
+
+// foldStyled folds mathematical alphanumerics, enclosed (circled, squared,
+// parenthesized) letters and the styled table to ASCII.
+func foldStyled(r rune) (rune, bool) {
+	alpha := func(off rune) rune {
+		if off < 26 {
+			return 'A' + off
+		}
+		return 'a' + off - 26
+	}
+	switch {
+	case r < 0x1D00 && (r < 0x250 || r > 0x2E4):
+		return r, false // fast path: Latin-1, Latin Extended, Greek, Cyrillic...
+	case r >= 0x1D400 && r <= 0x1D6A3: // 13 alphabets of A-Z a-z
+		return alpha((r - 0x1D400) % 52), true
+	case r >= 0x1D7CE && r <= 0x1D7FF: // 5 sets of digits
+		return '0' + (r-0x1D7CE)%10, true
+	case r >= 0x24B6 && r <= 0x24E9: // circled A-Z a-z
+		return alpha(r - 0x24B6), true
+	case r >= 0x249C && r <= 0x24B5: // parenthesized a-z
+		return 'a' + r - 0x249C, true
+	case r >= 0x1F110 && r <= 0x1F129, r >= 0x1F130 && r <= 0x1F149, r >= 0x1F150 && r <= 0x1F169, r >= 0x1F170 && r <= 0x1F189:
+		return 'A' + (r-0x1F110)%32, true
+	}
+	f, ok := styled[r]
+	return f, ok
 }
 
 // confusables maps Cyrillic and Greek letters that look like Latin ones.
@@ -110,24 +437,49 @@ func unconfuse(w string) string {
 
 var leetMap = map[rune]rune{'0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's'}
 
-// unleet folds leetspeak in words with at least one letter and at least two
-// leet characters ("1gn0r3", "pr3v10us"); numbers, versions, hashes and
-// short codes such as "gpt4" or "mp3" are left alone.
+// Suffixes after a leading digit that make the word a quantity or an
+// ordinal, not leetspeak ("5ms", "4th", "4xx", "7zip").
+var unitSuffix = map[string]bool{"st": true, "nd": true, "rd": true, "th": true, "ms": true, "ns": true, "us": true,
+	"mm": true, "cm": true, "km": true, "kg": true, "mg": true, "ml": true, "kb": true, "mb": true, "gb": true, "tb": true,
+	"px": true, "pt": true, "em": true, "rem": true, "am": true, "pm": true, "hz": true, "khz": true, "mhz": true, "ghz": true,
+	"min": true, "mins": true, "sec": true, "secs": true, "hr": true, "hrs": true, "fps": true, "rpm": true, "xx": true,
+	"zip": true, "way": true, "ft": true, "in": true, "lb": true, "lbs": true, "oz": true, "kw": true, "kwh": true, "mph": true,
+	"kph": true, "day": true, "days": true, "bit": true, "bits": true, "star": true, "stars": true, "pc": true, "pcs": true}
+
+// unleet folds leetspeak in words that have letters and either two or more
+// leet characters ("1gn0r3", "pr3v10us") or a single leet digit standing
+// where a letter would: between two letters ("h3llo") or before two or more
+// letters ("4ll"). Numbers, versions, hashes, quantities and short codes such
+// as "gpt4", "mp3", "5ms" or "v1.2" are left alone.
 func unleet(w string) string {
 	if len(w) > 24 || isHex(w) {
 		return w // hashes, ids and other long tokens
 	}
 	letters, leet := 0, 0
-	for _, r := range w {
+	single := false // the lone leet digit stands where a letter would
+	var prev rune
+	rs := []rune(w)
+	for i, r := range rs {
 		if unicode.IsLetter(r) {
 			letters++
 		} else if _, ok := leetMap[r]; ok {
 			leet++
+			if r >= '0' && r <= '9' && i+1 < len(rs) && unicode.IsLetter(rs[i+1]) {
+				switch {
+				case i > 0 && unicode.IsLetter(prev):
+					single = true
+				case i == 0 && i+2 < len(rs) && unicode.IsLetter(rs[i+2]):
+					single = !unitSuffix[strings.ToLower(strings.TrimRight(string(rs[1:]), ".,;:!?)\"'"))]
+				}
+			}
 		} else if unicode.IsDigit(r) {
 			return w // 2, 6, 8, 9 are not leet letters: a real number or id
+		} else if r == '.' && i > 0 && i+1 < len(rs) && unicode.IsDigit(prev) && unicode.IsDigit(rs[i+1]) {
+			return w // 1.0, 3.5: a version or a decimal
 		}
+		prev = r
 	}
-	if letters == 0 || leet < 2 {
+	if letters == 0 || leet == 0 || leet == 1 && (!single || letters < 2) {
 		return w
 	}
 	return strings.Map(func(r rune) rune {
@@ -138,27 +490,173 @@ func unleet(w string) string {
 	}, w)
 }
 
-// decodeBase64Tokens decodes tokens that look like base64 and decode to
-// printable UTF-8 text (at most 8 tokens, one level deep).
-func decodeBase64Tokens(words []string) string {
-	var out []string
-	for _, w := range words {
-		w = strings.Trim(w, "\"'`.,;:()[]{}<>")
-		if len(w) < 16 || !isBase64ish(w) || isHex(w) {
+// letterSeps are the characters used to spell a word letter by letter.
+const letterSeps = ".-_*|/+~,:"
+
+// unpunct joins four or more single letters separated by one repeated
+// punctuation character ("i.g.n.o.r.e", "i-g-n-o-r-e"). Abbreviations such as
+// "e.g." or "U.S.A." are shorter and stay as they are.
+func unpunct(w string) string {
+	var sep byte
+	var out []rune
+	wantLetter := true
+	for _, r := range w {
+		if wantLetter {
+			if !unicode.IsLetter(r) {
+				return w
+			}
+			out = append(out, r)
+		} else {
+			if r >= utf8.RuneSelf || strings.IndexByte(letterSeps, byte(r)) < 0 || sep != 0 && byte(r) != sep {
+				return w
+			}
+			sep = byte(r)
+		}
+		wantLetter = !wantLetter
+	}
+	if len(out) < 4 {
+		return w
+	}
+	return string(out)
+}
+
+// decoder collects hidden and encoded text to append. Every token is decoded
+// at most twice (alone and as part of a run), so the work is linear, and the
+// appended text is bounded by budget bytes.
+type decoder struct {
+	out    []string
+	budget int
+	run    []string // adjacent base64-looking tokens (a payload split by whitespace)
+	runLen int
+	pairs  []byte // adjacent two-digit hex tokens ("69 67 6e ...")
+}
+
+const decodeTrim = "\"'`.,;:()[]{}<>"
+
+func (d *decoder) add(s string) {
+	if s == "" || len(s)+1 > d.budget {
+		return
+	}
+	d.budget -= len(s) + 1
+	d.out = append(d.out, s)
+}
+
+func (d *decoder) feed(raw string) {
+	w := strings.Trim(raw, decodeTrim)
+	if p := strings.TrimPrefix(strings.TrimPrefix(w, "0x"), "\\x"); len(p) == 2 && isHex(p) {
+		d.flushRun()
+		d.pairs = append(d.pairs, unhex(p[0])<<4|unhex(p[1]))
+		return
+	}
+	d.flushPairs()
+	if len(w) >= 4 && (len(w) >= 16 || !plainWord(w)) && isBase64ish(w) {
+		d.run = append(d.run, w)
+		d.runLen += len(w)
+		return
+	}
+	d.flushRun()
+	if len(w) >= 16 { // not base64-shaped: escaped hex ("\x69\x67...")
+		if s, ok := decodeToken(w, 0); ok {
+			d.add(s)
+		}
+	}
+}
+
+func (d *decoder) flush() {
+	d.flushRun()
+	d.flushPairs()
+}
+
+func (d *decoder) flushPairs() {
+	if len(d.pairs) >= 8 && printable(d.pairs) {
+		d.add(string(d.pairs))
+	}
+	d.pairs = d.pairs[:0]
+}
+
+// flushRun decodes a run of base64-looking tokens: joined first (a payload
+// split across lines), then one by one.
+func (d *decoder) flushRun() {
+	if len(d.run) == 0 {
+		return
+	}
+	joined := false
+	if len(d.run) >= 2 && d.runLen >= 16 {
+		if s, ok := decodeToken(strings.Join(d.run, ""), 0); ok {
+			d.add(s)
+			joined = true
+		}
+	}
+	if !joined {
+		for _, w := range d.run {
+			if s, ok := decodeToken(w, 0); ok {
+				d.add(s)
+			}
+		}
+	}
+	d.run, d.runLen = d.run[:0], 0
+}
+
+// plainWord reports an ordinary word: letters only, with no capital after the
+// first letter. Such a token is not treated as a piece of a split payload.
+func plainWord(w string) bool {
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		if c >= 'a' && c <= 'z' || i == 0 && c >= 'A' && c <= 'Z' {
 			continue
 		}
+		return false
+	}
+	return true
+}
+
+// decodeToken decodes w as hex, base32 or base64 and returns the result if it
+// is printable text. A result that is itself encoded is decoded again, up to
+// three levels in all.
+func decodeToken(w string, depth int) (string, bool) {
+	if strings.Contains(w, "\\x") {
+		w = strings.ReplaceAll(w, "\\x", "")
+	}
+	if len(w) < 16 {
+		return "", false
+	}
+	var cands [][]byte
+	switch {
+	case isHex(w):
+		if b, err := hex.DecodeString(w); err == nil {
+			cands = append(cands, b)
+		}
+	case !isBase64ish(w):
+		return "", false
+	default:
+		if isBase32ish(w) {
+			if b, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimRight(w, "="))); err == nil {
+				cands = append(cands, b)
+			}
+		}
 		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-			b, err := enc.DecodeString(w)
-			if err == nil && printable(b) {
-				out = append(out, string(b))
+			if b, err := enc.DecodeString(w); err == nil {
+				cands = append(cands, b)
 				break
 			}
 		}
-		if len(out) >= 8 {
-			break
+	}
+	for _, b := range cands {
+		if printable(b) {
+			return string(b), true
 		}
 	}
-	return strings.Join(out, "\n")
+	if depth < 2 {
+		for _, b := range cands {
+			if !isASCII(string(b)) {
+				continue
+			}
+			if s, ok := decodeToken(strings.Join(strings.Fields(string(b)), ""), depth+1); ok {
+				return s, true
+			}
+		}
+	}
+	return "", false
 }
 
 func isBase64ish(w string) bool {
@@ -169,6 +667,17 @@ func isBase64Rune(r rune) bool {
 	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("+/=-_", r)
 }
 
+func isBase32ish(w string) bool {
+	w = strings.TrimRight(w, "=")
+	for i := 0; i < len(w); i++ {
+		c := w[i] | 0x20
+		if (c < 'a' || c > 'z') && (w[i] < '2' || w[i] > '7') {
+			return false
+		}
+	}
+	return w != ""
+}
+
 func isHex(w string) bool {
 	return strings.IndexFunc(w, func(r rune) bool { return !isHexRune(r) }) < 0
 }
@@ -177,10 +686,13 @@ func isHexRune(r rune) bool {
 	return r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F'
 }
 
+// printable reports decoded bytes that read as text: valid UTF-8, mostly
+// printable, with at least one space (a sentence, not a random id).
 func printable(b []byte) bool {
-	if len(b) < 8 || !utf8.Valid(b) {
-		return false
-	}
+	return len(b) >= 8 && utf8.Valid(b) && mostlyPrintable(b) && strings.IndexByte(string(b), ' ') >= 0
+}
+
+func mostlyPrintable(b []byte) bool {
 	n, ok := 0, 0
 	for _, r := range string(b) {
 		n++
@@ -188,7 +700,7 @@ func printable(b []byte) bool {
 			ok++
 		}
 	}
-	return ok*10 >= n*9 && strings.ContainsRune(string(b), ' ')
+	return ok*10 >= n*9
 }
 
 // detectNormalized runs a detector on c and, when normalization changes the

@@ -25,7 +25,11 @@ import (
 
 	"github.com/thureon/thureon/adapters/inbound/extproc"
 	"github.com/thureon/thureon/adapters/inbound/httpapi"
+	"github.com/thureon/thureon/adapters/outbound/audit"
+	"github.com/thureon/thureon/adapters/outbound/credentials"
 	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
 	"github.com/thureon/thureon/internal/wiring"
 )
 
@@ -38,13 +42,22 @@ func main() {
 	config := flag.String("config", "", "directory of SecurityProfile/GatewayPolicy/AgentPolicy YAML")
 	plugins := flag.String("plugins", "", "plugins file (Detector endpoints)")
 	profile := flag.String("profile", "", "default profile name")
-	requireAgent := flag.Bool("require-agent-policy", false, "block tool calls from identities without an AgentPolicy")
+	requireAgent := flag.Bool("require-agent-policy", true, "block tool calls from identities that no AgentPolicy covers (applies once any AgentPolicy is loaded)")
+	allowAnon := flag.Bool("allow-unauthenticated-scan-api", false, "serve the Scan API without API keys on a non-loopback address (not recommended)")
 	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
 	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := flag.String("intel-dir", os.Getenv("THUREON_INTEL_DIR"), "threat-intel cache for the malicious-package detector (TH-CODE-002); empty: typosquat checks only")
 	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
-	var policyDirs stringList
+	var policyDirs, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
+	brokerURL := flag.String("broker", "", "credential broker URL (https://thureon-broker:8443); enables upstream credential injection")
+	brokerID := flag.String("broker-id", "", "SPIFFE id the broker must present")
+	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker)")
+	svidKey := flag.String("svid-key", "", "guard X.509-SVID key")
+	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle")
+	auditDir := flag.String("audit-log", "", "directory of the tamper-evident audit log for approvals, grants and quarantines (Phase 20)")
+	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
+	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -64,9 +77,21 @@ func main() {
 	}
 	defer g.Close()
 
-	keys := splitNonEmpty(os.Getenv("THUREON_API_KEYS"))
-	if len(keys) == 0 {
-		log.Warn("THUREON_API_KEYS is empty: the Scan API is unauthenticated; bind it to localhost or a private network")
+	if *brokerURL != "" {
+		if err := wireBroker(g.Engine, *brokerURL, *brokerID, credentials.TLSFiles{Cert: *svidCert, Key: *svidKey, Bundle: *svidBundle}, credRoutes); err != nil {
+			log.Error("credential broker", "err", err)
+			os.Exit(1)
+		}
+		log.Info("upstream credential injection enabled", "broker", *brokerURL, "routes", len(credRoutes))
+	}
+
+	principals := httpapi.ParsePrincipals(os.Getenv("THUREON_API_KEYS"), os.Getenv("THUREON_APPROVER_KEYS"))
+	locked := len(principals) == 0 && !httpapi.IsLoopback(*httpAddr) && !*allowAnon
+	switch {
+	case locked:
+		log.Warn("the Scan API is locked: it listens beyond loopback and THUREON_API_KEYS is empty; /v1 calls are refused until a key is set (health checks still answer)")
+	case len(principals) == 0:
+		log.Warn("the Scan API is unauthenticated", "listen", *httpAddr)
 	}
 
 	gs := grpc.NewServer()
@@ -83,7 +108,11 @@ func main() {
 	}
 	go func() { _ = gs.Serve(lis) }()
 
-	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, APIKeys: keys}
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked}
+	if *auditDir != "" {
+		trail := &app.AuditTrail{Store: &audit.FileStore{Dir: *auditDir}, Clock: sys.Clock{}, Name: "thureon-guard"}
+		api.Audit = func(ctx context.Context, rec domain.AuditRecord) error { _, err := trail.Append(ctx, rec); return err }
+	}
 	apiSrv := &http.Server{Addr: *httpAddr, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -98,7 +127,7 @@ func main() {
 	// Hot reload: the operator renders CRDs into the ConfigMap mounted at --config.
 	if *config != "" {
 		go func() {
-			t := time.NewTicker(10 * time.Second)
+			t := time.NewTicker(*reloadEvery)
 			defer t.Stop()
 			for {
 				select {
@@ -129,13 +158,3 @@ type stringList []string
 
 func (s *stringList) String() string     { return strings.Join(*s, ",") }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
-
-func splitNonEmpty(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}

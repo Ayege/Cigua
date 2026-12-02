@@ -1,6 +1,7 @@
 package wiring
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -21,8 +22,8 @@ func TestGlobMatch(t *testing.T) {
 		{"spiffe://a.b/x", "spiffe://a.b/x", true},
 		{"spiffe://a.b/x", "spiffe://aXb/x", false},
 	} {
-		if got := globMatch(c.p, c.s); got != c.want {
-			t.Errorf("globMatch(%q, %q) = %v", c.p, c.s, got)
+		if got := domain.GlobMatch(c.p, c.s); got != c.want {
+			t.Errorf("domain.GlobMatch(%q, %q) = %v", c.p, c.s, got)
 		}
 	}
 }
@@ -77,5 +78,29 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	_ = os.Chtimes(filepath.Join(dir, "p.yaml"), future.Add(time.Second), future.Add(time.Second))
 	if _, err := g.Reload(); err == nil || g.Engine.Profile("").DefaultAction != domain.ActionFlag {
 		t.Fatal("invalid config must be rejected and the previous config kept")
+	}
+}
+
+// T129 end to end with the real policy bundle: when a detector cannot be
+// reached, a small prompt follows the failure mode (open: flagged), but
+// content larger than one inspection window is blocked. Size never buys a
+// fail-open.
+func TestOversizedContentFailsClosedWhenADetectorFails(t *testing.T) {
+	dir := t.TempDir()
+	plugins := filepath.Join(dir, "plugins.yaml")
+	_ = os.WriteFile(plugins, []byte("plugins:\n  - {name: down, kind: Detector, endpoint: \"127.0.0.1:1\"}\n"), 0o600)
+	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: plugins, NoBuiltinDetectors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	prof := g.Engine.Profile("")
+	small, err := g.Inspect.Inspect(context.Background(), prof, domain.Content{Direction: domain.DirectionPrompt, Body: []byte("hello")})
+	if err != nil || small.Action != domain.ActionFlag || len(small.FailedDetectors) != 1 {
+		t.Fatalf("small prompt with a failed detector: action %v failed %v err %v", small.Action, small.FailedDetectors, err)
+	}
+	big, err := g.Inspect.Inspect(context.Background(), prof, domain.Content{Direction: domain.DirectionPrompt, Body: bytes.Repeat([]byte("lorem ipsum "), 20000)})
+	if err != nil || big.Action != domain.ActionBlock {
+		t.Fatalf("oversized prompt with a failed detector must block: action %v reasons %v err %v", big.Action, big.Reasons, err)
 	}
 }

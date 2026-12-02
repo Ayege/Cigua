@@ -20,6 +20,16 @@ service TargetAdapter {
   rpc Describe(DescribeRequest) returns (PluginDescriptor);
 }
 
+// Extractor turns non-text content (images, audio, documents) into text
+// segments once, before detection, so every Detector inspects it (ADR-0014).
+// Extractors parse hostile bytes: they run sandboxed with no network
+// (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+service Extractor {
+  rpc Extract(ExtractRequest) returns (ExtractResponse);
+  // Describe lists the media types the plugin handles (media_types).
+  rpc Describe(DescribeRequest) returns (PluginDescriptor);
+}
+
 enum Direction {
   DIRECTION_UNSPECIFIED = 0;
   DIRECTION_PROMPT = 1;
@@ -41,6 +51,7 @@ enum PluginKind {
   PLUGIN_KIND_SCANNER = 2;
   PLUGIN_KIND_TARGET_ADAPTER = 3;
   PLUGIN_KIND_INVENTORY_SOURCE = 4;
+  PLUGIN_KIND_EXTRACTOR = 5;
 }
 
 message DetectRequest {
@@ -79,6 +90,41 @@ message PluginDescriptor {
   repeated Direction directions = 5; // empty = all
   repeated string languages = 6;
   string upstream = 7; // upstream project, e.g. "microsoft/presidio"
+  // Extractors: media types handled, e.g. "image/png", "application/pdf",
+  // or a type wildcard such as "image/*".
+  repeated string media_types = 8;
+}
+
+message ExtractLimits {
+  int64 max_bytes = 1;       // largest input accepted
+  int32 max_pages = 2;       // documents
+  int32 max_frames = 3;      // animated images, video
+  int32 max_seconds = 4;     // audio
+  int64 max_text_bytes = 5;  // largest total extracted text returned
+}
+
+message ExtractRequest {
+  string request_id = 1;
+  string media_type = 2; // sniffed by the guard (overrides the declared type)
+  bytes data = 3;
+  string name = 4;       // optional file name, for format hints only
+  ExtractLimits limits = 5;
+  map<string, string> attributes = 6; // languages, route
+}
+
+message Segment {
+  string text = 1;
+  // Where the text came from: "page:3", "page:3/box:10,20,300,40",
+  // "t:12.5-14.0", "metadata:Author", "comment:2", "alt:1".
+  string locator = 2;
+  // True when the text is not visible when rendered: white or tiny text,
+  // off-page, hidden layers, comments, metadata.
+  bool hidden = 3;
+}
+
+message ExtractResponse {
+  repeated Segment segments = 1;
+  bool truncated = 2; // a limit was reached; segments are partial
 }
 
 message Turn {

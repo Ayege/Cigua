@@ -3,13 +3,15 @@ package guard
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/thureon/thureon/core/app"
 	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
 )
 
 // Price is the USD price per 1K tokens for a model.
@@ -23,9 +25,14 @@ type Engine struct {
 	Profile func(route string) domain.Profile
 	// AgentPolicy resolves the AgentPolicy for a workload identity.
 	AgentPolicy func(agent string) (domain.AgentPolicy, bool)
-	// RequireAgentPolicy blocks tool calls from identities without a policy (zero trust).
+	// RequireAgentPolicy blocks tool calls from identities without a policy
+	// (zero trust). When HasAgentPolicies is set and reports false (no
+	// AgentPolicy is configured at all), there is nothing to enforce and
+	// tool calls pass.
 	RequireAgentPolicy bool
-	Prices             map[string]Price
+	// HasAgentPolicies reports whether any AgentPolicy is loaded.
+	HasAgentPolicies func() bool
+	Prices           map[string]Price
 	// PriceFor overrides Prices (used for hot-reloadable configuration).
 	PriceFor func(model string) (Price, bool)
 	Metrics  *Metrics
@@ -38,6 +45,22 @@ type Engine struct {
 	Approvals *app.ApproveToolCalls
 	// Decode bounds Content-Encoding decompression (zero value: defaults).
 	Decode DecodeLimits
+	// Extract turns images, audio and files into text before inspection
+	// (Phase 15, ADR-0014). Nil: every part is unresolved and follows the
+	// profile's multimodal policy.
+	Extract *app.ExtractParts
+	// MCPAuth returns the OAuth 2.1 enforcement policy for a route that
+	// fronts an MCP server, or nil (Phase 17.4).
+	MCPAuth func(route string) *MCPAuthPolicy
+	// Now is the clock for token checks (default time.Now).
+	Now func() time.Time
+	// Broker mints upstream credentials for routes CredentialRoute names
+	// (Phase 17.1). The agent then never holds them.
+	Broker          ports.CredentialBroker
+	CredentialRoute func(route string) (CredentialRoute, bool)
+	// Quarantine is the kill switch (Phase 17.9): all traffic of a listed
+	// identity is blocked, requests and in-flight responses.
+	Quarantine *app.Quarantines
 }
 
 // Meta describes one exchange.
@@ -47,7 +70,11 @@ type Meta struct {
 	Route     string
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
+	Session   string // task or session id (x-thureon-session), for plan conformance
 	Grounding []byte // reference context for grounding checks
+	// System is the request's system prompt (Outcome.System of the request),
+	// for the prompt-leak rule on the response.
+	System []byte
 	// RequestEncoding and ResponseEncoding are the Content-Encoding header
 	// values; non-identity bodies are decoded before inspection.
 	RequestEncoding, ResponseEncoding string
@@ -65,12 +92,24 @@ type Outcome struct {
 	Model    string
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
+	System   []byte // request system text (for the response prompt-leak rule)
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
 	// Decoded reports that the body arrived Content-Encoded and was decoded
-	// for inspection. When Mutated is also set, Body is identity-encoded and
-	// the caller must drop the Content-Encoding header.
+	// for inspection; see DropContentEncoding.
 	Decoded bool
+	// SetHeaders and RemoveHeaders change the forwarded request's headers
+	// (an injected upstream credential). Values are secrets: never logged
+	// and never returned by the Scan API.
+	SetHeaders    map[string]string
+	RemoveHeaders []string
+}
+
+// DropContentEncoding reports whether the body the caller forwards is
+// identity-encoded while the original was not, so the Content-Encoding header
+// must be removed: a block or approval reply, or a rewrite of a decoded body.
+func (o Outcome) DropContentEncoding() bool {
+	return o.Action == domain.ActionBlock || o.Action == domain.ActionRequireApproval || (o.Mutated && o.Decoded)
 }
 
 func (e *Engine) profile(route string) domain.Profile {
@@ -82,6 +121,9 @@ func (e *Engine) profile(route string) domain.Profile {
 
 // Request inspects a request body.
 func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
+	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
+		return out
+	}
 	body, decoded, derr := Decode(m.RequestEncoding, body, e.Decode)
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
@@ -89,9 +131,16 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	f := DetectFormat(m.Path, body)
 	out := Outcome{Format: f, Decoded: decoded}
 	p, err := parseRequest(f, body)
-	if err != nil {
+	switch {
+	case err == nil:
+	case f == FormatJSON && !errors.Is(err, errDuplicateKey):
+		// An unknown API whose body only starts like JSON: plain text.
+		f, out.Format = FormatText, FormatText
 		p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
-		out.Reasons = append(out.Reasons, "unparseable "+string(f)+" body inspected as text")
+	default:
+		// A JSON API body the guard cannot read the way the upstream will
+		// (malformed, or duplicate keys): never forwarded (SEC-01).
+		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "uninspectable body: "+err.Error())
 	}
 	out.Model, out.Stream = p.model, p.stream
 	prof := e.profile(m.Route)
@@ -102,16 +151,22 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		out.Body = b
 		return out
 	}
+	e.extractParts(ctx, m, prof, p, protocolOf(f), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(f), &out)
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
-	var prompt []string
+	var prompt, system []string
 	for _, s := range p.segments {
 		if s.dir == domain.DirectionPrompt {
 			prompt = append(prompt, s.text)
+			if s.role == "system" {
+				system = append(system, s.text)
+			}
 		}
 	}
+	out.System = []byte(strings.Join(system, "\n\n"))
+	e.injectCredential(ctx, m, p, &out)
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
 	e.finish(p, &out)
 	return out
@@ -119,26 +174,47 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
+	if out, ok := e.quarantined(m, domain.DirectionResponse); ok {
+		return out // drain: an in-flight reply does not reach a quarantined agent
+	}
 	body, decoded, derr := Decode(m.ResponseEncoding, body, e.Decode)
 	if derr != nil {
 		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, derr)
 	}
 	out := Outcome{Format: reqFormat, Decoded: decoded}
 	var p *parsed
-	if strings.Contains(contentType, "text/event-stream") {
-		text, model, in, outTok := sseText(body)
-		p = &parsed{format: FormatText, model: model, usageIn: in, usageOut: outTok, stream: true,
-			segments: []segment{{dir: domain.DirectionResponse, text: text}}}
+	if isSSE(contentType, body) {
+		p = parseStream(reqFormat, sseEvents(body))
 		out.Stream = true
 	} else {
+		f := reqFormat
+		if f == FormatText && looksJSON(body) {
+			f = DetectFormat("", body) // a JSON reply to a request the guard saw as text
+		}
 		var err error
-		if p, err = parseResponse(reqFormat, body); err != nil {
-			p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}
+		if p, err = parseResponse(f, body); err != nil {
+			if errors.Is(err, errDuplicateKey) {
+				return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
+			}
+			if events, ok := ndjsonEvents(body); ok {
+				p = parseStream(reqFormat, events)
+				out.Stream = true
+			} else {
+				p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}
+			}
 		}
 	}
 	out.Model = p.model
+	if p.usageIn == 0 && p.usageOut == 0 {
+		// The upstream reported no usage (e.g. a stream without
+		// include_usage): estimate, so the token budget still counts it.
+		for _, s := range p.segments {
+			p.usageOut += (len(s.text) + 3) / 4
+		}
+	}
 	e.recordUsage(m.Route, p)
 	prof := e.profile(m.Route)
+	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
@@ -170,7 +246,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 	// separately (role=system) so user-input classifiers do not run on them.
 	groups := map[string][]int{}
 	for i, s := range p.segments {
-		k := string(s.dir) + "|" + s.role
+		k := string(s.dir) + "\x00" + s.role + "\x00" + s.source
 		groups[k] = append(groups[k], i)
 	}
 	keys := make([]string, 0, len(groups))
@@ -179,7 +255,8 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		ds, role, _ := strings.Cut(key, "|")
+		ds, rest, _ := strings.Cut(key, "\x00")
+		role, source, _ := strings.Cut(rest, "\x00")
 		d := domain.Direction(ds)
 		idx := groups[key]
 		texts := make([]string, len(idx))
@@ -191,18 +268,26 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		if role != "" {
 			attrs["role"] = role
 		}
-		if len(prof.BlockedTopics) > 0 {
-			attrs["blocked_topics"] = strings.Join(prof.BlockedTopics, ",")
+		if source != "" {
+			// Text extracted from a part: core derives the multimodal ids
+			// (TH-PI-004/005, TH-DLP-003) from these attributes.
+			kind, hidden := strings.CutSuffix(source, ":hidden")
+			attrs[app.AttrPartKind] = kind
+			if hidden {
+				attrs[app.AttrHidden] = "true"
+			}
 		}
-		if len(prof.AllowedTopics) > 0 {
-			attrs["allowed_topics"] = strings.Join(prof.AllowedTopics, ",")
-		}
-		if len(prof.AllowedRenderDomains) > 0 {
-			attrs[app.AttrAllowedRenderDomains] = strings.Join(prof.AllowedRenderDomains, ",")
+		prov := provenanceOf(d, role, source, proto)
+		attrs["provenance"] = string(prov)
+		if prov == domain.ProvUntrusted && e.ToolCalls != nil {
+			// Information-flow control (ADR-0016): remember the values in
+			// untrusted content (hashes only) so later tool calls that reuse
+			// them are recognized, whatever the detectors say.
+			e.ToolCalls.Flow.Observe(m.Agent, m.Session, joined)
 		}
 		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs}
 		if d == domain.DirectionResponse {
-			c.Grounding = m.Grounding
+			c.Grounding, c.System = m.Grounding, m.System
 		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
@@ -292,9 +377,12 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		pol, ok = e.AgentPolicy(m.Agent)
 	}
 	if !ok {
-		if e.RequireAgentPolicy {
+		if e.RequireAgentPolicy && (e.HasAgentPolicies == nil || e.HasAgentPolicies()) {
+			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: m.Peer, Tool: p.calls[0].tool, Protocol: protocolOf(p.format)})
+			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
+			out.Verdicts = append(out.Verdicts, v)
+			out.Reasons = append(out.Reasons, v.Reasons...)
 			out.Action = domain.ActionBlock
-			out.Reasons = append(out.Reasons, fmt.Sprintf("no AgentPolicy for identity %q (zero trust)", m.Agent))
 		}
 		return
 	}
@@ -304,7 +392,8 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			server = m.Peer
 		}
 		call := domain.ToolCall{
-			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format),
+			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
+			ArgsInspected: true,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
@@ -368,12 +457,17 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 // refuseEncoding blocks a body the guard cannot decode within limits: an
 // uninspectable body is never forwarded (T100, SEC-01).
 func (e *Engine) refuseEncoding(m Meta, f Format, d domain.Direction, err error) Outcome {
+	return e.refuse(m, f, d, DecodeStatus(err), "uninspectable body: "+err.Error())
+}
+
+// refuse blocks a body the guard cannot inspect, whatever the failure mode.
+func (e *Engine) refuse(m Meta, f Format, d domain.Direction, status int, reason string) Outcome {
 	out := Outcome{Format: f, Action: domain.ActionBlock}
-	out.Reasons = []string{"uninspectable body: " + err.Error()}
+	out.Reasons = []string{reason}
 	out.Verdicts = []domain.Verdict{{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: out.Reasons}}
 	e.observe(m.Route, protocolOf(f), d, out.Verdicts[0])
 	_, out.Body = blockReply(&parsed{format: f}, &out)
-	out.Status = DecodeStatus(err)
+	out.Status = status
 	return out
 }
 
@@ -427,9 +521,21 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 		reqID = out.Verdicts[0].RequestID
 	}
 	if p.format == FormatMCP || p.format == FormatA2A {
-		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": p.rpcID, "error": map[string]any{
-			"code": -32001, "message": msg, "data": map[string]any{"detections": ids, "request_id": reqID, "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
-		}})
+		rpcErr := func(id any) map[string]any {
+			return map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+				"code": -32001, "message": msg, "data": map[string]any{"detections": ids, "request_id": reqID, "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
+			}}
+		}
+		var reply any = rpcErr(p.rpcID)
+		if p.batch {
+			// A blocked batch is refused as a whole: one error per message.
+			errs := make([]any, 0, len(p.rpcIDs))
+			for _, id := range p.rpcIDs {
+				errs = append(errs, rpcErr(id))
+			}
+			reply = errs
+		}
+		b, _ := json.Marshal(reply)
 		return http.StatusOK, b // JSON-RPC errors travel in a 200 response
 	}
 	if p.format == FormatAnthropic {

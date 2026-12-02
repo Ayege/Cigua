@@ -77,7 +77,7 @@ func TestRun(t *testing.T) {
 	write("allow.txt", "go k8s.io/ A\nchart https://kyverno.github.io/kyverno/ A\nimage ghcr.io/thureon/presidio C\n")
 	write("go.mod", "module x\n\nrequire (\n\tk8s.io/api v0.32.0\n\tgithub.com/evil/lib v1.0.0\n)\n")
 	write("deploy/helm/thureon/Chart.yaml", "dependencies:\n  - name: kyverno\n    repository: https://kyverno.github.io/kyverno/\n  - name: x\n    repository: \"https://charts.example.com/\"\n")
-	write("plugins/index.yaml", "plugins:\n  - name: presidio\n    image: ghcr.io/thureon/presidio:latest\n  - name: other\n    image: docker.io/other/thing@sha256:abc\n")
+	write("plugins/index.yaml", "plugins:\n  - name: presidio\n    image: ghcr.io/thureon/presidio:latest\n    tier: community\n    owner: someone\n  - name: other\n    image: docker.io/other/thing@sha256:abc\n")
 
 	got, err := run(root, filepath.Join(root, "allow.txt"))
 	if err != nil {
@@ -88,6 +88,8 @@ func TestRun(t *testing.T) {
 		`go.mod: module "github.com/evil/lib" is not on the allowlist`,
 		`plugins/index.yaml: image "docker.io/other/thing@sha256:abc" is not on the allowlist`,
 		`plugins/index.yaml: image "ghcr.io/thureon/presidio:latest" is not pinned by digest`,
+		`plugins/index.yaml: plugin other has no owner (ADR-0019: a plugin without an owner is deprecated)`,
+		`plugins/index.yaml: plugin other has tier "" (want supported, community or deprecated)`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

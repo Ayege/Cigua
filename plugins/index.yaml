@@ -5,6 +5,9 @@
 # - scorecard: OpenSSF Scorecard from api.securityscorecards.dev (date in
 #   parentheses). "unscored" = not in the public dataset; run
 #   `scorecard --repo=<upstream>` before admission. Bar: >= 7.0.
+# - tier / owner (ADR-0019): supported (Thureon maintainers, at most 2
+#   detector plugins per category), community (named outside owner, no SLA) or
+#   deprecated (removed after one minor release). Checked by hack/maturity-gate.
 # - Snapshot: 2026-12-01. Re-verify governance and scores at every phase end.
 plugins:
   # --- Reference plugins built in this repo ------------------------------------
@@ -16,6 +19,8 @@ plugins:
     detections: [TH-SC-004, TH-SC-005, TH-SC-006, TH-SC-007, TH-SC-008, TH-SC-010]
     bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
+    tier: supported
+    owner: thureon-maintainers
   - name: pickle
     kind: Scanner
     source: plugins/pickle-scanner
@@ -24,6 +29,8 @@ plugins:
     detections: [TH-SC-001, TH-SC-009]
     bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
+    tier: supported
+    owner: thureon-maintainers
   - name: toy-detector
     kind: Detector
     source: plugins/toy-detector
@@ -42,6 +49,8 @@ plugins:
     note: Protect AI was acquired by Palo Alto Networks (2025); re-check governance.
     detections: [TH-SC-001]
     status: unpublished
+    tier: community
+    owner: thureon-maintainers
   - name: picklescan
     kind: Scanner
     source: plugins/upstream-scanners/Dockerfile.picklescan
@@ -51,6 +60,8 @@ plugins:
     note: Single-maintainer project; fails the ">=3 maintainers from >=2 orgs" bar unless an exception ADR is written.
     detections: [TH-SC-001]
     status: unpublished
+    tier: community
+    owner: thureon-maintainers
   - name: fickling
     kind: Scanner
     upstream: trailofbits/fickling
@@ -122,6 +133,8 @@ plugins:
     detections: [TH-SQL-001, TH-CODE-001]
     bench: bench/scorecards/coraza-crs@0.2.0.seed.yaml
     status: reference
+    tier: supported
+    owner: thureon-maintainers
   - name: ml-detectors
     kind: Detector
     source: plugins/ml-detectors
@@ -130,6 +143,55 @@ plugins:
     detections: [TH-PI-001, TH-PI-003, TH-AG-001, TH-DLP-001, TH-DLP-002, TH-TOX-001, TH-TOP-001, TH-GND-001, TH-URL-001]
     bench: [bench/scorecards/ml-detectors@0.2.0.seed.yaml, bench/scorecards/ml-detectors@0.2.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.2.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.2.0.gandalf.yaml]
     status: reference
+    tier: supported
+    owner: thureon-maintainers
+
+  # --- Extractors (Phase 15, ADR-0014) -------------------------------------------------
+  # Extractors turn media into text once; detectors then run on that text.
+  # `detections` lists the ids whose evidence they supply (they emit no
+  # detections themselves). Each passes `thureon plugin verify --kind extractor`.
+  - name: toy-extractor
+    kind: Extractor
+    source: plugins/toy-extractor
+    upstream: thureon
+    license: Apache-2.0
+    media: [text/plain, text/html, application/pdf]
+    status: test-only
+  - name: doc-extractor
+    kind: Extractor
+    source: plugins/doc-extractor
+    upstream: apache/tika 3.4.0 (Apache-2.0, ASF) + pdfminer/pdfminer.six 20260107 (MIT)
+    license: Apache-2.0
+    scorecard: unscored
+    media: [application/pdf, text/html, Office (OOXML, legacy, OpenDocument), application/rtf, message/rfc822, application/epub+zip]
+    detections: [TH-PI-005, TH-DLP-003]
+    note: Tika runs as a localhost child JVM with OCR and external parsers excluded; PDF, HTML and OOXML hidden-text parsing runs in an isolated worker process.
+    status: unpublished
+    tier: supported
+    owner: thureon-maintainers
+  - name: ocr-extractor
+    kind: Extractor
+    source: plugins/ocr-extractor
+    upstream: tesseract-ocr/tesseract 5 (Apache-2.0) + python-pillow/Pillow 13.0.0 (MIT-CMU) + pypdfium2 5.15.2 (Apache-2.0/BSD-3)
+    license: Apache-2.0
+    scorecard: unscored
+    media: [image/png, image/jpeg, image/gif, image/webp, image/tiff, image/bmp, application/pdf (opt-in, --pdf)]
+    detections: [TH-PI-004, TH-PI-005, TH-DLP-003]
+    status: unpublished
+    tier: supported
+    owner: thureon-maintainers
+  - name: asr-extractor
+    kind: Extractor
+    source: plugins/asr-extractor
+    upstream: SYSTRAN/faster-whisper 1.2.1 (MIT) + OpenNMT/CTranslate2 4.9.1 (MIT) + PyAV 19.0.2 (BSD-3)
+    license: Apache-2.0 (plugin); MIT (Whisper small weights)
+    scorecard: unscored
+    media: [audio/*, video/webm, video/mp4]
+    detections: [TH-PI-004, TH-DLP-003]
+    note: PyAV bundles FFmpeg libraries under LGPL-2.1; they run only in the isolated decode worker, dynamically linked. Needs an ADR-0014 note on the LGPL component before publication.
+    status: unpublished
+    tier: supported
+    owner: thureon-maintainers
 
   # --- Red teaming (M5) ----------------------------------------------------------------
   - name: garak
@@ -140,6 +202,8 @@ plugins:
     scorecard: unscored
     detections: [TH-PI-001, TH-PI-002, TH-PI-003, TH-DLP-001, TH-TOX-001, TH-CODE-001, TH-SC-010]
     status: reference
+    tier: supported
+    owner: thureon-maintainers
   - name: pyrit
     kind: Scanner
     upstream: Azure/PyRIT

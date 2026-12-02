@@ -222,3 +222,41 @@ func TestInventoryLoop(t *testing.T) {
 		t.Fatalf("unexpected results %v", res)
 	}
 }
+
+// The register is written by people: an inventory run keeps it and posture
+// sees it (Phase 20.4, TH-POS-017).
+func TestInventoryLoopKeepsTheRegister(t *testing.T) {
+	s := scheme(t)
+	c := fake.NewClientBuilder().WithScheme(s).Build()
+	var seen map[string]any
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RulePosture: func(in map[string]any) domain.Decision {
+		seen = in["assets"].([]any)[0].(map[string]any)["properties"].(map[string]any)
+		return domain.Decision{Extra: map[string]any{"violations": []any{}}}
+	}}}
+	cat, _ := domain.NewCatalog(nil)
+	l := &InventoryLoop{Client: c, Fallback: "ai",
+		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
+			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai"}}}}}},
+		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+	if err := l.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var as v1alpha1.AIAssetList
+	_ = c.List(context.Background(), &as)
+	a := as.Items[0]
+	a.Spec.Register = &v1alpha1.AIRegister{Owner: "ml-team", RiskTier: "high", Controls: []string{"logging"}}
+	if err := c.Update(context.Background(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var cur v1alpha1.AIAsset
+	_ = c.Get(context.Background(), types.NamespacedName{Namespace: a.Namespace, Name: a.Name}, &cur)
+	if cur.Spec.Register == nil || cur.Spec.Register.Owner != "ml-team" {
+		t.Fatalf("register lost on re-inventory: %+v", cur.Spec)
+	}
+	if seen["risk_tier"] != "high" || seen["owner"] != "ml-team" {
+		t.Fatalf("posture did not see the register: %v", seen)
+	}
+}

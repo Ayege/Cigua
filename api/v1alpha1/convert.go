@@ -68,6 +68,20 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 	}
 	out.Languages, out.AllowedTopics, out.BlockedTopics = s.Languages, s.AllowedTopics, s.BlockedTopics
 	out.AllowedRenderDomains = s.AllowedRenderDomains
+	if m := s.Multimodal; m != nil {
+		out.Multimodal.Limits = domain.MultimodalLimits{MaxBytes: m.MaxBytes, MaxPages: m.MaxPages, MaxFrames: m.MaxFrames,
+			MaxSeconds: m.MaxSeconds, MaxTextBytes: m.MaxTextBytes, Timeout: time.Duration(m.TimeoutMS) * time.Millisecond}
+		if m.Unresolved != "" {
+			a, err := domain.ParseAction(m.Unresolved)
+			if err != nil {
+				return out, err
+			}
+			if a == domain.ActionAllow {
+				return out, fmt.Errorf("multimodal.unresolved: allow is not accepted (uninspected content is never passed silently)")
+			}
+			out.Multimodal.Unresolved = a
+		}
+	}
 	return out, nil
 }
 
@@ -93,5 +107,28 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		return o
 	}
 	out.Allow, out.Deny, out.RequireApproval = conv(p.Spec.Allow), conv(p.Spec.Deny), conv(p.Spec.RequireApproval)
+	for _, c := range p.Spec.ToolClasses {
+		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class)})
+	}
+	out.FlowMode = domain.FlowApprove
+	if f := p.Spec.Flow; f != nil {
+		if f.Mode != "" {
+			out.FlowMode = f.Mode
+		}
+		out.EgressDestinations = f.EgressDestinations
+	}
+	out.RequireGrant = p.Spec.RequireGrant
+	for _, g := range p.Spec.Grants {
+		dg := domain.Grant{ID: p.Name + "/" + g.Name, Name: g.Name, Tools: conv(g.Tools), MaxCalls: g.MaxCalls,
+			DataScopes: g.DataScopes, Session: g.Session, GrantedBy: "AgentPolicy " + p.Name}
+		if g.TTL != "" {
+			d, err := time.ParseDuration(g.TTL)
+			if err != nil || d <= 0 {
+				return out, fmt.Errorf("grant %s: invalid ttl %q", g.Name, g.TTL)
+			}
+			dg.TTL = d
+		}
+		out.Grants = append(out.Grants, dg)
+	}
 	return out, nil
 }

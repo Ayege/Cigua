@@ -69,3 +69,52 @@ test_advisory_list_caps_ids if {
 	posture.advisory_list("A,B,C,D,E") == "5 known vulnerabilities (A, B, C and 2 more)"
 	posture.advisory_list("A") == "1 known vulnerability (A)"
 }
+
+register_props := {"registered": "true", "owner": "ml-team", "purpose": "support chat", "risk_tier": "high", "approved_by": "ciso", "data_categories": "personal", "controls": "accuracy_robustness,data_governance,human_oversight,logging,risk_management,transparency"}
+
+pos017(props) := [v | some v in posture.decision.violations with input as {"assets": [{"id": "a", "kind": "endpoint", "name": "bot", "properties": props}]}; v.detection_id == "TH-POS-017"]
+
+test_complete_high_risk_entry_is_clean if {
+	count(pos017(register_props)) == 0
+}
+
+test_unregistered_asset_is_not_checked if {
+	count(pos017({"exposure": "cluster"})) == 0
+}
+
+test_incomplete_entry if {
+	vs := pos017(object.union(register_props, {"owner": "", "approved_by": ""}))
+	count(vs) == 1
+	contains(vs[0].message, "approval.approvedBy, owner")
+}
+
+test_missing_tier_control if {
+	vs := pos017(object.union(register_props, {"controls": "logging"}))
+	count(vs) == 1
+	contains(vs[0].message, "human_oversight")
+}
+
+test_prohibited_tier_is_critical if {
+	vs := pos017(object.union(register_props, {"risk_tier": "prohibited"}))
+	some v in vs
+	v.severity == "critical"
+}
+
+test_expired_approval if {
+	count(pos017(object.union(register_props, {"approval_expires": "2020-01-01"}))) == 1
+	count(pos017(object.union(register_props, {"approval_expires": "2999-01-01T00:00:00Z"}))) == 0
+}
+
+test_minimal_tier_needs_no_controls if {
+	count(pos017(object.union(register_props, {"risk_tier": "minimal", "controls": ""}))) == 0
+}
+
+test_pos016_code_agent_without_sandbox if {
+	a := {"id": "a1", "kind": "agent", "name": "coder", "properties": {"executes_code": "true", "runtime_class": ""}}
+	some v in posture.violations with input as {"assets": [a]}
+	v.detection_id == "TH-POS-016"
+	s := object.union(a, {"properties": {"executes_code": "true", "runtime_class": "gvisor"}})
+	count([x | some x in posture.violations with input as {"assets": [s]}; x.detection_id == "TH-POS-016"]) == 0
+	n := object.union(a, {"properties": {"executes_code": "false", "runtime_class": ""}})
+	count([x | some x in posture.violations with input as {"assets": [n]}; x.detection_id == "TH-POS-016"]) == 0
+}

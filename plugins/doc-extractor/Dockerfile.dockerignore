@@ -1,0 +1,10 @@
+# Build context is the repository root; send only what this image needs.
+*
+!sdk/python/pyproject.toml
+!sdk/python/README.md
+!sdk/python/src/**
+!plugins/doc-extractor/pyproject.toml
+!plugins/doc-extractor/uv.lock
+!plugins/doc-extractor/*.py
+!plugins/doc-extractor/*.xml
+**/__pycache__

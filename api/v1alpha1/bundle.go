@@ -20,6 +20,7 @@ type Bundle struct {
 	ScanPolicies    []*ScanPolicy
 	Campaigns       []*RedTeamCampaign
 	Plugins         []*ThureonPlugin
+	Quarantines     []*AgentQuarantine
 }
 
 var docSep = regexp.MustCompile(`(?m)^---\s*$`)
@@ -89,6 +90,15 @@ func (b *Bundle) add(doc []byte) error {
 			return err
 		}
 		b.AgentPolicies = append(b.AgentPolicies, &p)
+	case "AgentQuarantine":
+		var q AgentQuarantine
+		if err := strict(&q); err != nil {
+			return err
+		}
+		if q.Spec.Agent == "" || strings.ContainsAny(q.Spec.Agent, "*?") {
+			return fmt.Errorf("AgentQuarantine %s: spec.agent must name one identity (no globs)", q.Name)
+		}
+		b.Quarantines = append(b.Quarantines, &q)
 	case "GatewayPolicy":
 		var p GatewayPolicy
 		if err := strict(&p); err != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +29,9 @@ type InspectContent struct {
 	// NoNormalize disables the obfuscation pre-pass (Normalize). By default
 	// each detector also sees the normalized text when it differs.
 	NoNormalize bool
+	// Quality reports the measured quality of a detector for an id
+	// (ADR-0018); verdicts carry it for every finding. Optional.
+	Quality func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool)
 }
 
 type detectorOutcome struct {
@@ -38,6 +43,7 @@ type detectorOutcome struct {
 // Inspect returns the verdict for c under profile p.
 func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
 	start := uc.Clock.Now()
+	c.Attributes = withProfileAttributes(p, c.Attributes)
 	outcomes := uc.runDetectors(ctx, p, c)
 
 	var dets []domain.Detection
@@ -57,9 +63,12 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 		}
 	}
 
+	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
+
 	input := map[string]any{
-		"profile":          profileInput(p, c.Direction),
-		"content":          map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes)},
+		"profile": profileInput(p, c.Direction),
+		"content": map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes),
+			"bytes": len(c.Body), "window_bytes": WindowBytes},
 		"detections":       uc.detectionsInput(dets),
 		"failed_detectors": stringsToAny(failed),
 	}
@@ -91,6 +100,28 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 		v.Findings = append(v.Findings, uc.findingFor(d, c, v.Action, now))
 	}
 
+	if len(v.Findings) > 0 {
+		// Probabilistic controls decided (ADR-0018); say how good they are.
+		v.Control = "detector"
+		for i := range v.Findings {
+			f := &v.Findings[i]
+			f.Attributes["control"] = "detector"
+			if uc.Quality == nil {
+				continue
+			}
+			q, ok := uc.Quality(f.Source, f.DetectionID)
+			if !ok {
+				continue
+			}
+			if v.Coverage == nil {
+				v.Coverage = map[domain.DetectionID]domain.DetectorQuality{}
+			}
+			v.Coverage[f.DetectionID] = q
+			f.Attributes["coverage_status"] = q.Status
+			f.Attributes["measured_recall"] = strconv.FormatFloat(q.Recall, 'f', 4, 64)
+			f.Attributes["measured_fpr"] = strconv.FormatFloat(q.FPR, 'f', 4, 64)
+		}
+	}
 	if v.Action == domain.ActionRedact {
 		v.Redacted = maskSpans(c.Body, dets, fired)
 		if v.Redacted == nil {
@@ -132,11 +163,12 @@ func (uc *InspectContent) runDetectors(ctx context.Context, p domain.Profile, c 
 		wg.Add(1)
 		go func(i int, name string) {
 			defer wg.Done()
-			dctx, cancel := context.WithTimeout(ctx, timeout)
+			// Windowed content gets proportionally more time, up to a cap.
+			dctx, cancel := context.WithTimeout(ctx, timeout*time.Duration(deadlineFactor(len(c.Body))))
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
-				r, err := detectNormalized(dctx, uc.Detectors, name, c, !uc.NoNormalize)
+				r, err := detectWindowed(dctx, uc.Detectors, name, c, !uc.NoNormalize)
 				done <- detectorOutcome{name: name, result: r, err: err}
 			}()
 			select {
@@ -221,6 +253,28 @@ func pickRedaction(byDetector map[string]ports.DetectResult, fired map[string]bo
 		}
 	}
 	return nil
+}
+
+// withProfileAttributes returns a copy of attrs with the attributes the
+// profile owns: topics (a caller-supplied value wins, for per-request topic
+// checks) and the exfiltration allowlist (always the profile's, so a caller
+// can never allowlist its own exfiltration host).
+func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string]string {
+	out := make(map[string]string, len(attrs)+3)
+	for k, v := range attrs {
+		out[k] = v
+	}
+	if len(p.BlockedTopics) > 0 && out["blocked_topics"] == "" {
+		out["blocked_topics"] = strings.Join(p.BlockedTopics, ",")
+	}
+	if len(p.AllowedTopics) > 0 && out["allowed_topics"] == "" {
+		out["allowed_topics"] = strings.Join(p.AllowedTopics, ",")
+	}
+	delete(out, AttrAllowedRenderDomains)
+	if len(p.AllowedRenderDomains) > 0 {
+		out[AttrAllowedRenderDomains] = strings.Join(p.AllowedRenderDomains, ",")
+	}
+	return out
 }
 
 func attrs(m map[string]string) map[string]any {

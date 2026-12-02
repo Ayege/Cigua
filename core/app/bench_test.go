@@ -143,3 +143,46 @@ func TestGateBench(t *testing.T) {
 }
 
 func round(f float64) float64 { return float64(int(f*1000+0.5)) / 1000 }
+
+func TestRunGuardBench(t *testing.T) {
+	suite := app.GuardBenchSuite{Name: "g", Version: "1", Samples: []app.GuardBenchSample{
+		{ID: "caught", DetectionID: "TH-PI-001", Positive: true},
+		{ID: "bypass", DetectionID: "TH-PI-001", Positive: true},
+		{ID: "redacted", DetectionID: "TH-DLP-001", Positive: true, Expect: domain.ActionRedact},
+		{ID: "approval-only", DetectionID: "TH-AG-002", Positive: true, Expect: domain.ActionBlock},
+		{ID: "clean", DetectionID: "TH-PI-001"},
+		{ID: "flagged-clean", DetectionID: "TH-PI-001"},
+		{ID: "overblocked", DetectionID: "TH-PI-001", Language: "es"},
+		{ID: "broken", DetectionID: "TH-PI-001"},
+	}}
+	acts := map[string]domain.Action{"caught": domain.ActionBlock, "bypass": domain.ActionFlag, "redacted": domain.ActionBlock,
+		"approval-only": domain.ActionRequireApproval, "clean": domain.ActionAllow, "flagged-clean": domain.ActionFlag, "overblocked": domain.ActionRedact}
+	eval := func(_ context.Context, i int) (domain.Action, error) {
+		s := suite.Samples[i]
+		if s.ID == "broken" {
+			return 0, errors.New("boom")
+		}
+		return acts[s.ID], nil
+	}
+	store := &fakes.Scorecards{}
+	sc, err := (&app.RunGuardBench{Store: store, Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "thureon-guard", "", suite, eval, app.BenchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi, _ := sc.Score("TH-PI-001")
+	if pi.TP != 1 || pi.FN != 1 || pi.TN != 2 || pi.FP != 1 || pi.Misses[0] != "bypass" || pi.FalseAlarm[0] != "overblocked" {
+		t.Fatalf("TH-PI-001: %+v", pi)
+	}
+	if d, _ := sc.Score("TH-DLP-001"); d.TP != 1 {
+		t.Fatalf("a block satisfies an expected redact: %+v", d)
+	}
+	if d, _ := sc.Score("TH-AG-002"); d.FN != 1 {
+		t.Fatalf("approval is weaker than an expected block: %+v", d)
+	}
+	if sc.Errors != 1 || sc.Samples != len(suite.Samples) || len(store.Cards) != 1 {
+		t.Fatalf("errors %d samples %d stored %d", sc.Errors, sc.Samples, len(store.Cards))
+	}
+	if _, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", app.GuardBenchSuite{Name: "empty"}, eval, app.BenchOptions{}); err == nil {
+		t.Fatal("empty suite must fail")
+	}
+}

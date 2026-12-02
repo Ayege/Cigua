@@ -81,7 +81,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		return err
 	}
 	keep := map[string]bool{}
-	for _, a := range rep.Assets {
+	for i, a := range rep.Assets {
 		ns := a.Properties["namespace"]
 		if ns == "" {
 			ns = l.Fallback
@@ -100,7 +100,12 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		case err != nil:
 			return err
 		default:
+			// The register (owner, risk tier, approval) is written by people,
+			// not discovered: keep it, and let posture (TH-POS-017) see it.
+			reg := cur.Spec.Register
 			cur.Spec, cur.Labels = obj.Spec, obj.Labels
+			cur.Spec.Register = reg
+			rep.Assets[i].Properties = v1alpha1.MergeRegister(a.Properties, reg)
 			if err := l.Client.Update(ctx, &cur); err != nil {
 				return err
 			}

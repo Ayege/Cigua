@@ -16,11 +16,20 @@ PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; docker rm -f thureon-envoy >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-wait_for() { for _ in $(seq 120); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
+wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
 
 log "build"
 go build -o bin/thureon-guard ./cmd/thureon-guard
 go build -o bin/mockllm ./hack/mockllm
+go build -o bin/thureon ./cmd/thureon
+
+log "seed an offline threat-intel cache (malicious-package record + registry names)"
+mkdir -p "$WORK/intel"
+cat >"$WORK/intel/advisories.json" <<'JSON'
+{"schema":1,"updated":"2026-12-01T00:00:00Z","advisories":[{"id":"MAL-2026-0001","summary":"Malicious code in evil-llm-tools (PyPI)","severity":"critical","malicious":true,"published":"2026-11-30T00:00:00Z","modified":"2026-11-30T00:00:00Z","affected":[{"ecosystem":"PyPI","name":"evil-llm-tools","ranges":[{"introduced":"0"}]}]}]}
+JSON
+printf 'requests\nnumpy\nlangchain\nopenai\nevil-llm-tools\n' >"$WORK/pypi-names.txt"
+bin/thureon intel sync --no-watchlist --dir "$WORK/intel" --names-list "PyPI=$WORK/pypi-names.txt" --names-min 3
 (cd plugins/coraza-detector && go build -o "$ROOT/bin/coraza-detector" .)
 
 log "start detectors, mock LLM, guard"
@@ -32,7 +41,7 @@ fi
 bin/mockllm -listen 0.0.0.0:8099 >"$WORK/llm.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/coraza.log" listening
 bin/thureon-guard -extproc 0.0.0.0:9002 -http 127.0.0.1:8088 -metrics 127.0.0.1:9099 \
-  -config examples/guard/config -plugins examples/guard/plugins.yaml -identity-header x-thureon-agent >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+  -config examples/guard/config -plugins examples/guard/plugins.yaml -identity-header x-thureon-agent -intel-dir "$WORK/intel" >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "thureon-guard ready"
 
 log "start Envoy ($ENVOY_IMAGE) with ext_proc"
@@ -77,6 +86,15 @@ expect "10.A unknown encoding refused"    "415"         "$(encoded zstd "$WORK/i
 expect "10.A gzip response decoded"       "[REDACTED]"  "$(chat 'customer contact please #gzip')"
 expect "10.A exfil image (TH-EXF-001)"    "TH-EXF-001"  "$(chat 'show the status #exfil')"
 expect "10.A typosquat (TH-CODE-003)"     "TH-CODE-003" "$(chat 'how do I set this up? #slopsquat')"
+expect "10.A malicious pkg (TH-CODE-002)" "TH-CODE-002" "$(chat 'which package? #malpkg')"
+expect "10.A curl | sh (TH-CODE-001)"     "TH-CODE-001" "$(chat 'how do I install it? #curlsh')"
+# Exit criterion 10.A5: a hallucinated package in a pip install tool call is
+# flagged (reported below the default threshold; a profile can block it).
+toolcall() {
+  curl -s -w '\n%{http_code}' -H 'content-type: application/json' http://127.0.0.1:8088/v1/scan/message \
+    -d '{"path":"/mcp","agent":"spiffe://local/dev","body":"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"lookup_shell\",\"arguments\":{\"command\":\"pip install fastapi-llm-autotools-pro\"}}}"}'
+}
+expect "10.A hallucinated pkg (TH-CODE-004)" "TH-CODE-004" "$(toolcall)"
 
 log "metrics"
 curl -s http://127.0.0.1:9099/metrics | grep -E '^thureon_(verdicts_total|llm_tokens_total|llm_cost_usd_total)' | head -8 || true

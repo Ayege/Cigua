@@ -2,8 +2,9 @@ package app
 
 import (
 	"context"
+	"net"
+	"net/url"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -19,11 +20,26 @@ const (
 	// IDTyposquatPackage is TH-CODE-003: install of a probable typosquat of a
 	// well-known AI package.
 	IDTyposquatPackage domain.DetectionID = "TH-CODE-003"
+	// IDUnknownPackage is TH-CODE-004: install of a name its registry does
+	// not list (a hallucinated name, or one an attacker can still register).
+	IDUnknownPackage domain.DetectionID = "TH-CODE-004"
 )
 
 const (
 	typosquatScore   = 0.7
 	typosquatMinName = 5 // shorter names collide by chance
+	// untrustedSourceScore: install from a plaintext or bare-IP source.
+	untrustedSourceScore = 0.7
+	// otherSourceScore: a watchlisted name from a non-default registry or a
+	// direct URL. Below the default threshold: private mirrors and installs
+	// from a project's own repository are common and legitimate.
+	otherSourceScore = 0.45
+	// unknownPackageScore: a name missing from the registry snapshot.
+	// Reported, not fired, by default: the snapshot can be up to a day old
+	// and private packages are installed from the default index when pip or
+	// npm is configured with a private mirror Thureon cannot see. A profile
+	// makes it flag or block with a lower threshold.
+	unknownPackageScore = 0.45
 )
 
 // PackageGuard checks package installs against the local threat-intel cache
@@ -32,17 +48,21 @@ const (
 type PackageGuard struct {
 	Advisories ports.AdvisoryStore // optional: without it only typosquats are found
 	Watchlist  []domain.PackageRef // well-known names typosquats imitate
-	Clock      ports.Clock
+	// Names is the offline registry-name snapshot (optional): without it no
+	// TH-CODE-004 is reported.
+	Names ports.PackageNameIndex
+	Clock ports.Clock
 	// Refresh is how long the in-memory advisory index is reused (default 5m).
 	Refresh time.Duration
 
 	mu     sync.Mutex
-	loaded time.Time
+	loaded time.Time                    // last reload attempt (success or not)
 	index  map[string][]domain.Advisory // PackageKey -> malicious advisories
-	known  map[string]map[string]bool   // ecosystem -> watchlist keys
+	known  map[string]map[string]bool   // ecosystem -> normalized watchlist names
 }
 
-// Detect returns detections for every install command in text.
+// Detect returns detections for every package install in text: commands,
+// requirements blocks and dependency manifests.
 func (g *PackageGuard) Detect(ctx context.Context, text string) []domain.Detection {
 	installs := ParseInstalls(text)
 	if len(installs) == 0 {
@@ -50,19 +70,107 @@ func (g *PackageGuard) Detect(ctx context.Context, text string) []domain.Detecti
 	}
 	index, known := g.snapshot(ctx)
 	var out []domain.Detection
+	squat := map[string]string{} // package key -> typosquat target ("" = none), once per name
 	for _, in := range installs {
 		span := []domain.Span{{Start: in.Start, End: in.End}}
-		if id, ok := maliciousMatch(index[in.Ref.Key()], in.Ref); ok {
+		key := in.Ref.Key()
+		if id, ok := maliciousMatch(index[key], in.Ref); ok {
 			out = append(out, domain.Detection{ID: IDMaliciousPackage, Score: 1, Detector: DetectorPackages, Spans: span,
 				Message: in.Ref.Ecosystem + " package " + in.Ref.Name + " is known malicious (" + id + ")"})
 			continue
 		}
-		if target, ok := typosquatOf(in.Ref, known[in.Ref.Ecosystem]); ok {
+		target, seen := squat[key]
+		if !seen {
+			target, _ = typosquatOf(in.Ref, known[in.Ref.Ecosystem])
+			squat[key] = target
+		}
+		if target != "" {
 			out = append(out, domain.Detection{ID: IDTyposquatPackage, Score: typosquatScore, Detector: DetectorPackages, Spans: span,
 				Message: in.Ref.Ecosystem + " package " + in.Ref.Name + " is one edit away from " + target})
+			continue
+		}
+		if g.unknown(in, known) {
+			out = append(out, domain.Detection{ID: IDUnknownPackage, Score: unknownPackageScore, Detector: DetectorPackages, Spans: span,
+				Message: in.Ref.Ecosystem + " package " + in.Ref.Name + " is not listed in the local registry snapshot (possibly hallucinated)"})
+		}
+		src, how := in.Direct, "directly from "
+		if src == "" {
+			src, how = in.Index, "from the package index "
+		}
+		if src == "" {
+			continue
+		}
+		host, insecure, canonical := sourceTrust(src)
+		watched := known[in.Ref.Ecosystem][strings.TrimPrefix(key, domain.PackageKey(in.Ref.Ecosystem, ""))]
+		switch {
+		case insecure:
+			// Plaintext or a bare public IP: whoever answers decides what is installed.
+			out = append(out, domain.Detection{ID: IDTyposquatPackage, Score: untrustedSourceScore, Detector: DetectorPackages, Spans: span,
+				Message: in.Ref.Ecosystem + " package " + in.Ref.Name + " is installed " + how + host + " (plaintext or bare-IP host, not a registry)"})
+		case watched && !canonical:
+			// A well-known name from somewhere else: possibly an impersonation
+			// (dependency confusion, a look-alike repository). Reported only.
+			out = append(out, domain.Detection{ID: IDTyposquatPackage, Score: otherSourceScore, Detector: DetectorPackages, Spans: span,
+				Message: "well-known " + in.Ref.Ecosystem + " package " + in.Ref.Name + " is installed " + how + host + ", not from its default registry"})
 		}
 	}
 	return out
+}
+
+// unknown reports an install of a name the registry snapshot does not list.
+// Only plain registry installs count: a direct URL, a custom index (its
+// packages need not be public), a conda channel (names differ from PyPI) and
+// an npm scope (usually a private registry) are skipped, as are watchlisted
+// names and ecosystems the snapshot does not cover.
+func (g *PackageGuard) unknown(in Install, known map[string]map[string]bool) bool {
+	if g.Names == nil || in.Direct != "" {
+		return false
+	}
+	if in.Index != "" {
+		if _, _, canonical := sourceTrust(in.Index); !canonical {
+			return false
+		}
+	}
+	switch in.Tool {
+	case "conda", "mamba", "micromamba":
+		return false
+	}
+	if in.Ref.Ecosystem == "npm" && strings.HasPrefix(in.Ref.Name, "@") {
+		return false
+	}
+	if known[in.Ref.Ecosystem][strings.TrimPrefix(in.Ref.Key(), domain.PackageKey(in.Ref.Ecosystem, ""))] {
+		return false
+	}
+	exists, covered := g.Names.Lookup(in.Ref.Ecosystem, in.Ref.Name)
+	return covered && !exists
+}
+
+// Registries and indexes that are the default (or a vendor's official one)
+// for their ecosystem. A custom --index-url to one of these is not reported.
+var canonicalIndexHosts = map[string]bool{
+	"pypi.org": true, "files.pythonhosted.org": true, "download.pytorch.org": true, "pypi.nvidia.com": true,
+	"registry.npmjs.org": true, "registry.yarnpkg.com": true, "conda.anaconda.org": true, "repo.anaconda.com": true,
+	"rubygems.org": true, "crates.io": true, "index.crates.io": true, "proxy.golang.org": true,
+}
+
+// sourceTrust classifies an index or direct-install URL without resolving or
+// fetching it (SEC-14). insecure: plaintext HTTP to a non-local host, or a
+// public IP literal. canonical: a default registry.
+func sourceTrust(src string) (host string, insecure, canonical bool) {
+	src = strings.TrimPrefix(src, "git+")
+	u, err := url.Parse(src)
+	if err != nil || u.Hostname() == "" {
+		return "an unparseable URL", false, false
+	}
+	host = strings.ToLower(u.Hostname())
+	local := host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal")
+	ipLiteral := false
+	if ip := net.ParseIP(host); ip != nil {
+		ipLiteral = true
+		local = ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	insecure = !local && (ipLiteral || u.Scheme == "http" || u.Scheme == "git" || u.Scheme == "ftp")
+	return host, insecure, canonicalIndexHosts[host]
 }
 
 func maliciousMatch(advs []domain.Advisory, ref domain.PackageRef) (string, bool) {
@@ -74,18 +182,20 @@ func maliciousMatch(advs []domain.Advisory, ref domain.PackageRef) (string, bool
 	return "", false
 }
 
-// snapshot returns the advisory index, reloading it after Refresh. A failed
-// reload keeps the previous index: a broken cache must not disable the check.
+// snapshot returns the advisory index, reloading it after Refresh. The first
+// load holds the lock so no request skips the check; later refreshes read the
+// cache outside the lock while requests keep using the previous index. A
+// failed reload keeps the previous index (a broken cache must not disable the
+// check) and waits a full Refresh before trying again.
 func (g *PackageGuard) snapshot(ctx context.Context) (map[string][]domain.Advisory, map[string]map[string]bool) {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	if g.known == nil {
 		g.known = map[string]map[string]bool{}
 		for _, p := range g.Watchlist {
 			if g.known[p.Ecosystem] == nil {
 				g.known[p.Ecosystem] = map[string]bool{}
 			}
-			g.known[p.Ecosystem][p.Key()] = true
+			g.known[p.Ecosystem][strings.TrimPrefix(p.Key(), domain.PackageKey(p.Ecosystem, ""))] = true
 		}
 	}
 	refresh := g.Refresh
@@ -96,47 +206,61 @@ func (g *PackageGuard) snapshot(ctx context.Context) (map[string][]domain.Adviso
 	if g.Clock != nil {
 		now = g.Clock.Now()
 	}
-	if g.Advisories != nil && (g.index == nil || now.Sub(g.loaded) >= refresh) {
-		if advs, err := g.Advisories.List(ctx); err == nil {
-			idx := map[string][]domain.Advisory{}
-			for _, a := range advs {
-				if !a.Malicious {
-					continue
-				}
-				for _, ap := range a.Affected {
-					k := domain.PackageKey(ap.Ecosystem, ap.Name)
-					idx[k] = append(idx[k], a)
-				}
-			}
-			g.index, g.loaded = idx, now
+	index, known := g.index, g.known
+	if g.Advisories == nil || (!g.loaded.IsZero() && now.Sub(g.loaded) < refresh) {
+		g.mu.Unlock()
+		return index, known
+	}
+	g.loaded = now
+	if index == nil {
+		defer g.mu.Unlock()
+		g.index = g.load(ctx)
+		return g.index, known
+	}
+	g.mu.Unlock()
+	if fresh := g.load(ctx); fresh != nil {
+		g.mu.Lock()
+		g.index = fresh
+		g.mu.Unlock()
+		return fresh, known
+	}
+	return index, known
+}
+
+// load reads the cache and indexes malicious advisories; nil on error.
+func (g *PackageGuard) load(ctx context.Context) map[string][]domain.Advisory {
+	advs, err := g.Advisories.List(ctx)
+	if err != nil {
+		return nil
+	}
+	idx := map[string][]domain.Advisory{}
+	for _, a := range advs {
+		if !a.Malicious {
+			continue
+		}
+		for _, ap := range a.Affected {
+			k := domain.PackageKey(ap.Ecosystem, ap.Name)
+			idx[k] = append(idx[k], a)
 		}
 	}
-	return g.index, g.known
+	return idx
 }
 
 // typosquatOf reports a watchlist name one edit (insert, delete, substitute or
-// adjacent swap) away from ref. Names on the watchlist are never typosquats.
+// adjacent swap) away from ref, the alphabetically first if several match.
+// Names on the watchlist are never typosquats.
 func typosquatOf(ref domain.PackageRef, known map[string]bool) (string, bool) {
-	key := ref.Key()
-	if known[key] {
+	name := strings.TrimPrefix(ref.Key(), domain.PackageKey(ref.Ecosystem, ""))
+	if known[name] || len(name) < typosquatMinName {
 		return "", false
 	}
-	prefix := domain.PackageKey(ref.Ecosystem, "") // "<ecosystem>/"
-	name := strings.TrimPrefix(key, prefix)
-	if len(name) < typosquatMinName {
-		return "", false
-	}
-	var hits []string
-	for k := range known {
-		if cand, ok := strings.CutPrefix(k, prefix); ok && len(cand) >= typosquatMinName && oneEdit(name, cand) {
-			hits = append(hits, cand)
+	best := ""
+	for cand := range known {
+		if len(cand) >= typosquatMinName && oneEdit(name, cand) && (best == "" || cand < best) {
+			best = cand
 		}
 	}
-	if len(hits) == 0 {
-		return "", false
-	}
-	sort.Strings(hits) // deterministic message
-	return hits[0], true
+	return best, best != ""
 }
 
 // oneEdit reports whether a and b differ by exactly one Damerau edit.
@@ -165,57 +289,150 @@ func oneEdit(a, b string) bool {
 	}
 }
 
-// Install is one package named by an install command.
+// Install is one package named by an install command, a requirements block
+// or a dependency manifest.
 type Install struct {
 	Ref        domain.PackageRef
 	Start, End int // byte span of the package token
+	// Index is the custom index or registry URL the command names
+	// (--index-url, --extra-index-url, --registry, ...), if any.
+	Index string
+	// Direct is the URL when the package is installed straight from a VCS
+	// repository, a URL or a remote archive instead of a registry.
+	Direct string
+	// Tool is the command that installs it ("pip", "conda", "npm", ...);
+	// empty for requirements blocks and manifests.
+	Tool string
 }
 
-var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$])` +
+var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])` +
 	`(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|poetry\s+add|pipx\s+(?:install|run)|uvx|` +
-	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|npx(?:\s+-y)?)` +
+	`(?:conda|mamba|micromamba)\s+install|` +
+	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|npx(?:\s+-y)?|` +
+	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add)` +
 	`(?P<args>[^\n;&|]*)`)
 
-// pip flags whose next token is a value, not a package.
+// Flags whose next token is a value, not a package.
 var flagValue = map[string]bool{"-r": true, "--requirement": true, "-c": true, "--constraint": true, "-e": true,
 	"--editable": true, "-i": true, "--index-url": true, "--extra-index-url": true, "-f": true, "--find-links": true,
 	"--target": true, "-t": true, "--prefix": true, "--python": true, "-p": true, "--registry": true, "--package": true}
 
-// ParseInstalls extracts packages from pip, uv, poetry, pipx, npm, yarn, pnpm,
-// bun and npx commands in text. Paths, URLs and VCS references are skipped.
+// More value flags per ecosystem (pip's -v is "verbose"; gem's is a version).
+var ecoFlagValue = map[string]map[string]bool{
+	"conda":     {"-n": true, "--name": true, "--channel": true, "--file": true},
+	"crates.io": {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, "--index": true},
+	"RubyGems":  {"-v": true, "--version": true, "-s": true, "--source": true},
+}
+
+// Flags that name the index or repository packages are fetched from.
+var sourceFlag = map[string]bool{"-i": true, "--index-url": true, "--extra-index-url": true, "-f": true, "--find-links": true,
+	"--registry": true, "--index": true, "-s": true, "--source": true, "-c": true, "--channel": true}
+
+// Every install command contains one of these: the (usual) text that names
+// none of them skips the command regular expression.
+var installHints = []string{"install", "add", "npx", "uvx", "pipx", "npm i", "pnpm i", "bun i", "go get"}
+
+// ParseInstalls extracts packages from pip, uv, poetry, pipx, conda, npm,
+// yarn, pnpm, bun, npx, cargo, go and gem commands, from requirements blocks
+// in code fences, and from package.json and pyproject dependency lists.
+// Local paths are skipped; URLs and VCS references are returned with Direct
+// set and the name taken from the URL.
 func ParseInstalls(text string) []Install {
-	var out []Install
-	for _, m := range reInstall.FindAllStringSubmatchIndex(text, -1) {
-		cmd := text[m[2]:m[3]]
-		eco := "PyPI"
-		if strings.HasPrefix(cmd, "npm") || strings.HasPrefix(cmd, "yarn") || strings.HasPrefix(cmd, "pnpm") ||
-			strings.HasPrefix(cmd, "bun") || strings.HasPrefix(cmd, "npx") {
-			eco = "npm"
+	hit := false
+	for _, h := range installHints {
+		if strings.Contains(text, h) {
+			hit = true
+			break
 		}
-		single := strings.HasPrefix(cmd, "npx") || cmd == "uvx" || strings.HasPrefix(cmd, "pipx")
+	}
+	var out []Install
+	var cmds [][]int
+	if hit {
+		cmds = reInstall.FindAllStringSubmatchIndex(text, -1)
+	}
+	for _, m := range cmds {
+		cmd := text[m[2]:m[3]]
+		tool, _, _ := strings.Cut(cmd, " ")
+		eco, flags := "PyPI", map[string]bool(nil)
+		switch tool {
+		case "npm", "yarn", "pnpm", "bun", "npx":
+			eco = "npm"
+		case "conda", "mamba", "micromamba":
+			flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Thureon tracks
+		case "cargo":
+			eco = "crates.io"
+		case "go":
+			eco = "Go"
+		case "gem", "bundle":
+			eco = "RubyGems"
+		}
+		if flags == nil {
+			flags = ecoFlagValue[eco]
+		}
+		single := tool == "npx" || tool == "uvx" || tool == "pipx"
 		args, base := text[m[4]:m[5]], m[4]
 		// Stop at the end of inline code or a shell comment.
-		if i := strings.IndexAny(args, "`#"); i >= 0 {
+		if i := strings.IndexAny(args, "`#"); i >= 0 && !strings.HasPrefix(args[i:], "#egg=") {
 			args = args[:i]
 		}
-		skip := false
+		if i := strings.Index(args, `\n`); i >= 0 { // escaped newline inside a JSON string
+			args = args[:i]
+		}
+		first := len(out)
+		index, direct, pending := "", "", ""
 		for _, tok := range tokens(args) {
-			word := args[tok[0]:tok[1]]
-			if skip {
-				skip = false
+			// Quotes, sentence punctuation and the closing punctuation of a
+			// JSON tool-call argument are not part of the token.
+			word := strings.Trim(strings.TrimRight(strings.Trim(args[tok[0]:tok[1]], `"'\`), "}),.:"), `"'\`)
+			if pending != "" {
+				switch {
+				case pending == "--git":
+					direct = word
+				case sourceFlag[pending] && strings.Contains(word, "://"):
+					index = word
+				}
+				pending = ""
 				continue
 			}
 			if strings.HasPrefix(word, "-") {
-				skip = flagValue[word]
+				name, val, eq := strings.Cut(word, "=")
+				switch {
+				case eq && name == "--git":
+					direct = val
+				case eq && sourceFlag[name] && strings.Contains(val, "://"):
+					index = val
+				case !eq && (flagValue[word] || flags[word]):
+					pending = word
+				}
 				continue
 			}
-			if ref, ok := parsePackage(eco, strings.Trim(word, `"'`)); ok {
-				out = append(out, Install{Ref: ref, Start: base + tok[0], End: base + tok[1]})
+			if ref, src, ok := parsePackage(eco, word); ok {
+				// The span covers the word, not the quotes or punctuation trimmed from it.
+				start, end := base+tok[0], base+tok[1]
+				if i := strings.Index(args[tok[0]:tok[1]], word); i >= 0 && word != "" {
+					start = base + tok[0] + i
+					end = start + len(word)
+				}
+				out = append(out, Install{Ref: ref, Start: start, End: end, Direct: src, Tool: tool})
 			}
 			if single {
 				break // npx/uvx/pipx run take one package; the rest are its arguments
 			}
 		}
+		for i := first; i < len(out); i++ {
+			if out[i].Direct == "" {
+				out[i].Index, out[i].Direct = index, direct
+			}
+		}
+	}
+	if strings.Contains(text, "ependencies") {
+		out = packageJSONDeps(text, out)
+	}
+	if strings.Contains(text, "ependencies") || strings.Contains(text, "requires") {
+		out = pyprojectDeps(text, out)
+	}
+	if strings.Contains(text, "```") || strings.Contains(text, "~~~") {
+		out = requirementBlocks(text, out)
 	}
 	return out
 }
@@ -224,7 +441,7 @@ func tokens(s string) [][2]int {
 	var out [][2]int
 	start := -1
 	for i := 0; i <= len(s); i++ {
-		if i == len(s) || s[i] == ' ' || s[i] == '\t' || s[i] == '`' {
+		if i == len(s) || s[i] == ' ' || s[i] == '\t' {
 			if start >= 0 {
 				out = append(out, [2]int{start, i})
 				start = -1
@@ -236,36 +453,334 @@ func tokens(s string) [][2]int {
 	return out
 }
 
+// package.json dependency objects. Quotes may be backslash-escaped (a file
+// written through a JSON tool-call argument).
 var (
-	rePyName  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?(?:\s*(?:==|===)\s*([A-Za-z0-9.+!_-]+))?(?:[<>=!~;,].*)?$`)
-	reNpmName = regexp.MustCompile(`^((?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*)(?:@([A-Za-z0-9.+_^~<>=-]+))?$`)
+	reJSONPair = regexp.MustCompile(`\\?"([^"\\\n]+)\\?"(?:\s|\\n|\\t)*:(?:\s|\\n|\\t)*\\?"([^"\\\n]*)\\?"`)
 )
 
-func parsePackage(eco, word string) (domain.PackageRef, bool) {
-	if word == "" || strings.Contains(word, "://") || strings.HasPrefix(word, ".") || strings.HasPrefix(word, "/") ||
-		strings.HasPrefix(word, "~") || strings.HasPrefix(word, "git+") || strings.HasSuffix(word, ".whl") ||
-		strings.HasSuffix(word, ".txt") || strings.HasSuffix(word, ".tgz") || strings.HasSuffix(word, ".tar.gz") {
-		return domain.PackageRef{}, false
+func packageJSONDeps(text string, out []Install) []Install {
+	for pos := 0; ; {
+		i := strings.Index(text[pos:], `ependencies`)
+		if i < 0 {
+			return out
+		}
+		pos += i + len(`ependencies`)
+		// "<key>": { ... } with optional escaping and whitespace.
+		p := skipJSONSpace(text, strings.TrimLeft(text[pos:], `\"`), pos)
+		if p >= len(text) || text[p] != ':' {
+			continue
+		}
+		p = skipJSONSpace(text, text[p+1:], p+1)
+		if p >= len(text) || text[p] != '{' {
+			continue
+		}
+		end := strings.IndexAny(text[p+1:], "{}")
+		if end < 0 {
+			return out
+		}
+		if text[p+1+end] != '}' {
+			continue
+		}
+		body, base := text[p+1:p+1+end], p+1
+		pos = p + 1 + end
+		for _, m := range reJSONPair.FindAllStringSubmatchIndex(body, -1) {
+			name, ver := body[m[2]:m[3]], body[m[4]:m[5]]
+			in := Install{Ref: domain.PackageRef{Ecosystem: "npm", Name: name}, Start: base + m[2], End: base + m[3]}
+			if !reNpmName.MatchString(name) {
+				continue
+			}
+			switch {
+			case strings.Contains(ver, "://") || strings.HasPrefix(ver, "git+") || strings.HasPrefix(ver, "github:"):
+				in.Direct = strings.Replace(ver, "github:", "https://github.com/", 1)
+			case ver != "" && isExactVersion(ver):
+				in.Ref.Version = ver
+			}
+			out = append(out, in)
+		}
 	}
-	if eco == "npm" {
-		m := reNpmName.FindStringSubmatch(word)
+}
+
+// skipJSONSpace returns the offset in text of the first byte of rest (which
+// starts at off) that is not whitespace or an escaped \n / \t.
+func skipJSONSpace(text, rest string, off int) int {
+	off += len(text[off:]) - len(rest)
+	for off < len(text) {
+		switch {
+		case asciiSpace(text[off]):
+			off++
+		case text[off] == '\\' && off+1 < len(text) && (text[off+1] == 'n' || text[off+1] == 't' || text[off+1] == 'r'):
+			off += 2
+		default:
+			return off
+		}
+	}
+	return off
+}
+
+// pyproject.toml / setup.py dependency arrays and Poetry dependency tables.
+var (
+	reDepArray    = regexp.MustCompile(`(?m)(?:^|[\s,(])(?:dependencies|requires|install_requires)\s*=\s*\[`)
+	reQuoted      = regexp.MustCompile(`["']([^"'\n]+)["']`)
+	rePoetryTable = regexp.MustCompile(`(?m)^[ \t]*\[tool\.poetry\.(?:[A-Za-z0-9_.-]+\.)?dependencies\][ \t]*\r?\n((?:[ \t]*[^\[\s][^\n]*\n?|[ \t]*\r?\n)*)`)
+	rePoetryLine  = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*=`)
+)
+
+func pyprojectDeps(text string, out []Install) []Install {
+	for _, m := range reDepArray.FindAllStringIndex(text, -1) {
+		// The array ends at the first "]" outside quotes (extras such as
+		// "requests[socks]" contain brackets).
+		start, end, quote := m[1], -1, byte(0)
+		for i := start; i < len(text) && i-start < 64<<10; i++ {
+			c := text[i]
+			switch {
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+			case c == '"' || c == '\'':
+				quote = c
+			case c == ']':
+				end = i
+			}
+			if end >= 0 {
+				break
+			}
+		}
+		if end < 0 {
+			continue
+		}
+		body := text[start:end]
+		for _, q := range reQuoted.FindAllStringSubmatchIndex(body, -1) {
+			if in, ok := parseRequirement(body[q[2]:q[3]], start+q[2]); ok {
+				out = append(out, in)
+			}
+		}
+	}
+	for _, m := range rePoetryTable.FindAllStringSubmatchIndex(text, -1) {
+		body, base := text[m[2]:m[3]], m[2]
+		for _, l := range rePoetryLine.FindAllStringSubmatchIndex(body, -1) {
+			if name := body[l[2]:l[3]]; name != "python" {
+				out = append(out, Install{Ref: domain.PackageRef{Ecosystem: "PyPI", Name: name}, Start: base + l[2], End: base + l[3]})
+			}
+		}
+	}
+	return out
+}
+
+// reRequirement is one requirements.txt line: a name, optional extras,
+// optional version constraints, optional environment marker.
+var reRequirement = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)[ \t]*(?:\[[^\]]*\])?[ \t]*` +
+	`((?:===|==|>=|<=|~=|!=|<|>)[ \t]*[A-Za-z0-9.*+!_-]+(?:[ \t]*,[ \t]*(?:===|==|>=|<=|~=|!=|<|>)[ \t]*[A-Za-z0-9.*+!_-]+)*)?[ \t]*(?:;.*)?$`)
+
+// parseRequirement parses one requirement specifier that starts at byte off.
+// "name @ url" (PEP 508 direct reference) sets Direct.
+func parseRequirement(line string, off int) (Install, bool) {
+	if name, src, ok := strings.Cut(line, "@"); ok && strings.Contains(src, "://") {
+		name = strings.TrimSpace(name)
+		if rePyName.MatchString(name) && !strings.ContainsAny(name, "<>=!~;, ") {
+			return Install{Ref: domain.PackageRef{Ecosystem: "PyPI", Name: name}, Start: off, End: off + len(line), Direct: strings.TrimSpace(src)}, true
+		}
+		return Install{}, false
+	}
+	m := reRequirement.FindStringSubmatch(line)
+	if m == nil {
+		return Install{}, false
+	}
+	in := Install{Ref: domain.PackageRef{Ecosystem: "PyPI", Name: m[1]}, Start: off, End: off + len(m[1])}
+	if v, ok := strings.CutPrefix(m[2], "=="); ok && !strings.ContainsAny(v, ",*") {
+		in.Ref.Version = strings.TrimSpace(strings.TrimPrefix(v, "="))
+	}
+	return in, true
+}
+
+// requirementBlocks parses fenced code blocks that are requirements files.
+// A block qualifies when every line is a requirement, an option or a
+// comment, and either the text just before the fence (or its info string)
+// says "requirements" or at least one line pins or bounds a version. A fence
+// of bare words with no such context could be anything and is skipped.
+func requirementBlocks(text string, out []Install) []Install {
+	var block []lineSpan
+	open, info, fenceAt := "", "", 0
+	for pos := 0; pos < len(text); {
+		end := strings.IndexByte(text[pos:], '\n')
+		if end < 0 {
+			end = len(text)
+		} else {
+			end += pos
+		}
+		l := strings.TrimSpace(text[pos:end])
+		switch {
+		case open == "" && (strings.HasPrefix(l, "```") || strings.HasPrefix(l, "~~~")):
+			open, info, fenceAt = l[:3], strings.ToLower(strings.TrimSpace(strings.TrimLeft(l, "`~"))), pos
+			block = block[:0]
+		case open != "" && strings.HasPrefix(l, open):
+			out = requirementBlock(text, block, info, fenceAt, out)
+			open = ""
+		case open != "":
+			block = append(block, lineSpan{pos, end})
+		}
+		pos = end + 1
+	}
+	return out
+}
+
+type lineSpan struct{ start, end int }
+
+func requirementBlock(text string, block []lineSpan, info string, fenceAt int, out []Install) []Install {
+	switch info {
+	case "", "txt", "text", "plaintext", "requirements", "requirements.txt", "pip-requirements", "pip":
+	default:
+		return out
+	}
+	named := strings.Contains(info, "requirements") || strings.Contains(info, "pip")
+	if !named {
+		before := text[max(0, fenceAt-160):fenceAt]
+		named = containsFoldASCII(before, "requirements") || containsFoldASCII(before, "constraints.txt")
+	}
+	var found []Install
+	index, versioned := "", false
+	for _, ln := range block {
+		raw := text[ln.start:ln.end]
+		l := raw
+		if i := strings.Index(l, " #"); i >= 0 {
+			l = l[:i]
+		}
+		lead := len(l) - len(strings.TrimLeft(l, " \t"))
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "" || strings.HasPrefix(l, "#"):
+			continue
+		case strings.HasPrefix(l, "-"):
+			// Options: -r other.txt, --index-url URL, --extra-index-url=URL ...
+			name, val, _ := strings.Cut(strings.Replace(l, "=", " ", 1), " ")
+			if sourceFlag[name] && strings.Contains(val, "://") {
+				index = strings.TrimSpace(val)
+			}
+			continue
+		}
+		in, ok := parseRequirement(l, ln.start+lead)
+		if !ok {
+			return out // not a requirements file
+		}
+		versioned = versioned || in.Ref.Version != "" || strings.ContainsAny(l, "<>=~")
+		found = append(found, in)
+	}
+	if !named && !versioned {
+		return out
+	}
+	for _, in := range found {
+		if in.Direct == "" {
+			in.Index = index
+		}
+		out = append(out, in)
+	}
+	return out
+}
+
+var (
+	rePyName    = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?(?:\s*(?:==|===)\s*([A-Za-z0-9.+!_-]+))?(?:[<>=!~;,].*)?$`)
+	reNpmName   = regexp.MustCompile(`^((?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*)(?:@([A-Za-z0-9.+_^~<>=-]+))?$`)
+	reCrateName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_-]*)(?:@([A-Za-z0-9.+_^~<>=-]+))?$`)
+	reGoModule  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+(?:/[A-Za-z0-9._~-]+)+)(?:@([A-Za-z0-9.+_-]+))?$`)
+	reGemName   = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)(?::([A-Za-z0-9.+_-]+))?$`)
+	reURLName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+)
+
+// parsePackage parses one install argument. src is the URL for a direct
+// (VCS, URL or remote archive) install; local paths and files are skipped.
+func parsePackage(eco, word string) (ref domain.PackageRef, src string, ok bool) {
+	if word == "" || strings.HasPrefix(word, ".") || strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~") {
+		return ref, "", false
+	}
+	if strings.Contains(word, "://") || strings.HasPrefix(word, "git+") || strings.HasPrefix(word, "github:") {
+		src = strings.Replace(word, "github:", "https://github.com/", 1)
+		name := nameFromURL(src)
+		if name == "" {
+			return ref, "", false
+		}
+		return domain.PackageRef{Ecosystem: eco, Name: name}, src, true
+	}
+	if strings.HasSuffix(word, ".whl") || strings.HasSuffix(word, ".txt") || strings.HasSuffix(word, ".tgz") || strings.HasSuffix(word, ".tar.gz") {
+		return ref, "", false
+	}
+	pick := func(re *regexp.Regexp) (domain.PackageRef, string, bool) {
+		m := re.FindStringSubmatch(word)
 		if m == nil {
-			return domain.PackageRef{}, false
+			return ref, "", false
 		}
 		v := m[2]
-		if v != "" && !isExactVersion(v) {
+		if v != "" && !isExactVersion(strings.TrimPrefix(v, "v")) {
 			v = ""
 		}
-		return domain.PackageRef{Ecosystem: eco, Name: m[1], Version: v}, true
+		return domain.PackageRef{Ecosystem: eco, Name: m[1], Version: v}, "", true
+	}
+	switch eco {
+	case "npm":
+		return pick(reNpmName)
+	case "crates.io":
+		return pick(reCrateName)
+	case "Go":
+		return pick(reGoModule)
+	case "RubyGems":
+		return pick(reGemName)
 	}
 	if strings.Contains(word, "/") {
-		return domain.PackageRef{}, false
+		return ref, "", false
+	}
+	if plainPyName(word) {
+		return domain.PackageRef{Ecosystem: eco, Name: word}, "", true
 	}
 	m := rePyName.FindStringSubmatch(word)
 	if m == nil {
-		return domain.PackageRef{}, false
+		return ref, "", false
 	}
-	return domain.PackageRef{Ecosystem: eco, Name: m[1], Version: m[2]}, true
+	return domain.PackageRef{Ecosystem: eco, Name: m[1], Version: m[2]}, "", true
+}
+
+// plainPyName is the common case of rePyName (a bare name), without the
+// regular expression.
+func plainPyName(w string) bool {
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+		if !alnum && (i == 0 || (c != '-' && c != '_' && c != '.')) {
+			return false
+		}
+	}
+	return w != ""
+}
+
+// nameFromURL takes the package name a direct install will most likely
+// provide: "#egg=name", else the last path segment without its VCS suffix,
+// revision, archive extension and version.
+func nameFromURL(src string) string {
+	if i := strings.Index(src, "#egg="); i >= 0 {
+		name, _, _ := strings.Cut(src[i+5:], "&")
+		if reURLName.MatchString(name) {
+			return name
+		}
+	}
+	src, _, _ = strings.Cut(src, "#")
+	src, _, _ = strings.Cut(src, "?")
+	seg := src[strings.LastIndexByte(src, '/')+1:]
+	if at := strings.IndexByte(seg, '@'); at > 0 {
+		seg = seg[:at] // repo.git@revision
+	}
+	for _, ext := range []string{".git", ".tar.gz", ".tgz", ".zip", ".whl", ".tar.bz2"} {
+		seg = strings.TrimSuffix(seg, ext)
+	}
+	// name-1.2.3 or name-1.2.3-py3-none-any
+	for i := 0; i+1 < len(seg); i++ {
+		if seg[i] == '-' && seg[i+1] >= '0' && seg[i+1] <= '9' {
+			seg = seg[:i]
+			break
+		}
+	}
+	if !reURLName.MatchString(seg) {
+		return ""
+	}
+	return seg
 }
 
 func isExactVersion(v string) bool {

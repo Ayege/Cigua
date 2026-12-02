@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tika server configuration for Thureon doc-extractor (ADR-0014, SEC-02, SEC-05).
+  - Bound to 127.0.0.1 by the plugin (command line); only the rmeta and
+    version endpoints are enabled.
+  - OCR is disabled (images go to ocr-extractor); external-program parsers
+    are excluded, so Tika never runs other binaries.
+  - Tika parses in a forked, watchdog-restarted child JVM with a per-task
+    timeout and a heap cap.
+  - Tika's XML parsing (XMLReaderUtils) refuses DTDs and external entities by
+    default; no parser fetches remote resources.
+-->
+<properties>
+  <parsers>
+    <parser class="org.apache.tika.parser.DefaultParser">
+      <parser-exclude class="org.apache.tika.parser.ocr.TesseractOCRParser"/>
+      <parser-exclude class="org.apache.tika.parser.external.CompositeExternalParser"/>
+      <parser-exclude class="org.apache.tika.parser.external2.ExternalParser"/>
+    </parser>
+  </parsers>
+  <server>
+    <params>
+      <taskTimeoutMillis>30000</taskTimeoutMillis>
+      <maxFiles>2000</maxFiles>
+      <forkedJvmArgs>
+        <arg>-Xmx768m</arg>
+        <arg>-XX:+ExitOnOutOfMemoryError</arg>
+        <arg>-Djava.net.preferIPv4Stack=true</arg>
+      </forkedJvmArgs>
+      <endpoints>
+        <endpoint>rmeta</endpoint>
+        <endpoint>version</endpoint>
+      </endpoints>
+    </params>
+  </server>
+</properties>

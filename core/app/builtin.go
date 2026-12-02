@@ -31,18 +31,20 @@ const AttrAllowedRenderDomains = "allowed_render_domains"
 type BuiltinDetectors struct {
 	// Packages enables TH-CODE-002/003; nil disables the package detector.
 	Packages *PackageGuard
-	// NoExfil disables TH-EXF-001.
-	NoExfil bool
 }
 
 // Detectors implements ports.DetectorRunner.
 func (b *BuiltinDetectors) Detectors() []ports.DetectorRef {
-	var refs []ports.DetectorRef
-	if !b.NoExfil {
-		refs = append(refs, ports.DetectorRef{Name: DetectorExfil, Version: builtinVersion,
-			Detections: []domain.DetectionID{IDExfilURL},
-			Directions: []domain.Direction{domain.DirectionResponse}})
-	}
+	refs := []ports.DetectorRef{{Name: DetectorExfil, Version: builtinVersion,
+		Detections: []domain.DetectionID{IDExfilURL},
+		// Replies render URLs; tool calls fetch them (a URL argument that
+		// carries encoded data leaves through the tool).
+		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall}}}
+	refs = append(refs, ports.DetectorRef{Name: DetectorPromptLeak, Version: builtinVersion,
+		Detections: []domain.DetectionID{IDPromptLeak}, Directions: []domain.Direction{domain.DirectionResponse}})
+	refs = append(refs, ports.DetectorRef{Name: DetectorCodeSafety, Version: builtinVersion,
+		Detections: []domain.DetectionID{IDMaliciousCode, IDAgentCodeExec},
+		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall}})
 	if b.Packages != nil {
 		refs = append(refs, ports.DetectorRef{Name: DetectorPackages, Version: builtinVersion,
 			Detections: []domain.DetectionID{IDMaliciousPackage, IDTyposquatPackage},
@@ -54,25 +56,46 @@ func (b *BuiltinDetectors) Detectors() []ports.DetectorRef {
 // Detect implements ports.DetectorRunner.
 func (b *BuiltinDetectors) Detect(ctx context.Context, name string, c domain.Content) (ports.DetectResult, error) {
 	switch {
-	case name == DetectorExfil && !b.NoExfil:
-		return ports.DetectResult{Detections: DetectExfil(string(c.Body), splitList(c.Attributes[AttrAllowedRenderDomains]))}, nil
+	case name == DetectorExfil:
+		return ports.DetectResult{Detections: DetectExfil(string(c.Body), domainList(c.Attributes[AttrAllowedRenderDomains]))}, nil
+	case name == DetectorCodeSafety:
+		return ports.DetectResult{Detections: DetectCodeSafety(string(c.Body), c.Direction)}, nil
+	case name == DetectorPromptLeak:
+		return ports.DetectResult{Detections: DetectPromptLeak(string(c.Body), string(c.System))}, nil
 	case name == DetectorPackages && b.Packages != nil:
 		return ports.DetectResult{Detections: b.Packages.Detect(ctx, string(c.Body))}, nil
 	}
 	return ports.DetectResult{}, fmt.Errorf("no built-in detector %q", name)
 }
 
-// MultiDetectors joins detector runners. On a name clash the first runner wins.
-type MultiDetectors []ports.DetectorRunner
+// MultiDetectors joins detector runners. On a name clash the first runner
+// wins. Detector names are fixed when runners are built (plugins described
+// later keep their name), so the name index is built once.
+type MultiDetectors struct {
+	runners []ports.DetectorRunner
+	byName  map[string]ports.DetectorRunner
+}
 
-// Detectors implements ports.DetectorRunner.
-func (m MultiDetectors) Detectors() []ports.DetectorRef {
-	seen := map[string]bool{}
-	var out []ports.DetectorRef
-	for _, r := range m {
+// NewMultiDetectors joins runners.
+func NewMultiDetectors(runners ...ports.DetectorRunner) *MultiDetectors {
+	m := &MultiDetectors{runners: runners, byName: map[string]ports.DetectorRunner{}}
+	for _, r := range runners {
 		for _, ref := range r.Detectors() {
-			if !seen[ref.Name] {
-				seen[ref.Name] = true
+			if _, dup := m.byName[ref.Name]; !dup {
+				m.byName[ref.Name] = r
+			}
+		}
+	}
+	return m
+}
+
+// Detectors implements ports.DetectorRunner. Refs are read from the runners
+// each time because plugin metadata (ids, directions) arrives after Describe.
+func (m *MultiDetectors) Detectors() []ports.DetectorRef {
+	var out []ports.DetectorRef
+	for _, r := range m.runners {
+		for _, ref := range r.Detectors() {
+			if m.byName[ref.Name] == r {
 				out = append(out, ref)
 			}
 		}
@@ -81,23 +104,18 @@ func (m MultiDetectors) Detectors() []ports.DetectorRef {
 }
 
 // Detect implements ports.DetectorRunner.
-func (m MultiDetectors) Detect(ctx context.Context, name string, c domain.Content) (ports.DetectResult, error) {
-	for _, r := range m {
-		for _, ref := range r.Detectors() {
-			if ref.Name == name {
-				return r.Detect(ctx, name, c)
-			}
-		}
+func (m *MultiDetectors) Detect(ctx context.Context, name string, c domain.Content) (ports.DetectResult, error) {
+	r, ok := m.byName[name]
+	if !ok {
+		return ports.DetectResult{}, fmt.Errorf("no detector %q", name)
 	}
-	return ports.DetectResult{}, fmt.Errorf("no detector %q", name)
+	return r.Detect(ctx, name, c)
 }
 
-func splitList(s string) []string {
-	var out []string
-	for _, t := range strings.Split(s, ",") {
-		if t = strings.TrimSpace(t); t != "" {
-			out = append(out, t)
-		}
+// domainList splits a comma-separated host list (DetectExfil normalizes it).
+func domainList(s string) []string {
+	if s == "" {
+		return nil
 	}
-	return out
+	return strings.Split(s, ",")
 }

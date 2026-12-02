@@ -312,3 +312,155 @@ var TargetAdapter_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "thureon/plugin/v1/plugin.proto",
 }
+
+const (
+	Extractor_Extract_FullMethodName  = "/thureon.plugin.v1.Extractor/Extract"
+	Extractor_Describe_FullMethodName = "/thureon.plugin.v1.Extractor/Describe"
+)
+
+// ExtractorClient is the client API for Extractor service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// Extractor turns non-text content (images, audio, documents) into text
+// segments once, before detection, so every Detector inspects it (ADR-0014).
+// Extractors parse hostile bytes: they run sandboxed with no network
+// (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+type ExtractorClient interface {
+	Extract(ctx context.Context, in *ExtractRequest, opts ...grpc.CallOption) (*ExtractResponse, error)
+	// Describe lists the media types the plugin handles (media_types).
+	Describe(ctx context.Context, in *DescribeRequest, opts ...grpc.CallOption) (*PluginDescriptor, error)
+}
+
+type extractorClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewExtractorClient(cc grpc.ClientConnInterface) ExtractorClient {
+	return &extractorClient{cc}
+}
+
+func (c *extractorClient) Extract(ctx context.Context, in *ExtractRequest, opts ...grpc.CallOption) (*ExtractResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExtractResponse)
+	err := c.cc.Invoke(ctx, Extractor_Extract_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *extractorClient) Describe(ctx context.Context, in *DescribeRequest, opts ...grpc.CallOption) (*PluginDescriptor, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginDescriptor)
+	err := c.cc.Invoke(ctx, Extractor_Describe_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExtractorServer is the server API for Extractor service.
+// All implementations must embed UnimplementedExtractorServer
+// for forward compatibility.
+//
+// Extractor turns non-text content (images, audio, documents) into text
+// segments once, before detection, so every Detector inspects it (ADR-0014).
+// Extractors parse hostile bytes: they run sandboxed with no network
+// (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+type ExtractorServer interface {
+	Extract(context.Context, *ExtractRequest) (*ExtractResponse, error)
+	// Describe lists the media types the plugin handles (media_types).
+	Describe(context.Context, *DescribeRequest) (*PluginDescriptor, error)
+	mustEmbedUnimplementedExtractorServer()
+}
+
+// UnimplementedExtractorServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedExtractorServer struct{}
+
+func (UnimplementedExtractorServer) Extract(context.Context, *ExtractRequest) (*ExtractResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Extract not implemented")
+}
+func (UnimplementedExtractorServer) Describe(context.Context, *DescribeRequest) (*PluginDescriptor, error) {
+	return nil, status.Error(codes.Unimplemented, "method Describe not implemented")
+}
+func (UnimplementedExtractorServer) mustEmbedUnimplementedExtractorServer() {}
+func (UnimplementedExtractorServer) testEmbeddedByValue()                   {}
+
+// UnsafeExtractorServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ExtractorServer will
+// result in compilation errors.
+type UnsafeExtractorServer interface {
+	mustEmbedUnimplementedExtractorServer()
+}
+
+func RegisterExtractorServer(s grpc.ServiceRegistrar, srv ExtractorServer) {
+	// If the following call panics, it indicates UnimplementedExtractorServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&Extractor_ServiceDesc, srv)
+}
+
+func _Extractor_Extract_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExtractRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExtractorServer).Extract(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Extractor_Extract_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExtractorServer).Extract(ctx, req.(*ExtractRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Extractor_Describe_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExtractorServer).Describe(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Extractor_Describe_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExtractorServer).Describe(ctx, req.(*DescribeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// Extractor_ServiceDesc is the grpc.ServiceDesc for Extractor service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var Extractor_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "thureon.plugin.v1.Extractor",
+	HandlerType: (*ExtractorServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Extract",
+			Handler:    _Extractor_Extract_Handler,
+		},
+		{
+			MethodName: "Describe",
+			Handler:    _Extractor_Describe_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "thureon/plugin/v1/plugin.proto",
+}

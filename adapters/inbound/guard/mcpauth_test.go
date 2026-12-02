@@ -1,0 +1,216 @@
+package guard
+
+import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports/fakes"
+)
+
+const resource = "https://mcp.acme.example/mcp"
+
+var now = time.Unix(1_800_000_000, 0)
+
+type signer struct {
+	ec  *ecdsa.PrivateKey
+	rsa *rsa.PrivateKey
+}
+
+func newSigner(t testing.TB) signer {
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rk, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer{ec, rk}
+}
+
+func b64u(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
+
+func (s signer) jwks() json.RawMessage {
+	pad := func(i *big.Int) []byte { b := make([]byte, 32); i.FillBytes(b); return b }
+	b, _ := json.Marshal(map[string]any{"keys": []any{
+		map[string]any{"kty": "EC", "kid": "ec1", "crv": "P-256", "x": b64u(pad(s.ec.X)), "y": b64u(pad(s.ec.Y)), "use": "sig"},
+		map[string]any{"kty": "RSA", "kid": "rsa1", "n": b64u(s.rsa.N.Bytes()), "e": b64u(big.NewInt(int64(s.rsa.E)).Bytes())},
+	}})
+	return b
+}
+
+// token signs claims with alg (ES256 or RS256), or returns an unsigned or
+// HMAC token for the refusal cases.
+func (s signer) token(t testing.TB, alg, kid string, claims map[string]any) string {
+	h, _ := json.Marshal(map[string]any{"alg": alg, "kid": kid, "typ": "at+jwt"})
+	c, _ := json.Marshal(claims)
+	in := b64u(h) + "." + b64u(c)
+	d := sha256.Sum256([]byte(in))
+	var sig []byte
+	switch alg {
+	case "ES256":
+		r, ss, err := ecdsa.Sign(rand.Reader, s.ec, d[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig = make([]byte, 64)
+		r.FillBytes(sig[:32])
+		ss.FillBytes(sig[32:])
+	case "RS256":
+		var err error
+		if sig, err = rsa.SignPKCS1v15(rand.Reader, s.rsa, crypto.SHA256, d[:]); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		sig = []byte("x")
+	}
+	return in + "." + b64u(sig)
+}
+
+func claims(over map[string]any) map[string]any {
+	c := map[string]any{"iss": "https://auth.acme.example", "sub": "user-1", "aud": resource,
+		"exp": now.Add(5 * time.Minute).Unix(), "scope": "mcp:tools read"}
+	for k, v := range over {
+		if v == nil {
+			delete(c, k)
+		} else {
+			c[k] = v
+		}
+	}
+	return c
+}
+
+func policy(t testing.TB, s signer) *MCPAuthPolicy {
+	p := &MCPAuthPolicy{Resource: resource, RequiredScopes: []string{"mcp:tools"},
+		AuthorizationServers: []string{"https://auth.acme.example"},
+		Issuers:              []MCPIssuer{{Issuer: "https://auth.acme.example", JWKS: s.jwks()}}}
+	if err := p.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestMCPTokenVerification(t *testing.T) {
+	s := newSigner(t)
+	other := newSigner(t)
+	p := policy(t, s)
+	cases := []struct {
+		name, auth string
+		misuse     bool
+		status     int // 0: accepted
+	}{
+		{"ES256 valid", "Bearer " + s.token(t, "ES256", "ec1", claims(nil)), false, 0},
+		{"RS256 valid, aud array", "Bearer " + s.token(t, "RS256", "rsa1", claims(map[string]any{"aud": []any{"x", resource}})), false, 0},
+		{"lower-case scheme", "bearer " + s.token(t, "ES256", "ec1", claims(nil)), false, 0},
+		{"missing header", "", false, 401},
+		{"basic auth", "Basic dXNlcjpwYXNz", false, 401},
+		{"opaque token", "Bearer abc123", false, 401},
+		{"alg none", "Bearer " + s.token(t, "none", "", claims(nil)), false, 401},
+		{"HS256 (shared secret)", "Bearer " + s.token(t, "HS256", "ec1", claims(nil)), false, 401},
+		{"signed by another key", "Bearer " + other.token(t, "ES256", "ec1", claims(nil)), false, 401},
+		{"untrusted issuer", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"iss": "https://evil.example"})), false, 401},
+		{"expired", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"exp": now.Add(-time.Hour).Unix()})), false, 401},
+		{"no expiry", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"exp": nil})), false, 401},
+		{"not yet valid", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"nbf": now.Add(time.Hour).Unix()})), false, 401},
+		{"token for another resource (passthrough)", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"})), true, 401},
+		{"no audience", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": nil})), true, 401},
+		{"missing scope", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"scope": "read"})), false, 403},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sub, err := p.Verify(c.auth, now)
+			if c.status == 0 {
+				if err != nil || sub != "user-1" {
+					t.Fatalf("want accepted, got %v", err)
+				}
+				return
+			}
+			if err == nil || err.Status() != c.status || err.Misuse != c.misuse {
+				t.Fatalf("want %d misuse=%v, got %+v", c.status, c.misuse, err)
+			}
+		})
+	}
+}
+
+func TestMCPPolicyCompileRejectsBadKeys(t *testing.T) {
+	for name, jwks := range map[string]string{
+		"empty":     `{"keys":[]}`,
+		"short RSA": `{"keys":[{"kty":"RSA","n":"` + b64u(big.NewInt(12345).Bytes()) + `","e":"AQAB"}]}`,
+		"off-curve": `{"keys":[{"kty":"EC","crv":"P-256","x":"` + b64u([]byte{1}) + `","y":"` + b64u([]byte{2}) + `"}]}`,
+		"not json":  `nope`,
+		"enc only":  `{"keys":[{"kty":"RSA","use":"enc","n":"x","e":"AQAB"}]}`,
+		"bad curve": `{"keys":[{"kty":"EC","crv":"secp256k1","x":"AA","y":"AA"}]}`,
+	} {
+		p := &MCPAuthPolicy{Resource: resource, Issuers: []MCPIssuer{{Issuer: "i", JWKS: json.RawMessage(jwks)}}}
+		if p.Compile() == nil {
+			t.Errorf("%s: compile must fail", name)
+		}
+	}
+	if (&MCPAuthPolicy{}).Compile() == nil {
+		t.Error("a policy without resource must fail")
+	}
+}
+
+func authEngine(t *testing.T) (*Engine, signer) {
+	e, _ := newEngine(t)
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: IDTokenMisuse, Title: "token misuse", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	e.Inspect.Catalog = cat
+	s := newSigner(t)
+	p := policy(t, s)
+	e.MCPAuth = func(route string) *MCPAuthPolicy {
+		if route == "mcp" {
+			return p
+		}
+		return nil
+	}
+	e.Now = func() time.Time { return now }
+	return e, s
+}
+
+func TestAuthorizeHeaders(t *testing.T) {
+	e, s := authEngine(t)
+	m := Meta{RequestID: "r", Route: "mcp", Path: "/mcp"}
+	if out := e.AuthorizeHeaders(m, "POST", "mcp.acme.example", "Bearer "+s.token(t, "ES256", "ec1", claims(nil))); out.Refused || !out.StripAuthorization {
+		t.Fatalf("valid token: %+v", out)
+	}
+	out := e.AuthorizeHeaders(m, "GET", "mcp.acme.example", "")
+	if !out.Refused || out.Status != 401 || !strings.Contains(out.Headers["www-authenticate"], `resource_metadata="https://mcp.acme.example/.well-known/oauth-protected-resource"`) {
+		t.Fatalf("missing token on a GET stream must be refused with a challenge: %+v", out)
+	}
+	meta := e.AuthorizeHeaders(Meta{Route: "mcp", Path: MetadataPath}, "GET", "h", "")
+	var doc map[string]any
+	if !meta.Metadata || json.Unmarshal(meta.Body, &doc) != nil || doc["resource"] != resource {
+		t.Fatalf("RFC 9728 metadata: %+v %s", meta, meta.Body)
+	}
+	if out := e.AuthorizeHeaders(Meta{Route: "chat", Path: "/v1/chat/completions"}, "POST", "h", ""); out.Refused || out.StripAuthorization {
+		t.Fatalf("routes without a policy are untouched: %+v", out)
+	}
+	if out := e.AuthorizeHeaders(m, "OPTIONS", "h", ""); out.Refused {
+		t.Fatal("CORS preflight carries no token")
+	}
+}
+
+func TestPassedThroughTokenIsReported(t *testing.T) {
+	e, s := authEngine(t)
+	pub := &fakes.Publisher{}
+	e.Inspect.Publisher = pub
+	tok := s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"}))
+	out := e.AuthorizeHeaders(Meta{RequestID: "r", Route: "mcp", Path: "/mcp", Agent: "spiffe://a/b"}, "POST", "h", "Bearer "+tok)
+	if !out.Refused || len(pub.Findings) != 1 || pub.Findings[0].DetectionID != IDTokenMisuse {
+		t.Fatalf("want refusal and one TH-AG-008 finding, got %+v %+v", out, pub.Findings)
+	}
+	if strings.Contains(pub.Findings[0].Message+pub.Findings[0].Evidence, tok) {
+		t.Fatal("the token must never appear in a finding")
+	}
+}

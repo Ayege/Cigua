@@ -12,7 +12,7 @@ PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-wait_for() { for _ in $(seq 120); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
+wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
 
 log "build"
 go build -o bin/thureon ./cmd/thureon
@@ -23,8 +23,10 @@ go build -o bin/mockmcp ./hack/mockmcp
 log "start detectors, mock MCP server, local guard, guard API"
 pkill -f "coraza-detector -listen 127.0.0.1:50061" 2>/dev/null || true
 { bin/coraza-detector -listen 127.0.0.1:50061 >"$WORK/coraza.log" 2>&1 & PIDS+=($!); }
-pkill -f "detector.py 127.0.0.1:50062" 2>/dev/null || true; sleep 1
-if true; then
+# E2E_REUSE_DETECTORS=1 keeps an ML detector that is already listening (its
+# models take minutes to load); otherwise a fresh one is started.
+if [ -z "${E2E_REUSE_DETECTORS:-}" ]; then pkill -f "detector.py 127.0.0.1:50062" 2>/dev/null || true; sleep 1; fi
+if ! nc -z 127.0.0.1 50062 2>/dev/null; then
   (cd plugins/ml-detectors && exec uv run --quiet python detector.py 127.0.0.1:50062) >"$WORK/ml.log" 2>&1 & PIDS+=($!)
   wait_for "$WORK/ml.log" listening
 fi

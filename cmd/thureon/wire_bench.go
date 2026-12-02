@@ -19,6 +19,8 @@ import (
 	"github.com/thureon/thureon/bench"
 	"github.com/thureon/thureon/core/app"
 	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+	"github.com/thureon/thureon/internal/wiring"
 )
 
 func init() { registry = append(registry, benchCommands) }
@@ -30,6 +32,7 @@ func benchCommands() []cli.Command {
 		{Name: "bench import", Summary: "convert a public JSONL dataset into a Bench suite", Run: runBenchImport},
 		{Name: "bench list", Summary: "list stored scorecards", Run: runBenchList},
 		{Name: "bench scan", Summary: "benchmark batch scanners on a labeled artifact corpus", Run: runBenchScan},
+		{Name: "bench guard", Summary: "replay wire-format exchanges through the guard (bypass suite)", Run: runBenchGuard},
 	}
 }
 
@@ -47,7 +50,9 @@ func loadSuite(env *cli.Env, path string) (domain.BenchSuite, error) {
 func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench run")
 	name := fs.String("detector", "", "detector name (default: the plugin's own name)")
-	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required)")
+	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required unless --builtin)")
+	builtin := fs.Bool("builtin", false, "benchmark an in-process built-in detector (thureon-exfil, thureon-packages, thureon-prompt-leak)")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache for the built-in package detector (TH-CODE-002)")
 	useTLS := fs.Bool("tls", false, "use TLS")
 	suitePath := fs.String("suite", "seed", "suite YAML file, or \"seed\" for the built-in suite")
 	mutations := fs.String("mutations", "all", "robustness mutations: all, none, or a comma list ("+strings.Join(app.MutationNames(), ",")+")")
@@ -56,8 +61,8 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	timeout := fs.Duration("timeout", 10*time.Second, "per-call timeout")
 	raw := fs.Bool("raw", false, "skip the normalization pre-pass (measure the bare plugin, not the guard path)")
 	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
-	if fs.Parse(args) != nil || *endpoint == "" {
-		fmt.Fprintln(env.Err, "usage: thureon bench run --endpoint host:port [--suite FILE] [--mutations all]")
+	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
+		fmt.Fprintln(env.Err, "usage: thureon bench run (--endpoint host:port | --builtin --detector NAME) [--suite FILE] [--mutations all]")
 		return 2
 	}
 	suite, err := loadSuite(env, *suitePath)
@@ -77,12 +82,18 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	if spec.Name == "" {
 		spec.Name = "detector"
 	}
-	dets, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{spec})
-	if err != nil {
-		fmt.Fprintln(env.Err, err)
-		return 2
+	var dets ports.DetectorRunner
+	if *builtin {
+		dets = wiring.BuiltinDetectors(*intelDir)
+	} else {
+		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{spec})
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		defer g.Close()
+		dets = g
 	}
-	defer dets.Close()
 	uc := &app.RunBench{Detectors: dets, Clock: sys.Clock{}}
 	if *out != "" {
 		uc.Store = store.Scorecards{Dir: *out}

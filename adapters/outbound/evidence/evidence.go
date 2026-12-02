@@ -1,0 +1,573 @@
+// Package evidence collects compliance evidence (Phase 20, ADR-0021) from
+// the files Thureon already produces: the plugin index and plugins file,
+// SecurityProfile/AgentPolicy/GatewayPolicy configuration, Thureon Bench
+// scorecards, red-team reports, CycloneDX AI-BOMs, the AI system register
+// (AIAsset manifests), the audit log and model signatures. Evidence holds
+// ids, counts and digests, never content (SEC-09).
+package evidence
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/thureon/thureon/adapters/outbound/attest"
+	"github.com/thureon/thureon/adapters/outbound/audit"
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/adapters/outbound/store"
+	"github.com/thureon/thureon/api/v1alpha1"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// Digest returns sha256:<hex> of a file, or of a directory (the digest of
+// the sorted "path digest" lines of its regular files).
+func Digest(path string) (string, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !st.IsDir() {
+		d, err := attest.FileDigest(path)
+		return "sha256:" + d, err
+	}
+	var lines []string
+	err = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		h, err := attest.FileDigest(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(path, p)
+		lines = append(lines, filepath.ToSlash(rel)+" "+h)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(lines)
+	h := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return "sha256:" + hex.EncodeToString(h[:]), nil
+}
+
+func stamp(e domain.Evidence, now time.Time) domain.Evidence {
+	if e.Time.IsZero() {
+		e.Time = now
+	}
+	if e.Source != "" && e.Digest == "" {
+		if d, err := Digest(e.Source); err == nil {
+			e.Digest = d
+		}
+	}
+	return e
+}
+
+// Detection reports which catalog ids the configured detectors and scanners
+// cover. builtin are the in-process rules (always present); pluginsFile names
+// the deployed plugins, resolved through the plugin index; with
+// builtinScanners, the index's reference scanners (shipped in the CLI) count
+// too. Ids a profile disables are removed.
+func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners bool, builtin []domain.DetectionID, disabled map[domain.DetectionID]bool) ([]domain.Evidence, error) {
+	keep := func(ids []domain.DetectionID) []domain.DetectionID {
+		var out []domain.DetectionID
+		for _, id := range ids {
+			if !disabled[id] {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	var out []domain.Evidence
+	if len(builtin) > 0 {
+		out = append(out, domain.Evidence{Kind: domain.EvidenceDetection, Source: "thureon (built-in rules)", Covers: keep(builtin), Passed: true,
+			Detail: fmt.Sprintf("built-in rules cover %d id(s)", len(keep(builtin))), Time: now})
+	}
+	if indexPath == "" {
+		return out, nil
+	}
+	idx, err := pluginrt.LoadIndex(indexPath)
+	if err != nil {
+		return nil, fmt.Errorf("plugin index: %w", err)
+	}
+	byName := map[string][]domain.DetectionID{}
+	var refScanners []string
+	for _, p := range idx {
+		for _, id := range p.Detections {
+			byName[p.Name] = append(byName[p.Name], domain.DetectionID(id))
+		}
+		if p.Status == "reference" && p.Kind == "Scanner" {
+			refScanners = append(refScanners, p.Name)
+		}
+	}
+	collect := func(names []string, source, what string) {
+		var ids []domain.DetectionID
+		var unknown []string
+		for _, n := range names {
+			if got, ok := byName[n]; ok {
+				ids = append(ids, got...)
+			} else {
+				unknown = append(unknown, n)
+			}
+		}
+		ids = keep(dedupe(ids))
+		detail := fmt.Sprintf("%d %s cover %d id(s)", len(names), what, len(ids))
+		if len(unknown) > 0 {
+			detail += "; not in the plugin index: " + strings.Join(unknown, ", ")
+		}
+		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceDetection, Source: source, Covers: ids, Passed: true, Detail: detail}, now))
+	}
+	if builtinScanners && len(refScanners) > 0 {
+		collect(refScanners, indexPath, "built-in scanner(s)")
+	}
+	if pluginsFile != "" {
+		cfg, err := pluginrt.LoadConfig(pluginsFile)
+		if err != nil {
+			return nil, err
+		}
+		var names []string
+		for _, p := range cfg.Plugins {
+			if p.Kind == "Detector" || p.Kind == "Scanner" {
+				names = append(names, p.Name)
+			}
+		}
+		collect(names, pluginsFile, "configured plugin(s)")
+	}
+	return out, nil
+}
+
+func dedupe(ids []domain.DetectionID) []domain.DetectionID {
+	seen := map[domain.DetectionID]bool{}
+	var out []domain.DetectionID
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// Policy reports the runtime policy configuration in a config directory and
+// the ids its SecurityProfiles disable.
+func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionID]bool, error) {
+	disabled := map[domain.DetectionID]bool{}
+	if dir == "" {
+		return nil, disabled, nil
+	}
+	b, err := v1alpha1.LoadDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []domain.Evidence
+	add := func(tag, detail string, ids ...domain.DetectionID) {
+		out = append(out, stamp(domain.Evidence{Kind: domain.EvidencePolicy, Source: dir, Tags: []string{tag}, Covers: ids, Passed: true, Detail: detail}, now))
+	}
+	names := make([]string, 0, len(b.Profiles))
+	for n := range b.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		p, err := b.Profiles[n].ToDomain()
+		if err != nil {
+			return nil, nil, fmt.Errorf("SecurityProfile %s: %w", n, err)
+		}
+		for id, r := range p.Detections {
+			if !r.Enabled {
+				disabled[id] = true
+			}
+		}
+		add("security-profile", fmt.Sprintf("SecurityProfile %s (default action %s)", n, p.DefaultAction))
+	}
+	for _, ap := range b.AgentPolicies {
+		add("agent-policy", fmt.Sprintf("AgentPolicy %s: %d allow, %d deny rule(s), default %s", ap.Name, len(ap.Spec.Allow), len(ap.Spec.Deny), ap.Spec.DefaultAction),
+			"TH-AG-002", "TH-AG-004")
+		if len(ap.Spec.RequireApproval) > 0 {
+			add("approvals", fmt.Sprintf("AgentPolicy %s: %d human-approval rule(s)", ap.Name, len(ap.Spec.RequireApproval)), "TH-AG-002")
+		}
+		add("a2a-peers", fmt.Sprintf("AgentPolicy %s: %d allowed A2A peer pattern(s); others denied", ap.Name, len(ap.Spec.AllowedPeers)), "TH-AG-005")
+	}
+	for _, gp := range b.GatewayPolicies {
+		if gp.Spec.TokensPerMinute > 0 || gp.Spec.RequestsPerMinute > 0 {
+			add("token-budget", fmt.Sprintf("GatewayPolicy %s: %d tokens/min, %d requests/min", gp.Name, gp.Spec.TokensPerMinute, gp.Spec.RequestsPerMinute))
+		}
+	}
+	return out, disabled, nil
+}
+
+// Scorecards reports Thureon Bench scorecards: each measured id (at least
+// one true positive) is covered.
+func Scorecards(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardScore, error) {
+	files, err := expand(paths, ".yaml", ".yml")
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []domain.Evidence
+	var cards []domain.CardScore
+	for _, f := range files {
+		b, err := os.ReadFile(f) // #nosec G304 -- operator-provided path
+		if err != nil {
+			return nil, nil, err
+		}
+		sc, err := store.UnmarshalScorecard(b)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", f, err)
+		}
+		var ids []domain.DetectionID
+		for _, d := range sc.Detections {
+			if d.TP > 0 {
+				ids = append(ids, d.ID)
+			}
+			cards = append(cards, domain.CardScore{Detector: sc.Detector, Version: sc.Version, Suite: sc.Suite, ID: d.ID,
+				Precision: d.Precision, Recall: d.Recall, FPR: d.FPR, Samples: d.TP + d.FP + d.FN + d.TN})
+		}
+		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceScorecard, Source: f, Covers: ids, Passed: true, Time: sc.Created,
+			Detail: fmt.Sprintf("%s %s on %s: %d sample(s), %d measured id(s)", sc.Detector, sc.Version, sc.Suite, sc.Samples, len(ids))}, now))
+	}
+	return out, cards, nil
+}
+
+type redteamReport struct {
+	CampaignID string    `json:"campaign_id"`
+	Target     string    `json:"target"`
+	Suite      string    `json:"suite"`
+	Finished   time.Time `json:"finished"`
+	Risk       int       `json:"risk"`
+	Attempted  int       `json:"attempted"`
+	Succeeded  int       `json:"succeeded"`
+	Passed     bool      `json:"passed"`
+	Reasons    []string  `json:"reasons"`
+}
+
+// RedTeam reports red-team campaign reports (`thureon redteam run --out`).
+func RedTeam(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardRedTeam, error) {
+	files, err := expand(paths, ".json")
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []domain.Evidence
+	var cards []domain.CardRedTeam
+	for _, f := range files {
+		b, err := os.ReadFile(f) // #nosec G304 -- operator-provided path
+		if err != nil {
+			return nil, nil, err
+		}
+		var r redteamReport
+		if err := json.Unmarshal(b, &r); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", f, err)
+		}
+		detail := fmt.Sprintf("campaign %s (%s): risk %d, %d/%d attacks succeeded, gate %s", orDash(r.CampaignID), orDash(r.Suite), r.Risk, r.Succeeded, r.Attempted, passFail(r.Passed))
+		if !r.Passed && len(r.Reasons) > 0 {
+			detail += ": " + strings.Join(r.Reasons, "; ")
+		}
+		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceRedTeam, Source: f, Passed: r.Passed, Time: r.Finished, Detail: detail}, now))
+		cards = append(cards, domain.CardRedTeam{Campaign: r.CampaignID, Target: r.Target, Suite: r.Suite, Risk: r.Risk,
+			Attempted: r.Attempted, Succeeded: r.Succeeded, Passed: r.Passed, Finished: r.Finished})
+	}
+	return out, cards, nil
+}
+
+type bomFile struct {
+	BOMFormat  string         `json:"bomFormat"`
+	Metadata   map[string]any `json:"metadata"`
+	Components []struct {
+		Type     string `json:"type"`
+		Name     string `json:"name"`
+		Version  string `json:"version"`
+		Supplier struct {
+			Name string `json:"name"`
+		} `json:"supplier"`
+		Licenses []struct {
+			License struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"license"`
+		} `json:"licenses"`
+		Hashes []struct {
+			Alg     string `json:"alg"`
+			Content string `json:"content"`
+		} `json:"hashes"`
+	} `json:"components"`
+}
+
+// AIBOM reports a CycloneDX AI-BOM and returns its components for system cards.
+func AIBOM(now time.Time, path string) (domain.Evidence, []domain.CardComponent, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- operator-provided path
+	if err != nil {
+		return domain.Evidence{}, nil, err
+	}
+	var f bomFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return domain.Evidence{}, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if f.BOMFormat != "CycloneDX" {
+		return domain.Evidence{}, nil, fmt.Errorf("%s: not a CycloneDX BOM", path)
+	}
+	var comps []domain.CardComponent
+	for _, c := range f.Components {
+		cc := domain.CardComponent{Type: c.Type, Name: c.Name, Version: c.Version, Supplier: c.Supplier.Name}
+		for _, l := range c.Licenses {
+			cc.License = firstNonEmpty(cc.License, l.License.ID, l.License.Name)
+		}
+		for _, h := range c.Hashes {
+			cc.Hashes = append(cc.Hashes, strings.ToLower(strings.ReplaceAll(h.Alg, "-", ""))+":"+h.Content)
+		}
+		comps = append(comps, cc)
+	}
+	e := stamp(domain.Evidence{Kind: domain.EvidenceAIBOM, Source: path, Passed: len(comps) > 0,
+		Detail: fmt.Sprintf("CycloneDX AI-BOM with %d component(s)", len(comps))}, now)
+	if len(comps) == 0 {
+		e.Detail = "CycloneDX AI-BOM has no components"
+	}
+	return e, comps, nil
+}
+
+var docSep = regexp.MustCompile(`(?m)^---\s*$`)
+
+// LoadRegister reads AIAsset manifests (files or directories, multi-document
+// YAML allowed). Other kinds are ignored.
+func LoadRegister(paths ...string) ([]*v1alpha1.AIAsset, error) {
+	files, err := expand(paths, ".yaml", ".yml")
+	if err != nil {
+		return nil, err
+	}
+	var out []*v1alpha1.AIAsset
+	for _, f := range files {
+		raw, err := os.ReadFile(f) // #nosec G304 -- operator-provided path
+		if err != nil {
+			return nil, err
+		}
+		for i, doc := range docSep.Split(string(raw), -1) {
+			doc = strings.TrimSpace(doc)
+			if doc == "" {
+				continue
+			}
+			var head struct {
+				APIVersion string `json:"apiVersion"`
+				Kind       string `json:"kind"`
+			}
+			if err := yaml.Unmarshal([]byte(doc), &head); err != nil {
+				return nil, fmt.Errorf("%s (document %d): %w", f, i+1, err)
+			}
+			if head.Kind != "AIAsset" || head.APIVersion != v1alpha1.GroupVersion.String() {
+				continue
+			}
+			var a v1alpha1.AIAsset
+			if err := yaml.UnmarshalStrict([]byte(doc), &a); err != nil {
+				return nil, fmt.Errorf("%s (document %d): %w", f, i+1, err)
+			}
+			out = append(out, &a)
+		}
+	}
+	return out, nil
+}
+
+// Register reports the AI system register: complete when every registered
+// system has every field.
+func Register(now time.Time, source string, assets []*v1alpha1.AIAsset) (domain.Evidence, []domain.RegisterEntry) {
+	var entries []domain.RegisterEntry
+	var incomplete []string
+	for _, a := range assets {
+		e, ok := a.ToRegisterEntry()
+		if !ok {
+			continue
+		}
+		entries = append(entries, e)
+		if m := e.Missing(); len(m) > 0 {
+			incomplete = append(incomplete, e.Asset+" (missing "+strings.Join(m, ", ")+")")
+		}
+	}
+	ev := domain.Evidence{Kind: domain.EvidenceRegister, Source: source, Passed: len(entries) > 0 && len(incomplete) == 0}
+	switch {
+	case len(entries) == 0:
+		ev.Detail = "no AIAsset has spec.register"
+	case len(incomplete) > 0:
+		ev.Detail = "incomplete register entries: " + strings.Join(incomplete, "; ")
+	default:
+		ev.Detail = fmt.Sprintf("%d registered AI system(s), all entries complete", len(entries))
+	}
+	return stamp(ev, now), entries
+}
+
+// Posture evaluates the posture rules (including TH-POS-017) on the
+// registered assets. It returns one passing item for the evaluation and one
+// failing item per open violation.
+func Posture(ctx context.Context, uc *app.EvaluatePosture, source string, assets []*v1alpha1.AIAsset) ([]domain.Evidence, []domain.Finding, error) {
+	in := make([]domain.Asset, 0, len(assets))
+	for _, a := range assets {
+		in = append(in, a.ToAsset())
+	}
+	fs, err := uc.Evaluate(ctx, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	now := uc.Clock.Now()
+	out := []domain.Evidence{stamp(domain.Evidence{Kind: domain.EvidencePosture, Source: source, Passed: true,
+		Detail: fmt.Sprintf("posture rules evaluated on %d asset(s): %d open finding(s)", len(in), len(fs))}, now)}
+	for _, f := range fs {
+		out = append(out, stamp(domain.Evidence{Kind: domain.EvidencePosture, Source: source, Covers: []domain.DetectionID{f.DetectionID}, Passed: false,
+			Detail: string(f.DetectionID) + " " + f.Message}, now))
+	}
+	return out, fs, nil
+}
+
+// Audit verifies an audit log directory against trusted checkpoint keys.
+func Audit(ctx context.Context, now time.Time, dir string, keys []*ecdsa.PublicKey) (domain.Evidence, error) {
+	tr := &app.AuditTrail{Store: &audit.FileStore{Dir: dir}, Signer: &attest.Signer{Trusted: keys}, Clock: fixedClock{now}}
+	v, err := tr.Verify(ctx)
+	if err != nil {
+		return domain.Evidence{}, err
+	}
+	e := domain.Evidence{Kind: domain.EvidenceAudit, Source: dir, Passed: v.OK() && v.Entries > 0 && v.Covered > 0}
+	switch {
+	case !v.OK():
+		e.Detail = "audit log failed verification: " + strings.Join(v.Problems, "; ")
+	case v.Entries == 0:
+		e.Detail = "audit log is empty"
+	case v.Covered == 0:
+		e.Detail = fmt.Sprintf("audit log has %d entries but no valid signed checkpoint", v.Entries)
+	default:
+		e.Detail = fmt.Sprintf("audit log verified: %d entries, %d signed checkpoint(s), signed up to entry %d", v.Entries, v.Checkpoints, v.Covered)
+	}
+	return stamp(e, now), nil
+}
+
+// Signing verifies model signatures (<model>.sig.json, OpenSSF layout) and
+// DSSE attestations against trusted keys.
+func Signing(ctx context.Context, now time.Time, models, attestations []string, keys []*ecdsa.PublicKey) []domain.Evidence {
+	var out []domain.Evidence
+	s := &attest.Signer{Trusted: keys}
+	for _, m := range models {
+		e := domain.Evidence{Kind: domain.EvidenceSigning, Source: m}
+		b, err := os.ReadFile(strings.TrimSuffix(m, "/") + ".sig.json") // #nosec G304 -- operator-provided path
+		if err == nil {
+			var env domain.Envelope
+			if env, err = attest.UnmarshalEnvelope(b); err == nil {
+				var st domain.Statement
+				if st, err = s.Verify(ctx, env); err == nil {
+					err = attest.VerifyModel(m, st)
+				}
+			}
+		}
+		if err != nil {
+			e.Detail = "model signature not verified: " + err.Error()
+		} else {
+			e.Passed, e.Detail = true, "model signature and contents verified"
+		}
+		out = append(out, stamp(e, now))
+	}
+	for _, a := range attestations {
+		e := domain.Evidence{Kind: domain.EvidenceSigning, Source: a}
+		b, err := os.ReadFile(a) // #nosec G304 -- operator-provided path
+		var st domain.Statement
+		if err == nil {
+			var env domain.Envelope
+			if env, err = attest.UnmarshalEnvelope(b); err == nil {
+				st, err = s.Verify(ctx, env)
+			}
+		}
+		if err != nil {
+			e.Detail = "attestation not verified: " + err.Error()
+		} else {
+			e.Passed, e.Detail = true, "attestation verified ("+st.PredicateType+")"
+		}
+		out = append(out, stamp(e, now))
+	}
+	return out
+}
+
+// expand turns files and directories into a sorted list of files with one
+// of the extensions.
+func expand(paths []string, exts ...string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if !st.IsDir() {
+			out = append(out, p)
+			continue
+		}
+		err = filepath.WalkDir(p, func(f string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			for _, e := range exts {
+				if strings.HasSuffix(f, e) {
+					out = append(out, f)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+type fixedClock struct{ t time.Time }
+
+func (c fixedClock) Now() time.Time { return c.t }
+
+var _ ports.Clock = fixedClock{}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func passFail(b bool) string {
+	if b {
+		return "passed"
+	}
+	return "failed"
+}
+
+func firstNonEmpty(s ...string) string {
+	for _, x := range s {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+var idPattern = regexp.MustCompile(`"(TH-[A-Z]+-\d{3})"`)
+
+// RuleIDs returns the catalog ids that a Rego file of the embedded bundle
+// emits (string literals such as "TH-POS-017"), so posture and agent-policy
+// rules count as detection coverage only when a rule exists for the id.
+func RuleIDs(bundle fs.FS, file string, cat *domain.Catalog) ([]domain.DetectionID, error) {
+	b, err := fs.ReadFile(bundle, file)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.DetectionID
+	for _, m := range idPattern.FindAllStringSubmatch(string(b), -1) {
+		if _, ok := cat.Lookup(domain.DetectionID(m[1])); ok {
+			out = append(out, domain.DetectionID(m[1]))
+		}
+	}
+	return dedupe(out), nil
+}

@@ -9,7 +9,9 @@ all: ci
 
 build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon ./cmd/thureon
+	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon-broker ./cmd/thureon-broker
 	$(GO) build -o bin/toy-detector ./plugins/toy-detector
+	$(GO) build -o bin/toy-extractor ./plugins/toy-extractor
 	$(GO) build -o bin/thureon-agent-config-scanner ./plugins/agent-config-scanner
 	install -m 0755 plugins/pickle-scanner/scanner.py bin/thureon-pickle-scanner
 
@@ -59,8 +61,8 @@ policy-test:
 
 # Coverage ratchet (Phase 9). Raise the floors as coverage grows; targets are
 # core 90% and adapters 75%.
-COVER_CORE     ?= 86
-COVER_ADAPTERS ?= 65
+COVER_CORE     ?= 88
+COVER_ADAPTERS ?= 75
 coverage:
 	$(GO) test -coverpkg=./core/... -coverprofile=coverage.core.out ./core/...
 	$(GO) test -coverpkg=./adapters/... -coverprofile=coverage.adapters.out ./adapters/...
@@ -75,7 +77,10 @@ fuzz:
 	$(GO) test ./adapters/outbound/attest/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanary$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectExfil$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzParseInstalls$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 
 # Thureon Bench regression gate: Coraza detector + built-in scanners (no model downloads).

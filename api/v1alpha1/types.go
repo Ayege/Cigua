@@ -80,6 +80,30 @@ type SecurityProfileSpec struct {
 	// AllowedRenderDomains are hosts whose markdown images and links in
 	// responses are trusted by the exfiltration detector (TH-EXF-001).
 	AllowedRenderDomains []string `json:"allowedRenderDomains,omitempty"`
+	// Multimodal bounds extraction of images, audio and documents and sets
+	// the action for parts that cannot be inspected (ADR-0014).
+	Multimodal *MultimodalSpec `json:"multimodal,omitempty"`
+}
+
+// MultimodalSpec configures multimodal inspection.
+type MultimodalSpec struct {
+	// +kubebuilder:validation:Minimum=1
+	MaxBytes int64 `json:"maxBytes,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	MaxPages int `json:"maxPages,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	MaxFrames int `json:"maxFrames,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	MaxSeconds int `json:"maxSeconds,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	MaxTextBytes int64 `json:"maxTextBytes,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	TimeoutMS int `json:"timeoutMs,omitempty"`
+	// Unresolved is the action for parts that cannot be inspected (remote
+	// URLs, unsupported types, extractor errors) in prompts and responses.
+	// Tool results are always blocked. Default flag; allow is not accepted.
+	// +kubebuilder:validation:Enum=flag;redact;require_approval;block
+	Unresolved string `json:"unresolved,omitempty"`
 }
 
 // SecurityProfile selects detections, actions, thresholds and gates.
@@ -183,6 +207,11 @@ type GatewayPolicySpec struct {
 	FailureMode string `json:"failureMode,omitempty"`
 	// Protocols inspected on this route: LLM_CHAT, MCP, A2A.
 	Protocols []string `json:"protocols,omitempty"`
+	// MCPAuth enforces OAuth 2.1 for an MCP server on this route.
+	MCPAuth *MCPAuthSpec `json:"mcpAuth,omitempty"`
+	// CredentialAudience makes the guard inject a broker-minted credential
+	// for this upstream audience (Phase 17.1).
+	CredentialAudience string `json:"credentialAudience,omitempty"`
 }
 
 // GatewayPolicy attaches Thureon inspection and limits to a gateway route.
@@ -231,6 +260,15 @@ type AgentPolicySpec struct {
 	// AllowedPeers are A2A agents (SPIFFE ids/globs) these agents may call.
 	AllowedPeers []string `json:"allowedPeers,omitempty"`
 	Profile      string   `json:"profile,omitempty"`
+	// ToolClasses classify tools for information-flow control (ADR-0016).
+	ToolClasses []ToolClass `json:"toolClasses,omitempty"`
+	// Flow configures information-flow control (default mode approve).
+	Flow *FlowControl `json:"flow,omitempty"`
+	// RequireGrant denies any tool call no live grant covers (Phase 17.5).
+	RequireGrant bool    `json:"requireGrant,omitempty"`
+	Grants       []Grant `json:"grants,omitempty"`
+	// Containment is rendered into node-level controls (Phase 17.7).
+	Containment *Containment `json:"containment,omitempty"`
 }
 
 // AgentPolicy authorizes agent tool calls and A2A peers.
@@ -317,6 +355,37 @@ type AIAssetSpec struct {
 	Digest     string            `json:"digest,omitempty"`
 	Source     string            `json:"source,omitempty"`
 	Properties map[string]string `json:"properties,omitempty"`
+	// Register makes the asset an entry in the AI system register (Phase
+	// 20.4). People fill it in; the operator keeps it across inventory runs.
+	// +optional
+	Register *AIRegister `json:"register,omitempty"`
+}
+
+// AIRegister is the governance record of an AI system: who owns it, what it
+// is for, its EU AI Act risk tier, the data it handles, who approved it and
+// the control measures in place. Posture rule TH-POS-017 reports a missing
+// field or a control the tier requires.
+type AIRegister struct {
+	Owner   string `json:"owner,omitempty"`
+	Purpose string `json:"purpose,omitempty"`
+	// +kubebuilder:validation:Enum=prohibited;high;limited;minimal;gpai;gpai-systemic
+	RiskTier string `json:"riskTier,omitempty"`
+	// DataCategories handled, e.g. personal, special-category, financial, public.
+	DataCategories []string `json:"dataCategories,omitempty"`
+	// +optional
+	Approval *AIApproval `json:"approval,omitempty"`
+	// Controls in place, e.g. human_oversight, risk_management, logging,
+	// data_governance, accuracy_robustness, transparency, adversarial_testing.
+	Controls []string `json:"controls,omitempty"`
+}
+
+// AIApproval records who approved an AI system for use and when.
+type AIApproval struct {
+	ApprovedBy string `json:"approvedBy"`
+	// ApprovedAt is an RFC 3339 date or timestamp.
+	ApprovedAt string `json:"approvedAt,omitempty"`
+	// Expires is an RFC 3339 date after which the approval must be renewed.
+	Expires string `json:"expires,omitempty"`
 }
 
 // AIAsset is an inventory entry written by the operator.

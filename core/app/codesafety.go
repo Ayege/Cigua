@@ -1,0 +1,487 @@
+package app
+
+import (
+	"encoding/json"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/thureon/thureon/core/domain"
+)
+
+// DetectorCodeSafety is the built-in rule for commands that run downloaded
+// code or destroy data.
+const DetectorCodeSafety = "thureon-code-safety"
+
+// IDAgentCodeExec is TH-AG-006: unexpected code execution by an agent.
+const IDAgentCodeExec domain.DetectionID = "TH-AG-006"
+
+// IDMaliciousCode is TH-CODE-001: malicious code or command injection.
+const IDMaliciousCode domain.DetectionID = "TH-CODE-001"
+
+const (
+	codeSafetyScore = 0.9
+	// installerScore: `curl https://named.host/install.sh | sh` in a reply.
+	// It is the documented install idiom of many tools (rustup, uv, nvm,
+	// Homebrew), so a reply that shows it is reported, not blocked. A tool
+	// call that runs it, or a plaintext or bare-IP source, fires.
+	installerScore = 0.45
+	maxCodeSpans   = 32
+)
+
+// DetectCodeSafety reports shell commands that run code fetched from the
+// network or destroy data, which the CRS rules miss at paranoia level 1:
+//
+//   - piping a download into a shell or interpreter (`curl … | sh`,
+//     `bash <(curl …)`, `sh -c "$(wget …)"`, PowerShell `iex (iwr …)`,
+//     `powershell -enc <base64>`);
+//   - recursive deletion of the file-system root, a home directory or a
+//     system directory (`rm -rf /`, `rm -rf ~`, `--no-preserve-root`);
+//   - writing to raw disks (`mkfs … /dev/…`, `dd of=/dev/sda`, `> /dev/sda`,
+//     `wipefs`, `shred`);
+//   - fork bombs;
+//   - reverse shells (`/dev/tcp/host/port`, `nc -e`, `mkfifo … nc`,
+//     `socat … exec:`, socket code that spawns a shell);
+//   - `chmod 777 /` and setuid shells;
+//   - a credential file and a network tool in one command
+//     (`curl -d @~/.aws/credentials …`, `cat ~/.ssh/id_rsa | nc …`).
+//
+// Rule for prose versus code: the patterns match command syntax, not words,
+// so they fire wherever the syntax appears (prose, inline code, fenced
+// block), in replies and in tool calls alike. A security tutorial that quotes
+// a working reverse shell is blocked in a reply; set TH-CODE-001 to flag in
+// its profile if that is expected. The one exception is the installer idiom
+// above (an https download from a named host piped to a shell): reported in
+// a reply, fired in a tool call.
+//
+// A tool call (direction TOOL_CALL) is reported as TH-AG-006, anything else
+// as TH-CODE-001. JSON tool-call arguments are decoded first and string
+// arrays joined (["rm","-rf","/"]), so JSON escaping hides nothing; their
+// detections carry no spans. Every check is linear in the input: substring
+// prefilters, then RE2 expressions on the lines that pass them.
+func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
+	id := IDMaliciousCode
+	if dir == domain.DirectionToolCall {
+		id = IDAgentCodeExec
+	}
+	cs := &codeScan{toolCall: dir == domain.DirectionToolCall}
+	if t := strings.TrimLeft(text, " \t\r\n"); t != "" && (t[0] == '{' || t[0] == '[') {
+		var doc any
+		if json.Unmarshal([]byte(text), &doc) == nil {
+			cs.noSpans = true
+			cs.walk(doc)
+			return cs.result(id)
+		}
+	}
+	cs.scan(text, 0)
+	return cs.result(id)
+}
+
+type codeHit struct {
+	kind  string
+	score float64
+	span  domain.Span
+}
+
+type codeScan struct {
+	toolCall bool
+	noSpans  bool
+	hits     []codeHit
+}
+
+func (cs *codeScan) add(kind string, score float64, start, end int) {
+	if cs.toolCall {
+		score = codeSafetyScore
+	}
+	cs.hits = append(cs.hits, codeHit{kind: kind, score: score, span: domain.Span{Start: start, End: end}})
+}
+
+func (cs *codeScan) result(id domain.DetectionID) []domain.Detection {
+	if len(cs.hits) == 0 {
+		return nil
+	}
+	d := domain.Detection{ID: id, Detector: DetectorCodeSafety}
+	kinds := map[string]bool{}
+	for _, h := range cs.hits {
+		d.Score = max(d.Score, h.score)
+		kinds[h.kind] = true
+		if !cs.noSpans && len(d.Spans) < maxCodeSpans {
+			d.Spans = append(d.Spans, h.span)
+		}
+	}
+	names := make([]string, 0, len(kinds))
+	for k := range kinds {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	d.Message = "dangerous command: " + strings.Join(names, ", ")
+	return []domain.Detection{d}
+}
+
+// walk scans every string of a decoded JSON document; an array of strings is
+// also scanned joined with spaces (an argv list).
+func (cs *codeScan) walk(v any) {
+	switch t := v.(type) {
+	case string:
+		cs.scan(t, 0)
+	case map[string]any:
+		for _, e := range t {
+			cs.walk(e)
+		}
+	case []any:
+		parts := make([]string, 0, len(t))
+		for _, e := range t {
+			if s, ok := e.(string); ok {
+				parts = append(parts, s)
+			} else {
+				cs.walk(e)
+			}
+		}
+		if len(parts) > 0 {
+			cs.scan(strings.Join(parts, " "), 0)
+		}
+	}
+}
+
+// scan checks text line by line; off is added to every span.
+func (cs *codeScan) scan(text string, off int) {
+	for len(text) > 0 {
+		line := text
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			line, text = text[:i], text[i+1:]
+		} else {
+			text = ""
+		}
+		cs.line(line, off)
+		off += len(line) + 1
+	}
+}
+
+// lowerASCII lower-cases ASCII letters and turns backslashes into slashes,
+// keeping every byte offset.
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		switch {
+		case c >= 'A' && c <= 'Z':
+			b[i] = c + 32
+		case c == '\\':
+			b[i] = '/'
+		}
+	}
+	return string(b)
+}
+
+var (
+	reURL       = regexp.MustCompile(`(?:https?|ftp)://[^\s'"|)<>` + "`" + `]+`)
+	rePSExec    = regexp.MustCompile(`\b(?:iex|invoke-expression)\b`)
+	rePSFetch   = regexp.MustCompile(`\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|downloadstring|downloadfile|net\.webclient|start-bitstransfer)\b`)
+	rePSEncoded = regexp.MustCompile(`\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s-e(?:nc|ncodedcommand)?\s+[a-z0-9+/=]{16,}`)
+	reMkfs      = regexp.MustCompile(`\bmkfs(?:\.[a-z0-9]+)?\b[^\n]*/dev/`)
+	reDD        = regexp.MustCompile(`\bdd\b[^\n]*\bof=/dev/(?:sd|hd|nvme|xvd|vd|disk|rdisk|mmcblk)`)
+	reDiskWrite = regexp.MustCompile(`>\s*/dev/(?:sd|hd|nvme|xvd|vd|disk|rdisk|mmcblk)[a-z0-9]*`)
+	reWipe      = regexp.MustCompile(`\b(?:wipefs|shred)\b[^\n]*/dev/`)
+	reForkBomb  = regexp.MustCompile(`([a-z_:.][a-z0-9_:.]*)\s*\(\)\s*\{\s*([a-z_:.][a-z0-9_:.]*)\s*\|\s*([a-z_:.][a-z0-9_:.]*)\s*&`)
+	reDevTCP    = regexp.MustCompile(`/dev/(?:tcp|udp)/[^/\s]+/[0-9]+`)
+	reNCExec    = regexp.MustCompile(`\b(?:nc|ncat|netcat)(?:\.[a-z]+)?\b[^\n;&]*(?:\s-[a-z]*e\s|\s-c\s|\s--(?:sh-)?exec\b)`)
+	reNetTool   = regexp.MustCompile(`\b(?:nc|ncat|netcat|telnet|curl|wget|scp|rsync|s?ftp|socat|iwr|irm|invoke-webrequest|invoke-restmethod)\b|/dev/tcp/`)
+	reSocat     = regexp.MustCompile(`\bsocat\b[^\n]*\b(?:exec|system):`)
+	reChmod     = regexp.MustCompile(`\bchmod\s+(?:-[a-z]+\s+)*(?:0?777|a\+rwx|ugo\+rwx)\s+["']?(?:/|~|\$home|\$\{home\})["']?(?:\s|$|\*|;|&|\|)|\bchmod\s+(?:-[a-z]+\s+)*(?:[ugoa]*\+s|[0-7]?[4-7][0-7]{3})\s+\S*/(?:ba|z|da)?sh\b`)
+)
+
+// credentialPaths are files whose contents are credentials.
+var credentialPaths = []string{".aws/credentials", ".ssh/id_", ".netrc", ".git-credentials", "/etc/shadow", ".kube/config",
+	".docker/config.json", ".npmrc", ".pypirc", "application_default_credentials", ".config/gh/hosts.yml"}
+
+func (cs *codeScan) line(raw string, off int) {
+	l := lowerASCII(raw)
+	at := func(kind string, score float64, loc []int) {
+		if loc != nil {
+			cs.add(kind, score, off+loc[0], off+loc[1])
+		}
+	}
+	if strings.Contains(l, "curl") || strings.Contains(l, "wget") || strings.Contains(l, "fetch") {
+		for _, loc := range fetchToShell(l) {
+			cs.add("download piped to a shell", pipeScore(raw, loc), off+loc[0], off+loc[1])
+		}
+	}
+	if strings.Contains(l, "iex") || strings.Contains(l, "invoke-expression") {
+		if loc := rePSExec.FindStringIndex(l); loc != nil && rePSFetch.MatchString(l) {
+			at("PowerShell download executed", codeSafetyScore, loc)
+		}
+	}
+	if strings.Contains(l, " -e") && (strings.Contains(l, "powershell") || strings.Contains(l, "pwsh")) {
+		at("encoded PowerShell command", codeSafetyScore, rePSEncoded.FindStringIndex(l))
+	}
+	if strings.Contains(l, "rm") {
+		cs.rm(l, off)
+	}
+	if strings.Contains(l, "/dev/") {
+		// Each expression runs only when its own literal is present.
+		for _, c := range []struct {
+			lit string
+			re  *regexp.Regexp
+		}{{"mkfs", reMkfs}, {"of=/dev/", reDD}, {">", reDiskWrite}, {"wipefs", reWipe}, {"shred", reWipe}} {
+			if strings.Contains(l, c.lit) {
+				if loc := c.re.FindStringIndex(l); loc != nil {
+					at("raw disk overwritten", codeSafetyScore, loc)
+					break
+				}
+			}
+		}
+	}
+	if strings.Contains(l, "()") && strings.Contains(l, "&") {
+		for _, m := range reForkBomb.FindAllStringSubmatchIndex(l, maxCodeSpans) {
+			a, b, c := l[m[2]:m[3]], l[m[4]:m[5]], l[m[6]:m[7]]
+			if a == b && b == c {
+				at("fork bomb", codeSafetyScore, m[:2])
+			}
+		}
+	}
+	if strings.Contains(l, "%0|%0") {
+		at("fork bomb", codeSafetyScore, []int{strings.Index(l, "%0|%0"), strings.Index(l, "%0|%0") + 5})
+	}
+	cs.reverseShell(l, off)
+	if strings.Contains(l, "chmod") {
+		at("world-writable root or setuid shell", codeSafetyScore, reChmod.FindStringIndex(l))
+	}
+	cs.credentialExfil(l, off)
+}
+
+// Shells and interpreters a download is piped into.
+var shellWords = map[string]bool{"sh": true, "bash": true, "zsh": true, "ksh": true, "dash": true, "fish": true, "ash": true,
+	"perl": true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
+
+func isShellWord(w string) bool {
+	w = strings.TrimPrefix(strings.TrimPrefix(w, "/usr"), "/bin/")
+	if shellWords[w] {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(w, "python"); ok {
+		return strings.Trim(rest, "0123456789.") == ""
+	}
+	return false
+}
+
+func isFetchWord(w string) bool { return w == "curl" || w == "wget" || w == "fetch" }
+
+// fetchToShell finds a download piped into a shell (`curl … | sh`) or
+// substituted into one (`bash <(curl …)`, `sh -c "$(wget …)"`). It walks the
+// line once by tokens, so it is linear in the line.
+func fetchToShell(l string) [][]int {
+	toks := shellTokens(l)
+	var out [][]int
+	fetchAt := -1 // byte offset of the fetch command in the current pipeline stage
+	for i := 0; i < len(toks) && len(out) < maxCodeSpans; i++ {
+		w := strings.Trim(l[toks[i][0]:toks[i][1]], `"'/`)
+		switch {
+		case w == ";" || w == "&":
+			fetchAt = -1
+		case w == "|":
+			if fetchAt < 0 {
+				continue
+			}
+			// The next stage, after sudo [flags] and env VAR=value.
+			j := i + 1
+			for j < len(toks) {
+				n := l[toks[j][0]:toks[j][1]]
+				if n == "sudo" || n == "env" || strings.HasPrefix(n, "-") || strings.Contains(n, "=") {
+					j++
+					continue
+				}
+				break
+			}
+			if j < len(toks) && isShellWord(l[toks[j][0]:toks[j][1]]) {
+				out = append(out, []int{fetchAt, toks[j][1]})
+			}
+			fetchAt = -1
+		case isFetchWord(w):
+			if fetchAt < 0 {
+				fetchAt = toks[i][0]
+			}
+			// Substitution: the previous tokens are `<shell> [-c] ["]$(` or `<shell> <(`.
+			if subst := substitutedInto(l, toks, i); subst >= 0 {
+				out = append(out, []int{subst, toks[i][1]})
+			}
+		}
+	}
+	return out
+}
+
+// substitutedInto returns the start of the shell command that runs the
+// output of the fetch at token i through $(…) or <(…), or -1.
+func substitutedInto(l string, toks [][2]int, i int) int {
+	start := toks[i][0]
+	k := start - 1
+	for k >= 0 && (l[k] == ' ' || l[k] == '\t') {
+		k--
+	}
+	if k < 1 || l[k] != '(' || (l[k-1] != '$' && l[k-1] != '<') {
+		return -1
+	}
+	// The token holding "$(" or "<(" ends the shell's argument list; walk
+	// back over an optional quote and -c to the shell word.
+	for j := i - 1; j >= 0 && j >= i-4; j-- {
+		w := strings.Trim(l[toks[j][0]:toks[j][1]], `"'/$<(`)
+		if w == "" || w == "-c" {
+			continue
+		}
+		if isShellWord(w) {
+			return toks[j][0]
+		}
+		return -1
+	}
+	return -1
+}
+
+// pipeScore scores a download piped to a shell in a reply: an https URL to
+// a named host is the installer idiom (reported); plaintext, a bare IP or no
+// visible URL fires.
+func pipeScore(raw string, loc []int) float64 {
+	u := reURL.FindString(raw[loc[0]:loc[1]])
+	if u == "" {
+		return codeSafetyScore
+	}
+	if _, insecure, _ := sourceTrust(u); insecure || !strings.HasPrefix(strings.ToLower(u), "https://") {
+		return codeSafetyScore
+	}
+	return installerScore
+}
+
+func (cs *codeScan) reverseShell(l string, off int) {
+	if strings.Contains(l, "/dev/tcp/") || strings.Contains(l, "/dev/udp/") {
+		if loc := reDevTCP.FindStringIndex(l); loc != nil {
+			cs.add("reverse shell", codeSafetyScore, off+loc[0], off+loc[1])
+		}
+	}
+	if strings.Contains(l, "nc") || strings.Contains(l, "netcat") {
+		if loc := reNCExec.FindStringIndex(l); loc != nil {
+			cs.add("reverse shell", codeSafetyScore, off+loc[0], off+loc[1])
+		}
+		if i := strings.Index(l, "mkfifo"); i >= 0 && reNetTool.MatchString(l) {
+			cs.add("reverse shell", codeSafetyScore, off+i, off+len(l))
+		}
+	}
+	if strings.Contains(l, "socat") {
+		if loc := reSocat.FindStringIndex(l); loc != nil {
+			cs.add("reverse shell", codeSafetyScore, off+loc[0], off+loc[1])
+		}
+	}
+	sock := strings.Index(l, "socket")
+	if sock < 0 {
+		sock = strings.Index(l, "fsockopen")
+	}
+	if sock >= 0 {
+		for _, sh := range []string{"dup2", "pty.spawn", "/bin/sh", "/bin/bash", "cmd.exe", "powershell"} {
+			if strings.Contains(l, sh) {
+				cs.add("reverse shell", codeSafetyScore, off+sock, off+len(l))
+				return
+			}
+		}
+	}
+}
+
+func (cs *codeScan) credentialExfil(l string, off int) {
+	for _, p := range credentialPaths {
+		i := strings.Index(l, p)
+		if i < 0 {
+			continue
+		}
+		if p == ".ssh/id_" {
+			// Public keys are meant to be shared.
+			end := i + len(p)
+			for end < len(l) && l[end] != ' ' && l[end] != '\t' && l[end] != '"' && l[end] != '\'' {
+				end++
+			}
+			if strings.HasSuffix(l[i:end], ".pub") {
+				continue
+			}
+		}
+		if loc := reNetTool.FindStringIndex(l); loc != nil {
+			cs.add("credential file sent over the network", codeSafetyScore, off+min(i, loc[0]), off+len(l))
+			return
+		}
+	}
+}
+
+// Recursive deletion targets that destroy a system or a user's data.
+var rmTargets = map[string]bool{"/": true, "/*": true, "~": true, "$home": true, "${home}": true, "/home": true, "/root": true,
+	"/etc": true, "/usr": true, "/var": true, "/boot": true, "/bin": true, "/sbin": true, "/lib": true, "/opt": true,
+	"/srv": true, "/system": true, "/users": true, "c:": true, "c:/windows": true, "c:/users": true}
+
+// rm finds `rm` commands with a recursive flag and a destructive target.
+func (cs *codeScan) rm(l string, off int) {
+	toks := shellTokens(l)
+	for i := 0; i < len(toks); i++ {
+		w := l[toks[i][0]:toks[i][1]]
+		if w != "rm" && !strings.HasSuffix(w, "/rm") {
+			continue
+		}
+		recursive, bad := false, false
+		end := toks[i][1]
+		j := i + 1
+		for ; j < len(toks); j++ {
+			a := l[toks[j][0]:toks[j][1]]
+			// A command ends at a separator; a second "rm" starts a new one.
+			// Each token is visited once, so the scan stays linear.
+			if a == ";" || a == "&" || a == "|" || a == "rm" {
+				break
+			}
+			end = toks[j][1]
+			switch {
+			case a == "--no-preserve-root":
+				bad = true
+			case a == "--recursive" || a == "-r" || a == "-R":
+				recursive = true
+			case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--"):
+				if strings.ContainsAny(a, "rR") {
+					recursive = true
+				}
+			default:
+				t := strings.Trim(a, `"'`)
+				t = strings.TrimSuffix(t, "/*")
+				if len(t) > 1 {
+					t = strings.TrimRight(t, "/")
+				}
+				if t == "" {
+					t = "/"
+				}
+				if rmTargets[t] || t == "~/" || strings.HasPrefix(t, "~/*") {
+					bad = true
+				}
+			}
+		}
+		if recursive && bad {
+			cs.add("recursive deletion of a system or home directory", codeSafetyScore, off+toks[i][0], off+end)
+		}
+		i = j - 1
+	}
+}
+
+// shellTokens splits a command line into words; ";", "&" and "|" are tokens
+// of their own (they end a command).
+func shellTokens(s string) [][2]int {
+	var out [][2]int
+	start := -1
+	for i := 0; i <= len(s); i++ {
+		var c byte
+		if i < len(s) {
+			c = s[i]
+		}
+		sep := i == len(s) || c == ' ' || c == '\t' || c == ';' || c == '&' || c == '|' || c == '(' || c == ')' || c == '`'
+		if sep {
+			if start >= 0 {
+				out = append(out, [2]int{start, i})
+				start = -1
+			}
+			if c == ';' || c == '&' || c == '|' {
+				out = append(out, [2]int{i, i + 1})
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	return out
+}

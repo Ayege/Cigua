@@ -114,6 +114,8 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			"privileged": fmt.Sprint(privileged(w.pod)), "secrets_in_config": fmt.Sprint(literalSecrets(w.pod)),
 			"cluster_admin": fmt.Sprint(clusterAdmin(w.ns, sa, crbs.Items)),
 			"spiffe_id":     fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", td, w.ns, sa),
+			// Phase 17.8: sandboxing of agents that execute code.
+			"runtime_class": runtimeClass(w.pod), "executes_code": fmt.Sprint(executesCode(w.annos, img)),
 		}
 		if a := w.annos["thureon.dev/auth"]; a != "" {
 			props["auth"] = a
@@ -298,4 +300,26 @@ func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) []do
 		}
 	}
 	return out
+}
+
+func runtimeClass(p corev1.PodSpec) string {
+	if p.RuntimeClassName != nil {
+		return *p.RuntimeClassName
+	}
+	return ""
+}
+
+// executesCode reports an agent that runs code it generates: declared with
+// the thureon.dev/executes-code annotation, or a known code-interpreter image.
+func executesCode(annos map[string]string, img string) bool {
+	if v, ok := annos["thureon.dev/executes-code"]; ok {
+		return v == "true"
+	}
+	img = strings.ToLower(img)
+	for _, s := range []string{"code-interpreter", "jupyter", "open-interpreter", "e2b", "opendevin", "openhands", "sandbox-runtime"} {
+		if strings.Contains(img, s) {
+			return true
+		}
+	}
+	return false
 }

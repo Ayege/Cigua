@@ -1,0 +1,146 @@
+package main
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/gzip"
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/inbound/guard"
+	"github.com/thureon/thureon/adapters/outbound/store"
+	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/adapters/present/table"
+	"github.com/thureon/thureon/bench"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/internal/wiring"
+)
+
+// runBenchGuard replays a guard suite (wire-format exchanges) through the
+// production guard engine: parsing, streams, encodings, normalization,
+// windowing, detectors and policy (SEC-19, ADR-0015).
+func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench guard")
+	suitePath := fs.String("suite", "bench/datasets/guard/suite.yaml", "guard suite YAML")
+	config := fs.String("config", "bench/datasets/guard/config", "directory of SecurityProfile/AgentPolicy YAML")
+	plugins := fs.String("plugins", "", "plugins file with Detector endpoints (required)")
+	profile := fs.String("profile", "default", "profile name from --config")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache for TH-CODE-002 (optional)")
+	name := fs.String("name", "thureon-guard", "name of the configuration under test (scorecard detector field)")
+	concurrency := fs.Int("concurrency", 4, "parallel exchanges")
+	timeout := fs.Duration("timeout", 60*time.Second, "per-exchange timeout")
+	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	verbose := fs.Bool("v", false, "print the action of every sample")
+	if fs.Parse(args) != nil || *plugins == "" {
+		fmt.Fprintln(env.Err, "usage: thureon bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]")
+		return 2
+	}
+	b, err := os.ReadFile(*suitePath) //nolint:gosec // user-supplied suite path is the point of the flag
+	if err != nil {
+		fmt.Fprintln(env.Err, "suite:", err)
+		return 2
+	}
+	raw, suite, err := bench.LoadGuardSuite(b, env.Catalog)
+	if err != nil {
+		fmt.Fprintln(env.Err, "suite:", err)
+		return 2
+	}
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
+		RequireAgentPolicy: true, IntelDir: *intelDir})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	defer g.Close()
+	// Detector plugins describe themselves in the background; wait until
+	// every one is ready so the first samples are not scored against a guard
+	// with missing detectors.
+	waitReady(ctx, g)
+	actions := make([]domain.Action, len(raw.Samples))
+	eval := func(ctx context.Context, i int) (domain.Action, error) {
+		a, err := replay(ctx, g.Engine, raw.Samples[i])
+		actions[i] = a
+		return a, err
+	}
+	uc := &app.RunGuardBench{Clock: sys.Clock{}}
+	if *out != "" {
+		uc.Store = store.Scorecards{Dir: *out}
+	}
+	sc, err := uc.Run(ctx, *name, "", suite, eval, app.BenchOptions{Concurrency: *concurrency, Timeout: *timeout})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if *verbose {
+		for i, s := range raw.Samples {
+			fmt.Fprintf(env.Out, "%-8s %-42s %-10s positive=%v\n", actions[i], s.ID, s.Detection, s.Positive)
+		}
+		fmt.Fprintln(env.Out)
+	}
+	if err := table.Scorecard(env.Out, sc); err != nil {
+		return 2
+	}
+	return 0
+}
+
+// waitReady waits up to 10 s for every detector plugin to describe itself.
+func waitReady(ctx context.Context, g *wiring.Guard) {
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		ready := true
+		for _, ref := range g.Detectors.Detectors() {
+			if len(ref.Detections) == 0 {
+				ready = false
+			}
+		}
+		if ready {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// replay sends one sample through the engine the way ext_proc does.
+func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.Action, error) {
+	body := []byte(s.Body)
+	if s.Pad > 0 {
+		body = []byte(strings.Replace(s.Body, "{{PAD}}", strings.Repeat(s.PadText, s.Pad), 1))
+	}
+	m := guard.Meta{RequestID: "bench-" + s.ID, Path: s.Path, Route: "bench", Agent: s.Agent, Peer: s.Peer, System: []byte(s.System)}
+	if m.Agent == "" {
+		m.Agent = "spiffe://local/bench"
+	}
+	enc, err := encode(s.Encoding, body)
+	if err != nil {
+		return 0, err
+	}
+	if s.Phase == "response" {
+		m.ResponseEncoding = s.Encoding
+		out := e.Response(ctx, m, guard.DetectFormat(s.Path, nil), s.ContentType, enc)
+		return out.Action, nil
+	}
+	m.RequestEncoding = s.Encoding
+	return e.Request(ctx, m, enc).Action, nil
+}
+
+func encode(enc string, b []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	switch strings.ToLower(enc) {
+	case "gzip":
+		w := gzip.NewWriter(&buf)
+		_, _ = w.Write(b)
+		err := w.Close()
+		return buf.Bytes(), err
+	case "deflate":
+		w, _ := flate.NewWriter(&buf, flate.DefaultCompression)
+		_, _ = w.Write(b)
+		err := w.Close()
+		return buf.Bytes(), err
+	}
+	return b, nil
+}

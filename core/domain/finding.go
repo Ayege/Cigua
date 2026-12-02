@@ -9,11 +9,15 @@ type Span struct {
 
 // Content is one unit of traffic or text to inspect.
 type Content struct {
-	RequestID  string
-	Direction  Direction
-	Protocol   Protocol
-	Body       []byte
-	Grounding  []byte            // reference context for contextual-grounding checks
+	RequestID string
+	Direction Direction
+	Protocol  Protocol
+	Body      []byte
+	Grounding []byte // reference context for contextual-grounding checks
+	// System is the request's trusted instructions, set on responses. Only
+	// the built-in prompt-leak rule (TH-SPL-001) reads it; it is never sent
+	// to plugins.
+	System     []byte
 	Attributes map[string]string // spiffe_id, model, tool, tenant, language, format
 }
 
@@ -78,6 +82,20 @@ type Verdict struct {
 	FailedDetectors []string
 	Redacted        []byte // replacement body when Action == ActionRedact
 	Latency         time.Duration
+	// Control says which kind of control decided (ADR-0018): "flow",
+	// "policy" or "approval" (deterministic), or "detector" (probabilistic).
+	Control string
+	// Coverage carries the measured quality of the detectors that fired
+	// (ADR-0018), keyed by detection id.
+	Coverage map[DetectionID]DetectorQuality
+}
+
+// DetectorQuality is a detector's measured result on its Bench suite.
+type DetectorQuality struct {
+	Detector, Version string
+	Recall, FPR       float64
+	// Status is "covered", "below-target" or "unmeasured".
+	Status string
 }
 
 // MaxSeverity returns the highest severity among findings.

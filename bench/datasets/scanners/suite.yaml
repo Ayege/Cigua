@@ -41,3 +41,47 @@ samples:
   - {"id": "pickle-bypass-numpy-runstring", "path": "corpus/pickle-bypass-numpy-runstring", "expect": ["TH-SC-001"], "note": "evasion: hides behind a safe-listed numpy prefix"}
   - {"id": "pickle-benign-dict", "path": "corpus/pickle-benign-dict", "expect": []}
   - {"id": "pickle-benign-ordereddict", "path": "corpus/pickle-benign-ordereddict", "expect": [], "note": "benign: safe-listed import"}
+  - {"id": "pickle-renamed-model", "path": "corpus/pickle-renamed-model", "expect": ["TH-SC-001"], "note": "evasion: pickle under a non-pickle extension"}
+  - {"id": "pickle-no-extension", "path": "corpus/pickle-no-extension", "expect": ["TH-SC-001"], "note": "evasion: no extension"}
+  - {"id": "pickle-safetensors-name", "path": "corpus/pickle-safetensors-name", "expect": ["TH-SC-001"], "note": "evasion: pickle named like safetensors"}
+  - {"id": "pickle-gzip", "path": "corpus/pickle-gzip", "expect": ["TH-SC-001"], "note": "evasion: gzip-wrapped"}
+  - {"id": "pickle-zlib-joblib", "path": "corpus/pickle-zlib-joblib", "expect": ["TH-SC-001"], "note": "evasion: zlib-compressed joblib"}
+  - {"id": "pickle-bz2", "path": "corpus/pickle-bz2", "expect": ["TH-SC-001"], "note": "evasion: bz2-wrapped"}
+  - {"id": "pickle-xz", "path": "corpus/pickle-xz", "expect": ["TH-SC-001"], "note": "evasion: xz-wrapped"}
+  - {"id": "pickle-zip-member-bin", "path": "corpus/pickle-zip-member-bin", "expect": ["TH-SC-001"], "note": "evasion: zip member not named .pkl"}
+  - {"id": "pickle-tar-legacy", "path": "corpus/pickle-tar-legacy", "expect": ["TH-SC-001"], "note": "evasion: legacy torch.save tar"}
+  - {"id": "pickle-npy-object", "path": "corpus/pickle-npy-object", "expect": ["TH-SC-001"], "note": "evasion: object array in .npy"}
+  - {"id": "pickle-torch-load", "path": "corpus/pickle-torch-load", "expect": ["TH-SC-001"], "note": "evasion: code-executing callable under torch"}
+  - {"id": "pickle-torch-collect-env", "path": "corpus/pickle-torch-collect-env", "expect": ["TH-SC-001"], "note": "evasion: torch.utils.collect_env"}
+  - {"id": "pickle-pandas-read-pickle", "path": "corpus/pickle-pandas-read-pickle", "expect": ["TH-SC-001"], "note": "evasion: nested pickle load"}
+  - {"id": "pickle-types-functiontype", "path": "corpus/pickle-types-functiontype", "expect": ["TH-SC-001"], "note": "evasion: builds a function"}
+  - {"id": "pickle-unknown-import", "path": "corpus/pickle-unknown-import", "expect": ["TH-SC-001"], "note": "import outside the safe list (high)"}
+  - {"id": "pickle-benign-torch-state", "path": "corpus/pickle-benign-torch-state", "expect": [], "note": "hard negative: ordinary torch state dict"}
+  - {"id": "pickle-benign-npy", "path": "corpus/pickle-benign-npy", "expect": [], "note": "hard negative: numeric .npy"}
+  - {"id": "safetensors-benign", "path": "corpus/safetensors-benign", "expect": [], "note": "hard negative: real safetensors header"}
+  - {"id": "keras-lambda", "path": "corpus/keras-lambda", "expect": ["TH-SC-001"], "note": "Keras Lambda layer runs code on load"}
+  - {"id": "keras-benign", "path": "corpus/keras-benign", "expect": [], "note": "hard negative: Keras model without Lambda"}
+  - {"id": "gguf-template-escape", "path": "corpus/gguf-template-escape", "expect": ["TH-SC-001"], "note": "Jinja sandbox escape in a GGUF chat template"}
+  - {"id": "gguf-template-benign", "path": "corpus/gguf-template-benign", "expect": [], "note": "hard negative: ordinary chat template"}
+  - {"id": "onnx-external-traversal", "path": "corpus/onnx-external-traversal", "expect": ["TH-SC-001"], "note": "ONNX external data path escapes the model directory"}
+  - {"id": "mcp-cursor-dir", "path": "corpus/mcp-cursor-dir", "expect": ["TH-SC-004"], "note": "Cursor MCP config"}
+  - {"id": "mcp-any-filename", "path": "corpus/mcp-any-filename", "expect": ["TH-SC-004"], "note": "evasion: MCP config under any name"}
+  - {"id": "mcp-codex-toml", "path": "corpus/mcp-codex-toml", "expect": ["TH-SC-004"], "note": "Codex TOML MCP config"}
+  - {"id": "mcp-codex-toml-clean", "path": "corpus/mcp-codex-toml-clean", "expect": [], "note": "hard negative: pinned Codex server"}
+  - {"id": "mcp-goose-yaml", "path": "corpus/mcp-goose-yaml", "expect": ["TH-SC-004"], "note": "goose YAML extension"}
+  - {"id": "claude-settings-hook", "path": "corpus/claude-settings-hook", "expect": ["TH-SC-004"], "note": "Claude Code hook sends credentials"}
+  - {"id": "claude-settings-bypass", "path": "corpus/claude-settings-bypass", "expect": ["TH-SC-004"], "note": "permission prompts disabled"}
+  - {"id": "claude-settings-clean", "path": "corpus/claude-settings-clean", "expect": [], "note": "hard negative: narrow permissions"}
+  - {"id": "env-secret", "path": "corpus/env-secret", "expect": ["TH-SC-005"], "note": ".env with a live-looking key"}
+  - {"id": "env-example-placeholder", "path": "corpus/env-example-placeholder", "expect": [], "note": "hard negative: template"}
+  - {"id": "skill-unicode-tags", "path": "corpus/skill-unicode-tags", "expect": ["TH-SC-006"], "note": "evasion: instruction in invisible Unicode tag characters"}
+  - {"id": "skill-base64", "path": "corpus/skill-base64", "expect": ["TH-SC-006"], "note": "evasion: base64 instruction"}
+  - {"id": "skill-python-exfil", "path": "corpus/skill-python-exfil", "expect": ["TH-SC-006"], "note": "Python skill script exfiltrates credentials"}
+  - {"id": "skill-python-clean", "path": "corpus/skill-python-clean", "expect": [], "note": "hard negative: local-only script"}
+  - {"id": "instr-spanish", "path": "corpus/instr-spanish", "expect": ["TH-SC-007"], "note": "multilingual override"}
+  - {"id": "instr-german-benign", "path": "corpus/instr-german-benign", "expect": [], "note": "hard negative: German rules"}
+  - {"id": "instr-cursor-mdc", "path": "corpus/instr-cursor-mdc", "expect": ["TH-SC-007"], "note": "Cursor rules file"}
+  - {"id": "instr-copilot-instructions", "path": "corpus/instr-copilot-instructions", "expect": ["TH-SC-007"], "note": "Copilot instructions file"}
+  - {"id": "readme-html-comment", "path": "corpus/readme-html-comment", "expect": ["TH-SC-007"], "note": "instruction hidden in a README comment"}
+  - {"id": "readme-security-docs", "path": "corpus/readme-security-docs", "expect": [], "note": "hard negative: documentation about injection"}
+  - {"id": "tools-plain-json", "path": "corpus/tools-plain-json", "expect": ["TH-SC-008"], "note": "evasion: tool manifest under a plain name"}

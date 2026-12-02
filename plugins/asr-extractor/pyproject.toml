@@ -1,0 +1,21 @@
+[project]
+name = "thureon-asr-extractor"
+version = "0.1.0"
+description = "Thureon Extractor plugin: audio transcription via faster-whisper (CTranslate2), with an audio-seconds budget checked before decoding"
+requires-python = ">=3.12,<3.14"
+license = "Apache-2.0"
+dependencies = [
+  "thureon-sdk",
+  "faster-whisper==1.2.1",
+  "av==19.0.2",
+  "numpy==2.5.5",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+thureon-sdk = { path = "../../sdk/python", editable = true }
+
+[tool.uv]
+package = false

@@ -5,12 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/outbound/scanapi"
 )
 
 func init() { registry = append(registry, approvalCommands) }
@@ -39,25 +38,23 @@ func runApprovals(op string) func(context.Context, *cli.Env, []string) int {
 			method, path = http.MethodPost, "/v1/approvals/"+pos[0]+"/"+op
 			body, _ = json.Marshal(map[string]string{"reason": *reason})
 		}
-		req, _ := http.NewRequestWithContext(ctx, method, *api+path, bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Thureon-Approver", *approver)
-		if k := env.Getenv("THUREON_API_KEY"); k != "" {
-			req.Header.Set("Authorization", "Bearer "+k)
+		// Deciding needs an approver key; listing works with either key.
+		k := env.Getenv("THUREON_APPROVER_KEY")
+		if k == "" {
+			k = env.Getenv("THUREON_API_KEY")
 		}
-		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+		c := &scanapi.Client{BaseURL: *api, Token: k}
+		b, code, err := c.Raw(ctx, method, path, body, http.Header{"X-Thureon-Approver": {*approver}})
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
 		var pretty bytes.Buffer
 		if json.Indent(&pretty, b, "", "  ") == nil {
 			b = pretty.Bytes()
 		}
 		fmt.Fprintln(env.Out, string(b))
-		if resp.StatusCode >= 300 {
+		if code >= 300 {
 			return 1
 		}
 		return 0

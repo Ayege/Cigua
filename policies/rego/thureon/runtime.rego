@@ -32,7 +32,17 @@ failure_flag if {
 	input.profile.failure_mode != "closed"
 }
 
+# Size must not buy a fail-open (T129): content larger than one inspection
+# window that a detector could not finish is blocked, whatever the failure
+# mode. Otherwise padding a prompt past a detector's deadline disables it.
+oversize_failure if {
+	count(input.failed_detectors) > 0
+	input.content.bytes > input.content.window_bytes
+}
+
 candidate contains a if some a in fired_actions
+
+candidate contains "block" if oversize_failure
 
 candidate contains "block" if failure_block
 
@@ -47,6 +57,8 @@ reasons contains sprintf("%s fired (action %s)", [id, rule(id).action]) if some 
 reasons contains sprintf("detector(s) failed with failure mode closed: %v", [input.failed_detectors]) if failure_block
 
 reasons contains sprintf("detector(s) failed with failure mode open: %v", [input.failed_detectors]) if failure_flag
+
+reasons contains sprintf("detector(s) %v could not inspect %d bytes of content; oversized content fails closed", [input.failed_detectors, input.content.bytes]) if oversize_failure
 
 decision := {
 	"action": action,

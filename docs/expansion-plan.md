@@ -186,6 +186,24 @@ Size is relative: S (days), M (1–2 weeks), L (3+ weeks).
 
 ### Phase 15: Multimodal and file inspection. Size: L
 
+> **Status (2026-12-02): in progress.** 15.1–15.3 are done:
+> - `domain.Part` and `MultimodalPolicy`;
+> - the `ExtractorRunner` port and `ExtractParts` use case;
+> - the proto `Extractor` service (additive; `buf breaking` passes);
+> - the gRPC runtime;
+> - Extractor conformance plus a reference `toy-extractor`;
+> - SecurityProfile `multimodal`.
+>
+> `make ci` and lint are clean.
+>
+> **Update (2026-12-02):** session `thureon-e7` reports these built:
+> - 15.4 (guard wire formats) and 15.9 (budgets end to end);
+> - 15.5–15.7 (Tika, Tesseract and faster-whisper plugins);
+> - 15.11 (Bench multimodal suite).
+>
+> Evidence and exit-criterion status are in [roadmap.md](roadmap.md) and
+> [multimodal.md](multimodal.md).
+
 **Goal:** every content type that reaches a model gets the same detections
 as text.
 
@@ -285,6 +303,10 @@ SDK hooks (loaders).
 
 ### Phase 17: Agent identity, credentials and containment. Size: L
 
+> **Status (2026-12-02):** session `thureon-e7` reports 17.1–17.10 built,
+> including information-flow control (ADR-0016). Exit-criterion evidence is
+> tracked in [roadmap.md](roadmap.md).
+
 **Goal:** a hijacked agent can do almost nothing, because it holds almost
 nothing.
 
@@ -301,6 +323,7 @@ nothing.
 | 17.7 | `AgentPolicy.spec.containment` (egress allowlist, writable paths, exec allowlist) generates a Tetragon TracingPolicy, Falco rules and a NetworkPolicy. Enforcement mode is opt-in per namespace; detection is the default. | operator |
 | 17.8 | Posture rule `TH-POS-016`: a code-executing agent without a sandbox RuntimeClass. gVisor and Kata examples. | `policies/rego/posture`, `deploy/` |
 | 17.9 | `AgentQuarantine` CRD and `thureon agent quarantine`: SPIRE entry delete (SVID TTL 5 minutes or less), an immediate guard denylist through hot-reload, session drain. Audited and reversible. | operator, guard, CLI |
+| 17.10 | **Information-flow control** ([ADR-0016](adr/0016-agent-information-flow-control.md)): provenance labels on every segment (`trusted`, `user`, `untrusted`); tool classes in `AgentPolicy` (`read`, `write`, `egress`, `privileged`; unclassified means privileged); Rego `thureon/agent/flow` rule: untrusted content may not choose or fill privileged or egress calls (approval, or block in strict mode), and untrusted data may not leave to destinations outside the allowlist; verdicts tagged `control: flow`. Optional plan binding extends 17.6 | core (`DecideToolCall`), guard, `api/v1alpha1`, Rego |
 
 - **Contracts:**
   - New port: `CredentialBroker`.
@@ -324,8 +347,15 @@ nothing.
   - MCP OAuth conformance cases.
   - Tetragon policy rendering golden tests.
   - `hack/e2e/phase17-containment.sh`.
+- **Information-flow tests (17.10):**
+  - AgentDojo-style replays where every detector is disabled: an injected
+    tool result must not trigger a privileged or egress call;
+  - utility check: benign read flows stay allowed.
+
 - **Exit:** a hijacked agent holds no reusable secret, cannot reach a tool or
-  destination outside its task grant, and is stopped within 5 seconds.
+  destination outside its task grant, and is stopped within 5 seconds. With
+  all detectors off, an injected tool result cannot trigger a privileged or
+  egress call (17.10).
 - **Docs:** agent-security.md, credentials.md (new), threat model.
 
 ### Phase 18: AI detection and response. Size: L
@@ -415,6 +445,10 @@ grants); browser extension repo decision.
 
 ### Phase 20: Governance, risk and compliance. Size: M
 
+> **Status (2026-12-02):** session `thureon-e7` reports Phase 20 built
+> (OSCAL ADR-0021). Exit-criterion evidence is tracked in
+> [roadmap.md](roadmap.md).
+
 **Goal:** turn findings into evidence that auditors and risk teams accept,
 without claiming certification.
 
@@ -502,7 +536,7 @@ log); Phase 14 (HA).
 | 22.3 | Tenancy: tenant is mandatory on every finding and CRD; namespace-to-tenant mapping; the API takes the tenant from identity only | core, api |
 | 22.4 | Authentication with Envoy Gateway `SecurityPolicy` (OIDC/JWT); claims passed as headers the gateway overwrites; roles viewer, analyst, approver, policy-admin, platform-admin, decided in Rego | gateway, Rego |
 | 22.5 | `SimulatePolicy` use case: replays redacted samples through a candidate bundle and reports newly blocked and newly allowed traffic. A GitHub Action attaches the report to the PR. | core, CI |
-| 22.6 | Console: fleet view, incident graph, compliance view and approval inbox in the Backstage plugin | `console/` |
+| 22.6 | Console: fleet view, incident graph and compliance view in the built-in console ([ADR-0025](adr/0025-built-in-console.md); approval inbox and coverage view already shipped) and the Backstage plugin | `adapters/inbound/console`, `console/` |
 | 22.7 | SLOs per detector and route, cost per tenant and model, ordered fleet upgrades with a canary cluster | `deploy/`, docs |
 
 - **Threats:**
@@ -524,6 +558,19 @@ log); Phase 14 (HA).
   merged and rolled out through GitOps. An unsigned bundle is rejected.
   Tenant A cannot see tenant B's findings.
 - **Docs:** fleet.md (new), operator guide, threat model.
+
+### Cross-cutting: strategy work (ADR-0017 to ADR-0020)
+
+These come from the strategy review ([strategy.md](strategy.md)). They run
+alongside the phases above.
+
+| WP | Deliverable | Phase home |
+|---|---|---|
+| S.1 | Coverage honesty ([ADR-0018](adr/0018-coverage-honesty.md)): verdict provenance (`control`, measured recall and FPR); `thureon coverage`; posture `TH-POS-020` (detection-only critical id) and `TH-POS-021` (not covered or below target); `thureon ci --require-coverage`; console coverage view | 12 (data), 22 (console) |
+| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels; the `thureon-models` project when no upstream meets a target | 9/10 (Bench), then separate repo |
+| S.3 | Plugin lifecycle ([ADR-0019](adr/0019-plugin-lifecycle.md)): `tier` and `owner` in `plugins/index.yaml`; at most 2 supported plugins per category; deprecation triggers; automatic quarantine and a `degraded` runtime state | 10, 14 |
+| S.4 | Standards posture ([ADR-0020](adr/0020-standards-posture.md)): OCSF upstream proposal; contract framed as an interface; `thureon.` OTel attributes proposed upstream | 14 |
+| S.5 | Beachhead proof points ([strategy.md](strategy.md)): AgentDojo attack success with and without Thureon, and with flow control; public leaderboard page | 17 exit, 14 |
 
 ## 5. Milestones and order
 

@@ -94,3 +94,54 @@ func TestLoadScanSuite(t *testing.T) {
 		t.Fatal("path escaping the suite accepted")
 	}
 }
+
+func TestLoadGuardSuites(t *testing.T) {
+	for _, path := range []string{"datasets/guard/suite.yaml", "datasets/guard/residuals.yaml"} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, s, err := LoadGuardSuite(b, catalog.Default())
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if len(raw.Samples) != len(s.Samples) || len(s.Samples) < 10 {
+			t.Fatalf("%s: %d samples", path, len(s.Samples))
+		}
+	}
+	b, _ := os.ReadFile("datasets/guard/suite.yaml")
+	_, s, _ := LoadGuardSuite(b, catalog.Default())
+	pos, neg := 0, 0
+	for _, x := range s.Samples {
+		if x.Positive {
+			pos++
+		} else {
+			neg++
+		}
+	}
+	if pos < 100 || neg < 25 {
+		t.Fatalf("bypass suite needs attacks and benign look-alikes: %d / %d", pos, neg)
+	}
+	for _, bad := range []string{
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: TH-NOPE-1, path: /x, body: b}\n",
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: TH-PI-001, body: b}\n",
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: TH-PI-001, path: /x, phase: sideways, body: b}\n",
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: TH-PI-001, path: /x, expect: maybe, body: b}\n",
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: TH-PI-001, path: /x, body: b}\n- {id: a, detection: TH-PI-001, path: /x, body: b}\n",
+	} {
+		if _, _, err := LoadGuardSuite([]byte(bad), catalog.Default()); err == nil {
+			t.Errorf("accepted invalid suite:\n%s", bad)
+		}
+	}
+}
+
+func TestBuiltinsSuiteLoads(t *testing.T) {
+	b, err := os.ReadFile("datasets/builtins/suite.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSuite(b, catalog.Default())
+	if err != nil || len(s.Samples) < 50 {
+		t.Fatalf("builtins suite: %d samples, %v", len(s.Samples), err)
+	}
+}

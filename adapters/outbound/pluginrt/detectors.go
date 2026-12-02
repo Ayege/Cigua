@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"sync"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -21,12 +19,12 @@ import (
 // fail and the route's failure mode applies) and are described again in the
 // background until they answer.
 type GRPCDetectors struct {
-	mu      sync.RWMutex
-	refs    []ports.DetectorRef
-	clients map[string]pluginv1.DetectorClient
-	conns   []*grpc.ClientConn
-	stop    chan struct{}
+	set    *pluginSet[pluginv1.DetectorClient, ports.DetectorRef]
+	health health
 }
+
+// Degraded lists detector plugins that are degraded (ADR-0019).
+func (g *GRPCDetectors) Degraded() []string { return g.health.degraded() }
 
 var _ ports.DetectorRunner = (*GRPCDetectors)(nil)
 
@@ -42,43 +40,18 @@ func Dial(endpoint string, useTLS bool) (*grpc.ClientConn, error) {
 // NewGRPCDetectors dials every detector and calls Describe to learn the
 // detection ids and directions it implements.
 func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, error) {
-	g := &GRPCDetectors{clients: map[string]pluginv1.DetectorClient{}, stop: make(chan struct{})}
-	var pending []int
-	for _, s := range specs {
-		if s.Endpoint == "" {
-			g.Close()
-			return nil, fmt.Errorf("detector %s: endpoint required", s.Name)
-		}
-		conn, err := Dial(s.Endpoint, s.TLS)
-		if err != nil {
-			g.Close()
-			return nil, fmt.Errorf("detector %s: %w", s.Name, err)
-		}
-		g.conns = append(g.conns, conn)
-		g.clients[s.Name] = pluginv1.NewDetectorClient(conn)
-		g.refs = append(g.refs, ports.DetectorRef{Name: s.Name})
-		if !g.describe(ctx, len(g.refs)-1) {
-			pending = append(pending, len(g.refs)-1)
-		}
+	set, err := newPluginSet(ctx, "detector", specs, func(c grpc.ClientConnInterface) pluginv1.DetectorClient { return pluginv1.NewDetectorClient(c) },
+		func(name string) ports.DetectorRef { return ports.DetectorRef{Name: name} }, describeDetector)
+	if err != nil {
+		return nil, err
 	}
-	if len(pending) > 0 {
-		// The retry loop outlives the startup context on purpose; Close() stops it.
-		go g.retry(context.WithoutCancel(ctx), pending)
-	}
-	return g, nil
+	return &GRPCDetectors{set: set}, nil
 }
 
-// describe fills ref i from the plugin descriptor; false if unavailable.
-func (g *GRPCDetectors) describe(ctx context.Context, i int) bool {
-	g.mu.RLock()
-	name := g.refs[i].Name
-	c := g.clients[name]
-	g.mu.RUnlock()
-	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	desc, err := c.Describe(dctx, &pluginv1.DescribeRequest{})
+func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClient) (ports.DetectorRef, bool) {
+	desc, err := c.Describe(ctx, &pluginv1.DescribeRequest{})
 	if err != nil {
-		return false
+		return ports.DetectorRef{}, false
 	}
 	ref := ports.DetectorRef{Name: name, Version: desc.GetVersion()}
 	for _, id := range desc.GetDetectionIds() {
@@ -87,36 +60,12 @@ func (g *GRPCDetectors) describe(ctx context.Context, i int) bool {
 	for _, d := range desc.GetDirections() {
 		ref.Directions = append(ref.Directions, DirectionFromProto(d))
 	}
-	g.mu.Lock()
-	g.refs[i] = ref
-	g.mu.Unlock()
-	return true
-}
-
-func (g *GRPCDetectors) retry(ctx context.Context, pending []int) {
-	t := time.NewTicker(5 * time.Second)
-	defer t.Stop()
-	for len(pending) > 0 {
-		select {
-		case <-g.stop:
-			return
-		case <-t.C:
-		}
-		var still []int
-		for _, i := range pending {
-			if !g.describe(ctx, i) {
-				still = append(still, i)
-			}
-		}
-		pending = still
-	}
+	return ref, true
 }
 
 // Ready reports whether every detector has answered Describe.
 func (g *GRPCDetectors) Ready() bool {
-	g.mu.RLock()
-	defer g.mu.RUnlock()
-	for _, r := range g.refs {
+	for _, r := range g.set.list() {
 		if len(r.Detections) == 0 {
 			return false
 		}
@@ -125,17 +74,16 @@ func (g *GRPCDetectors) Ready() bool {
 }
 
 // Detectors implements ports.DetectorRunner.
-func (g *GRPCDetectors) Detectors() []ports.DetectorRef {
-	g.mu.RLock()
-	defer g.mu.RUnlock()
-	return append([]ports.DetectorRef(nil), g.refs...)
-}
+func (g *GRPCDetectors) Detectors() []ports.DetectorRef { return g.set.list() }
 
 // Detect implements ports.DetectorRunner.
 func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Content) (ports.DetectResult, error) {
-	cl, ok := g.clients[name]
+	cl, ok := g.set.client(name)
 	if !ok {
 		return ports.DetectResult{}, fmt.Errorf("unknown detector %q", name)
+	}
+	if !g.health.allow(name) {
+		return ports.DetectResult{}, fmt.Errorf("detector %s: %w", name, ErrDegraded)
 	}
 	resp, err := cl.Detect(ctx, &pluginv1.DetectRequest{
 		RequestId:        c.RequestID,
@@ -145,6 +93,11 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 		GroundingContext: c.Grounding,
 		Attributes:       c.Attributes,
 	})
+	// A cancelled call (the guard's own deadline after another detector
+	// decided, or the client went away) says nothing about plugin health.
+	if ctx.Err() == nil {
+		g.health.record(name, err)
+	}
 	if err != nil {
 		return ports.DetectResult{}, err
 	}
@@ -160,16 +113,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 }
 
 // Close closes all connections.
-func (g *GRPCDetectors) Close() {
-	select {
-	case <-g.stop:
-	default:
-		close(g.stop)
-	}
-	for _, c := range g.conns {
-		_ = c.Close()
-	}
-}
+func (g *GRPCDetectors) Close() { g.set.Close() }
 
 // DirectionToProto maps a domain direction to the wire enum.
 func DirectionToProto(d domain.Direction) pluginv1.Direction {

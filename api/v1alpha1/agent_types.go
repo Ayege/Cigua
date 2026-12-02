@@ -1,0 +1,98 @@
+package v1alpha1
+
+import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+// ToolClass assigns a capability class to tools (ADR-0016). A tool no class
+// matches counts as privileged (fail closed).
+type ToolClass struct {
+	Server string `json:"server,omitempty"`
+	Tool   string `json:"tool"`
+	// +kubebuilder:validation:Enum=read;write;egress;privileged
+	Class string `json:"class"`
+}
+
+// FlowControl configures information-flow control (ADR-0016, Phase 17.10).
+type FlowControl struct {
+	// Mode: approve (default) asks a human; strict blocks; monitor only
+	// reports, for rollout.
+	// +kubebuilder:validation:Enum=approve;strict;monitor
+	Mode string `json:"mode,omitempty"`
+	// EgressDestinations are hosts (globs) that egress tools may send data
+	// to after the agent read untrusted content.
+	EgressDestinations []string `json:"egressDestinations,omitempty"`
+}
+
+// Grant is a task-scoped permission (Phase 17.5). Grants in the policy are
+// written by whoever may edit the AgentPolicy (Kubernetes RBAC); runtime
+// grants come from approver keys through the Scan API. An agent never
+// grants itself.
+type Grant struct {
+	Name  string     `json:"name"`
+	Tools []ToolRule `json:"tools"`
+	// TTL bounds how long the grant lives after it is first used ("15m").
+	TTL string `json:"ttl,omitempty"`
+	// MaxCalls bounds matching calls (0: unlimited).
+	MaxCalls int `json:"maxCalls,omitempty"`
+	// DataScopes are labels the broker and policies can check.
+	DataScopes []string `json:"dataScopes,omitempty"`
+	// Session binds the grant to one task or session id.
+	Session string `json:"session,omitempty"`
+}
+
+// Containment limits what an agent workload can do on its node (Phase 17.7).
+// It is rendered into a Tetragon TracingPolicy, Falco rules and a
+// NetworkPolicy; detection is the default, enforcement is opt-in.
+type Containment struct {
+	// Selector picks the agent pods (matchLabels).
+	Selector map[string]string `json:"selector"`
+	// Egress are allowed destinations: CIDRs or "cidr:port".
+	Egress []string `json:"egress,omitempty"`
+	// WritablePaths are path prefixes the agent may write.
+	WritablePaths []string `json:"writablePaths,omitempty"`
+	// Exec are binaries the agent may execute (absolute paths).
+	Exec []string `json:"exec,omitempty"`
+	// Enforce kills violating processes (Tetragon Sigkill) and applies the
+	// NetworkPolicy. Default false: detect and alert only.
+	Enforce bool `json:"enforce,omitempty"`
+}
+
+// AgentQuarantineSpec stops one agent identity (Phase 17.9, kill switch).
+type AgentQuarantineSpec struct {
+	// Agent is the SPIFFE id (no globs: a quarantine names one identity).
+	Agent  string `json:"agent"`
+	Reason string `json:"reason"`
+	// Until ends the quarantine (RFC 3339); empty means until deleted.
+	Until string `json:"until,omitempty"`
+}
+
+// AgentQuarantine blocks all traffic of one agent identity at every guard.
+// +kubebuilder:object:root=true
+type AgentQuarantine struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              AgentQuarantineSpec `json:"spec"`
+}
+
+// AgentQuarantineList lists quarantines.
+// +kubebuilder:object:root=true
+type AgentQuarantineList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []AgentQuarantine `json:"items"`
+}
+
+// MCPAuthSpec makes the guard the OAuth 2.1 enforcement point for an MCP
+// route (Phase 17.4).
+type MCPAuthSpec struct {
+	Resource             string      `json:"resource"`
+	Issuers              []MCPIssuer `json:"issuers"`
+	AuthorizationServers []string    `json:"authorizationServers,omitempty"`
+	RequiredScopes       []string    `json:"requiredScopes,omitempty"`
+	KeepToken            bool        `json:"keepToken,omitempty"`
+}
+
+// MCPIssuer is a trusted token issuer with its JWKS (JSON, inline).
+type MCPIssuer struct {
+	Issuer string `json:"issuer"`
+	JWKS   string `json:"jwks"`
+}

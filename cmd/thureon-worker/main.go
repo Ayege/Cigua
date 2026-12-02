@@ -16,6 +16,7 @@ import (
 
 	"github.com/thureon/thureon/adapters/inbound/events"
 	outevents "github.com/thureon/thureon/adapters/outbound/events"
+	"github.com/thureon/thureon/adapters/outbound/intel"
 	"github.com/thureon/thureon/adapters/outbound/opa"
 	"github.com/thureon/thureon/adapters/outbound/pluginrt"
 	"github.com/thureon/thureon/adapters/outbound/sys"
@@ -30,6 +31,9 @@ var version = "0.0.0-dev"
 func main() {
 	addr := flag.String("listen", ":8080", "CloudEvents receiver address")
 	plugins := flag.String("plugins", "", "plugins file (Scanner plugins)")
+	intelDir := flag.String("intel-dir", os.Getenv("THUREON_INTEL_DIR"), "threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume)")
+	names := flag.Bool("sync-names", false, "sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (TH-CODE-004)")
+	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -70,9 +74,32 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
+	if *names && *intelDir != "" {
+		go syncNames(ctx, log, *intelDir, *interval)
+	}
 	log.Info("thureon-worker ready", "listen", *addr, "scanners", len(scanners.Scanners()))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("serve", "err", err)
 		os.Exit(1)
+	}
+}
+
+// syncNames refreshes the registry name lists now and then every interval.
+// A failed source keeps its previous snapshot.
+func syncNames(ctx context.Context, log *slog.Logger, dir string, every time.Duration) {
+	s := &intel.NameSyncer{Dir: dir, UserAgent: "thureon-worker/" + version}
+	for {
+		res, err := s.Sync(ctx, intel.DefaultNameSources())
+		for _, r := range res {
+			log.Info("registry names synced", "ecosystem", r.Ecosystem, "names", r.Names, "previous", r.Previous)
+		}
+		if err != nil {
+			log.Error("registry names sync", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
 	}
 }

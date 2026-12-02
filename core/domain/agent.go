@@ -11,6 +11,12 @@ type ToolCall struct {
 	Tool      string
 	Arguments map[string]any
 	Protocol  Protocol
+	// Session is the task or session the call belongs to (plan conformance).
+	Session string
+	// ArgsInspected is set when the adapter already ran the detectors on the
+	// arguments (the guard inspects every TOOL_CALL segment), so the use
+	// case does not inspect them a second time.
+	ArgsInspected bool
 }
 
 // Statement is an in-toto attestation statement (v1) in domain form.
@@ -120,6 +126,13 @@ type AgentPolicy struct {
 	RequireApproval []ToolRule
 	DefaultAction   Action   // when no rule matches (default block: zero trust)
 	AllowedPeers    []string // A2A: agent ids this agent may call
+	// Information-flow control (ADR-0016).
+	ToolClasses        []ToolClass
+	FlowMode           string   // approve (default), strict, monitor
+	EgressDestinations []string // hosts egress tools may reach after untrusted content
+	// Task grants (Phase 17.5).
+	RequireGrant bool
+	Grants       []Grant
 }
 
 // ApprovalStatus is the state of a human-approval request.

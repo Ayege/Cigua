@@ -135,6 +135,9 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	sf.register(fs)
 	sarifPath := fs.String("sarif", "thureon.sarif", "SARIF output file for code scanning (empty to skip)")
 	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to this file")
+	var cov coverageOpts
+	cov.registerShared(fs)
+	fs.StringVar(&cov.require, "require-coverage", "", "fail when an id at or above this severity has no detector or control (ADR-0018)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2
@@ -172,6 +175,17 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 		}
 	}
 	writeStepSummary(env, profile, findings, passed, reasons)
+	if cov.require != "" {
+		cov.plugins, cov.profile = sf.plugins, sf.profile
+		rep, err := coverageReport(ctx, cov)
+		if err != nil {
+			fmt.Fprintln(env.Err, "coverage:", err)
+			return 2
+		}
+		if rc := requireCoverage(env, rep, cov.require); rc != 0 {
+			return rc
+		}
+	}
 	if !passed {
 		fmt.Fprintln(env.Out, "\nRESULT: FAIL")
 		for _, r := range reasons {

@@ -5,7 +5,227 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 
 ## [Unreleased]
 
+### Security
+- Information-flow control for agents (ADR-0016, Phase 17.10): the guard
+  labels every segment `trusted`, `user` or `untrusted` (tool results, other
+  agents, text extracted from media) and remembers, per agent session, SHA-256
+  hashes of the values in untrusted content (never the content). `AgentPolicy`
+  gains `toolClasses` (`read`, `write`, `egress`, `privileged`; unclassified
+  means privileged) and `flow` (`approve` default, `strict`, `monitor`;
+  `egressDestinations`). The Rego flow rule (`data.thureon.agent.flow`): a
+  privileged or egress call whose name or arguments come from untrusted content
+  needs approval (blocked in strict mode, `TH-AG-001`), and after untrusted
+  content an egress call to a destination outside the allowlist needs approval.
+  Read calls stay allowed. Verified with no detectors at all
+  (`TestFlowControlHoldsWhenDetectionMisses`).
+- MCP authorization enforcement (Phase 17.4): for a route with
+  `GatewayPolicy.spec.mcpAuth`, the guard checks an OAuth 2.1 bearer JWT on
+  the request headers (also streamable-HTTP GET streams): issuer keys from an
+  inline JWKS (no key fetch on the request path), `exp`/`nbf`, required scopes
+  (403), audience bound to the MCP server (RFC 8707; a token for another
+  resource is refused as `TH-AG-008`), RFC 9728 metadata at
+  `/.well-known/oauth-protected-resource`, `WWW-Authenticate` challenges, and
+  the client token is stripped before the MCP server. `none` and HMAC are refused.
+- Kill switch (Phase 17.9): new `AgentQuarantine` CRD (rendered by the
+  operator into the guard config) and `POST/DELETE/GET /v1/quarantine`
+  (approver keys) block all traffic of one identity at every guard: header
+  phase, requests, in-flight responses and `/v1/toolcall`. `thureon agent
+  quarantine|release --api URL...` reaches every replica at once; the guard
+  re-reads its config every 2 s (`-reload-interval`).
+- Task grants (Phase 17.5): `AgentPolicy.spec.grants[]` (tools, ttl from first
+  use, maxCalls, dataScopes, session) and `requireGrant` (no live grant means
+  deny); runtime grants from approver keys (`POST /v1/grants`, `thureon agent
+  grant`), capped at 8 h. An agent cannot grant itself.
+- Upstream credential injection (Phase 17.1–17.3): new `thureon-broker`
+  (mTLS with a SPIFFE caller allowlist, `POST /v1/mint`) mints credentials of
+  15 minutes or less, bound to one audience, cached per agent, tool and task,
+  rate-limited and audited, from Kubernetes Secrets, RFC 8693 token exchange,
+  AWS STS web identity, GCP Workload Identity Federation or Entra federated
+  credentials (plain HTTP, no cloud SDKs). On routes with
+  `GatewayPolicy.spec.credentialAudience` (or `-credential-route`), the guard
+  removes whatever credential the agent sent and injects the minted one; a
+  refused mint blocks the request. Helm `broker.enabled` (default false).
+- Plan conformance (Phase 17.6): `POST /v1/plans` and
+  `thureon_sdk.agent.ThureonAgent.submit_plan` declare the tools of a task;
+  calls outside the plan need approval and are reported as `TH-AG-001`. The
+  first plan for a session wins; only approver keys replace it.
+- Approvals, grants and quarantines are written to the tamper-evident audit
+  log when `-audit-log DIR` is set; a change that cannot be audited is refused.
+- Media inspection in the guard (Phase 15.4, 15.9): images, audio, PDFs and
+  files in OpenAI, Open Responses, Anthropic, Gemini, MCP and A2A messages are
+  extracted by Extractor plugins and inspected like text; detections on them
+  also report `TH-PI-004` (injection in an image or audio), `TH-PI-005`
+  (hidden text) and `TH-DLP-003` (sensitive data in a file). Remote URLs are
+  never fetched; parts that cannot be inspected are flagged in prompts and
+  blocked in tool calls and results; at most 32 parts per message; profile
+  budgets apply.
+- Tool-call arguments the guard already inspected are no longer inspected a
+  second time in `DecideToolCall` (duplicate findings).
+- Inspection-bypass fixes from the 2026-12-02 black-box test
+  ([ADR-0015](docs/adr/0015-inspect-by-default.md), threats T129–T133). About
+  70 confirmed bypasses of the guard and the scanners are closed and kept as
+  regression tests.
+  - **Inspect by default.** The guard inspects every string of the decoded
+    JSON document, not a list of known fields: assistant history, unknown
+    roles and block types, tool definitions, `reasoning_content`, thinking
+    blocks, text in `data:` URLs, and every field of an MCP result
+    (`structuredContent`, resources, prompts, schema descriptions, errors,
+    server-to-client requests). Unknown JSON APIs (Ollama, Gemini, Bedrock,
+    legacy completions, Assistants) are inspected whole (`FormatJSON`).
+  - **Unreadable bodies are refused**: malformed JSON on a JSON API and
+    duplicate object keys (400, or 502 for upstream replies). The protocol is
+    detected from the decoded document, so an escaped `jsonrpc` key, a
+    JSON-RPC batch, a query string or a trailing slash no longer changes how
+    a body is read.
+  - **Streams.** Tool calls in SSE and NDJSON streams are reassembled and
+    authorized (OpenAI, Anthropic, Open Responses, Gemini, Bedrock, Ollama,
+    legacy `function_call`); MCP replies over SSE are inspected; text deltas
+    are joined per JSON path for any provider.
+  - **Size.** Content over 64 KiB is inspected in overlapping windows, and a
+    detector failure on such content blocks it whatever the failure mode.
+    Padding no longer disables detection. Normalization has no size cut-off.
+  - **Scan API.** Locked without API keys unless on loopback
+    (`-allow-unauthenticated-scan-api` to opt out). New
+    `THUREON_APPROVER_KEYS`: only approver keys decide approvals, and the
+    recorded approver is the key's name. Keys can be bound to agent
+    identities (`name=token@spiffe://...`).
+  - **Zero trust by default.** `-require-agent-policy` defaults to true and
+    applies once any `AgentPolicy` is loaded (Helm
+    `guard.requireAgentPolicy: true`).
+  - **AgentPolicy** argument `deny` values also match percent-encoded and
+    slash-padded forms.
+  - **Model scanner.** Files are selected by content, not extension; gzip,
+    zlib, bz2, xz, zip and tar are unwrapped; `.npy` object arrays scanned;
+    the package-prefix safe list is replaced by exact callables; an import
+    outside the safe list is **high** (was medium) and fails the default
+    gate; Keras Lambda layers, GGUF chat-template escapes and ONNX
+    external-data path traversal are reported.
+  - **Agent-config scanner.** MCP configs and tool manifests are recognized
+    by structure under any filename (also Codex TOML, goose YAML); Claude
+    settings hooks and permissions, `.env` files, more instruction files and
+    HTML comments in markdown are scanned; Unicode tag characters and base64
+    in skills are decoded; Python and other skill scripts are checked for
+    credential exfiltration; override phrases in seven more languages.
+  - **Normalization** also handles Unicode tag characters, bidi controls,
+    variation selectors, combining marks, mathematical and enclosed letters,
+    HTML entities, percent-encoding, hex, base32, split and nested base64,
+    single leet digits and punctuation-separated letters (ADR-0010 amended).
+  - **`TH-EXF-001`** covers links, bare URLs, `<a href>`, every auto-loading
+    element and CSS `url()`, data in subdomains, fragments and user-info, and
+    runs on tool calls.
+  - **`TH-CODE-002/003`** cover dependency files (`requirements`,
+    `package.json`, `pyproject`), conda, cargo, go and gem, and installs from
+    plaintext or untrusted indexes.
+
+### Changed
+- README restructured around the strategy:
+  - tagline: enforcement that holds when detection misses, detection
+    measured in public, no silent gaps;
+  - a "How Thureon protects an agent" diagram;
+  - capabilities now include multimodal, agent credentials and containment,
+    and compliance;
+  - console screenshots;
+  - quick start for `thureon coverage`, `thureon ui` and compliance
+    reports;
+  - updated architecture, standards and layout;
+  - a concise Status with the known gaps.
+- **More behavior changes to review before upgrading (Phase 17):**
+  - information-flow control is on by default (`approve`) for every
+    `AgentPolicy`: after an agent reads untrusted content, privileged and
+    egress calls driven by it need approval. Classify tools with
+    `toolClasses` (unclassified tools are privileged) or set `flow.mode:
+    monitor` while rolling out;
+  - an image or file part in a tool result is blocked unless an Extractor
+    plugin is configured (MCP tools that return screenshots need the OCR
+    extractor);
+  - A2A messages need an allow rule for the method (`message/*`) besides
+    `allowedPeers`.
+- Plugin lifecycle (ADR-0019): `plugins/index.yaml` entries carry `tier`
+  (`supported`, `community`, `deprecated`) and `owner`; the maturity gate
+  enforces an owner and tier on every admitted plugin and at most two
+  supported detector plugins per category. A detector plugin that fails five
+  calls in a row is `degraded`: it is not called (the route's failure mode
+  applies) and is probed again every 30 s.
+- OCSF findings carry Thureon attributes under `unmapped.thureon` (ADR-0020);
+  the flat keys stay for one minor release.
+- **Behavior changes to review before upgrading:**
+  - a tool call from an identity that no `AgentPolicy` covers is blocked once
+    any policy exists;
+  - the Scan API needs `THUREON_API_KEYS` when it listens beyond loopback,
+    and approvals need `THUREON_APPROVER_KEYS` when keys are set;
+  - model files that import anything outside the safe list fail the default
+    scan gate;
+  - tool calls that send encoded query values to hosts outside
+    `allowedRenderDomains` fire `TH-EXF-001`;
+  - requests with duplicate JSON keys or trailing bytes are rejected;
+  - tool definitions in requests are inspected as `TOOL_RESULT`, which fails
+    closed by default.
+- Unreported token usage (streams without `include_usage`) is estimated, so
+  token budgets still count those calls.
+- Coverage ratchet raised to 88% core / 75% adapters (measured 90.4% /
+  78.2%).
+
 ### Added
+- Coverage honesty (ADR-0018): every verdict says which control decided
+  (`control`: `flow`, `policy`, `approval` or `detector`) and, for detectors,
+  the measured recall, FPR and status (`covered`, `below-target`,
+  `unmeasured`) from Bench scorecards, in the Scan API response and OCSF
+  findings. `thureon coverage` lists every enabled id as `deterministic`,
+  `covered`, `below-target` or `not-covered` (external suites decide; internal
+  suites are labeled; a stale scorecard counts as below target) and reports
+  posture findings `TH-POS-020` (critical id with detection only) and
+  `TH-POS-021` (not covered or below target). `thureon ci --require-coverage
+  critical` fails a pipeline on gaps. Targets live in `catalog/targets.yaml`.
+- Phase 10 completion: `TH-CODE-004` (install of a package name its registry
+  does not list, from an offline snapshot synced by `thureon intel sync
+  --names` and the worker) and the built-in code-safety rule
+  (`thureon-code-safety`: downloads piped into a shell, PowerShell
+  download-and-run, destructive `rm -rf`, raw-disk writes, fork bombs, reverse
+  shells, setuid shells, credentials sent with network tools; `TH-CODE-001` in
+  replies, `TH-AG-006` in tool calls).
+- Extractor plugins (Phase 15.5–15.7, ADR-0014): `doc-extractor` (Apache Tika
+  3.4.0 + pdfminer.six; PDF, Office, OpenDocument, RTF, e-mail, EPUB, HTML,
+  with hidden text, comments, alt text, metadata and attachments),
+  `ocr-extractor` (Tesseract 5; low-contrast text; PDF text layer versus
+  rendered page with `--pdf`) and `asr-extractor` (faster-whisper `small`
+  int8, seconds budget checked before decoding). Parsing in child processes
+  with limits; images non-root, read-only, pinned by digest or checksum; each
+  passes `thureon plugin verify --kind extractor`. Python SDK `Extractor`
+  helpers.
+- Containment (Phase 17.7–17.8): `AgentPolicy.spec.containment` (selector,
+  egress, writable paths, exec allowlist, `enforce`) renders a Tetragon
+  `TracingPolicyNamespaced`, Falco rules and, with `enforce: true`, a
+  NetworkPolicy (`thureon agent containment`); detection by default. Posture
+  rule `TH-POS-016` (code-executing agent without a gVisor or Kata
+  RuntimeClass); RuntimeClass examples in `deploy/sandbox`.
+- Governance, risk and compliance (Phase 20, ADR-0021): `catalog/controls.yaml`
+  (OWASP LLM and Agentic, MITRE ATLAS, NIST AI RMF and AI 600-1, ISO/IEC
+  42001, EU AI Act, SOC 2) with a drift test; `thureon compliance report`
+  (evidence, named gaps or not-applicable per control, never "compliant"),
+  OSCAL 1.1.3 assessment results validated against the vendored NIST schema
+  and signed as an in-toto attestation, `compliance verify`, AI system
+  register on `AIAsset.spec.register` with posture rule `TH-POS-017`, system
+  cards, and a hash-chained audit log with signed checkpoints (`thureon audit
+  append|checkpoint|verify`). `hack/e2e/phase20-compliance.sh`.
+- Thureon Bench guard suites (SEC-19): `thureon bench guard` replays
+  wire-format exchanges through the real guard; `guard-bypass` (110 attacks,
+  29 benign look-alikes) is gated in `make bench-gate`, `guard-residuals`
+  tracks 12 open evasions; `bench run --builtin` scores the in-process rules;
+  the scanner corpus grows to 79 samples; a multimodal generator (Phase 15.11).
+- Python SDK: `thureon_sdk.agent` (plan submission, session headers).
+- Built-in `TH-SPL-001` rule (`thureon-prompt-leak`): a reply that repeats
+  the request's system prompt verbatim.
+- Policy denials are findings: `TH-AG-002` (unauthorized tool call),
+  `TH-AG-004` (identity outside the policy), `TH-AG-005` (A2A peer not
+  allowed). Falco rules are tagged `TH-AG-004`/`TH-AG-006`; `thureon verify`
+  and `thureon admit` name `TH-SC-003` on failure.
+- Tests: ext_proc server tests (the package had none), a bypass regression
+  suite, Scan API auth tests, windowing tests, and two fuzz targets:
+  `FuzzCanary` (a marker in any string of any JSON body reaches a detector or
+  the body is refused) and `FuzzParseInstalls`.
+- Helm: PodDisruptionBudgets and topology spread for the guard and Coraza,
+  `image.requireDigest`, `guard.approverKeysSecret`,
+  `guard.allowUnauthenticatedScanAPI`.
 - Threat intel (Phase 12, ADR-0011): `thureon intel sync|list` refreshes an
   offline cache of OSV advisories (GHSA, PYSEC, npm, OpenSSF
   malicious-packages) for the AI package watchlist
@@ -159,7 +379,40 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - ADR-0013 (KServe as optional serving for heavy ML plugins) and ADR-0014
   (multimodal `Extractor` contract; Tika, Tesseract and faster-whisper
   admitted). Expansion plan §6 decisions resolved.
+- Phase 15 foundation (ADR-0014): `thureon.plugin.v1.Extractor` gRPC service
+  (additive), `domain.Part` and `MultimodalPolicy`, the `ExtractorRunner` port
+  and `ExtractParts` use case (media sniffing, budgets, remote URLs never
+  fetched, unresolved parts flagged in chat and blocked in tool results), the
+  gRPC extractor runtime, Extractor conformance (`thureon plugin verify
+  --kind extractor`), the reference `toy-extractor` plugin, and the
+  SecurityProfile `multimodal` field. New page: `docs/multimodal.md`.
+- Strategy (docs/strategy.md) and ADR-0016 to ADR-0020:
+  - information-flow control for agents (Phase 17.10);
+  - detector strategy: published external-suite scores, plus an open
+    fine-tune project when upstream falls short (amends "no own detectors");
+  - coverage honesty (no silent gaps);
+  - plugin lifecycle (support tiers, deprecation, quarantine);
+  - standards posture (OCSF upstream, contract as an interface).
+
+  Planned threats T140–T144.
+- Built-in web console (ADR-0025):
+  - `thureon ui` (local, loopback, one-time token) and a Helm
+    `thureon-console` (off by default, behind gateway OIDC, read-only RBAC).
+  - Pages: overview, approvals (approve or deny through the Scan API),
+    agents, inventory and posture, red teaming, and detectors and coverage
+    from Bench scorecards.
+  - Server-rendered with no JavaScript, strict CSP and CSRF tokens.
+  - `adapters/outbound/scanapi` client, now shared with
+    `thureon approvals`.
+  - Screenshots in `docs/console.md`.
 ### Fixed
+- Inspect-by-default joined a tool's name to its arguments, which made
+  Coraza/CRS report command injection on clean MCP calls; identifier tool
+  names (in calls and tool definitions) are now treated as the call's
+  identity, which AgentPolicy decides, and names that read like text are
+  still inspected (found by the phase5 e2e).
+- The containment renderer wrote NetworkPolicy ports as strings, which the
+  Kubernetes API rejects (found by the phase17 e2e on kind).
 - The filesystem inventory ignored VS Code MCP configs (`servers` and
   `mcp.servers`), the same gap fixed in the agent-config scanner (S2).
 - coraza-crs 0.2.0: safe parameterized SQL statements no longer flagged
@@ -194,6 +447,19 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   This covers ext_proc, the Scan API and the local guard.
 
 ### Changed
+- Code cleanup of the expansion work (`/simplify`):
+  - Profile-owned detector attributes (topics, `allowedRenderDomains`) are
+    now applied once in `InspectContent`, not in each adapter.
+  - `Outcome.DropContentEncoding` is the single header rule for ext_proc and
+    the local guard. The local guard keeps `Accept-Encoding` when response
+    inspection is off, as ext_proc already did.
+  - `MultiDetectors` resolves names through an index built once.
+  - The exfiltration and package detectors skip their regexes when the text
+    has no link or install command.
+  - The intel cache refreshes outside the lock and backs off after a
+    failure.
+  - The gRPC detector and extractor runtimes share one connection lifecycle.
+  - The conformance helpers are shared, with `domain.MediaTypeMatches`.
 - golangci-lint v2 (depguard + gosec), GitHub Actions pinned by commit SHA,
   Python SDK CI job, `make generate` drift check.
 - go.mod: Go 1.26.0 minimum, toolchain go1.27.4 (current dependencies require it).

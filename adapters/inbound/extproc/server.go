@@ -10,6 +10,7 @@ package extproc
 import (
 	"errors"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -67,17 +68,32 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		var resp *extprocv3.ProcessingResponse
 		switch r := req.Request.(type) {
 		case *extprocv3.ProcessingRequest_RequestHeaders:
-			s.requestHeaders(x, r.RequestHeaders.GetHeaders())
-			hr := &extprocv3.HeadersResponse{}
+			hm := r.RequestHeaders.GetHeaders()
+			s.requestHeaders(x, hm)
+			auth := s.Engine.AuthorizeHeaders(x.meta, header(hm, ":method"), header(hm, ":authority"), header(hm, "authorization"))
+			if auth.Refused {
+				resp = immediate(auth.Status, auth.Body, auth.Headers, "thureon_mcp_auth")
+				break
+			}
+			var remove []string
 			if s.InspectResponses {
 				// Ask the upstream for identity-encoded responses so they stay
 				// inspectable; gzip/deflate are still decoded if sent (T100).
-				hr.Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: []string{"accept-encoding"}}}
+				remove = append(remove, "accept-encoding")
+			}
+			if auth.StripAuthorization {
+				// The client's MCP token never reaches the server (no passthrough).
+				remove = append(remove, "authorization")
+			}
+			hr := &extprocv3.HeadersResponse{}
+			if len(remove) > 0 {
+				hr.Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: remove}}
 			}
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
 		case *extprocv3.ProcessingRequest_RequestBody:
 			out := s.Engine.Request(ctx, x.meta, r.RequestBody.GetBody())
 			x.format = out.Format
+			x.meta.System = out.System
 			if x.groundingOn {
 				x.meta.Grounding = out.Prompt
 			}
@@ -117,6 +133,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	if x.meta.Agent == "" && s.IdentityHeader != "" {
 		x.meta.Agent = header(hm, s.IdentityHeader)
 	}
+	x.meta.Session = header(hm, "x-thureon-session")
 	x.meta.Peer = header(hm, "x-thureon-peer")
 	if x.meta.Peer == "" {
 		x.meta.Peer = header(hm, ":authority")
@@ -152,29 +169,52 @@ func header(hm *corev3.HeaderMap, name string) string {
 	return ""
 }
 
+// headerOptions turns a header map into sorted (deterministic) Envoy header
+// options that overwrite any value the request already carries.
+func headerOptions(h map[string]string) []*corev3.HeaderValueOption {
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]*corev3.HeaderValueOption, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, &corev3.HeaderValueOption{
+			Header:       &corev3.HeaderValue{Key: k, RawValue: []byte(h[k])},
+			AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+		})
+	}
+	return out
+}
+
+// immediate builds a reply Envoy sends without contacting the upstream.
+func immediate(status int, body []byte, headers map[string]string, details string) *extprocv3.ProcessingResponse {
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ImmediateResponse{ImmediateResponse: &extprocv3.ImmediateResponse{
+		Status: &typev3.HttpStatus{Code: typev3.StatusCode(status)}, Body: body,
+		Headers: &extprocv3.HeaderMutation{SetHeaders: headerOptions(headers)}, Details: details,
+	}}}
+}
+
 func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse {
 	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
-		return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ImmediateResponse{ImmediateResponse: &extprocv3.ImmediateResponse{
-			Status: &typev3.HttpStatus{Code: typev3.StatusCode(out.Status)},
-			Body:   out.Body,
-			Headers: &extprocv3.HeaderMutation{SetHeaders: []*corev3.HeaderValueOption{
-				{Header: &corev3.HeaderValue{Key: "content-type", RawValue: []byte("application/json")}},
-				{Header: &corev3.HeaderValue{Key: "x-thureon-action", RawValue: []byte(out.Action.String())}},
-			}},
-			Details: "thureon_" + out.Action.String(),
-		}}}
+		return immediate(out.Status, out.Body, map[string]string{"content-type": "application/json", "x-thureon-action": out.Action.String()},
+			"thureon_"+out.Action.String())
 	}
+	set := map[string]string{}
+	for k, v := range out.SetHeaders {
+		set[k] = v
+	}
+	remove := append([]string(nil), out.RemoveHeaders...)
 	common := &extprocv3.CommonResponse{}
 	if out.Mutated && out.Body != nil {
 		common.BodyMutation = &extprocv3.BodyMutation{Mutation: &extprocv3.BodyMutation_Body{Body: out.Body}}
-		common.HeaderMutation = &extprocv3.HeaderMutation{SetHeaders: []*corev3.HeaderValueOption{
-			{Header: &corev3.HeaderValue{Key: "content-length", RawValue: []byte(strconv.Itoa(len(out.Body)))}},
-			{Header: &corev3.HeaderValue{Key: "x-thureon-action", RawValue: []byte(out.Action.String())}},
-		}}
-		if out.Decoded {
-			// The rewritten body is identity-encoded.
-			common.HeaderMutation.RemoveHeaders = []string{"content-encoding"}
+		set["content-length"], set["x-thureon-action"] = strconv.Itoa(len(out.Body)), out.Action.String()
+		if out.DropContentEncoding() {
+			remove = append(remove, "content-encoding")
 		}
+	}
+	if len(set) > 0 || len(remove) > 0 {
+		common.HeaderMutation = &extprocv3.HeaderMutation{SetHeaders: headerOptions(set), RemoveHeaders: remove}
 	}
 	br := &extprocv3.BodyResponse{Response: common}
 	if request {
