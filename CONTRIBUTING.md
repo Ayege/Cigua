@@ -1,0 +1,49 @@
+# Contributing to Thureon
+
+Thank you for helping. Design discussion in issues is as welcome as code.
+
+## Ground rules
+
+- **Developer Certificate of Origin.** Sign off every commit (`git commit -s`).
+- **Architecture.** Read [docs/architecture.md](docs/architecture.md) and the
+  [ADRs](docs/adr/) first. `core/` imports the Go standard library only;
+  adapters depend on ports, never the reverse (enforced by `hack/arch-lint`
+  and golangci-lint depguard).
+- **Dependencies.** Only what passes the [maturity gate](docs/adr/0001-maturity-gate.md).
+  Add the allowlist entry (and ADR, if needed) in the same PR as the `go.mod` change.
+  Detector and scanner plugins live out of process behind the plugin contract.
+- **Docs travel with code.** A PR that changes behavior, commands, layout,
+  contracts or roadmap status updates `README.md`, the relevant `docs/` page and
+  `CHANGELOG.md`.
+
+## Checklist for every change
+
+1. Is the feature mapped in [docs/feature-map.md](docs/feature-map.md) (module, core component, plugin)?
+2. Does every new dependency pass the maturity gate? Is an ADR written if it is CNCF Incubating?
+3. Does `core/` stay free of framework imports? Is the logic in a use case, not an adapter?
+4. DRY: does it reuse the catalog, `SecurityProfile`, Rego bundle, finding model and plugin runtime?
+5. Shift-left: does the control also run in the CLI/CI with the same profile? If not, why?
+6. Are contracts unchanged, or versioned with a migration note? Are conformance fixtures updated?
+7. Inline path: are the latency budget and failure mode stated?
+8. Do version or maturity claims look stale? Re-verify (cncf.io, schema.ocsf.io).
+9. Are `README.md`, `docs/` and `CHANGELOG.md` updated?
+
+## Development
+
+```sh
+make ci            # what CI runs: vet, arch-lint, maturity-gate, build, tests
+make lint          # golangci-lint v2 (depguard, gosec)
+make policy-test   # Rego unit tests
+make generate      # protobuf stubs, deepcopy, CRDs
+```
+
+- Use cases: table-driven tests with fakes from `core/ports/fakes`.
+- Adapters: contract tests. Plugins: `thureon plugin verify` (conformance kit).
+- End to end: the suites in `hack/e2e/` (some need Docker and kind).
+- README visuals: `hack/demo/start-stack.sh`, then `vhs hack/demo/tapes/<name>.tape`.
+
+## Proposing a design change
+
+Open an issue, then add an ADR in `docs/adr/` using
+[the template](docs/adr/0000-template.md). Changes to a principle, the maturity
+gate or a contract always need an ADR.
