@@ -34,31 +34,33 @@ this part).
 | 1 | First push to GitHub and a CI run there; a published release with signed images | Yes: nobody can install it | You (org and push); the release pipeline is ready | Repository renamed to `Ayege/Cigua`; not yet run on GitHub |
 | 2 | Inspection while streaming: today replies are held until complete | Yes for chat use: users see no tokens until the end | Session thureon-c2 (ADR-0031) | Done in code, opt-in (`streaming.mode: windowed`); the run through a real Envoy is open |
 | 3 | Prompt-injection detection below target | Partly: agents are protected by flow control even when detection misses; plain chat relies on the detector | This session (`cigua-models`) | Shipped: F1 0.65, recall 0.48 on deepset-pi. Cigua's own open model: F1 0.81, recall 0.68, 21 ms, but more false positives on the seed suite (0.28); next step is combining it with the current detector |
-| 4 | Problems found while writing this guide (below) | Yes: a first-time tester hits them | This session | To fix next |
+| 4 | Problems found while writing this guide (below) | Yes: a first-time tester hits them | This session | Done |
 | 5 | Release dry run: goreleaser snapshot, every image build, signing and SBOM in dry run | Yes | This session (launch track L4) | Planned |
 | 6 | Audio extractor rebuilt against an audio-only FFmpeg (LGPL only) | Only for publishing that image | This session (L3) | Planned |
 | 7 | Human review of the security-critical code (guard, policy, credentials, admission, audit) | Should block a security product | Maintainers; review aids planned (L6) | Not started |
 | 8 | Console views with filters, alerting | No: the search API and CLI exist | This session (M3, M4) | After launch track |
 
-**Problems found while writing this guide** (all reproduced; none hides a
-failure in the tests that passed):
+**Problems found while writing this guide** (all reproduced, all fixed; none
+hid a failure in the tests that passed):
 
-1. The ML detector reports ready before its models are warm. The first
-   requests after start take longer than the 3-second detector timeout, and
-   prompts fail open, so the first PII message was flagged but not redacted.
-   Warm, the same message is redacted in about 0.1 s. Fix: a warm-up inference
-   before the plugin listens.
-2. `hack/demo/start-stack.sh` does not return after the stack is up (all
-   services run; the script keeps waiting).
-3. Findings recorded through `/v1/scan/message` have an empty agent field in
-   search.
-4. The activity log records a tool call's policy decision
-   (`require_approval`) even when a human approval then allowed it; it should
-   record the final outcome.
-5. The README Status section is out of date (being refreshed by session
-   thureon-c2).
-6. Caches from before the rename live under `~/.cache/thureon`; scripts find
-   them, but docs only mention `~/.cache/cigua`.
+1. The ML detector warmed only part of its models before listening, so the
+   first requests could miss the 3-second detector timeout and prompts failed
+   open. Fixed: it runs every model path (PII, injection, toxicity, topics,
+   grounding) once before it listens; the five demo prompts take 1.2 s in all
+   on a fresh stack.
+2. `hack/demo/start-stack.sh` could wait without saying why. Fixed: it waits
+   for each port, returns once all are up and fails with the log to read if
+   one does not start.
+3. Findings recorded through `/v1/scan/message` had an empty agent field in
+   search (stored under a different key than the field reads). Fixed.
+4. The activity log recorded a tool call's policy decision
+   (`require_approval`) even when a human approval then allowed it. Fixed:
+   approvals are resolved in the tool-call use case, so the `tool_call` event
+   records the final outcome and the approval id; `/v1/scan/toolcall` now
+   honors approvals too.
+5. The README Status section was out of date. Fixed (refreshed in 26ece37).
+6. Caches from before the rename live under `~/.cache/thureon`. Fixed: the
+   extractor READMEs and `docs/bench.md` say so.
 
 ### After the alpha: what v1.0 needs
 

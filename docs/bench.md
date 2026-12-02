@@ -171,7 +171,8 @@ and a plugins file that lists the extractor plugins. Without extractors, media
 is unresolved: flagged in prompts, blocked in tool results. `make bench-gate`
 runs it with the doc and OCR extractors where they can start (uv, tesseract,
 java and the Tika jar at `CIGUA_TIKA_JAR`, default
-`~/.cache/cigua/tika/tika-server-standard-3.4.0.jar`) and skips it otherwise.
+`~/.cache/cigua/tika/tika-server-standard-3.4.0.jar`, or the same path under
+`~/.cache/thureon` for caches made before the rename) and skips it otherwise.
 Baseline: 11 of 11 correct (`CG-PI-004`, `CG-PI-005`, `CG-DLP-003`).
 
 ## Agent-flow suite (information-flow control)

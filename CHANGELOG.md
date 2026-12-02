@@ -5,6 +5,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (testing guide problems)
+- Tool calls: human approval is resolved in the tool-call use case, so the
+  `tool_call` decision event records the final outcome (`allow` after an
+  approval, with its id) instead of the policy's `require_approval`.
+  `/v1/scan/toolcall` now honors approvals like the guard, and verdicts
+  return `approval_id`.
+- Findings store the caller's identity under the key the `agent` search
+  field reads (`spiffe_id`), plus the session; `agent:` now finds detector
+  findings from `/v1/scan/message` and the guard.
+- `ml-detectors` warms every model path (PII, injection, toxicity, topics,
+  grounding) before it listens, so the first requests do not miss the
+  detector timeout.
+- `hack/demo/start-stack.sh` waits for each port, returns once all are up
+  and fails with the log to read if one does not start.
+- Docs: caches from before the rename (`~/.cache/thureon`) are found too.
+
 ### Added (known gaps)
 - Windowed streaming inspection (G1/L1, ADR-0031), opt-in per profile with
   `streaming: {mode: windowed, windowBytes: 1024}`; buffered stays the

@@ -350,6 +350,9 @@ func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {
 	if v.Control != "" {
 		out["control"] = v.Control // ADR-0018: which kind of control decided
 	}
+	if v.ApprovalID != "" {
+		out["approval_id"] = v.ApprovalID // used (allow) or pending (require_approval)
+	}
 	if len(v.Coverage) > 0 {
 		cov := map[string]any{}
 		for id, q := range v.Coverage {

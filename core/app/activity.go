@@ -91,7 +91,7 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	e.ArgsDigest = ArgsDigest(call.Arguments)
 	e.ToolClass, e.Untrusted = cf.flow.Class, cf.flow.Untrusted
 	e.TaintedArgs, e.OffAllowlist = cf.flow.TaintedArgs, cf.flow.OffAllowlist
-	e.OffPlan, e.GrantID = cf.offPlan, cf.grantID
+	e.OffPlan, e.GrantID, e.ApprovalID = cf.offPlan, cf.grantID, v.ApprovalID
 	return e
 }
 
