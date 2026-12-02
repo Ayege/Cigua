@@ -1,0 +1,50 @@
+# Code owners (GitHub). The last matching pattern wins.
+#
+# Cigua has one maintainer today, so every area has the same owner. The areas
+# are kept apart on purpose: when a second maintainer organization joins, give
+# each security-critical area two owners (see docs/security-critical-code.md)
+# and turn on "Require review from Code Owners" for main.
+
+*                                   @Ayege
+
+# --- Security-critical (docs/security-critical-code.md) ---------------------
+# Runtime guard: inline decisions, streaming, MCP OAuth, credential injection.
+/adapters/inbound/guard/            @Ayege
+/adapters/inbound/extproc/          @Ayege
+/adapters/inbound/proxy/            @Ayege
+# Scan API authentication and principals.
+/adapters/inbound/httpapi/auth.go   @Ayege
+# Decision use cases: inspection, tool calls, flow control, approvals, grants,
+# quarantine, credentials, audit, admission, normalization.
+/core/app/                          @Ayege
+/core/domain/                       @Ayege
+# Policy: the Rego bundle decides every action.
+/policies/                          @Ayege
+/adapters/outbound/opa/             @Ayege
+# Credentials broker and sources.
+/adapters/outbound/credentials/     @Ayege
+/cmd/cigua-broker/                  @Ayege
+# Audit log, attestation and signing.
+/adapters/outbound/audit/           @Ayege
+/adapters/outbound/attest/          @Ayege
+# Shared guard state (single-use approvals, grant counters, quarantine).
+/adapters/outbound/kubestate/       @Ayege
+# Plugin runtime: failure modes and degraded detectors.
+/adapters/outbound/pluginrt/        @Ayege
+# Admission, CRDs, deployment security contexts and NetworkPolicies.
+/adapters/outbound/kyverno/         @Ayege
+/api/                               @Ayege
+/deploy/                            @Ayege
+
+# --- Supply chain ------------------------------------------------------------
+/.github/                           @Ayege
+/.goreleaser.yaml                   @Ayege
+/hack/maturity-gate/                @Ayege
+/go.mod                             @Ayege
+/go.sum                             @Ayege
+**/Dockerfile                       @Ayege
+
+# --- Detection content and plugins -------------------------------------------
+/catalog/                           @Ayege
+/plugins/                           @Ayege
+/bench/                             @Ayege
