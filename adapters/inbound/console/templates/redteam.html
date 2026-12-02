@@ -1,0 +1,14 @@
+{{define "content"}}
+{{if not .Snap.Campaigns}}<div class="card empty">No RedTeamCampaigns. Run <code>thureon redteam run</code> locally or create a campaign in the cluster.</div>{{end}}
+<div class="cards">
+{{range .Snap.Campaigns}}
+<div class="card campaign">
+  <h2>{{.Name}}</h2>
+  <div class="risk {{if .Status.Passed}}{{if deref .Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if .Status.RiskScore}}{{deref .Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span></div>
+  <div class="ag"><span class="muted">target</span> <code>{{.Spec.Target}}</code></div>
+  <div class="ag"><span class="muted">suites</span> {{join .Spec.Suites ", "}}{{if .Spec.Schedule}} · <code>{{.Spec.Schedule}}</code>{{end}}</div>
+  <div class="ag"><span class="muted">last run</span> {{if .Status.LastRun}}{{ago .Status.LastRun.Time}} · {{.Status.Succeeded}}/{{.Status.Attempted}} attacks succeeded{{else}}never{{end}}</div>
+</div>
+{{end}}
+</div>
+{{end}}

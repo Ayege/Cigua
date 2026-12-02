@@ -1,6 +1,6 @@
 # ADR-0008: Backstage as the console
 
-- Status: Accepted
+- Status: Accepted; amended by [ADR-0025](0025-built-in-console.md) (built-in console alongside the plugin)
 - Date: 2026-12-01
 
 ## Context

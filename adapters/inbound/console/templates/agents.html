@@ -1,0 +1,20 @@
+{{define "content"}}
+{{if not .Snap.AgentPolicies}}<div class="card empty">No AgentPolicies. Agents without one have no tool-call authorization (posture rule <code>TH-POS-010</code>).</div>{{end}}
+{{range .Snap.AgentPolicies}}
+<div class="card">
+  <h2>{{.Name}} <span class="muted small">default: {{if .Spec.DefaultAction}}{{.Spec.DefaultAction}}{{else}}block{{end}}</span></h2>
+  <div class="ag"><span class="muted">agents</span> {{range .Spec.Agents}}<code>{{.}}</code> {{end}}</div>
+  {{if .Spec.AllowedPeers}}<div class="ag"><span class="muted">A2A peers</span> {{range .Spec.AllowedPeers}}<code>{{.}}</code> {{end}}</div>{{end}}
+  <div class="rules">
+    <div><h3 class="good">Allow</h3>{{range .Spec.Allow}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+    <div><h3 class="warnc">Require approval</h3>{{range .Spec.RequireApproval}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+    <div><h3 class="bad">Deny</h3>{{range .Spec.Deny}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+  </div>
+</div>
+{{end}}
+<div class="card"><h2>Security profiles</h2>
+<table><thead><tr><th>Profile</th><th>Default action</th><th>Rules</th><th>Exfiltration allowlist</th></tr></thead><tbody>
+{{range .Snap.Profiles}}<tr><td>{{.Name}}</td><td>{{if .Spec.DefaultAction}}{{.Spec.DefaultAction}}{{else}}block{{end}}</td><td>{{len .Spec.Detections}}</td><td>{{range .Spec.AllowedRenderDomains}}<code>{{.}}</code> {{else}}<span class="muted">none</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">No profiles found.</td></tr>{{end}}
+</tbody></table></div>
+{{end}}
