@@ -53,7 +53,7 @@ func (p *Proxy) Handler() http.Handler {
 			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
 			return
 		}
-		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.Path, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
+		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: r.Header.Get("Content-Encoding"), Session: r.Header.Get("X-Cigua-Session")}
 		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, r.Header.Get("Authorization")); auth.Refused {
 			for k, v := range auth.Headers {

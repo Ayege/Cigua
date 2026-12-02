@@ -25,15 +25,29 @@ spec:
         - name: worker
           image: {{ include "cigua.image" (list .Values.worker.image .) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: [-listen=:8080]
+          args:
+            - -listen=:8080
+            {{- if .Values.intel.enabled }}
+            - -intel-dir={{ .Values.intel.mountPath }}
+            - -sync-names={{ .Values.intel.syncNames }}
+            - -intel-interval={{ .Values.intel.interval }}
+            {{- end }}
           {{- if .Values.worker.sink }}
           env: [{name: K_SINK, value: {{ .Values.worker.sink | quote }}}]
           {{- end }}
           ports: [{name: http, containerPort: 8080}]
           readinessProbe: {httpGet: {path: /healthz, port: http}}
-          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.intel.enabled }}
+            - {name: intel, mountPath: {{ .Values.intel.mountPath }}}
+            {{- end }}
           {{- include "cigua.securityContext" . | nindent 10 }}
-      volumes: [{name: tmp, emptyDir: {}}]
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        {{- if .Values.intel.enabled }}
+        {{- include "cigua.intelVolume" . | nindent 8 }}
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

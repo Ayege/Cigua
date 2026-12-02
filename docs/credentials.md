@@ -45,9 +45,22 @@ cloud SDKs.
 | `gcpWorkloadIdentity` | Google STS, optional service-account impersonation | the broker's JWT-SVID (workload identity pool trusts the SPIRE issuer) | `Authorization: Bearer <token>` |
 | `azureFederated` | Microsoft Entra client credentials with a federated credential | the broker's JWT-SVID as `client_assertion` | `Authorization: Bearer <token>` |
 
-AWS credentials cannot be injected as a header: the upstream request must be
-SigV4-signed. Until the guard signs requests, use AWS sources only for
-callers that sign themselves (open item).
+AWS credentials cannot be injected as a header: the request must be signed.
+The guard signs it (AWS Signature Version 4, standard library only, one
+implementation in `adapters/outbound/credentials/sigv4.go`, checked against
+AWS's published SigV4 test suite):
+
+- the service and region come from the route's audience host
+  (`bedrock-runtime.us-east-1.amazonaws.com` signs as `bedrock`,
+  `us-east-1`); a source can override them with `service` and `region`
+  fields; a host outside `amazonaws.com` without an explicit service is
+  refused (fail closed);
+- the agent's own credential headers are removed, and `Authorization`,
+  `X-Amz-Date`, `X-Amz-Security-Token` and `X-Amz-Content-Sha256` are set;
+- the signature covers the exact body forwarded: a request the guard
+  decoded (Content-Encoding) is forwarded identity-encoded;
+- the upstream must receive the request with host = the audience: route it
+  with an Envoy host rewrite (`host_rewrite_literal`) to that host.
 
 ## Configuration
 
@@ -122,8 +135,6 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
 
 | Item | Next step |
 |---|---|
-| The guard does not call the broker yet | ext_proc: call `credentials.Client.Mint` per upstream call and set the header (17.1 wiring) |
 | Grants come from broker configuration | AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
-| AWS credentials need request signing | SigV4 signer at the egress point, or keep AWS for self-signing callers |
 | Audit is a JSON-lines stream per replica | Implement `MintAuditor` with the hash-chained audit log (Phase 20) |
 | MCP OAuth 2.1 enforcement point | 17.4 |

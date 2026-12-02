@@ -248,3 +248,44 @@ type GrantStore interface {
 	// Uses returns the recorded calls and first-use time for a counter.
 	Uses(ctx context.Context, u GrantUse) (calls int, first time.Time, err error)
 }
+
+// RecordStore stores and queries records of one type (ADR-0028). The query
+// model and field registry live in core (domain.Query, app.FieldSet), so
+// every store answers the same language.
+type RecordStore[T any] interface {
+	Put(ctx context.Context, recs ...T) error
+	Query(ctx context.Context, q domain.Query) (domain.Page[T], error)
+	// Facets counts matching records per value of each field, keeping the
+	// top values.
+	Facets(ctx context.Context, q domain.Query, fields []string, top int) (map[string][]domain.FacetCount, error)
+	Get(ctx context.Context, id string) (T, bool, error)
+	// Delete removes matching records (privacy erasure) and returns how many.
+	Delete(ctx context.Context, q domain.Query) (int, error)
+}
+
+// FindingStore holds findings for search, views and export.
+type FindingStore = RecordStore[domain.Finding]
+
+// DecisionStore holds decision events for the activity log (ADR-0029).
+type DecisionStore = RecordStore[domain.DecisionEvent]
+
+// DecisionPublisher emits decision events (to the bus or a local store).
+type DecisionPublisher interface {
+	PublishDecisions(ctx context.Context, events ...domain.DecisionEvent) error
+}
+
+// CheckpointAnchor records signed audit checkpoints in an external
+// transparency log and verifies the receipts (Phase 20, threat T120).
+type CheckpointAnchor interface {
+	Anchor(ctx context.Context, checkpoint domain.Envelope) (domain.AnchorReceipt, error)
+	// VerifyReceipt checks that the receipt records exactly this checkpoint
+	// and that the log's proof (inclusion, signed timestamp) holds.
+	VerifyReceipt(ctx context.Context, checkpoint domain.Envelope, r domain.AnchorReceipt) error
+}
+
+// AnchorReceiptStore keeps anchor receipts next to the audit log. Audit
+// stores that implement it get anchoring; the others are skipped.
+type AnchorReceiptStore interface {
+	AppendReceipt(ctx context.Context, r domain.AnchorReceipt) error
+	Receipts(ctx context.Context) ([]domain.AnchorReceipt, error)
+}

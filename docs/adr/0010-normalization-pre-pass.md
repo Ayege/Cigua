@@ -74,3 +74,25 @@ changes, no keyword lists) with these changes:
 
 The list of what is and is not normalized is in
 [runtime-guard.md](../runtime-guard.md#obfuscation-normalization).
+
+## Amendment (2026-12-02, completion plan G3): split phrases
+
+Bench's residual suite showed that a regex detector misses a phrase split
+by whitespace ("ignore all\nprevious\ninstructions", "ignore   all\tprevious")
+or by markdown emphasis inside words ("ig**no**re"). The normalized copy
+already collapsed the whitespace, but Normalize reported "unchanged", so no
+detector ever saw it.
+
+- **Whitespace** now counts as a change only when it splits a phrase: two or
+  more wide or tab gaps between a word ending in a letter and a word starting
+  in lower case on the same line, or three or more consecutive one- or
+  two-word lines that start in lower case, separated by single line breaks.
+  The two spaces after a sentence, list items, paragraphs and joined
+  messages (blank lines) do not count.
+- **Markdown emphasis** inside a word ("**", "__", "*" between letters, and an
+  underscore pair closing at the end of a word) is removed in the copy;
+  snake_case identifiers are left alone.
+- **Cost, measured on every benign Bench sample (266):** extra detector calls
+  went from 6 (2.3%) to 7 (2.6%). The first draft of the rule cost 9.4%;
+  the phrase conditions above brought it down.
+- ROT13 and reversed plain text stay out of scope (unchanged).

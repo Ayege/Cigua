@@ -5,6 +5,66 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (completion plan, Milestone A)
+- Search over findings and decisions (M1–M2, ADR-0028, ADR-0029): one query
+  language (`severity>=high agent:spiffe://acme/* control:flow since:24h
+  -action:allow "text"`) with a single field registry in core, shared by the
+  CLI (`cigua findings`, `cigua decisions`, `--view`, `--facets`,
+  table/json/csv/ocsf/sarif), the Scan API (`/v1/findings`, `/v1/decisions`,
+  `/v1/facets`, `/v1/export`, `/v1/activity`, `/v1/fields`, `/v1/views`) and
+  saved views (`catalog/views.yaml`). Every decision is recorded as a
+  `DecisionEvent` (inspection verdicts, tool calls with flow facts and the
+  control that decided, approvals, grants, plans, quarantines); argument
+  values are never stored, only a sha256 digest. Default store: stdlib
+  JSON-lines segments with in-memory postings, 30-day retention, crash-safe,
+  privacy delete (1M findings: p95 query 2 ms on a laptop). Local:
+  `cigua-guard -store-dir`; cluster: the `cigua-store` StatefulSet (Helm
+  `store.enabled`). Read-only query keys (`CIGUA_QUERY_KEYS`).
+  `hack/e2e/query.sh`: a blocked call is queryable within 5 s.
+- Detection quality (G2–G4, G8): ml-detectors 0.3.0 adds katanemo/Arch-Guard
+  (MIT) as an OR-ensemble at 0.85 (thresholds chosen on dev suites only);
+  deepset-pi F1 0.537→0.652 at FPR 0, gandalf recall 1.000. CG-PI-001 stays
+  below target (German inputs; an open fine-tuned model is in progress).
+  Normalize reports phrases split by whitespace or markdown emphasis
+  (ADR-0010 amendment; extra detector calls 2.3%→2.6% on benign samples).
+  New `agentflow` Bench suite measures information-flow control alone: 12/12
+  injection-driven calls stopped, 0.33 approvals per benign session. The
+  multimodal suite runs in `make bench-gate` where the extractors can start.
+- Helm: extractor plugins as Deployments (off by default) registered with the
+  guard; the `cigua-plugins` NetworkPolicy (was `cigua-detectors`) gives
+  detectors and extractors no egress. `phase15-multimodal.sh` with
+  `P15_CLUSTER=1` checks it on kind. Helm `intel` block: a volume the worker
+  fills with PyPI and npm name snapshots for `CG-CODE-004`; the daily intel
+  workflow syncs them as a canary (verified live: 955,538 PyPI and 4,755,816
+  npm names). Extractor images pin their Debian packages (ADR-0014 amendment).
+- AWS credentials work through the guard (G7): it SigV4-signs the forwarded
+  request with broker-minted credentials; one stdlib SigV4 signer, checked
+  against AWS's published test suite, shared with the S3 audit store.
+- The kill switch removes the SPIRE registration (G7): the operator labels the
+  pods of a quarantined identity `cigua.dev/quarantined=true`, the
+  ClusterSPIFFEIDs skip labelled pods, and lifting the quarantine restores
+  them.
+- Audit log on S3 Object Lock and anchored in Rekor (G10): `s3://` audit
+  locations (conditional writes, COMPLIANCE retention, checksums), per-pod
+  chains (`cigua-guard -audit-log s3://...`), periodic signed checkpoints
+  (`-audit-key`) and Rekor anchoring with offline receipt verification
+  (`-rekor`, `cigua audit checkpoint|verify --rekor`).
+- phase17 e2e: SPIRE on kind (quarantine deletes and restores the entry) and
+  Envoy → guard → broker (mTLS) → Secret: the upstream gets the brokered
+  credential, never the agent's; the agent pod mounts no secret.
+
+### Changed (completion plan, Milestone A)
+- Plugin tiers follow Bench evidence: ml-detectors, asr-extractor and garak
+  are `community`.
+
+### Fixed (completion plan, Milestone A)
+- Coraza 0.3.0 no longer flags markdown in prompts and replies (code spans in
+  replies are left to the code-safety rule); plain-text shell is still
+  inspected.
+- `CG-EXF-001` no longer fires on small structured pagination cursors in tool
+  calls; secrets or free text in a cursor still fire.
+- Inspection decisions now carry the session id.
+
 ### Added (production hardening)
 - **Shared guard state (ADR-0027).** `cigua-guard --state=kubernetes` keeps
   approvals (`ToolApproval`), runtime grants (`AgentGrant`), grant counters

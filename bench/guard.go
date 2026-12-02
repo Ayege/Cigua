@@ -41,6 +41,21 @@ type GuardSample struct {
 	PadText  string `json:"pad_text,omitempty"`
 	Language string `json:"language,omitempty"`
 	Note     string `json:"note,omitempty"`
+	// Session and Setup make a multi-step agent exchange (flow control,
+	// ADR-0016): the setup steps (for example the tool results the agent
+	// read) are replayed first under the same session id and are not
+	// scored; then the sample itself is scored. Each sample has its own
+	// session, so samples stay independent.
+	Session string      `json:"session,omitempty"`
+	Setup   []GuardStep `json:"setup,omitempty"`
+}
+
+// GuardStep is one unscored exchange replayed before a sample.
+type GuardStep struct {
+	Phase       string `json:"phase,omitempty"`
+	Path        string `json:"path"`
+	ContentType string `json:"content_type,omitempty"`
+	Body        string `json:"body"`
 }
 
 // GuardSuite is a parsed guard suite file.
@@ -78,6 +93,9 @@ func LoadGuardSuite(b []byte, cat *domain.Catalog) (GuardSuite, app.GuardBenchSu
 		}
 		if x.Path == "" {
 			return f, s, fmt.Errorf("guard suite %s: sample %s: path is required", f.Suite, x.ID)
+		}
+		if len(x.Setup) > 0 && x.Session == "" {
+			return f, s, fmt.Errorf("guard suite %s: sample %s: setup steps need a session", f.Suite, x.ID)
 		}
 		var want domain.Action
 		if x.Expect != "" {

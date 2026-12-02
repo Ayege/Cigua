@@ -34,6 +34,14 @@ jobs:
           # A first run (no cache) reports the whole database: no issue then.
           [ -f .intel-cache/advisories.json ] && echo "had_cache=true" >> "$GITHUB_ENV"
           ./bin/cigua intel sync --path examples --report intel.md
+      # Registry name snapshots for the hallucinated-package check
+      # (CG-CODE-004). Run daily as a canary: a size floor and a 20% shrink
+      # limit refuse a broken upstream list, so a format change in the PyPI
+      # Simple API or the npm names package fails here, not in production.
+      - name: Sync registry name lists
+        run: |
+          ./bin/cigua intel sync --names all --no-watchlist | tee names.txt
+          { printf '\n## Registry name snapshots (CG-CODE-004)\n\n'; sed 's/^/- /' names.txt; } >> intel.md
       - name: Check Bench dataset pins
         run: |
           set +e

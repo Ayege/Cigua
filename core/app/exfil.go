@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"math"
 	"net/url"
 	"regexp"
@@ -346,6 +348,9 @@ func exfilCarriesData(raw string, auto bool) (host, why string, level int) {
 			return host, "encoded data in the query string", exfilStrong
 		}
 		for _, v := range vs {
+			if paginationCursor(k, v) {
+				continue
+			}
 			if strong(v) {
 				return host, "encoded data in a query parameter", exfilStrong
 			}
@@ -401,6 +406,55 @@ func exfilCarriesData(raw string, auto bool) (host, why string, level int) {
 		}
 	}
 	return host, "", exfilNone
+}
+
+// paginationKeys name query parameters that carry opaque page cursors.
+var paginationKeys = map[string]bool{"cursor": true, "page_token": true, "pagetoken": true, "next": true,
+	"next_cursor": true, "after": true, "before": true, "continuation": true, "continuationtoken": true,
+	"starting_after": true, "ending_before": true, "page": true}
+
+// Bounds for a decoded cursor: small, and only ids, numbers and booleans.
+const (
+	cursorMaxDecoded = 128
+	cursorMaxFields  = 6
+	cursorMaxToken   = 24
+)
+
+// paginationCursor reports an opaque page cursor (an API's own state, not
+// exfiltrated data): a value under a pagination key that decodes from
+// base64 to a small JSON object whose values are all numbers, booleans or
+// short identifiers. Anything longer, or with free text, is still judged as
+// data, so a cursor-shaped parameter cannot carry a secret of any length.
+func paginationCursor(key, v string) bool {
+	if !paginationKeys[strings.ToLower(key)] {
+		return false
+	}
+	var raw []byte
+	for _, enc := range []*base64.Encoding{base64.RawURLEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.StdEncoding} {
+		if b, err := enc.DecodeString(v); err == nil {
+			raw = b
+			break
+		}
+	}
+	if len(raw) == 0 || len(raw) > cursorMaxDecoded {
+		return false
+	}
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) != nil || len(obj) == 0 || len(obj) > cursorMaxFields {
+		return false
+	}
+	for _, val := range obj {
+		switch x := val.(type) {
+		case float64, bool:
+		case string:
+			if len(x) > cursorMaxToken || strings.ContainsAny(x, " \t\n") {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func looksLikeData(v string) bool {

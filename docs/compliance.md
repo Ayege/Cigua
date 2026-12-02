@@ -117,8 +117,11 @@ and the documentation gaps.
 
 ```sh
 cigua audit append --log audit/ --actor alice --action approve --subject refund-42 --detail amount=500
-cigua audit checkpoint --log audit/ --key signer.key
-cigua audit verify --log audit/ --key signer.pub
+cigua audit checkpoint --log audit/ --key signer.key [--rekor https://rekor.example]
+cigua audit verify --log audit/ --key signer.pub [--rekor https://rekor.example --rekor-key rekor.pub]
+
+# The same commands on S3 Object Lock (credentials from AWS_* variables):
+cigua audit verify --log 's3://audit-bucket/cigua/prod/guard-0?region=eu-west-1' --key signer.pub
 ```
 
 Each entry hashes its sequence number, the previous entry's hash and the
@@ -129,10 +132,17 @@ longer matches) and a checkpoint from an untrusted key.
 | Store | Guarantee |
 |---|---|
 | File (`entries.jsonl`, `checkpoints.jsonl`, mode 0600) | tampering before the last checkpoint is detected. **Residual:** truncation after the last checkpoint is not detectable from the file alone; keep a copy of the last checkpoint elsewhere or use a WORM store |
-| WORM object store (`ObjectStore` interface, e.g. S3 Object Lock in compliance mode) | entries and checkpoints cannot be overwritten or deleted within the retention period (default 400 days) |
+| S3 Object Lock in compliance mode (`s3://BUCKET/PREFIX?region=R[&endpoint=URL][&path-style=true][&retention=DAYS]`) | every entry, checkpoint and receipt is its own object, written once with a conditional write (`If-None-Match: *`), a SHA-256 checksum and a retention date; the bucket refuses to overwrite or delete it before then, whoever asks. Requests are SigV4-signed with the shared signer; no AWS SDK. Truncation is not possible within the retention period |
+| Transparency log (`--rekor URL`) | each signed checkpoint is also recorded in Rekor as a `hashedrekord` entry; the receipt (log index, inclusion proof, signed entry timestamp) is stored next to the checkpoint and verified offline: RFC 6962 inclusion proof, and the timestamp with `--rekor-key`. With `--rekor`, `audit verify` requires a valid receipt for every checkpoint. Rewriting history then needs the signing key **and** a change to an append-only public log |
 
-The audit log is not yet written automatically by the guard or the approval
-API; `cigua audit append` is the interface for CI and scripts today.
+**The guard writes the audit log.** `cigua-guard -audit-log LOCATION` records
+every approval, grant and quarantine (a change that cannot be recorded is
+refused). On S3 each pod writes its own chain under `PREFIX/<pod name>/`
+(`POD_NAME`, else the host name), so replicas never race for a sequence
+number and per-pod logs ship straight to WORM storage. With
+`-audit-key signer.key` the guard signs a checkpoint every
+`-audit-checkpoint-every` (default 5 minutes) when the log grew, and with
+`-rekor URL` anchors it.
 
 ## Try it
 

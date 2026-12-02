@@ -17,13 +17,6 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - events
-  verbs:
-  - create
-  - patch
-- apiGroups:
-  - ""
-  resources:
   - namespaces
   - serviceaccounts
   - services
@@ -31,6 +24,23 @@ rules:
   - get
   - list
   - watch
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - ""
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
 - apiGroups:
   - apps
   resources:
@@ -48,6 +58,44 @@ rules:
   verbs:
   - create
   - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - cigua.dev
+  resources:
+  - agentpolicies
+  - agentquarantines
+  - gatewaypolicies
+  - securityprofiles
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - cigua.dev
+  resources:
+  - aiassets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - cigua.dev
+  resources:
+  - redteamcampaigns
+  - redteamcampaigns/status
+  - scanpolicies
+  - scanpolicies/status
+  - skilltrusts
+  - skilltrusts/status
+  verbs:
   - get
   - list
   - patch
@@ -100,44 +148,6 @@ rules:
   verbs:
   - get
   - list
-  - watch
-- apiGroups:
-  - cigua.dev
-  resources:
-  - agentpolicies
-  - agentquarantines
-  - gatewaypolicies
-  - securityprofiles
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
-  - cigua.dev
-  resources:
-  - aiassets
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - cigua.dev
-  resources:
-  - redteamcampaigns
-  - redteamcampaigns/status
-  - scanpolicies
-  - scanpolicies/status
-  - skilltrusts
-  - skilltrusts/status
-  verbs:
-  - get
-  - list
-  - patch
-  - update
   - watch
 - apiGroups:
   - wgpolicyk8s.io

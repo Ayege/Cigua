@@ -85,3 +85,55 @@ two ways to add multimodal support:
   default.
 - **Fetching remote image URLs** to inspect them: rejected under SEC-05
   (SSRF, plus tracking by the attacker's server).
+
+## Amendment (2026-12-02): image hygiene and licensing (completion plan G6)
+
+**Tika stays on 3.x.** The doc extractor pins Tika 3.4.0 by checksum. Moving
+to 4.x needs its own ADR update and a Bench run (completion plan decision 3).
+
+**Debian packages are pinned to exact versions,** matching the Debian
+release of the digest-pinned base image (`python:3.13-slim-bookworm`):
+
+| Image | Package | Version |
+|---|---|---|
+| doc-extractor | `openjdk-17-jre-headless` | `17.0.21.1+2-1~deb12u1` |
+| ocr-extractor | `tesseract-ocr` | `5.3.0-2` |
+| ocr-extractor | `tesseract-ocr-eng` | `1:4.1.0-2` |
+
+The versions are build arguments, bumped together with the base digest. If a
+Debian security update removes a pinned version, the build fails on purpose
+rather than installing an unreviewed one. The asr extractor installs no
+Debian packages.
+
+**asr-extractor: licenses inside the image.** faster-whisper decodes audio
+through PyAV, whose binary wheel bundles FFmpeg as shared libraries
+(`av.libs/`). Inspected in the built image (PyAV 19.0.2):
+
+- FFmpeg reports **LGPL-3.0-or-later** (`avutil_license`; built with
+  `--enable-version3`, without `--enable-gpl` or `--enable-nonfree`);
+- the wheel also bundles **`libx264` and `libx265` (GPL-2.0-or-later)**,
+  linked into `libavcodec`, plus permissive or LGPL libraries (dav1d, opus,
+  vpx, webp, gnutls and others).
+
+Cigua uses PyAV only to decode audio, in an isolated child process
+(`worker.py`), and never calls the video encoders. Using them is not what
+creates the obligation, though: shipping them does. So:
+
+- The core, the guard and every other image stay Apache-2.0. The extractor
+  is a separate program that talks to the guard over gRPC; nothing GPL is
+  linked into Cigua code.
+- Anyone who **redistributes** the asr-extractor image must meet the GPL-2.0+
+  and LGPL-3.0+ terms for those libraries: license texts and notices, and the
+  corresponding source (or a written offer) for the exact versions shipped.
+- Until a choice is made, the image stays `status: unpublished` and
+  `tier: community` in `plugins/index.yaml`.
+
+Options for publishing (user decision):
+
+1. Publish with the obligations met: add a `licenses/` directory and a source
+   offer to the image, and list the components in its SBOM.
+2. Rebuild PyAV against an FFmpeg configured with only the audio decoders
+   (no x264, x265 or other encoders). This gives an LGPL-only image, at the
+   cost of building and maintaining that FFmpeg.
+
+Option 2 is preferred for a published image.

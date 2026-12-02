@@ -66,6 +66,57 @@ worker:
     minReplicas: 0
     maxReplicas: 10
 
+# Findings and decisions store (ADR-0028, ADR-0029): search with
+# `cigua findings --api` and GET /v1/findings. One replica with a volume.
+store:
+  enabled: false
+  retention: 720h      # 30 days
+  size: 10Gi
+  storageClass: ""
+  # Secret with key "keys": read-only query keys (CIGUA_QUERY_KEYS, "name=token",
+  # comma-separated). Approver keys can search too. Without either, search
+  # is locked.
+  queryKeysSecret: ""
+  resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 2Gi}}
+  # Extra NetworkPolicy peers allowed to search (e.g. a SIEM collector).
+  allowFrom: []
+
+# Extractor plugins (Phase 15): media and documents become text for the
+# detectors. Disabled by default; enable the ones you need. No egress
+# (cigua-plugins NetworkPolicy); images are built and digest-pinned by the
+# release (plugins/*-extractor/Dockerfile).
+extractors:
+  doc-extractor:
+    enabled: false
+    port: 50071
+    image: {repository: ghcr.io/cigua/cigua-doc-extractor, tag: "", digest: ""}
+    resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {memory: 2Gi}}
+  ocr-extractor:
+    enabled: false
+    port: 50072
+    image: {repository: ghcr.io/cigua/cigua-ocr-extractor, tag: "", digest: ""}
+    resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {memory: 1Gi}}
+  asr-extractor:
+    enabled: false
+    port: 50073
+    image: {repository: ghcr.io/cigua/cigua-asr-extractor, tag: "", digest: ""}
+    resources: {requests: {cpu: "1", memory: 1Gi}, limits: {memory: 3Gi}}
+
+# Threat-intel volume for the hallucinated-package check (CG-CODE-004): the
+# worker syncs the PyPI and npm name lists (about 35 MB compressed) into it
+# every `interval`; the guard reads it. The worker needs HTTPS egress to
+# pypi.org and registry.npmjs.org (or set mirrors with the CLI flags).
+intel:
+  enabled: false
+  syncNames: true
+  interval: 24h
+  mountPath: /var/lib/cigua/intel
+  persistence:
+    existingClaim: ""
+    storageClassName: ""
+    accessMode: ReadWriteMany   # guard and worker may run on different nodes
+    size: 1Gi
+
 coraza:
   enabled: true
   image:

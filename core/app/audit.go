@@ -30,6 +30,10 @@ type AuditTrail struct {
 	Clock  ports.Clock
 	// Name identifies the log in checkpoint subjects (default "cigua-audit").
 	Name string
+	// Anchor records every checkpoint in an external transparency log
+	// (Rekor). The store must keep receipts (ports.AnchorReceiptStore).
+	// With an anchor, every checkpoint must carry a valid receipt.
+	Anchor ports.CheckpointAnchor
 
 	mu sync.Mutex // serializes Append within one process
 }
@@ -105,7 +109,31 @@ func (uc *AuditTrail) Checkpoint(ctx context.Context) (domain.AuditCheckpoint, e
 	if err != nil {
 		return domain.AuditCheckpoint{}, err
 	}
-	return cp, uc.Store.AppendCheckpoint(ctx, env)
+	if err := uc.Store.AppendCheckpoint(ctx, env); err != nil {
+		return domain.AuditCheckpoint{}, err
+	}
+	return cp, uc.anchor(ctx, env)
+}
+
+// anchor records the newest checkpoint in the transparency log.
+func (uc *AuditTrail) anchor(ctx context.Context, env domain.Envelope) error {
+	if uc.Anchor == nil {
+		return nil
+	}
+	rs, ok := uc.Store.(ports.AnchorReceiptStore)
+	if !ok {
+		return errors.New("audit: the store cannot keep anchor receipts")
+	}
+	cps, err := uc.Store.Checkpoints(ctx)
+	if err != nil {
+		return err
+	}
+	r, err := uc.Anchor.Anchor(ctx, env)
+	if err != nil {
+		return fmt.Errorf("audit: checkpoint signed but not anchored: %w", err)
+	}
+	r.Checkpoint = len(cps)
+	return rs.AppendReceipt(ctx, r)
 }
 
 // AuditVerification is the result of verifying the log.
@@ -114,7 +142,9 @@ type AuditVerification struct {
 	Checkpoints int
 	// Covered is the highest sequence number committed by a valid checkpoint.
 	// Entries after it are chained but not yet signed.
-	Covered  uint64
+	Covered uint64
+	// Anchored counts checkpoints with a valid transparency-log receipt.
+	Anchored int
 	Problems []string
 }
 
@@ -180,5 +210,38 @@ func (uc *AuditTrail) Verify(ctx context.Context) (AuditVerification, error) {
 		}
 		v.Covered = max(v.Covered, seq)
 	}
-	return v, nil
+	return v, uc.verifyAnchors(ctx, cps, &v)
+}
+
+// verifyAnchors checks that every checkpoint has a valid receipt.
+func (uc *AuditTrail) verifyAnchors(ctx context.Context, cps []domain.Envelope, v *AuditVerification) error {
+	if uc.Anchor == nil {
+		return nil
+	}
+	rs, ok := uc.Store.(ports.AnchorReceiptStore)
+	if !ok {
+		v.Problems = append(v.Problems, "anchoring is configured but the store keeps no receipts")
+		return nil
+	}
+	receipts, err := rs.Receipts(ctx)
+	if err != nil {
+		return err
+	}
+	byCheckpoint := map[int]domain.AnchorReceipt{}
+	for _, r := range receipts {
+		byCheckpoint[r.Checkpoint] = r
+	}
+	for i, env := range cps {
+		r, ok := byCheckpoint[i+1]
+		if !ok {
+			v.Problems = append(v.Problems, fmt.Sprintf("checkpoint %d is not anchored in the transparency log", i+1))
+			continue
+		}
+		if err := uc.Anchor.VerifyReceipt(ctx, env, r); err != nil {
+			v.Problems = append(v.Problems, fmt.Sprintf("checkpoint %d: %v", i+1, err))
+			continue
+		}
+		v.Anchored++
+	}
+	return nil
 }

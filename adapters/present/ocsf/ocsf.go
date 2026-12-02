@@ -180,8 +180,12 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 
 // CloudEvent event types (docs/architecture.md).
 const (
-	TypeFinding           = "dev.cigua.finding.v1"
-	TypeVerdict           = "dev.cigua.verdict.v1"
+	TypeFinding = "dev.cigua.finding.v1"
+	TypeVerdict = "dev.cigua.verdict.v1"
+	// TypeDecision carries a domain.DecisionEvent (ADR-0029) from the guard
+	// to the worker's store. It is internal to Cigua, not an interchange
+	// format (ADR-0020): findings stay OCSF.
+	TypeDecision          = "dev.cigua.decision.v1"
 	TypeAssetDiscovered   = "dev.cigua.asset.discovered.v1"
 	TypeScanRequested     = "dev.cigua.scan.requested.v1"
 	TypeCampaignCompleted = "dev.cigua.campaign.completed.v1"

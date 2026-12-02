@@ -18,6 +18,11 @@ data:
     {{- range .Values.guard.detectors }}
       - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}}
     {{- end }}
+    {{- range $name, $x := .Values.extractors }}
+    {{- if $x.enabled }}
+      - {name: {{ $name }}, kind: Extractor, endpoint: "cigua-{{ $name }}:{{ $x.port }}"}
+    {{- end }}
+    {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -51,6 +56,9 @@ spec:
             {{- end }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
+            {{- if .Values.intel.enabled }}
+            - -intel-dir={{ .Values.intel.mountPath }}
+            {{- end }}
             {{- if .Values.broker.enabled }}
             - -broker=https://cigua-broker.{{ .Release.Namespace }}.svc:8443
             - -broker-id=spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua-broker
@@ -77,6 +85,8 @@ spec:
             {{- end }}
             {{- if .Values.guard.sink }}
             - {name: K_SINK, value: {{ .Values.guard.sink | quote }}}
+            {{- else if .Values.store.enabled }}
+            - {name: K_SINK, value: "http://cigua-store.{{ .Release.Namespace }}.svc/"}
             {{- end }}
           ports:
             - {name: extproc, containerPort: 9002}
@@ -87,6 +97,9 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/cigua/config, readOnly: true}
             - {name: plugins, mountPath: /etc/cigua/plugins, readOnly: true}
+            {{- if .Values.intel.enabled }}
+            - {name: intel, mountPath: {{ .Values.intel.mountPath }}, readOnly: true}
+            {{- end }}
             {{- if .Values.broker.enabled }}
             - {name: svid, mountPath: /var/run/cigua/svid, readOnly: true}
             {{- end }}
@@ -97,6 +110,9 @@ spec:
         # AgentPolicy CRs); optional so the guard starts before the first render.
         - {name: config, configMap: {name: cigua-guard-config, optional: true}}
         - {name: plugins, configMap: {name: cigua-guard-plugins}}
+        {{- if .Values.intel.enabled }}
+        {{- include "cigua.intelVolume" . | nindent 8 }}
+        {{- end }}
         {{- if .Values.broker.enabled }}
         - name: svid
           {{- toYaml .Values.broker.tls.volume | nindent 10 }}

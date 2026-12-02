@@ -24,22 +24,33 @@ type Principal struct {
 	// Approver may decide human approvals. Application keys cannot, so an
 	// agent's own credential never approves the agent's own action.
 	Approver bool
+	// Query keys may only search findings and decisions (read only).
+	Query bool
 }
 
-// ParsePrincipals reads comma-separated key lists (CIGUA_API_KEYS and
-// CIGUA_APPROVER_KEYS). Each entry is "token", "name=token" or
+// principal kinds, in the order ParsePrincipals reads them.
+type keyKind int
+
+const (
+	appKey keyKind = iota
+	approverKey
+	queryKey
+)
+
+// ParsePrincipals reads comma-separated key lists (CIGUA_API_KEYS,
+// CIGUA_APPROVER_KEYS and, optionally, CIGUA_QUERY_KEYS). Each entry is "token", "name=token" or
 // "name=token@spiffe://trust.domain/agents/*". Unnamed keys are called
 // key-1, key-2, ... (approver-1, ...).
-func ParsePrincipals(apiKeys, approverKeys string) []Principal {
+func ParsePrincipals(apiKeys, approverKeys string, queryKeys ...string) []Principal {
 	var out []Principal
-	add := func(list, prefix string, approver bool) {
+	add := func(list, prefix string, kind keyKind) {
 		n := 0
 		for _, e := range strings.Split(list, ",") {
 			if e = strings.TrimSpace(e); e == "" {
 				continue
 			}
 			n++
-			p := Principal{Name: prefix + "-" + strconv.Itoa(n), Token: e, Approver: approver}
+			p := Principal{Name: prefix + "-" + strconv.Itoa(n), Token: e, Approver: kind == approverKey, Query: kind == queryKey}
 			if name, tok, ok := strings.Cut(e, "="); ok && name != "" && !strings.ContainsAny(name, "@/ ") {
 				p.Name, p.Token = name, tok
 			}
@@ -51,8 +62,11 @@ func ParsePrincipals(apiKeys, approverKeys string) []Principal {
 			}
 		}
 	}
-	add(apiKeys, "key", false)
-	add(approverKeys, "approver", true)
+	add(apiKeys, "key", appKey)
+	add(approverKeys, "approver", approverKey)
+	for _, q := range queryKeys { // CIGUA_QUERY_KEYS
+		add(q, "query", queryKey)
+	}
 	return out
 }
 

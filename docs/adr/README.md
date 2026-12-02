@@ -30,3 +30,5 @@ new ADR that supersedes it and update the old one's status.
 | [0025](0025-built-in-console.md) | A built-in web console | Accepted |
 | [0026](0026-rename-to-cigua.md) | Rename the project to Cigua | Accepted |
 | [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted |
+| [0028](0028-findings-store-and-query.md) | Findings and decisions store with one query language | Accepted |
+| [0029](0029-activity-log.md) | Activity and decision log | Accepted |

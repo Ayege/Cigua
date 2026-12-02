@@ -6,6 +6,17 @@
 # identity AgentPolicy.spec.agents matches. With Istio ambient or Envoy SDS,
 # mTLS carries it to the gateway, which forwards it in x-forwarded-client-cert.
 # Validated with `kubectl apply --dry-run=server` against spire-crds.
+# The hardened SPIRE chart's controller manager only reconciles
+# ClusterSPIFFEIDs whose spec.className matches its install
+# (<namespace>-<release>, e.g. spire-system-spire): either add that className
+# below, or install SPIRE with spire-server.controllerManager.watchClassless=true.
+#
+# Kill switch (Phase 17.9): a pod labelled cigua.dev/quarantined is no longer
+# selected, so the SPIRE controller manager deletes its registration entry
+# and the pod gets no new SVID. cigua-operator sets the label for every pod of
+# a quarantined identity (AgentQuarantine) and removes it when the quarantine
+# is lifted or expires. Keep X.509-SVID TTLs at 5 minutes or less so the
+# current SVID stops working quickly; the guards block the identity at once.
 apiVersion: spire.spiffe.io/v1alpha1
 kind: ClusterSPIFFEID
 metadata:
@@ -15,6 +26,8 @@ spec:
   podSelector:
     matchLabels:
       cigua.dev/agent: "true"
+    matchExpressions:
+      - {key: cigua.dev/quarantined, operator: DoesNotExist}
   namespaceSelector:
     matchExpressions:
       - {key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, spire-system]}
@@ -28,6 +41,8 @@ spec:
   podSelector:
     matchLabels:
       cigua.dev/mcp-server: "true"
+    matchExpressions:
+      - {key: cigua.dev/quarantined, operator: DoesNotExist}
 ---
 apiVersion: spire.spiffe.io/v1alpha1
 kind: ClusterSPIFFEID

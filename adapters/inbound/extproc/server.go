@@ -121,6 +121,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 
 func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	x.meta.Path = header(hm, ":path")
+	x.meta.Method = header(hm, ":method")
 	x.meta.RequestID = header(hm, "x-request-id")
 	if x.meta.RequestID == "" && s.IDs != nil {
 		x.meta.RequestID = s.IDs.NewID()

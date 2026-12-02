@@ -1,0 +1,119 @@
+package app
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/cigua/cigua/core/domain"
+)
+
+// The field registries for findings and decisions (ADR-0028): the single
+// source for what can be queried, indexed and faceted. `cigua findings
+// --fields`, `GET /v1/fields`, the console filter bar and the store indexes
+// all read these lists.
+
+func one(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return []string{s}
+}
+
+func ids(xs []domain.DetectionID) []string {
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = string(x)
+	}
+	return out
+}
+
+// FindingFields is the finding registry; catalog mappings (OWASP, ATLAS)
+// are derived from the detection id.
+func FindingFields(cat *domain.Catalog) *FieldSet[domain.Finding] {
+	entry := func(f domain.Finding) domain.CatalogEntry {
+		if cat == nil {
+			return domain.CatalogEntry{}
+		}
+		e, _ := cat.Lookup(f.DetectionID)
+		return e
+	}
+	attr := func(k string) func(domain.Finding) []string {
+		return func(f domain.Finding) []string { return one(f.Attributes[k]) }
+	}
+	type F = Field[domain.Finding]
+	return NewFieldSet("findings",
+		func(f domain.Finding) string { return f.ID },
+		func(f domain.Finding) time.Time { return f.Time },
+		func(f domain.Finding) []string { return []string{f.Title, f.Message, f.Evidence, f.Remediation} },
+		F{Name: "detection", Desc: "catalog id (CG-PI-001)", Indexed: true, Get: func(f domain.Finding) []string { return one(string(f.DetectionID)) }},
+		F{Name: "category", Desc: "detection category", Indexed: true, Get: func(f domain.Finding) []string { return one(string(f.Category)) }},
+		F{Name: "severity", Desc: "info, low, medium, high, critical (ordered)", Kind: FieldSeverity, Indexed: true, Get: func(f domain.Finding) []string { return one(f.Severity.String()) }},
+		F{Name: "action", Desc: "allow, flag, redact, require_approval, block (ordered)", Kind: FieldAction, Indexed: true, Get: func(f domain.Finding) []string { return one(f.Action.String()) }},
+		F{Name: "source", Desc: "detector, scanner or rule", Indexed: true, Get: func(f domain.Finding) []string { return one(f.Source) }},
+		F{Name: "owasp", Desc: "OWASP LLM Top 10 id (LLM01:2025)", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).OWASPLLM }},
+		F{Name: "agentic", Desc: "OWASP Agentic Top 10 id (ASI01)", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).OWASPAgentic }},
+		F{Name: "atlas", Desc: "MITRE ATLAS technique", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).ATLAS }},
+		F{Name: "agent", Desc: "workload identity (SPIFFE id)", Indexed: true, Get: attr(AttrAgent)},
+		F{Name: "route", Desc: "gateway route", Indexed: true, Get: func(f domain.Finding) []string {
+			if r := f.Attributes["route"]; r != "" {
+				return one(r)
+			}
+			return one(f.Resource.Location)
+		}},
+		F{Name: "tool", Desc: "tool name", Indexed: true, Get: attr("tool")},
+		F{Name: "server", Desc: "MCP server or tool provider", Indexed: true, Get: attr("server")},
+		F{Name: AttrDirection, Desc: "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT", Indexed: true, Get: attr(AttrDirection)},
+		F{Name: AttrProtocol, Desc: "LLM_CHAT, MCP, A2A", Indexed: true, Get: attr(AttrProtocol)},
+		F{Name: "control", Desc: "which control decided: flow, policy, approval, detector", Indexed: true, Get: attr("control")},
+		F{Name: "coverage", Desc: "measured detector status: covered, below-target, unmeasured", Indexed: true, Get: attr("coverage_status")},
+		F{Name: "resource_kind", Desc: "content, file, model, mcp_server, skill, ...", Indexed: true, Get: func(f domain.Finding) []string { return one(f.Resource.Kind) }},
+		F{Name: "resource", Desc: "resource name", Get: func(f domain.Finding) []string { return one(f.Resource.Name) }},
+		F{Name: "location", Desc: "path, URL or namespace/name", Get: func(f domain.Finding) []string { return one(f.Resource.Location) }},
+		F{Name: "model", Desc: "model name", Get: attr("model")},
+		F{Name: "request", Desc: "request id", Get: attr("request_id")},
+		F{Name: "uid", Desc: "finding id", Get: func(f domain.Finding) []string { return one(f.ID) }},
+		F{Name: "score", Desc: "detector score 0..1 (ordered)", Kind: FieldNumber, Get: func(f domain.Finding) []string {
+			return one(strconv.FormatFloat(f.Score, 'f', -1, 64))
+		}},
+	)
+}
+
+// fieldProfile names the profile field.
+const fieldProfile = "profile"
+
+// DecisionFields is the decision registry.
+func DecisionFields() *FieldSet[domain.DecisionEvent] {
+	type F = Field[domain.DecisionEvent]
+	str := func(get func(domain.DecisionEvent) string) func(domain.DecisionEvent) []string {
+		return func(d domain.DecisionEvent) []string { return one(get(d)) }
+	}
+	return NewFieldSet("decisions",
+		func(d domain.DecisionEvent) string { return d.ID },
+		func(d domain.DecisionEvent) time.Time { return d.Time },
+		func(d domain.DecisionEvent) []string { return d.Reasons },
+		F{Name: "kind", Desc: "inspection, tool_call, approval_requested, approval_decided, approval_used, grant_created, grant_used, plan_submitted, quarantined, released", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Kind) })},
+		F{Name: "action", Desc: "allow, flag, redact, require_approval, block (ordered)", Kind: FieldAction, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Action.String() })},
+		F{Name: "control", Desc: "flow, policy, approval, detector", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Control })},
+		F{Name: "agent", Desc: "workload identity (SPIFFE id)", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Agent })},
+		F{Name: "session", Desc: "task or session id", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Session })},
+		F{Name: "route", Desc: "gateway route", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Route })},
+		F{Name: "tool", Desc: "tool name", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Tool })},
+		F{Name: "server", Desc: "MCP server or tool provider", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Server })},
+		F{Name: "class", Desc: "tool class: read, write, egress, privileged", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.ToolClass) })},
+		F{Name: "detection", Desc: "catalog id fired", Indexed: true, Get: func(d domain.DecisionEvent) []string { return ids(d.Detections) }},
+		F{Name: "coverage", Desc: "worst measured detector status among fired ids", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.CoverageStatus })},
+		F{Name: "untrusted", Desc: "true when the session had read untrusted content", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.Untrusted) })},
+		F{Name: "off_plan", Desc: "true for a call outside the declared plan", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.OffPlan) })},
+		F{Name: "actor", Desc: "who made a state change", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Actor })},
+		F{Name: AttrDirection, Desc: "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Direction) })},
+		F{Name: AttrProtocol, Desc: "LLM_CHAT, MCP, A2A", Get: str(func(d domain.DecisionEvent) string { return string(d.Protocol) })},
+		F{Name: fieldProfile, Desc: "SecurityProfile", Get: str(func(d domain.DecisionEvent) string { return d.Profile })},
+		F{Name: "tainted_arg", Desc: "argument name that came from untrusted content", Get: func(d domain.DecisionEvent) []string { return d.TaintedArgs }},
+		F{Name: "off_allowlist", Desc: "destination outside the egress allowlist", Get: func(d domain.DecisionEvent) []string { return d.OffAllowlist }},
+		F{Name: "grant", Desc: "grant id used", Get: str(func(d domain.DecisionEvent) string { return d.GrantID })},
+		F{Name: "approval", Desc: "approval id", Get: str(func(d domain.DecisionEvent) string { return d.ApprovalID })},
+		F{Name: "args_digest", Desc: "sha256 of the call arguments", Get: str(func(d domain.DecisionEvent) string { return d.ArgsDigest })},
+		F{Name: "request", Desc: "request id", Get: str(func(d domain.DecisionEvent) string { return d.RequestID })},
+		F{Name: "uid", Desc: "decision id", Get: str(func(d domain.DecisionEvent) string { return d.ID })},
+	)
+}

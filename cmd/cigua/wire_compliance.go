@@ -460,8 +460,19 @@ func safeName(s string) string {
 
 // --- audit log ---------------------------------------------------------------
 
-func auditTrail(dir, priv string, pubs []string) (*app.AuditTrail, error) {
-	if dir == "" {
+// auditFlags are the flags every audit command shares.
+type auditFlags struct {
+	log, rekor, rekorKey string
+}
+
+func (f *auditFlags) register(fs *flag.FlagSet) {
+	fs.StringVar(&f.log, "log", "", "audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS_* credentials)")
+	fs.StringVar(&f.rekor, "rekor", "", "Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify)")
+	fs.StringVar(&f.rekorKey, "rekor-key", "", "Rekor public key PEM, to verify signed entry timestamps")
+}
+
+func auditTrail(f auditFlags, priv string, pubs []string) (*app.AuditTrail, error) {
+	if f.log == "" {
 		return nil, errors.New("--log is required")
 	}
 	s := &attest.Signer{}
@@ -477,12 +488,35 @@ func auditTrail(dir, priv string, pubs []string) (*app.AuditTrail, error) {
 		return nil, err
 	}
 	s.Trusted = keys
-	return &app.AuditTrail{Store: &audit.FileStore{Dir: dir}, Signer: s, Clock: sys.Clock{}}, nil
+	store, err := audit.Open(f.log, "", os.Getenv, sys.Clock{})
+	if err != nil {
+		return nil, err
+	}
+	tr := &app.AuditTrail{Store: store, Signer: s, Clock: sys.Clock{}}
+	if f.rekor != "" {
+		r := &attest.Rekor{URL: f.rekor}
+		switch {
+		case s.Private != nil:
+			r.Signer = &s.Private.PublicKey
+		case len(keys) > 0:
+			r.Signer = keys[0]
+		}
+		if f.rekorKey != "" {
+			rk, err := loadPubs([]string{f.rekorKey})
+			if err != nil {
+				return nil, err
+			}
+			r.RekorKey = rk[0]
+		}
+		tr.Anchor = r
+	}
+	return tr, nil
 }
 
 func runAuditAppend(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "audit append")
-	dir := fs.String("log", "", "audit log directory")
+	var af auditFlags
+	af.register(fs)
 	actor := fs.String("actor", "", "who acted (required)")
 	action := fs.String("action", "", "what they did (required)")
 	subject := fs.String("subject", "", "what it was done to")
@@ -495,7 +529,7 @@ func runAuditAppend(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "usage: cigua audit append --log DIR --actor WHO --action WHAT [--subject X] [--detail k=v]")
 		return 2
 	}
-	tr, err := auditTrail(*dir, "", nil)
+	tr, err := auditTrail(af, "", nil)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -523,13 +557,14 @@ func runAuditAppend(ctx context.Context, env *cli.Env, args []string) int {
 
 func runAuditCheckpoint(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "audit checkpoint")
-	dir := fs.String("log", "", "audit log directory")
+	var af auditFlags
+	af.register(fs)
 	key := fs.String("key", "", "private key that signs the checkpoint (required)")
 	if _, err := cli.Parse(fs, args); err != nil || *key == "" {
 		fmt.Fprintln(env.Err, "usage: cigua audit checkpoint --log DIR --key signing.key")
 		return 2
 	}
-	tr, err := auditTrail(*dir, *key, nil)
+	tr, err := auditTrail(af, *key, nil)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -545,7 +580,8 @@ func runAuditCheckpoint(ctx context.Context, env *cli.Env, args []string) int {
 
 func runAuditVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "audit verify")
-	dir := fs.String("log", "", "audit log directory")
+	var af auditFlags
+	af.register(fs)
 	var keys cli.StringList
 	fs.Var(&keys, "key", "public key trusted for checkpoints (repeatable, required)")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
@@ -553,7 +589,7 @@ func runAuditVerify(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "usage: cigua audit verify --log DIR --key signer.pub")
 		return 2
 	}
-	tr, err := auditTrail(*dir, "", keys)
+	tr, err := auditTrail(af, "", keys)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -567,12 +603,16 @@ func runAuditVerify(ctx context.Context, env *cli.Env, args []string) int {
 		b, _ := json.MarshalIndent(v, "", "  ")
 		fmt.Fprintln(env.Out, string(b))
 	} else if v.OK() {
-		fmt.Fprintf(env.Out, "OK %s: %d entries, %d signed checkpoint(s), signed up to entry %d\n", *dir, v.Entries, v.Checkpoints, v.Covered)
+		fmt.Fprintf(env.Out, "OK %s: %d entries, %d signed checkpoint(s), signed up to entry %d", af.log, v.Entries, v.Checkpoints, v.Covered)
+		if tr.Anchor != nil {
+			fmt.Fprintf(env.Out, ", %d anchored in %s", v.Anchored, af.rekor)
+		}
+		fmt.Fprintln(env.Out)
 		if v.Covered < uint64(v.Entries) {
 			fmt.Fprintf(env.Out, "  note: entries %d-%d are chained but not yet covered by a signed checkpoint\n", v.Covered+1, v.Entries)
 		}
 	} else {
-		fmt.Fprintf(env.Out, "FAIL %s:\n", *dir)
+		fmt.Fprintf(env.Out, "FAIL %s:\n", af.log)
 		for _, p := range v.Problems {
 			fmt.Fprintln(env.Out, "  -", p)
 		}

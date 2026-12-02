@@ -96,7 +96,7 @@ func TestLoadScanSuite(t *testing.T) {
 }
 
 func TestLoadGuardSuites(t *testing.T) {
-	for _, path := range []string{"datasets/guard/suite.yaml", "datasets/guard/residuals.yaml"} {
+	for path, min := range map[string]int{"datasets/guard/suite.yaml": 100, "datasets/guard/residuals.yaml": 5, "datasets/agentflow/suite.yaml": 20} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -105,9 +105,15 @@ func TestLoadGuardSuites(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
-		if len(raw.Samples) != len(s.Samples) || len(s.Samples) < 10 {
+		if len(raw.Samples) != len(s.Samples) || len(s.Samples) < min {
 			t.Fatalf("%s: %d samples", path, len(s.Samples))
 		}
+	}
+	// Setup steps without a session are rejected: they would leak state
+	// between samples.
+	bad := []byte("suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-AG-001, path: /mcp, body: x, setup: [{path: /mcp, body: y}]}\n")
+	if _, _, err := LoadGuardSuite(bad, catalog.Default()); err == nil {
+		t.Fatal("setup without a session accepted")
 	}
 	b, _ := os.ReadFile("datasets/guard/suite.yaml")
 	_, s, _ := LoadGuardSuite(b, catalog.Default())

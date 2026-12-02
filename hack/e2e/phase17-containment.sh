@@ -7,8 +7,14 @@
 #   - containment: the rendered Tetragon TracingPolicyNamespaced and the
 #     NetworkPolicy are accepted by a real cluster with Tetragon installed (17.7).
 #
-# Needs: go, curl, python3; for the containment part also docker, kind, helm,
-# kubectl (set SKIP_CLUSTER=1 to skip it).
+#   - SPIRE kill switch: quarantining an identity deletes its SPIRE
+#     registration entry, and lifting the quarantine restores it (17.9, G7);
+#   - credential brokering in a real path: Envoy -> guard -> broker (mTLS)
+#     -> Kubernetes Secret; the upstream receives the brokered credential,
+#     never the agent's, and the agent pod mounts no secret (17.1-17.3, G7).
+#
+# Needs: go, curl, python3, openssl; for the cluster part also docker, kind,
+# helm, kubectl (set SKIP_CLUSTER=1 to skip it).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
@@ -19,6 +25,7 @@ TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  docker rm -f cigua-envoy-p17 >/dev/null 2>&1 || true
   if [ -z "${KEEP_CLUSTER:-}" ] && [ -z "${SKIP_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
@@ -140,6 +147,105 @@ EOF
   done
   check "TracingPolicyNamespaced objects exist" 2 "$(kubectl -n agents get tracingpolicynamespaced -o name | wc -l | tr -d ' ')"
   check "NetworkPolicy only in enforce mode" 1 "$(kubectl -n agents get networkpolicy -o name | wc -l | tr -d ' ')"
+
+  log "SPIRE kill switch (17.9): quarantine deletes the agent's registration entry"
+  helm repo add spiffe https://spiffe.github.io/helm-charts-hardened/ >/dev/null 2>&1 || true
+  helm repo update spiffe >/dev/null
+  SPIRE_SET=(--set global.spire.trustDomain=acme.dev --set global.spire.clusterName="$CLUSTER"
+    --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false
+    --set spire-server.controllerManager.identities.clusterSPIFFEIDs.oidc-discovery-provider.enabled=false
+    --set spiffe-oidc-discovery-provider.enabled=false
+    --set spire-server.controllerManager.watchClassless=true)
+  # Pull the chart's images on the host and load them into kind: pulls from
+  # inside kind nodes are slower and flakier.
+  for img in $(helm template spire spiffe/spire -n spire-system "${SPIRE_SET[@]}" | awk '/^ *image:/ {gsub(/"/,"",$2); print $2}' | sort -u); do
+    docker pull -q "$img" >/dev/null && kind load docker-image "$img" --name "$CLUSTER" >/dev/null 2>&1 || true
+  done
+  helm upgrade --install spire-crds spiffe/spire-crds -n spire-system --create-namespace --wait >/dev/null
+  helm upgrade --install spire spiffe/spire -n spire-system --wait --timeout 8m "${SPIRE_SET[@]}" >/dev/null
+  kubectl apply -f deploy/spire/agent-identities.yaml >/dev/null
+  kubectl apply -f deploy/helm/cigua/crds >/dev/null
+  kubectl create namespace cigua-system --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl create namespace support --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n support create serviceaccount bot --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  cat <<'POD' | kubectl apply -f - >/dev/null
+apiVersion: v1
+kind: Pod
+metadata: {name: agent, namespace: support, labels: {cigua.dev/agent: "true"}}
+spec:
+  serviceAccountName: bot
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: busybox:1.37, command: [sleep, "3600"]}]
+POD
+  kubectl -n support wait pod/agent --for=condition=Ready --timeout=180s >/dev/null
+  # The server runs in spire-server or in the release namespace, depending on chart options.
+  read -r SPIRE_NS SERVER < <(kubectl get pods -A -l app.kubernetes.io/name=server -o jsonpath='{.items[0].metadata.namespace} {.items[0].metadata.name}') || true  # no trailing newline
+  entries() { kubectl -n "$SPIRE_NS" exec "$SERVER" -c spire-server -- /opt/spire/bin/spire-server entry show -spiffeID spiffe://acme.dev/ns/support/sa/bot 2>/dev/null | grep -c "Entry ID" || true; }
+  wait_entries() { for _ in $(seq 90); do [ "$(entries)" = "$1" ] && echo "$1" && return; sleep 2; done; entries; }
+  check "agent pod is registered in SPIRE" 1 "$(wait_entries 1)"
+  check "agent pod mounts no secret and no token" "none" "$(kubectl -n support get pod agent -o json | python3 -c 'import json,sys; p=json.load(sys.stdin)["spec"]; v=[x for x in p.get("volumes",[]) if "secret" in x or "projected" in x]; print("none" if not v and p.get("automountServiceAccountToken") is False else v)')"
+  go build -o "$WORK/cigua-operator" ./cmd/cigua-operator
+  "$WORK/cigua-operator" -trust-domain acme.dev -inventory-interval 0 -metrics-bind-address 127.0.0.1:18280 \
+    -health-probe-bind-address 127.0.0.1:18281 >"$WORK/operator.log" 2>&1 & PIDS+=($!)
+  cat <<'Q' | kubectl apply -f - >/dev/null
+apiVersion: cigua.dev/v1alpha1
+kind: AgentQuarantine
+metadata: {name: bot, namespace: cigua-system}
+spec: {agent: "spiffe://acme.dev/ns/support/sa/bot", reason: "e2e kill switch"}
+Q
+  start=$(python3 -c 'import time; print(time.time())')
+  check "SPIRE entry deleted after quarantine" 0 "$(wait_entries 0)"
+  printf '       (quarantine to entry deletion: %ss)\n' "$(python3 -c "import time; print('%.1f' % (time.time()-$start))")"
+  check "pod carries the quarantine label" true "$(kubectl -n support get pod agent -o jsonpath='{.metadata.labels.cigua\.dev/quarantined}')"
+  check "quarantine recorded as an event on the pod" yes "$(kubectl -n support get events --field-selector involvedObject.name=agent,reason=Quarantined -o name | grep -q . && echo yes || echo no)"
+  kubectl -n cigua-system delete agentquarantine bot >/dev/null
+  check "SPIRE entry restored after the quarantine is lifted" 1 "$(wait_entries 1)"
+
+  log "credential brokering (17.1-17.3): Envoy -> guard -> broker (mTLS) -> Secret"
+  kubectl -n cigua-system create secret generic upstream-key --from-literal=token=s3cr3t-upstream-key --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  P="$WORK/pki"; mkdir -p "$P"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=e2e-ca -keyout "$P/ca.key" -out "$P/ca.crt" 2>/dev/null
+  svid() { # name spiffe-id
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$1" -keyout "$P/$1.key" -out "$P/$1.csr" 2>/dev/null
+    printf 'subjectAltName=URI:%s,DNS:localhost\nextendedKeyUsage=serverAuth,clientAuth\n' "$2" >"$P/$1.ext"
+    openssl x509 -req -in "$P/$1.csr" -CA "$P/ca.crt" -CAkey "$P/ca.key" -CAcreateserial -days 1 -extfile "$P/$1.ext" -out "$P/$1.crt" 2>/dev/null
+  }
+  svid broker spiffe://acme.dev/cigua/broker
+  svid guard spiffe://acme.dev/cigua/guard
+  cat >"$WORK/broker.yaml" <<'B'
+grants:
+  - {agents: ["spiffe://acme.dev/ns/support/*"], audiences: [api.upstream.example]}
+sources:
+  - audience: api.upstream.example
+    type: kubernetesSecret
+    kubernetesSecret: {namespace: cigua-system, name: upstream-key, key: token}
+B
+  go build -o "$WORK/cigua-broker" ./cmd/cigua-broker
+  "$WORK/cigua-broker" -listen 127.0.0.1:18443 -metrics 127.0.0.1:19190 -config "$WORK/broker.yaml" \
+    -tls-cert "$P/broker.crt" -tls-key "$P/broker.key" -tls-bundle "$P/ca.crt" \
+    -allowed-callers spiffe://acme.dev/cigua/guard -audit-log "$WORK/mint-audit.jsonl" >"$WORK/broker.log" 2>&1 & PIDS+=($!)
+  # The upstream echoes the Authorization header it received.
+  python3 -c 'import http.server,json
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(s):
+        s.rfile.read(int(s.headers.get("Content-Length",0)))
+        b=json.dumps({"choices":[{"message":{"role":"assistant","content":"auth="+s.headers.get("Authorization","")}}]}).encode()
+        s.send_response(200); s.send_header("Content-Type","application/json"); s.send_header("Content-Length",str(len(b))); s.end_headers(); s.wfile.write(b)
+    def log_message(s,*a): pass
+http.server.HTTPServer(("0.0.0.0",8099),H).serve_forever()' >"$WORK/upstream.log" 2>&1 & PIDS+=($!)
+  "$WORK/cigua-guard" -extproc 0.0.0.0:9002 -http 127.0.0.1:18089 -metrics 127.0.0.1:19098 -config "$WORK/config" -plugins "$WORK/plugins.yaml" \
+    -identity-header x-cigua-agent -broker https://127.0.0.1:18443 -broker-id spiffe://acme.dev/cigua/broker \
+    -svid-cert "$P/guard.crt" -svid-key "$P/guard.key" -svid-bundle "$P/ca.crt" -credential-route chat=api.upstream.example \
+    >"$WORK/guard-broker.log" 2>&1 & PIDS+=($!)
+  for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-broker.log" && break; sleep 0.5; done
+  docker run -d --name cigua-envoy-p17 --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10017:10000 \
+    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}" >/dev/null
+  for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10017/ && break; sleep 1; done
+  reply=$(curl -s -H 'content-type: application/json' -H 'authorization: Bearer agent-held-key' \
+    -d '{"model":"m","messages":[{"role":"user","content":"What is the capital of France?"}]}' http://127.0.0.1:10017/v1/chat/completions)
+  check "upstream received the brokered credential" "auth=Bearer s3cr3t-upstream-key" "$(echo "$reply" | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"])' 2>/dev/null || echo "$reply")"
+  check "the agent's own key never reached the upstream" yes "$(echo "$reply" | grep -q agent-held-key && echo no || echo yes)"
+  check "the mint is in the broker audit log, without the secret" yes "$(grep -q api.upstream.example "$WORK/mint-audit.jsonl" && ! grep -q s3cr3t "$WORK/mint-audit.jsonl" && echo yes || echo no)"
 fi
 
 if [ $fail -ne 0 ]; then echo "--- guard log"; tail -20 "$WORK/guard.log"; exit 1; fi

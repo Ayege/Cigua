@@ -19,6 +19,9 @@ const PayloadType = "application/vnd.in-toto+json"
 // StatementType is the in-toto Statement v1 type.
 const StatementType = "https://in-toto.io/Statement/v1"
 
+// algSHA256 names the digest algorithm in statements and log entries.
+const algSHA256 = "sha256"
+
 // Signer signs with a private key and verifies against trusted public keys.
 type Signer struct {
 	Private *ecdsa.PrivateKey  // nil for verify-only

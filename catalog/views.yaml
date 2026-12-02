@@ -1,0 +1,35 @@
+# Saved views (ADR-0028): queries every surface renders the same way:
+# console pages, `cigua findings|decisions --view NAME`, `GET /v1/findings?view=NAME`
+# and alert rules. Columns are field names from the registry
+# (`cigua findings --fields`). Add a view here, never in a single surface.
+views:
+  - name: high-severity-24h
+    collection: findings
+    query: "severity>=high since:24h"
+    columns: [severity, detection, agent, route, tool, action, source]
+    description: High and critical findings from the last 24 hours
+  - name: flow-control-hits
+    collection: decisions
+    query: "kind:tool_call control:flow since:7d"
+    columns: [action, agent, session, tool, class, tainted_arg, off_allowlist]
+    description: Tool calls stopped or held by information-flow control (ADR-0016)
+  - name: detection-only-critical
+    collection: findings
+    query: "severity:critical control:detector coverage:below-target,unmeasured since:7d"
+    columns: [detection, coverage, agent, route, source]
+    description: Critical findings decided only by a detector that is below target or unmeasured (ADR-0018)
+  - name: pending-approvals
+    collection: decisions
+    query: "kind:approval_requested since:24h"
+    columns: [agent, session, tool, server, approval]
+    description: Tool calls that asked for human approval in the last 24 hours
+  - name: blocked-tool-calls
+    collection: decisions
+    query: "kind:tool_call action:block since:24h"
+    columns: [agent, tool, server, control, detection]
+    description: Tool calls blocked in the last 24 hours, and which control decided
+  - name: kill-switch
+    collection: decisions
+    query: "kind:quarantined,released since:30d"
+    columns: [kind, agent, actor]
+    description: Quarantines and releases

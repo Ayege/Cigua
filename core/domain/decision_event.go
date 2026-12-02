@@ -1,0 +1,76 @@
+package domain
+
+import "time"
+
+// DecisionEvent is one recorded decision (ADR-0029): an inspection verdict,
+// a tool-call decision, or a change to approvals, grants, plans or
+// quarantines. It is what the activity log and the decision views query.
+//
+// It never holds content: no prompt text, no argument values (only their
+// digest), no evidence. Findings carry the redacted evidence.
+type DecisionEvent struct {
+	ID   string
+	Time time.Time
+	Kind DecisionKind
+	// Action is the decision taken (or, for state changes, the action the
+	// change implies: block for a quarantine, allow for a grant).
+	Action Action
+	// Control is the kind of control that decided (ADR-0018): flow,
+	// policy, approval or detector.
+	Control string
+
+	RequestID, Session, Agent, Route string
+	Protocol                         Protocol
+	Direction                        Direction
+	Profile                          string
+	DecisionID                       string // policy decision id
+
+	// Tool calls.
+	Server, Tool string
+	ToolClass    ToolClassName
+	ArgsDigest   string // sha256 of the canonical arguments, never the values
+	// Flow facts (ADR-0016): names of arguments that came from untrusted
+	// content and destinations outside the egress allowlist.
+	Untrusted    bool
+	TaintedArgs  []string
+	OffAllowlist []string
+	OffPlan      bool
+	GrantID      string
+	ApprovalID   string
+
+	// Detections fired, and the worst coverage status among the detectors
+	// that fired them ("covered", "below-target", "unmeasured").
+	Detections     []DetectionID
+	CoverageStatus string
+	Reasons        []string
+
+	// Actor is who made a state change (an approver key name or an
+	// AgentPolicy); empty for automatic decisions.
+	Actor string
+}
+
+// Controls that decide (ADR-0018). Flow, policy and approval are
+// deterministic; detector is probabilistic.
+const (
+	ControlFlow     = "flow"
+	ControlPolicy   = "policy"
+	ControlApproval = "approval"
+	ControlDetector = "detector"
+)
+
+// DecisionKind classifies decision events.
+type DecisionKind string
+
+// Decision kinds.
+const (
+	KindInspection        DecisionKind = "inspection"
+	KindToolCall          DecisionKind = "tool_call"
+	KindApprovalRequested DecisionKind = "approval_requested"
+	KindApprovalDecided   DecisionKind = "approval_decided"
+	KindApprovalUsed      DecisionKind = "approval_used"
+	KindGrantCreated      DecisionKind = "grant_created"
+	KindGrantUsed         DecisionKind = "grant_used"
+	KindPlanSubmitted     DecisionKind = "plan_submitted"
+	KindQuarantined       DecisionKind = "quarantined"
+	KindReleased          DecisionKind = "released"
+)

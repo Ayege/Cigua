@@ -21,6 +21,8 @@ type GrantLedger struct {
 	// Store shares runtime grants and use counters across guard replicas
 	// (ADR-0027). Nil: process memory (single replica, local guard).
 	Store ports.GrantStore
+	// Decisions records grant creation and use (ADR-0029). Optional.
+	Decisions *DecisionLog
 
 	mu      sync.Mutex
 	runtime []domain.Grant
@@ -40,6 +42,15 @@ var (
 
 // Create adds a runtime grant. by is the approver; it must not be the agent.
 func (l *GrantLedger) Create(g domain.Grant, by string) (domain.Grant, error) {
+	g, err := l.create(g, by)
+	if err == nil {
+		l.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindGrantCreated, Action: domain.ActionAllow,
+			Control: domain.ControlApproval, Agent: g.Agent, Session: g.Session, GrantID: g.ID, Actor: by})
+	}
+	return g, err
+}
+
+func (l *GrantLedger) create(g domain.Grant, by string) (domain.Grant, error) {
 	if by == "" || by == g.Agent {
 		return g, ErrSelfGrant
 	}
@@ -150,6 +161,16 @@ func (l *GrantLedger) findShared(pol domain.AgentPolicy, call domain.ToolCall, c
 // atomic claim: false when another replica took the last call first or the
 // store failed, and the caller must then block.
 func (l *GrantLedger) Use(ctx context.Context, g domain.Grant, call domain.ToolCall) bool {
+	ok := l.use(ctx, g, call)
+	if ok && l != nil {
+		e := callEvent(domain.KindGrantUsed, call, domain.ActionAllow)
+		e.GrantID = g.ID
+		l.Decisions.Record(ctx, e)
+	}
+	return ok
+}
+
+func (l *GrantLedger) use(ctx context.Context, g domain.Grant, call domain.ToolCall) bool {
 	if l == nil {
 		return true
 	}

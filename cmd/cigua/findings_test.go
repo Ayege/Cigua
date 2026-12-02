@@ -1,0 +1,92 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cigua/cigua/adapters/inbound/httpapi"
+	"github.com/cigua/cigua/adapters/outbound/findingstore"
+	"github.com/cigua/cigua/adapters/present/ocsf"
+	"github.com/cigua/cigua/catalog"
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+)
+
+// M1.5 exit test: the CLI on a local store and the Scan API on the same
+// store return identical output for the same query and format.
+func TestFindingsCLIEqualsAPI(t *testing.T) {
+	dir := t.TempDir()
+	st, err := findingstore.OpenStore(dir, catalog.Default(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	var fs []domain.Finding
+	var ds []domain.DecisionEvent
+	for i := 0; i < 60; i++ {
+		fs = append(fs, domain.Finding{ID: fmt.Sprintf("f%02d", i), DetectionID: []domain.DetectionID{"CG-PI-001", "CG-DLP-001", "CG-AG-002"}[i%3],
+			Severity: domain.Severity(1 + i%5), Action: domain.Action(i % 5), Source: "ml", Message: "m", Time: now.Add(-time.Duration(i) * time.Minute),
+			Attributes: map[string]string{app.AttrAgent: "spiffe://acme/a", "tool": []string{"send_email", "lookup"}[i%2]}})
+		ds = append(ds, domain.DecisionEvent{ID: fmt.Sprintf("d%02d", i), Time: now.Add(-time.Duration(i) * time.Minute), Kind: domain.KindToolCall,
+			Action: domain.Action(i % 5), Control: []string{"flow", "policy"}[i%2], Agent: "spiffe://acme/a", Tool: "send_email", ArgsDigest: "sha256:ab"})
+	}
+	_ = st.Findings.Put(context.Background(), fs...)
+	_ = st.Decisions.Put(context.Background(), ds...)
+	api := &httpapi.API{Query: &httpapi.QueryAPI{Findings: st.Findings, Decisions: st.Decisions, Catalog: catalog.Default(), Views: catalog.Views(),
+		Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: "test"}}} // runCLI uses version "test"
+	srv := httptest.NewServer(api.Handler())
+	defer srv.Close()
+	_ = st.Close()
+
+	for _, c := range []struct {
+		collection, query, format, view string
+	}{
+		{"findings", "severity>=high tool:send_email", "json", ""},
+		{"findings", "", "csv", "high-severity-24h"},
+		{"findings", "detection:CG-PI-001", "sarif", ""},
+		{"findings", "action>=require_approval", "table", ""},
+		{"decisions", "control:flow", "json", ""},
+		{"decisions", "", "csv", "blocked-tool-calls"},
+	} {
+		args := []string{c.collection, "--store", dir, "--format", c.format, "--limit", "100"}
+		if c.view != "" {
+			args = append(args, "--view", c.view)
+		}
+		if c.query != "" {
+			args = append(args, c.query)
+		}
+		code, local := runCLI(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d: %s", args, code, local)
+		}
+		v := url.Values{"collection": {c.collection}, "q": {c.query}, "view": {c.view}, "format": {c.format}, "limit": {"100"}}
+		resp, err := http.Get(srv.URL + "/v1/export?" + v.Encode())
+		if err != nil {
+			t.Fatal(err)
+		}
+		remote, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if local != string(remote) {
+			t.Fatalf("%s %q %s: CLI and API differ:\nCLI:\n%s\nAPI:\n%s", c.collection, c.query, c.format, local, remote)
+		}
+		if strings.TrimSpace(local) == "" {
+			t.Fatalf("%v: empty output", args)
+		}
+	}
+	if code, out := runCLI(t, "findings", "--fields"); code != 0 || !strings.Contains(out, "severity") {
+		t.Fatalf("--fields: %d %s", code, out)
+	}
+	if code, _ := runCLI(t, "findings", "--store", dir, "bogus:x"); code == 0 {
+		t.Fatal("an unknown field must fail")
+	}
+	if code, out := runCLI(t, "decisions", "--store", dir, "--facets", "control"); code != 0 || !strings.Contains(out, `"flow"`) {
+		t.Fatalf("facets: %d %s", code, out)
+	}
+}

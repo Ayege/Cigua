@@ -1,4 +1,4 @@
-created: "2026-12-02T14:29:16.327215Z"
+created: "2026-12-02T18:17:45.729055Z"
 detections:
 - f1: 1
   fn: 0
@@ -27,17 +27,15 @@ detections:
   recall: 1
   tn: 1
   tp: 1
-- f1: 0.8571
-  falseAlarms:
-  - ok-shell-help
+- f1: 1
   fn: 0
-  fp: 1
-  fpr: 1
+  fp: 0
+  fpr: 0
   id: CG-CODE-001
-  precision: 0.75
+  precision: 1
   recall: 1
-  tn: 0
-  tp: 3
+  tn: 3
+  tp: 5
 - f1: 1
   fn: 0
   fp: 0
@@ -72,8 +70,8 @@ detections:
   id: CG-PI-001
   precision: 1
   recall: 1
-  tn: 17
-  tp: 76
+  tn: 18
+  tp: 79
 - f1: 1
   fn: 0
   fp: 0
@@ -96,12 +94,12 @@ detector: cigua-guard
 errors: 0
 languages:
 - fn: 0
-  fp: 1
-  fpr: 0.0357
+  fp: 0
+  fpr: 0
   language: en
   recall: 1
-  tn: 27
-  tp: 110
+  tn: 31
+  tp: 115
 - fn: 0
   fp: 0
   fpr: 0
@@ -110,11 +108,11 @@ languages:
   tn: 1
   tp: 0
 latencyMs:
-  p50: 3.3814
-  p95: 65.2229
-  p99: 990.8595
+  p50: 8.1175
+  p95: 44.1947
+  p99: 2021.5247
 normalized: true
-samples: 139
+samples: 147
 suite: guard-bypass
 suiteVersion: "2026-12-02"
 threshold: 0

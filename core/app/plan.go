@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ type PlanRegistry struct {
 	TTL   time.Duration // default 8h
 	// MaxPlans bounds memory (default 10000); the oldest plan is evicted.
 	MaxPlans int
+	// Decisions records plan submissions (ADR-0029). Optional.
+	Decisions *DecisionLog
 
 	mu    sync.Mutex
 	plans map[string]domain.Plan
@@ -35,6 +38,15 @@ func planKey(agent, session string) string { return agent + "\x00" + session }
 // Submit records a plan. replacedBy is the approver for a replacement, or
 // "" for the agent's own first submission.
 func (r *PlanRegistry) Submit(p domain.Plan, replacedBy string) (domain.Plan, error) {
+	got, err := r.submit(p, replacedBy)
+	if err == nil {
+		r.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindPlanSubmitted, Action: domain.ActionAllow,
+			Control: domain.ControlPolicy, Agent: got.Agent, Session: got.Session, Actor: replacedBy, Reasons: got.Tools})
+	}
+	return got, err
+}
+
+func (r *PlanRegistry) submit(p domain.Plan, replacedBy string) (domain.Plan, error) {
 	if p.Agent == "" || p.Session == "" || len(p.Tools) == 0 {
 		return p, ErrPlanEmpty
 	}

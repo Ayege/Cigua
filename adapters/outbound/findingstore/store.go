@@ -1,0 +1,759 @@
+// Package findingstore is the default store for findings and decisions
+// (ADR-0028): append-only JSON-lines segments, one per hour of record time,
+// with in-memory postings for the indexed fields of the core field registry.
+//
+//   - Indexed filters and facets are answered from postings, without reading
+//     records from disk; other filters and free text read only candidates.
+//   - Crash safety: a torn last line is truncated on open; a corrupt line
+//     in the middle is skipped and counted.
+//   - Retention drops whole segments older than the retention period.
+//   - Delete (privacy erasure) rewrites the affected segments atomically.
+//
+// It uses only the standard library (no new dependency, maturity gate).
+package findingstore
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cigua/cigua/core/app"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+)
+
+// Defaults.
+const (
+	DefaultRetention = 30 * 24 * time.Hour
+	DefaultLimit     = 100
+	// MaxScan bounds records read from disk by one query (threat T153).
+	// Indexed filters keep queries far below it.
+	MaxScan = 1_000_000
+)
+
+// ErrTooBroad is app.ErrTooBroad: a query would read more than MaxScan records.
+var ErrTooBroad = app.ErrTooBroad
+
+// Collection stores records of one type.
+type Collection[T any] struct {
+	dir       string
+	fields    *app.FieldSet[T]
+	indexed   []app.Field[T]
+	retention time.Duration
+	now       func() time.Time
+
+	mu      sync.RWMutex
+	segs    map[int64]*segment // by hour start (unix seconds)
+	byID    map[uint64][]loc   // id hash -> locations (collisions verified on read)
+	Skipped int                // corrupt lines skipped on open
+}
+
+type loc struct {
+	seg int64
+	row int32
+}
+
+type row struct {
+	off int64
+	n   int32
+	t   int64 // unix nanoseconds
+}
+
+type segment struct {
+	start    int64
+	path     string
+	f        *os.File // append handle, opened lazily
+	size     int64
+	rows     []row
+	postings []map[string][]int32 // per indexed field: value -> rows (ascending)
+	unsorted bool                 // a row arrived older than the previous one
+}
+
+// Options configure a collection.
+type Options struct {
+	Retention time.Duration // default 30 days
+	Now       func() time.Time
+}
+
+// Open loads (or creates) a collection in dir.
+func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T], error) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return nil, err
+	}
+	c := &Collection[T]{dir: dir, fields: fields, indexed: fields.Indexed(), retention: o.Retention, now: o.Now,
+		segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
+	if c.retention <= 0 {
+		c.retention = DefaultRetention
+	}
+	if c.now == nil {
+		c.now = time.Now
+	}
+	names, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range names {
+		start, ok := segmentStart(filepath.Base(p))
+		if !ok {
+			continue
+		}
+		if err := c.load(start, p); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+	}
+	c.expire()
+	return c, nil
+}
+
+const segmentLayout = "20060102T15"
+
+func segmentName(start int64) string {
+	return time.Unix(start, 0).UTC().Format(segmentLayout) + ".jsonl"
+}
+
+func segmentStart(name string) (int64, bool) {
+	t, err := time.Parse(segmentLayout, strings.TrimSuffix(name, ".jsonl"))
+	if err != nil {
+		return 0, false
+	}
+	return t.Unix(), true
+}
+
+func hourOf(t time.Time) int64 { return t.UTC().Truncate(time.Hour).Unix() }
+
+func (c *Collection[T]) newSegment(start int64) *segment {
+	s := &segment{start: start, path: filepath.Join(c.dir, segmentName(start)), postings: make([]map[string][]int32, len(c.indexed))}
+	for i := range s.postings {
+		s.postings[i] = map[string][]int32{}
+	}
+	return s
+}
+
+// load reads a segment file, truncating a torn last line.
+func (c *Collection[T]) load(start int64, path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0o600) // #nosec G304 -- store-owned file
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	s := c.newSegment(start)
+	r := bufio.NewReaderSize(f, 1<<20)
+	var off int64
+	for {
+		line, err := r.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			if len(line) > 0 { // torn write: no newline at the end
+				if terr := f.Truncate(off); terr != nil {
+					return terr
+				}
+			}
+			break
+		}
+		if err != nil {
+			return err
+		}
+		var rec T
+		if json.Unmarshal(line, &rec) != nil {
+			c.Skipped++
+		} else {
+			c.index(s, rec, off, int32(len(line)))
+		}
+		off += int64(len(line))
+	}
+	s.size = off
+	c.segs[start] = s
+	return nil
+}
+
+func hashID(id string) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(id))
+	return h.Sum64()
+}
+
+// index appends a row to a segment's in-memory index (caller holds mu).
+func (c *Collection[T]) index(s *segment, rec T, off int64, n int32) {
+	r := int32(len(s.rows))
+	t := c.fields.Time(rec).UnixNano()
+	if r > 0 && t < s.rows[r-1].t {
+		s.unsorted = true
+	}
+	s.rows = append(s.rows, row{off: off, n: n, t: t})
+	for i, f := range c.indexed {
+		for _, v := range f.Get(rec) {
+			v = strings.ToLower(v)
+			if p := s.postings[i][v]; len(p) == 0 || p[len(p)-1] != r {
+				s.postings[i][v] = append(p, r)
+			}
+		}
+	}
+	if id := c.fields.ID(rec); id != "" {
+		h := hashID(id)
+		c.byID[h] = append(c.byID[h], loc{s.start, r})
+	}
+}
+
+// Put appends records, one fsync per call.
+func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
+	if len(recs) == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	touched := map[*segment]bool{}
+	for _, rec := range recs {
+		t := c.fields.Time(rec)
+		if t.IsZero() {
+			return errors.New("record has no time")
+		}
+		start := hourOf(t)
+		s := c.segs[start]
+		if s == nil {
+			s = c.newSegment(start)
+			c.segs[start] = s
+		}
+		if s.f == nil {
+			f, err := os.OpenFile(s.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err != nil {
+				return err
+			}
+			s.f = f
+		}
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return err
+		}
+		b = append(b, '\n')
+		if _, err := s.f.Write(b); err != nil {
+			return err
+		}
+		c.index(s, rec, s.size, int32(len(b)))
+		s.size += int64(len(b))
+		touched[s] = true
+	}
+	for s := range touched {
+		if err := s.f.Sync(); err != nil {
+			return err
+		}
+	}
+	c.expire()
+	return nil
+}
+
+// expire drops segments past retention (caller holds mu or is opening).
+func (c *Collection[T]) expire() {
+	cutoff := hourOf(c.now().Add(-c.retention))
+	for start, s := range c.segs {
+		if start < cutoff {
+			c.dropSegment(s)
+		}
+	}
+}
+
+func (c *Collection[T]) dropSegment(s *segment) {
+	c.forget(s)
+	_ = os.Remove(s.path)
+}
+
+// forget drops a segment from memory and closes its handle; the file stays.
+func (c *Collection[T]) forget(s *segment) {
+	if s.f != nil {
+		_ = s.f.Close()
+	}
+	delete(c.segs, s.start)
+	for h, ls := range c.byID {
+		kept := ls[:0]
+		for _, l := range ls {
+			if l.seg != s.start {
+				kept = append(kept, l)
+			}
+		}
+		if len(kept) == 0 {
+			delete(c.byID, h)
+		} else {
+			c.byID[h] = kept
+		}
+	}
+}
+
+// Close closes append handles.
+func (c *Collection[T]) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, s := range c.segs {
+		if s.f != nil {
+			_ = s.f.Close()
+			s.f = nil
+		}
+	}
+	return nil
+}
+
+// read decodes one row from disk.
+func (c *Collection[T]) read(s *segment, r int32) (T, error) {
+	var rec T
+	f, err := os.Open(s.path) // #nosec G304 -- store-owned file
+	if err != nil {
+		return rec, err
+	}
+	defer f.Close()
+	return readAt(f, s.rows[r], rec)
+}
+
+func readAt[T any](f *os.File, r row, rec T) (T, error) {
+	buf := make([]byte, r.n)
+	if _, err := f.ReadAt(buf, r.off); err != nil {
+		return rec, err
+	}
+	return rec, json.Unmarshal(buf, &rec)
+}
+
+// bitset over the rows of one segment.
+type bitset []uint64
+
+func newBitset(n int, all bool) bitset {
+	b := make(bitset, (n+63)/64)
+	if all {
+		for i := range b {
+			b[i] = ^uint64(0)
+		}
+		if n%64 != 0 && len(b) > 0 {
+			b[len(b)-1] = (1 << (n % 64)) - 1
+		}
+	}
+	return b
+}
+
+func (b bitset) set(i int32)      { b[i/64] |= 1 << (i % 64) }
+func (b bitset) has(i int32) bool { return b[i/64]&(1<<(i%64)) != 0 }
+func (b bitset) and(o bitset) {
+	for i := range b {
+		b[i] &= o[i]
+	}
+}
+func (b bitset) andNot(o bitset) {
+	for i := range b {
+		b[i] &^= o[i]
+	}
+}
+
+// plan splits a query into filters answered by postings and the rest.
+type plan struct {
+	indexed  []indexedFilter
+	residual domain.Query // filters and text checked on decoded records
+}
+
+type indexedFilter struct {
+	field int
+	kind  app.FieldKind
+	f     domain.Filter
+}
+
+func (c *Collection[T]) plan(q domain.Query) (plan, error) {
+	if err := c.fields.Validate(q); err != nil {
+		return plan{}, err
+	}
+	p := plan{residual: domain.Query{Text: q.Text}}
+	pos := map[string]int{}
+	for i, f := range c.indexed {
+		pos[f.Name] = i
+	}
+	for _, f := range q.Filters {
+		if i, ok := pos[f.Field]; ok {
+			p.indexed = append(p.indexed, indexedFilter{field: i, kind: c.indexed[i].Kind, f: f})
+			continue
+		}
+		p.residual.Filters = append(p.residual.Filters, f)
+	}
+	return p, nil
+}
+
+// candidates resolves the indexed filters and the time range for one
+// segment, without reading records.
+func (c *Collection[T]) candidates(s *segment, p plan, q domain.Query) bitset {
+	n := len(s.rows)
+	b := newBitset(n, true)
+	for _, ix := range p.indexed {
+		positive := ix.f
+		positive.Negate = false
+		hits := newBitset(n, false)
+		for v, rows := range s.postings[ix.field] {
+			if app.MatchValues(ix.kind, positive, []string{v}) {
+				for _, r := range rows {
+					hits.set(r)
+				}
+			}
+		}
+		if ix.f.Negate {
+			b.andNot(hits)
+		} else {
+			b.and(hits)
+		}
+	}
+	if !q.Since.IsZero() || !q.Until.IsZero() {
+		for i := range s.rows {
+			r := int32(i)
+			if b.has(r) && !app.InRange(q, time.Unix(0, s.rows[i].t)) {
+				b[r/64] &^= 1 << (r % 64)
+			}
+		}
+	}
+	return b
+}
+
+func (p plan) needsRecords() bool { return len(p.residual.Filters) > 0 || len(p.residual.Text) > 0 }
+
+// cursor is the position after the last returned row.
+type cursor struct {
+	Seg int64 `json:"s"`
+	T   int64 `json:"t"`
+	Row int32 `json:"r"`
+}
+
+func encodeCursor(cu cursor) string {
+	b, _ := json.Marshal(cu)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(s string) (*cursor, error) {
+	if s == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, fmt.Errorf("%w: bad cursor", app.ErrQuery)
+	}
+	var cu cursor
+	if json.Unmarshal(b, &cu) != nil {
+		return nil, fmt.Errorf("%w: bad cursor", app.ErrQuery)
+	}
+	return &cu, nil
+}
+
+// before reports whether (seg, t, row) comes after the cursor in the
+// result order (newest first, or oldest first when asc).
+func (cu *cursor) after(seg, t int64, r int32, asc bool) bool {
+	if cu == nil {
+		return true
+	}
+	a := [3]int64{seg, t, int64(r)}
+	b := [3]int64{cu.Seg, cu.T, int64(cu.Row)}
+	for i := range a {
+		if a[i] != b[i] {
+			if asc {
+				return a[i] > b[i]
+			}
+			return a[i] < b[i]
+		}
+	}
+	return false
+}
+
+func (c *Collection[T]) orderedSegments(q domain.Query) []*segment {
+	segs := make([]*segment, 0, len(c.segs))
+	for _, s := range c.segs {
+		end := time.Unix(s.start, 0).Add(time.Hour)
+		if !q.Since.IsZero() && !end.After(q.Since) {
+			continue
+		}
+		if !q.Until.IsZero() && !time.Unix(s.start, 0).Before(q.Until) {
+			continue
+		}
+		segs = append(segs, s)
+	}
+	sort.Slice(segs, func(i, j int) bool {
+		if q.Asc {
+			return segs[i].start < segs[j].start
+		}
+		return segs[i].start > segs[j].start
+	})
+	return segs
+}
+
+// ordered returns the candidate rows of a segment in result order. Rows
+// are appended in time order almost always, so no sort is needed then.
+func ordered(s *segment, b bitset, asc bool) []int32 {
+	var rows []int32
+	if !s.unsorted {
+		for i := range s.rows {
+			j := int32(i)
+			if !asc {
+				j = int32(len(s.rows) - 1 - i)
+			}
+			if b.has(j) {
+				rows = append(rows, j)
+			}
+		}
+		return rows
+	}
+	for i := range s.rows {
+		if b.has(int32(i)) {
+			rows = append(rows, int32(i))
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		ri, rj := s.rows[rows[i]], s.rows[rows[j]]
+		if ri.t != rj.t {
+			return (ri.t < rj.t) == asc
+		}
+		return (rows[i] < rows[j]) == asc
+	})
+	return rows
+}
+
+// Query implements ports.RecordStore.
+func (c *Collection[T]) Query(_ context.Context, q domain.Query) (domain.Page[T], error) {
+	var page domain.Page[T]
+	p, err := c.plan(q)
+	if err != nil {
+		return page, err
+	}
+	cu, err := decodeCursor(q.Cursor)
+	if err != nil {
+		return page, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	if limit > app.MaxQueryLimit {
+		limit = app.MaxQueryLimit
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var last cursor
+	for _, s := range c.orderedSegments(q) {
+		b := c.candidates(s, p, q)
+		f, err := os.Open(s.path) // #nosec G304 -- store-owned file
+		if err != nil {
+			return page, err
+		}
+		for _, r := range ordered(s, b, q.Asc) {
+			if !cu.after(s.start, s.rows[r].t, r, q.Asc) {
+				continue
+			}
+			if len(page.Items) == limit {
+				page.Next = encodeCursor(last)
+				_ = f.Close()
+				return page, nil
+			}
+			var zero T
+			rec, err := readAt(f, s.rows[r], zero)
+			if err != nil {
+				_ = f.Close()
+				return page, err
+			}
+			page.Scanned++
+			if page.Scanned > MaxScan {
+				_ = f.Close()
+				return page, ErrTooBroad
+			}
+			if p.needsRecords() && !c.fields.Match(p.residual, rec) {
+				continue
+			}
+			page.Items = append(page.Items, rec)
+			last = cursor{s.start, s.rows[r].t, r}
+		}
+		_ = f.Close()
+	}
+	return page, nil
+}
+
+// Facets implements ports.RecordStore. Indexed facet fields over indexed
+// filters are counted from postings alone.
+func (c *Collection[T]) Facets(_ context.Context, q domain.Query, fields []string, top int) (map[string][]domain.FacetCount, error) {
+	p, err := c.plan(q)
+	if err != nil {
+		return nil, err
+	}
+	pos := map[string]int{}
+	for i, f := range c.indexed {
+		pos[f.Name] = i
+	}
+	counts := map[string]map[string]int{}
+	var slow []app.Field[T]
+	for _, name := range fields {
+		f, ok := c.fields.Lookup(name)
+		if !ok {
+			return nil, fmt.Errorf("%w: unknown field %q", app.ErrQuery, name)
+		}
+		counts[name] = map[string]int{}
+		if _, ix := pos[name]; !ix || p.needsRecords() {
+			slow = append(slow, f)
+		}
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	scanned := 0
+	for _, s := range c.orderedSegments(q) {
+		b := c.candidates(s, p, q)
+		if p.needsRecords() || len(slow) > 0 {
+			final := newBitset(len(s.rows), false)
+			f, err := os.Open(s.path) // #nosec G304 -- store-owned file
+			if err != nil {
+				return nil, err
+			}
+			for i := range s.rows {
+				r := int32(i)
+				if !b.has(r) {
+					continue
+				}
+				if scanned++; scanned > MaxScan {
+					_ = f.Close()
+					return nil, ErrTooBroad
+				}
+				var zero T
+				rec, err := readAt(f, s.rows[r], zero)
+				if err != nil {
+					_ = f.Close()
+					return nil, err
+				}
+				if p.needsRecords() && !c.fields.Match(p.residual, rec) {
+					continue
+				}
+				final.set(r)
+				for _, sf := range slow {
+					for _, v := range sf.Get(rec) {
+						counts[sf.Name][strings.ToLower(v)]++
+					}
+				}
+			}
+			_ = f.Close()
+			b = final
+		}
+		for _, name := range fields {
+			i, ix := pos[name]
+			if !ix || p.needsRecords() {
+				continue
+			}
+			for v, rows := range s.postings[i] {
+				n := 0
+				for _, r := range rows {
+					if b.has(r) {
+						n++
+					}
+				}
+				if n > 0 {
+					counts[name][v] += n
+				}
+			}
+		}
+	}
+	out := map[string][]domain.FacetCount{}
+	for name, m := range counts {
+		out[name] = app.SortFacets(m, top)
+	}
+	return out, nil
+}
+
+// Get implements ports.RecordStore.
+func (c *Collection[T]) Get(_ context.Context, id string) (T, bool, error) {
+	var zero T
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, l := range c.byID[hashID(id)] {
+		s := c.segs[l.seg]
+		if s == nil {
+			continue
+		}
+		rec, err := c.read(s, l.row)
+		if err != nil {
+			return zero, false, err
+		}
+		if c.fields.ID(rec) == id {
+			return rec, true, nil
+		}
+	}
+	return zero, false, nil
+}
+
+// Delete implements ports.RecordStore: matching records are removed by
+// rewriting each affected segment to a temporary file and renaming it.
+func (c *Collection[T]) Delete(_ context.Context, q domain.Query) (int, error) {
+	p, err := c.plan(q)
+	if err != nil {
+		return 0, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	deleted := 0
+	for _, s := range c.orderedSegments(q) {
+		b := c.candidates(s, p, q)
+		n, err := c.rewrite(s, b, p)
+		if err != nil {
+			return deleted, err
+		}
+		deleted += n
+	}
+	return deleted, nil
+}
+
+// rewrite drops the matching rows of a segment (caller holds mu).
+func (c *Collection[T]) rewrite(s *segment, b bitset, p plan) (int, error) {
+	src, err := os.Open(s.path) // #nosec G304 -- store-owned file
+	if err != nil {
+		return 0, err
+	}
+	defer src.Close()
+	var keep []T
+	drop := 0
+	for i := range s.rows {
+		var zero T
+		rec, err := readAt(src, s.rows[i], zero)
+		if err != nil {
+			return 0, err
+		}
+		if b.has(int32(i)) && (!p.needsRecords() || c.fields.Match(p.residual, rec)) {
+			drop++
+			continue
+		}
+		keep = append(keep, rec)
+	}
+	if drop == 0 {
+		return 0, nil
+	}
+	tmp := s.path + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- store-owned file
+	if err != nil {
+		return 0, err
+	}
+	w := bufio.NewWriter(out)
+	for _, rec := range keep {
+		bb, err := json.Marshal(rec)
+		if err != nil {
+			_ = out.Close()
+			return 0, err
+		}
+		_, _ = w.Write(append(bb, '\n'))
+	}
+	if err := w.Flush(); err != nil {
+		_ = out.Close()
+		return 0, err
+	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		return 0, err
+	}
+	_ = out.Close()
+	// Rename over the old file: a crash leaves either the old or the new
+	// segment, never neither.
+	c.forget(s)
+	if err := os.Rename(tmp, s.path); err != nil {
+		return 0, err
+	}
+	return drop, c.load(s.start, s.path)
+}
+
+var _ ports.FindingStore = (*Collection[domain.Finding])(nil)
+var _ ports.DecisionStore = (*Collection[domain.DecisionEvent])(nil)

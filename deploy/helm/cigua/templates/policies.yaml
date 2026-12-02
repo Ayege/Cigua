@@ -9,18 +9,41 @@ spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
 {{- end }}
 {{- if .Values.networkPolicies.enabled }}
 ---
-# Detector plugins see all inspected content: no egress, ingress only from the guard.
+# Detector and extractor plugins see all inspected content (extractors parse
+# hostile files): no egress at all, ingress only from the guard.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: cigua-detectors
+  name: cigua-plugins
   namespace: {{ .Release.Namespace }}
 spec:
-  podSelector: {matchLabels: {cigua.dev/plugin: detector}}
+  podSelector: {matchExpressions: [{key: cigua.dev/plugin, operator: In, values: [detector, extractor]}]}
   policyTypes: [Ingress, Egress]
   ingress:
     - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}}]
   egress: []
+{{- if .Values.store.enabled }}
+---
+# Findings store: guards send events; the console and listed clients search
+# (with query or approver keys, T151). It needs no egress at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-store
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-store}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-console}}
+        {{- with .Values.store.allowFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports: [{port: 8080, protocol: TCP}]
+  egress: []
+{{- end }}
 {{- if .Values.broker.enabled }}
 ---
 # Credential broker: mTLS ingress from the guard only (metrics port open for
