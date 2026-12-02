@@ -39,24 +39,33 @@ func runApprovals(op string) func(context.Context, *cli.Env, []string) int {
 			body, _ = json.Marshal(map[string]string{"reason": *reason})
 		}
 		// Deciding needs an approver key; listing works with either key.
-		k := env.Getenv("CIGUA_APPROVER_KEY")
-		if k == "" {
-			k = env.Getenv("CIGUA_API_KEY")
-		}
-		c := &scanapi.Client{BaseURL: *api, Token: k}
-		b, code, err := c.Raw(ctx, method, path, body, http.Header{"X-Cigua-Approver": {*approver}})
-		if err != nil {
-			fmt.Fprintln(env.Err, err)
-			return 2
-		}
-		var pretty bytes.Buffer
-		if json.Indent(&pretty, b, "", "  ") == nil {
-			b = pretty.Bytes()
-		}
-		fmt.Fprintln(env.Out, string(b))
-		if code >= 300 {
-			return 1
-		}
-		return 0
+		return callAPI(ctx, env, *api, method, path, body, *approver, "CIGUA_APPROVER_KEY", "CIGUA_API_KEY")
 	}
+}
+
+// callAPI sends one request with the first set key of keyVars and prints the
+// JSON answer indented: 0 on success, 1 on an error status, 2 when the call
+// fails. as names the approver on a keyless local API.
+func callAPI(ctx context.Context, env *cli.Env, api, method, path string, body []byte, as string, keyVars ...string) int {
+	var k string
+	for _, v := range keyVars {
+		if k = env.Getenv(v); k != "" {
+			break
+		}
+	}
+	c := &scanapi.Client{BaseURL: api, Token: k}
+	b, code, err := c.Raw(ctx, method, path, body, http.Header{"X-Cigua-Approver": {as}})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	var pretty bytes.Buffer
+	if json.Indent(&pretty, b, "", "  ") == nil {
+		b = pretty.Bytes()
+	}
+	fmt.Fprintln(env.Out, string(b))
+	if code >= 300 {
+		return 1
+	}
+	return 0
 }

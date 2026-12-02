@@ -25,7 +25,8 @@ spec:
 {{- if .Values.store.enabled }}
 ---
 # Findings store: guards send events; the console and listed clients search
-# (with query or approver keys, T151). It needs no egress at all.
+# (with query or approver keys, T151). It needs no egress unless alert rules
+# are set: then DNS, HTTPS (Slack, PagerDuty) and store.alerts.egressTo.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -42,7 +43,16 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       ports: [{port: 8080, protocol: TCP}]
+  {{- if .Values.store.alerts.rules }}
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - ports: [{port: 443, protocol: TCP}]
+    {{- with .Values.store.alerts.egressTo }}
+    - to: {{- toYaml . | nindent 8 }}
+    {{- end }}
+  {{- else }}
   egress: []
+  {{- end }}
 {{- end }}
 {{- if .Values.worker.enabled }}
 ---

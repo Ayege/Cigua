@@ -73,4 +73,8 @@ const (
 	KindPlanSubmitted     DecisionKind = "plan_submitted"
 	KindQuarantined       DecisionKind = "quarantined"
 	KindReleased          DecisionKind = "released"
+	// Alerting (ADR-0030).
+	KindSuppressionCreated DecisionKind = "suppression_created"
+	KindSuppressionRemoved DecisionKind = "suppression_removed"
+	KindAlertFired         DecisionKind = "alert_fired"
 )

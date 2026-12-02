@@ -112,6 +112,20 @@ type ApprovalStore interface {
 	List(ctx context.Context, status domain.ApprovalStatus) ([]domain.Approval, error)
 }
 
+// SuppressionStore persists alert and report suppressions (ADR-0030).
+type SuppressionStore interface {
+	Create(ctx context.Context, s domain.Suppression) error
+	List(ctx context.Context) ([]domain.Suppression, error)
+	Delete(ctx context.Context, id string) (bool, error)
+}
+
+// AlertNotifier delivers a fired alert to one configured channel (webhook,
+// Slack, PagerDuty, CloudEvents). An alert that no channel accepted is
+// retried at the next evaluation.
+type AlertNotifier interface {
+	Notify(ctx context.Context, channel string, a domain.Alert) error
+}
+
 // Clock abstracts time for deterministic tests.
 type Clock interface{ Now() time.Time }
 

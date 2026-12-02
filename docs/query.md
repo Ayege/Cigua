@@ -61,7 +61,8 @@ from disk. Indexed fields are answered from in-memory postings.
 - `inspection`, `tool_call`;
 - `approval_requested`, `approval_decided`, `approval_used`;
 - `grant_created`, `grant_used`, `plan_submitted`;
-- `quarantined`, `released`.
+- `quarantined`, `released`;
+- `suppression_created`, `suppression_removed`, `alert_fired` (ADR-0030).
 
 A `tool_call` event records the final outcome of the call: `allow` with the
 `approval` id when a human approval let it through, `require_approval` with
@@ -114,6 +115,54 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
 
 **Cursors** are stable: records written between pages neither repeat nor
 shift the rest of a newest-first query.
+
+## Alerts and suppressions
+
+Alert rules are saved views plus a threshold and a window, evaluated by the
+store (ADR-0030). Configure them with `-alerts FILE` on the store-mode
+worker or `store.alerts` in Helm:
+
+```yaml
+rules:
+  - name: blocked-burst
+    view: blocked-tool-calls     # a saved view
+    query: "tool:send_email"     # optional: narrows the view
+    threshold: 5                 # records in the window (default 1)
+    window: 10m
+    cooldown: 1h                 # default: the window
+    severity: high
+    channels: [ops, pager]
+channels:
+  ops:   {type: slack, urlEnv: SLACK_URL}
+  pager: {type: pagerduty, routingKeyEnv: PD_ROUTING_KEY}
+  hook:  {type: webhook, urlEnv: HOOK_URL, headersEnv: {Authorization: HOOK_AUTH}}
+  bus:   {type: cloudevents, url: http://broker-ingress.knative-eventing.svc/cigua/default}
+```
+
+- Secrets are named by environment variable, never written in the file.
+- A rule fires at most once per cooldown, with a dedup key and a link to
+  the matching records (`-alert-link-base`).
+- An alert no channel accepted is retried at the next evaluation.
+
+Suppressions hide matching records from alerts until they expire (at most
+30 days). They never hide a record whose action is `block`, and they never
+change enforcement or search:
+
+```sh
+export CIGUA_QUERY_API=https://cigua-store CIGUA_APPROVER_KEY=...
+cigua suppressions add --reason "load-test agent" --ttl 24h 'agent:spiffe://acme/loadtest'
+cigua suppressions add --collection decisions --reason "tuning" --ttl 2h 'kind:tool_call tool:refund'
+cigua suppressions list
+cigua suppressions remove ID
+cigua alerts                     # rules and when each last fired
+```
+
+| Route | Access |
+|---|---|
+| `GET /v1/alerts` | query or approver key |
+| `GET /v1/suppressions` | query or approver key |
+| `POST /v1/suppressions` `{collection, query, reason, ttl or expires}` | approver key; audited |
+| `DELETE /v1/suppressions/{id}` | approver key; audited |
 
 ## Performance
 

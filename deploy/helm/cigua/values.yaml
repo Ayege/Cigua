@@ -87,6 +87,21 @@ store:
   resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 2Gi}}
   # Extra NetworkPolicy peers allowed to search (e.g. a SIEM collector).
   allowFrom: []
+  # Alerting (ADR-0030): rules over saved views, evaluated by the store and
+  # delivered to channels. Suppressions are managed with `cigua suppressions`
+  # (approver keys) and kept on the store volume.
+  alerts:
+    # [{name, view, query, threshold, window, cooldown, severity, channels}]
+    rules: []
+    # name: {type: webhook|slack|pagerduty|cloudevents, url | urlEnv,
+    # routingKeyEnv, headersEnv: {Header: ENV}}. Secrets go by env name only.
+    channels: {}
+    secret: ""     # Secret whose keys are the env vars the channels name
+    linkBase: ""   # console URL, for links in alerts
+    interval: 1m
+    # With rules set the store may reach DNS and HTTPS (Slack, PagerDuty);
+    # add in-cluster receivers here.
+    egressTo: []
 
 # Extractor plugins (Phase 15): media and documents become text for the
 # detectors. Disabled by default; enable the ones you need. No egress
