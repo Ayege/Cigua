@@ -8,13 +8,16 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/thureon/thureon/adapters/inbound/guard"
+	"github.com/thureon/thureon/core/app"
 	"github.com/thureon/thureon/core/domain"
 	"github.com/thureon/thureon/core/ports"
 )
@@ -59,6 +62,22 @@ func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 			max = 8 << 20
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, max)
+		if ce := r.Header.Get("Content-Encoding"); ce != "" {
+			// Compressed API requests are decoded with the guard's limits;
+			// anything else is refused rather than parsed blind (T100).
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "request body too large or unreadable"})
+				return
+			}
+			dec, _, err := guard.Decode(ce, raw, a.Engine.Decode)
+			if err != nil {
+				writeJSON(w, guard.DecodeStatus(err), map[string]any{"error": err.Error()})
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(dec))
+			r.Header.Del("Content-Encoding")
+		}
 		h(w, r)
 	}
 }
@@ -101,6 +120,12 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(prof.AllowedTopics) > 0 && attrs["allowed_topics"] == "" {
 		attrs["allowed_topics"] = strings.Join(prof.AllowedTopics, ",")
+	}
+	// The exfiltration allowlist comes from the profile only: a caller must
+	// not be able to allowlist its own exfiltration host.
+	delete(attrs, app.AttrAllowedRenderDomains)
+	if len(prof.AllowedRenderDomains) > 0 {
+		attrs[app.AttrAllowedRenderDomains] = strings.Join(prof.AllowedRenderDomains, ",")
 	}
 	start := time.Now()
 	v, err := a.Engine.Inspect.Inspect(r.Context(), prof, domain.Content{

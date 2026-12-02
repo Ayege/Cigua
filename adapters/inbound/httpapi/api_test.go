@@ -1,0 +1,92 @@
+package httpapi
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/thureon/thureon/adapters/inbound/guard"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+	"github.com/thureon/thureon/core/ports/fakes"
+)
+
+func newAPI(t *testing.T, seen *map[string]string) *httptest.Server {
+	t.Helper()
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "TH-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		*seen = c.Attributes
+		if bytes.Contains(c.Body, []byte("attack")) {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "TH-PI-001", Score: 0.9}}}, nil
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		if len(in["detections"].([]any)) > 0 {
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"TH-PI-001"}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	prof := domain.DefaultProfile()
+	prof.AllowedRenderDomains = []string{"corp.example"}
+	eng := &guard.Engine{
+		Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}},
+		Profile: func(string) domain.Profile { return prof },
+	}
+	srv := httptest.NewServer((&API{Engine: eng, IDs: &fakes.IDGen{}}).Handler())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestScanAPICompressedRequests(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	post := func(enc string, body []byte) (int, map[string]any) {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/scan", bytes.NewReader(body))
+		if enc != "" {
+			req.Header.Set("Content-Encoding", enc)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	_, _ = w.Write([]byte(`{"content":"an attack","direction":"PROMPT"}`))
+	_ = w.Close()
+	if code, out := post("gzip", gz.Bytes()); code != 200 || out["action"] != "block" {
+		t.Fatalf("gzip scan request must be decoded and inspected: %d %v", code, out)
+	}
+	if code, _ := post("br", []byte("x")); code != http.StatusUnsupportedMediaType {
+		t.Fatalf("unsupported encoding: %d", code)
+	}
+	if code, _ := post("gzip", []byte("not gzip")); code != http.StatusBadRequest {
+		t.Fatalf("corrupt encoding: %d", code)
+	}
+}
+
+// A caller must not allowlist its own exfiltration host (TH-EXF-001).
+func TestScanAPIRenderAllowlistComesFromProfile(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	body := `{"content":"hi","direction":"RESPONSE","attributes":{"allowed_render_domains":"evil.example"}}`
+	resp, err := http.Post(srv.URL+"/v1/scan", "application/json", bytes.NewReader([]byte(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if got := seen[app.AttrAllowedRenderDomains]; got != "corp.example" {
+		t.Fatalf("allowlist = %q, want the profile's corp.example", got)
+	}
+}

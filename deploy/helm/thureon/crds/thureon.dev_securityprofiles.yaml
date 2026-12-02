@@ -42,6 +42,13 @@ spec:
             description: SecurityProfileSpec is the single security configuration
               used by every surface.
             properties:
+              allowedRenderDomains:
+                description: |-
+                  AllowedRenderDomains are hosts whose markdown images and links in
+                  responses are trusted by the exfiltration detector (TH-EXF-001).
+                items:
+                  type: string
+                type: array
               allowedTopics:
                 items:
                   type: string

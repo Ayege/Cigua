@@ -50,6 +50,42 @@ boundary. Each mitigation names where it is implemented and how it is tested.
 | T20 | 1 | T | A known-vulnerable or malicious AI package or MCP server runs in an agent or assistant | OSV threat-intel cache matched against MCP launch commands and AI dependency manifests (TH-POS-012/013); daily sync; opt-in PR gate (ADR-0011) | `TestIntelExitCriterion`, intel core and Rego tests |
 | T21 | build | T | Poisoned or unavailable advisory feed hides or invents findings | Records fetched over HTTPS from OSV (OpenSSF); size-capped responses; atomic cache writes; a sync failure leaves the previous cache in place; severities come from GHSA, malicious only from `MAL-*` ids | intel adapter tests |
 | T18 | build | I | Benchmark datasets or scorecards leak attack payloads or personal data | Scorecards hold sample ids only; public datasets imported locally from pinned revisions, not committed; seed suite is synthetic | bench store tests; ADR-0009 |
+| T100 | 1 | T | Compressed (`Content-Encoding`) body hides a payload from detectors while the upstream decompresses it | Envoy `decompressor` (gzip, brotli) before ext_proc; guard decodes gzip/deflate with size, ratio and stacking limits; any undecodable body blocked (415/413/400); `Accept-Encoding` stripped upstream; redacted bodies forwarded identity-encoded | `TestCompressedInjectionIsInspected`, `TestCompressedResponseIsInspected`, `TestDecodeLimits`, `FuzzDecode`, proxy and Scan API tests; phase4 e2e (gzip injection blocked, zstd refused, gzip response redacted) |
+| T101 | 1 | I | Data exfiltration through a rendered markdown image or link URL (injected instructions make the model emit it) | Built-in `TH-EXF-001` detector on responses; images fire, links reported; allowlist from the profile only (Scan API drops caller values); URL never echoed in evidence | `TestDetectExfil`, `TestScanAPIRenderAllowlistComesFromProfile`, `FuzzDetectExfil`; phase4 e2e |
+| T128 | 1 | E | Model suggests installing a known-malicious or typosquatted package (in a reply or a shell tool call) | Built-in `TH-CODE-002` (OpenSSF `MAL-*` records from the local intel cache) and `TH-CODE-003` (one edit from an AI watchlist name); no registry lookups on the request path; a broken cache keeps the last good index | `TestPackageGuard`, `TestParseInstalls`; phase4 e2e (typosquat blocked) |
+
+## Planned threats (expansion phases, ADR-0012)
+
+Rows become live (moved to the table above with their verifying test) when the phase ships. Live so far: T100, T101 (Phase 10 additions). Numbered from T100 so they never collide with live rows.
+
+| ID | Boundary | STRIDE | Threat | Planned mitigation | Phase |
+|---|---|---|---|---|---|
+| T102 | 2 | E | Hostile file exploits an extractor (XXE, decoder CVE) | Out-of-process sandboxed extractors, no egress, digest pins, fuzzing (SEC-02/03) | 15 |
+| T103 | 1 | I | SSRF through image or file URLs in content | No fetch by default; single fetcher with IP-range and redirect checks (SEC-05) | 15 |
+| T104 | 1 | D | Resource exhaustion via file bombs, huge images or audio | Per-profile budgets; over budget follows the failure mode (SEC-04) | 15 |
+| T105 | 1 | T | Adversarial image evades OCR | OCR + VLM ensemble in Rego; residual | 15 |
+| T106 | 1 | I | Cross-tenant leak through RAG retrieval | Permission-aware retrieval; chunks without `source_id` dropped; tenant from identity | 16 |
+| T107 | 4 | T | RAG corpus poisoning | Ingestion scanning, near-duplicate and similarity signals, quarantine | 16 |
+| T108 | 7 | I | Thureon leaks canary values | Canaries stored only as hashes (SEC-09) | 16 |
+| T109 | 1 | T | Injection split across chunks | Whole-document scan before chunking | 16 |
+| T110 | 3 | E | Credential broker compromise exposes all credentials | Isolated Deployment, KMS keys, mint audit, rate limits, ≤15 min TTL | 17 |
+| T111 | 1 | E | Task-grant escalation or self-grant | Grants only from authorized principals or approvals; no self-grant | 17 |
+| T112 | 6 | D | Kill switch abused against legitimate agents | RBAC, audit, optional two-person rule | 17 |
+| T113 | 1 | D | Attacker triggers response playbooks to disrupt service | Thresholds, scope and rate limits; approval for broad or destructive actions (SEC-11) | 18 |
+| T114 | 7 | I | Session store holds sensitive content | Features and hashes only; TTL; encryption (SEC-08) | 18 |
+| T115 | 1 | T | Behavioral baseline poisoned by slow drift | Frozen windows; reviewed updates | 18 |
+| T116 | build | T | Browser extension supply-chain compromise | MV3, minimal permissions, no remote code, signed reproducible builds | 19 |
+| T117 | 1 | I | TLS interception misused or over-broad | Catalog AI domains only, short cert TTL, CA key in KMS, privacy notice | 19 |
+| T118 | 1 | T | User removes local coding-agent hook | Posture detection, MDM enforcement, network guard as second layer | 19 |
+| T119 | 7 | I | Employee privacy exposure from workforce monitoring | Metadata only by default; content logging off | 19 |
+| T120 | 7 | T | Audit log tampered | Hash chain, signed checkpoints, WORM storage, optional Rekor anchor | 20 |
+| T121 | 7 | R | Reports overstate compliance | No 'compliant' status; explicit gaps; disclaimer | 20 |
+| T122 | 3 | I | Token vault compromise reveals PII mapping | Per-tenant HKDF keys, KMS envelope, TTL, crypto-shred | 21 |
+| T123 | 1 | I | Pseudonymization tokens leak equality patterns | Keyed HMAC; optional per-session salt | 21 |
+| T124 | 1 | T | Residency bypass through failover route | Failover routes checked by the same Rego; fail closed | 21 |
+| T125 | 6 | E | Hub compromise pushes policy to the fleet | Signed bundles verified on each spoke; pinned signers; hub read-only by default | 22 |
+| T126 | 7 | I | Cross-tenant exposure in fleet or console | Tenant from identity only; isolation e2e | 22 |
+| T127 | 6 | E | Privilege escalation through the console | Rego authZ; approvals for policy changes; optional two-person rule | 22 |
 
 ## Residual risks and open items
 

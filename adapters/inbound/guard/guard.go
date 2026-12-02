@@ -36,6 +36,8 @@ type Engine struct {
 	Budget *TokenBudget
 	// Approvals implements human-in-the-loop for require_approval decisions.
 	Approvals *app.ApproveToolCalls
+	// Decode bounds Content-Encoding decompression (zero value: defaults).
+	Decode DecodeLimits
 }
 
 // Meta describes one exchange.
@@ -46,6 +48,9 @@ type Meta struct {
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
 	Grounding []byte // reference context for grounding checks
+	// RequestEncoding and ResponseEncoding are the Content-Encoding header
+	// values; non-identity bodies are decoded before inspection.
+	RequestEncoding, ResponseEncoding string
 }
 
 // Outcome is the decision for one message.
@@ -62,6 +67,10 @@ type Outcome struct {
 	Prompt   []byte // request prompt text (for response grounding)
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
+	// Decoded reports that the body arrived Content-Encoded and was decoded
+	// for inspection. When Mutated is also set, Body is identity-encoded and
+	// the caller must drop the Content-Encoding header.
+	Decoded bool
 }
 
 func (e *Engine) profile(route string) domain.Profile {
@@ -73,8 +82,12 @@ func (e *Engine) profile(route string) domain.Profile {
 
 // Request inspects a request body.
 func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
+	body, decoded, derr := Decode(m.RequestEncoding, body, e.Decode)
+	if derr != nil {
+		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
+	}
 	f := DetectFormat(m.Path, body)
-	out := Outcome{Format: f}
+	out := Outcome{Format: f, Decoded: decoded}
 	p, err := parseRequest(f, body)
 	if err != nil {
 		p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
@@ -106,7 +119,11 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
-	out := Outcome{Format: reqFormat}
+	body, decoded, derr := Decode(m.ResponseEncoding, body, e.Decode)
+	if derr != nil {
+		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, derr)
+	}
+	out := Outcome{Format: reqFormat, Decoded: decoded}
 	var p *parsed
 	if strings.Contains(contentType, "text/event-stream") {
 		text, model, in, outTok := sseText(body)
@@ -179,6 +196,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		if len(prof.AllowedTopics) > 0 {
 			attrs["allowed_topics"] = strings.Join(prof.AllowedTopics, ",")
+		}
+		if len(prof.AllowedRenderDomains) > 0 {
+			attrs[app.AttrAllowedRenderDomains] = strings.Join(prof.AllowedRenderDomains, ",")
 		}
 		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs}
 		if d == domain.DirectionResponse {
@@ -343,6 +363,18 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	if pr, ok := price(model); ok {
 		e.Metrics.CostUSD.WithLabelValues(model, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
 	}
+}
+
+// refuseEncoding blocks a body the guard cannot decode within limits: an
+// uninspectable body is never forwarded (T100, SEC-01).
+func (e *Engine) refuseEncoding(m Meta, f Format, d domain.Direction, err error) Outcome {
+	out := Outcome{Format: f, Action: domain.ActionBlock}
+	out.Reasons = []string{"uninspectable body: " + err.Error()}
+	out.Verdicts = []domain.Verdict{{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: out.Reasons}}
+	e.observe(m.Route, protocolOf(f), d, out.Verdicts[0])
+	_, out.Body = blockReply(&parsed{format: f}, &out)
+	out.Status = DecodeStatus(err)
+	return out
 }
 
 // finish renders the final body: block reply, redacted document, or nothing.

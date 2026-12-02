@@ -17,3 +17,6 @@ new ADR that supersedes it and update the old one's status.
 | [0009](0009-thureon-bench.md) | Thureon Bench methodology and dataset admission | Accepted |
 | [0010](0010-normalization-pre-pass.md) | Obfuscation normalization pre-pass | Accepted |
 | [0011](0011-threat-intel-feed.md) | Threat-intel feed for AI packages and MCP servers | Accepted |
+| [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted |
+| [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
+| [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |

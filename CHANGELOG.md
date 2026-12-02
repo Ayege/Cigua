@@ -18,6 +18,14 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   `fetch-datasets.sh --check`, Dependabot for the wrapped detectors and
   scanners (pins moved to `requirements.txt` files; picklescan now pinned),
   and an opt-in `intel` input on the scan action.
+- Expansion plan, Phases 15–22 (`docs/expansion-plan.md`): multimodal, RAG
+  and data security, agent credentials and containment, AI detection and
+  response, workforce and shadow AI, compliance, privacy, fleet control plane.
+  Roadmap and feature map rows added as Proposed/Planned. Structured per
+  phase (work packages, contracts, threats, security gates, tests, exit),
+  with an open-source component register (license, governance, tier) and a
+  binding strict security baseline SEC-01…SEC-20 (ADR-0012); planned threats
+  T100–T127 added to the threat model.
 - README redesigned for enterprise evaluators with real product visuals
   (`docs/assets/`, recorded with vhs from `hack/demo`); `CONTRIBUTING.md`
   restored (it was referenced but never created in Phase 0).
@@ -139,6 +147,18 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   security self-assessment, Sandbox draft, ADR-0008, nightly e2e workflow,
   `hack/e2e/phase8-helm.sh`.
 
+- Built-in detectors (expansion plan, Phase 10 additions): `TH-EXF-001`
+  (markdown image, link and `<img>` URLs that carry data to a host outside
+  `SecurityProfile.spec.allowedRenderDomains`), `TH-CODE-002` (installs of
+  known-malicious packages from the threat-intel cache) and `TH-CODE-003`
+  (typosquats of AI-watchlist packages), in `pip`/`uv`/`poetry`/`npm`/`npx`/...
+  commands in replies and shell tool calls. New `--intel-dir` flag for
+  `thureon-guard` and `thureon guard --local`; new `allowedRenderDomains`
+  field on the SecurityProfile CRD. The mock LLM gained `#exfil`,
+  `#slopsquat` and `#gzip`; `hack/e2e/phase4-guard.sh` has 5 new checks (16/16).
+- ADR-0013 (KServe as optional serving for heavy ML plugins) and ADR-0014
+  (multimodal `Extractor` contract; Tika, Tesseract and faster-whisper
+  admitted). Expansion plan §6 decisions resolved.
 ### Fixed
 - The filesystem inventory ignored VS Code MCP configs (`servers` and
   `mcp.servers`), the same gap fixed in the agent-config scanner (S2).
@@ -163,6 +183,15 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - Scans where no scanner applies now fail closed (an unscanned artifact is not clean).
 - Use cases queried Rego rules that did not exist (`thureon/ci/gate` etc.); all
   rules are now `<package>/decision`, guarded by a contract test.
+
+### Security
+- Closed a guard bypass (threat T100): `Content-Encoding` request and response
+  bodies were inspected as opaque bytes while the upstream decompressed them.
+  The guard now decodes gzip and deflate (8 MiB, 100:1 ratio, no stacked
+  encodings) before inspection and blocks anything it cannot decode (415, 413
+  or 400). Standalone Envoy decodes gzip and brotli with the `decompressor`
+  filter before `ext_proc`, and the guard strips `Accept-Encoding` upstream.
+  This covers ext_proc, the Scan API and the local guard.
 
 ### Changed
 - golangci-lint v2 (depguard + gosec), GitHub Actions pinned by commit SHA,

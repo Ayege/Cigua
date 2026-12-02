@@ -41,6 +41,7 @@ func main() {
 	requireAgent := flag.Bool("require-agent-policy", false, "block tool calls from identities without an AgentPolicy")
 	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
 	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
+	intelDir := flag.String("intel-dir", os.Getenv("THUREON_INTEL_DIR"), "threat-intel cache for the malicious-package detector (TH-CODE-002); empty: typosquat checks only")
 	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
 	var policyDirs stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
@@ -55,7 +56,7 @@ func main() {
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
-		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version,
+		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

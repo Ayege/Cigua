@@ -68,7 +68,13 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		switch r := req.Request.(type) {
 		case *extprocv3.ProcessingRequest_RequestHeaders:
 			s.requestHeaders(x, r.RequestHeaders.GetHeaders())
-			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: &extprocv3.HeadersResponse{}}}
+			hr := &extprocv3.HeadersResponse{}
+			if s.InspectResponses {
+				// Ask the upstream for identity-encoded responses so they stay
+				// inspectable; gzip/deflate are still decoded if sent (T100).
+				hr.Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: []string{"accept-encoding"}}}
+			}
+			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
 		case *extprocv3.ProcessingRequest_RequestBody:
 			out := s.Engine.Request(ctx, x.meta, r.RequestBody.GetBody())
 			x.format = out.Format
@@ -78,6 +84,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			resp = bodyResponse(out, true)
 		case *extprocv3.ProcessingRequest_ResponseHeaders:
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
+			x.meta.ResponseEncoding = header(r.ResponseHeaders.GetHeaders(), "content-encoding")
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{}}}
 		case *extprocv3.ProcessingRequest_ResponseBody:
 			if !s.InspectResponses {
@@ -115,6 +122,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 		x.meta.Peer = header(hm, ":authority")
 	}
 	x.groundingOn = strings.EqualFold(header(hm, "x-thureon-grounding"), "prompt")
+	x.meta.RequestEncoding = header(hm, "content-encoding")
 }
 
 // SPIFFEFromXFCC extracts the client SPIFFE id from Envoy's
@@ -163,6 +171,10 @@ func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse
 			{Header: &corev3.HeaderValue{Key: "content-length", RawValue: []byte(strconv.Itoa(len(out.Body)))}},
 			{Header: &corev3.HeaderValue{Key: "x-thureon-action", RawValue: []byte(out.Action.String())}},
 		}}
+		if out.Decoded {
+			// The rewritten body is identity-encoded.
+			common.HeaderMutation.RemoveHeaders = []string{"content-encoding"}
+		}
 	}
 	br := &extprocv3.BodyResponse{Response: common}
 	if request {

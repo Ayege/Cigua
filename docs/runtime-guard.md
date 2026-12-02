@@ -31,6 +31,52 @@ per id (higher score wins). Plain text pays no extra detector call
 ([ADR-0010](adr/0010-normalization-pre-pass.md)). Detector plugins must be
 safe for concurrent `Detect` calls.
 
+## Compressed bodies (Content-Encoding)
+
+The guard decodes before it inspects, so a compressed body cannot hide a
+payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-baseline.md)):
+
+| Where | gzip / deflate | brotli | anything else, stacked or corrupt |
+|---|---|---|---|
+| Standalone Envoy (`deploy/envoy`) | decoded by the `decompressor` filter before `ext_proc` | decoded by the `decompressor` filter | reaches the guard encoded → **blocked (415)** |
+| Guard (ext_proc, Scan API, local guard) | decoded in process (Go standard library) | **blocked (415)** | **blocked** (415, or 400 if corrupt) |
+
+- Limits: 8 MiB decoded, a 100:1 ratio above 1 MiB, and one encoding per body
+  (`gzip, gzip` is refused). A decompression bomb is blocked with 413.
+- An undecodable body is always blocked, whatever the profile's failure mode.
+  The guard can't see whether it carries tool calls, so it fails closed.
+- Responses: when response inspection is on, the guard removes
+  `Accept-Encoding` on the way upstream so replies come back identity-encoded.
+  gzip and deflate replies are still decoded. A redacted body is forwarded
+  identity-encoded, with `Content-Encoding` removed.
+- Envoy Gateway has no request decompressor. Behind it, the guard decodes gzip
+  and deflate itself and refuses brotli and zstd.
+
+## Built-in detectors
+
+Three small rules run in process next to the plugins. They are deterministic,
+use only the standard library and never fetch anything (SEC-05, SEC-14):
+
+| Id | Detector | Fires on | Default |
+|---|---|---|---|
+| `TH-EXF-001` | `thureon-exfil` | RESPONSE: markdown images, reference images and `<img>` tags whose URL carries data (a long query, or encoded or prose-like query values or path segments) to a host outside `SecurityProfile.spec.allowedRenderDomains` | images score 0.9 (fire); links score 0.45 (reported; fire only below the default threshold) |
+| `TH-CODE-002` | `thureon-packages` | RESPONSE, TOOL_CALL: `pip`/`uv`/`poetry`/`pipx`/`uvx`/`npm`/`yarn`/`pnpm`/`bun`/`npx` installs of a package with an OpenSSF malicious-packages (`MAL-*`) record in the local threat-intel cache | score 1.0, critical |
+| `TH-CODE-003` | `thureon-packages` | the same installs, of a name one edit away from a package on the AI watchlist (`catalog/ai-packages.yaml`) | score 0.7; set the rule to `flag` in a profile if it is too strict |
+
+- The threat-intel cache is filled by `thureon intel sync`
+  ([ADR-0011](adr/0011-threat-intel-feed.md)). Point the guard at it with
+  `--intel-dir` or `THUREON_INTEL_DIR`. Without it, only typosquats are
+  reported.
+- The cache is read again at most every 5 minutes. A cache that becomes
+  unreadable keeps the last good index.
+- Install commands are never looked up in a registry on the request path.
+  Detecting hallucinated package names that don't exist at all needs an
+  offline registry-name cache. That is planned, not built.
+- `allowedRenderDomains` is taken from the profile only. The Scan API drops a
+  caller-supplied value, so a caller can't allowlist its own exfiltration host.
+- Disable the built-in rules with `wiring.GuardOptions.NoBuiltinDetectors`, or
+  per id in the profile.
+
 ## Actions
 
 `allow`, `flag`, `redact` (spans replaced by `[REDACTED]` inside the original

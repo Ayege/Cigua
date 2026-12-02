@@ -43,7 +43,7 @@ AI applications and agents create attack surfaces that classic security tools do
 | Module | What you get | Status |
 |---|---|---|
 | **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics | ✅ |
-| **Runtime Guard** | Prompt injection, jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, in three modes: network (Envoy `ext_proc`), API (Scan API) and local proxy | ✅ |
+| **Runtime Guard** | Prompt injection, jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, data exfiltration through rendered URLs, malicious and typosquatted package installs, in three modes: network (Envoy `ext_proc`), API (Scan API) and local proxy. Compressed bodies are decoded before inspection; anything undecodable is blocked | ✅ |
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists with argument constraints, human-in-the-loop approvals, goal-hijack and memory-poisoning detection, MCP and A2A inspection, Thureon MCP server | ✅ |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
 | **Red Teaming** | 25-probe attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
@@ -193,13 +193,14 @@ make proto         # regenerate gRPC stubs (buf)
 - **Kubernetes-native operations.** CRDs (`SecurityProfile`, `AgentPolicy`, `ScanPolicy`, `RedTeamCampaign`, `AIAsset`, ...), hot-reloaded guard configuration, least-privilege RBAC generated from code, NetworkPolicies that cut detector egress.
 - **Observable.** Verdict, detection, latency, token and cost metrics; alert rules; a Grafana dashboard; OCSF findings to your SIEM.
 - **Measured.** [Thureon Bench](docs/bench.md) publishes detector and scanner scorecards ([baseline](bench/reports/2026-12-02-baseline.md), [after fixes](bench/reports/2026-12-02-after-fixes.md)) and gates regressions in CI.
+- **Strict security baseline.** New features must meet 20 binding rules ([ADR-0012](docs/adr/0012-expansion-security-baseline.md)): fail closed for anything that can act, hostile bytes parsed only in sandboxes, every parser fuzzed, no content egress by default, short-lived credentials, signed policy, tamper-evident audit.
 - **Tested end to end.** Every capability has an end-to-end suite against real infrastructure:
 
 | Suite | Proves |
 |---|---|
 | `go test ./cmd/thureon -run TestPhase2ExitCriterion` | A malicious pickle or poisoned MCP config fails CI |
 | `hack/e2e/phase3-admission.sh` | Kyverno on kind denies unsigned, unscanned and failed-scan model images |
-| `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors |
+| `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors; no compressed-body bypass; exfiltration and typosquat blocking (16 checks) |
 | `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
@@ -207,20 +208,20 @@ make proto         # regenerate gRPC stubs (buf)
 
 ## Status
 
-Thureon is **pre-1.0**. All eight roadmap phases are implemented and tested; it is not yet published or production-hardened. Known gaps (for example obfuscated-injection normalization, multimodal inspection, and a shared approval store for multi-replica guards) and open decisions are tracked in the [session record](docs/sessions/2026-12-01.md#final-missing-items-and-decisions). The path to v1.0 is in the [maturity plan](docs/maturity-plan.md).
+Thureon is **pre-1.0**. All eight roadmap phases are implemented and tested; it is not yet published or production-hardened. Known gaps (for example obfuscated-injection normalization, multimodal inspection, and a shared approval store for multi-replica guards) and open decisions are tracked in the [session record](docs/sessions/2026-12-01.md#final-missing-items-and-decisions). The path to v1.0 is in the [maturity plan](docs/maturity-plan.md); what comes after parity (multimodal, RAG/data, agent credentials, AI detection and response, workforce AI, compliance, privacy, fleet) is in the [expansion plan](docs/expansion-plan.md). Expansion work has started: the Phase 10 bypass fixes are done (compressed-body decoding, exfiltration URLs, malicious and typosquatted packages), and Phase 15 (multimodal) is next ([session log](docs/sessions/2026-12-02-expansion.md)).
 
 ## Documentation
 
 | Guide | |
 |---|---|
 | [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
-| [Runtime guard & gateway](docs/runtime-guard.md) | Modes, protocols, actions, limits, gateways |
+| [Runtime guard & gateway](docs/runtime-guard.md) | Modes, protocols, encodings, built-in detectors, actions, limits, gateways |
 | [Agent security](docs/agent-security.md) | Identity, tool policy, approvals, MCP/A2A |
 | [Red teaming](docs/red-teaming.md) | Attack library, targets, gates, scheduling |
 | [Inventory & posture](docs/inventory-posture.md) | Discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Thureon Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
-| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan to v1.0](docs/maturity-plan.md) | Parity and plans |
-| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Session record](docs/sessions/2026-12-01.md) | Security design, decisions, open items |
+| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan to v1.0](docs/maturity-plan.md) · [Expansion plan (15–22)](docs/expansion-plan.md) | Parity and plans |
+| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md) | Security design, decisions, open items |
 
 <details>
 <summary>Repository layout</summary>
