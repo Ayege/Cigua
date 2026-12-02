@@ -34,6 +34,8 @@ jobs:
       - run: make coverage
       - run: make fuzz FUZZTIME=15s
       - run: make bench-gate
+      - name: known-vulnerable dependencies (govulncheck, binary mode)
+        run: make vuln
 
   lint:
     name: golangci-lint v2 (depguard, gosec)

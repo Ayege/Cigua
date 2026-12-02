@@ -75,6 +75,8 @@ How this record is kept:
 | D-24 | No Claude co-author trailer on any commit (user rule). Stripped from all branch commits by a non-interactive reword; trees unchanged | User instruction |
 | D-25 | Rename to **Cigua** ([ADR-0026](../adr/0026-rename-to-cigua.md)): one atomic commit; ids `TH-*` → `CG-*`; module `github.com/cigua/cigua`; API group `cigua.dev`; history files and `thureon.skill` kept | Pre-release, so no migration cost |
 | D-26 | Color system ([brand.md](../brand.md)): primary Caribe teal `#0A6670` / `#3CC4C9`, olive and royal-palm secondaries, sand and palm-shadow neutrals; no orange, red or yellow brand colors; 52 contrast pairs computed and checked by `hack/brand/palette.py --check` | The brief's constraints, verified rather than estimated |
+| D-27 | Shared guard state in Kubernetes resources ([ADR-0027](../adr/0027-shared-guard-state.md)): compare-and-swap; watch cache on the hot path; direct reads behind compare-and-swap; Helm default `state: kubernetes`; memory with more than one replica refused | The top production gap; no new datastore |
+| D-28 | Streaming inspection and the completion-plan items belong to `thureon-e7`; garbage collection (done) and the CRD v1beta1 move belong to this session | Ownership agreed |
 
 ## Work log
 
@@ -365,6 +367,30 @@ pending e2e rows (phase15, phase17) are to be added when they pass.
   - binary scanner fixtures under `bench/datasets/scanners/corpus` still
     carry the old name inside their pickle payloads (harmless test data);
   - dated history in `docs/sessions/*` and `bench/reports/*`.
+
+
+### Production hardening, 2026-12-02
+
+| Gap | Result | Evidence |
+|---|---|---|
+| State split across guard replicas | **Fixed** (ADR-0027) | Race tests: 8 concurrent consumers → 1 use; 10 claims on `maxCalls 3` → 3. `hack/e2e/state-shared.sh` on kind passes 13/13, twice; quarantine propagation under 1 s |
+| Lifted quarantine lingering in the rendered config | **Fixed**; found by the kind test | With a shared store, the live resources are the only source |
+| Expired state objects accumulating | **Fixed** (`kubestate.Collect` every 10 min) | `TestCollect`; policy-grant counters kept |
+| Dependency vulnerabilities never scanned | **Fixed**: `make vuln` (govulncheck, binary mode) in CI | No known vulnerabilities in the 5 binaries. Source mode can't type-check go1.27 stdlib (x/tools), so binary mode is used |
+| Release images not pinned | **Fixed**: digest files and `values-digests.yaml` with `requireDigest` attached to each release | `release.yml` (YAML validated; runs on the first tag) |
+| HA in Helm | **Fixed**: guard state RBAC, `POD_NAMESPACE`, optional HPA, guard rail for memory with more than one replica; PDBs and spread already existed | `helm lint` and `helm template` |
+| No load test | **Fixed**: `hack/load` plus a measured baseline | Coraza at 200 B: 1,657 req/s, p95 17 ms; at 16 KB: p95 569 ms; ML on CPU: 9 req/s (`production-readiness.md`) |
+| No operations guidance | **Fixed**: `docs/operations.md` | Runbooks, SLOs, key rotation, backups, air-gapped installs |
+| ML detector hung at startup | **Fixed** in the rename commit | phase4 19/19 |
+
+**Still open (tracked in `docs/production-readiness.md`):**
+- First GitHub CI run: needs the maintainer's push and org decision.
+- Streaming inspection: `thureon-e7`.
+- Detection quality (prompt-injection recall).
+- Phase 15 and 17 end-to-end tests: `thureon-e7`.
+- CRDs to `v1beta1`: this session, before v1.0.
+- Audit log to WORM storage.
+- Third-party audit, OSS-Fuzz and Scorecard: need a public repository.
 
 
 ## Coordination

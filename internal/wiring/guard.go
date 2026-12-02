@@ -47,6 +47,10 @@ type GuardOptions struct {
 	// IntelDir is the threat-intel cache (`cigua intel sync`) used by the
 	// built-in package detector (CG-CODE-002). Empty: typosquat checks only.
 	IntelDir string
+	// Shared, when set, replaces process memory for approvals, runtime grants
+	// and runtime quarantines with stores every guard replica shares
+	// (cigua-guard --state=kubernetes; ADR-0027).
+	Shared *SharedState
 	// ScorecardDir holds Bench scorecards; verdicts then carry each fired
 	// detector's measured recall and FPR (ADR-0018). Empty: the first of
 	// $CIGUA_SCORECARDS, /usr/share/cigua/scorecards, bench/scorecards
@@ -55,6 +59,14 @@ type GuardOptions struct {
 	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
 	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
 	NoBuiltinDetectors bool
+}
+
+// SharedState is guard state shared across replicas. Nil fields fall back
+// to process memory.
+type SharedState struct {
+	Approvals   ports.ApprovalStore
+	Quarantines ports.QuarantineStore
+	Grants      ports.GrantStore
 }
 
 // Guard is a built runtime guard.
@@ -254,14 +266,28 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}},
 		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}}}
+	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
+	quarantines := &app.Quarantines{Clock: sys.Clock{}}
+	if sh := o.Shared; sh != nil {
+		if sh.Approvals != nil {
+			approvals = sh.Approvals
+		}
+		quarantines.Store = sh.Quarantines
+		tools.Grants.Store = sh.Grants
+	}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, opts: o}
 	g.snap.Store(sn)
-	quarantines := &app.Quarantines{Clock: sys.Clock{}}
-	quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
+	if quarantines.Store == nil {
+		// Without a shared store, AgentQuarantine resources arrive through the
+		// rendered config. With one, the store reads them live from the API
+		// (watch cache): the rendered copy lags and would keep a lifted
+		// quarantine alive, so it is not merged.
+		quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
+	}
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
 		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
@@ -275,7 +301,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			aud, ok := g.snap.Load().credAud[route]
 			return guard.CredentialRoute{Audience: aud}, ok
 		},
-		Approvals:          &app.ApproveToolCalls{Store: &store.MemoryApprovals{}, Clock: sys.Clock{}, IDs: sys.IDGen{}},
+		Approvals:          &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
 		Profile: func(route string) domain.Profile {

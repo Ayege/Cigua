@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func TestGrantLedger(t *testing.T) {
 		if !ok {
 			t.Fatalf("use %d must be covered", i)
 		}
-		l.Use(got, call)
+		l.Use(context.Background(), got, call)
 	}
 	if _, ok := l.Find(pol, call); ok {
 		t.Fatal("maxCalls exhausted")
@@ -92,7 +93,7 @@ func TestGrantLedger(t *testing.T) {
 	if !ok {
 		t.Fatal("policy grant must cover")
 	}
-	l.Use(got, lk)
+	l.Use(context.Background(), got, lk)
 	clk.T = clk.T.Add(2 * time.Minute)
 	if _, ok := l.Find(pol, lk); ok {
 		t.Fatal("policy grant ttl runs from first use")
@@ -104,5 +105,5 @@ func TestGrantLedger(t *testing.T) {
 	if _, ok := nilL.Find(domain.AgentPolicy{}, lk); ok {
 		t.Fatal("without a ledger there are no runtime grants")
 	}
-	nilL.Use(got, lk)
+	nilL.Use(context.Background(), got, lk)
 }

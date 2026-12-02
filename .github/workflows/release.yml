@@ -26,9 +26,10 @@ jobs:
         with: {subject-checksums: dist/checksums.txt}
 
   images:
+    needs: [binaries]          # the GitHub release exists before digests are attached
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write          # attach the digest file to the release
       packages: write
       id-token: write
       attestations: write
@@ -66,3 +67,33 @@ jobs:
           subject-name: ${{ steps.push.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+      - name: Publish the digest (for digest-pinned Helm installs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NAME: ${{ matrix.name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "$DIGEST" > "$NAME.digest"
+          gh release upload "$TAG" "$NAME.digest" --clobber
+
+  chart-values:
+    # values-digests.yaml pins every Cigua image by digest and turns on
+    # image.requireDigest, so a production install can't pull a mutable tag.
+    needs: [images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Assemble values-digests.yaml
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", TAG: "${{ github.ref_name }}", REPO: "${{ github.repository }}"}
+        run: |
+          for n in cigua cigua-worker cigua-coraza; do gh release download "$TAG" -R "$REPO" -p "$n.digest"; done
+          cat > values-digests.yaml <<EOF
+          # helm install cigua deploy/helm/cigua -f values-digests.yaml  (release $TAG)
+          image: {digest: "$(cat cigua.digest)", requireDigest: true}
+          worker: {image: {digest: "$(cat cigua-worker.digest)"}}
+          coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}
+          EOF
+          gh release upload "$TAG" values-digests.yaml -R "$REPO" --clobber
+

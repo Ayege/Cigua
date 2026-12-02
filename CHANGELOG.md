@@ -5,6 +5,24 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (production hardening)
+- **Shared guard state (ADR-0027).** `cigua-guard --state=kubernetes` keeps
+  approvals (`ToolApproval`), runtime grants (`AgentGrant`), grant counters
+  (`GrantUsage`) and runtime quarantines (`AgentQuarantine`) in Kubernetes:
+  - compare-and-swap updates: a single-use approval is used at most once,
+    and `maxCalls` holds across replicas;
+  - watch-cache reads on the hot path;
+  - the Helm default for the 2-replica guard, with a namespaced Role; the
+    chart refuses memory state with more than one replica.
+- Optional guard CPU autoscaling (`guard.autoscaling`).
+- `make vuln` (govulncheck, binary mode) in CI.
+- `hack/load` load generator.
+- `release.yml` publishes per-image digests and `values-digests.yaml`
+  (`requireDigest: true`).
+- New guides: `docs/operations.md` (HA, SLOs, runbooks, key rotation,
+  backups, air-gapped installs) and `docs/production-readiness.md` (gap
+  tracker with exit tests).
+
 ### Changed (breaking: rename, ADR-0026)
 - **Thureon is now Cigua.** The project is named after the cigua palmera
   (palmchat), and has a new logo and a tropical color system with computed

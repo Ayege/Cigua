@@ -50,6 +50,7 @@ spec:
             - -identity-header={{ .Values.guard.identityHeader }}
             {{- end }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
+            - -state={{ .Values.guard.state }}
             {{- if .Values.broker.enabled }}
             - -broker=https://cigua-broker.{{ .Release.Namespace }}.svc:8443
             - -broker-id=spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua-broker
@@ -64,6 +65,8 @@ spec:
             - -allow-unauthenticated-scan-api
             {{- end }}
           env:
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
             {{- if .Values.guard.apiKeysSecret }}
             - name: CIGUA_API_KEYS
               valueFrom: {secretKeyRef: {name: {{ .Values.guard.apiKeysSecret }}, key: keys}}
@@ -124,5 +127,50 @@ metadata:
 spec:
   maxUnavailable: 1
   selector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}
+{{- end }}
+{{- if eq .Values.guard.state "kubernetes" }}
+---
+# Shared guard state (ADR-0027): approvals, runtime grants, grant counters and
+# runtime quarantines live in cigua.dev resources in this namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-guard-state
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [cigua.dev]
+    resources: [toolapprovals, agentgrants, grantusages]
+    verbs: [get, list, watch, create, update, delete]   # delete: expired-state collection
+  - apiGroups: [cigua.dev]
+    resources: [agentquarantines]
+    verbs: [get, list, watch, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-guard-state
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-state}
+subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
+{{- else if gt (int .Values.guard.replicas) 1 }}
+{{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
+{{- end }}
+{{- if .Values.guard.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: cigua-guard
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: cigua-guard}
+  minReplicas: {{ .Values.guard.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.guard.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: {{ .Values.guard.autoscaling.cpuUtilization }}}}
 {{- end }}
 {{- end }}

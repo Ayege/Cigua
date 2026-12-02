@@ -95,17 +95,7 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		}
 		out.DefaultAction = a
 	}
-	conv := func(rs []ToolRule) []domain.ToolRule {
-		var o []domain.ToolRule
-		for _, r := range rs {
-			dr := domain.ToolRule{Server: r.Server, Tool: r.Tool, Args: map[string]domain.ArgConstraint{}}
-			for k, c := range r.Args {
-				dr.Args[k] = domain.ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
-			}
-			o = append(o, dr)
-		}
-		return o
-	}
+	conv := ToolRulesToDomain
 	out.Allow, out.Deny, out.RequireApproval = conv(p.Spec.Allow), conv(p.Spec.Deny), conv(p.Spec.RequireApproval)
 	for _, c := range p.Spec.ToolClasses {
 		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class)})
@@ -131,4 +121,33 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		out.Grants = append(out.Grants, dg)
 	}
 	return out, nil
+}
+
+// ToolRulesToDomain converts API tool rules to the domain form.
+func ToolRulesToDomain(rs []ToolRule) []domain.ToolRule {
+	var o []domain.ToolRule
+	for _, r := range rs {
+		dr := domain.ToolRule{Server: r.Server, Tool: r.Tool, Args: map[string]domain.ArgConstraint{}}
+		for k, c := range r.Args {
+			dr.Args[k] = domain.ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
+		}
+		o = append(o, dr)
+	}
+	return o
+}
+
+// ToolRulesFromDomain converts domain tool rules to the API form.
+func ToolRulesFromDomain(rs []domain.ToolRule) []ToolRule {
+	var o []ToolRule
+	for _, r := range rs {
+		ar := ToolRule{Server: r.Server, Tool: r.Tool}
+		if len(r.Args) > 0 {
+			ar.Args = map[string]ArgConstraint{}
+			for k, c := range r.Args {
+				ar.Args[k] = ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
+			}
+		}
+		o = append(o, ar)
+	}
+	return o
 }

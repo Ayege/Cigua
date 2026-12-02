@@ -17,6 +17,9 @@ import (
 // Scan API (immediate, for the 5-second target).
 type Quarantines struct {
 	Clock ports.Clock
+	// Store shares runtime quarantines across guard replicas (ADR-0027), so
+	// one Scan API call stops the agent at every guard. Nil: process memory.
+	Store ports.QuarantineStore
 
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
@@ -41,12 +44,17 @@ func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 	if e.By == e.Agent {
 		return e, errors.New("an agent cannot quarantine or release itself")
 	}
+	e.Since, e.Source = q.Clock.Now(), "api"
+	if q.Store != nil {
+		ctx, cancel := storeCtx()
+		defer cancel()
+		return e, q.Store.Put(ctx, e)
+	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.runtime == nil {
 		q.runtime = map[string]domain.Quarantine{}
 	}
-	e.Since, e.Source = q.Clock.Now(), "api"
 	q.runtime[e.Agent] = e
 	return e, nil
 }
@@ -54,6 +62,12 @@ func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 // Lift releases a runtime quarantine. CRD-backed entries are lifted by
 // deleting the resource, so the record of who decided stays in Kubernetes.
 func (q *Quarantines) Lift(agent string) bool {
+	if q.Store != nil {
+		ctx, cancel := storeCtx()
+		defer cancel()
+		ok, err := q.Store.Delete(ctx, agent)
+		return err == nil && ok
+	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	_, ok := q.runtime[agent]
@@ -88,13 +102,30 @@ func (q *Quarantines) List() []domain.Quarantine {
 			out = append(out, e)
 		}
 	}
+	store := q.Store
 	q.mu.Unlock()
-	if src != nil {
-		for _, e := range src() {
-			if live(e, now) {
+	seen := map[string]bool{}
+	for _, e := range out {
+		seen[e.Agent] = true
+	}
+	add := func(es []domain.Quarantine) {
+		for _, e := range es {
+			if live(e, now) && !seen[e.Agent] {
+				seen[e.Agent] = true
 				out = append(out, e)
 			}
 		}
+	}
+	if store != nil {
+		ctx, cancel := storeCtx()
+		es, err := store.List(ctx)
+		cancel()
+		if err == nil {
+			add(es)
+		}
+	}
+	if src != nil {
+		add(src())
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out

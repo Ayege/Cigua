@@ -1,0 +1,406 @@
+// Package kubestate keeps guard state in Kubernetes resources so every guard
+// replica shares it (ADR-0027): approvals (ToolApproval), runtime grants
+// (AgentGrant), grant use counters (GrantUsage) and runtime quarantines
+// (AgentQuarantine). Updates are compare-and-swap on resourceVersion: a
+// single-use approval or a maxCalls counter can never be overspent by two
+// replicas racing; the loser gets ports.ErrConflict and fails closed.
+package kubestate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/cigua/cigua/core/domain"
+	"github.com/cigua/cigua/core/ports"
+)
+
+// Labels used for lookups.
+const (
+	labelCallHash = "cigua.dev/call-hash"
+	labelManaged  = "cigua.dev/managed-by"
+	managedBy     = "cigua-guard"
+)
+
+// Store implements ports.ApprovalStore, ports.QuarantineStore and
+// ports.GrantStore. Reads should go through a cache-backed client (informers)
+// so the hot path never waits on the API server.
+type Store struct {
+	// Client writes and serves cached reads (quarantines, grants: the hot
+	// path).
+	Client client.Client
+	// Direct, when set, serves the reads behind a compare-and-swap
+	// (approvals, use counters) straight from the API server, so a lagging
+	// cache never turns an approved call into a spurious conflict.
+	Direct    client.Reader
+	Namespace string
+}
+
+func (s *Store) direct() client.Reader {
+	if s.Direct != nil {
+		return s.Direct
+	}
+	return s.Client
+}
+
+var (
+	_ ports.ApprovalStore   = (*Store)(nil)
+	_ ports.QuarantineStore = quarantines{}
+	_ ports.GrantStore      = grants{}
+)
+
+func name(prefix, key string) string {
+	h := sha256.Sum256([]byte(key))
+	return prefix + "-" + hex.EncodeToString(h[:10])
+}
+
+func shortHash(h string) string {
+	if len(h) > 63 {
+		return h[:63]
+	}
+	return h
+}
+
+func conflict(err error) error {
+	if apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("%w: %v", ports.ErrConflict, err)
+	}
+	return err
+}
+
+// ---------------------------------------------------------------- approvals
+
+func toApproval(t *v1alpha1.ToolApproval) domain.Approval {
+	a := domain.Approval{ID: t.Name, CallHash: t.Spec.CallHash, Agent: t.Spec.Agent, Server: t.Spec.Server, Tool: t.Spec.Tool,
+		Status: domain.ApprovalStatus(t.Spec.Status), Reason: t.Spec.Reason, Approver: t.Spec.Approver,
+		Created: t.Spec.Created.Time, ExpiresAt: t.Spec.ExpiresAt.Time, Version: t.ResourceVersion}
+	if t.Spec.Decided != nil {
+		a.Decided = t.Spec.Decided.Time
+	}
+	if t.Spec.Arguments != "" {
+		_ = json.Unmarshal([]byte(t.Spec.Arguments), &a.Arguments)
+	}
+	return a
+}
+
+func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) {
+	args, err := json.Marshal(a.Arguments)
+	if err != nil {
+		return nil, err
+	}
+	t := &v1alpha1.ToolApproval{
+		ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: ns, ResourceVersion: a.Version,
+			Labels: map[string]string{labelCallHash: shortHash(a.CallHash), labelManaged: managedBy}},
+		Spec: v1alpha1.ToolApprovalSpec{CallHash: a.CallHash, Agent: a.Agent, Server: a.Server, Tool: a.Tool,
+			Arguments: string(args), Status: string(a.Status), Reason: a.Reason, Approver: a.Approver,
+			Created: metav1.NewTime(a.Created), ExpiresAt: metav1.NewTime(a.ExpiresAt)},
+	}
+	if !a.Decided.IsZero() {
+		d := metav1.NewTime(a.Decided)
+		t.Spec.Decided = &d
+	}
+	return t, nil
+}
+
+// Create implements ports.ApprovalStore.
+func (s *Store) Create(ctx context.Context, a domain.Approval) error {
+	a.Version = ""
+	t, err := fromApproval(a, s.Namespace)
+	if err != nil {
+		return err
+	}
+	return conflict(s.Client.Create(ctx, t))
+}
+
+// Get implements ports.ApprovalStore.
+func (s *Store) Get(ctx context.Context, id string) (domain.Approval, bool, error) {
+	var t v1alpha1.ToolApproval
+	if err := s.direct().Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: id}, &t); err != nil {
+		if apierrors.IsNotFound(err) {
+			return domain.Approval{}, false, nil
+		}
+		return domain.Approval{}, false, err
+	}
+	return toApproval(&t), true, nil
+}
+
+// FindByHash implements ports.ApprovalStore.
+func (s *Store) FindByHash(ctx context.Context, hash string) ([]domain.Approval, error) {
+	var l v1alpha1.ToolApprovalList
+	if err := s.direct().List(ctx, &l, client.InNamespace(s.Namespace), client.MatchingLabels{labelCallHash: shortHash(hash)}); err != nil {
+		return nil, err
+	}
+	var out []domain.Approval
+	for i := range l.Items {
+		if l.Items[i].Spec.CallHash == hash {
+			out = append(out, toApproval(&l.Items[i]))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
+}
+
+// Update implements ports.ApprovalStore: a compare-and-swap on Version.
+func (s *Store) Update(ctx context.Context, a domain.Approval) error {
+	if a.Version == "" {
+		return fmt.Errorf("%w: update without a version", ports.ErrConflict)
+	}
+	t, err := fromApproval(a, s.Namespace)
+	if err != nil {
+		return err
+	}
+	return conflict(s.Client.Update(ctx, t))
+}
+
+// List implements ports.ApprovalStore.
+func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
+	var l v1alpha1.ToolApprovalList
+	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
+		return nil, err
+	}
+	var out []domain.Approval
+	for i := range l.Items {
+		if a := toApproval(&l.Items[i]); st == "" || a.Status == st {
+			out = append(out, a)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
+}
+
+// -------------------------------------------------------------- quarantines
+
+// Put implements ports.QuarantineStore. The AgentQuarantine resource is the
+// same kind operators create by hand, so a runtime kill switch is visible
+// with kubectl and lifted by deleting it.
+func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
+	r := &v1alpha1.AgentQuarantine{
+		ObjectMeta: metav1.ObjectMeta{Name: name("q", q.Agent), Namespace: s.Namespace,
+			Labels:      map[string]string{labelManaged: managedBy},
+			Annotations: map[string]string{"cigua.dev/quarantined-by": q.By}},
+		Spec: v1alpha1.AgentQuarantineSpec{Agent: q.Agent, Reason: q.Reason},
+	}
+	if !q.Until.IsZero() {
+		r.Spec.Until = q.Until.UTC().Format(time.RFC3339)
+	}
+	err := s.Client.Create(ctx, r)
+	if apierrors.IsAlreadyExists(err) {
+		return nil // already quarantined: idempotent
+	}
+	return err
+}
+
+// Delete implements ports.QuarantineStore.
+func (s *Store) Delete(ctx context.Context, agent string) (bool, error) {
+	r := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: name("q", agent), Namespace: s.Namespace}}
+	if err := s.Client.Delete(ctx, r); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// ListQuarantines returns every AgentQuarantine in the namespace, including
+// hand-made ones (ports.QuarantineStore.List via QuarantineStore()).
+func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error) {
+	var l v1alpha1.AgentQuarantineList
+	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Quarantine, 0, len(l.Items))
+	for _, r := range l.Items {
+		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations["cigua.dev/quarantined-by"],
+			Since: r.CreationTimestamp.Time, Source: "crd"}
+		if q.By == "" {
+			q.By = "AgentQuarantine " + r.Name
+		}
+		if r.Spec.Until != "" {
+			if t, err := time.Parse(time.RFC3339, r.Spec.Until); err == nil {
+				q.Until = t
+			}
+		}
+		out = append(out, q)
+	}
+	return out, nil
+}
+
+// QuarantineStore adapts Store to ports.QuarantineStore (its List name
+// collides with the approval List).
+func (s *Store) QuarantineStore() ports.QuarantineStore { return quarantines{s} }
+
+type quarantines struct{ s *Store }
+
+func (q quarantines) Put(ctx context.Context, e domain.Quarantine) error { return q.s.Put(ctx, e) }
+func (q quarantines) Delete(ctx context.Context, agent string) (bool, error) {
+	return q.s.Delete(ctx, agent)
+}
+func (q quarantines) List(ctx context.Context) ([]domain.Quarantine, error) {
+	return q.s.ListQuarantines(ctx)
+}
+
+// ------------------------------------------------------------------- grants
+
+// CreateGrant stores a runtime grant (ports.GrantStore.Create via GrantStore()).
+func (s *Store) CreateGrant(ctx context.Context, g domain.Grant) error {
+	r := &v1alpha1.AgentGrant{
+		ObjectMeta: metav1.ObjectMeta{Name: g.ID, Namespace: s.Namespace, Labels: map[string]string{labelManaged: managedBy}},
+		Spec: v1alpha1.AgentGrantSpec{Agent: g.Agent, Tools: v1alpha1.ToolRulesFromDomain(g.Tools), TTLSeconds: int64(g.TTL / time.Second),
+			MaxCalls: g.MaxCalls, DataScopes: g.DataScopes, Session: g.Session, GrantedBy: g.GrantedBy, ExpiresAt: metav1.NewTime(g.ExpiresAt)},
+	}
+	return conflict(s.Client.Create(ctx, r))
+}
+
+// ListGrants returns live runtime grants (ports.GrantStore.List via GrantStore()).
+func (s *Store) ListGrants(ctx context.Context, now time.Time) ([]domain.Grant, error) {
+	var l v1alpha1.AgentGrantList
+	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
+		return nil, err
+	}
+	var out []domain.Grant
+	for _, r := range l.Items {
+		if !now.Before(r.Spec.ExpiresAt.Time) {
+			continue
+		}
+		out = append(out, domain.Grant{ID: r.Name, Agent: r.Spec.Agent, Tools: v1alpha1.ToolRulesToDomain(r.Spec.Tools),
+			TTL: time.Duration(r.Spec.TTLSeconds) * time.Second, MaxCalls: r.Spec.MaxCalls, DataScopes: r.Spec.DataScopes,
+			Session: r.Spec.Session, GrantedBy: r.Spec.GrantedBy, ExpiresAt: r.Spec.ExpiresAt.Time})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func usageName(u ports.GrantUse) string { return name("u", u.GrantID+"\x00"+u.Agent+"\x00"+u.Session) }
+
+// Use implements ports.GrantStore: create the counter on first use, then
+// compare-and-swap increments. A conflict is retried a few times against the
+// fresh value; the limits are checked on every attempt.
+func (s *Store) Use(ctx context.Context, u ports.GrantUse, maxCalls int, ttl time.Duration, now time.Time) (bool, error) {
+	key := client.ObjectKey{Namespace: s.Namespace, Name: usageName(u)}
+	for attempt := 0; attempt < 5; attempt++ {
+		var r v1alpha1.GrantUsage
+		err := s.direct().Get(ctx, key, &r)
+		if apierrors.IsNotFound(err) {
+			if maxCalls < 0 {
+				return false, nil
+			}
+			r = v1alpha1.GrantUsage{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, Labels: map[string]string{labelManaged: managedBy}},
+				Spec: v1alpha1.GrantUsageSpec{GrantID: u.GrantID, Agent: u.Agent, Session: u.Session, Calls: 1, FirstUse: metav1.NewTime(now)}}
+			if err := s.Client.Create(ctx, &r); err == nil {
+				return true, nil
+			} else if !apierrors.IsAlreadyExists(err) {
+				return false, err
+			}
+			continue // another replica created it first: re-read
+		}
+		if err != nil {
+			return false, err
+		}
+		if maxCalls > 0 && r.Spec.Calls >= maxCalls {
+			return false, nil
+		}
+		if ttl > 0 && now.Sub(r.Spec.FirstUse.Time) > ttl {
+			return false, nil
+		}
+		r.Spec.Calls++
+		if err := s.Client.Update(ctx, &r); err == nil {
+			return true, nil
+		} else if !apierrors.IsConflict(err) {
+			return false, err
+		}
+	}
+	return false, fmt.Errorf("%w: grant counter %s", ports.ErrConflict, key.Name)
+}
+
+// Uses implements ports.GrantStore.
+func (s *Store) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, error) {
+	var r v1alpha1.GrantUsage
+	if err := s.direct().Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: usageName(u)}, &r); err != nil {
+		if apierrors.IsNotFound(err) {
+			return 0, time.Time{}, nil
+		}
+		return 0, time.Time{}, err
+	}
+	return r.Spec.Calls, r.Spec.FirstUse.Time, nil
+}
+
+// GrantStore adapts Store to ports.GrantStore.
+func (s *Store) GrantStore() ports.GrantStore { return grants{s} }
+
+type grants struct{ s *Store }
+
+func (g grants) Create(ctx context.Context, x domain.Grant) error { return g.s.CreateGrant(ctx, x) }
+func (g grants) List(ctx context.Context, now time.Time) ([]domain.Grant, error) {
+	return g.s.ListGrants(ctx, now)
+}
+func (g grants) Use(ctx context.Context, u ports.GrantUse, maxCalls int, ttl time.Duration, now time.Time) (bool, error) {
+	return g.s.Use(ctx, u, maxCalls, ttl, now)
+}
+func (g grants) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, error) {
+	return g.s.Uses(ctx, u)
+}
+
+// ---------------------------------------------------------- garbage collection
+
+// Collect deletes state objects that can never matter again:
+//   - ToolApprovals expired more than grace ago (any status; the audit log
+//     keeps the decision record);
+//   - AgentGrants expired more than grace ago;
+//   - GrantUsage counters of runtime grants that no longer exist.
+//
+// Counters of AgentPolicy grants (ids "<policy>/<grant>") are kept, so a
+// policy grant's maxCalls budget never silently resets. Deletes are
+// idempotent: every replica may run Collect concurrently.
+func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration) (deleted int, err error) {
+	cutoff := now.Add(-grace)
+	var al v1alpha1.ToolApprovalList
+	if err := s.Client.List(ctx, &al, client.InNamespace(s.Namespace)); err != nil {
+		return 0, err
+	}
+	for i := range al.Items {
+		if al.Items[i].Spec.ExpiresAt.Time.Before(cutoff) {
+			deleted += s.gone(ctx, &al.Items[i])
+		}
+	}
+	var gl v1alpha1.AgentGrantList
+	if err := s.Client.List(ctx, &gl, client.InNamespace(s.Namespace)); err != nil {
+		return deleted, err
+	}
+	live := map[string]bool{}
+	for i := range gl.Items {
+		if gl.Items[i].Spec.ExpiresAt.Time.Before(cutoff) {
+			deleted += s.gone(ctx, &gl.Items[i])
+			continue
+		}
+		live[gl.Items[i].Name] = true
+	}
+	var ul v1alpha1.GrantUsageList
+	if err := s.Client.List(ctx, &ul, client.InNamespace(s.Namespace)); err != nil {
+		return deleted, err
+	}
+	for i := range ul.Items {
+		id := ul.Items[i].Spec.GrantID
+		if !strings.Contains(id, "/") && !live[id] && ul.Items[i].Spec.FirstUse.Time.Before(cutoff) {
+			deleted += s.gone(ctx, &ul.Items[i])
+		}
+	}
+	return deleted, nil
+}
+
+func (s *Store) gone(ctx context.Context, o client.Object) int {
+	if err := s.Client.Delete(ctx, o); err == nil {
+		return 1
+	}
+	return 0
+}
