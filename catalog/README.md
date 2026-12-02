@@ -8,6 +8,12 @@ line to track a new framework or MCP SDK.
 
 Id prefixes: `TH-PI` prompt injection, `TH-DLP` sensitive data, `TH-URL`, `TH-TOX`, `TH-CODE`, `TH-SQL`, `TH-GND` grounding, `TH-TOP` topics, `TH-SPL` system-prompt leakage, `TH-AG` agent security, `TH-SC` supply chain, `TH-POS` posture, `TH-EXF` data exfiltration.
 
-`TH-EXF-001`, `TH-CODE-002` and `TH-CODE-003` are implemented by the guard's built-in
-detectors (`core/app/exfil.go`, `core/app/pkgguard.go`); see
+`targets.yaml` holds the quality bar per detection category (ADR-0017,
+ADR-0018): `thureon coverage` and verdicts label a detector `covered` only when
+its Bench scorecard meets it. `controls.yaml` maps detections to compliance
+frameworks (Phase 20, [compliance.md](../docs/compliance.md)).
+
+`TH-EXF-001`, `TH-CODE-001`..`004`, `TH-AG-006` and `TH-SPL-001` are
+implemented by the guard's built-in detectors (`core/app/exfil.go`,
+`pkgguard.go`, `codesafety.go`, `promptleak.go`); see
 [runtime-guard.md](../docs/runtime-guard.md#built-in-detectors).

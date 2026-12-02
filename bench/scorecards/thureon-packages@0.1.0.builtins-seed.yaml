@@ -1,0 +1,40 @@
+created: "2026-12-02T14:29:14.221393Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-CODE-002
+  precision: 1
+  recall: 1
+  tn: 9
+  tp: 4
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: TH-CODE-003
+  precision: 1
+  recall: 1
+  tn: 9
+  tp: 15
+detector: thureon-packages
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 1
+  tn: 18
+  tp: 19
+latencyMs:
+  p50: 0.0103
+  p95: 0.5097
+  p99: 0.5633
+normalized: true
+samples: 37
+suite: builtins-seed
+suiteVersion: "2026-12-02"
+threshold: 0.5
+version: 0.1.0

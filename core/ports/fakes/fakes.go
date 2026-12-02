@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -354,3 +355,152 @@ var (
 	_ ports.AdvisorySource = (*Advisories)(nil)
 	_ ports.AdvisoryStore  = (*Advisories)(nil)
 )
+
+// ExtractorFunc implements one fake extractor.
+type ExtractorFunc func(ctx context.Context, p domain.Part, lim domain.MultimodalLimits) (domain.Extraction, error)
+
+// Extractors is a fake ExtractorRunner.
+type Extractors struct {
+	Refs  []ports.ExtractorRef
+	Funcs map[string]ExtractorFunc
+}
+
+func (e *Extractors) Extractors() []ports.ExtractorRef { return e.Refs }
+
+func (e *Extractors) Extract(ctx context.Context, name string, p domain.Part, lim domain.MultimodalLimits) (domain.Extraction, error) {
+	f, ok := e.Funcs[name]
+	if !ok {
+		return domain.Extraction{}, fmt.Errorf("no extractor %q", name)
+	}
+	return f(ctx, p, lim)
+}
+
+var _ ports.ExtractorRunner = (*Extractors)(nil)
+
+// PackageNames is a fake PackageNameIndex: Names maps an ecosystem to the
+// names it lists (keys as domain.PackageKey without the ecosystem prefix).
+// Ecosystems absent from Names are not covered.
+type PackageNames struct {
+	Names map[string]map[string]bool
+}
+
+func (p *PackageNames) Lookup(ecosystem, name string) (bool, bool) {
+	set, ok := p.Names[ecosystem]
+	if !ok {
+		return false, false
+	}
+	return set[strings.TrimPrefix(domain.PackageKey(ecosystem, name), ecosystem+"/")], true
+}
+
+var _ ports.PackageNameIndex = (*PackageNames)(nil)
+
+// AuditStore is an in-memory ports.AuditStore. Tamper lets tests rewrite an
+// entry behind the use case's back.
+type AuditStore struct {
+	mu      sync.Mutex
+	entries []domain.AuditEntry
+	cps     []domain.Envelope
+}
+
+func (s *AuditStore) Last(context.Context) (domain.AuditEntry, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.entries) == 0 {
+		return domain.AuditEntry{}, false, nil
+	}
+	return s.entries[len(s.entries)-1], true, nil
+}
+
+func (s *AuditStore) Append(_ context.Context, e domain.AuditEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e.Seq != uint64(len(s.entries))+1 {
+		return fmt.Errorf("audit: entry %d is not the next (%d)", e.Seq, len(s.entries)+1)
+	}
+	s.entries = append(s.entries, e)
+	return nil
+}
+
+func (s *AuditStore) Entries(context.Context) ([]domain.AuditEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.AuditEntry(nil), s.entries...), nil
+}
+
+func (s *AuditStore) AppendCheckpoint(_ context.Context, env domain.Envelope) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cps = append(s.cps, env)
+	return nil
+}
+
+func (s *AuditStore) Checkpoints(context.Context) ([]domain.Envelope, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.Envelope(nil), s.cps...), nil
+}
+
+// Tamper replaces entry i (0-based) with f(entry), simulating a rewrite.
+func (s *AuditStore) Tamper(i int, f func(*domain.AuditEntry)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(&s.entries[i])
+}
+
+var _ ports.AuditStore = (*AuditStore)(nil)
+
+// Broker is a fake CredentialBroker. It mints "Bearer tok-<n>" credentials
+// that expire after TTL (default 10 minutes) and counts calls.
+type Broker struct {
+	mu    sync.Mutex
+	Calls int
+	Err   error
+	Clock ports.Clock
+	TTL   time.Duration
+	// Audience overrides the audience of minted credentials (to test binding).
+	Audience string
+}
+
+func (b *Broker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Calls++
+	if b.Err != nil {
+		return ports.Credential{}, b.Err
+	}
+	ttl := b.TTL
+	if ttl == 0 {
+		ttl = 10 * time.Minute
+	}
+	now := time.Now()
+	if b.Clock != nil {
+		now = b.Clock.Now()
+	}
+	aud := r.Audience
+	if b.Audience != "" {
+		aud = b.Audience
+	}
+	return ports.Credential{ID: fmt.Sprintf("cred-%d", b.Calls), Audience: aud, Header: "Authorization",
+		Value: fmt.Sprintf("Bearer tok-%d", b.Calls), ExpiresAt: now.Add(ttl)}, nil
+}
+
+var _ ports.CredentialBroker = (*Broker)(nil)
+
+// Auditor is a fake MintAuditor that keeps records in memory.
+type Auditor struct {
+	mu      sync.Mutex
+	Records []domain.AuditRecord
+	Err     error
+}
+
+func (a *Auditor) Record(_ context.Context, r domain.AuditRecord) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.Err != nil {
+		return a.Err
+	}
+	a.Records = append(a.Records, r)
+	return nil
+}
+
+var _ ports.MintAuditor = (*Auditor)(nil)

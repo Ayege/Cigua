@@ -13,12 +13,16 @@ RUN mkdir -p /out && \
     go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/thureon ./cmd/thureon && \
     go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/thureon-guard ./cmd/thureon-guard && \
     go build -ldflags "-s -w" -o /out/thureon-operator ./cmd/thureon-operator && \
+    go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/thureon-broker ./cmd/thureon-broker && \
     go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/thureon-worker ./cmd/thureon-worker && \
     go build -ldflags "-s -w" -o /out/thureon-agent-config-scanner ./plugins/agent-config-scanner
 
-# CLI, runtime guard and operator: static, distroless, non-root.
+# CLI, runtime guard, operator and credential broker: static, distroless,
+# non-root. The broker runs as its own Deployment (Phase 17.3).
 FROM gcr.io/distroless/static-debian12:nonroot AS thureon
-COPY --from=build /out/thureon /out/thureon-guard /out/thureon-operator /out/thureon-agent-config-scanner /usr/local/bin/
+COPY --from=build /out/thureon /out/thureon-guard /out/thureon-operator /out/thureon-broker /out/thureon-agent-config-scanner /usr/local/bin/
+# Published Bench scorecards for the console's coverage view (ADR-0025).
+COPY bench/scorecards /usr/share/thureon/scorecards
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/thureon"]
 

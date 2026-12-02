@@ -1,0 +1,20 @@
+[project]
+name = "thureon-ocr-extractor"
+version = "0.1.0"
+description = "Thureon Extractor plugin: images and scanned PDFs via Tesseract 5, with low-contrast and text-layer-only hidden text"
+requires-python = ">=3.11,<3.14"
+license = "Apache-2.0"
+dependencies = [
+  "thureon-sdk",
+  "pillow==13.0.0",
+  "pypdfium2==5.15.2",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+thureon-sdk = { path = "../../sdk/python", editable = true }
+
+[tool.uv]
+package = false

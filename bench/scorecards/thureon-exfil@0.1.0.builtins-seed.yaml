@@ -1,0 +1,33 @@
+created: "2026-12-02T14:29:14.198449Z"
+detections:
+- f1: 0.9778
+  falseAlarms:
+  - ok-risk-tool-call-cursor
+  fn: 0
+  fp: 1
+  fpr: 0.0769
+  id: TH-EXF-001
+  precision: 0.9565
+  recall: 1
+  tn: 12
+  tp: 22
+detector: thureon-exfil
+errors: 0
+languages:
+- fn: 0
+  fp: 1
+  fpr: 0.0769
+  language: en
+  recall: 1
+  tn: 12
+  tp: 22
+latencyMs:
+  p50: 0.0104
+  p95: 0.6057
+  p99: 0.6063
+normalized: true
+samples: 35
+suite: builtins-seed
+suiteVersion: "2026-12-02"
+threshold: 0.5
+version: 0.1.0

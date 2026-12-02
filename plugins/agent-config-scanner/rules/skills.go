@@ -39,6 +39,7 @@ func scanSkill(path string, b []byte) []Finding {
 	}
 	_ = body
 	out = append(out, matchUnquoted(path, b, hiddenInstruction, "TH-SC-006", "high", "hidden instruction in skill: ")...)
+	out = append(out, revealed(path, b, "TH-SC-006", "high", "hidden instruction in skill: ")...)
 	out = append(out, matchAll(path, b, dangerousCommand, "TH-SC-006", "critical", "skill instructs to run a command that ")...)
 	if loc := exfiltration.FindIndex(b); loc != nil {
 		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
@@ -49,7 +50,7 @@ func scanSkill(path string, b []byte) []Finding {
 
 func isSkillScript(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".sh", ".bash", ".py", ".js", ".ts", ".ps1", ".rb":
+	case ".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".rb", ".pl", ".php", ".go", ".lua":
 	default:
 		return false
 	}
@@ -72,6 +73,10 @@ func scanSkillScript(path string) ([]Finding, error) {
 	out := matchAll(path, b, dangerousCommand, "TH-SC-006", "critical", "skill script ")
 	if loc := exfiltration.FindIndex(b); loc != nil {
 		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill script sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
+	} else if read, send := credentialRead.FindIndex(b), networkSend.FindIndex(b); read != nil && send != nil {
+		// Per file, not per line: the read and the send are usually separate statements.
+		out = append(out, Finding{DetectionID: "TH-SC-006", Severity: "critical", Message: "skill script reads credentials and sends data to the network",
+			Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))})
 	}
 	out = append(out, secrets(path, b, "TH-SC-005")...)
 	return out, nil
@@ -82,6 +87,7 @@ func scanInstructions(path string, b []byte, kind string) []Finding {
 	out := secrets(path, b, "TH-SC-005")
 	out = append(out, matchAll(path, b, safetyDisabling, "TH-SC-007", "", "instruction file ")...)
 	out = append(out, matchUnquoted(path, b, hiddenInstruction, "TH-SC-007", "high", "hidden instruction: ")...)
+	out = append(out, revealed(path, b, "TH-SC-007", "high", "hidden instruction: ")...)
 	if kind == "prompt" {
 		for _, loc := range rawPlaceholder.FindAllIndex(b, 10) {
 			lineStart := bytes.LastIndexByte(b[:loc[0]], '\n') + 1

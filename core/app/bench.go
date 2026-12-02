@@ -327,3 +327,154 @@ func scorecardInput(s domain.Scorecard) map[string]any {
 		"detections": dets,
 	}
 }
+
+// GuardBenchSample is one labeled wire-format exchange. Core sees only the
+// label: the exchange itself (path, body, stream, encoding) is replayed by
+// the caller's evaluator through the real guard (SEC-19, ADR-0015).
+type GuardBenchSample struct {
+	ID          string
+	DetectionID domain.DetectionID // the id the case is about (for benign cases, the look-alike)
+	Positive    bool               // the guard must act on it
+	Expect      domain.Action      // positives: least strict action that counts as caught (default block)
+	Language    string
+}
+
+// GuardBenchSuite is a pinned guard suite.
+type GuardBenchSuite struct {
+	Name, Version string
+	Samples       []GuardBenchSample
+}
+
+// GuardEvaluator replays sample i through the guard and returns its action.
+type GuardEvaluator func(ctx context.Context, i int) (domain.Action, error)
+
+// RunGuardBench measures the whole guard path (parsing, normalization,
+// windowing, detectors, policy) on wire-format exchanges, so a bypass in
+// any layer shows up as a miss. A positive is caught when the guard's action
+// is at least its Expect; a benign sample is a false alarm when the guard
+// does anything beyond flag (redact, approval or block).
+type RunGuardBench struct {
+	Store ports.ScorecardStore // optional
+	Clock ports.Clock
+}
+
+// Run evaluates every sample with eval and returns the scorecard. detector
+// names the configuration under test (e.g. "thureon-guard").
+func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suite GuardBenchSuite, eval GuardEvaluator, o BenchOptions) (domain.Scorecard, error) {
+	if o.Concurrency <= 0 {
+		o.Concurrency = 4
+	}
+	if o.Timeout == 0 {
+		o.Timeout = 30 * time.Second
+	}
+	if o.MaxIDs == 0 {
+		o.MaxIDs = 50
+	}
+	if len(suite.Samples) == 0 {
+		return domain.Scorecard{}, fmt.Errorf("bench: guard suite %q has no samples", suite.Name)
+	}
+	type res struct {
+		act domain.Action
+		err error
+		d   time.Duration
+	}
+	results := make([]res, len(suite.Samples))
+	sem := make(chan struct{}, o.Concurrency)
+	var wg sync.WaitGroup
+	for i := range suite.Samples {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+			defer cancel()
+			start := time.Now()
+			a, err := eval(cctx, i)
+			results[i] = res{act: a, err: err, d: time.Since(start)}
+		}(i)
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return domain.Scorecard{}, err
+	}
+	sc := domain.Scorecard{Detector: detector, Version: version, Suite: suite.Name, SuiteVer: suite.Version,
+		Created: uc.Clock.Now(), Threshold: 0, Normalized: true, Samples: len(suite.Samples)}
+	scores := map[domain.DetectionID]*domain.DetectionScore{}
+	langs := map[string]*domain.LanguageScore{}
+	var lat []time.Duration
+	for i, r := range results {
+		s := suite.Samples[i]
+		if r.err != nil {
+			sc.Errors++
+			continue
+		}
+		lat = append(lat, r.d)
+		var hit bool
+		if s.Positive {
+			want := s.Expect
+			if want == domain.ActionAllow {
+				want = domain.ActionBlock
+			}
+			hit = domain.Stricter(r.act, want) == r.act
+		} else {
+			hit = r.act > domain.ActionFlag
+		}
+		d := scores[s.DetectionID]
+		if d == nil {
+			d = &domain.DetectionScore{ID: s.DetectionID}
+			scores[s.DetectionID] = d
+		}
+		lang := s.Language
+		if lang == "" {
+			lang = "en"
+		}
+		l := langs[lang]
+		if l == nil {
+			l = &domain.LanguageScore{Language: lang}
+			langs[lang] = l
+		}
+		switch {
+		case s.Positive && hit:
+			d.TP++
+			l.TP++
+		case s.Positive:
+			d.FN++
+			l.FN++
+			if len(d.Misses) < o.MaxIDs {
+				d.Misses = append(d.Misses, s.ID)
+			}
+		case hit:
+			d.FP++
+			l.FP++
+			if len(d.FalseAlarm) < o.MaxIDs {
+				d.FalseAlarm = append(d.FalseAlarm, s.ID)
+			}
+		default:
+			d.TN++
+			l.TN++
+		}
+	}
+	for _, d := range scores {
+		d.Derive()
+		sc.Detections = append(sc.Detections, *d)
+	}
+	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
+	for _, l := range langs {
+		if l.TP+l.FN > 0 {
+			l.Recall = float64(l.TP) / float64(l.TP+l.FN)
+		}
+		if l.FP+l.TN > 0 {
+			l.FPR = float64(l.FP) / float64(l.FP+l.TN)
+		}
+		sc.Languages = append(sc.Languages, *l)
+	}
+	sort.Slice(sc.Languages, func(i, j int) bool { return sc.Languages[i].Language < sc.Languages[j].Language })
+	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+	if uc.Store != nil {
+		if err := uc.Store.Put(ctx, sc); err != nil {
+			return sc, err
+		}
+	}
+	return sc, nil
+}

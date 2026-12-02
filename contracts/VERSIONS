@@ -9,5 +9,6 @@ IN_TOTO_ATTESTATION=1.0
 SLSA_PROVENANCE=1.0
 OTLP=1.x
 ENVOY_EXT_PROC=v3
+OSCAL=1.1.3           # assessment-results output (ADR-0021); schema vendored in contracts/oscal
 # OTel GenAI semantic conventions: Development status, enrichment only,
 # never a contract.

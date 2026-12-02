@@ -26,7 +26,7 @@ type GuardConfigReconciler struct {
 	Name      string // ConfigMap name (thureon-guard-config)
 }
 
-// +kubebuilder:rbac:groups=thureon.dev,resources=securityprofiles;gatewaypolicies;agentpolicies,verbs=get;list;watch
+// +kubebuilder:rbac:groups=thureon.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update
 
 // Reconcile implements reconcile.Reconciler (single-key: always renders all).
@@ -70,6 +70,17 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 		p := clean(aps.Items[i].ObjectMeta)
 		obj := v1alpha1.AgentPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentPolicy"}, ObjectMeta: p, Spec: aps.Items[i].Spec}
 		if err := add("agentpolicy", p.Namespace, p.Name, obj); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	var qs v1alpha1.AgentQuarantineList
+	if err := r.Client.List(ctx, &qs); err != nil {
+		return ctrl.Result{}, err
+	}
+	for i := range qs.Items {
+		p := clean(qs.Items[i].ObjectMeta)
+		obj := v1alpha1.AgentQuarantine{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentQuarantine"}, ObjectMeta: p, Spec: qs.Items[i].Spec}
+		if err := add("agentquarantine", p.Namespace, p.Name, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -120,5 +131,6 @@ func (r *GuardConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&v1alpha1.SecurityProfile{}, one).
 		Watches(&v1alpha1.GatewayPolicy{}, one).
 		Watches(&v1alpha1.AgentPolicy{}, one).
+		Watches(&v1alpha1.AgentQuarantine{}, one).
 		Complete(r)
 }

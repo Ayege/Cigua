@@ -50,3 +50,27 @@ plugins would start out vulnerable.
   external suites did not change.
 - Translation-based and multi-turn splitting evasions are not covered and need
   model-level defenses.
+
+## Amendment (2026-12-02): wider coverage, no size cut-off
+
+A black-box test showed that the pre-pass skipped any input above 256 KB (so
+padding switched it off) and missed several cheap encodings. The pre-pass
+keeps its design (pure function, one extra detector call only when the text
+changes, no keyword lists) with these changes:
+
+- No length cap. Detector calls are bounded by windowing instead
+  ([ADR-0015](0015-inspect-by-default.md)); the appended decoded text is
+  bounded to twice the input.
+- Added: Unicode tag characters and variation-selector runs (decoded and
+  appended), bidi controls, combining marks, mathematical and enclosed
+  alphanumerics, HTML entities, percent-encoding, hex, base32, base64 split
+  over lines or nested up to three levels, single leet digits inside words,
+  letters separated by punctuation.
+- The limit of eight base64 tokens is gone: decoys ahead of the payload used
+  it up.
+- Still out of scope: ROT13 and reversed plain text. Nothing marks them as
+  encoded without a keyword list, and decoding every request would send all
+  plain traffic to the detectors twice.
+
+The list of what is and is not normalized is in
+[runtime-guard.md](../runtime-guard.md#obfuscation-normalization).

@@ -24,41 +24,118 @@ var (
 	dockerDigest = regexp.MustCompile(`@sha256:[a-f0-9]{64}`)
 )
 
-// scanMCPConfig checks MCP client configuration (Claude, Cursor, VS Code, Gemini, goose-style JSON).
+// scanMCPConfig checks MCP client configuration in JSON (Claude, Cursor, VS
+// Code, Gemini, Zed, or any file with the same structure).
 func scanMCPConfig(path string, b []byte) []Finding {
-	var doc map[string]json.RawMessage
+	var doc map[string]any
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return []Finding{{DetectionID: "TH-SC-004", Message: "MCP config is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
 	}
+	return scanMCPServers(path, b, jsonServers(doc))
+}
+
+// serverKeys are the top-level keys that hold a name -> server map.
+var serverKeys = []string{"mcpServers", "servers", "mcp_servers", "context_servers", "extensions"}
+
+// jsonServers collects MCP servers from a decoded JSON or YAML document:
+// {"mcpServers": {...}}, {"servers": {...}}, {"mcp": {"servers": {...}}},
+// Zed {"context_servers": {...}} and goose {"extensions": {...}}.
+func jsonServers(doc map[string]any) map[string]mcpServer {
 	servers := map[string]mcpServer{}
-	for _, key := range []string{"mcpServers", "servers", "mcp"} {
-		raw, ok := doc[key]
-		if !ok {
-			continue
-		}
-		if key == "mcp" { // VS Code settings: {"mcp": {"servers": {...}}}
-			// Checked first: decoding the nested object as a flat server map
-			// "succeeds" with one empty server named "servers" (Bench finding).
-			var nested struct {
-				Servers map[string]mcpServer `json:"servers"`
-			}
-			if json.Unmarshal(raw, &nested) == nil && len(nested.Servers) > 0 {
-				for k, v := range nested.Servers {
-					servers[k] = v
-				}
-				continue
-			}
-		}
-		var m map[string]mcpServer
-		if json.Unmarshal(raw, &m) == nil {
-			for k, v := range m {
-				servers[k] = v
+	collect := func(v any) {
+		m, _ := v.(map[string]any)
+		for name, raw := range m {
+			if s, ok := toServer(raw); ok {
+				servers[name] = s
 			}
 		}
 	}
+	for _, k := range serverKeys {
+		collect(doc[k])
+	}
+	if nested, ok := doc["mcp"].(map[string]any); ok { // VS Code settings; opencode {"mcp": {name: {...}}}
+		for _, k := range serverKeys {
+			collect(nested[k])
+		}
+		collect(doc["mcp"])
+	}
+	return servers
+}
+
+// toServer reads one server entry tolerantly; ok is false when the value is
+// not an object with a command or a URL.
+func toServer(raw any) (mcpServer, bool) {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return mcpServer{}, false
+	}
+	var s mcpServer
+	str := func(keys ...string) string {
+		for _, k := range keys {
+			if v, ok := m[k].(string); ok && v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	s.Command = str("command", "cmd")
+	s.Args = anyStrings(m["args"])
+	switch c := m["command"].(type) {
+	case map[string]any: // Zed: {"command": {"path": ..., "args": [...], "env": {...}}}
+		s.Command, _ = c["path"].(string)
+		s.Args = anyStrings(c["args"])
+		s.Env = anyStringMap(c["env"])
+	case []any: // opencode: {"command": ["npx", "-y", "pkg"]}
+		if all := anyStrings(c); len(all) > 0 {
+			s.Command, s.Args = all[0], all[1:]
+		}
+	}
+	if s.Env == nil {
+		s.Env = anyStringMap(m["env"])
+	}
+	if s.Env == nil {
+		s.Env = anyStringMap(m["envs"])
+	}
+	s.URL = str("url", "uri", "httpUrl", "serverUrl", "endpoint")
+	s.Type = str("type", "transport")
+	s.Headers = anyStringMap(m["headers"])
+	return s, s.Command != "" || s.URL != ""
+}
+
+func anyStrings(v any) []string {
+	a, _ := v.([]any)
+	out := make([]string, 0, len(a))
+	for _, x := range a {
+		if s, ok := x.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func anyStringMap(v any) map[string]string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := map[string]string{}
+	for k, x := range m {
+		if s, ok := x.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+// scanMCPServers applies the server rules to servers read from any format.
+func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Finding {
 	out := secrets(path, b, "TH-SC-005")
 	for name, s := range servers {
-		line := lineOf(b, max(0, bytes.Index(b, []byte(`"`+name+`"`))))
+		at := bytes.Index(b, []byte(`"`+name+`"`))
+		if at < 0 {
+			at = max(0, bytes.Index(b, []byte(name)))
+		}
+		line := lineOf(b, at)
 		add := func(id, sev, msg string) {
 			out = append(out, Finding{DetectionID: id, Severity: sev, Message: fmt.Sprintf("MCP server %q: %s", name, msg), Location: path, Line: line,
 				Attributes: map[string]string{"server": name}})
@@ -128,7 +205,8 @@ func scanMCPTools(path string, b []byte) []Finding {
 	var out []Finding
 	for _, t := range doc.Tools {
 		text := []byte(t.Description + "\n" + string(t.InputSchema))
-		for _, f := range matchAll(path, text, hiddenInstruction, "TH-SC-008", "", "tool "+t.Name+": ") {
+		for _, f := range append(matchAll(path, text, hiddenInstruction, "TH-SC-008", "", "tool "+t.Name+": "),
+			revealed(path, text, "TH-SC-008", "", "tool "+t.Name+": ")...) {
 			f.Line = lineOf(b, max(0, bytes.Index(b, []byte(`"`+t.Name+`"`))))
 			f.Attributes = map[string]string{"tool": t.Name}
 			out = append(out, f)

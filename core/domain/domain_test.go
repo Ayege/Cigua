@@ -95,3 +95,15 @@ func equalFold(a, b string) bool {
 	}
 	return true
 }
+
+func TestGlobMatch(t *testing.T) {
+	for _, c := range []struct {
+		p, s string
+		want bool
+	}{{"spiffe://a/*", "spiffe://a/x/y", true}, {"spiffe://a/*", "spiffe://b/x", false}, {"a*c*e", "abcde", true}, {"a*c*e", "abde", false},
+		{"exact", "exact", true}, {"exact", "exact2", false}, {"*", "", true}, {"lookup_*", "lookup_x", true}, {"*.corp", "a.b.corp", true}, {"a*a", "a", false}} {
+		if GlobMatch(c.p, c.s) != c.want {
+			t.Errorf("GlobMatch(%q, %q) != %v", c.p, c.s, c.want)
+		}
+	}
+}

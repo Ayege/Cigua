@@ -12,7 +12,7 @@ PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-wait_for() { for _ in $(seq 120); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; exit 1; }
+wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; exit 1; }
 
 go build -o bin/thureon ./cmd/thureon
 go build -o bin/mockllm ./hack/mockllm

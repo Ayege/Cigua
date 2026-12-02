@@ -5,6 +5,8 @@ image:
   tag: ""            # defaults to .Chart.AppVersion
   digest: ""         # sha256:... (preferred)
   pullPolicy: IfNotPresent
+  # Refuse to render unless every image has a digest. Turn on in production.
+  requireDigest: false
 
 operator:
   enabled: true
@@ -20,9 +22,23 @@ guard:
   # Header the gateway sets from authenticated identity (JWT claimToHeaders).
   # Leave empty when callers use mTLS (x-forwarded-client-cert).
   identityHeader: x-thureon-agent
-  requireAgentPolicy: false
+  # Zero trust: once any AgentPolicy exists, tool calls from identities that
+  # no policy covers are blocked.
+  requireAgentPolicy: true
   defaultProfile: default
-  apiKeysSecret: ""  # Secret with key "keys" (comma-separated Scan API keys)
+  # Secret with key "keys": comma-separated Scan API keys, each "token",
+  # "name=token" or "name=token@spiffe://trust.domain/agents/*" (the agent
+  # identities that key may act for). Without it the Scan API refuses every
+  # /v1 call (ext_proc is unaffected).
+  apiKeysSecret: ""
+  # Secret with key "keys": keys that may decide human approvals
+  # ("name=token"). Application keys cannot approve.
+  approverKeysSecret: ""
+  # Serve the Scan API without keys. Not recommended.
+  allowUnauthenticatedScanAPI: false
+  # With broker.enabled: routes whose upstream credential the guard injects
+  # (the agent never holds it). Example: [{route: crm, audience: api.crm.example}]
+  credentialRoutes: []
   sink: ""           # CloudEvents sink for findings (Knative Broker URL)
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
   # Detector plugins reachable from the guard.
@@ -61,8 +77,62 @@ defaultProfile:
     detections:
       - {id: TH-DLP-001, action: redact, threshold: "0.6"}
 
+# Credential broker (Phase 17): mints short-lived, audience-bound upstream
+# credentials so agents hold no reusable secret. See docs/credentials.md.
+broker:
+  enabled: false
+  replicas: 2
+  # SPIFFE ids that may request credentials. Empty: the guard's service
+  # account in this namespace and operator.trustDomain.
+  allowedCallers: []
+  maxTTL: 15m          # never above 15m (SEC-06)
+  ratePerMinute: 60    # fresh mints per agent
+  # The broker's own JWT-SVID for cloud federation and RFC 8693 actor tokens
+  # (written by spiffe-helper into an extra volume), e.g. {dir: /var/run/thureon/jwt}.
+  jwtSVID: {}
+  # Which agents may get credentials for which audiences. None: every
+  # request is denied (SEC-01).
+  grants: []
+  #  - agents: ["spiffe://cluster.local/ns/support/*"]
+  #    audiences: [api.github.com]
+  #    tools: ["lookup_*"]
+  sources: []
+  #  - audience: api.github.com
+  #    type: kubernetesSecret          # the Role is limited to these Secret names
+  #    kubernetesSecret: {namespace: thureon, name: github-app-token, key: token}
+  #  - audience: s3.eu-west-1.amazonaws.com
+  #    type: awsWebIdentity
+  #    aws: {roleARN: "arn:aws:iam::123456789012:role/thureon-agents", region: eu-west-1}
+  # X.509-SVID for mTLS. Default: cert-manager csi-driver-spiffe (CNCF
+  # Graduated cert-manager). Any volume that provides the three files works.
+  tls:
+    volume:
+      csi:
+        driver: spiffe.csi.cert-manager.io
+        readOnly: true
+    files: {cert: tls.crt, key: tls.key, bundle: ca.crt}
+  extraVolumes: []       # e.g. a Secret with an RFC 8693 client secret, the JWT-SVID volume
+  extraVolumeMounts: []
+  resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+
 networkPolicies:
   enabled: true
 
 prometheusRule:
   enabled: false
+
+# Built-in web console (ADR-0025): coverage, approvals, agents, inventory,
+# red teaming, detectors. Read-only Kubernetes access; its only action is
+# deciding approvals. It must sit behind the gateway's OIDC: the gateway
+# authenticates users and overwrites identityHeader/groupsHeader.
+console:
+  enabled: false
+  replicas: 1
+  identityHeader: x-auth-request-email   # required; never exposed without it
+  groupsHeader: x-auth-request-groups
+  approverGroups: ""                     # comma-separated groups that may decide approvals
+  prometheus: ""                         # e.g. http://prometheus-operated.monitoring:9090
+  # Secret with key "key": an approver key from guard.approverKeysSecret
+  # (enables the approvals page).
+  approverKeySecret: ""
+  resources: {requests: {cpu: 20m, memory: 48Mi}, limits: {memory: 128Mi}}

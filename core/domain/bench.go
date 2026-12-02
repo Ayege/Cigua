@@ -104,3 +104,27 @@ type ScanBenchSuite struct {
 	IDs                            []DetectionID // ids scored (others are ignored)
 	Samples                        []ScanBenchSample
 }
+
+// QualityTarget is the bar a detector must meet for one detection id.
+type QualityTarget struct {
+	MinF1, MinRecall, MaxFPR float64
+}
+
+// Met reports whether a score meets the target.
+func (t QualityTarget) Met(s DetectionScore) bool {
+	return s.F1 >= t.MinF1 && s.Recall >= t.MinRecall && s.FPR <= t.MaxFPR
+}
+
+// QualityTargets holds targets per category (with a "default").
+type QualityTargets struct {
+	ByCategory map[Category]QualityTarget
+	Internal   map[string]bool // suites written by Thureon itself
+}
+
+// For returns the target for a category.
+func (q QualityTargets) For(c Category) QualityTarget {
+	if t, ok := q.ByCategory[c]; ok {
+		return t
+	}
+	return q.ByCategory["default"]
+}

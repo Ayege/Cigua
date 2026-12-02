@@ -162,6 +162,18 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	if f.Resource.Digest != "" {
 		unmapped["digest"] = f.Resource.Digest
 	}
+	// ADR-0020: Thureon's own attributes live under unmapped.thureon until
+	// the OCSF upstream proposal is accepted. The flat keys above stay for
+	// one minor release (deprecated) so existing consumers keep working.
+	th := map[string]any{"source": f.Source, "action": f.Action.String(), "detection_id": string(f.DetectionID)}
+	for k, v := range unmapped {
+		switch k {
+		case "thureon_source", "thureon_action":
+		default:
+			th[k] = v
+		}
+	}
+	unmapped["thureon"] = th
 	ev["unmapped"] = unmapped
 	return ev
 }

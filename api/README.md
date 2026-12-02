@@ -1,6 +1,9 @@
 # api
 
-CRD types for `thureon.dev/v1alpha1` (kubebuilder markers): `ThureonPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`.
+CRD types for `thureon.dev/v1alpha1` (kubebuilder markers): `ThureonPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch).
+- `agent_types.go`: Phase 17 types: tool classes, information-flow control,
+  task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
+  `mcpAuth` and `credentialAudience` fields.
 
 - `convert.go`: SecurityProfile/AgentPolicy to domain types (defaults from `domain.DefaultProfile`).
 - `load.go`: read the same YAML locally (CLI/CI) that the operator reads in-cluster.

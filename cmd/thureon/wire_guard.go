@@ -46,7 +46,8 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "invalid --upstream")
 		return 2
 	}
-	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir})
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
+		RequireAgentPolicy: true})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

@@ -1,0 +1,55 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: thureon
+    thureon.dev/agentpolicy: support
+  name: thureon-containment-support
+  namespace: agents
+spec:
+  kprobes:
+  - args:
+    - index: 0
+      type: linux_binprm
+    call: security_bprm_check
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: NotEqual
+        values:
+        - /usr/bin/git
+        - /usr/bin/python3
+    syscall: false
+  - args:
+    - index: 0
+      type: file
+    - index: 1
+      type: int
+    call: security_file_permission
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: NotPrefix
+        values:
+        - /tmp/
+        - /workspace/
+      - index: 1
+        operator: Equal
+        values:
+        - "2"
+    syscall: false
+  - args:
+    - index: 0
+      type: sock
+    call: tcp_connect
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: NotDAddr
+        values:
+        - 10.0.0.0/8
+        - 203.0.113.10/32
+    syscall: false
+  podSelector:
+    matchLabels:
+      app: support-agent

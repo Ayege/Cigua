@@ -28,6 +28,7 @@ class PluginKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PLUGIN_KIND_SCANNER: _ClassVar[PluginKind]
     PLUGIN_KIND_TARGET_ADAPTER: _ClassVar[PluginKind]
     PLUGIN_KIND_INVENTORY_SOURCE: _ClassVar[PluginKind]
+    PLUGIN_KIND_EXTRACTOR: _ClassVar[PluginKind]
 DIRECTION_UNSPECIFIED: Direction
 DIRECTION_PROMPT: Direction
 DIRECTION_RESPONSE: Direction
@@ -42,6 +43,7 @@ PLUGIN_KIND_DETECTOR: PluginKind
 PLUGIN_KIND_SCANNER: PluginKind
 PLUGIN_KIND_TARGET_ADAPTER: PluginKind
 PLUGIN_KIND_INVENTORY_SOURCE: PluginKind
+PLUGIN_KIND_EXTRACTOR: PluginKind
 
 class DetectRequest(_message.Message):
     __slots__ = ("request_id", "direction", "protocol", "content", "grounding_context", "attributes")
@@ -99,7 +101,7 @@ class DescribeRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class PluginDescriptor(_message.Message):
-    __slots__ = ("name", "version", "kind", "detection_ids", "directions", "languages", "upstream")
+    __slots__ = ("name", "version", "kind", "detection_ids", "directions", "languages", "upstream", "media_types")
     NAME_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -107,6 +109,7 @@ class PluginDescriptor(_message.Message):
     DIRECTIONS_FIELD_NUMBER: _ClassVar[int]
     LANGUAGES_FIELD_NUMBER: _ClassVar[int]
     UPSTREAM_FIELD_NUMBER: _ClassVar[int]
+    MEDIA_TYPES_FIELD_NUMBER: _ClassVar[int]
     name: str
     version: str
     kind: PluginKind
@@ -114,7 +117,63 @@ class PluginDescriptor(_message.Message):
     directions: _containers.RepeatedScalarFieldContainer[Direction]
     languages: _containers.RepeatedScalarFieldContainer[str]
     upstream: str
-    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., kind: _Optional[_Union[PluginKind, str]] = ..., detection_ids: _Optional[_Iterable[str]] = ..., directions: _Optional[_Iterable[_Union[Direction, str]]] = ..., languages: _Optional[_Iterable[str]] = ..., upstream: _Optional[str] = ...) -> None: ...
+    media_types: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., kind: _Optional[_Union[PluginKind, str]] = ..., detection_ids: _Optional[_Iterable[str]] = ..., directions: _Optional[_Iterable[_Union[Direction, str]]] = ..., languages: _Optional[_Iterable[str]] = ..., upstream: _Optional[str] = ..., media_types: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class ExtractLimits(_message.Message):
+    __slots__ = ("max_bytes", "max_pages", "max_frames", "max_seconds", "max_text_bytes")
+    MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
+    MAX_PAGES_FIELD_NUMBER: _ClassVar[int]
+    MAX_FRAMES_FIELD_NUMBER: _ClassVar[int]
+    MAX_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    MAX_TEXT_BYTES_FIELD_NUMBER: _ClassVar[int]
+    max_bytes: int
+    max_pages: int
+    max_frames: int
+    max_seconds: int
+    max_text_bytes: int
+    def __init__(self, max_bytes: _Optional[int] = ..., max_pages: _Optional[int] = ..., max_frames: _Optional[int] = ..., max_seconds: _Optional[int] = ..., max_text_bytes: _Optional[int] = ...) -> None: ...
+
+class ExtractRequest(_message.Message):
+    __slots__ = ("request_id", "media_type", "data", "name", "limits", "attributes")
+    class AttributesEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    MEDIA_TYPE_FIELD_NUMBER: _ClassVar[int]
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
+    ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    request_id: str
+    media_type: str
+    data: bytes
+    name: str
+    limits: ExtractLimits
+    attributes: _containers.ScalarMap[str, str]
+    def __init__(self, request_id: _Optional[str] = ..., media_type: _Optional[str] = ..., data: _Optional[bytes] = ..., name: _Optional[str] = ..., limits: _Optional[_Union[ExtractLimits, _Mapping]] = ..., attributes: _Optional[_Mapping[str, str]] = ...) -> None: ...
+
+class Segment(_message.Message):
+    __slots__ = ("text", "locator", "hidden")
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    LOCATOR_FIELD_NUMBER: _ClassVar[int]
+    HIDDEN_FIELD_NUMBER: _ClassVar[int]
+    text: str
+    locator: str
+    hidden: bool
+    def __init__(self, text: _Optional[str] = ..., locator: _Optional[str] = ..., hidden: bool = ...) -> None: ...
+
+class ExtractResponse(_message.Message):
+    __slots__ = ("segments", "truncated")
+    SEGMENTS_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    segments: _containers.RepeatedCompositeFieldContainer[Segment]
+    truncated: bool
+    def __init__(self, segments: _Optional[_Iterable[_Union[Segment, _Mapping]]] = ..., truncated: bool = ...) -> None: ...
 
 class Turn(_message.Message):
     __slots__ = ("role", "content")

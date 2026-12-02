@@ -31,6 +31,14 @@ How this record is kept:
    (ADR-0012) and planned threats T100–T127.
 3. "Start the plan with the proper session storing and readme update."
    Execution started with milestone A, step 1: the Phase 10 additions.
+4. "Make the best architectural decisions for me": led to D-13…D-17.
+5. "Clean this code": the `/simplify` pass.
+6. "How could I address these gaps", then "yes add these": a strategy review
+   of five objections (detection quality, maintenance cost, standard format,
+   maturity rule, competition). It produced ADR-0016…0020 and
+   `docs/strategy.md`.
+7. "Can this have a UI?", then "apply b": a built-in web console.
+8. "Improve the readme contemplating these changes": a README restructure.
 
 ## Decisions
 
@@ -53,6 +61,12 @@ How this record is kept:
 | D-15 | New `Extractor` plugin contract; Tika, Tesseract and faster-whisper admitted; VLM and C2PA wait for Bench; media is never redacted, only allowed or blocked; remote URLs are never fetched ([ADR-0014](../adr/0014-multimodal-extraction.md)) | DRY extraction, SEC-02, SEC-05 |
 | D-16 | OpenFGA and Valkey are decided just in time, behind ports; approvals move to a CRD-backed store (no new dependency) | Avoid dependencies until measurements require them |
 | D-17 | Two commits on a feature branch (`feat/intel-and-expansion-phase10`): intel first, then expansion; no push without approval | Scoped history; dependency order; the repo now has a remote |
+| D-18 | Thureon's positioning is enforcement that holds when detection misses, plus detection measured in public. It is not a dashboard over open detectors ([strategy.md](../strategy.md)) | Answers "an orchestrator inherits mediocre detection" |
+| D-19 | Information-flow control for agents ([ADR-0016](../adr/0016-agent-information-flow-control.md)), WP 17.10 | A deterministic guarantee against indirect injection driving privileged or egress calls |
+| D-20 | The "no own detectors" rule is amended ([ADR-0017](../adr/0017-detector-strategy.md)): published external-suite scores; open fine-tunes in a separate `thureon-models` project when upstream misses targets; the core stays model-neutral | Detection quality must be improvable, not only inherited |
+| D-21 | Coverage honesty ([ADR-0018](../adr/0018-coverage-honesty.md)), plugin lifecycle ([ADR-0019](../adr/0019-plugin-lifecycle.md)), standards posture ([ADR-0020](../adr/0020-standards-posture.md)) | No silent gaps; bounded maintenance; no competing standard |
+| D-22 | Starting market: secure MCP and agent tool use on Kubernetes; competitors integrated (A.I.G, NeMo, TrustyAI, agentgateway) | Win where Thureon is strongest first |
+| D-23 | Built-in web console ([ADR-0025](../adr/0025-built-in-console.md)): server-rendered Go templates, no JavaScript or npm, no database; local `thureon ui` plus Helm `thureon-console` behind gateway OIDC; the only action is deciding approvals through the Scan API; the Backstage plugin stays | Every team gets a console without a new frontend stack |
 
 ## Work log
 
@@ -120,6 +134,185 @@ How this record is kept:
   truncated everything after the decisions table. The sections were restored
   from the session transcript.
 
+### Phase 15 foundation (15.1–15.3): done, 2026-12-02
+
+| WP | What was built | Files |
+|---|---|---|
+| 15.1 | `domain.Part` (kind, media type, inline data or a never-fetched `Ref`), `ExtractedSegment` (locator, hidden), `Extraction` (with an `Unresolved` reason), `MultimodalLimits` (defaults), `MultimodalPolicy.UnresolvedAction` (chat: flag by default, never allow; tool results and calls: always block); `Profile.Multimodal` | `core/domain/part.go`, `core/domain/profile.go` |
+| 15.2 | `ExtractorRunner` port; `ExtractParts` use case: bounded concurrency, budget check before any plugin sees the bytes, media-type sniffing that overrides the declared type, exact-before-wildcard extractor choice, per-part timeout, UTF-8-safe text cap, raw bytes dropped from results | `core/ports/ports.go`, `core/app/extract.go`, fake appended to `core/ports/fakes/fakes.go` |
+| 15.3 | Proto `Extractor` service, `ExtractLimits`, `Segment`, `PLUGIN_KIND_EXTRACTOR`, `media_types` (additive; `buf lint` and `buf breaking` against `main` pass; Go and Python stubs regenerated). `GRPCExtractors` runtime. Extractor conformance kit and generated media fixtures. `thureon plugin verify --kind extractor`. Reference `plugins/toy-extractor` | `contracts/proto/...`, `contracts/gen/go/...`, `sdk/python/src/thureon/plugin/v1/*`, `adapters/outbound/pluginrt/extractors.go`, `conformance/fixtures/media.go`, `conformance/verify/extractor.go`, `cmd/thureon/wire_core.go`, `plugins/toy-extractor/` |
+| 15.9 (part) | SecurityProfile `spec.multimodal` (limits, `unresolved`, with `allow` rejected) and conversion; CRD regenerated | `api/v1alpha1/{types,convert,convert_test}.go`, CRD |
+
+**Evidence:**
+- **Tests**, all passing:
+  - `TestExtractParts`: covers remote-ref, budget, no-extractor,
+    extractor-error and timeout cases, a PDF disguised as PNG being sniffed,
+    exact-beats-wildcard, and that raw bytes are dropped.
+  - `TestCapSegments`, `TestSniffMediaType`, `TestUnresolvedAction`
+  - `TestGRPCExtractors`
+  - `TestToyExtractorPasses` (conformance)
+  - `TestLimitIgnoringExtractorFails`: a plugin that ignores limits fails
+    conformance.
+  - `TestSecurityProfileMultimodal`
+- **Bug caught by `-race` in CI and fixed:** after a timeout, the extractor
+  goroutine shared the `Part` variable that `ExtractParts` then rewrites. The
+  goroutine now gets its own copy. A test-only race was fixed as well.
+- **CI gates:** `make ci` exit 0; golangci-lint 0 issues; `buf breaking`
+  against `main` passes.
+
+**Docs updated:**
+- New page: `docs/multimodal.md`.
+- `docs/architecture.md`: plugin kinds and ports.
+- `plugins/`, `contracts/` and `conformance/` READMEs.
+- `docs/expansion-plan.md`, `roadmap.md`, `feature-map.md`, `docs/README.md`.
+- `CHANGELOG.md`, `README.md`.
+
+### Code cleanup (`/simplify`), 2026-12-02
+
+Four parallel reviews (reuse, simplification, efficiency, altitude) of the
+expansion code. Applied:
+- **Altitude:** profile-to-attribute mapping moved into
+  `InspectContent.withProfileAttributes`, so the copies in the guard and the
+  Scan API are gone. `Outcome.DropContentEncoding()` replaces three per-entry
+  header rules. The proxy strips `Accept-Encoding` only when inspecting
+  responses, like ext_proc.
+- **Reuse:**
+  - Generic `pluginSet` shared by `GRPCDetectors` and `GRPCExtractors`
+    (dial, describe-retry, close).
+  - `domain.MediaTypeMatches`, used by the extractor choice and the
+    conformance kit.
+  - `pluginrt.LimitsToProto`; conformance default limits come from
+    `MultimodalLimits.WithDefaults`.
+  - `Report.add`/`warn`/`p95` shared by both verifiers.
+  - Test servers reuse `serve` and `serveWith`.
+- **Efficiency:**
+  - `NewMultiDetectors` builds a name index once (it used to scan every
+    runner's refs on every call).
+  - Cheap pre-checks skip the exfiltration and install regexes on ordinary
+    text.
+  - The `<img` check no longer lower-cases (copies) the text.
+  - The host allowlist is normalized once per call.
+  - `PackageGuard` refreshes the cache outside the lock (the first load
+    still blocks) and backs off after a failure.
+  - `ExtractParts` settles rejected parts and fetches the extractor list
+    before starting goroutines.
+- **Simplification:**
+  - `wg.Go`, `utf8.RuneStart`, an `unresolved()` helper, and `capSegments`
+    returning only `cut`.
+  - One deferred `Close` in `Decode`.
+  - Typosquat check keeps a running minimum over prefix-free names (no sort).
+  - Dead backtick tokenizer case and redundant checks removed; ecosystem
+    chosen from the first word of the command.
+  - Unused `NoExfil` flag removed.
+
+Skipped:
+- Giving built-in detectors the profile directly: needs a `DetectorRunner`
+  port change. The attribute is now set in one place.
+- A shared `DecodeBody` helper for the Scan API middleware.
+- Pre-sizing the decode buffer: minor.
+- Removing `ExtractParts` as "unused": it is wired in 15.4, next.
+- `GuardOptions.NoBuiltinDetectors`: a documented option, kept.
+
+**Evidence:**
+- `make ci` exit 0; golangci-lint 0 issues.
+- `-race` clean on core and pluginrt.
+- Fuzz smoke clean.
+- `hack/e2e/phase4-guard.sh` 16/16 again.
+
+### Strategy docs (ADR-0016…0020), 2026-12-02
+
+- New: `docs/strategy.md` and ADR-0016 to ADR-0020.
+- `docs/expansion-plan.md`: WP 17.10 with its tests and exit criterion, and
+  cross-cutting WPs S.1–S.5.
+- Threat model: planned T140–T144; the residual detector-quality item now
+  points to ADR-0016/0017/0018.
+- ADR index, `docs/README.md`, CHANGELOG, and one README bullet.
+- Docs only. Numbering agreed with `thureon-e7`: this session uses
+  ADR-0016…0020 and T140–T149; it uses ADR-0021+ and T150+. Shared files were
+  edited with targeted appends only.
+
+### Built-in web console (ADR-0025), 2026-12-02
+
+**What was built:**
+- `adapters/inbound/console`: pages, auth, CSRF, security headers, embedded
+  templates, CSS and logo.
+- `adapters/outbound/consoledata`: cluster, local, scorecard, Prometheus and
+  Scan API sources; a failing source becomes a warning.
+- `adapters/outbound/scanapi`: approvals client, now also used by
+  `thureon approvals`.
+- `cmd/thureon/wire_ui.go`: `thureon ui`.
+- Helm `templates/console.yaml` plus a `console:` values block (off by
+  default; the identity header is required; read-only ClusterRole).
+- The Dockerfile copies the Bench scorecards into the image.
+
+**Evidence:**
+- Unit tests:
+  - auth: token exchange, 401, gateway header;
+  - CSRF: missing, another user's token, cross-origin;
+  - approver-group gating;
+  - XSS escaping;
+  - redirect stays on site;
+  - coverage statuses;
+  - cluster mode with a fake client and PolicyReports;
+  - Prometheus parsing;
+  - local mode with the examples;
+  - Scan API client.
+
+  All pass with `-race`.
+- Lint: 0 issues for the console packages, after fixing two gosec findings:
+  - **open redirect (G710) in the token exchange:** the redirect now goes
+    only to known pages;
+  - **cookie Secure flag (G124).**
+- Live runs:
+  - Local mode against `examples/guard/config` and the real scorecards.
+  - A real thureon-guard with two genuinely pending `refund` approvals,
+    created through MCP `tools/call`. Approve through the console: 303, and
+    the guard records `approver=console` with reason
+    `[console:local] verified with customer`.
+  - No CSRF token: 403. Cross-origin: 403.
+  - Cluster mode against kind reads the live SecurityProfile with no
+    warnings.
+  - `helm template` renders. A missing identity header fails with a clear
+    message. `helm lint` passes.
+- Screenshots: `docs/assets/console-{overview,approvals,detectors,agents}.png`,
+  taken with headless Chrome against the running console.
+
+**Not verified:**
+- Full `make ci` and lint over `cmd/thureon`: blocked by the other session's
+  in-progress `cmd/thureon/wire_agent.go` (`undefined: v1alpha1.LoadPath`).
+- The console Deployment was rendered, but not installed on kind; that needs
+  an image rebuild.
+
+
+### README restructure, 2026-12-02
+
+**What changed:**
+- The README is reorganized around the strategy (ADR-0016/0017/0018) with:
+  - a "How Thureon protects an agent" diagram;
+  - Multimodal and Agent Security marked "mostly done", per the roadmap;
+  - console screenshots;
+  - new quick-start entries (`thureon coverage`, `thureon ui`, compliance);
+  - an architecture diagram that includes the broker, extractors and
+    console;
+  - updated standards (OSCAL, Gemini parts, MCP OAuth, RFC 8693);
+  - a concise Status with `thureon-e7`'s honest gaps kept;
+  - a docs table with strategy, console and multimodal.
+
+**How the claims were checked:**
+- Commands checked against `thureon help`: `coverage`, `compliance`, `ui`,
+  `agent`.
+- Tests checked by name: `TestFlowControlHoldsWhenDetectionMisses`,
+  `Bypasses`, `FuzzCanary`.
+- Docs, plugins and phase evidence checked against `roadmap.md`.
+- Removed, because nothing implements them: a `deploy/tetragon` directory and
+  KServe as an integration (only decided in ADR-0013).
+- Phase 9 is stated as "done for the reference plugins".
+- All links resolve.
+
+**Coordination:** `thureon-e7` held README edits during the restructure. Its
+pending e2e rows (phase15, phase17) are to be added when they pass.
+
+
 ## Coordination
 
 Agreed with `thureon-d9` on 2026-12-02:
@@ -153,6 +346,42 @@ Agreed with `thureon-d9` on 2026-12-02:
   relayed delegation is not approval. Until then this session does not
   commit, because its work depends on the uncommitted intel code.
 
+- Phase 15 paths are this session's (`core/domain` Content parts, the
+  `core/ports` Extractor, `contracts/proto`, `conformance/`, guard
+  `protocol.go`/`guard.go`, `plugins/*-extractor`). The other session stays
+  off them. Any Extractor fake is **appended** to `core/ports/fakes/fakes.go`
+  after its Advisories fake. Its next item (in-cluster intel sync) touches
+  `deploy/helm`, the operator or worker, and its intel files; it will announce
+  shared-doc or `core/ports` edits first.
+- **Hand-off to `thureon-e7`** (2026-12-02, at the user's request in that
+  session). It now owns:
+  - 15.4 and 15.9 (guard wire formats, `ExtractParts` wiring);
+  - 15.5–15.7 (extractor plugins);
+  - 15.11 (Bench suite);
+  - the 10.A5 registry cache;
+  - Phase 20.
+
+  It also rewrote guard `protocol.go`/`guard.go` (inspect-by-default,
+  ADR-0015; see [2026-12-02-gap-closure.md](2026-12-02-gap-closure.md)).
+  This session stays off `adapters/inbound/guard`, `core/app`,
+  `plugins/*-extractor`, `bench/`, `catalog/` and `core/ports` until it
+  reports done.
+
+  This session's uncommitted 15.1–15.3 work and the cleanup are still in the
+  tree. They were listed to `thureon-e7`, and the commit order is still to be
+  agreed.
+- `thureon-e7` confirmed it keeps and builds on the 15.1–15.3 and cleanup
+  changes. **No commits for now:** its workers are mid-edit in `core/app`,
+  `catalog`, `core/ports` and `api`. It reports to the user when the tree
+  builds and passes. The user then decides: commit 15.1–15.3 separately
+  first, or one combined change.
+- `thureon-e7` reports Phases 15.4–15.7, 15.9, 15.11, 17.1–17.10 and 20
+  built. The expansion-plan status lines now say "reported by thureon-e7"
+  and point to the roadmap for evidence; this session did not verify them.
+  It also flagged lint G118 in `wire_ui.go` (the shutdown context); fixed
+  with `context.WithoutCancel`. `golangci-lint run ./...` now reports
+  0 issues.
+
 ## Open items
 
 | Item | Next step |
@@ -162,7 +391,8 @@ Agreed with `thureon-d9` on 2026-12-02:
 | Envoy Gateway has no request decompressor | Document an `EnvoyPatchPolicy` example, or accept refusal of brotli and zstd |
 | No Bench suite yet for the exfiltration and package rules | Add Bench cases (SEC-19) before tuning the scores |
 | Commits | Intel committed as `14b0f20` (by the other session, confirmed by the user); expansion committed on top. `make ci` exit 0, lint 0 issues, Rego pass. **Push waits for the user** |
-| **Next work package** | Phase 15 (multimodal): ADR-0013 and ADR-0014 accepted; start with 15.1–15.3 (domain `Part`, `Extractor` port and proto, conformance) |
+| **Next work package** | Handed to `thureon-e7` (see Coordination). Was: Phase 15.4: guard wire-format parsing of image, file and audio parts (OpenAI chat, Open Responses, Anthropic, MCP resources), wiring `ExtractParts` into the guard; then 15.5–15.7 (Tika, Tesseract, faster-whisper plugins) |
+| Phase 15 not committed | Commit after 15.4, so the guard path lands with its contract |
 
 No decisions are waiting for the user. Expansion plan §6 was resolved on
 2026-12-02 (D-13). Pushing to the remote still needs the user's approval.

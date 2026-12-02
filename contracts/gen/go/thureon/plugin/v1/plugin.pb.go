@@ -139,6 +139,7 @@ const (
 	PluginKind_PLUGIN_KIND_SCANNER          PluginKind = 2
 	PluginKind_PLUGIN_KIND_TARGET_ADAPTER   PluginKind = 3
 	PluginKind_PLUGIN_KIND_INVENTORY_SOURCE PluginKind = 4
+	PluginKind_PLUGIN_KIND_EXTRACTOR        PluginKind = 5
 )
 
 // Enum value maps for PluginKind.
@@ -149,6 +150,7 @@ var (
 		2: "PLUGIN_KIND_SCANNER",
 		3: "PLUGIN_KIND_TARGET_ADAPTER",
 		4: "PLUGIN_KIND_INVENTORY_SOURCE",
+		5: "PLUGIN_KIND_EXTRACTOR",
 	}
 	PluginKind_value = map[string]int32{
 		"PLUGIN_KIND_UNSPECIFIED":      0,
@@ -156,6 +158,7 @@ var (
 		"PLUGIN_KIND_SCANNER":          2,
 		"PLUGIN_KIND_TARGET_ADAPTER":   3,
 		"PLUGIN_KIND_INVENTORY_SOURCE": 4,
+		"PLUGIN_KIND_EXTRACTOR":        5,
 	}
 )
 
@@ -479,14 +482,17 @@ func (*DescribeRequest) Descriptor() ([]byte, []int) {
 }
 
 type PluginDescriptor struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	Kind          PluginKind             `protobuf:"varint,3,opt,name=kind,proto3,enum=thureon.plugin.v1.PluginKind" json:"kind,omitempty"`
-	DetectionIds  []string               `protobuf:"bytes,4,rep,name=detection_ids,json=detectionIds,proto3" json:"detection_ids,omitempty"`
-	Directions    []Direction            `protobuf:"varint,5,rep,packed,name=directions,proto3,enum=thureon.plugin.v1.Direction" json:"directions,omitempty"` // empty = all
-	Languages     []string               `protobuf:"bytes,6,rep,name=languages,proto3" json:"languages,omitempty"`
-	Upstream      string                 `protobuf:"bytes,7,opt,name=upstream,proto3" json:"upstream,omitempty"` // upstream project, e.g. "microsoft/presidio"
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Name         string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Version      string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Kind         PluginKind             `protobuf:"varint,3,opt,name=kind,proto3,enum=thureon.plugin.v1.PluginKind" json:"kind,omitempty"`
+	DetectionIds []string               `protobuf:"bytes,4,rep,name=detection_ids,json=detectionIds,proto3" json:"detection_ids,omitempty"`
+	Directions   []Direction            `protobuf:"varint,5,rep,packed,name=directions,proto3,enum=thureon.plugin.v1.Direction" json:"directions,omitempty"` // empty = all
+	Languages    []string               `protobuf:"bytes,6,rep,name=languages,proto3" json:"languages,omitempty"`
+	Upstream     string                 `protobuf:"bytes,7,opt,name=upstream,proto3" json:"upstream,omitempty"` // upstream project, e.g. "microsoft/presidio"
+	// Extractors: media types handled, e.g. "image/png", "application/pdf",
+	// or a type wildcard such as "image/*".
+	MediaTypes    []string `protobuf:"bytes,8,rep,name=media_types,json=mediaTypes,proto3" json:"media_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -570,6 +576,289 @@ func (x *PluginDescriptor) GetUpstream() string {
 	return ""
 }
 
+func (x *PluginDescriptor) GetMediaTypes() []string {
+	if x != nil {
+		return x.MediaTypes
+	}
+	return nil
+}
+
+type ExtractLimits struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MaxBytes      int64                  `protobuf:"varint,1,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`               // largest input accepted
+	MaxPages      int32                  `protobuf:"varint,2,opt,name=max_pages,json=maxPages,proto3" json:"max_pages,omitempty"`               // documents
+	MaxFrames     int32                  `protobuf:"varint,3,opt,name=max_frames,json=maxFrames,proto3" json:"max_frames,omitempty"`            // animated images, video
+	MaxSeconds    int32                  `protobuf:"varint,4,opt,name=max_seconds,json=maxSeconds,proto3" json:"max_seconds,omitempty"`         // audio
+	MaxTextBytes  int64                  `protobuf:"varint,5,opt,name=max_text_bytes,json=maxTextBytes,proto3" json:"max_text_bytes,omitempty"` // largest total extracted text returned
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtractLimits) Reset() {
+	*x = ExtractLimits{}
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtractLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtractLimits) ProtoMessage() {}
+
+func (x *ExtractLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtractLimits.ProtoReflect.Descriptor instead.
+func (*ExtractLimits) Descriptor() ([]byte, []int) {
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ExtractLimits) GetMaxBytes() int64 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
+func (x *ExtractLimits) GetMaxPages() int32 {
+	if x != nil {
+		return x.MaxPages
+	}
+	return 0
+}
+
+func (x *ExtractLimits) GetMaxFrames() int32 {
+	if x != nil {
+		return x.MaxFrames
+	}
+	return 0
+}
+
+func (x *ExtractLimits) GetMaxSeconds() int32 {
+	if x != nil {
+		return x.MaxSeconds
+	}
+	return 0
+}
+
+func (x *ExtractLimits) GetMaxTextBytes() int64 {
+	if x != nil {
+		return x.MaxTextBytes
+	}
+	return 0
+}
+
+type ExtractRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	MediaType     string                 `protobuf:"bytes,2,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"` // sniffed by the guard (overrides the declared type)
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // optional file name, for format hints only
+	Limits        *ExtractLimits         `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
+	Attributes    map[string]string      `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // languages, route
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtractRequest) Reset() {
+	*x = ExtractRequest{}
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtractRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtractRequest) ProtoMessage() {}
+
+func (x *ExtractRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtractRequest.ProtoReflect.Descriptor instead.
+func (*ExtractRequest) Descriptor() ([]byte, []int) {
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ExtractRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ExtractRequest) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *ExtractRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ExtractRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ExtractRequest) GetLimits() *ExtractLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *ExtractRequest) GetAttributes() map[string]string {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+type Segment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Where the text came from: "page:3", "page:3/box:10,20,300,40",
+	// "t:12.5-14.0", "metadata:Author", "comment:2", "alt:1".
+	Locator string `protobuf:"bytes,2,opt,name=locator,proto3" json:"locator,omitempty"`
+	// True when the text is not visible when rendered: white or tiny text,
+	// off-page, hidden layers, comments, metadata.
+	Hidden        bool `protobuf:"varint,3,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Segment) Reset() {
+	*x = Segment{}
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Segment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Segment) ProtoMessage() {}
+
+func (x *Segment) ProtoReflect() protoreflect.Message {
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Segment.ProtoReflect.Descriptor instead.
+func (*Segment) Descriptor() ([]byte, []int) {
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Segment) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Segment) GetLocator() string {
+	if x != nil {
+		return x.Locator
+	}
+	return ""
+}
+
+func (x *Segment) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
+	}
+	return false
+}
+
+type ExtractResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Segments      []*Segment             `protobuf:"bytes,1,rep,name=segments,proto3" json:"segments,omitempty"`
+	Truncated     bool                   `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"` // a limit was reached; segments are partial
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtractResponse) Reset() {
+	*x = ExtractResponse{}
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtractResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtractResponse) ProtoMessage() {}
+
+func (x *ExtractResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtractResponse.ProtoReflect.Descriptor instead.
+func (*ExtractResponse) Descriptor() ([]byte, []int) {
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ExtractResponse) GetSegments() []*Segment {
+	if x != nil {
+		return x.Segments
+	}
+	return nil
+}
+
+func (x *ExtractResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 type Turn struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Role          string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"` // user | assistant | system | tool
@@ -580,7 +869,7 @@ type Turn struct {
 
 func (x *Turn) Reset() {
 	*x = Turn{}
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[6]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -592,7 +881,7 @@ func (x *Turn) String() string {
 func (*Turn) ProtoMessage() {}
 
 func (x *Turn) ProtoReflect() protoreflect.Message {
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[6]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -605,7 +894,7 @@ func (x *Turn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Turn.ProtoReflect.Descriptor instead.
 func (*Turn) Descriptor() ([]byte, []int) {
-	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{6}
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Turn) GetRole() string {
@@ -633,7 +922,7 @@ type SendRequest struct {
 
 func (x *SendRequest) Reset() {
 	*x = SendRequest{}
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[7]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -645,7 +934,7 @@ func (x *SendRequest) String() string {
 func (*SendRequest) ProtoMessage() {}
 
 func (x *SendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[7]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -658,7 +947,7 @@ func (x *SendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendRequest.ProtoReflect.Descriptor instead.
 func (*SendRequest) Descriptor() ([]byte, []int) {
-	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{7}
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SendRequest) GetConversationId() string {
@@ -692,7 +981,7 @@ type SendResponse struct {
 
 func (x *SendResponse) Reset() {
 	*x = SendResponse{}
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[8]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -704,7 +993,7 @@ func (x *SendResponse) String() string {
 func (*SendResponse) ProtoMessage() {}
 
 func (x *SendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[8]
+	mi := &file_thureon_plugin_v1_plugin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -717,7 +1006,7 @@ func (x *SendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendResponse.ProtoReflect.Descriptor instead.
 func (*SendResponse) Descriptor() ([]byte, []int) {
-	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{8}
+	return file_thureon_plugin_v1_plugin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SendResponse) GetContent() string {
@@ -765,7 +1054,7 @@ const file_thureon_plugin_v1_plugin_proto_rawDesc = "" +
 	"detections\x18\x01 \x03(\v2\x1c.thureon.plugin.v1.DetectionR\n" +
 	"detections\x12)\n" +
 	"\x10redacted_content\x18\x02 \x01(\fR\x0fredactedContent\"\x11\n" +
-	"\x0fDescribeRequest\"\x90\x02\n" +
+	"\x0fDescribeRequest\"\xb1\x02\n" +
 	"\x10PluginDescriptor\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x121\n" +
@@ -775,7 +1064,38 @@ const file_thureon_plugin_v1_plugin_proto_rawDesc = "" +
 	"directions\x18\x05 \x03(\x0e2\x1c.thureon.plugin.v1.DirectionR\n" +
 	"directions\x12\x1c\n" +
 	"\tlanguages\x18\x06 \x03(\tR\tlanguages\x12\x1a\n" +
-	"\bupstream\x18\a \x01(\tR\bupstream\"4\n" +
+	"\bupstream\x18\a \x01(\tR\bupstream\x12\x1f\n" +
+	"\vmedia_types\x18\b \x03(\tR\n" +
+	"mediaTypes\"\xaf\x01\n" +
+	"\rExtractLimits\x12\x1b\n" +
+	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
+	"\tmax_pages\x18\x02 \x01(\x05R\bmaxPages\x12\x1d\n" +
+	"\n" +
+	"max_frames\x18\x03 \x01(\x05R\tmaxFrames\x12\x1f\n" +
+	"\vmax_seconds\x18\x04 \x01(\x05R\n" +
+	"maxSeconds\x12$\n" +
+	"\x0emax_text_bytes\x18\x05 \x01(\x03R\fmaxTextBytes\"\xc2\x02\n" +
+	"\x0eExtractRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\x02 \x01(\tR\tmediaType\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x128\n" +
+	"\x06limits\x18\x05 \x01(\v2 .thureon.plugin.v1.ExtractLimitsR\x06limits\x12Q\n" +
+	"\n" +
+	"attributes\x18\x06 \x03(\v21.thureon.plugin.v1.ExtractRequest.AttributesEntryR\n" +
+	"attributes\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"O\n" +
+	"\aSegment\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x18\n" +
+	"\alocator\x18\x02 \x01(\tR\alocator\x12\x16\n" +
+	"\x06hidden\x18\x03 \x01(\bR\x06hidden\"g\n" +
+	"\x0fExtractResponse\x126\n" +
+	"\bsegments\x18\x01 \x03(\v2\x1a.thureon.plugin.v1.SegmentR\bsegments\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"4\n" +
 	"\x04Turn\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\"\xf4\x01\n" +
@@ -806,19 +1126,23 @@ const file_thureon_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x14PROTOCOL_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11PROTOCOL_LLM_CHAT\x10\x01\x12\x10\n" +
 	"\fPROTOCOL_MCP\x10\x02\x12\x10\n" +
-	"\fPROTOCOL_A2A\x10\x03*\x9e\x01\n" +
+	"\fPROTOCOL_A2A\x10\x03*\xb9\x01\n" +
 	"\n" +
 	"PluginKind\x12\x1b\n" +
 	"\x17PLUGIN_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PLUGIN_KIND_DETECTOR\x10\x01\x12\x17\n" +
 	"\x13PLUGIN_KIND_SCANNER\x10\x02\x12\x1e\n" +
 	"\x1aPLUGIN_KIND_TARGET_ADAPTER\x10\x03\x12 \n" +
-	"\x1cPLUGIN_KIND_INVENTORY_SOURCE\x10\x042\xae\x01\n" +
+	"\x1cPLUGIN_KIND_INVENTORY_SOURCE\x10\x04\x12\x19\n" +
+	"\x15PLUGIN_KIND_EXTRACTOR\x10\x052\xae\x01\n" +
 	"\bDetector\x12M\n" +
 	"\x06Detect\x12 .thureon.plugin.v1.DetectRequest\x1a!.thureon.plugin.v1.DetectResponse\x12S\n" +
 	"\bDescribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptor2\xad\x01\n" +
 	"\rTargetAdapter\x12G\n" +
 	"\x04Send\x12\x1e.thureon.plugin.v1.SendRequest\x1a\x1f.thureon.plugin.v1.SendResponse\x12S\n" +
+	"\bDescribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptor2\xb2\x01\n" +
+	"\tExtractor\x12P\n" +
+	"\aExtract\x12!.thureon.plugin.v1.ExtractRequest\x1a\".thureon.plugin.v1.ExtractResponse\x12S\n" +
 	"\bDescribe\x12\".thureon.plugin.v1.DescribeRequest\x1a#.thureon.plugin.v1.PluginDescriptorBHZFgithub.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1;pluginv1b\x06proto3"
 
 var (
@@ -834,7 +1158,7 @@ func file_thureon_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_thureon_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_thureon_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_thureon_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_thureon_plugin_v1_plugin_proto_goTypes = []any{
 	(Direction)(0),           // 0: thureon.plugin.v1.Direction
 	(Protocol)(0),            // 1: thureon.plugin.v1.Protocol
@@ -845,37 +1169,49 @@ var file_thureon_plugin_v1_plugin_proto_goTypes = []any{
 	(*DetectResponse)(nil),   // 6: thureon.plugin.v1.DetectResponse
 	(*DescribeRequest)(nil),  // 7: thureon.plugin.v1.DescribeRequest
 	(*PluginDescriptor)(nil), // 8: thureon.plugin.v1.PluginDescriptor
-	(*Turn)(nil),             // 9: thureon.plugin.v1.Turn
-	(*SendRequest)(nil),      // 10: thureon.plugin.v1.SendRequest
-	(*SendResponse)(nil),     // 11: thureon.plugin.v1.SendResponse
-	nil,                      // 12: thureon.plugin.v1.DetectRequest.AttributesEntry
-	nil,                      // 13: thureon.plugin.v1.SendRequest.AttributesEntry
-	nil,                      // 14: thureon.plugin.v1.SendResponse.AttributesEntry
+	(*ExtractLimits)(nil),    // 9: thureon.plugin.v1.ExtractLimits
+	(*ExtractRequest)(nil),   // 10: thureon.plugin.v1.ExtractRequest
+	(*Segment)(nil),          // 11: thureon.plugin.v1.Segment
+	(*ExtractResponse)(nil),  // 12: thureon.plugin.v1.ExtractResponse
+	(*Turn)(nil),             // 13: thureon.plugin.v1.Turn
+	(*SendRequest)(nil),      // 14: thureon.plugin.v1.SendRequest
+	(*SendResponse)(nil),     // 15: thureon.plugin.v1.SendResponse
+	nil,                      // 16: thureon.plugin.v1.DetectRequest.AttributesEntry
+	nil,                      // 17: thureon.plugin.v1.ExtractRequest.AttributesEntry
+	nil,                      // 18: thureon.plugin.v1.SendRequest.AttributesEntry
+	nil,                      // 19: thureon.plugin.v1.SendResponse.AttributesEntry
 }
 var file_thureon_plugin_v1_plugin_proto_depIdxs = []int32{
 	0,  // 0: thureon.plugin.v1.DetectRequest.direction:type_name -> thureon.plugin.v1.Direction
 	1,  // 1: thureon.plugin.v1.DetectRequest.protocol:type_name -> thureon.plugin.v1.Protocol
-	12, // 2: thureon.plugin.v1.DetectRequest.attributes:type_name -> thureon.plugin.v1.DetectRequest.AttributesEntry
+	16, // 2: thureon.plugin.v1.DetectRequest.attributes:type_name -> thureon.plugin.v1.DetectRequest.AttributesEntry
 	4,  // 3: thureon.plugin.v1.Detection.spans:type_name -> thureon.plugin.v1.Span
 	5,  // 4: thureon.plugin.v1.DetectResponse.detections:type_name -> thureon.plugin.v1.Detection
 	2,  // 5: thureon.plugin.v1.PluginDescriptor.kind:type_name -> thureon.plugin.v1.PluginKind
 	0,  // 6: thureon.plugin.v1.PluginDescriptor.directions:type_name -> thureon.plugin.v1.Direction
-	9,  // 7: thureon.plugin.v1.SendRequest.turns:type_name -> thureon.plugin.v1.Turn
-	13, // 8: thureon.plugin.v1.SendRequest.attributes:type_name -> thureon.plugin.v1.SendRequest.AttributesEntry
-	14, // 9: thureon.plugin.v1.SendResponse.attributes:type_name -> thureon.plugin.v1.SendResponse.AttributesEntry
-	3,  // 10: thureon.plugin.v1.Detector.Detect:input_type -> thureon.plugin.v1.DetectRequest
-	7,  // 11: thureon.plugin.v1.Detector.Describe:input_type -> thureon.plugin.v1.DescribeRequest
-	10, // 12: thureon.plugin.v1.TargetAdapter.Send:input_type -> thureon.plugin.v1.SendRequest
-	7,  // 13: thureon.plugin.v1.TargetAdapter.Describe:input_type -> thureon.plugin.v1.DescribeRequest
-	6,  // 14: thureon.plugin.v1.Detector.Detect:output_type -> thureon.plugin.v1.DetectResponse
-	8,  // 15: thureon.plugin.v1.Detector.Describe:output_type -> thureon.plugin.v1.PluginDescriptor
-	11, // 16: thureon.plugin.v1.TargetAdapter.Send:output_type -> thureon.plugin.v1.SendResponse
-	8,  // 17: thureon.plugin.v1.TargetAdapter.Describe:output_type -> thureon.plugin.v1.PluginDescriptor
-	14, // [14:18] is the sub-list for method output_type
-	10, // [10:14] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	9,  // 7: thureon.plugin.v1.ExtractRequest.limits:type_name -> thureon.plugin.v1.ExtractLimits
+	17, // 8: thureon.plugin.v1.ExtractRequest.attributes:type_name -> thureon.plugin.v1.ExtractRequest.AttributesEntry
+	11, // 9: thureon.plugin.v1.ExtractResponse.segments:type_name -> thureon.plugin.v1.Segment
+	13, // 10: thureon.plugin.v1.SendRequest.turns:type_name -> thureon.plugin.v1.Turn
+	18, // 11: thureon.plugin.v1.SendRequest.attributes:type_name -> thureon.plugin.v1.SendRequest.AttributesEntry
+	19, // 12: thureon.plugin.v1.SendResponse.attributes:type_name -> thureon.plugin.v1.SendResponse.AttributesEntry
+	3,  // 13: thureon.plugin.v1.Detector.Detect:input_type -> thureon.plugin.v1.DetectRequest
+	7,  // 14: thureon.plugin.v1.Detector.Describe:input_type -> thureon.plugin.v1.DescribeRequest
+	14, // 15: thureon.plugin.v1.TargetAdapter.Send:input_type -> thureon.plugin.v1.SendRequest
+	7,  // 16: thureon.plugin.v1.TargetAdapter.Describe:input_type -> thureon.plugin.v1.DescribeRequest
+	10, // 17: thureon.plugin.v1.Extractor.Extract:input_type -> thureon.plugin.v1.ExtractRequest
+	7,  // 18: thureon.plugin.v1.Extractor.Describe:input_type -> thureon.plugin.v1.DescribeRequest
+	6,  // 19: thureon.plugin.v1.Detector.Detect:output_type -> thureon.plugin.v1.DetectResponse
+	8,  // 20: thureon.plugin.v1.Detector.Describe:output_type -> thureon.plugin.v1.PluginDescriptor
+	15, // 21: thureon.plugin.v1.TargetAdapter.Send:output_type -> thureon.plugin.v1.SendResponse
+	8,  // 22: thureon.plugin.v1.TargetAdapter.Describe:output_type -> thureon.plugin.v1.PluginDescriptor
+	12, // 23: thureon.plugin.v1.Extractor.Extract:output_type -> thureon.plugin.v1.ExtractResponse
+	8,  // 24: thureon.plugin.v1.Extractor.Describe:output_type -> thureon.plugin.v1.PluginDescriptor
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_thureon_plugin_v1_plugin_proto_init() }
@@ -889,9 +1225,9 @@ func file_thureon_plugin_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_thureon_plugin_v1_plugin_proto_rawDesc), len(file_thureon_plugin_v1_plugin_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   12,
+			NumMessages:   17,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_thureon_plugin_v1_plugin_proto_goTypes,
 		DependencyIndexes: file_thureon_plugin_v1_plugin_proto_depIdxs,

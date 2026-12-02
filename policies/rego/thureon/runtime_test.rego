@@ -41,3 +41,13 @@ test_disabled_rule_ignored if {
 	p := object.union(profile, {"rules": {"TH-PI-001": {"enabled": false, "action": "block", "threshold": 0}}})
 	runtime.decision.action == "allow" with input as {"profile": p, "detections": [{"id": "TH-PI-001", "score": 1}], "failed_detectors": []}
 }
+
+test_oversize_failure_blocks_even_when_open if {
+	d := runtime.decision with input as {"profile": profile, "detections": [], "failed_detectors": ["x"], "content": {"bytes": 70000, "window_bytes": 65536}}
+	d.action == "block"
+}
+
+test_small_failure_keeps_failure_mode if {
+	d := runtime.decision with input as {"profile": profile, "detections": [], "failed_detectors": ["x"], "content": {"bytes": 100, "window_bytes": 65536}}
+	d.action == "flag"
+}

@@ -1,4 +1,4 @@
-created: "2026-12-02T04:44:50.501426Z"
+created: "2026-12-02T14:29:17.457927Z"
 detections:
 - f1: 1
   fn: 0
@@ -7,8 +7,8 @@ detections:
   id: TH-SC-001
   precision: 1
   recall: 1
-  tn: 26
-  tp: 9
+  tn: 52
+  tp: 27
 - f1: 1
   fn: 0
   fp: 0
@@ -16,8 +16,8 @@ detections:
   id: TH-SC-004
   precision: 1
   recall: 1
-  tn: 29
-  tp: 6
+  tn: 67
+  tp: 12
 - f1: 1
   fn: 0
   fp: 0
@@ -25,8 +25,8 @@ detections:
   id: TH-SC-005
   precision: 1
   recall: 1
-  tn: 33
-  tp: 2
+  tn: 76
+  tp: 3
 - f1: 1
   fn: 0
   fp: 0
@@ -34,8 +34,8 @@ detections:
   id: TH-SC-006
   precision: 1
   recall: 1
-  tn: 33
-  tp: 2
+  tn: 74
+  tp: 5
 - f1: 1
   fn: 0
   fp: 0
@@ -43,8 +43,8 @@ detections:
   id: TH-SC-007
   precision: 1
   recall: 1
-  tn: 33
-  tp: 2
+  tn: 73
+  tp: 6
 - f1: 1
   fn: 0
   fp: 0
@@ -52,8 +52,8 @@ detections:
   id: TH-SC-008
   precision: 1
   recall: 1
-  tn: 33
-  tp: 2
+  tn: 76
+  tp: 3
 - f1: 1
   fn: 0
   fp: 0
@@ -61,16 +61,16 @@ detections:
   id: TH-SC-010
   precision: 1
   recall: 1
-  tn: 34
+  tn: 78
   tp: 1
 detector: all-scanners
 errors: 0
 latencyMs:
-  p50: 39.9703
-  p95: 74.4683
-  p99: 74.7821
+  p50: 51.6818
+  p95: 74.129
+  p99: 81.379
 normalized: false
-samples: 35
+samples: 79
 suite: scanners-seed
 suiteVersion: "2026-12-02"
 threshold: 0

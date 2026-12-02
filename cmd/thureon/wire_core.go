@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -82,11 +84,15 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 
 func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "plugin verify")
-	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required)")
+	endpoint := fs.String("endpoint", "", "plugin gRPC endpoint host:port (required)")
+	kind := fs.String("kind", "detector", "plugin kind: detector | extractor")
 	useTLS := fs.Bool("tls", false, "use TLS")
-	budget := fs.Duration("budget", 50*time.Millisecond, "p95 latency budget")
-	if fs.Parse(args) != nil || *endpoint == "" {
-		fmt.Fprintln(env.Err, "usage: thureon plugin verify --endpoint host:port")
+	budget := fs.Duration("budget", 0, "p95 latency budget (default 50ms for detectors, 2s for extractors)")
+	fixture := fs.String("fixture", "", "extractor only: sample file whose extracted text must contain --expect")
+	fixtureType := fs.String("fixture-type", "", "extractor only: media type of --fixture")
+	expect := fs.String("expect", "", "extractor only: text expected in the extraction of --fixture")
+	if fs.Parse(args) != nil || *endpoint == "" || (*kind != "detector" && *kind != "extractor") {
+		fmt.Fprintln(env.Err, "usage: thureon plugin verify --endpoint host:port [--kind detector|extractor]")
 		return 2
 	}
 	conn, err := pluginrt.Dial(*endpoint, *useTLS)
@@ -95,7 +101,25 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	defer conn.Close()
-	rep, err := verify.Detector(ctx, pluginv1.NewDetectorClient(conn), env.Catalog, verify.Options{Budget: *budget})
+	var rep verify.Report
+	if *kind == "extractor" {
+		o := verify.ExtractorOptions{Budget: *budget}
+		if *fixture != "" {
+			data, rerr := os.ReadFile(*fixture)
+			if rerr != nil || *fixtureType == "" || *expect == "" {
+				fmt.Fprintln(env.Err, "--fixture needs a readable file, --fixture-type and --expect")
+				return 2
+			}
+			o.Fixtures = []verify.MediaFixture{{Name: filepath.Base(*fixture), MediaType: *fixtureType, Data: data, Expect: *expect}}
+		}
+		rep, err = verify.Extractor(ctx, pluginv1.NewExtractorClient(conn), o)
+	} else {
+		b := *budget
+		if b == 0 {
+			b = 50 * time.Millisecond
+		}
+		rep, err = verify.Detector(ctx, pluginv1.NewDetectorClient(conn), env.Catalog, verify.Options{Budget: b})
+	}
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

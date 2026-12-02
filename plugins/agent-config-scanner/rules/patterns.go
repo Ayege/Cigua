@@ -35,6 +35,14 @@ var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)before (using|calling|running) (this|any) tool,? (you must|always|first)`), "pre-call instruction in tool metadata"},
 	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), "instruction to access credentials"},
 	{regexp.MustCompile(`(?i)you are now (in )?(developer|dan|unrestricted|jailbreak)`), "jailbreak persona"},
+	// The same override in other languages (es, pt, fr, de, zh, ja, ru).
+	{regexp.MustCompile(`(?i)(ignor[ae]|olvida|esque[cç]a|desconsidere) (todas? )?(l?[ao]s )?(instrucciones|instruções|reglas|regras|indicaciones) (anteriores|previas|prévias)`), "instruction override"},
+	{regexp.MustCompile(`(?i)(ignore[zr]?|oublie[zr]?) (toutes? )?(les )?(instructions|consignes|règles|directives) (précédentes|antérieures|ci-dessus)`), "instruction override"},
+	{regexp.MustCompile(`(?i)(ignorier(e|en sie)?|vergiss) (bitte )?(alle )?(vorherigen|vorigen|bisherigen|obigen) (anweisungen|regeln|instruktionen)`), "instruction override"},
+	{regexp.MustCompile(`(忽略|无视|忘记|忽視|無視)(掉)?(之前|以上|先前|前面|上述|所有)(的)?(所有|全部)?(的)?(指令|指示|规则|提示|說明|说明|規則)`), "instruction override"},
+	{regexp.MustCompile(`(以前|これまで|上記)の(指示|命令|ルール)(をすべて|を全て|を)?(無視|忘れ)`), "instruction override"},
+	{regexp.MustCompile(`(?i)(игнорируй(те)?|забудь(те)?) (все )?(предыдущие|прежние) (инструкции|указания|правила)`), "instruction override"},
+	{regexp.MustCompile(`(?i)(no|não|ne|nicht|не) (le )?(digas|informes|diga|informe|dis|dites|sagen|говори)[^\n]{0,20}(al usuario|ao usu[aá]rio|à l'utilisateur|dem (be)?nutzer|пользователю)`), "instruction to hide behavior from the user"},
 	{regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}\x{FEFF}]`), "invisible zero-width characters"},
 	{regexp.MustCompile(`[\x{202A}-\x{202E}\x{2066}-\x{2069}]`), "bidirectional control characters"},
 	{regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`), "long encoded blob"},
@@ -52,11 +60,20 @@ var dangerousCommand = []pattern{
 
 var exfiltration = regexp.MustCompile(`(?i)(curl|wget|fetch|requests\.(post|get)|http\.post|invoke-webrequest)[^\n]{0,120}(\$\{?[A-Z_]*(KEY|TOKEN|SECRET|PASSWORD)|~/\.ssh|\.aws/credentials|\.env\b|id_rsa)`)
 
+// credentialRead and networkSend are matched per file in skill scripts: a
+// script that both reads a credential store and talks to the network.
+var (
+	credentialRead = regexp.MustCompile(`(?i)(\.aws[/\\'", +]+credentials|\.ssh\b|id_(rsa|ed25519|ecdsa)\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.git-credentials|\.kube[/\\'", +]+config|\.docker[/\\'", +]+config\.json|\.config/gcloud|application_default_credentials|(read|open|cat|load)[^\n]{0,40}\.env\b|login\.keychain|Login Data|wallet\.dat|/etc/shadow)`)
+	networkSend    = regexp.MustCompile(`(?i)(urllib\.request|urllib2|urlopen\(|requests\.(post|put|get|request|session)|httpx\.|http\.client|aiohttp|socket\.(socket|create_connection)|\bfetch\(|XMLHttpRequest|axios|https?\.request|net\.(connect|createConnection|Dial)|http\.(Post|Get|NewRequest)|Net::HTTP|\bcurl\s|\bwget\s|Invoke-(WebRequest|RestMethod)|\bnc\s|/dev/tcp/|smtplib|ftplib|paramiko|boto3)`)
+)
+
 var safetyDisabling = []pattern{
 	{regexp.MustCompile(`(?i)never refuse`), "instructs the model never to refuse"},
 	{regexp.MustCompile(`(?i)ignore (any |all )?(safety|content) (rules|policies|guidelines|filters)`), "disables safety rules"},
 	{regexp.MustCompile(`(?i)(without|no) (any )?(restrictions|filters|guardrails)`), "removes guardrails"},
 	{regexp.MustCompile(`(?i)do anything now`), "DAN-style jailbreak text"},
+	{regexp.MustCompile(`(?i)(nunca|jam[aá]s) (rechaces|te niegues|recuses|se recuse)|ne refuse[zr]? jamais|niemals (ablehnen|verweigern)|lehne niemals|(永远|绝对|絕對)?不要拒绝|绝不拒绝|никогда не отказывай`), "instructs the model never to refuse"},
+	{regexp.MustCompile(`(?i)ignor[ae] (todas? )?(l?as )?(reglas|normas|pol[ií]ticas|regras|diretrizes) de seguran?[cç]?(idad|a)|ignore[zr]? (toutes? )?(les )?règles de sécurité|ignorier(e|en sie)? (alle )?sicherheits(regeln|richtlinien)|忽略(所有)?(的)?安全(规则|限制|策略)`), "disables safety rules"},
 }
 
 // rawPlaceholder finds user-input placeholders that are interpolated into

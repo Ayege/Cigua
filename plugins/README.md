@@ -6,8 +6,12 @@ Reference plugins, each built as its own signed, digest-pinned image.
 |---|---|---|
 | `toy-detector/` | Detector (Go) | Regex toy for the conformance kit; not a real detector |
 | `toy-detector-py/` | Detector (Python SDK) | Same behavior, shows the SDK |
-| `agent-config-scanner/` | Scanner (Go) | MCP configs, MCP tool poisoning, Agent Skills, AGENTS.md, prompts, secrets |
-| `pickle-scanner/` | Scanner (Python stdlib) | Pickle opcode walker (never loads); PyTorch zip; import inventory for custom rules |
+| `toy-extractor/` | Extractor (Go) | Reference Extractor for the conformance kit: plain text, HTML (with hidden elements), simple PDFs ([ADR-0014](../docs/adr/0014-multimodal-extraction.md)) |
+| `doc-extractor/` | Extractor (Python + Tika) | PDF, Office, OpenDocument, RTF, e-mail, EPUB, HTML to text, with hidden text, comments, alt text, metadata and attachments |
+| `ocr-extractor/` | Extractor (Python + Tesseract) | Image OCR with low-contrast hidden text; opt-in PDF text-layer-versus-rendered diff |
+| `asr-extractor/` | Extractor (Python + faster-whisper) | Audio transcription with a seconds budget checked before decoding |
+| `agent-config-scanner/` | Scanner (Go) | MCP configs and tool manifests recognized by structure under any filename (JSON, Codex TOML, goose YAML), MCP tool poisoning, Agent Skills and their scripts, instruction files (AGENTS.md, CLAUDE.md, Cursor/Copilot/Cline rules), Claude settings hooks and permissions, prompts, `.env` and config secrets, hidden text (Unicode tags, zero-width, base64) |
+| `pickle-scanner/` | Scanner (Python stdlib) | Pickle opcode walker (never loads). Finds pickles by content in any file, inside gzip/zlib/bz2/xz streams, zip and tar archives and `.npy` object arrays; exact safe list (an unknown import is high); Keras Lambda, GGUF chat-template and ONNX external-data checks; import inventory for custom rules |
 | `upstream-scanners/` | Scanner wrappers | ModelScan and picklescan, with Dockerfiles |
 | `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection |
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint |
@@ -20,8 +24,18 @@ Reference plugins, each built as its own signed, digest-pinned image.
 - `Detect` must be safe for concurrent calls: the guard calls a detector on
   the original text and on its normalized copy in parallel
   ([ADR-0010](../docs/adr/0010-normalization-pre-pass.md)).
+- Extractors parse hostile bytes. They must run sandboxed with no network
+  (ADR-0012 SEC-02), honor every `ExtractLimits` field, mark invisible text
+  `hidden: true`, and refuse input over `max_bytes`. `thureon plugin verify
+  --kind extractor` checks all of this.
 - Every plugin is measured by [Thureon Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`thureon bench gate`).
 - Pin upstream tools in a `requirements.txt` or `go.mod` next to the plugin,
   not inline in the Dockerfile, so Dependabot proposes upgrades (new probes
   and signatures) and the Bench gate checks each one.
+
+Every admitted plugin in `index.yaml` has a support `tier` (`supported`,
+`community`, `deprecated`) and an `owner` (ADR-0019); the maturity gate checks
+both and allows at most two supported detector plugins per category. A
+detector plugin that fails five calls in a row is marked degraded and skipped
+(the route's failure mode applies) until a probe succeeds.

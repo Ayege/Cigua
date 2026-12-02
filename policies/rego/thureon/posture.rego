@@ -35,6 +35,19 @@ violations contains v if {
 	v := {"asset_id": a.id, "detection_id": "TH-POS-004", "message": sprintf("%s %s runs privileged", [a.kind, a.name]), "remediation": "Drop privileged mode and add a restrictive securityContext."}
 }
 
+# TH-POS-016 (Phase 17.8): an agent that executes code runs without a
+# sandboxing RuntimeClass (gVisor or Kata), so generated code shares the
+# node kernel.
+sandbox_runtimes := {"gvisor", "runsc", "kata", "kata-qemu", "kata-clh", "kata-fc"}
+
+violations contains v if {
+	some a in input.assets
+	a.kind == "agent"
+	prop(a, "executes_code") == "true"
+	not prop(a, "runtime_class") in sandbox_runtimes
+	v := {"asset_id": a.id, "detection_id": "TH-POS-016", "message": sprintf("agent %s executes code without a sandbox runtime (runtimeClassName %q)", [a.name, prop(a, "runtime_class")]), "remediation": "Run it with runtimeClassName: gvisor or kata (deploy/sandbox), and add AgentPolicy containment."}
+}
+
 violations contains v if {
 	some a in input.assets
 	a.kind == "model"
@@ -112,5 +125,59 @@ violations contains v if {
 	prop(a, "malicious") == "true"
 	v := {"asset_id": a.id, "detection_id": "TH-POS-013", "message": sprintf("%s package %s is reported malicious (%s)", [prop(a, "ecosystem"), prop(a, "package"), prop(a, "malicious_advisories")]), "remediation": "Remove it now, rotate any credentials it could read, and review what it ran."}
 }
+
+# AI system register (Phase 20.4). An AIAsset with spec.register is an AI
+# system; its register is flattened into properties (api/v1alpha1/register.go).
+# TH-POS-017 reports an incomplete entry, an expired approval, a prohibited
+# system, or a control measure its EU AI Act risk tier requires.
+tier_controls := {
+	"prohibited": [],
+	"high": ["risk_management", "data_governance", "logging", "transparency", "human_oversight", "accuracy_robustness"],
+	"limited": ["transparency"],
+	"minimal": [],
+	"gpai": ["technical_documentation"],
+	"gpai-systemic": ["technical_documentation", "adversarial_testing", "incident_reporting", "cybersecurity"],
+}
+
+registered(a) if prop(a, "registered") == "true"
+
+register_fields := {"owner": "owner", "purpose": "purpose", "risk_tier": "riskTier", "approved_by": "approval.approvedBy", "data_categories": "dataCategories"}
+
+violations contains v if {
+	some a in input.assets
+	registered(a)
+	missing := sort([f | some k, f in register_fields; prop(a, k) == ""])
+	count(missing) > 0
+	v := {"asset_id": a.id, "detection_id": "TH-POS-017", "message": sprintf("AI system %s has an incomplete register entry (missing %s)", [a.name, concat(", ", missing)]), "remediation": "Fill in spec.register on the AIAsset: owner, purpose, riskTier, dataCategories and approval."}
+}
+
+violations contains v if {
+	some a in input.assets
+	registered(a)
+	prop(a, "risk_tier") == "prohibited"
+	v := {"asset_id": a.id, "detection_id": "TH-POS-017", "severity": "critical", "message": sprintf("AI system %s is registered in the prohibited risk tier", [a.name]), "remediation": "Take the system out of service; prohibited practices (EU AI Act Art. 5) cannot be mitigated by controls."}
+}
+
+violations contains v if {
+	some a in input.assets
+	registered(a)
+	have := {c | some c in split(prop(a, "controls"), ","); c != ""}
+	missing := sort([c | some c in object.get(tier_controls, prop(a, "risk_tier"), []); not c in have])
+	count(missing) > 0
+	v := {"asset_id": a.id, "detection_id": "TH-POS-017", "message": sprintf("AI system %s (risk tier %s) lacks required controls: %s", [a.name, prop(a, "risk_tier"), concat(", ", missing)]), "remediation": "Put the controls in place and list them in spec.register.controls, or correct the risk tier."}
+}
+
+violations contains v if {
+	some a in input.assets
+	registered(a)
+	exp := prop(a, "approval_expires")
+	exp != ""
+	time.now_ns() > expiry_ns(exp)
+	v := {"asset_id": a.id, "detection_id": "TH-POS-017", "message": sprintf("approval of AI system %s expired on %s", [a.name, exp]), "remediation": "Review the system and renew spec.register.approval."}
+}
+
+expiry_ns(s) := time.parse_rfc3339_ns(concat("", [s, "T00:00:00Z"])) if count(s) == 10
+
+expiry_ns(s) := time.parse_rfc3339_ns(s) if count(s) != 10
 
 decision := {"allowed": count(violations) == 0, "action": "flag", "reasons": [], "violations": [v | some v in violations]}

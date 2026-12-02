@@ -78,36 +78,28 @@ func Decode(contentEncoding string, body []byte, lim DecodeLimits) (out []byte, 
 			encs = append(encs, e)
 		}
 	}
-	switch len(encs) {
-	case 0:
+	if len(encs) == 0 {
 		return body, false, nil
-	case 1:
-	default:
+	}
+	if len(encs) > 1 {
 		return nil, false, fmt.Errorf("%w: stacked encodings %q", ErrUnsupportedEncoding, contentEncoding)
 	}
 	lim = lim.withDefaults()
-	var r io.Reader
+	var r io.ReadCloser
 	switch encs[0] {
 	case "gzip", "x-gzip":
-		zr, err := gzip.NewReader(bytes.NewReader(body))
-		if err != nil {
+		if r, err = gzip.NewReader(bytes.NewReader(body)); err != nil {
 			return nil, false, fmt.Errorf("%w: %v", ErrCorruptEncoding, err)
 		}
-		defer func() { _ = zr.Close() }()
-		r = zr
 	case "deflate":
 		// RFC 9110 "deflate" is zlib-wrapped; some clients send raw DEFLATE.
-		if zr, err := zlib.NewReader(bytes.NewReader(body)); err == nil {
-			defer func() { _ = zr.Close() }()
-			r = zr
-		} else {
-			fr := flate.NewReader(bytes.NewReader(body))
-			defer func() { _ = fr.Close() }()
-			r = fr
+		if r, err = zlib.NewReader(bytes.NewReader(body)); err != nil {
+			r = flate.NewReader(bytes.NewReader(body))
 		}
 	default:
 		return nil, false, fmt.Errorf("%w: %q", ErrUnsupportedEncoding, encs[0])
 	}
+	defer func() { _ = r.Close() }()
 	out, err = io.ReadAll(io.LimitReader(r, lim.MaxBytes+1))
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %v", ErrCorruptEncoding, err)

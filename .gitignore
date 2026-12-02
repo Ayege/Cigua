@@ -2,10 +2,10 @@
 /dist/
 *.test
 *.out
-coverage.*
+/coverage.*.out
 .DS_Store
-.idea/
-.vscode/
+/.idea/
+/.vscode/
 __pycache__/
 *.pyc
 .venv/

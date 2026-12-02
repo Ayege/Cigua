@@ -2,19 +2,20 @@
 
 <img src="docs/assets/logo.svg" alt="Thureon" width="420">
 
-### The open-source AI security platform
+### Open-source security for AI applications and agents
 
-**Gateway guard · Agent security · AI supply chain · Red teaming · AI posture management**<br>
-One engine, one policy language, one finding model, from the developer laptop to production traffic.
+**Enforcement that holds when detection misses · Detection measured in public · No silent gaps**<br>
+Gateway guard · Agent security · AI supply chain · Red teaming · AI posture · Compliance evidence: one engine and one policy, from the developer laptop to production traffic.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 [![OCSF](https://img.shields.io/badge/findings-OCSF%201.8-6E56CF)](docs/adr/0002-standards.md)
 [![CycloneDX](https://img.shields.io/badge/AI--BOM-CycloneDX%201.7-2E7D32)](docs/inventory-posture.md)
-[![CNCF stack](https://img.shields.io/badge/built%20on-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
+[![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
+[![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[Quick start](#quick-start) · [See it in action](#see-it-in-action) · [Architecture](#architecture) · [Docs](#documentation) · [Roadmap](docs/roadmap.md) · [Security](SECURITY.md)
+[Why](#why-thureon) · [How it protects an agent](#how-thureon-protects-an-agent) · [See it](#see-it-in-action) · [Quick start](#quick-start) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [Security](SECURITY.md)
 
 <br>
 
@@ -28,105 +29,138 @@ One engine, one policy language, one finding model, from the developer laptop to
 
 ## Why Thureon
 
-AI applications and agents create attack surfaces that classic security tools don't see: prompt injection, data leakage through models, agents hijacked by the content they read, poisoned MCP servers and Agent Skills, malicious model files, and unmanaged LLM usage. Thureon secures all of it with one control plane.
+AI applications and agents open attack surfaces that classic security tools
+don't see:
+- prompt injection, including injection hidden in images and documents;
+- data leaking through model responses;
+- agents hijacked by the content they read;
+- poisoned MCP servers and Agent Skills;
+- malicious model files;
+- unmanaged LLM usage.
+
+Most AI guardrails respond with classifiers alone. Classifiers miss attacks,
+and a dashboard over them can give false confidence. Thureon is built on
+three commitments instead:
 
 | | |
 |---|---|
-| **Covers the whole AI lifecycle** | Shift-left scans in the IDE and CI, signed and attested artifacts at admission, inline inspection at runtime, continuous red teaming and posture management in production. |
-| **Built for agents** | Workload identity (SPIFFE), zero-trust tool-call policy, human approvals, goal-hijack detection in tool results, MCP and A2A inspection. |
-| **Same policy everywhere** | One `SecurityProfile` and one Rego bundle drive the CLI, CI gate, Kubernetes admission and the runtime guard. |
-| **No lock-in, no black boxes** | Apache-2.0. Built on CNCF graduated projects (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry, Falco) and open protocols (MCP, A2A, Agent Skills, AGENTS.md, Open Responses). Detection comes from swappable, conformance-tested plugins, measured by [Thureon Bench](docs/bench.md). |
-| **Fits your stack** | Findings are OCSF over CloudEvents, SARIF for code scanning, Kubernetes PolicyReports and a CycloneDX 1.7 AI-BOM. |
+| **Enforcement that holds when detection misses** | The controls that matter most are rules, not guesses. **Information-flow control** stops content from tool results, documents and web pages from driving privileged or data-sending tool calls. Further rules: `AgentPolicy` allowlists, task-scoped grants, a credential broker so agents never hold secrets, kernel-level containment, a kill switch, and admission of signed, scanned models. With every detector switched off, an injected tool result still cannot exfiltrate data ([ADR-0016](docs/adr/0016-agent-information-flow-control.md)). |
+| **Detection measured in public** | Every detector is a swappable, conformance-tested plugin, scored by [Thureon Bench](docs/bench.md) on seed and external suites. Scorecards are published, including the bad numbers ([ADR-0017](docs/adr/0017-detector-strategy.md)). |
+| **No silent gaps** | `thureon coverage` and the console show, per detection, whether a deterministic control or a measured detector covers it, or nothing does. Nothing shows green without evidence ([ADR-0018](docs/adr/0018-coverage-honesty.md)). |
+
+Also:
+
+| | |
+|---|---|
+| **Covers the whole AI lifecycle** | Shift-left scans in the IDE and CI, signed and attested artifacts at admission, inline inspection at runtime, continuous red teaming, posture management and compliance evidence in production. |
+| **Same policy everywhere** | One `SecurityProfile` and one Rego bundle drive the CLI, the CI gate, Kubernetes admission and the runtime guard. |
+| **No lock-in** | Apache-2.0. Strict about the trusted core: CNCF graduated projects such as Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry and Falco. Open about detectors: any license-compatible project, sandboxed and admitted on Bench evidence. Standard outputs only: OCSF, SARIF, CycloneDX, OSCAL and OpenTelemetry. No new format ([ADR-0020](docs/adr/0020-standards-posture.md)). |
+
+## How Thureon protects an agent
+
+```mermaid
+flowchart LR
+  A["Agent<br/>(SPIFFE identity)"] --> GW["Envoy Gateway"]
+  GW -->|ext_proc| G
+  subgraph G["thureon-guard"]
+    direction TB
+    D["Decode · normalize · extract<br/>(gzip, obfuscation, images, PDFs, audio)"]
+    DET["Detectors<br/>(plugins, measured by Bench)"]
+    FLOW["Deterministic controls<br/>AgentPolicy · information flow · grants · plan"]
+    APP["Human approval<br/>(single use, exact arguments)"]
+    D --> DET --> FLOW --> APP
+  end
+  G --> BR["Credential broker<br/>short-lived, audience-bound"]
+  BR --> UP["LLM / MCP / A2A upstream"]
+  K["Kernel containment<br/>Tetragon · Falco · NetworkPolicy"] -. egress .- A
+  G --> OUT["OCSF findings · coverage · audit log"]
+```
+
+- Every string in every message is inspected. Anything the guard cannot read
+  is refused: compressed, oversized or unknown content, and media without an
+  extractor ([ADR-0015](docs/adr/0015-inspect-by-default.md),
+  [multimodal](docs/multimodal.md)).
+- Untrusted content cannot choose or fill a privileged or data-sending tool
+  call. Such calls need a human approval, or are blocked in strict mode.
+- Agents hold no reusable secrets. The broker injects per-call credentials
+  ([credentials](docs/credentials.md)).
+- One command quarantines an agent everywhere
+  (`thureon agent quarantine`).
 
 ## Capabilities
 
 | Module | What you get | Status |
 |---|---|---|
-| **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics | ✅ |
-| **Runtime Guard** | Prompt injection, jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, data exfiltration through rendered URLs, malicious and typosquatted package installs, in three modes: network (Envoy `ext_proc`), API (Scan API) and local proxy. Compressed bodies are decoded before inspection; anything undecodable is blocked | ✅ |
-| **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists with argument constraints, human-in-the-loop approvals, goal-hijack and memory-poisoning detection, MCP and A2A inspection, Thureon MCP server | ✅ |
+| **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
+| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy | ✅ |
+| **Multimodal** | Images (OCR), audio (speech-to-text) and documents (PDF and Office, including hidden text) turned into text once, by sandboxed extractor plugins, so every detector covers them. Remote URLs are never fetched | ◐ mostly done |
+| **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals, credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
-| **Red Teaming** | 25-probe attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
-| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); 13 posture rules, including known-vulnerable and malicious AI packages and MCP servers from a daily-synced OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
-| **Findings & integrations** | OCSF CloudEvents bus, Prometheus metrics and alerts, Grafana dashboard, SARIF, PolicyReports | ✅ |
-| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Backstage console | ✅ |
+| **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
+| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
+| **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
+| **Console & integrations** | Built-in web console (`thureon ui`, Helm) and Backstage plugin; OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
+| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Thureon MCP server | ✅ |
 
-Full parity checklist with the engines behind each feature: [docs/feature-map.md](docs/feature-map.md).
+Full parity checklist with the engine behind each feature:
+[docs/feature-map.md](docs/feature-map.md).
 
 ## See it in action
 
-Every image below is real output from this repository, recorded against the actual binaries and detector plugins.
+Every image below is real output from this repository, recorded against the
+actual binaries and detector plugins.
+
+### Web console: coverage, approvals, agents, posture
+
+`thureon ui` (or `console.enabled=true` in Helm) shows which detections meet
+their measured target and which are gaps. Approvers decide held tool calls
+there. The screenshots are the console against `examples/guard/config`, the
+committed Bench scorecards, and a real guard holding a `refund` call.
+
+<img src="docs/assets/console-overview.png" alt="Thureon console overview: coverage, posture, red-team risk, gaps to close" width="900">
+
+<details>
+<summary>More console pages: approvals, detectors and coverage, agents</summary>
+
+<img src="docs/assets/console-approvals.png" alt="Approvals inbox" width="900">
+<img src="docs/assets/console-detectors.png" alt="Detectors and coverage" width="900">
+<img src="docs/assets/console-agents.png" alt="Agents and security profiles" width="900">
+
+</details>
 
 ### Agent security: a goal hijack hidden in a tool result is blocked
 
-An agent fetches a web page that contains hidden instructions. Thureon inspects the **tool result** before the agent's model sees it, blocks the hijack, lets the clean page through, and enforces the agent's `AgentPolicy` on every tool call.
+An agent fetches a web page that contains hidden instructions. Thureon
+inspects the **tool result** before the agent's model sees it, blocks the
+hijack, lets the clean page through, and enforces the agent's `AgentPolicy`
+on every tool call.
 
 <img src="docs/assets/agents.gif" alt="Agent security demo: MCP tool calls and results through the Thureon guard" width="900">
 
 ### Shift-left: catch poisoned agent tooling before it ships
 
-`thureon ci` scans MCP client configs, MCP tool manifests, Agent Skills, AGENTS.md, system prompts and model files, uploads SARIF to code scanning, and fails the build on the profile's gate.
+`thureon ci` scans MCP client configs, MCP tool manifests, Agent Skills,
+AGENTS.md, system prompts and model files. It uploads SARIF to code scanning
+and fails the build on the profile's gate.
 
 <img src="docs/assets/scan.png" alt="thureon ci output on a vulnerable agent repository" width="900">
 
 ### Continuous red teaming with a risk score
 
-Attacks with fresh canaries every run, judged by the same detectors as the runtime guard. The score gates pull requests against the main-branch baseline. Here the red team also finds a real gap: leetspeak-encoded injection.
+Each run uses fresh canaries, and the attacks are judged by the same
+detectors as the runtime guard. The score gates pull requests against the
+main-branch baseline. The red team also reports real gaps; here it found
+leetspeak-encoded injection, since closed by the normalization pre-pass.
 
 <img src="docs/assets/redteam.png" alt="thureon redteam run output with risk score" width="820">
 
 ### AI inventory and posture
 
-Discover models, MCP servers, skills, agents and endpoints, then evaluate posture rules. In a cluster, the operator keeps `AIAsset` resources and PolicyReports up to date.
+Discover models, MCP servers, skills, agents and endpoints, then evaluate
+posture rules. In a cluster, the operator keeps `AIAsset` resources and
+PolicyReports up to date.
 
 <img src="docs/assets/posture.png" alt="thureon inventory and posture output" width="900">
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph dev["Shift-left"]
-    CLI["thureon CLI<br/>pre-commit · CI action"]
-    LG["Local guard<br/>AI coding assistants"]
-    MCPS["Thureon MCP server"]
-  end
-
-  subgraph core["Thureon engine (stdlib-only core)"]
-    UC["Use cases<br/>inspect · scan · admit · decide tool call<br/>red team · inventory · posture"]
-    OPA["OPA / Rego bundle"]
-  end
-
-  subgraph k8s["Kubernetes"]
-    GW["Envoy Gateway"] -->|ext_proc| GUARD["thureon-guard<br/>+ Scan API"]
-    OP["thureon-operator"]
-    WK["thureon-worker"]
-    KY["Kyverno<br/>(generated policies)"]
-    SP["SPIRE"]
-  end
-
-  subgraph plugins["Detector & scanner plugins (out of process)"]
-    D1["OWASP Coraza + CRS"]
-    D2["Presidio + HF models"]
-    D3["garak · ModelScan · pickle · agent-config"]
-  end
-
-  OUT["SIEM / OTel · Prometheus · PolicyReports<br/>SARIF · CycloneDX AI-BOM · Backstage"]
-
-  CLI & LG & MCPS --> UC
-  GUARD & OP & WK --> UC
-  UC --> OPA
-  GUARD --> D1 & D2
-  WK --> D3
-  OP --> KY
-  SP -. identity .-> GW
-  GUARD & WK & OP --> OUT
-```
-
-- **Clean architecture.** The core imports the Go standard library only, and that rule is enforced in CI. Envoy, Kubernetes, OPA and the plugins are adapters around it.
-- **Mature open source only.** A CI maturity gate allows CNCF graduated dependencies (incubating only with an ADR); detectors run as sandboxed, digest-pinned plugins.
-- **Fail closed where it matters.** Agent tool calls and tool results fail closed when a detector or the policy engine is unavailable; chat traffic fails open by default (configurable per profile).
-
-Details: [docs/architecture.md](docs/architecture.md) · [ADRs](docs/adr/) · [threat model](docs/threat-model.md).
 
 ## Quick start
 
@@ -136,7 +170,14 @@ Details: [docs/architecture.md](docs/architecture.md) · [ADRs](docs/adr/) · [t
 make build                                         # needs Go ≥ 1.21 (fetches the pinned toolchain)
 ./bin/thureon ci examples/vulnerable-agent-repo    # fails: pickle RCE, poisoned MCP, malicious skill
 ./bin/thureon ci examples/clean-agent-repo         # passes
-./bin/thureon intel sync --path . && ./bin/thureon posture --path .   # known-vulnerable or malicious AI packages and MCP servers
+./bin/thureon intel sync --path . && ./bin/thureon posture --path .   # vulnerable or malicious AI packages, MCP servers
+```
+
+**See what is covered, and open the console:**
+
+```sh
+./bin/thureon coverage                                  # per detection: deterministic, measured, below target, or a gap
+./bin/thureon ui --config examples/guard/config         # prints a one-time http://127.0.0.1:8090/?token=… link
 ```
 
 **Run the runtime guard locally with real detectors:**
@@ -152,6 +193,8 @@ hack/demo/agent-demo.sh       # MCP goal hijack, AgentPolicy, zero trust
 ```sh
 helm install thureon deploy/helm/thureon -n thureon-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + ext_proc guard
+# optional console behind your gateway's OIDC:
+#   --set console.enabled=true --set console.approverGroups=security-oncall
 ```
 
 **Protect a CI pipeline:**
@@ -160,6 +203,12 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + 
 - uses: thureon/thureon/actions/scan@<sha>        # SARIF + gate
 - uses: thureon/thureon/actions/redteam@<sha>     # risk-regression gate on preview envs
   with: {target: "${{ env.PREVIEW_URL }}/v1", baseline: baseline/redteam-report.json}
+```
+
+**Produce compliance evidence:**
+
+```sh
+./bin/thureon compliance report --framework eu-ai-act   # OSCAL assessment results: evidence or a named gap per control, signed
 ```
 
 **Develop:**
@@ -174,83 +223,214 @@ make bench-gate    # Thureon Bench regression gate (Coraza + built-in scanners)
 make proto         # regenerate gRPC stubs (buf)
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph dev["Shift-left"]
+    CLI["thureon CLI<br/>pre-commit · CI action"]
+    LG["Local guard<br/>AI coding assistants"]
+    MCPS["Thureon MCP server"]
+    UI["Web console<br/>thureon ui"]
+  end
+
+  subgraph core["Thureon engine (stdlib-only core)"]
+    UC["Use cases<br/>inspect · extract · scan · admit<br/>decide tool call · red team · posture · compliance"]
+    OPA["OPA / Rego bundle"]
+  end
+
+  subgraph k8s["Kubernetes"]
+    GW["Envoy Gateway"] -->|ext_proc| GUARD["thureon-guard<br/>+ Scan API"]
+    BR["thureon-broker"]
+    OP["thureon-operator"]
+    WK["thureon-worker"]
+    CON["thureon-console"]
+    KY["Kyverno<br/>(generated policies)"]
+    SP["SPIRE"]
+  end
+
+  subgraph plugins["Plugins (out of process, sandboxed)"]
+    D1["Detectors: Coraza + CRS · Presidio + HF"]
+    D2["Extractors: Tika · Tesseract · faster-whisper"]
+    D3["Scanners: garak · ModelScan · pickle · agent-config"]
+  end
+
+  OUT["SIEM / OTel · Prometheus · PolicyReports<br/>SARIF · CycloneDX AI-BOM · OSCAL"]
+
+  CLI & LG & MCPS & UI --> UC
+  GUARD & OP & WK --> UC
+  UC --> OPA
+  GUARD --> D1 & D2
+  GUARD --> BR
+  WK --> D3
+  OP --> KY
+  CON --> GUARD
+  SP -. identity .-> GW
+  GUARD & WK & OP --> OUT
+```
+
+- **Clean architecture.** The core imports only the Go standard library,
+  enforced in CI. Envoy, Kubernetes, OPA and the plugins are adapters around
+  it.
+- **Strict trusted core, open detectors.** A CI maturity gate allows only
+  CNCF graduated dependencies in the core (incubating only with an ADR).
+  Detectors, extractors and scanners are untrusted plugins: sandboxed,
+  digest-pinned, conformance-tested and measured, with support tiers and a
+  deprecation policy ([ADR-0019](docs/adr/0019-plugin-lifecycle.md)).
+- **Fail closed where it matters.** Tool calls, tool results and anything
+  unreadable fail closed. Chat traffic follows the profile's failure mode.
+- **A binding security baseline.** New features must meet 20 rules
+  ([ADR-0012](docs/adr/0012-expansion-security-baseline.md)):
+  - hostile bytes are parsed only in sandboxes;
+  - every parser is fuzzed;
+  - no content leaves the cluster by default;
+  - credentials are short-lived;
+  - policy is signed;
+  - the audit log is tamper-evident.
+
+Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
+[threat model](docs/threat-model.md) · [strategy](docs/strategy.md).
+
 ## Standards and integrations
 
 | Area | Supported |
 |---|---|
-| LLM APIs | OpenAI Chat Completions, Open Responses, Anthropic Messages, SSE streams, any OpenAI-compatible endpoint |
-| Agent protocols | Model Context Protocol (MCP), Agent2Agent (A2A), Agent Skills, AGENTS.md |
+| LLM APIs | OpenAI Chat Completions, Open Responses, Anthropic Messages, Gemini (multimodal parts), SSE streams, any OpenAI-compatible endpoint |
+| Agent protocols | Model Context Protocol (MCP, with OAuth 2.1), Agent2Agent (A2A), Agent Skills, AGENTS.md |
 | Gateways | Envoy Gateway (validated), standalone Envoy; agentgateway, Agent Router and Istio ambient via `ext_proc` |
-| Identity & policy | SPIFFE/SPIRE, JWT (via gateway), OPA/Rego, Kyverno `ImageValidatingPolicy` |
+| Identity & policy | SPIFFE/SPIRE, JWT and OIDC (via gateway), OPA/Rego, Kyverno `ImageValidatingPolicy`, RFC 8693 token exchange |
 | Supply chain | cosign/Sigstore, in-toto/DSSE, OpenSSF model signing, SLSA provenance |
-| Findings & reporting | OCSF 1.8, CloudEvents 1.0, SARIF 2.1.0, Kubernetes PolicyReports, CycloneDX 1.7 ML-BOM |
-| Frameworks mapped | OWASP Top 10 for LLM Applications 2025, OWASP Top 10 for Agentic Applications, MITRE ATLAS |
-| Operations | Prometheus, Grafana, OpenTelemetry, Falco, Argo Workflows, KEDA, Knative Eventing, Backstage, Cloud Custodian |
+| Findings & evidence | OCSF 1.8, CloudEvents 1.0, SARIF 2.1.0, Kubernetes PolicyReports, CycloneDX 1.7 ML-BOM, OSCAL 1.1 assessment results |
+| Frameworks mapped | OWASP Top 10 for LLM Applications 2025, OWASP Top 10 for Agentic Applications, MITRE ATLAS, NIST AI RMF, ISO/IEC 42001, EU AI Act |
+| Operations | Prometheus, Grafana, OpenTelemetry, Falco, Tetragon (rendered policies), Argo Workflows, KEDA, Knative Eventing, Backstage, Cloud Custodian |
 
 ## Enterprise readiness
 
-- **Secure supply chain for Thureon itself.** SHA-pinned CI actions, gosec and dependency maturity gates, cosign keyless-signed images, SLSA build provenance, SBOMs, OpenSSF Scorecard. See the [security self-assessment](docs/security-self-assessment.md).
-- **Kubernetes-native operations.** CRDs (`SecurityProfile`, `AgentPolicy`, `ScanPolicy`, `RedTeamCampaign`, `AIAsset`, ...), hot-reloaded guard configuration, least-privilege RBAC generated from code, NetworkPolicies that cut detector egress.
-- **Observable.** Verdict, detection, latency, token and cost metrics; alert rules; a Grafana dashboard; OCSF findings to your SIEM.
-- **Measured.** [Thureon Bench](docs/bench.md) publishes detector and scanner scorecards ([baseline](bench/reports/2026-12-02-baseline.md), [after fixes](bench/reports/2026-12-02-after-fixes.md)) and gates regressions in CI.
-- **Strict security baseline.** New features must meet 20 binding rules ([ADR-0012](docs/adr/0012-expansion-security-baseline.md)): fail closed for anything that can act, hostile bytes parsed only in sandboxes, every parser fuzzed, no content egress by default, short-lived credentials, signed policy, tamper-evident audit.
-- **Tested end to end.** Every capability has an end-to-end suite against real infrastructure:
+- **Secure supply chain for Thureon itself:**
+  - SHA-pinned CI actions;
+  - gosec and dependency maturity gates;
+  - cosign keyless-signed images, SLSA build provenance and SBOMs;
+  - OpenSSF Scorecard.
+
+  See the [security self-assessment](docs/security-self-assessment.md).
+- **Kubernetes-native operations:**
+  - CRDs (`SecurityProfile`, `AgentPolicy`, `AgentQuarantine`, `ScanPolicy`,
+    `RedTeamCampaign`, `AIAsset`, ...);
+  - hot-reloaded guard configuration;
+  - least-privilege RBAC generated from code;
+  - NetworkPolicies that cut detector egress;
+  - a read-only console.
+- **Observable and auditable:**
+  - verdict, detection, latency, token and cost metrics; alert rules;
+    Grafana;
+  - OCSF findings to your SIEM;
+  - a hash-chained audit log of approvals, grants and quarantines.
+- **Measured:** [Thureon Bench](docs/bench.md) publishes detector and scanner
+  scorecards ([baseline](bench/reports/2026-12-02-baseline.md),
+  [after fixes](bench/reports/2026-12-02-after-fixes.md)) and gates
+  regressions in CI.
+- **Tested end to end**, against real infrastructure:
 
 | Suite | Proves |
 |---|---|
 | `go test ./cmd/thureon -run TestPhase2ExitCriterion` | A malicious pickle or poisoned MCP config fails CI |
 | `hack/e2e/phase3-admission.sh` | Kyverno on kind denies unsigned, unscanned and failed-scan model images |
+| `go test ./adapters/inbound/guard -run 'Bypasses'` · `make fuzz` | 54 inspection-bypass regressions stay closed; a marker in any string of any JSON body reaches a detector or the body is refused (`FuzzCanary`) |
 | `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors; no compressed-body bypass; exfiltration and typosquat blocking (16 checks) |
 | `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
+| `go test ./internal/wiring -run TestFlowControlHoldsWhenDetectionMisses` | With no detectors at all, an injection in an MCP tool result still cannot drive an egress call (information-flow control) |
+| `hack/e2e/phase17-containment.sh` | Real guard binary: flow control with no detectors, task grants, the kill switch stops an agent in well under 5 s, every change audited; Tetragon on kind accepts the rendered containment policies |
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
 | `hack/e2e/phase8-helm.sh` | Helm install; Envoy Gateway → guard → detectors in-cluster |
+| `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`TH-PI-004`, `TH-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
+| `hack/e2e/phase20-compliance.sh` | Signed, schema-valid OSCAL report for the EU AI Act; every control has evidence or a named gap; a tampered audit record is detected |
 
 ## Status
 
-Thureon is **pre-1.0**. All eight roadmap phases are implemented and tested; it is not yet published or production-hardened. Known gaps (for example obfuscated-injection normalization, multimodal inspection, and a shared approval store for multi-replica guards) and open decisions are tracked in the [session record](docs/sessions/2026-12-01.md#final-missing-items-and-decisions). The path to v1.0 is in the [maturity plan](docs/maturity-plan.md); what comes after parity (multimodal, RAG/data, agent credentials, AI detection and response, workforce AI, compliance, privacy, fleet) is in the [expansion plan](docs/expansion-plan.md). Expansion work has started: the Phase 10 bypass fixes are done (compressed-body decoding, exfiltration URLs, malicious and typosquatted packages), and Phase 15 (multimodal) is next ([session log](docs/sessions/2026-12-02-expansion.md)).
+Thureon is **pre-1.0**: it is not yet published or production-hardened.
+Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
+
+**Done:**
+- Phases 0–8: engine, shift-left, admission, runtime guard, agent security,
+  red teaming, posture, console and shipping.
+- Phase 9: Bench, done for the reference plugins.
+- Phase 20: compliance evidence.
+- Phase 10 bypass fixes.
+- A black-box test on 2026-12-02 found about 70 inspection bypasses. All are
+  closed and kept as regression tests
+  ([ADR-0015](docs/adr/0015-inspect-by-default.md)).
+
+**Mostly done:**
+- Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
+  test through Envoy.
+- Phase 17, agent credentials and containment, including information-flow
+  control. Open: the end-to-end test on kind with SPIRE, Tetragon and the
+  broker.
+
+**Known gaps:** we list these rather than hide them.
+- No inspection while streaming: responses are inspected after reassembly.
+- ROT13 and translated injections.
+- **Prompt-injection recall is below target on external suites** (0.37 on
+  deepset-pi). The console and `thureon coverage` show this.
+- Approvals, grants and quarantines are kept per guard replica; there is no
+  shared store yet.
+
+Open decisions are in the
+[session records](docs/sessions/2026-12-01.md#final-missing-items-and-decisions).
+
+**Next:**
+- The [maturity plan](docs/maturity-plan.md) to v1.0.
+- The [expansion plan](docs/expansion-plan.md): RAG and data security,
+  detection and response, privacy, workforce AI and fleet.
 
 ## Documentation
 
 | Guide | |
 |---|---|
+| [Strategy](docs/strategy.md) | Positioning and answers to the hard questions: detection quality, maintenance, standards, the maturity rule, competition |
 | [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
-| [Runtime guard & gateway](docs/runtime-guard.md) | Modes, protocols, encodings, built-in detectors, actions, limits, gateways |
-| [Agent security](docs/agent-security.md) | Identity, tool policy, approvals, MCP/A2A |
-| [Red teaming](docs/red-teaming.md) | Attack library, targets, gates, scheduling |
-| [Inventory & posture](docs/inventory-posture.md) | Discovery, posture rules, threat intel, AI-BOM, Falco |
+| [Runtime guard & gateway](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) | Modes, protocols, encodings, built-in detectors, extraction, actions, limits, gateways |
+| [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) | Identity, tool policy, approvals, information-flow control, grants, plans, kill switch, containment, credential broker |
+| [Console](docs/console.md) | Built-in web console: local and Helm, pages, security model |
+| [Compliance](docs/compliance.md) | Control frameworks, evidence, OSCAL reports, AI system register, system cards, audit log |
+| [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Thureon Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
-| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan to v1.0](docs/maturity-plan.md) · [Expansion plan (15–22)](docs/expansion-plan.md) | Parity and plans |
-| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md) | Security design, decisions, open items |
+| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) | Parity and plans |
+| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md), [black-box test and gap closure](docs/sessions/2026-12-02-gap-closure.md) | Security design, decisions, open items |
 
 <details>
 <summary>Repository layout</summary>
 
 ```
-contracts/   gRPC plugin contract, OCSF profile, pinned standard versions
-catalog/     detection taxonomy (OWASP LLM / Agentic, MITRE ATLAS, OCSF)
+contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter), OCSF profile, pinned standards
+catalog/     detection taxonomy and control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks)
 core/        domain, use cases, ports: standard library only
-adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events), outbound, presenters
-cmd/         thureon, thureon-guard, thureon-operator, thureon-worker
+adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web console), outbound, presenters
+cmd/         thureon, thureon-guard, thureon-operator, thureon-worker, thureon-broker
 api/         CRD types (thureon.dev/v1alpha1)
 policies/    Rego bundle
-plugins/     reference detector and scanner plugins
+plugins/     reference detector, extractor and scanner plugins
 redteam/     attack library
 bench/       Thureon Bench: suites, scorecards, baseline reports
 sdk/         Python plugin SDK
-conformance/ plugin conformance kit
-console/     Backstage plugin
-deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel, Grafana
+conformance/ plugin conformance kit (detectors, extractors)
+console/     Backstage plugin (the built-in console lives in adapters/inbound/console)
+deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel, Grafana (Tetragon policies are rendered by `thureon agent containment`)
 hack/        CI gates, e2e suites, demo
-docs/        guides, ADRs, threat model, roadmap
+docs/        guides, ADRs, strategy, threat model, roadmap, session records
 ```
 
 </details>
 
 ## Contributing
 
-Contributions and design discussions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), sign off commits (DCO), and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Contributions and design discussions are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md), sign off commits (DCO), and follow the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as
+described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE). *Thureon* comes from the Greek *thureos*, a door-shaped shield: a gateway that is also a shield.
+[Apache License 2.0](LICENSE). *Thureon* comes from the Greek *thureos*, a
+door-shaped shield: a gateway that is also a shield.

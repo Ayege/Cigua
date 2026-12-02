@@ -9,11 +9,11 @@ package httpapi
 
 import (
 	"bytes"
-	"crypto/subtle"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/thureon/thureon/adapters/inbound/guard"
@@ -24,10 +24,21 @@ import (
 
 // API serves the Scan API.
 type API struct {
-	Engine  *guard.Engine
-	IDs     ports.IDGen
-	APIKeys []string // Bearer tokens; empty disables auth (bind to localhost only)
+	Engine *guard.Engine
+	IDs    ports.IDGen
+	// APIKeys are bearer tokens (legacy form of Principals).
+	APIKeys []string
+	// Principals are the authenticated callers (ParsePrincipals). With none
+	// configured the API is anonymous unless Locked.
+	Principals []Principal
+	// Locked refuses every call when no key is configured. The guard sets it
+	// when the API listens beyond loopback, so an unauthenticated Scan API
+	// is never reachable from the network by default.
+	Locked  bool
 	MaxBody int64
+	// Audit records grants, quarantines and approvals (Phase 20 audit log).
+	// When set, a change that cannot be audited is refused.
+	Audit func(ctx context.Context, rec domain.AuditRecord) error
 }
 
 // Handler returns the HTTP handler.
@@ -36,6 +47,11 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/scan", a.auth(a.scan))
 	mux.HandleFunc("POST /v1/scan/message", a.auth(a.message))
 	mux.HandleFunc("POST /v1/toolcall", a.auth(a.toolcall))
+	mux.HandleFunc("POST /v1/plans", a.auth(a.submitPlan))
+	mux.HandleFunc("POST /v1/grants", a.auth(a.createGrant))
+	mux.HandleFunc("POST /v1/quarantine", a.auth(a.quarantine))
+	mux.HandleFunc("DELETE /v1/quarantine", a.auth(a.release))
+	mux.HandleFunc("GET /v1/quarantine", a.auth(a.listQuarantines))
 	mux.HandleFunc("GET /v1/approvals", a.auth(a.listApprovals))
 	mux.HandleFunc("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
@@ -44,18 +60,16 @@ func (a *API) Handler() http.Handler {
 
 func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if len(a.APIKeys) > 0 {
-			tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			ok := false
-			for _, k := range a.APIKeys {
-				if subtle.ConstantTimeCompare([]byte(tok), []byte(k)) == 1 {
-					ok = true
-				}
-			}
+		if len(a.principals()) > 0 {
+			p, ok := a.authenticate(r)
 			if !ok {
 				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid or missing API key"})
 				return
 			}
+			r = withPrincipal(r, p)
+		} else if a.Locked {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the Scan API is locked: no API key is configured (set THUREON_API_KEYS)"})
+			return
 		}
 		max := a.MaxBody
 		if max == 0 {
@@ -111,22 +125,9 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Profile != nil {
 		prof = a.Engine.Profile(in.Route)
 	}
+	// Profile-owned attributes (topics, exfiltration allowlist) are applied
+	// by InspectContent.
 	attrs := in.Attributes
-	if attrs == nil {
-		attrs = map[string]string{}
-	}
-	if len(prof.BlockedTopics) > 0 && attrs["blocked_topics"] == "" {
-		attrs["blocked_topics"] = strings.Join(prof.BlockedTopics, ",")
-	}
-	if len(prof.AllowedTopics) > 0 && attrs["allowed_topics"] == "" {
-		attrs["allowed_topics"] = strings.Join(prof.AllowedTopics, ",")
-	}
-	// The exfiltration allowlist comes from the profile only: a caller must
-	// not be able to allowlist its own exfiltration host.
-	delete(attrs, app.AttrAllowedRenderDomains)
-	if len(prof.AllowedRenderDomains) > 0 {
-		attrs[app.AttrAllowedRenderDomains] = strings.Join(prof.AllowedRenderDomains, ",")
-	}
 	start := time.Now()
 	v, err := a.Engine.Inspect.Inspect(r.Context(), prof, domain.Content{
 		RequestID: in.RequestID, Direction: domain.Direction(in.Direction), Protocol: domain.Protocol(in.Protocol),
@@ -147,6 +148,10 @@ type messageReq struct {
 	Route       string          `json:"route"`
 	Agent       string          `json:"agent"`
 	Peer        string          `json:"peer"`
+	Session     string          `json:"session"`
+	// System is the request's system prompt, for the prompt-leak rule when
+	// a response is scanned on its own.
+	System string `json:"system"`
 }
 
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +165,10 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(body, &s) == nil { // body given as a JSON string
 		body = []byte(s)
 	}
-	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer}
+	if refuseActingFor(w, r, in.Agent) {
+		return
+	}
+	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: in.Session, System: []byte(in.System)}
 	var out guard.Outcome
 	if in.Direction == "response" {
 		out = a.Engine.Response(r.Context(), m, guard.DetectFormat(in.Path, body), in.ContentType, body)
@@ -186,6 +194,7 @@ type toolReq struct {
 	Arguments map[string]any `json:"arguments"`
 	Route     string         `json:"route"`
 	Protocol  string         `json:"protocol"`
+	Session   string         `json:"session"`
 }
 
 func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
@@ -196,6 +205,13 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.Engine.ToolCalls == nil || a.Engine.AgentPolicy == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "agent policies are not configured"})
+		return
+	}
+	if refuseActingFor(w, r, in.Agent) {
+		return
+	}
+	if q, ok := a.Engine.Quarantine.Get(in.Agent); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"agent " + q.Agent + " is quarantined: " + q.Reason}})
 		return
 	}
 	pol, ok := a.Engine.AgentPolicy(in.Agent)
@@ -213,7 +229,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
-		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto,
+		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: in.Session,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -254,7 +270,13 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
-	approver := r.Header.Get("X-Thureon-Approver")
+	// The approver is the authenticated principal, never a header the caller
+	// writes. Only approver keys may decide; an application key (which the
+	// agent itself may hold) cannot approve the agent's own action (T15).
+	approver, ok := a.approver(w, r)
+	if !ok || !a.auditOrRefuse(w, r, approver, "approval."+d, r.PathValue("id"), map[string]string{"reason": in.Reason}) {
+		return
+	}
 	x, err := a.Engine.Approvals.Decide(r.Context(), r.PathValue("id"), d == "approve", approver, in.Reason)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
@@ -285,6 +307,16 @@ func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {
 	if len(v.Redacted) > 0 {
 		out["redacted"] = string(v.Redacted)
 	}
+	if v.Control != "" {
+		out["control"] = v.Control // ADR-0018: which kind of control decided
+	}
+	if len(v.Coverage) > 0 {
+		cov := map[string]any{}
+		for id, q := range v.Coverage {
+			cov[string(id)] = map[string]any{"detector": q.Detector, "version": q.Version, "recall": q.Recall, "fpr": q.FPR, "status": q.Status}
+		}
+		out["coverage"] = cov
+	}
 	return out
 }
 
@@ -299,4 +331,46 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// submitPlan records the tools an agent declares for a session before it
+// starts (Phase 17.6). The first plan wins; replacing one needs an approver
+// key, so a hijacked agent cannot widen its own plan.
+func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
+	if a.Engine.ToolCalls == nil || a.Engine.ToolCalls.Plans == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "plan conformance is not enabled"})
+		return
+	}
+	var in struct {
+		Agent   string   `json:"agent"`
+		Session string   `json:"session"`
+		Tools   []string `json:"tools"`
+		Replace bool     `json:"replace"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if refuseActingFor(w, r, in.Agent) {
+		return
+	}
+	replacedBy := ""
+	if in.Replace {
+		by, ok := a.approver(w, r) // only an approver replaces a plan
+		if !ok {
+			return
+		}
+		replacedBy = by
+	}
+	plan, err := a.Engine.ToolCalls.Plans.Submit(domain.Plan{Agent: in.Agent, Session: in.Session, Tools: in.Tools}, replacedBy)
+	switch {
+	case errors.Is(err, app.ErrPlanExists):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	case err != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"agent": plan.Agent, "session": plan.Session, "tools": plan.Tools,
+		"expires_at": plan.ExpiresAt, "replaced_by": plan.ReplacedBy})
 }

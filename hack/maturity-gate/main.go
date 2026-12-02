@@ -21,6 +21,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/catalog"
 )
 
 type entry struct {
@@ -100,6 +103,20 @@ func run(root, allowPath string) ([]string, error) {
 		if !al.allows("image", img) {
 			out = append(out, fmt.Sprintf("plugins/index.yaml: image %q is not on the allowlist", img))
 		}
+	}
+
+	// ADR-0019 plugin lifecycle: owner and tier on every admitted plugin, at
+	// most two supported detector plugins per category.
+	if entries, err := pluginrt.LoadIndex(filepath.Join(root, "plugins", "index.yaml")); err == nil {
+		errs, warns := pluginrt.LifecycleProblems(entries, catalog.Default())
+		for _, e := range errs {
+			out = append(out, "plugins/index.yaml: "+e)
+		}
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, "maturity-gate: warning: plugins/index.yaml: "+w)
+		}
+	} else {
+		return nil, err
 	}
 
 	sort.Strings(out)

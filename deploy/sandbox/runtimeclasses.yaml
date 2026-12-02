@@ -1,0 +1,18 @@
+# Sandbox runtimes for agents that execute generated code (Phase 17.8,
+# posture rule TH-POS-016). Install the runtime on the nodes first:
+#   gVisor: https://gvisor.dev/docs/user_guide/containerd/quick_start/
+#   Kata Containers: https://katacontainers.io/docs/
+# Then set `runtimeClassName: gvisor` (or kata) on the agent's pod spec, and
+# annotate the pod `thureon.dev/executes-code: "true"` so inventory knows it
+# runs code. Both are examples only (ADR-0012): Thureon does not ship them.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata
+handler: kata

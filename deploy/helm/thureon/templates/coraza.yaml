@@ -14,6 +14,7 @@ spec:
       labels: {app.kubernetes.io/name: thureon-coraza, app.kubernetes.io/part-of: thureon, thureon.dev/plugin: detector}
     spec:
       automountServiceAccountToken: false
+      {{- include "thureon.spread" "thureon-coraza" | nindent 6 }}
       containers:
         - name: coraza
           image: {{ include "thureon.image" (list .Values.coraza.image .) }}
@@ -31,4 +32,14 @@ metadata:
 spec:
   selector: {app.kubernetes.io/name: thureon-coraza}
   ports: [{name: grpc, port: 50061, targetPort: grpc, appProtocol: kubernetes.io/h2c}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: thureon-coraza
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "thureon.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: thureon-coraza}}
 {{- end }}

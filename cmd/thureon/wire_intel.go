@@ -25,7 +25,7 @@ func init() { registry = append(registry, intelCommands) }
 
 func intelCommands() []cli.Command {
 	return []cli.Command{
-		{Name: "intel sync", Summary: "refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers)", Run: runIntelSync},
+		{Name: "intel sync", Summary: "refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists)", Run: runIntelSync},
 		{Name: "intel list", Summary: "list cached advisories", Run: runIntelList},
 	}
 }
@@ -50,7 +50,18 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 	noWatch := fs.Bool("no-watchlist", false, "skip the built-in AI package watchlist (catalog/ai-packages.yaml)")
 	report := fs.String("report", "", "write new and updated advisories as Markdown to this file")
 	timeout := fs.Duration("timeout", 5*time.Minute, "overall timeout")
+	names := fs.String("names", "", "also sync registry name lists for the hallucinated-package check (TH-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB)")
+	pypiNames := fs.String("pypi-names-url", intel.DefaultPyPINamesURL, "PyPI Simple API (PEP 691) URL or mirror")
+	npmNames := fs.String("npm-names-url", intel.DefaultNPMNamesURL, "registry metadata URL of the all-the-package-names npm package, or a mirror")
+	var nameLists cli.StringList
+	fs.Var(&nameLists, "names-list", "ECOSYSTEM=PATH_OR_URL: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable)")
+	namesMin := fs.Int("names-min", 0, "smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list)")
 	if _, err := cli.Parse(fs, args); err != nil {
+		return 2
+	}
+	sources, err := nameSources(*names, *pypiNames, *npmNames, nameLists, *namesMin)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	var pkgs []domain.PackageRef
@@ -65,12 +76,26 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		pkgs = append(pkgs, app.PackagesOf(as)...)
 	}
-	if len(pkgs) == 0 {
+	if len(pkgs) == 0 && len(sources) == 0 {
 		fmt.Fprintln(env.Err, "nothing to sync: no watchlist and no packages found")
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
+	if len(sources) > 0 {
+		// Name lists never block the advisory sync: a failed source keeps
+		// its previous snapshot and is reported.
+		res, err := (&intel.NameSyncer{Dir: *dir, UserAgent: "thureon/" + env.Version}).Sync(ctx, sources)
+		for _, r := range res {
+			fmt.Fprintf(env.Out, "names: %s %d (previous %d)\n", r.Ecosystem, r.Names, r.Previous)
+		}
+		if err != nil {
+			fmt.Fprintln(env.Err, "names:", err)
+		}
+	}
+	if len(pkgs) == 0 {
+		return 0
+	}
 	cache := &store.Advisories{Dir: *dir}
 	src := &intel.OSV{BaseURL: *osvURL, Cache: cache, UserAgent: "thureon/" + env.Version}
 	rep, err := (&app.SyncIntel{Source: src, Store: cache}).Sync(ctx, pkgs)
@@ -91,6 +116,38 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 		}
 	}
 	return 0
+}
+
+// nameSources builds the registry name-list sources from the flags.
+func nameSources(names, pypiURL, npmURL string, lists []string, minNames int) ([]intel.NameSource, error) {
+	var out []intel.NameSource
+	for _, n := range strings.Split(names, ",") {
+		switch n = strings.ToLower(strings.TrimSpace(n)); n {
+		case "":
+		case "all":
+			out = append(out, intel.NameSource{Ecosystem: "PyPI", URL: pypiURL, Format: "pypi-simple", MinNames: 300_000},
+				intel.NameSource{Ecosystem: "npm", URL: npmURL, Format: "npm-all-names", MinNames: 1_000_000})
+		case "pypi":
+			out = append(out, intel.NameSource{Ecosystem: "PyPI", URL: pypiURL, Format: "pypi-simple", MinNames: 300_000})
+		case "npm":
+			out = append(out, intel.NameSource{Ecosystem: "npm", URL: npmURL, Format: "npm-all-names", MinNames: 1_000_000})
+		default:
+			return nil, fmt.Errorf("--names: unknown registry %q (use all, pypi, npm, or --names-list)", n)
+		}
+	}
+	for _, l := range lists {
+		eco, src, ok := strings.Cut(l, "=")
+		if !ok || eco == "" || src == "" {
+			return nil, fmt.Errorf("--names-list wants ECOSYSTEM=PATH_OR_URL, got %q", l)
+		}
+		out = append(out, intel.NameSource{Ecosystem: eco, URL: src, Format: "lines"})
+	}
+	if minNames > 0 {
+		for i := range out {
+			out[i].MinNames = minNames
+		}
+	}
+	return out, nil
 }
 
 func runIntelList(ctx context.Context, env *cli.Env, args []string) int {

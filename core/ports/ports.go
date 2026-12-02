@@ -141,3 +141,77 @@ type AdvisoryStore interface {
 	Put(ctx context.Context, advs ...domain.Advisory) error
 	List(ctx context.Context) ([]domain.Advisory, error)
 }
+
+// ExtractorRef describes one Extractor plugin.
+type ExtractorRef struct {
+	Name       string
+	Version    string
+	MediaTypes []string // exact ("application/pdf") or wildcard ("image/*")
+}
+
+// ExtractorRunner runs Extractor plugins (gRPC Extractor contract, ADR-0014):
+// non-text parts in, text segments out. Extractors parse hostile bytes and
+// run sandboxed out of process (ADR-0012 SEC-02).
+type ExtractorRunner interface {
+	Extractors() []ExtractorRef
+	Extract(ctx context.Context, extractor string, p domain.Part, lim domain.MultimodalLimits) (domain.Extraction, error)
+}
+
+// PackageNameIndex is an offline snapshot of the package names each registry
+// lists (PyPI, npm), filled by `thureon intel sync`. It answers from memory
+// and never queries a registry (SEC-14).
+type PackageNameIndex interface {
+	// Lookup reports whether the registry of ecosystem lists name. covered is
+	// false when the index holds no snapshot for that ecosystem (or has not
+	// loaded it yet); exists is then meaningless.
+	Lookup(ecosystem, name string) (exists, covered bool)
+}
+
+// AuditStore is append-only storage for the audit log (Phase 20.6). The
+// AuditTrail use case computes the hash chain; a store only keeps entries in
+// order and must refuse an entry whose Seq is not the next one. Adapters:
+// file (adapters/outbound/audit) and a WORM object store.
+type AuditStore interface {
+	Last(ctx context.Context) (domain.AuditEntry, bool, error)
+	Append(ctx context.Context, e domain.AuditEntry) error
+	Entries(ctx context.Context) ([]domain.AuditEntry, error)
+	// AppendCheckpoint stores a signed checkpoint (DSSE envelope).
+	AppendCheckpoint(ctx context.Context, env domain.Envelope) error
+	Checkpoints(ctx context.Context) ([]domain.Envelope, error)
+}
+
+// MintRequest asks for a short-lived upstream credential on behalf of an
+// agent (Phase 17, SEC-06). The agent itself only ever presents its SVID;
+// the guard or gateway injects the minted credential into the upstream call.
+type MintRequest struct {
+	Agent    string        // SPIFFE id of the agent the credential is for
+	Audience string        // upstream the credential is valid for (API host, MCP server)
+	Tool     string        // tool being called (cache key, audit, grants)
+	Task     string        // task or session id (cache key, audit)
+	TTL      time.Duration // requested lifetime; capped by the broker
+	// SubjectToken is the agent's JWT-SVID as presented to the guard, used as
+	// the RFC 8693 subject token. It is a secret: never logged or stored.
+	SubjectToken string
+}
+
+// Credential is a minted upstream credential. Value and Fields are secrets:
+// they are never logged, stored in findings or written to the audit log.
+type Credential struct {
+	ID        string
+	Audience  string
+	Header    string            // header to set on the upstream request, e.g. "Authorization"
+	Value     string            // header value, e.g. "Bearer <token>"
+	Fields    map[string]string // structured credentials (AWS keys) that need request signing
+	ExpiresAt time.Time
+}
+
+// CredentialBroker mints short-lived, audience-bound credentials.
+type CredentialBroker interface {
+	Mint(ctx context.Context, r MintRequest) (Credential, error)
+}
+
+// MintAuditor records every credential issuance (SEC-12). Records never
+// carry credential values. The Phase 20 audit log can implement it.
+type MintAuditor interface {
+	Record(ctx context.Context, r domain.AuditRecord) error
+}

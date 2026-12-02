@@ -263,3 +263,131 @@ class TargetAdapter(object):
             timeout,
             metadata,
             _registered_method=True)
+
+
+class ExtractorStub(object):
+    """Extractor turns non-text content (images, audio, documents) into text
+    segments once, before detection, so every Detector inspects it (ADR-0014).
+    Extractors parse hostile bytes: they run sandboxed with no network
+    (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+    """
+
+    def __init__(self, channel):
+        """Constructor.
+
+        Args:
+            channel: A grpc.Channel.
+        """
+        self.Extract = channel.unary_unary(
+                '/thureon.plugin.v1.Extractor/Extract',
+                request_serializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractRequest.SerializeToString,
+                response_deserializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractResponse.FromString,
+                _registered_method=True)
+        self.Describe = channel.unary_unary(
+                '/thureon.plugin.v1.Extractor/Describe',
+                request_serializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.DescribeRequest.SerializeToString,
+                response_deserializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.PluginDescriptor.FromString,
+                _registered_method=True)
+
+
+class ExtractorServicer(object):
+    """Extractor turns non-text content (images, audio, documents) into text
+    segments once, before detection, so every Detector inspects it (ADR-0014).
+    Extractors parse hostile bytes: they run sandboxed with no network
+    (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+    """
+
+    def Extract(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Describe(self, request, context):
+        """Describe lists the media types the plugin handles (media_types).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+
+def add_ExtractorServicer_to_server(servicer, server):
+    rpc_method_handlers = {
+            'Extract': grpc.unary_unary_rpc_method_handler(
+                    servicer.Extract,
+                    request_deserializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractRequest.FromString,
+                    response_serializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractResponse.SerializeToString,
+            ),
+            'Describe': grpc.unary_unary_rpc_method_handler(
+                    servicer.Describe,
+                    request_deserializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.DescribeRequest.FromString,
+                    response_serializer=thureon_dot_plugin_dot_v1_dot_plugin__pb2.PluginDescriptor.SerializeToString,
+            ),
+    }
+    generic_handler = grpc.method_handlers_generic_handler(
+            'thureon.plugin.v1.Extractor', rpc_method_handlers)
+    server.add_generic_rpc_handlers((generic_handler,))
+    server.add_registered_method_handlers('thureon.plugin.v1.Extractor', rpc_method_handlers)
+
+
+ # This class is part of an EXPERIMENTAL API.
+class Extractor(object):
+    """Extractor turns non-text content (images, audio, documents) into text
+    segments once, before detection, so every Detector inspects it (ADR-0014).
+    Extractors parse hostile bytes: they run sandboxed with no network
+    (ADR-0012 SEC-02) and must enforce the limits in ExtractRequest.
+    """
+
+    @staticmethod
+    def Extract(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/thureon.plugin.v1.Extractor/Extract',
+            thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractRequest.SerializeToString,
+            thureon_dot_plugin_dot_v1_dot_plugin__pb2.ExtractResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Describe(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/thureon.plugin.v1.Extractor/Describe',
+            thureon_dot_plugin_dot_v1_dot_plugin__pb2.DescribeRequest.SerializeToString,
+            thureon_dot_plugin_dot_v1_dot_plugin__pb2.PluginDescriptor.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)

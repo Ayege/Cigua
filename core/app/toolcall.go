@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/thureon/thureon/core/domain"
 	"github.com/thureon/thureon/core/ports"
@@ -17,23 +18,84 @@ const RuleToolCall = "thureon/agent/decision"
 type DecideToolCall struct {
 	Policy  ports.PolicyDecider
 	Inspect *InspectContent // optional: argument inspection (TOOL_CALL direction)
+	// Plans enables plan conformance (Phase 17.6): a call outside the plan
+	// the agent declared for its session needs approval and is reported as
+	// a goal-hijack signal (TH-AG-001).
+	Plans *PlanRegistry
+	// Flow tracks untrusted content for information-flow control
+	// (ADR-0016). Nil: no session provenance, but tool classes and the
+	// egress allowlist still apply to the call itself.
+	Flow *ProvenanceTracker
+	// Grants tracks task grants (Phase 17.5).
+	Grants *GrantLedger
 }
+
+// offPlanScore is the TH-AG-001 score of a call outside the declared plan.
+const offPlanScore = 0.8
 
 // Decide returns the verdict for one tool call. Policy errors fail closed.
 func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall) (domain.Verdict, error) {
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name}
-	dec, err := uc.Policy.Decide(ctx, RuleToolCall, map[string]any{
+	in := map[string]any{
 		"call":   toolCallInput(call),
 		"policy": agentPolicyInput(ap),
-	})
+	}
+	if plan, ok := uc.Plans.Get(call.Agent, call.Session); ok {
+		in["plan"] = map[string]any{"tools": stringsToAny(plan.Tools)}
+	}
+	facts := uc.Flow.Assess(ap, call)
+	in["flow"] = map[string]any{
+		"mode": orDefault(ap.FlowMode, domain.FlowApprove), "class": string(facts.Class), "untrusted": facts.Untrusted,
+		"tainted_name": facts.TaintedName, "tainted_args": stringsToAny(facts.TaintedArgs),
+		"destinations": stringsToAny(facts.Destinations), "off_allowlist": stringsToAny(facts.OffAllowlist),
+	}
+	grant, covered := uc.Grants.Find(ap, call)
+	in["grant"] = map[string]any{"required": ap.RequireGrant, "covered": covered, "id": grant.ID}
+	dec, err := uc.Policy.Decide(ctx, RuleToolCall, in)
 	if err != nil {
 		v.Action = domain.ActionBlock
 		v.Reasons = []string{"policy error (fail closed): " + err.Error()}
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
+	if c, _ := dec.Extra["control"].(string); c != "" {
+		v.Control = c
+	}
+	if covered && v.Action != domain.ActionBlock {
+		uc.Grants.Use(grant, call)
+	}
+	if fl, _ := dec.Extra["flow"].(map[string]any); fl != nil && v.Action == domain.ActionRequireApproval && v.Control == "flow" && uc.Inspect != nil {
+		// A flow decision is a deterministic goal-hijack signal.
+		if d, f, ok := uc.Inspect.Report(ctx, "TH-AG-001", strings.Join(toStrings(fl["hits"]), "; "), domain.Content{
+			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
+			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
+		}, v.Action); ok {
+			d.Detector, f.Source = "thureon-flow", "thureon-flow"
+			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
+		}
+	}
+	if off, _ := dec.Extra["off_plan"].(bool); off && uc.Inspect != nil {
+		if d, f, ok := uc.Inspect.Report(ctx, "TH-AG-001", "tool call outside the plan declared for session "+call.Session, domain.Content{
+			RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
+			Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
+		}, v.Action); ok {
+			d.Score = offPlanScore
+			f.Score = offPlanScore
+			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
+		}
+	}
+	if v.Action == domain.ActionBlock {
+		// A policy denial is a finding of its own (TH-AG-002 unauthorized
+		// call, TH-AG-004 identity outside the policy, TH-AG-005 A2A peer).
+		id, _ := dec.Extra["detection"].(string)
+		if id == "" {
+			id = "TH-AG-002"
+		}
+		uc.deny(ctx, &v, domain.DetectionID(id), call)
+		return v, nil
+	}
 
-	if uc.Inspect != nil && v.Action != domain.ActionBlock {
+	if uc.Inspect != nil && v.Action != domain.ActionBlock && !call.ArgsInspected {
 		body, _ := json.Marshal(call.Arguments)
 		iv, err := uc.Inspect.Inspect(ctx, p, domain.Content{
 			RequestID: call.RequestID,
@@ -47,7 +109,9 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 		if err != nil {
 			return v, err
 		}
-		v.Detections, v.Findings, v.FailedDetectors = iv.Detections, iv.Findings, iv.FailedDetectors
+		v.Detections = append(v.Detections, iv.Detections...)
+		v.Findings = append(v.Findings, iv.Findings...)
+		v.FailedDetectors = iv.FailedDetectors
 		if iv.Action > v.Action {
 			v.Action = iv.Action
 			v.Reasons = append(v.Reasons, iv.Reasons...)
@@ -59,6 +123,38 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 		}
 	}
 	return v, nil
+}
+
+// Unmatched returns the blocking verdict for a tool call from an identity
+// that no AgentPolicy covers (zero trust), with a TH-AG-004 finding.
+func (uc *DecideToolCall) Unmatched(ctx context.Context, p domain.Profile, call domain.ToolCall) domain.Verdict {
+	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name, Action: domain.ActionBlock,
+		Reasons: []string{"no AgentPolicy for identity \"" + call.Agent + "\" (zero trust)"}}
+	uc.deny(ctx, &v, "TH-AG-004", call)
+	return v
+}
+
+// deny records the finding for a policy denial and publishes it.
+func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain.DetectionID, call domain.ToolCall) {
+	if uc.Inspect == nil || uc.Inspect.Catalog == nil {
+		return
+	}
+	if _, ok := uc.Inspect.Catalog.Lookup(id); !ok {
+		return
+	}
+	d := domain.Detection{ID: id, Score: 1, Detector: "thureon-agent-policy", Message: strings.Join(v.Reasons, "; ")}
+	f := uc.Inspect.findingFor(d, domain.Content{
+		RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol,
+		Attributes: map[string]string{"spiffe_id": call.Agent, "tool": call.Tool, "server": call.Server},
+	}, v.Action, uc.Inspect.Clock.Now())
+	f.Attributes["tool"], f.Attributes["server"] = call.Tool, call.Server
+	v.Detections = append(v.Detections, d)
+	v.Findings = append(v.Findings, f)
+	if uc.Inspect.Publisher != nil {
+		if err := uc.Inspect.Publisher.Publish(ctx, f); err != nil {
+			v.Reasons = append(v.Reasons, "publish failed: "+err.Error())
+		}
+	}
 }
 
 func toolCallInput(c domain.ToolCall) map[string]any {
@@ -85,6 +181,13 @@ func toolRulesInput(rs []domain.ToolRule) []any {
 		out = append(out, map[string]any{"server": orStar(r.Server), "tool": orStar(r.Tool), "args": args})
 	}
 	return out
+}
+
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
 }
 
 func orStar(s string) string {

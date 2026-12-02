@@ -1,0 +1,162 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/outbound/containment"
+	"github.com/thureon/thureon/api/v1alpha1"
+)
+
+func init() { registry = append(registry, agentCommands) }
+
+func agentCommands() []cli.Command {
+	return []cli.Command{
+		{Name: "agent quarantine", Summary: "kill switch: block all traffic of an agent identity on every listed guard (approver key)", Run: runAgentQuarantine},
+		{Name: "agent release", Summary: "lift a runtime quarantine (approver key)", Run: runAgentRelease},
+		{Name: "agent grant", Summary: "grant an agent task-scoped tools for a TTL (approver key)", Run: runAgentGrant},
+		{Name: "agent containment", Summary: "render AgentPolicy containment into Tetragon, Falco and NetworkPolicy YAML", Run: runAgentContainment},
+	}
+}
+
+// guardCall sends one approver request to every guard; the kill switch must
+// reach all replicas, so a failure on any of them fails the command.
+func guardCall(ctx context.Context, env *cli.Env, apis []string, method, path string, body any) int {
+	if len(apis) == 0 {
+		apis = []string{"http://127.0.0.1:8080"}
+	}
+	key := env.Getenv("THUREON_APPROVER_KEY")
+	var b []byte
+	if body != nil {
+		b, _ = json.Marshal(body)
+	}
+	rc := 0
+	for _, api := range apis {
+		req, _ := http.NewRequestWithContext(ctx, method, strings.TrimRight(api, "/")+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		} else if u := env.Getenv("USER"); u != "" {
+			req.Header.Set("X-Thureon-Approver", u) // keyless local guard only
+		}
+		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			fmt.Fprintf(env.Err, "%s: %v\n", api, err)
+			rc = 1
+			continue
+		}
+		out, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		fmt.Fprintf(env.Out, "%s: %d %s\n", api, resp.StatusCode, strings.TrimSpace(string(out)))
+		if resp.StatusCode >= 300 {
+			rc = 1
+		}
+	}
+	return rc
+}
+
+func runAgentQuarantine(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "agent quarantine")
+	var apis cli.StringList
+	fs.Var(&apis, "api", "thureon-guard Scan API URL (repeat for every replica)")
+	agent := fs.String("agent", "", "SPIFFE id to quarantine (exact)")
+	reason := fs.String("reason", "", "why (audited)")
+	until := fs.String("until", "", "RFC 3339 end; empty: until released")
+	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || *reason == "" {
+		fmt.Fprintln(env.Err, "usage: thureon agent quarantine --agent spiffe://... --reason TEXT [--until RFC3339] --api URL [--api URL ...]")
+		return 2
+	}
+	return guardCall(ctx, env, apis, http.MethodPost, "/v1/quarantine", map[string]string{"agent": *agent, "reason": *reason, "until": *until})
+}
+
+func runAgentRelease(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "agent release")
+	var apis cli.StringList
+	fs.Var(&apis, "api", "thureon-guard Scan API URL (repeatable)")
+	agent := fs.String("agent", "", "SPIFFE id")
+	if _, err := cli.Parse(fs, args); err != nil || *agent == "" {
+		fmt.Fprintln(env.Err, "usage: thureon agent release --agent spiffe://... --api URL")
+		return 2
+	}
+	return guardCall(ctx, env, apis, http.MethodDelete, "/v1/quarantine?agent="+urlQuery(*agent), nil)
+}
+
+func runAgentGrant(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "agent grant")
+	var apis, tools cli.StringList
+	fs.Var(&apis, "api", "thureon-guard Scan API URL (repeatable)")
+	fs.Var(&tools, "tool", "server/tool glob (repeatable)")
+	agent := fs.String("agent", "", "SPIFFE id")
+	ttl := fs.String("ttl", "15m", "lifetime")
+	maxCalls := fs.Int("max-calls", 0, "maximum calls (0: unlimited)")
+	session := fs.String("session", "", "bind to one session or task id")
+	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || len(tools) == 0 {
+		fmt.Fprintln(env.Err, "usage: thureon agent grant --agent spiffe://... --tool server/tool [--tool ...] [--ttl 15m] [--max-calls N] [--session ID] --api URL")
+		return 2
+	}
+	return guardCall(ctx, env, apis, http.MethodPost, "/v1/grants", map[string]any{"agent": *agent, "tools": []string(tools),
+		"ttl": *ttl, "max_calls": *maxCalls, "session": *session})
+}
+
+func runAgentContainment(_ context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "agent containment")
+	ns := fs.String("n", "default", "namespace of the agent workloads")
+	paths, err := cli.Parse(fs, args)
+	if err != nil || len(paths) == 0 {
+		fmt.Fprintln(env.Err, "usage: thureon agent containment [-n NAMESPACE] agentpolicy.yaml|DIR ...")
+		return 2
+	}
+	n := 0
+	for _, p := range paths {
+		var policies []*v1alpha1.AgentPolicy
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			b, err := v1alpha1.LoadDir(p)
+			if err != nil {
+				fmt.Fprintln(env.Err, err)
+				return 2
+			}
+			policies = b.AgentPolicies
+		} else {
+			ap, err := v1alpha1.LoadAgentPolicy(p)
+			if err != nil {
+				fmt.Fprintln(env.Err, err)
+				return 2
+			}
+			policies = []*v1alpha1.AgentPolicy{ap}
+		}
+		for _, ap := range policies {
+			if ap.Spec.Containment == nil {
+				continue
+			}
+			r, err := containment.Render(ap, *ns)
+			if err != nil {
+				fmt.Fprintln(env.Err, err)
+				return 2
+			}
+			fmt.Fprintf(env.Out, "---\n%s", r.TracingPolicy)
+			if r.NetworkPolicy != nil {
+				fmt.Fprintf(env.Out, "---\n%s", r.NetworkPolicy)
+			}
+			fmt.Fprintf(env.Out, "---\n# Falco rules (load with falco -r or the Helm chart's customRules)\n# %s\n",
+				strings.ReplaceAll(strings.TrimSpace(string(r.FalcoRules)), "\n", "\n# "))
+			n++
+		}
+	}
+	if n == 0 {
+		fmt.Fprintln(env.Err, "no AgentPolicy with spec.containment found")
+		return 1
+	}
+	return 0
+}
+
+func urlQuery(s string) string {
+	return strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B", " ", "%20", "?", "%3F").Replace(s)
+}

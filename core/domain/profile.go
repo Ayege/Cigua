@@ -32,6 +32,9 @@ type Profile struct {
 	// AllowedRenderDomains are hosts whose markdown images and links in
 	// responses are trusted (TH-EXF-001); subdomains match.
 	AllowedRenderDomains []string
+	// Multimodal limits extraction and sets the action for parts that cannot
+	// be inspected (ADR-0014).
+	Multimodal MultimodalPolicy
 }
 
 // DefaultProfile returns the built-in "default" profile.

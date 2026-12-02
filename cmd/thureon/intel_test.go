@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/adapters/outbound/intel"
 	"github.com/thureon/thureon/catalog"
 )
 
@@ -91,5 +92,41 @@ func TestIntelExitCriterion(t *testing.T) {
 	}
 	if code, out := run("intel", "list", "--malicious"); code != 0 || !strings.Contains(out, "MAL-2026-9") || strings.Contains(out, "GHSA-test") {
 		t.Fatalf("list: exit %d\n%s", code, out)
+	}
+}
+
+// `intel sync --names-list` fills the registry-name snapshot the guard uses
+// for TH-CODE-004, without any advisory query.
+func TestIntelSyncNames(t *testing.T) {
+	cache := t.TempDir()
+	list := filepath.Join(t.TempDir(), "pypi.txt")
+	if err := os.WriteFile(list, []byte("requests\nnumpy\nlangchain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(k string) string {
+			if k == "THUREON_INTEL_DIR" {
+				return cache
+			}
+			return ""
+		}}
+		return newApp().Run(context.Background(), env, args), out.String()
+	}
+	if code, out := run("intel", "sync", "--no-watchlist", "--names-list", "PyPI="+list, "--names-min", "2"); code != 0 || !strings.Contains(out, "names: PyPI 3") {
+		t.Fatalf("names sync: exit %d\n%s", code, out)
+	}
+	if code, out := run("intel", "sync", "--no-watchlist", "--names-list", "PyPI="+list); code != 0 || !strings.Contains(out, "expected at least 1000") {
+		t.Fatalf("a list below the floor must be reported and keep the previous snapshot: exit %d\n%s", code, out)
+	}
+	x := &intel.NameIndex{Dir: cache}
+	if err := x.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if e, cov := x.Lookup("PyPI", "numpy"); !e || !cov {
+		t.Fatal("numpy missing from the snapshot")
+	}
+	if code, _ := run("intel", "sync", "--names", "cargo"); code != 2 {
+		t.Fatal("unknown registry must be refused")
 	}
 }

@@ -15,12 +15,18 @@ import (
 
 func serve(t *testing.T, srv pluginv1.DetectorServer) string {
 	t.Helper()
+	return serveWith(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+}
+
+// serveWith starts a gRPC server with the given registrations on a free port.
+func serveWith(t *testing.T, register func(*grpc.Server)) string {
+	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := grpc.NewServer()
-	pluginv1.RegisterDetectorServer(s, srv)
+	register(s)
 	go func() { _ = s.Serve(lis) }()
 	t.Cleanup(s.Stop)
 	return lis.Addr().String()

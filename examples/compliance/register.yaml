@@ -1,0 +1,44 @@
+# AI system register (Phase 20.4): AIAssets with spec.register. In a cluster
+# the operator discovers the assets and people add spec.register; the
+# operator keeps the register across inventory runs. Locally, pass this file
+# to `thureon compliance report --register` or `thureon compliance cards`.
+apiVersion: thureon.dev/v1alpha1
+kind: AIAsset
+metadata:
+  name: support-bot
+  namespace: ai
+spec:
+  kind: endpoint
+  name: support-bot
+  location: ai/deployment/support-bot
+  properties:
+    version: "1.4"
+    image: ghcr.io/example/support-bot@sha256:0b3e0d5c1f9b7a2d4c6e8f00112233445566778899aabbccddeeff0011223344
+  register:
+    owner: customer-support-ml
+    purpose: Answers customer questions and drafts refunds for human approval
+    riskTier: high
+    dataCategories: [personal, financial]
+    approval:
+      approvedBy: ciso@example.com
+      approvedAt: "2026-11-15"
+      expires: "2027-11-15"
+    controls: [risk_management, data_governance, logging, transparency, human_oversight]
+---
+apiVersion: thureon.dev/v1alpha1
+kind: AIAsset
+metadata:
+  name: code-review-agent
+  namespace: dev
+spec:
+  kind: agent
+  name: code-review-agent
+  location: dev/deployment/code-review-agent
+  register:
+    owner: platform-team
+    purpose: Comments on pull requests
+    riskTier: minimal
+    dataCategories: [source-code]
+    approval:
+      approvedBy: eng-director@example.com
+      approvedAt: "2026-10-01"

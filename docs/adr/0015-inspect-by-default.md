@@ -1,0 +1,104 @@
+# ADR-0015: Inspect by default, and fail closed on what cannot be read
+
+- Status: Accepted
+- Date: 2026-12-02
+
+## Context
+
+A black-box test of the guard on 2026-12-02 found about 70 ways to get
+content or tool calls past it. Almost all had one of four causes:
+
+1. **Allowlisted fields.** The parser named the fields it inspected (user
+   messages, tool results, `content[].text`). Everything else passed
+   unseen: assistant history, unknown roles, tool descriptions, new block
+   types, `reasoning_content`, MCP `structuredContent` and resources.
+2. **Raw-text fallback.** A path the guard did not know, a JSON-RPC batch, an
+   escaped `"jsonrpc"` key or a body that failed to parse was inspected
+   as raw bytes, or not at all. JSON `\u` escapes then hid the payload, and a
+   body the upstream would still accept was forwarded.
+3. **Streams as text only.** Server-Sent Events were reduced to assistant
+   text, so tool calls in a stream never reached `AgentPolicy`, and MCP
+   results sent over SSE were empty to the guard.
+4. **Size bought a fail-open.** A body over 4 MiB exceeded the gRPC message
+   limit of every detector, a body near 1 MB exceeded a detector's deadline,
+   and the prompt failure mode is open. Padding disabled detection.
+
+Separately, the Scan API listened on all interfaces without keys unless the
+operator set them, anyone who could reach it could approve a pending tool
+call under a made-up name, and tool calls from identities with no
+`AgentPolicy` were allowed unless a flag was set.
+
+## Decision
+
+1. **Every string is inspected.** The guard decodes the JSON document and
+   walks all of it. Known fields decide direction and role (system text,
+   tool results, tool calls). Every other string is inspected as untrusted
+   content in the direction of the message. Only short single-token protocol
+   constants (no spaces) under a fixed set of keys (`role`, `type`, `model`,
+   ids) are skipped, and only for protocols the guard knows; for any other JSON API nothing is
+   skipped (`FormatJSON`).
+2. **The protocol is decided from the decoded document**, not from bytes.
+   JSON-RPC batches are supported. The path is normalized (query, trailing
+   slash).
+3. **A body the guard cannot read the way the upstream will is refused.**
+   Malformed JSON on a JSON API and any object with a duplicate key are
+   blocked (400 for requests, 502 for upstream replies), whatever the
+   failure mode. This extends SEC-01.
+4. **Streams are reassembled.** SSE and newline-delimited JSON are parsed
+   event by event. Text fragments are joined per JSON path, tool-call
+   fragments per call (OpenAI, Anthropic, Open Responses), complete calls in
+   an event are found by shape (Gemini, Ollama, Bedrock), and JSON-RPC
+   messages inside a stream are inspected as MCP.
+5. **Binary payloads are not text.** A base64 blob or `data:` URL is
+   inspected when it decodes to text. Otherwise it is counted and left to
+   the Extractor pre-pass (ADR-0014).
+6. **Content is windowed, and size fails closed.** A body larger than 64 KiB
+   is sent to each detector in overlapping 64 KiB windows, at most four at a
+   time, with a deadline that grows with the window count up to ten times
+   the profile's detector timeout. If a detector still fails on such a body,
+   the runtime policy blocks it. Small content keeps the profile's failure
+   mode.
+7. **Secure defaults.**
+   - With no API key, the Scan API refuses `/v1` calls unless it listens on
+     loopback or `-allow-unauthenticated-scan-api` is set.
+   - Only approver keys (`THUREON_APPROVER_KEYS`) decide approvals. The
+     approver recorded is the key's name; the `X-Thureon-Approver` header is
+     used only when the API has no keys at all (local use).
+   - An API key can be bound to the agent identities it may act for.
+   - `-require-agent-policy` defaults to true. It applies once at least one
+     `AgentPolicy` is loaded, so a chat-only deployment is not affected.
+8. **The property is tested, not only the cases.** `FuzzCanary` checks that
+   a marker placed in any string of any JSON body either reaches a detector
+   or the body is refused. The cases found are kept as a regression suite.
+
+## Consequences
+
+- More text reaches the detectors: assistant history, tool definitions and
+  metadata. Latency and false positives can rise. Tool definitions are
+  inspected as `TOOL_RESULT`, which fails closed by default, so an agent
+  request is blocked while a detector for that direction is down.
+- Requests with duplicate keys or trailing bytes, which some clients send by
+  mistake, are now rejected.
+- Deployments that used the Scan API without keys from other pods must set
+  `guard.apiKeysSecret` or opt out explicitly. Deployments with at least one
+  `AgentPolicy` must cover every identity that makes tool calls.
+- A very large body costs many detector calls. With a slow detector it is
+  blocked instead of passed. Profiles that expect long documents should raise
+  `detectorTimeoutMs` or run faster detectors.
+- Streams are still buffered in full before the client sees them. Inspecting
+  while streaming is a separate design (open item).
+
+## Alternatives considered
+
+- **Extend the allowlist with the missing fields.** Rejected: providers add
+  fields faster than a list can follow, and each miss is a silent bypass.
+- **Raise the gRPC message limit to the body cap.** Rejected as the only
+  measure: it needs every third-party plugin to raise its own limit, and a
+  detector that takes seconds per megabyte still times out.
+- **Fail closed for every detector failure.** Rejected: an outage of one
+  detector would stop all chat traffic. Failing closed only above one window
+  removes the attacker's lever without changing availability for normal
+  prompts.
+- **Refuse to start without API keys.** Rejected: the liveness probe and
+  ext_proc share the process. Locking the API has the same effect and keeps
+  the pod healthy.

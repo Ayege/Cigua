@@ -1,0 +1,105 @@
+package pluginrt
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/thureon/thureon/core/domain"
+)
+
+// IndexEntry is one plugin in plugins/index.yaml.
+type IndexEntry struct {
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Version    string `json:"version,omitempty"`
+	Status     string `json:"status"`
+	Detections []string
+	// ADR-0019 lifecycle: support tier and owner.
+	Tier  string `json:"tier,omitempty"`  // supported | community | deprecated
+	Owner string `json:"owner,omitempty"` // a maintainer handle or team
+	// ScoredAs is the detector name in the plugin's Bench scorecards (from
+	// its `bench:` paths, e.g. "all-scanners" for the reference scanners).
+	ScoredAs string `json:"-"`
+}
+
+// LoadIndex reads plugins/index.yaml. Unknown keys are allowed: the index
+// also documents governance (upstream, license, scorecard, notes).
+func LoadIndex(path string) ([]IndexEntry, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- operator-provided path
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		Plugins []struct {
+			IndexEntry
+			Detections []string `json:"detections"`
+			Bench      any      `json:"bench"`
+		} `json:"plugins"`
+	}
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	out := make([]IndexEntry, 0, len(f.Plugins))
+	for _, p := range f.Plugins {
+		e := p.IndexEntry
+		e.Detections = p.Detections
+		e.ScoredAs = e.Name
+		var first string
+		switch b := p.Bench.(type) {
+		case string:
+			first = b
+		case []any:
+			if len(b) > 0 {
+				first, _ = b[0].(string)
+			}
+		}
+		if base := filepath.Base(first); strings.Contains(base, "@") {
+			e.ScoredAs = base[:strings.Index(base, "@")]
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// LifecycleProblems checks the ADR-0019 rules: every plugin that is not
+// rejected or test-only has an owner and a tier; at most two supported
+// plugins per detection category; deprecated plugins are reported (warn).
+func LifecycleProblems(entries []IndexEntry, cat *domain.Catalog) (errs, warns []string) {
+	supported := map[domain.Category][]string{}
+	for _, e := range entries {
+		switch e.Status {
+		case "rejected", "test-only", "candidate":
+			continue
+		}
+		if e.Owner == "" {
+			errs = append(errs, fmt.Sprintf("plugin %s has no owner (ADR-0019: a plugin without an owner is deprecated)", e.Name))
+		}
+		switch e.Tier {
+		case "supported", "community":
+		case "deprecated":
+			warns = append(warns, fmt.Sprintf("plugin %s is deprecated and will be removed after one minor release", e.Name))
+		default:
+			errs = append(errs, fmt.Sprintf("plugin %s has tier %q (want supported, community or deprecated)", e.Name, e.Tier))
+		}
+		if e.Tier != "supported" || e.Kind != "Detector" {
+			continue
+		}
+		seen := map[domain.Category]bool{}
+		for _, id := range e.Detections {
+			if ce, ok := cat.Lookup(domain.DetectionID(id)); ok && !seen[ce.Category] {
+				seen[ce.Category] = true
+				supported[ce.Category] = append(supported[ce.Category], e.Name)
+			}
+		}
+	}
+	for c, names := range supported {
+		if len(names) > 2 {
+			errs = append(errs, fmt.Sprintf("category %s has %d supported detector plugins %v; ADR-0019 allows at most 2", c, len(names), names))
+		}
+	}
+	return errs, warns
+}

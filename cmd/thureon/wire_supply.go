@@ -163,7 +163,7 @@ func runVerify(ctx context.Context, env *cli.Env, args []string) int {
 		err = attest.VerifyModel(paths[0], st)
 	}
 	if err != nil {
-		fmt.Fprintf(env.Out, "FAIL %s: %v\n", paths[0], err)
+		fmt.Fprintf(env.Out, "FAIL %s: %v (TH-SC-003)\n", paths[0], err)
 		return 1
 	}
 	fmt.Fprintf(env.Out, "OK %s: signature and contents verified\n", paths[0])
@@ -325,7 +325,7 @@ func runAdmit(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	if !dec.Allowed {
-		fmt.Fprintf(env.Out, "DENY %s\n", *digest)
+		fmt.Fprintf(env.Out, "DENY %s (TH-SC-003)\n", *digest)
 		for _, r := range dec.Reasons {
 			fmt.Fprintln(env.Out, "  -", r)
 		}

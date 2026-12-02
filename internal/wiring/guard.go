@@ -9,15 +9,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
-	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/thureon/thureon/adapters/inbound/guard"
 	"github.com/thureon/thureon/adapters/outbound/events"
+	"github.com/thureon/thureon/adapters/outbound/intel"
 	"github.com/thureon/thureon/adapters/outbound/opa"
 	"github.com/thureon/thureon/adapters/outbound/pluginrt"
 	"github.com/thureon/thureon/adapters/outbound/store"
@@ -33,7 +33,7 @@ import (
 // GuardOptions configure the runtime guard.
 type GuardOptions struct {
 	ConfigDir          string // SecurityProfile, GatewayPolicy, AgentPolicy YAML
-	PluginsFile        string // Detector plugins
+	PluginsFile        string // Detector and Extractor plugins
 	PolicyDirs         []string
 	DefaultProfile     string // profile name used when no GatewayPolicy matches
 	RequireAgentPolicy bool
@@ -47,7 +47,13 @@ type GuardOptions struct {
 	// IntelDir is the threat-intel cache (`thureon intel sync`) used by the
 	// built-in package detector (TH-CODE-002). Empty: typosquat checks only.
 	IntelDir string
-	// NoBuiltinDetectors disables the built-in rules (TH-EXF-001, TH-CODE-002/003).
+	// ScorecardDir holds Bench scorecards; verdicts then carry each fired
+	// detector's measured recall and FPR (ADR-0018). Empty: the first of
+	// $THUREON_SCORECARDS, /usr/share/thureon/scorecards, bench/scorecards
+	// that exists.
+	ScorecardDir string
+	// NoBuiltinDetectors disables the built-in rules (TH-EXF-001,
+	// TH-CODE-001..004, TH-AG-006, TH-SPL-001).
 	NoBuiltinDetectors bool
 }
 
@@ -72,6 +78,11 @@ type snapshot struct {
 	prices       map[string]guard.Price
 	bundle       *v1alpha1.Bundle
 	fingerprint  string
+	// Phase 17: per-route MCP authorization and credential audience, and
+	// CRD-backed quarantines.
+	mcpAuth     map[string]*guard.MCPAuthPolicy
+	credAud     map[string]string
+	quarantines []domain.Quarantine
 }
 
 // Reload re-reads the config directory; on error the previous configuration
@@ -128,7 +139,18 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		profiles[name] = dp
 	}
 	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
-		prices: map[string]guard.Price{}, bundle: b}
+		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{}}
+	for _, q := range b.Quarantines {
+		e := domain.Quarantine{Agent: q.Spec.Agent, Reason: q.Spec.Reason, By: "AgentQuarantine " + q.Name, Source: "crd"}
+		if q.Spec.Until != "" {
+			t, err := time.Parse(time.RFC3339, q.Spec.Until)
+			if err != nil {
+				return nil, fmt.Errorf("agentquarantine %s: until must be RFC 3339", q.Name)
+			}
+			e.Until = t
+		}
+		sn.quarantines = append(sn.quarantines, e)
+	}
 	if o.DefaultProfile != "" {
 		p, ok := profiles[o.DefaultProfile]
 		if !ok {
@@ -146,6 +168,20 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			sn.routeProfile[gp.Spec.TargetRef] = p
 		} else if gp.Spec.Profile != "" {
 			return nil, fmt.Errorf("gatewaypolicy %s references unknown profile %q", gp.Name, gp.Spec.Profile)
+		}
+		if a := gp.Spec.MCPAuth; a != nil {
+			pol := &guard.MCPAuthPolicy{Resource: a.Resource, AuthorizationServers: a.AuthorizationServers,
+				RequiredScopes: a.RequiredScopes, KeepToken: a.KeepToken}
+			for _, is := range a.Issuers {
+				pol.Issuers = append(pol.Issuers, guard.MCPIssuer{Issuer: is.Issuer, JWKS: []byte(is.JWKS)})
+			}
+			if err := pol.Compile(); err != nil {
+				return nil, fmt.Errorf("gatewaypolicy %s: %w", gp.Name, err)
+			}
+			sn.mcpAuth[gp.Spec.TargetRef] = pol
+		}
+		if gp.Spec.CredentialAudience != "" {
+			sn.credAud[gp.Spec.TargetRef] = gp.Spec.CredentialAudience
 		}
 		for _, pr := range gp.Spec.Providers {
 			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
@@ -182,34 +218,66 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if err != nil {
 		return nil, err
 	}
-	pol, err := opa.New(o.PolicyDirs...)
+	exts, err := pluginrt.NewGRPCExtractors(ctx, cfg.OfKind("Extractor"))
 	if err != nil {
 		dets.Close()
+		return nil, err
+	}
+	closeAll := func() { dets.Close(); exts.Close() }
+	pol, err := opa.New(o.PolicyDirs...)
+	if err != nil {
+		closeAll()
 		return nil, err
 	}
 	cat := catalog.Default()
 	var runner ports.DetectorRunner = dets
 	if !o.NoBuiltinDetectors {
-		runner = app.MultiDetectors{dets, BuiltinDetectors(o.IntelDir)}
+		runner = app.NewMultiDetectors(dets, BuiltinDetectors(o.IntelDir))
 	}
 	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	if dir := scorecardDir(o.ScorecardDir); dir != "" {
+		if cards, err := (store.Scorecards{Dir: dir}).List(ctx); err == nil && len(cards) > 0 {
+			qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {
+				for _, r := range runner.Detectors() {
+					if r.Name == name {
+						return r.Version
+					}
+				}
+				return ""
+			}}
+			inspect.Quality = qi.Quality
+		}
+	}
 	if o.Sink != "" {
 		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "thureon/guard", Catalog: cat,
 			Product: ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: o.Version}}
 	}
-	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect}
+	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}},
+		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}}}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 	}
-	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: dets.Close, opts: o}
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, opts: o}
 	g.snap.Store(sn)
+	quarantines := &app.Quarantines{Clock: sys.Clock{}}
+	quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
-		PriceFor:           func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
-		Budget:             &guard.TokenBudget{Limits: sn.budget},
+		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
+		Budget:     &guard.TokenBudget{Limits: sn.budget},
+		Extract:    &app.ExtractParts{Extractors: exts},
+		Quarantine: quarantines,
+		MCPAuth: func(route string) *guard.MCPAuthPolicy {
+			return g.snap.Load().mcpAuth[route]
+		},
+		CredentialRoute: func(route string) (guard.CredentialRoute, bool) {
+			aud, ok := g.snap.Load().credAud[route]
+			return guard.CredentialRoute{Audience: aud}, ok
+		},
 		Approvals:          &app.ApproveToolCalls{Store: &store.MemoryApprovals{}, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 		RequireAgentPolicy: o.RequireAgentPolicy,
+		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
 		Profile: func(route string) domain.Profile {
 			cur := g.snap.Load()
 			if p, ok := cur.routeProfile[route]; ok {
@@ -223,7 +291,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 					return p, true
 				}
 				for _, pat := range p.Agents {
-					if globMatch(pat, agent) {
+					if domain.GlobMatch(pat, agent) {
 						return p, true
 					}
 				}
@@ -242,27 +310,36 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	return g, nil
 }
 
-// globMatch matches "*" across any characters, including "/" (same semantics
-// as the Rego bundle's glob.match with null delimiters).
-func globMatch(pattern, s string) bool {
-	if pattern == s || pattern == "*" {
-		return true
-	}
-	re := "^" + strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*") + "$"
-	ok, _ := regexp.MatchString(re, s)
-	return ok
-}
-
 // Current returns the currently active configuration bundle.
 func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
 
-// BuiltinDetectors returns the built-in rules: exfiltration URLs (TH-EXF-001)
-// and package installs (TH-CODE-002/003) checked against the AI package
-// watchlist and, when intelDir is set, the local threat-intel cache.
+// BuiltinDetectors returns the built-in rules: exfiltration URLs
+// (TH-EXF-001), system-prompt leaks (TH-SPL-001), dangerous commands
+// (TH-CODE-001, TH-AG-006) and package installs (TH-CODE-002/003/004)
+// checked against the AI package watchlist and, when intelDir is set, the
+// local threat-intel cache and registry-name snapshots.
 func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 	pg := &app.PackageGuard{Watchlist: catalog.AIPackages(), Clock: sys.Clock{}}
 	if intelDir != "" {
 		pg.Advisories = &store.Advisories{Dir: intelDir}
+		// Registry-name snapshots (`intel sync --names`), for TH-CODE-004.
+		names := &intel.NameIndex{Dir: intelDir}
+		go func() { _ = names.Load() }() // in the background: startup does not wait for millions of names
+		pg.Names = names
 	}
 	return &app.BuiltinDetectors{Packages: pg}
+}
+
+// scorecardDir resolves where Bench scorecards are read from.
+func scorecardDir(explicit string) string {
+	cands := []string{explicit, os.Getenv("THUREON_SCORECARDS"), "/usr/share/thureon/scorecards", filepath.Join("bench", "scorecards")}
+	for _, c := range cands {
+		if c == "" {
+			continue
+		}
+		if st, err := os.Stat(c); err == nil && st.IsDir() { // #nosec G703 -- operator-chosen directory, only stat
+			return c
+		}
+	}
+	return ""
 }

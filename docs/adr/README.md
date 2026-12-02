@@ -20,3 +20,11 @@ new ADR that supersedes it and update the old one's status.
 | [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted |
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
+| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
+| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted |
+| [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
+| [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
+| [0019](0019-plugin-lifecycle.md) | Plugin lifecycle: support tiers, deprecation, quarantine | Accepted |
+| [0020](0020-standards-posture.md) | Standards posture: build on existing standards, contribute upstream | Accepted |
+| [0021](0021-oscal-compliance-evidence.md) | Compliance evidence as OSCAL, never a conformity claim | Accepted |
+| [0025](0025-built-in-console.md) | A built-in web console | Accepted |

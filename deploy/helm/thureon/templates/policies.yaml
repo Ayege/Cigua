@@ -21,6 +21,26 @@ spec:
   ingress:
     - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: thureon-guard}}}]
   egress: []
+{{- if .Values.broker.enabled }}
+---
+# Credential broker: mTLS ingress from the guard only (metrics port open for
+# scraping); egress to DNS and HTTPS (token endpoints, Kubernetes API).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: thureon-broker
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: thureon-broker}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: thureon-guard}}}]
+      ports: [{port: 8443, protocol: TCP}]
+    - ports: [{port: 9090, protocol: TCP}]
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]
+{{- end }}
 {{- end }}
 {{- if .Values.prometheusRule.enabled }}
 ---

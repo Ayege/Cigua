@@ -20,7 +20,7 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 |---|---|---|---|
 | Entities | `core/domain` | `Finding`, `Verdict`, `Asset`, `Detection`, `Campaign`, `TrustDecision`, `RiskScore`; value objects `Severity`, `Action`, `Category` | stdlib only |
 | Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `DecideToolCall`, `ScoreRisk`, `TrustSkill`, `RunBench`, `RunScanBench`, `GateBench`, `Normalize` (pre-pass) | `core/domain`, `core/ports` |
-| Ports | `core/ports` | `DetectorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `Clock`, `IDGen` | `core/domain` |
+| Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `Clock`, `IDGen` | `core/domain` |
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF, CycloneDX, PolicyReport, CLI table/JSON | domain |
 | Drivers | `cmd/` | `thureon`, `thureon-guard`, `thureon-operator`, `thureon-worker` | everything (wiring only) |
@@ -110,7 +110,9 @@ flowchart LR
 
 - **Plugin kinds:** `Detector` (inline gRPC, latency-bound), `Scanner` (batch
   container emitting CloudEvents), `TargetAdapter` (red-team connector, gRPC),
-  `InventorySource` (discovery job emitting CycloneDX).
+  `InventorySource` (discovery job emitting CycloneDX), `Extractor` (gRPC,
+  sandboxed: turns images, audio and documents into text once, before
+  detection; [ADR-0014](adr/0014-multimodal-extraction.md)).
 - **Inline decision:** the guard fans out to detectors in parallel with
   per-detector deadlines; OPA (`data.thureon.runtime.decision`) combines
   detections with the `SecurityProfile` into ALLOW | BLOCK | REDACT | FLAG.

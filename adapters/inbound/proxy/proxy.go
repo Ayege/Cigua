@@ -54,7 +54,17 @@ func (p *Proxy) Handler() http.Handler {
 			return
 		}
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.Path, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
-			RequestEncoding: r.Header.Get("Content-Encoding")}
+			RequestEncoding: r.Header.Get("Content-Encoding"), Session: r.Header.Get("X-Thureon-Session")}
+		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, r.Header.Get("Authorization")); auth.Refused {
+			for k, v := range auth.Headers {
+				w.Header().Set(k, v)
+			}
+			w.WriteHeader(auth.Status)
+			_, _ = w.Write(auth.Body)
+			return
+		} else if auth.StripAuthorization {
+			r.Header.Del("Authorization")
+		}
 		out := p.Engine.Request(r.Context(), m, body)
 		if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 			writeBlock(w, out)
@@ -62,17 +72,26 @@ func (p *Proxy) Handler() http.Handler {
 		}
 		if out.Mutated {
 			body = out.Body
-			if out.Decoded {
-				r.Header.Del("Content-Encoding") // the redacted body is identity-encoded
-			}
 		}
+		if out.DropContentEncoding() {
+			r.Header.Del("Content-Encoding")
+		}
+		for _, h := range out.RemoveHeaders {
+			r.Header.Del(h)
+		}
+		for k, v := range out.SetHeaders {
+			r.Header.Set(k, v)
+		}
+		m.System = out.System
 		if r.Header.Get("X-Thureon-Grounding") == "prompt" {
 			m.Grounding = out.Prompt
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		r.Header.Set("Content-Length", strconv.Itoa(len(body)))
-		r.Header.Del("Accept-Encoding") // keep upstream responses inspectable
+		if p.InspectResponses {
+			r.Header.Del("Accept-Encoding") // keep upstream responses inspectable (as ext_proc does)
+		}
 		r = r.WithContext(contextWith(r, &state{meta: m, format: out.Format}))
 		rp.ServeHTTP(w, r)
 	})
@@ -99,12 +118,11 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		body = out.Body
 		resp.StatusCode = out.Status
 		resp.Header.Set("Content-Type", "application/json")
-		resp.Header.Del("Content-Encoding")
 	case out.Mutated:
 		body = out.Body
-		if out.Decoded {
-			resp.Header.Del("Content-Encoding")
-		}
+	}
+	if out.DropContentEncoding() {
+		resp.Header.Del("Content-Encoding")
 	}
 	resp.Header.Set("X-Thureon-Action", out.Action.String())
 	resp.Body = io.NopCloser(bytes.NewReader(body))

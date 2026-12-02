@@ -113,6 +113,43 @@ spec:
                 type: integer
               maxRiskScore:
                 type: integer
+              multimodal:
+                description: |-
+                  Multimodal bounds extraction of images, audio and documents and sets
+                  the action for parts that cannot be inspected (ADR-0014).
+                properties:
+                  maxBytes:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  maxFrames:
+                    minimum: 1
+                    type: integer
+                  maxPages:
+                    minimum: 1
+                    type: integer
+                  maxSeconds:
+                    minimum: 1
+                    type: integer
+                  maxTextBytes:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  timeoutMs:
+                    minimum: 1
+                    type: integer
+                  unresolved:
+                    description: |-
+                      Unresolved is the action for parts that cannot be inspected (remote
+                      URLs, unsupported types, extractor errors) in prompts and responses.
+                      Tool results are always blocked. Default flag; allow is not accepted.
+                    enum:
+                    - flag
+                    - redact
+                    - require_approval
+                    - block
+                    type: string
+                type: object
             type: object
         required:
         - spec
