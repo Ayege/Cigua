@@ -1,0 +1,92 @@
+package domain
+
+import "time"
+
+// Span marks a byte range in inspected content.
+type Span struct {
+	Start, End int
+}
+
+// Content is one unit of traffic or text to inspect.
+type Content struct {
+	RequestID  string
+	Direction  Direction
+	Protocol   Protocol
+	Body       []byte
+	Grounding  []byte            // reference context for contextual-grounding checks
+	Attributes map[string]string // spiffe_id, model, tool, tenant, language, format
+}
+
+// Detection is what a detector plugin reports for one catalog id.
+type Detection struct {
+	ID       DetectionID
+	Score    float64 // 0..1 confidence
+	Spans    []Span
+	Detector string // plugin name
+	Message  string
+}
+
+// Resource identifies what a finding is about.
+type Resource struct {
+	Kind     string // "content", "file", "model", "mcp_server", "skill", "k8s:Deployment", "endpoint", ...
+	Name     string
+	Location string // path, URL or namespace/name
+	Line     int    // 1-based line for file findings, 0 if not applicable
+	Digest   string // sha256:... when known
+}
+
+// Finding is Thureon's single, serialization-agnostic finding model. Presenters
+// render it as OCSF, SARIF, PolicyReport or CLI tables.
+type Finding struct {
+	ID          string
+	DetectionID DetectionID
+	Title       string
+	Category    Category
+	Severity    Severity
+	Score       float64
+	Source      string // detector, scanner or rule that produced it
+	Resource    Resource
+	Message     string
+	Evidence    string // short, redacted excerpt; never the full payload
+	Action      Action // action taken (runtime) or recommended
+	Time        time.Time
+	Remediation string
+	Attributes  map[string]string
+}
+
+// AtLeast reports whether the finding's severity is >= min.
+func (f Finding) AtLeast(min Severity) bool { return f.Severity >= min }
+
+// Decision is the policy engine's answer to any query.
+type Decision struct {
+	Action  Action
+	Allowed bool
+	Reasons []string
+	ID      string         // decision id for audit
+	Extra   map[string]any // rule-specific output
+}
+
+// Verdict is the outcome of inspecting one Content.
+type Verdict struct {
+	RequestID       string
+	Action          Action
+	Detections      []Detection
+	Findings        []Finding
+	Reasons         []string
+	DecisionID      string
+	Profile         string
+	FailedDetectors []string
+	Redacted        []byte // replacement body when Action == ActionRedact
+	Latency         time.Duration
+}
+
+// MaxSeverity returns the highest severity among findings.
+func MaxSeverity(fs []Finding) Severity {
+	m := SeverityUnknown
+	for _, f := range fs {
+		if f.Severity > m {
+			m = f.Severity
+		}
+	}
+	return m
+}

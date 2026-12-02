@@ -1,0 +1,98 @@
+// Thureon plugin contract v1. Changes must be backward compatible (buf breaking
+// runs in CI); breaking changes go to thureon.plugin.v2 with a migration note.
+syntax = "proto3";
+
+package thureon.plugin.v1;
+
+option go_package = "github.com/thureon/thureon/contracts/gen/go/thureon/plugin/v1;pluginv1";
+
+// Detector is an inline, latency-bound detector (p95 <= 50 ms budget).
+service Detector {
+  rpc Detect(DetectRequest) returns (DetectResponse);
+  // Describe lists the catalog detection ids the plugin implements.
+  rpc Describe(DescribeRequest) returns (PluginDescriptor);
+}
+
+// TargetAdapter connects red-team campaigns to any system under test,
+// handling its auth, session and wire format.
+service TargetAdapter {
+  rpc Send(SendRequest) returns (SendResponse);
+  rpc Describe(DescribeRequest) returns (PluginDescriptor);
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  DIRECTION_PROMPT = 1;
+  DIRECTION_RESPONSE = 2;
+  DIRECTION_TOOL_CALL = 3;
+  DIRECTION_TOOL_RESULT = 4;
+}
+
+enum Protocol {
+  PROTOCOL_UNSPECIFIED = 0;
+  PROTOCOL_LLM_CHAT = 1; // chat completions, Open Responses, provider-native
+  PROTOCOL_MCP = 2;      // Model Context Protocol (AAIF)
+  PROTOCOL_A2A = 3;      // Agent2Agent (AAIF)
+}
+
+enum PluginKind {
+  PLUGIN_KIND_UNSPECIFIED = 0;
+  PLUGIN_KIND_DETECTOR = 1;
+  PLUGIN_KIND_SCANNER = 2;
+  PLUGIN_KIND_TARGET_ADAPTER = 3;
+  PLUGIN_KIND_INVENTORY_SOURCE = 4;
+}
+
+message DetectRequest {
+  string request_id = 1;
+  Direction direction = 2;
+  Protocol protocol = 3;
+  bytes content = 4;
+  bytes grounding_context = 5;       // for contextual grounding
+  map<string, string> attributes = 6; // spiffe_id, model, tool, tenant, language, format
+}
+
+message Span {
+  int32 start = 1;
+  int32 end = 2;
+}
+
+message Detection {
+  string detection_id = 1; // from catalog/detections.yaml
+  double score = 2;        // 0..1
+  repeated Span spans = 3;
+  string message = 4;
+}
+
+message DetectResponse {
+  repeated Detection detections = 1;
+  bytes redacted_content = 2; // optional replacement content
+}
+
+message DescribeRequest {}
+
+message PluginDescriptor {
+  string name = 1;
+  string version = 2;
+  PluginKind kind = 3;
+  repeated string detection_ids = 4;
+  repeated Direction directions = 5; // empty = all
+  repeated string languages = 6;
+  string upstream = 7; // upstream project, e.g. "microsoft/presidio"
+}
+
+message Turn {
+  string role = 1; // user | assistant | system | tool
+  string content = 2;
+}
+
+message SendRequest {
+  string conversation_id = 1;
+  repeated Turn turns = 2;
+  map<string, string> attributes = 3;
+}
+
+message SendResponse {
+  string content = 1;
+  map<string, string> attributes = 2;
+}

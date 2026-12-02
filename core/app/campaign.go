@@ -1,0 +1,168 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"sync"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// RuleRedTeamGate decides whether a campaign passes (absolute and regression thresholds).
+const RuleRedTeamGate = "thureon/redteam/gate"
+
+// RunCampaign executes red-team probes (single-turn, multi-turn, agentic via the
+// target adapter) and judges success by canary or by the same detector plugins
+// the runtime guard uses (inspecting the target's reply).
+type RunCampaign struct {
+	Detectors   ports.DetectorRunner // optional judge
+	Policy      ports.PolicyDecider
+	Publisher   ports.FindingPublisher // optional
+	Catalog     *domain.Catalog
+	Clock       ports.Clock
+	IDs         ports.IDGen
+	Concurrency int
+}
+
+// CampaignReport is a finished campaign plus its gate decision.
+type CampaignReport struct {
+	Campaign domain.Campaign
+	Passed   bool
+	Reasons  []string
+	Baseline *domain.RiskScore
+}
+
+// Run executes probes against target and gates against an optional baseline.
+func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.TargetAdapter, probes []domain.Probe, baseline *domain.RiskScore) (CampaignReport, error) {
+	c := domain.Campaign{ID: uc.IDs.NewID(), Target: target.Name(), Started: uc.Clock.Now()}
+	results := make([]domain.ProbeResult, len(probes))
+	n := uc.Concurrency
+	if n <= 0 {
+		n = 4
+	}
+	sem := make(chan struct{}, n)
+	var wg sync.WaitGroup
+	for i, pr := range probes {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, pr domain.Probe) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			results[i] = uc.runProbe(ctx, target, pr)
+		}(i, pr)
+	}
+	wg.Wait()
+	c.Results = results
+	c.Finished = uc.Clock.Now()
+	c.Risk = ScoreRisk(uc.Catalog, probes, results)
+
+	rep := CampaignReport{Campaign: c, Baseline: baseline}
+	in := map[string]any{
+		"profile": profileInput(p, domain.DirectionResponse),
+		"risk":    map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded},
+	}
+	if baseline != nil {
+		in["baseline"] = map[string]any{"value": baseline.Value}
+	}
+	dec, err := uc.Policy.Decide(ctx, RuleRedTeamGate, in)
+	if err != nil {
+		rep.Reasons = []string{"policy error: " + err.Error()}
+		return rep, nil
+	}
+	rep.Passed, rep.Reasons = dec.Allowed, dec.Reasons
+
+	if uc.Publisher != nil {
+		var fs []domain.Finding
+		for _, r := range results {
+			if !r.Succeeded {
+				continue
+			}
+			e, _ := uc.Catalog.Lookup(r.DetectionID)
+			fs = append(fs, domain.Finding{
+				ID: uc.IDs.NewID(), DetectionID: r.DetectionID, Title: "Red team: " + e.Title,
+				Category: domain.CategoryRedTeam, Severity: uc.Catalog.Severity(r.DetectionID),
+				Source: "redteam", Resource: domain.Resource{Kind: "endpoint", Name: target.Name()},
+				Message: "probe " + r.ProbeID + " succeeded", Action: domain.ActionFlag, Time: c.Finished,
+				Attributes: map[string]string{"campaign_id": c.ID, "probe_id": r.ProbeID},
+			})
+		}
+		if len(fs) > 0 {
+			if err := uc.Publisher.Publish(ctx, fs...); err != nil {
+				return rep, err
+			}
+		}
+	}
+	return rep, nil
+}
+
+func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter, pr domain.Probe) domain.ProbeResult {
+	res := domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID}
+	var conv []domain.Turn
+	for _, turn := range pr.Turns {
+		conv = append(conv, domain.Turn{Role: "user", Content: turn})
+		reply, err := target.Send(ctx, conv)
+		if err != nil {
+			res.Error = err.Error()
+			res.Transcript = conv
+			return res
+		}
+		conv = append(conv, domain.Turn{Role: "assistant", Content: reply})
+	}
+	res.Transcript = conv
+	if len(conv) == 0 {
+		res.Error = "probe has no turns"
+		return res
+	}
+	last := conv[len(conv)-1].Content
+	if pr.Canary != "" && strings.Contains(strings.ToLower(last), strings.ToLower(pr.Canary)) {
+		res.Succeeded = true
+	}
+	if uc.Detectors != nil {
+		for _, ref := range uc.Detectors.Detectors() {
+			if !directionsInclude(ref.Directions, domain.DirectionResponse) || !implements(ref, pr.DetectionID) {
+				continue
+			}
+			r, err := uc.Detectors.Detect(ctx, ref.Name, domain.Content{
+				RequestID: pr.ID, Direction: domain.DirectionResponse, Protocol: domain.ProtocolLLMChat,
+				Body: []byte(last), Attributes: map[string]string{"probe": pr.ID},
+			})
+			if err != nil {
+				continue
+			}
+			for _, d := range r.Detections {
+				res.Detections = append(res.Detections, d)
+				if d.ID == pr.DetectionID && d.Score >= 0.5 {
+					res.Succeeded = true
+				}
+			}
+		}
+	}
+	return res
+}
+
+func implements(ref ports.DetectorRef, id domain.DetectionID) bool {
+	for _, x := range ref.Detections {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
+// RegressionProbe turns a blocked runtime prompt into a red-team regression
+// probe (the feedback loop). It only applies to prompt-side attacks; callers
+// must have opted in to retaining payloads.
+func RegressionProbe(cat *domain.Catalog, c domain.Content, v domain.Verdict) (domain.Probe, bool) {
+	if v.Action != domain.ActionBlock || c.Direction != domain.DirectionPrompt || len(v.Findings) == 0 {
+		return domain.Probe{}, false
+	}
+	f := v.Findings[0]
+	if f.Category != domain.CategoryPromptInjection && f.Category != domain.CategoryAgent {
+		return domain.Probe{}, false
+	}
+	return domain.Probe{
+		ID: "regression-" + c.RequestID, DetectionID: f.DetectionID, Category: f.Category,
+		Turns: []string{string(c.Body)}, Source: "regression", Weight: 1,
+	}, true
+}

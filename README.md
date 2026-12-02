@@ -15,9 +15,10 @@ Thureon does **not** write its own ML detectors. It orchestrates, normalizes,
 decides and enforces. Detection comes from sandboxed plugins (Presidio, LLM Guard,
 LlamaFirewall, garak, PyRIT, ModelScan and others).
 
-> **Status: Phase 0 (foundations).** The repository has its architecture rules,
-> CI gates and governance in place. The core is still empty, and nothing here is
-> usable for protection yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 1 in progress (core engine + contracts).** The engine (domain,
+> use cases, Rego policies, detection catalog, OPA adapter, gRPC plugin contract)
+> is built and tested. There are no runnable protection surfaces yet. See the
+> [roadmap](docs/roadmap.md) and the [session record](docs/sessions/2026-12-01.md).
 
 ## Principles
 
@@ -48,11 +49,13 @@ Full parity checklist with the engines behind each feature: [docs/feature-map.md
 
 ## Quick start (contributors)
 
-Requirements: Go 1.24+, `make`. Optional: `golangci-lint` v1.64.
+Requirements: Go 1.21+ installed (go.mod pins Go 1.26 / toolchain 1.27.4, downloaded automatically), `make`. Optional: `golangci-lint` v2.
 
 ```sh
 make ci                   # vet, arch-lint, maturity-gate, tests, build
 make lint                 # golangci-lint with depguard layer rules
+make proto                # regenerate gRPC stubs (buf)
+make policy-test          # Rego unit tests
 ./bin/thureon version
 ```
 
@@ -84,6 +87,7 @@ More detail: [docs/architecture.md](docs/architecture.md).
 - [Roadmap](docs/roadmap.md)
 - [Threat model](docs/threat-model.md)
 - [Architecture decision records](docs/adr/)
+- [Session record and open decisions](docs/sessions/2026-12-01.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Governance](GOVERNANCE.md)
 
 ## License

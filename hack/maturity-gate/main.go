@@ -124,7 +124,7 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 			return nil, fmt.Errorf("line %d: unknown kind %q", n, fields[0])
 		}
 		switch fields[2] {
-		case "A", "A-adr", "F", "G", "C":
+		case "A", "A-adr", "F", "G", "L", "C":
 		default:
 			return nil, fmt.Errorf("line %d: unknown tier %q", n, fields[2])
 		}
