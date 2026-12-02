@@ -100,6 +100,15 @@ type TrustStore interface {
 	List(ctx context.Context) ([]domain.TrustDecision, error)
 }
 
+// ApprovalStore persists human-approval requests.
+type ApprovalStore interface {
+	Create(ctx context.Context, a domain.Approval) error
+	Get(ctx context.Context, id string) (domain.Approval, bool, error)
+	FindByHash(ctx context.Context, hash string) ([]domain.Approval, error)
+	Update(ctx context.Context, a domain.Approval) error
+	List(ctx context.Context, status domain.ApprovalStatus) ([]domain.Approval, error)
+}
+
 // Clock abstracts time for deterministic tests.
 type Clock interface{ Now() time.Time }
 

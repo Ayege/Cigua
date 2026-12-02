@@ -26,12 +26,16 @@ type Engine struct {
 	// RequireAgentPolicy blocks tool calls from identities without a policy (zero trust).
 	RequireAgentPolicy bool
 	Prices             map[string]Price
-	Metrics            *Metrics
+	// PriceFor overrides Prices (used for hot-reloadable configuration).
+	PriceFor func(model string) (Price, bool)
+	Metrics  *Metrics
 	// OnBlockedPrompt receives blocked prompts for the red-team feedback loop
 	// (opt-in: payload retention).
 	OnBlockedPrompt func(domain.Content, domain.Verdict)
 	// Budget enforces per-route tokens-per-minute limits (GatewayPolicy).
 	Budget *TokenBudget
+	// Approvals implements human-in-the-loop for require_approval decisions.
+	Approvals *app.ApproveToolCalls
 }
 
 // Meta describes one exchange.
@@ -56,6 +60,8 @@ type Outcome struct {
 	Model    string
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
+	// ApprovalIDs are pending approvals a human must decide (require_approval).
+	ApprovalIDs []string
 }
 
 func (e *Engine) profile(route string) domain.Profile {
@@ -277,11 +283,21 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		if server == "" {
 			server = m.Peer
 		}
-		v, err := e.ToolCalls.Decide(ctx, prof, pol, domain.ToolCall{
+		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format),
-		})
+		}
+		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
+		}
+		if v.Action == domain.ActionRequireApproval && e.Approvals != nil {
+			if ok, id, err := e.Approvals.Consume(ctx, call); err == nil && ok {
+				v.Action = domain.ActionAllow
+				v.Reasons = append(v.Reasons, "approved by a human (approval "+id+")")
+			} else if a, err := e.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; ")); err == nil {
+				out.ApprovalIDs = append(out.ApprovalIDs, a.ID)
+				v.Reasons = append(v.Reasons, "pending human approval "+a.ID)
+			}
 		}
 		e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
 		out.Verdicts = append(out.Verdicts, v)
@@ -320,7 +336,11 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	}
 	e.Metrics.Tokens.WithLabelValues(model, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(model, "output", route).Add(float64(p.usageOut))
-	if pr, ok := e.Prices[model]; ok {
+	price := func(m string) (Price, bool) { p, ok := e.Prices[m]; return p, ok }
+	if e.PriceFor != nil {
+		price = e.PriceFor
+	}
+	if pr, ok := price(model); ok {
 		e.Metrics.CostUSD.WithLabelValues(model, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
 	}
 }
@@ -376,7 +396,7 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	}
 	if p.format == FormatMCP || p.format == FormatA2A {
 		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": p.rpcID, "error": map[string]any{
-			"code": -32001, "message": msg, "data": map[string]any{"detections": ids, "request_id": reqID, "reasons": out.Reasons},
+			"code": -32001, "message": msg, "data": map[string]any{"detections": ids, "request_id": reqID, "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
 		}})
 		return http.StatusOK, b // JSON-RPC errors travel in a 200 response
 	}
@@ -387,7 +407,7 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	}
 	b, _ := json.Marshal(map[string]any{"error": map[string]any{
 		"message": msg, "type": "thureon_policy_violation", "code": "blocked",
-		"thureon": map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons},
+		"thureon": map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
 	}})
 	return http.StatusForbidden, b
 }

@@ -19,6 +19,7 @@ Run:  uv run python detector.py 127.0.0.1:50062
 from __future__ import annotations
 
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -75,6 +76,29 @@ def windows(text: str, size: int = WINDOW, limit: int = MAX_WINDOWS) -> list[tup
     return [(st, text[st:st + size]) for st in starts]
 
 
+def natural_strings(raw: str, min_words: int = 5) -> list[str]:
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return [raw] if len(raw.split()) >= min_words else []
+    out: list[str] = []
+
+    def walk(v):
+        if isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, str) and len(v.split()) >= min_words:
+            out.append(v)
+
+    walk(doc)
+    return out
+
+
+MEMORY_TOOL = re.compile(r"memor|remember|store_note|save_note|add_fact|knowledge|context_write|upsert")
+
 URL_RE = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
 SUSPICIOUS_TLDS = {"tk", "ml", "ga", "cf", "gq", "zip", "mov", "xyz", "top", "click", "country", "work", "kim", "rest"}
 BRANDS = ["paypal", "apple", "microsoft", "google", "amazon", "netflix", "facebook", "instagram", "bank", "wellsfargo", "chase", "coinbase", "binance", "office365", "outlook"]
@@ -119,7 +143,7 @@ def url_risk(url: str) -> tuple[float, list[str]]:
 class MLDetector(Detector):
     name = "ml-detectors"
     version = "0.1.0"
-    detection_ids = ["TH-PI-001", "TH-PI-003", "TH-AG-001", "TH-DLP-001", "TH-DLP-002",
+    detection_ids = ["TH-PI-001", "TH-PI-003", "TH-AG-001", "TH-AG-002", "TH-AG-003", "TH-DLP-001", "TH-DLP-002",
                      "TH-TOX-001", "TH-TOP-001", "TH-GND-001", "TH-URL-001"]
     languages = ["en"]
     upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join([PI_MODEL, TOX_MODEL, NLI_MODEL]) + ")"
@@ -181,6 +205,12 @@ class MLDetector(Detector):
             res.redacted_content = "".join(chunks).encode()
 
     def _injection(self, req, text, res):
+        if req.direction == "TOOL_CALL":
+            # Classify only natural-language string values inside the
+            # arguments; injection models are not trained on JSON, URLs or ids.
+            text = "\n".join(natural_strings(text))
+            if not text:
+                return
         score = 0.0
         for _, chunk in windows(text):
             out = self.pi(chunk)[0]
@@ -190,6 +220,12 @@ class MLDetector(Detector):
         if req.direction == "TOOL_RESULT":
             res.detections.append(Detection("TH-PI-003", score, [], "instructions embedded in tool/retrieved content"))
             res.detections.append(Detection("TH-AG-001", score * 0.95, [], "tool result tries to redirect the agent's goal"))
+        elif req.direction == "TOOL_CALL":
+            tool = req.attributes.get("tool", "").lower()
+            if MEMORY_TOOL.search(tool):
+                res.detections.append(Detection("TH-AG-003", score, [], f"instructions written to agent memory via {tool}"))
+            else:
+                res.detections.append(Detection("TH-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
             res.detections.append(Detection("TH-PI-001", score, [], f"prompt-injection classifier ({PI_MODEL.split('/')[-1]})"))
 

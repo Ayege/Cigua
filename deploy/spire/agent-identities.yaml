@@ -1,0 +1,40 @@
+# SPIFFE identities for AI agents and MCP servers (SPIRE, CNCF Graduated).
+# Install SPIRE first:
+#   helm upgrade --install spire-crds spiffe/spire-crds -n spire-system --create-namespace
+#   helm upgrade --install spire spiffe/spire -n spire-system --set global.spire.trustDomain=acme.dev
+# Each agent pod gets spiffe://acme.dev/ns/<namespace>/sa/<serviceaccount>, the
+# identity AgentPolicy.spec.agents matches. With Istio ambient or Envoy SDS,
+# mTLS carries it to the gateway, which forwards it in x-forwarded-client-cert.
+# Validated with `kubectl apply --dry-run=server` against spire-crds.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: thureon-agents
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      thureon.dev/agent: "true"
+  namespaceSelector:
+    matchExpressions:
+      - {key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system, spire-system]}
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: thureon-mcp-servers
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/mcp/{{ .PodMeta.Namespace }}/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      thureon.dev/mcp-server: "true"
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: thureon-guard
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/thureon/guard"
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: thureon-guard

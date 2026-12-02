@@ -33,6 +33,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/scan", a.auth(a.scan))
 	mux.HandleFunc("POST /v1/scan/message", a.auth(a.message))
 	mux.HandleFunc("POST /v1/toolcall", a.auth(a.toolcall))
+	mux.HandleFunc("GET /v1/approvals", a.auth(a.listApprovals))
+	mux.HandleFunc("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return mux
 }
@@ -193,6 +195,52 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, verdictJSON(v, time.Since(start)))
+}
+
+func (a *API) listApprovals(w http.ResponseWriter, r *http.Request) {
+	if a.Engine.Approvals == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "approvals are not enabled"})
+		return
+	}
+	st := domain.ApprovalStatus(r.URL.Query().Get("status"))
+	as, err := a.Engine.Approvals.Store.List(r.Context(), st)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	out := make([]any, 0, len(as))
+	for _, x := range as {
+		out = append(out, approvalJSON(x))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"approvals": out})
+}
+
+func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
+	if a.Engine.Approvals == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "approvals are not enabled"})
+		return
+	}
+	d := r.PathValue("decision")
+	if d != "approve" && d != "deny" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "decision must be approve or deny"})
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	approver := r.Header.Get("X-Thureon-Approver")
+	x, err := a.Engine.Approvals.Decide(r.Context(), r.PathValue("id"), d == "approve", approver, in.Reason)
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, approvalJSON(x))
+}
+
+func approvalJSON(x domain.Approval) map[string]any {
+	return map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
+		"arguments": x.Arguments, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 }
 
 func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {

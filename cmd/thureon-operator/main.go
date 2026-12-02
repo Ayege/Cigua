@@ -21,6 +21,8 @@ func main() {
 	metrics := flag.String("metrics-bind-address", ":8080", "metrics endpoint")
 	probes := flag.String("health-probe-bind-address", ":8081", "health probe endpoint")
 	leader := flag.Bool("leader-elect", false, "enable leader election")
+	ns := flag.String("namespace", "thureon-system", "namespace of the guard ConfigMap")
+	cmName := flag.String("guard-config", "thureon-guard-config", "guard ConfigMap name")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -44,6 +46,7 @@ func main() {
 	}
 	must((&k8s.ScanPolicyReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
+	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName}).SetupWithManager(mgr))
 	for _, r := range extraReconcilers {
 		must(r(mgr))
 	}

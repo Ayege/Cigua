@@ -90,6 +90,25 @@ func main() {
 	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = metSrv.ListenAndServe() }()
 
+	// Hot reload: the operator renders CRDs into the ConfigMap mounted at --config.
+	if *config != "" {
+		go func() {
+			t := time.NewTicker(10 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if changed, err := g.Reload(); err != nil {
+						log.Error("config reload rejected; keeping previous configuration", "err", err)
+					} else if changed {
+						log.Info("configuration reloaded", "profiles", len(g.Current().Profiles), "agent_policies", len(g.Current().AgentPolicies))
+					}
+				}
+			}
+		}()
+	}
 	log.Info("thureon-guard ready", "extproc", *extprocAddr, "scan_api", *httpAddr, "metrics", *metricsAddr,
 		"detectors", len(g.Detectors.Detectors()), "profiles", len(g.Bundle.Profiles), "agent_policies", len(g.Bundle.AgentPolicies))
 	<-ctx.Done()

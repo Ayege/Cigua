@@ -5,6 +5,7 @@ package detector
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -85,7 +86,16 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	tx.AddRequestHeader("User-Agent", "thureon-guard")
 	tx.AddRequestHeader("Content-Type", "application/x-www-form-urlencoded")
 	tx.ProcessRequestHeaders()
-	tx.AddPostRequestArgument("content", string(body))
+	// CRS is tuned for argument values: flatten JSON documents (tool-call
+	// arguments, structured content) into one argument per leaf, as a WAF
+	// parsing a JSON body would; plain text becomes a single argument.
+	if args := flattenJSON(body); args != nil {
+		for _, kv := range args {
+			tx.AddPostRequestArgument(kv[0], kv[1])
+		}
+	} else {
+		tx.AddPostRequestArgument("content", string(body))
+	}
 	if _, err := tx.ProcessRequestBody(); err != nil {
 		return nil, err
 	}
@@ -119,6 +129,42 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 		})
 	}
 	return resp, nil
+}
+
+// flattenJSON returns [path, value] pairs for JSON input, or nil if body is not JSON.
+func flattenJSON(body []byte) [][2]string {
+	trimmed := strings.TrimSpace(string(body))
+	if !(strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) || !json.Valid(body) {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return nil
+	}
+	var out [][2]string
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, x := range t {
+				walk(strings.TrimPrefix(path+"."+k, "."), x)
+			}
+		case []any:
+			for i, x := range t {
+				walk(fmt.Sprintf("%s.%d", path, i), x)
+			}
+		case string:
+			out = append(out, [2]string{path, t})
+		case nil:
+		default:
+			out = append(out, [2]string{path, fmt.Sprint(t)})
+		}
+	}
+	walk("", v)
+	if len(out) == 0 {
+		return [][2]string{}
+	}
+	return out
 }
 
 func uniq(xs []string) []string {
