@@ -44,7 +44,19 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 - GitHub Action `actions/scan`, pre-commit hooks, self-test workflow, example
   profiles, vulnerable and clean fixture repos.
 
+- Phase 3 supply chain: `thureon keygen|sign|verify` (OpenSSF model-signing
+  layout, DSSE, ECDSA P-256), `attest scan` (signed in-toto scan attestations
+  or predicates for cosign; verified interoperable with cosign v3.1.6),
+  `admit` (offline verification + Rego admission), `admission render`.
+- Kyverno generator targeting `ImageValidatingPolicy` (Kyverno 1.20, CEL).
+- `thureon-operator` (controller-runtime): ScanPolicy → ImageValidatingPolicy
+  (owned, status conditions) and SkillTrust lifecycle reconcilers.
+- `thureon skill evaluate|revoke|list` with a file trust store.
+- kind e2e `hack/e2e/phase3-admission.sh` (registry, Kyverno, cosign, operator).
+- ADR-0005.
+
 ### Fixed
+- Scans where no scanner applies now fail closed (an unscanned artifact is not clean).
 - Use cases queried Rego rules that did not exist (`thureon/ci/gate` etc.); all
   rules are now `<package>/decision`, guarded by a contract test.
 

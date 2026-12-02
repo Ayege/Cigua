@@ -37,10 +37,12 @@ type ScanArtifact struct {
 func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.ScanTarget) (ScanReport, error) {
 	rep := ScanReport{Target: t, FailedScanners: map[string]string{}}
 	now := uc.Clock.Now()
+	ran := 0
 	for _, s := range uc.Scanners.Scanners() {
 		if !handles(s, t.Kind) {
 			continue
 		}
+		ran++
 		fs, err := uc.Scanners.Scan(ctx, s.Name, t)
 		if err != nil {
 			rep.FailedScanners[s.Name] = err.Error()
@@ -49,6 +51,10 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		for _, f := range fs {
 			rep.Findings = append(rep.Findings, uc.enrich(f, s.Name, now))
 		}
+	}
+	if ran == 0 {
+		// An unscanned artifact is not a clean one: fail closed.
+		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
 	}
 	sort.SliceStable(rep.Findings, func(i, j int) bool {
 		if rep.Findings[i].Severity != rep.Findings[j].Severity {
