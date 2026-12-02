@@ -67,6 +67,7 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		out.DetectorTimeout = time.Duration(s.DetectorTimeoutMS) * time.Millisecond
 	}
 	out.Languages, out.AllowedTopics, out.BlockedTopics = s.Languages, s.AllowedTopics, s.BlockedTopics
+	out.AllowedRenderDomains = s.AllowedRenderDomains
 	return out, nil
 }
 

@@ -53,7 +53,8 @@ func (p *Proxy) Handler() http.Handler {
 			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
 			return
 		}
-		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.Path, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host}
+		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.Path, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
+			RequestEncoding: r.Header.Get("Content-Encoding")}
 		out := p.Engine.Request(r.Context(), m, body)
 		if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 			writeBlock(w, out)
@@ -61,6 +62,9 @@ func (p *Proxy) Handler() http.Handler {
 		}
 		if out.Mutated {
 			body = out.Body
+			if out.Decoded {
+				r.Header.Del("Content-Encoding") // the redacted body is identity-encoded
+			}
 		}
 		if r.Header.Get("X-Thureon-Grounding") == "prompt" {
 			m.Grounding = out.Prompt
@@ -87,14 +91,20 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		return err
 	}
 	_ = resp.Body.Close()
-	out := p.Engine.Response(resp.Request.Context(), st.meta, st.format, resp.Header.Get("Content-Type"), body)
+	meta := st.meta
+	meta.ResponseEncoding = resp.Header.Get("Content-Encoding")
+	out := p.Engine.Response(resp.Request.Context(), meta, st.format, resp.Header.Get("Content-Type"), body)
 	switch {
 	case out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval:
 		body = out.Body
 		resp.StatusCode = out.Status
 		resp.Header.Set("Content-Type", "application/json")
+		resp.Header.Del("Content-Encoding")
 	case out.Mutated:
 		body = out.Body
+		if out.Decoded {
+			resp.Header.Del("Content-Encoding")
+		}
 	}
 	resp.Header.Set("X-Thureon-Action", out.Action.String())
 	resp.Body = io.NopCloser(bytes.NewReader(body))

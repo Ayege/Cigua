@@ -28,6 +28,39 @@ static_resources:
                         request_mutations:
                           - append: {header: {key: x-thureon-route, value: chat}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
                           - append: {header: {key: x-thureon-agent, value: "spiffe://acme.dev/ns/support/sa/bot"}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
+                  # Decode compressed request bodies BEFORE ext_proc so the guard
+                  # inspects what the upstream will execute (T100). Response
+                  # decompression is off here: the guard asks upstreams for
+                  # identity responses and decodes gzip/deflate itself. Any other
+                  # encoding reaches the guard still encoded and is refused (415).
+                  - name: envoy.filters.http.decompressor.gzip
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.decompressor.v3.Decompressor
+                      decompressor_library:
+                        name: gzip
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.compression.gzip.decompressor.v3.Gzip
+                      request_direction_config:
+                        common_config:
+                          enabled: {default_value: true, runtime_key: decompressor.gzip.request}
+                        advertise_accept_encoding: false
+                      response_direction_config:
+                        common_config:
+                          enabled: {default_value: false, runtime_key: decompressor.gzip.response}
+                  - name: envoy.filters.http.decompressor.brotli
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.decompressor.v3.Decompressor
+                      decompressor_library:
+                        name: brotli
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.compression.brotli.decompressor.v3.Brotli
+                      request_direction_config:
+                        common_config:
+                          enabled: {default_value: true, runtime_key: decompressor.brotli.request}
+                        advertise_accept_encoding: false
+                      response_direction_config:
+                        common_config:
+                          enabled: {default_value: false, runtime_key: decompressor.brotli.response}
                   - name: envoy.filters.http.ext_proc
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor

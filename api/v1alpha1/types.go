@@ -77,6 +77,9 @@ type SecurityProfileSpec struct {
 	DetectorTimeoutMS int      `json:"detectorTimeoutMs,omitempty"`
 	AllowedTopics     []string `json:"allowedTopics,omitempty"`
 	BlockedTopics     []string `json:"blockedTopics,omitempty"`
+	// AllowedRenderDomains are hosts whose markdown images and links in
+	// responses are trusted by the exfiltration detector (TH-EXF-001).
+	AllowedRenderDomains []string `json:"allowedRenderDomains,omitempty"`
 }
 
 // SecurityProfile selects detections, actions, thresholds and gates.

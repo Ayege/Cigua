@@ -29,6 +29,9 @@ type Profile struct {
 	DetectorTimeout time.Duration
 	// Topics for custom topic guardrails.
 	AllowedTopics, BlockedTopics []string
+	// AllowedRenderDomains are hosts whose markdown images and links in
+	// responses are trusted (TH-EXF-001); subdomains match.
+	AllowedRenderDomains []string
 }
 
 // DefaultProfile returns the built-in "default" profile.

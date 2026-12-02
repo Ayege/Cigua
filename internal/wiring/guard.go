@@ -44,6 +44,11 @@ type GuardOptions struct {
 	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint).
 	Sink    string
 	Version string
+	// IntelDir is the threat-intel cache (`thureon intel sync`) used by the
+	// built-in package detector (TH-CODE-002). Empty: typosquat checks only.
+	IntelDir string
+	// NoBuiltinDetectors disables the built-in rules (TH-EXF-001, TH-CODE-002/003).
+	NoBuiltinDetectors bool
 }
 
 // Guard is a built runtime guard.
@@ -183,7 +188,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		return nil, err
 	}
 	cat := catalog.Default()
-	inspect := &app.InspectContent{Detectors: dets, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	var runner ports.DetectorRunner = dets
+	if !o.NoBuiltinDetectors {
+		runner = app.MultiDetectors{dets, BuiltinDetectors(o.IntelDir)}
+	}
+	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	if o.Sink != "" {
 		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "thureon/guard", Catalog: cat,
 			Product: ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: o.Version}}
@@ -193,7 +202,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 	}
-	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: dets, Close: dets.Close, opts: o}
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: dets.Close, opts: o}
 	g.snap.Store(sn)
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
@@ -246,3 +255,14 @@ func globMatch(pattern, s string) bool {
 
 // Current returns the currently active configuration bundle.
 func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
+
+// BuiltinDetectors returns the built-in rules: exfiltration URLs (TH-EXF-001)
+// and package installs (TH-CODE-002/003) checked against the AI package
+// watchlist and, when intelDir is set, the local threat-intel cache.
+func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
+	pg := &app.PackageGuard{Watchlist: catalog.AIPackages(), Clock: sys.Clock{}}
+	if intelDir != "" {
+		pg.Advisories = &store.Advisories{Dir: intelDir}
+	}
+	return &app.BuiltinDetectors{Packages: pg}
+}
