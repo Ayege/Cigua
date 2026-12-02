@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 )
 
 // S3Objects is an ObjectStore on S3 Object Lock in compliance mode (or an

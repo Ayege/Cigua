@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ModelStatement builds an OpenSSF model-signing (OMS v1.0 layout) statement

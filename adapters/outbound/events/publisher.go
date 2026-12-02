@@ -12,9 +12,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // CloudEvents is a FindingPublisher posting one CloudEvent per finding.

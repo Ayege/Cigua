@@ -25,13 +25,13 @@ Rename everything at once, before the first public release:
 | Area | Before | After |
 |---|---|---|
 | Product name | Thureon | Cigua |
-| Go module | `github.com/thureon/thureon` | `github.com/cigua/cigua` (placeholder until the GitHub org is chosen) |
+| Go module | `github.com/thureon/thureon` | `github.com/ayege/cigua`. The repository is `github.com/Ayege/Cigua`, renamed from `Ayege/Thureon`; `github.com/cigua` belongs to an unrelated user |
 | Binaries | `thureon`, `thureon-guard`, `thureon-operator`, `thureon-worker`, `thureon-broker` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker`, `cigua-broker` |
 | Kubernetes API group | `thureon.dev` | `cigua.dev` (kind `ThureonPlugin` becomes `CiguaPlugin`) |
 | Plugin contract | `thureon.plugin.v1` | `cigua.plugin.v1` |
 | Detection ids | `TH-*` (e.g. `TH-PI-001`) | `CG-*` (e.g. `CG-PI-001`) |
 | Environment variables, HTTP headers, metrics | `THUREON_*`, `x-thureon-*`, `thureon_*` | `CIGUA_*`, `x-cigua-*`, `cigua_*` |
-| Rego packages, Helm chart, images | `thureon.*`, `deploy/helm/thureon`, `ghcr.io/thureon/*` | `cigua.*`, `deploy/helm/cigua`, `ghcr.io/cigua/*` |
+| Rego packages, Helm chart, images | `thureon.*`, `deploy/helm/thureon`, `ghcr.io/thureon/*` | `cigua.*`, `deploy/helm/cigua`, `ghcr.io/ayege/*` |
 | Python SDK | `thureon_sdk` | `cigua_sdk` |
 | Logo and palette | Purple and cyan door-shield | Palmchat in a palm-and-turquoise shield; tropical palette ([brand guide](../brand.md)) |
 

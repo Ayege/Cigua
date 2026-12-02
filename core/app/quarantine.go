@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Quarantines is the kill switch (Phase 17.9): every guard blocks all

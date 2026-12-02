@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/inbound/proxy"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/inbound/proxy"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func init() { registry = append(registry, guardCommands) }

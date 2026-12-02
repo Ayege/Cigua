@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/credentials"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Open returns the audit store at location: a directory (FileStore), or

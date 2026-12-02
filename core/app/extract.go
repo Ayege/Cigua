@@ -8,8 +8,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // ExtractParts turns non-text parts into text once per request, before

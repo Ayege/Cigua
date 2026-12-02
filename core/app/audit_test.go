@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // stmtSigner keeps the statement in the payload so Verify returns it; the

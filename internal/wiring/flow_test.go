@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cigua/cigua/adapters/inbound/guard"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ADR-0016 end to end with the real Rego bundle and no detectors at all: an

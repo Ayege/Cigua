@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseGoMod(t *testing.T) {
-	src := `module github.com/cigua/cigua
+	src := `module github.com/ayege/cigua
 
 go 1.24
 
@@ -40,9 +40,9 @@ func TestMatches(t *testing.T) {
 		{"google.golang.org/grpc", "google.golang.org/grpc", true},
 		{"google.golang.org/grpc", "google.golang.org/grpc/health", true},
 		{"google.golang.org/grpc", "google.golang.org/grpcx", false},
-		{"ghcr.io/cigua/presidio", "ghcr.io/cigua/presidio@sha256:abc", true},
-		{"ghcr.io/cigua/presidio", "ghcr.io/cigua/presidio:1.0", true},
-		{"ghcr.io/cigua/presidio", "ghcr.io/cigua/presidio-evil@sha256:abc", false},
+		{"ghcr.io/ayege/presidio", "ghcr.io/ayege/presidio@sha256:abc", true},
+		{"ghcr.io/ayege/presidio", "ghcr.io/ayege/presidio:1.0", true},
+		{"ghcr.io/ayege/presidio", "ghcr.io/ayege/presidio-evil@sha256:abc", false},
 	}
 	for _, tt := range tests {
 		if got := matches(tt.prefix, tt.ref); got != tt.want {
@@ -74,10 +74,10 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("allow.txt", "go k8s.io/ A\nchart https://kyverno.github.io/kyverno/ A\nimage ghcr.io/cigua/presidio C\n")
+	write("allow.txt", "go k8s.io/ A\nchart https://kyverno.github.io/kyverno/ A\nimage ghcr.io/ayege/presidio C\n")
 	write("go.mod", "module x\n\nrequire (\n\tk8s.io/api v0.32.0\n\tgithub.com/evil/lib v1.0.0\n)\n")
 	write("deploy/helm/cigua/Chart.yaml", "dependencies:\n  - name: kyverno\n    repository: https://kyverno.github.io/kyverno/\n  - name: x\n    repository: \"https://charts.example.com/\"\n")
-	write("plugins/index.yaml", "plugins:\n  - name: presidio\n    image: ghcr.io/cigua/presidio:latest\n    tier: community\n    owner: someone\n  - name: other\n    image: docker.io/other/thing@sha256:abc\n")
+	write("plugins/index.yaml", "plugins:\n  - name: presidio\n    image: ghcr.io/ayege/presidio:latest\n    tier: community\n    owner: someone\n  - name: other\n    image: docker.io/other/thing@sha256:abc\n")
 
 	got, err := run(root, filepath.Join(root, "allow.txt"))
 	if err != nil {
@@ -87,7 +87,7 @@ func TestRun(t *testing.T) {
 		`deploy/helm/cigua/Chart.yaml: chart repository "https://charts.example.com/" is not on the allowlist`,
 		`go.mod: module "github.com/evil/lib" is not on the allowlist`,
 		`plugins/index.yaml: image "docker.io/other/thing@sha256:abc" is not on the allowlist`,
-		`plugins/index.yaml: image "ghcr.io/cigua/presidio:latest" is not pinned by digest`,
+		`plugins/index.yaml: image "ghcr.io/ayege/presidio:latest" is not pinned by digest`,
 		`plugins/index.yaml: plugin other has no owner (ADR-0019: a plugin without an owner is deprecated)`,
 		`plugins/index.yaml: plugin other has tier "" (want supported, community or deprecated)`,
 	}

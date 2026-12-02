@@ -9,7 +9,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")

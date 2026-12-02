@@ -4,7 +4,7 @@ syntax = "proto3";
 
 package cigua.plugin.v1;
 
-option go_package = "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1;pluginv1";
+option go_package = "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1;pluginv1";
 
 // Detector is an inline, latency-bound detector (p95 <= 50 ms budget).
 service Detector {

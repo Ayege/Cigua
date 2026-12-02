@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/present/activity"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/adapters/present/sarif"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/present/activity"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // QueryAPI serves search over findings and decisions (ADR-0028, ADR-0029):

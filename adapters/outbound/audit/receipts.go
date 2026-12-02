@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Anchor receipts (Rekor) are kept next to the checkpoints they prove, in

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestClient(t *testing.T) {

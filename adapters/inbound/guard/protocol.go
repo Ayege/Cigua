@@ -21,7 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Format identifies a wire protocol.

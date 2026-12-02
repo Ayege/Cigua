@@ -204,8 +204,8 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + 
 **Protect a CI pipeline:**
 
 ```yaml
-- uses: cigua/cigua/actions/scan@<sha>        # SARIF + gate
-- uses: cigua/cigua/actions/redteam@<sha>     # risk-regression gate on preview envs
+- uses: ayege/cigua/actions/scan@<sha>        # SARIF + gate
+- uses: ayege/cigua/actions/redteam@<sha>     # risk-regression gate on preview envs
   with: {target: "${{ env.PREVIEW_URL }}/v1", baseline: baseline/redteam-report.json}
 ```
 

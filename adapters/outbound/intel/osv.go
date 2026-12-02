@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // DefaultOSVURL is the public OSV.dev API (OpenSSF). It aggregates GitHub

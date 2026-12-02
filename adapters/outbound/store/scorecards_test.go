@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestScorecardsRoundTrip(t *testing.T) {

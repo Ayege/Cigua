@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Clock is a fixed clock.

@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/opa"
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/conformance/verify"
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/conformance/verify"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
 func init() { registry = append(registry, coreCommands) }

@@ -14,14 +14,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/cigua/cigua/adapters/inbound/k8s"
-	"github.com/cigua/cigua/adapters/outbound/inventory"
-	"github.com/cigua/cigua/adapters/outbound/opa"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/k8s"
+	"github.com/ayege/cigua/adapters/outbound/inventory"
+	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func main() {

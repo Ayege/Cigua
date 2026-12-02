@@ -14,8 +14,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Decision renders one decision event with snake_case keys (empty values

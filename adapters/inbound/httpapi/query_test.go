@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/findingstore"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/adapters/outbound/findingstore"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 var qat = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)

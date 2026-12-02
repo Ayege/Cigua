@@ -6,10 +6,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/adapters/outbound/audit"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/core/app"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/audit"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/core/app"
 )
 
 // guardAuditTrail opens the guard's audit log. On S3 each pod writes its own

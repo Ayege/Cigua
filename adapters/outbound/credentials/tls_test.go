@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/cigua/cigua/adapters/outbound/credentials/credtest"
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 )
 
 func TestSPIFFEIDAndMatch(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"github.com/open-policy-agent/opa/v1/rego"
 	"github.com/open-policy-agent/opa/v1/tester"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/policies"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/policies"
 )
 
 // Decider evaluates rules like "cigua/runtime/decision".

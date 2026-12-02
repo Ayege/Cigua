@@ -23,14 +23,14 @@ import (
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	"github.com/cigua/cigua/adapters/inbound/extproc"
-	"github.com/cigua/cigua/adapters/inbound/httpapi"
-	"github.com/cigua/cigua/adapters/outbound/credentials"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/internal/wiring"
+	"github.com/ayege/cigua/adapters/inbound/extproc"
+	"github.com/ayege/cigua/adapters/inbound/httpapi"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 var version = "0.0.0-dev"

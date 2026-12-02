@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Query language (ADR-0028). One grammar for the CLI, the Scan API, the

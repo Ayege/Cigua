@@ -46,5 +46,5 @@ signs:
 changelog:
   use: github
 release:
-  # Update when the GitHub org is decided (see docs/sessions/2026-12-01.md).
-  github: {owner: cigua, name: cigua}
+  # Repository: github.com/Ayege/Cigua (ADR-0026).
+  github: {owner: Ayege, name: Cigua}

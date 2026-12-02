@@ -7,13 +7,13 @@ import (
 	"os"
 	"strings"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/opa"
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func init() { registry = append(registry, scanCommands) }

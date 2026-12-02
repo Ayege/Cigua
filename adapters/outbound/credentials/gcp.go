@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // GCPWorkloadIdentity mints a Google access token through Workload Identity

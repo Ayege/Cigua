@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/cigua/cigua/adapters/inbound/guard"
-	"github.com/cigua/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 )
 
 func TestParseCredentialRoutes(t *testing.T) {

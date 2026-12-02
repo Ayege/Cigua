@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	schema "github.com/cigua/cigua/contracts/oscal"
-	"github.com/cigua/cigua/core/domain"
+	schema "github.com/ayege/cigua/contracts/oscal"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func sampleReport() domain.ComplianceReport {

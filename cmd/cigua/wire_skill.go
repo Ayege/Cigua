@@ -6,12 +6,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/adapters/outbound/store"
-	"github.com/cigua/cigua/adapters/outbound/sys"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func init() { registry = append(registry, skillCommands) }

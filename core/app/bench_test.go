@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // keyword is a fake detector that flags CG-PI-001 when "ignore" appears.

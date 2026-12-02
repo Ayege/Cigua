@@ -14,7 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // Quarantine labels (Phase 17.9, G7). The ClusterSPIFFEIDs in deploy/spire

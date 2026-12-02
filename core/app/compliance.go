@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // ReportCompliance maps a framework's controls to collected evidence

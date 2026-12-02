@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Report builds and publishes the finding for a decision an adapter made

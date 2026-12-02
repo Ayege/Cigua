@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/guard"
-	"github.com/cigua/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 )
 
 // wireBroker connects the guard to the credential broker over mTLS (the

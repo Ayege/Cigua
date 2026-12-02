@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Data is everything the console reads, plus its one action.

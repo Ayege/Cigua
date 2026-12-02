@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 var pngHeader = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")

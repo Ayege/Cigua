@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/ports"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // mintClock is a settable clock.

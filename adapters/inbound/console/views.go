@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Coverage targets (maturity plan Phase 10; ADR-0017). A detection id "meets

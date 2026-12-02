@@ -19,11 +19,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/cigua/cigua/adapters/inbound/console"
-	"github.com/cigua/cigua/adapters/outbound/scanapi"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/inbound/console"
+	"github.com/ayege/cigua/adapters/outbound/scanapi"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Source implements console.Data.

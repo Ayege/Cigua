@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Information-flow control (ADR-0016, Phase 17.10).

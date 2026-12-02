@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/adapters/present/sarif"
-	"github.com/cigua/cigua/adapters/present/table"
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/adapters/present/table"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 var findings = []domain.Finding{

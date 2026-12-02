@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
-	"github.com/cigua/cigua/plugins/toy-detector/toy"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/plugins/toy-detector/toy"
 )
 
 func main() {

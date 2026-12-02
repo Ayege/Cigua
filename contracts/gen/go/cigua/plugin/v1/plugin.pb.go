@@ -1143,7 +1143,7 @@ const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\bDescribe\x12 .cigua.plugin.v1.DescribeRequest\x1a!.cigua.plugin.v1.PluginDescriptor2\xaa\x01\n" +
 	"\tExtractor\x12L\n" +
 	"\aExtract\x12\x1f.cigua.plugin.v1.ExtractRequest\x1a .cigua.plugin.v1.ExtractResponse\x12O\n" +
-	"\bDescribe\x12 .cigua.plugin.v1.DescribeRequest\x1a!.cigua.plugin.v1.PluginDescriptorBBZ@github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1;pluginv1b\x06proto3"
+	"\bDescribe\x12 .cigua.plugin.v1.DescribeRequest\x1a!.cigua.plugin.v1.PluginDescriptorBBZ@github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1;pluginv1b\x06proto3"
 
 var (
 	file_cigua_plugin_v1_plugin_proto_rawDescOnce sync.Once

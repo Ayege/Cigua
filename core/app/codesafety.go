@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // DetectorCodeSafety is the built-in rule for commands that run downloaded

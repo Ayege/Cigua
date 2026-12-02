@@ -7,10 +7,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/catalog"
-	pluginv1 "github.com/cigua/cigua/contracts/gen/go/cigua/plugin/v1"
-	"github.com/cigua/cigua/plugins/toy-detector/toy"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/catalog"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/plugins/toy-detector/toy"
 )
 
 func serve(t *testing.T, srv pluginv1.DetectorServer) string {

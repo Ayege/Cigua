@@ -12,8 +12,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ManagedByLabel marks generated policies.

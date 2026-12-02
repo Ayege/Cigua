@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/containment"
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/containment"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 func init() { registry = append(registry, agentCommands) }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // DetectorRef describes one inline detector plugin.

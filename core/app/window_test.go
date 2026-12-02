@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
-	"github.com/cigua/cigua/core/ports/fakes"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func TestWindowBounds(t *testing.T) {

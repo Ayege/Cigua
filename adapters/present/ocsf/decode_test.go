@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestDecodeRoundTrip(t *testing.T) {

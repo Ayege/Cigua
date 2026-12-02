@@ -5,8 +5,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // GuardSample is one wire-format exchange of a guard suite (SEC-19): the

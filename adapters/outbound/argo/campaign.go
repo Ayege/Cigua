@@ -8,7 +8,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // GVKs of the rendered objects.
@@ -21,7 +21,7 @@ var (
 const CampaignLabel = "cigua.dev/campaign"
 
 // DefaultImage is the cigua image used when the campaign does not set one.
-var DefaultImage = "ghcr.io/cigua/cigua:latest"
+var DefaultImage = "ghcr.io/ayege/cigua:latest"
 
 // Name is the CronWorkflow / Workflow name for a campaign.
 func Name(c *v1alpha1.RedTeamCampaign) string { return "cigua-rt-" + c.Name }

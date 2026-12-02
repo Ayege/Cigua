@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // File names inside a log directory.

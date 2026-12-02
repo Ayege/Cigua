@@ -14,8 +14,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/cigua/cigua/adapters/outbound/argo"
-	"github.com/cigua/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/outbound/argo"
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // RedTeamCampaignReconciler schedules campaigns as Argo CronWorkflows (or a

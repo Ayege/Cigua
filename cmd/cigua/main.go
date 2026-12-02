@@ -7,8 +7,8 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

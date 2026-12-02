@@ -12,8 +12,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Config is the cigua-broker configuration file. Secret values are never

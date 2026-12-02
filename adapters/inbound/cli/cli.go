@@ -12,11 +12,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cigua/cigua/adapters/present/ocsf"
-	"github.com/cigua/cigua/adapters/present/sarif"
-	"github.com/cigua/cigua/adapters/present/table"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/adapters/present/table"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Env is what every command receives.

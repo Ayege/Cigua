@@ -23,14 +23,14 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/cigua/cigua/adapters/outbound/attest"
-	"github.com/cigua/cigua/adapters/outbound/audit"
-	"github.com/cigua/cigua/adapters/outbound/pluginrt"
-	"github.com/cigua/cigua/adapters/outbound/store"
-	"github.com/cigua/cigua/api/v1alpha1"
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/audit"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Digest returns sha256:<hex> of a file, or of a directory (the digest of

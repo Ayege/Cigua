@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/present/oscal"
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/present/oscal"
+	"github.com/ayege/cigua/catalog"
 )
 
 func runCLI(t *testing.T, args ...string) (int, string) {

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/scanapi"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/scanapi"
 )
 
 func init() { registry = append(registry, approvalCommands) }

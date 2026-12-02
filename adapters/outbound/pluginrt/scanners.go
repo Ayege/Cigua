@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/core/ports"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // ScannerFinding is the scanner output contract (one JSON object per line).

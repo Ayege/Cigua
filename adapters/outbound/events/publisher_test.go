@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cigua/cigua/catalog"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestCloudEventsPublisherRetries(t *testing.T) {

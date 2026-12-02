@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cigua/cigua/adapters/inbound/cli"
-	"github.com/cigua/cigua/adapters/outbound/intel"
-	"github.com/cigua/cigua/catalog"
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/intel"
+	"github.com/ayege/cigua/catalog"
 )
 
 // TestIntelExitCriterion: a repo whose MCP config launches a malicious npm

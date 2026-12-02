@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // SpecVersion is the pinned CycloneDX version (contracts/VERSIONS).

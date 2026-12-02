@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestBundleUnitTests(t *testing.T) {

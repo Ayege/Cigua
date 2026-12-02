@@ -3,7 +3,7 @@ package app
 import (
 	"math"
 
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // severityWeight is the documented weight of each severity in the risk score.

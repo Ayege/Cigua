@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 var base = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)

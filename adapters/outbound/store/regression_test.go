@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cigua/cigua/core/domain"
-	"github.com/cigua/cigua/redteam"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/redteam"
 )
 
 func TestRegressionProbes(t *testing.T) {

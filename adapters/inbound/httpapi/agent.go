@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cigua/cigua/core/app"
-	"github.com/cigua/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Kill switch and task grants (Phase 17.5, 17.9). Both change what an agent
