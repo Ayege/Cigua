@@ -1,0 +1,78 @@
+// Command thureon-worker processes CloudEvents from the bus (Knative Trigger
+// subscriber, scaled by KEDA): scan requests for artifacts and raw scanner
+// output, publishing OCSF findings to K_SINK.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/thureon/thureon/adapters/inbound/events"
+	outevents "github.com/thureon/thureon/adapters/outbound/events"
+	"github.com/thureon/thureon/adapters/outbound/opa"
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/adapters/present/ocsf"
+	"github.com/thureon/thureon/catalog"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/ports"
+)
+
+var version = "0.0.0-dev"
+
+func main() {
+	addr := flag.String("listen", ":8080", "CloudEvents receiver address")
+	plugins := flag.String("plugins", "", "plugins file (Scanner plugins)")
+	flag.Parse()
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cat := catalog.Default()
+	cfg, _, err := pluginrt.ResolveConfig(*plugins)
+	if err != nil {
+		log.Error("plugins", "err", err)
+		os.Exit(1)
+	}
+	scanners, err := pluginrt.NewProcessScanners(cfg.OfKind("Scanner"))
+	if err != nil {
+		log.Error("scanners", "err", err)
+		os.Exit(1)
+	}
+	pol, err := opa.New()
+	if err != nil {
+		log.Error("policy", "err", err)
+		os.Exit(1)
+	}
+	var pub ports.FindingPublisher
+	if sink := os.Getenv("K_SINK"); sink != "" {
+		pub = &outevents.CloudEvents{Sink: sink, Source: "thureon/worker", Catalog: cat,
+			Product: ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: version}}
+	} else {
+		log.Warn("K_SINK is not set: findings are not forwarded")
+	}
+	rc := &events.Receiver{Catalog: cat, Publisher: pub, IDs: sys.IDGen{},
+		Scan: &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: pub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}}
+	mux := http.NewServeMux()
+	mux.Handle("/", rc)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	}()
+	log.Info("thureon-worker ready", "listen", *addr, "scanners", len(scanners.Scanners()))
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("serve", "err", err)
+		os.Exit(1)
+	}
+}

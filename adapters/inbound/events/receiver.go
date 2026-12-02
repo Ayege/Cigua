@@ -1,0 +1,142 @@
+// Package events is the worker's CloudEvents HTTP receiver (Knative Trigger
+// subscriber): scan requests and raw scanner output arrive here.
+package events
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/core/app"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// Event types handled by the worker.
+const (
+	TypeScanRequested = "dev.thureon.scan.requested.v1"
+	TypeScannerOutput = "dev.thureon.scanner.output.v1"
+)
+
+// Receiver handles CloudEvents in binary or structured mode.
+type Receiver struct {
+	Scan      *app.ScanArtifact
+	Publisher ports.FindingPublisher
+	Catalog   *domain.Catalog
+	Profile   func(name string) domain.Profile
+	IDs       ports.IDGen
+	MaxBody   int64
+}
+
+type event struct {
+	ID, Type, Source string
+	Data             json.RawMessage
+}
+
+func parse(r *http.Request, max int64) (event, error) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, max))
+	if err != nil {
+		return event{}, err
+	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/cloudevents+json") {
+		var s struct {
+			ID     string          `json:"id"`
+			Type   string          `json:"type"`
+			Source string          `json:"source"`
+			Data   json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(body, &s); err != nil {
+			return event{}, err
+		}
+		return event{s.ID, s.Type, s.Source, s.Data}, nil
+	}
+	return event{r.Header.Get("Ce-Id"), r.Header.Get("Ce-Type"), r.Header.Get("Ce-Source"), body}, nil
+}
+
+// ServeHTTP implements http.Handler.
+func (rc *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST CloudEvents only", http.StatusMethodNotAllowed)
+		return
+	}
+	max := rc.MaxBody
+	if max == 0 {
+		max = 16 << 20
+	}
+	ev, err := parse(r, max)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
+	defer cancel()
+	switch ev.Type {
+	case TypeScanRequested:
+		err = rc.scan(ctx, ev)
+	case TypeScannerOutput:
+		err = rc.scannerOutput(ctx, ev)
+	default:
+		http.Error(w, "unsupported event type "+ev.Type, http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		// 5xx lets Knative retry with backoff.
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (rc *Receiver) scan(ctx context.Context, ev event) error {
+	var req struct {
+		Kind    string            `json:"kind"`
+		Ref     string            `json:"ref"`
+		Profile string            `json:"profile"`
+		Config  map[string]string `json:"config"`
+	}
+	if err := json.Unmarshal(ev.Data, &req); err != nil {
+		return err
+	}
+	if req.Kind == "" {
+		req.Kind = "path"
+	}
+	prof := domain.DefaultProfile()
+	if rc.Profile != nil {
+		prof = rc.Profile(req.Profile)
+	}
+	_, err := rc.Scan.Scan(ctx, prof, ports.ScanTarget{Kind: req.Kind, Ref: req.Ref, Config: req.Config})
+	return err // findings are published by ScanArtifact's publisher
+}
+
+func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
+	scanner := strings.TrimPrefix(ev.Source, "thureon/scanner/")
+	fs, err := pluginrt.ParseScannerOutput(append(ev.Data, '\n'), scanner, "", "")
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for i := range fs {
+		f := &fs[i]
+		if e, ok := rc.Catalog.Lookup(f.DetectionID); ok {
+			if f.Title == "" {
+				f.Title = e.Title
+			}
+			f.Category = e.Category
+			if f.Severity == domain.SeverityUnknown {
+				f.Severity = e.DefaultSeverity
+			}
+		}
+		if f.ID == "" {
+			f.ID = rc.IDs.NewID()
+		}
+		f.Time = now
+	}
+	if rc.Publisher == nil || len(fs) == 0 {
+		return nil
+	}
+	return rc.Publisher.Publish(ctx, fs...)
+}

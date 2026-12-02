@@ -1,0 +1,6 @@
+bin/
+.git/
+**/.venv/
+**/__pycache__/
+plugins/ml-detectors/.venv
+*.sarif

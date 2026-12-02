@@ -1,0 +1,88 @@
+// Package events publishes findings as CloudEvents 1.0 (structured mode) with
+// OCSF data: to a Knative Broker (K_SINK), an OTel Collector / SIEM HTTP
+// receiver, or a SOAR webhook.
+package events
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/thureon/thureon/adapters/present/ocsf"
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// CloudEvents is a FindingPublisher posting one CloudEvent per finding.
+type CloudEvents struct {
+	Sink    string // e.g. http://broker-ingress.knative-eventing.svc/thureon/default
+	Source  string // e.g. thureon/guard
+	Catalog *domain.Catalog
+	Product ocsf.Product
+	Headers map[string]string // e.g. Authorization for a SIEM endpoint
+	Client  *http.Client
+	Retries int
+}
+
+var _ ports.FindingPublisher = (*CloudEvents)(nil)
+
+// Publish implements ports.FindingPublisher.
+func (c *CloudEvents) Publish(ctx context.Context, fs ...domain.Finding) error {
+	cl := c.Client
+	if cl == nil {
+		cl = &http.Client{Timeout: 10 * time.Second}
+	}
+	for _, f := range fs {
+		ev := ocsf.FindingEvent(f, c.Catalog, c.Product, c.Source)
+		b, err := json.Marshal(ev)
+		if err != nil {
+			return err
+		}
+		if err := c.post(ctx, cl, b); err != nil {
+			return fmt.Errorf("publish finding %s: %w", f.ID, err)
+		}
+	}
+	return nil
+}
+
+func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte) error {
+	retries := c.Retries
+	if retries <= 0 {
+		retries = 3
+	}
+	var last error
+	for i := 0; i < retries; i++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Sink, bytes.NewReader(b))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/cloudevents+json; charset=utf-8")
+		for k, v := range c.Headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := cl.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode < 300 {
+				return nil
+			}
+			last = fmt.Errorf("sink returned HTTP %d", resp.StatusCode)
+			if resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+				return last
+			}
+		} else {
+			last = err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(200*(1<<i)) * time.Millisecond):
+		}
+	}
+	return last
+}

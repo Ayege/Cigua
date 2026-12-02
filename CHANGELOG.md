@@ -6,6 +6,9 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
 ## [Unreleased]
 
 ### Added
+- Maturity plan (`docs/maturity-plan.md`) and roadmap Phases 9–14: Thureon
+  Bench, Bench-driven scanner completion, vendor integrations, continuous
+  learning, Tier D ecosystem adapters, v1.0 GA hardening.
 - Phase 1 (in progress): domain model (Finding, Verdict, Profile, Asset,
   TrustDecision, AgentPolicy, Probe, RiskScore), ports and in-memory fakes.
 - Use cases: InspectContent, ScanArtifact, DecideToolCall, AdmitArtifact,
@@ -89,7 +92,21 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   rules (validated); Custodian AWS policies (validated); OBI collector config;
   ADR-0007; e2e `phase7-posture.sh`.
 
+- Phase 8 console & ship: `thureon-worker` (CloudEvents scan/scanner-output
+  receiver), CloudEvents/OCSF findings publisher (guard + worker via K_SINK),
+  Dockerfiles (distroless core, worker with reference scanners, Coraza),
+  Helm chart (operator RBAC generated from markers, guard, worker, Coraza,
+  NetworkPolicies, default profile, PrometheusRule, KEDA), Backstage plugin,
+  Grafana dashboard, goreleaser + release workflow (cosign keyless, SLSA
+  provenance, SBOMs), Scorecard workflow, CLOMonitor/OWNERS/ADOPTERS,
+  security self-assessment, Sandbox draft, ADR-0008, nightly e2e workflow,
+  `hack/e2e/phase8-helm.sh`.
+
 ### Fixed
+- Guard starts when detectors are not yet reachable (background Describe;
+  unready detectors fail per failure mode) instead of crash-looping.
+- Coraza image built with `no_fs_access` for read-only root filesystems.
+- Helm chart no longer creates the operator-owned guard ConfigMap.
 - Coraza plugin flattens JSON into arguments (CRS 932370/932380 fired on raw JSON).
 - Injection classifier runs only on natural-language tool arguments.
 - Core redaction masks detector spans itself instead of blocking when a

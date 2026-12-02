@@ -17,10 +17,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/thureon/thureon/adapters/inbound/guard"
+	"github.com/thureon/thureon/adapters/outbound/events"
 	"github.com/thureon/thureon/adapters/outbound/opa"
 	"github.com/thureon/thureon/adapters/outbound/pluginrt"
 	"github.com/thureon/thureon/adapters/outbound/store"
 	"github.com/thureon/thureon/adapters/outbound/sys"
+	"github.com/thureon/thureon/adapters/present/ocsf"
 	"github.com/thureon/thureon/api/v1alpha1"
 	"github.com/thureon/thureon/catalog"
 	"github.com/thureon/thureon/core/app"
@@ -39,6 +41,9 @@ type GuardOptions struct {
 	// RegressionFile, when set, retains blocked prompts as red-team regression
 	// probes (opt-in: stores attack payloads).
 	RegressionFile string
+	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint).
+	Sink    string
+	Version string
 }
 
 // Guard is a built runtime guard.
@@ -179,6 +184,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	cat := catalog.Default()
 	inspect := &app.InspectContent{Detectors: dets, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	if o.Sink != "" {
+		inspect.Publisher = &events.CloudEvents{Sink: o.Sink, Source: "thureon/guard", Catalog: cat,
+			Product: ocsf.Product{Name: "Thureon", Vendor: "Thureon", Version: o.Version}}
+	}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect}
 	var metrics *guard.Metrics
 	if o.Registry != nil {

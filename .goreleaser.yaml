@@ -1,0 +1,50 @@
+# goreleaser v2: binaries, archives, checksums, SBOMs. Container images are
+# built and signed in .github/workflows/release.yml (buildx + cosign keyless).
+version: 2
+project_name: thureon
+before:
+  hooks:
+    - go mod tidy
+builds:
+  - id: thureon
+    main: ./cmd/thureon
+    binary: thureon
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+  - id: thureon-guard
+    main: ./cmd/thureon-guard
+    binary: thureon-guard
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    goos: [linux]
+    goarch: [amd64, arm64]
+  - id: thureon-agent-config-scanner
+    main: ./plugins/agent-config-scanner
+    binary: thureon-agent-config-scanner
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+archives:
+  - id: cli
+    ids: [thureon, thureon-agent-config-scanner]
+    name_template: "thureon_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, plugins/pickle-scanner/scanner.py]
+checksum:
+  name_template: checksums.txt
+sboms:
+  - artifacts: archive
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+changelog:
+  use: github
+release:
+  # Update when the GitHub org is decided (see docs/sessions/2026-12-01.md).
+  github: {owner: thureon, name: thureon}

@@ -1,0 +1,68 @@
+# Release: binaries (goreleaser), multi-arch images, cosign keyless signatures,
+# SLSA build provenance and SBOM attestations. Triggered by v* tags.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # GitHub release
+      id-token: write        # cosign keyless (Sigstore)
+      attestations: write    # build provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with: {version: "~> v2", args: release --clean}
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: {subject-checksums: dist/checksums.txt}
+
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - {name: thureon, target: thureon, file: Dockerfile}
+          - {name: thureon-worker, target: worker, file: Dockerfile}
+          - {name: thureon-coraza, target: "", file: plugins/coraza-detector/Dockerfile}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Build and push (multi-arch)
+        id: push
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          TARGET: ${{ matrix.target }}
+          FILE: ${{ matrix.file }}
+          VERSION: ${{ github.ref_name }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx create --use
+          args=(--platform linux/amd64,linux/arm64 -f "$FILE" --build-arg "VERSION=$VERSION" -t "$IMAGE:$VERSION" --push --sbom=true --provenance=mode=max --metadata-file meta.json)
+          [ -n "$TARGET" ] && args+=(--target "$TARGET")
+          docker buildx build "${args[@]}" .
+          echo "digest=$(jq -r '."containerimage.digest"' meta.json)" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Sign (keyless) by digest
+        env: {REF: "${{ steps.push.outputs.image }}@${{ steps.push.outputs.digest }}"}
+        run: cosign sign --yes "$REF"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
