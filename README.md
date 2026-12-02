@@ -394,11 +394,14 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   broker.
 
 **Known gaps:** we list these rather than hide them.
-- **Prompt-injection recall is below target on external suites**: F1 0.65,
-  recall 0.48 on deepset-pi (ml-detectors 0.3.0). A threshold sweep
-  (`cigua bench run --sweep`) shows the misses score near 0, so no threshold
-  fixes them; the next step is a better model. The console and
-  `cigua coverage` show this.
+- **Prompt injection is still below target on one external suite.**
+  ml-detectors 0.4.0 adds Cigua's own open model (Apache-2.0, trained in
+  `cigua-models`) to the ensemble: on deepset-pi F1 rose from 0.65 to 0.91
+  (recall 0.48 to 0.83), gandalf stays at 1.00, and both meet the target. On
+  jailbreak-cls it flags 2 of 123 benign prompts (FPR 0.016, target 0.01),
+  the same two as 0.3.0, so `cigua coverage` and the console show
+  `below-target`. The model is not published yet: run it with
+  `CIGUA_MODEL_PI3=<model dir>`; without it the plugin is 0.3.0.
 - Non-English prompts: the injection classifiers catch attacks in other
   languages but flag 36% of benign non-English prompts. The opt-in
   translation pass (`CIGUA_TRANSLATE=1`,

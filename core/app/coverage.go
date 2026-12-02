@@ -107,8 +107,9 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 	return rep
 }
 
-// bestEvidence picks the best source for an id: covered beats below target;
-// within a status, external suites beat internal ones, then higher F1.
+// bestEvidence picks the best source for an id: covered beats below target,
+// measured beats unmeasured; then external suites beat internal ones, then
+// higher F1.
 func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 	target := in.Targets.For(e.Category)
 	var rows []CoverageRow
@@ -118,7 +119,7 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 		}
 		row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
 		var sc *domain.Scorecard
-		external := false
+		external, current := false, false
 		for i := range in.Scorecards {
 			s := &in.Scorecards[i]
 			if s.Detector != src.Name {
@@ -127,17 +128,18 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 			if _, ok := s.Score(e.ID); !ok {
 				continue
 			}
-			ext := !in.Targets.Internal[s.Suite]
-			// Prefer external suites; among them the worst score (the claim
-			// must hold on every external suite).
-			if sc == nil || (ext && !external) || (ext == external && worse(*s, *sc, e.ID)) {
-				sc, external = s, ext
+			ext, cur := !in.Targets.Internal[s.Suite], !staleFor(src.Version, s.Version)
+			// Prefer scorecards of the running version, then external
+			// suites; among those the worst one (the claim must hold on
+			// every external suite).
+			if sc == nil || cur && !current || cur == current && (ext && !external || ext == external && worse(*s, *sc, e.ID, target)) {
+				sc, external, current = s, ext, cur
 			}
 		}
 		if sc != nil {
 			d, _ := sc.Score(e.ID)
 			row.Suite, row.F1, row.Recall, row.FPR, row.InternalOnly = sc.Suite, d.F1, d.Recall, d.FPR, !external
-			row.Stale = src.Version != "" && sc.Version != "" && sc.Version != "unversioned" && sc.Version != src.Version
+			row.Stale = !current
 			switch {
 			case row.Stale:
 				row.Reason = "scorecard is for version " + sc.Version + ", " + src.Version + " runs"
@@ -160,6 +162,9 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 		if (a.Status == CovCovered) != (b.Status == CovCovered) {
 			return a.Status == CovCovered
 		}
+		if (a.Suite != "") != (b.Suite != "") {
+			return a.Suite != "" // measured beats unmeasured
+		}
 		if a.InternalOnly != b.InternalOnly {
 			return !a.InternalOnly
 		}
@@ -168,9 +173,20 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 	return rows[0], true
 }
 
-func worse(a, b domain.Scorecard, id domain.DetectionID) bool {
+// staleFor reports whether a scorecard of version card does not describe the
+// running version (empty and "unversioned" match any).
+func staleFor(running, card string) bool {
+	return running != "" && card != "" && card != "unversioned" && card != running
+}
+
+// worse reports whether scorecard a is the weaker evidence for id: it misses
+// the target where b meets it, or both do the same and a has the lower F1.
+func worse(a, b domain.Scorecard, id domain.DetectionID, target domain.QualityTarget) bool {
 	x, _ := a.Score(id)
 	y, _ := b.Score(id)
+	if mx, my := target.Met(x), target.Met(y); mx != my {
+		return !mx
+	}
 	return x.F1 < y.F1
 }
 

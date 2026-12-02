@@ -64,6 +64,16 @@ it can lock in mediocre detection.
 - Data licensing must be checked per dataset (ADR-0009 already requires
   this).
 
+## Outcome (step 4, ml-detectors 0.4.0)
+
+Cigua's first open model (`cigua-models`, Apache-2.0 weights and data) did
+not qualify on its own: it flagged ordinary technical text and raised dev
+false positives. Retrained with hand-written hard negatives, it was added as
+a third OR member at a threshold chosen on dev suites only. On the held-out
+deepset-pi suite F1 rose from 0.65 to 0.91; gandalf stayed at 1.00. The
+plugin still runs without it (as 0.3.0), and the weights are not published
+yet.
+
 ## Alternatives considered
 
 - **Keep "never train":** neutral, but it locks detection quality to

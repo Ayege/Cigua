@@ -74,3 +74,59 @@ func TestComputeCoverage(t *testing.T) {
 		t.Fatal("an unmeasured detector still reports (status unmeasured)")
 	}
 }
+
+// Scorecards for the running version decide; a worse scorecard of an older
+// version must not hide a newer one. A measured source outranks an
+// unmeasured one.
+func TestCoveragePrefersRunningVersionAndMeasuredSources(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-PI-003", Title: "ipi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2004},
+	})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"prompt_injection": {MinF1: 0.9, MaxFPR: 0.01}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver, suite string, id domain.DetectionID, f1 float64) domain.Scorecard {
+		return domain.Scorecard{Detector: "ml", Version: ver, Suite: suite, Detections: []domain.DetectionScore{{ID: id, F1: f1, Recall: f1}}}
+	}
+	rep := ComputeCoverage(CoverageInput{
+		Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets,
+		Sources: []CoverageSource{
+			{Name: "unmeasured", IDs: []domain.DetectionID{"CG-PI-003"}},
+			{Name: "ml", Version: "0.4.0", IDs: []domain.DetectionID{"CG-PI-001", "CG-PI-003"}},
+		},
+		Scorecards: []domain.Scorecard{
+			card("0.2.0", "external", "CG-PI-001", 0.54),
+			card("0.4.0", "external", "CG-PI-001", 0.95),
+			card("0.4.0", "seed", "CG-PI-003", 1),
+		},
+	})
+	got := map[domain.DetectionID]CoverageRow{}
+	for _, r := range rep.Rows {
+		got[r.ID] = r
+	}
+	if r := got["CG-PI-001"]; r.Status != CovCovered || r.Version != "0.4.0" || r.Stale || r.F1 != 0.95 {
+		t.Fatalf("the running version's scorecard decides: %+v", r)
+	}
+	if r := got["CG-PI-003"]; r.Detector != "ml" || r.Suite != "seed" {
+		t.Fatalf("a measured source outranks an unmeasured one: %+v", r)
+	}
+}
+
+// The claim must hold on every external suite: a suite that misses the
+// target decides, even when another suite has a lower F1.
+func TestCoverageFailingExternalSuiteDecides(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"prompt_injection": {MinF1: 0.9, MaxFPR: 0.01}}}
+	rep := ComputeCoverage(CoverageInput{
+		Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets,
+		Sources: []CoverageSource{{Name: "ml", Version: "1", IDs: []domain.DetectionID{"CG-PI-001"}}},
+		Scorecards: []domain.Scorecard{
+			{Detector: "ml", Version: "1", Suite: "a", Detections: []domain.DetectionScore{{ID: "CG-PI-001", F1: 0.91, Recall: 0.83}}},
+			{Detector: "ml", Version: "1", Suite: "b", Detections: []domain.DetectionScore{{ID: "CG-PI-001", F1: 0.99, Recall: 1, FPR: 0.016}}},
+		},
+	})
+	if r := rep.Rows[0]; r.Status != CovBelowTarget || r.Suite != "b" {
+		t.Fatalf("the failing suite decides: %+v", r)
+	}
+}

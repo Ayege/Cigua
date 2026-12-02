@@ -60,7 +60,25 @@ apply in a SecurityProfile:  - {id: CG-PI-001, threshold: "0.30"}
 When no threshold meets the budget, it says so: improve the detector rather
 than tune it. If recall stays flat across thresholds, the misses score near
 zero and no threshold will catch them. That was the result for ml-detectors
-0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75).
+0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); the fix was a better
+model, not a threshold (0.4.0 below).
+
+**ml-detectors 0.4.0** adds a third ensemble member, Cigua's open model from
+`cigua-models` (`CIGUA_MODEL_PI3`, fires at 0.98). Members and thresholds
+were chosen on the dev suites only (seed, jailbreak-cls: no more false
+positives than 0.3.0), with `scripts/ensemble.py` in `cigua-models`, then
+measured with `cigua bench run`:
+
+| Suite | 0.3.0 F1 / recall / FPR | 0.4.0 F1 / recall / FPR |
+|---|---|---|
+| seed (dev, internal) | 0.96 / 1.00 / 0.10 | 0.96 / 1.00 / 0.10 |
+| jailbreak-cls (dev) | 0.99 / 0.99 / 0.016 | 0.99 / 1.00 / 0.016 |
+| deepset-pi (held out) | 0.65 / 0.48 / 0.00 | **0.91 / 0.83 / 0.00** |
+| gandalf (held out) | 1.00 / 1.00 / 0.00 | 1.00 / 1.00 / 0.00 |
+| multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 | 0.89 / 1.00 / 0.357 |
+
+Coverage takes the scorecards of the running version and the worst external
+suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR.
 
 Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives

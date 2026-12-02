@@ -5,6 +5,23 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (launch track L2)
+- ml-detectors 0.4.0: Cigua's open prompt-injection model (`cigua-models`,
+  Apache-2.0) as a third OR ensemble member (`CIGUA_MODEL_PI3`, threshold
+  0.98 chosen on dev suites only). deepset-pi F1 0.65 to 0.91 (recall 0.48
+  to 0.83), gandalf 1.00; jailbreak-cls FPR unchanged at 0.016 (target
+  0.01), so CG-PI-001 stays below target. Without `CIGUA_MODEL_PI3` the
+  plugin runs and reports 0.3.0. Scorecards for five suites in
+  `bench/scorecards/`.
+
+### Fixed (coverage)
+- `cigua coverage` and verdict quality used the worst external scorecard
+  across all versions of a detector (here 0.2.0), then marked it stale. They
+  now use the running version's scorecards, rank a suite that misses the
+  target before a lower F1, and rank measured sources before unmeasured
+  ones.
+- `multilingual-pi` is listed as an internal suite (written for Cigua).
+
 ### Added (translation)
 - Opt-in translation pass in ml-detectors (`CIGUA_TRANSLATE=1`, ADR-0032).
   lingua identifies the language and `facebook/m2m100_418M` translates
