@@ -12,6 +12,7 @@
 #          A-adr  = CNCF Incubating, approved by the ADR named in the note
 #          F      = foundation-governed non-CNCF allowed in core (OpenSSF)
 #          G      = Go project extended stdlib
+#          L      = Linux Foundation AAIF-hosted project, approved by ADR-0004
 #          C      = Tier C detector plugin (passes the plugin admission bar)
 #
 # Re-verify levels at https://www.cncf.io/projects/ before adding a line.
@@ -47,6 +48,10 @@ go  github.com/sigstore/               F   # Sigstore, cosign, OpenSSF model-sig
 
 # --- Tier G: Go project extended stdlib --------------------------------------
 go  golang.org/x/                      G   # Go project; ADR-0001
+
+# --- Tier L: Agentic AI Foundation (AAIF, Linux Foundation), ADR-0004 --------
+go  github.com/modelcontextprotocol/   L   # Model Context Protocol SDKs (AAIF)
+go  github.com/a2aproject/             L   # Agent2Agent protocol SDKs (AAIF)
 
 # --- chart / image entries are added with the Helm chart (Phase 3+) and
 # --- the plugin index (Phase 1+).

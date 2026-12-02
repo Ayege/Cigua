@@ -1,0 +1,133 @@
+package app
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// RuleCIGate decides whether scan findings fail a CI/pre-commit gate.
+const RuleCIGate = "thureon/ci/gate"
+
+// ScanReport is the result of scanning one target.
+type ScanReport struct {
+	Target         ports.ScanTarget
+	Findings       []domain.Finding
+	FailedScanners map[string]string
+	Passed         bool
+	Reasons        []string
+}
+
+// ScanArtifact runs batch scanner plugins against a target (model files, MCP
+// configs, Agent Skills, AGENTS.md, system prompts) and applies the CI gate.
+// The CLI, pre-commit, CI action, admission path and workers all use it.
+type ScanArtifact struct {
+	Scanners  ports.ScannerRunner
+	Policy    ports.PolicyDecider
+	Publisher ports.FindingPublisher // optional
+	Catalog   *domain.Catalog
+	Clock     ports.Clock
+	IDs       ports.IDGen
+}
+
+// Scan runs every scanner that handles t.Kind ("path" runs all scanners).
+func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.ScanTarget) (ScanReport, error) {
+	rep := ScanReport{Target: t, FailedScanners: map[string]string{}}
+	now := uc.Clock.Now()
+	for _, s := range uc.Scanners.Scanners() {
+		if !handles(s, t.Kind) {
+			continue
+		}
+		fs, err := uc.Scanners.Scan(ctx, s.Name, t)
+		if err != nil {
+			rep.FailedScanners[s.Name] = err.Error()
+			continue
+		}
+		for _, f := range fs {
+			rep.Findings = append(rep.Findings, uc.enrich(f, s.Name, now))
+		}
+	}
+	sort.SliceStable(rep.Findings, func(i, j int) bool {
+		if rep.Findings[i].Severity != rep.Findings[j].Severity {
+			return rep.Findings[i].Severity > rep.Findings[j].Severity
+		}
+		return rep.Findings[i].Resource.Location < rep.Findings[j].Resource.Location
+	})
+
+	findings := make([]any, 0, len(rep.Findings))
+	for _, f := range rep.Findings {
+		findings = append(findings, map[string]any{
+			"detection_id": string(f.DetectionID),
+			"severity":     f.Severity.String(),
+			"category":     string(f.Category),
+			"source":       f.Source,
+			"location":     f.Resource.Location,
+			"attributes":   attrs(f.Attributes),
+		})
+	}
+	failed := make([]any, 0, len(rep.FailedScanners))
+	for _, k := range sortedKeys(rep.FailedScanners) {
+		failed = append(failed, k)
+	}
+	dec, err := uc.Policy.Decide(ctx, RuleCIGate, map[string]any{
+		"profile":         profileInput(p, domain.DirectionPrompt),
+		"target":          map[string]any{"kind": t.Kind, "ref": t.Ref},
+		"findings":        findings,
+		"failed_scanners": failed,
+	})
+	if err != nil {
+		rep.Passed = false
+		rep.Reasons = []string{"policy error: " + err.Error()}
+		return rep, nil
+	}
+	rep.Passed, rep.Reasons = dec.Allowed, dec.Reasons
+	if uc.Publisher != nil && len(rep.Findings) > 0 {
+		if err := uc.Publisher.Publish(ctx, rep.Findings...); err != nil {
+			return rep, err
+		}
+	}
+	return rep, nil
+}
+
+func handles(s ports.ScannerRef, kind string) bool {
+	if kind == "path" || len(s.Kinds) == 0 {
+		return true
+	}
+	for _, k := range s.Kinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// enrich fills catalog data the scanner did not set.
+func (uc *ScanArtifact) enrich(f domain.Finding, scanner string, now time.Time) domain.Finding {
+	if e, ok := uc.Catalog.Lookup(f.DetectionID); ok {
+		if f.Title == "" {
+			f.Title = e.Title
+		}
+		if f.Category == "" {
+			f.Category = e.Category
+		}
+		if f.Severity == domain.SeverityUnknown {
+			f.Severity = e.DefaultSeverity
+		}
+	}
+	if f.Severity == domain.SeverityUnknown {
+		f.Severity = domain.SeverityMedium
+	}
+	if f.Source == "" {
+		f.Source = scanner
+	}
+	if f.ID == "" {
+		f.ID = uc.IDs.NewID()
+	}
+	if f.Time.IsZero() {
+		f.Time = now
+	}
+	return f
+}

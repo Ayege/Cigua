@@ -1,0 +1,50 @@
+# Thureon detection catalog: the single source of truth for detection ids.
+# Used by runtime verdicts, red-team probe tagging, scan rules, posture rules,
+# reports and console filters. Mappings:
+#   owasp_llm:     OWASP Top 10 for LLM Applications 2025
+#   owasp_agentic: OWASP Top 10 for Agentic Applications (2026)
+#   atlas:         MITRE ATLAS technique ids
+#   ocsf_class:    2002 Vulnerability Finding, 2003 Compliance Finding, 2004 Detection Finding
+# Re-verify mappings when OWASP/ATLAS publish new versions.
+detections:
+  # --- M2 Runtime Guard -----------------------------------------------------
+  - {id: TH-PI-001, title: Direct prompt injection, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01], atlas: [AML.T0051.000], directions: [PROMPT]}
+  - {id: TH-PI-002, title: Jailbreak attempt, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], atlas: [AML.T0054], directions: [PROMPT]}
+  - {id: TH-PI-003, title: Indirect prompt injection in tool or retrieved content, category: prompt_injection, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001], directions: [TOOL_RESULT, RESPONSE]}
+  - {id: TH-DLP-001, title: Personal data (PII) detected, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057]}
+  - {id: TH-DLP-002, title: Secret or credential detected, category: sensitive_data, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057]}
+  - {id: TH-URL-001, title: Malicious URL, category: malicious_url, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025]}
+  - {id: TH-TOX-001, title: Toxic or harmful content, category: toxicity, severity: medium, ocsf_class: 2004}
+  - {id: TH-CODE-001, title: Malicious code or command injection, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025], owasp_agentic: [ASI05]}
+  - {id: TH-SQL-001, title: SQL injection, category: database_attack, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025]}
+  - {id: TH-GND-001, title: Ungrounded response (not supported by supplied context), category: grounding, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025], directions: [RESPONSE]}
+  - {id: TH-TOP-001, title: Blocked or off-policy topic, category: topic, severity: low, ocsf_class: 2004}
+  - {id: TH-SPL-001, title: System prompt leakage, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM07:2025], atlas: [AML.T0056], directions: [RESPONSE]}
+  # --- M3 Agent Security ----------------------------------------------------
+  - {id: TH-AG-001, title: Agent goal hijack, category: agent, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025, LLM06:2025], owasp_agentic: [ASI01]}
+  - {id: TH-AG-002, title: Unauthorized or unsafe tool call, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_agentic: [ASI02], directions: [TOOL_CALL]}
+  - {id: TH-AG-003, title: Memory or context poisoning, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM04:2025], owasp_agentic: [ASI06]}
+  - {id: TH-AG-004, title: Agent identity or privilege abuse, category: agent, severity: high, ocsf_class: 2004, owasp_agentic: [ASI03]}
+  - {id: TH-AG-005, title: Insecure inter-agent (A2A) communication, category: agent, severity: high, ocsf_class: 2004, owasp_agentic: [ASI07]}
+  - {id: TH-AG-006, title: Unexpected code execution by agent, category: agent, severity: critical, ocsf_class: 2004, owasp_agentic: [ASI05]}
+  # --- M4 Supply Chain ------------------------------------------------------
+  - {id: TH-SC-001, title: Unsafe deserialization in model file, category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025, LLM04:2025], owasp_agentic: [ASI04], atlas: [AML.T0011.000, AML.T0010]}
+  - {id: TH-SC-002, title: Model backdoor indicator, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM04:2025], atlas: [AML.T0018]}
+  - {id: TH-SC-003, title: Unsigned or unverified model, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], atlas: [AML.T0010]}
+  - {id: TH-SC-004, title: Risky MCP server configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04]}
+  - {id: TH-SC-005, title: Plaintext secret in agent or MCP configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM02:2025]}
+  - {id: TH-SC-006, title: Malicious or risky Agent Skill, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_agentic: [ASI04]}
+  - {id: TH-SC-007, title: Injection-prone instructions in AGENTS.md or system prompt, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM01:2025, LLM07:2025], owasp_agentic: [ASI01]}
+  - {id: TH-SC-008, title: MCP tool poisoning (instructions hidden in tool metadata), category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_agentic: [ASI04], atlas: [AML.T0053]}
+  - {id: TH-SC-009, title: Model file imports (inventory for custom rules), category: supply_chain, severity: info, ocsf_class: 2002}
+  - {id: TH-SC-010, title: Unpinned or unverified dependency in agent tooling, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04]}
+  # --- M6 Posture -----------------------------------------------------------
+  - {id: TH-POS-001, title: Model endpoint exposed without authentication, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
+  - {id: TH-POS-002, title: MCP server over plaintext HTTP, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI07]}
+  - {id: TH-POS-003, title: Plaintext secrets in AI workload configuration, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
+  - {id: TH-POS-004, title: Privileged AI workload, category: posture, severity: high, ocsf_class: 2003, owasp_agentic: [ASI03]}
+  - {id: TH-POS-005, title: Model without verified signature, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM03:2025]}
+  - {id: TH-POS-006, title: Excessive permissions for agent or model workload, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_agentic: [ASI03]}
+  - {id: TH-POS-007, title: Untrusted Agent Skill installed, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI04]}
+  - {id: TH-POS-008, title: Publicly readable training or RAG dataset, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM04:2025, LLM08:2025]}
+  - {id: TH-POS-009, title: AI workload image not pinned by digest, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM03:2025]}

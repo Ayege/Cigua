@@ -1,0 +1,9 @@
+# Regenerate with `make proto`. Local plugins are built from go.mod versions.
+version: v2
+plugins:
+  - local: bin/tools/protoc-gen-go
+    out: contracts/gen/go
+    opt: paths=source_relative
+  - local: bin/tools/protoc-gen-go-grpc
+    out: contracts/gen/go
+    opt: paths=source_relative

@@ -9,3 +9,4 @@ new ADR that supersedes it and update the old one's status.
 | [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
 | [0002](0002-standards.md) | Pinned external standards | Accepted |
 | [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted |
+| [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |

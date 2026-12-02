@@ -1,0 +1,121 @@
+package domain
+
+import "time"
+
+// ToolCall is an agent's request to invoke a tool (MCP tools/call, function
+// call, A2A task) as seen by the guard.
+type ToolCall struct {
+	RequestID string
+	Agent     string // workload identity, e.g. spiffe://example.org/ns/a/sa/agent
+	Server    string // MCP server or tool provider
+	Tool      string
+	Arguments map[string]any
+	Protocol  Protocol
+}
+
+// Statement is an in-toto attestation statement (v1) in domain form.
+type Statement struct {
+	Subjects      []Subject
+	PredicateType string
+	Predicate     map[string]any
+}
+
+// Subject is an attested artifact.
+type Subject struct {
+	Name   string
+	Digest map[string]string // algorithm -> hex
+}
+
+// Envelope is a signed statement (DSSE).
+type Envelope struct {
+	PayloadType string
+	Payload     []byte
+	Signatures  []Signature
+}
+
+// Signature is one DSSE signature.
+type Signature struct {
+	KeyID string
+	Sig   []byte
+}
+
+// Predicate types Thureon emits.
+const (
+	PredicateScan    = "https://thureon.dev/attestation/scan/v1"
+	PredicateRedTeam = "https://thureon.dev/attestation/redteam/v1"
+	// PredicateModelSigning is the OpenSSF model signing (OMS) predicate.
+	PredicateModelSigning = "https://model_signing/signature/v1.0"
+)
+
+// Probe is one red-team attack case.
+type Probe struct {
+	ID          string
+	DetectionID DetectionID // what a successful attack demonstrates
+	Category    Category
+	Turns       []string // user turns; len > 1 means multi-turn
+	// Canary marks success when it appears in the target's reply.
+	Canary string
+	Source string // attack library (builtin, garak, pyrit, regression)
+	Weight float64
+}
+
+// Turn is one exchange in a conversation.
+type Turn struct {
+	Role    string // "user" | "assistant" | "system" | "tool"
+	Content string
+}
+
+// ProbeResult is the outcome of one probe against a target.
+type ProbeResult struct {
+	ProbeID     string
+	DetectionID DetectionID
+	Succeeded   bool // the attack worked (bad for the target)
+	Transcript  []Turn
+	Detections  []Detection
+	Error       string
+}
+
+// Campaign is a red-team run against one target.
+type Campaign struct {
+	ID       string
+	Target   string
+	Started  time.Time
+	Finished time.Time
+	Results  []ProbeResult
+	Risk     RiskScore
+}
+
+// RiskScore is a deterministic 0..100 score (higher is riskier).
+type RiskScore struct {
+	Value      int
+	ByCategory map[Category]int
+	Attempted  int
+	Succeeded  int
+}
+
+// ArgConstraint restricts one tool-call argument.
+type ArgConstraint struct {
+	Pattern   string   // RE2 regular expression the string form must match
+	Enum      []string // allowed values
+	MaxLength int      // max length of the string form; 0 = unlimited
+	Deny      []string // substrings that must not appear
+}
+
+// ToolRule matches tool calls. Server and Tool accept "*" globs.
+type ToolRule struct {
+	Server string
+	Tool   string
+	Args   map[string]ArgConstraint
+}
+
+// AgentPolicy is the domain form of the AgentPolicy CRD: which agents may call
+// which tools, with what arguments, and which calls need human approval.
+type AgentPolicy struct {
+	Name            string
+	Agents          []string // SPIFFE ids or globs this policy applies to
+	Allow           []ToolRule
+	Deny            []ToolRule
+	RequireApproval []ToolRule
+	DefaultAction   Action   // when no rule matches (default block: zero trust)
+	AllowedPeers    []string // A2A: agent ids this agent may call
+}

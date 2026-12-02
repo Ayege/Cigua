@@ -1,0 +1,205 @@
+package fakes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+	"github.com/thureon/thureon/core/ports"
+)
+
+// Clock is a fixed clock.
+type Clock struct{ T time.Time }
+
+func (c Clock) Now() time.Time { return c.T }
+
+// IDGen returns "id-1", "id-2", ...
+type IDGen struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (g *IDGen) NewID() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.n++
+	return fmt.Sprintf("id-%d", g.n)
+}
+
+// DetectorFunc implements one fake detector.
+type DetectorFunc func(ctx context.Context, c domain.Content) (ports.DetectResult, error)
+
+// Detectors is a fake DetectorRunner.
+type Detectors struct {
+	Refs  []ports.DetectorRef
+	Funcs map[string]DetectorFunc
+}
+
+func (d *Detectors) Detectors() []ports.DetectorRef { return d.Refs }
+
+func (d *Detectors) Detect(ctx context.Context, name string, c domain.Content) (ports.DetectResult, error) {
+	f, ok := d.Funcs[name]
+	if !ok {
+		return ports.DetectResult{}, fmt.Errorf("no detector %q", name)
+	}
+	return f(ctx, c)
+}
+
+// Scanners is a fake ScannerRunner.
+type Scanners struct {
+	Refs    []ports.ScannerRef
+	Results map[string][]domain.Finding
+	Errs    map[string]error
+}
+
+func (s *Scanners) Scanners() []ports.ScannerRef { return s.Refs }
+
+func (s *Scanners) Scan(_ context.Context, name string, _ ports.ScanTarget) ([]domain.Finding, error) {
+	return s.Results[name], s.Errs[name]
+}
+
+// Policy is a fake PolicyDecider driven by a function per rule.
+type Policy struct {
+	Rules map[string]func(input map[string]any) domain.Decision
+	Calls []PolicyCall
+	Err   error
+	mu    sync.Mutex
+}
+
+// PolicyCall records one Decide call.
+type PolicyCall struct {
+	Rule  string
+	Input map[string]any
+}
+
+func (p *Policy) Decide(_ context.Context, rule string, input map[string]any) (domain.Decision, error) {
+	p.mu.Lock()
+	p.Calls = append(p.Calls, PolicyCall{rule, input})
+	p.mu.Unlock()
+	if p.Err != nil {
+		return domain.Decision{}, p.Err
+	}
+	f, ok := p.Rules[rule]
+	if !ok {
+		return domain.Decision{}, fmt.Errorf("no rule %q", rule)
+	}
+	return f(input), nil
+}
+
+// Publisher collects published findings.
+type Publisher struct {
+	mu       sync.Mutex
+	Findings []domain.Finding
+}
+
+func (p *Publisher) Publish(_ context.Context, fs ...domain.Finding) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Findings = append(p.Findings, fs...)
+	return nil
+}
+
+// Assets is an in-memory AssetStore.
+type Assets struct {
+	mu   sync.Mutex
+	byID map[string]domain.Asset
+}
+
+func (a *Assets) Put(_ context.Context, as ...domain.Asset) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.byID == nil {
+		a.byID = map[string]domain.Asset{}
+	}
+	for _, x := range as {
+		a.byID[x.ID] = x
+	}
+	return nil
+}
+
+func (a *Assets) List(context.Context) ([]domain.Asset, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]domain.Asset, 0, len(a.byID))
+	for _, x := range a.byID {
+		out = append(out, x)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// Source is a fake InventorySource.
+type Source struct {
+	N      string
+	Assets []domain.Asset
+	Err    error
+}
+
+func (s Source) Name() string { return s.N }
+func (s Source) Discover(context.Context) ([]domain.Asset, error) {
+	return s.Assets, s.Err
+}
+
+// Target is a fake TargetAdapter that answers with Reply(conversation).
+type Target struct {
+	N     string
+	Reply func(conv []domain.Turn) (string, error)
+}
+
+func (t Target) Name() string { return t.N }
+func (t Target) Send(_ context.Context, conv []domain.Turn) (string, error) {
+	return t.Reply(conv)
+}
+
+// Trust is an in-memory TrustStore.
+type Trust struct {
+	mu sync.Mutex
+	m  map[string]domain.TrustDecision
+}
+
+func (t *Trust) Get(_ context.Context, digest string) (domain.TrustDecision, bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	d, ok := t.m[digest]
+	return d, ok, nil
+}
+
+func (t *Trust) Put(_ context.Context, d domain.TrustDecision) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.m == nil {
+		t.m = map[string]domain.TrustDecision{}
+	}
+	t.m[d.Digest] = d
+	return nil
+}
+
+func (t *Trust) List(context.Context) ([]domain.TrustDecision, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]domain.TrustDecision, 0, len(t.m))
+	for _, d := range t.m {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Digest < out[j].Digest })
+	return out, nil
+}
+
+// Signer is a fake AttestationSigner: "signs" by tagging; verifies the tag.
+type Signer struct{ Key string }
+
+func (s Signer) Sign(_ context.Context, st domain.Statement) (domain.Envelope, error) {
+	return domain.Envelope{PayloadType: "application/vnd.in-toto+json", Payload: []byte(st.PredicateType),
+		Signatures: []domain.Signature{{KeyID: s.Key, Sig: []byte("ok")}}}, nil
+}
+
+func (s Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, error) {
+	if len(e.Signatures) == 0 || e.Signatures[0].KeyID != s.Key {
+		return domain.Statement{}, errors.New("bad signature")
+	}
+	return domain.Statement{PredicateType: string(e.Payload)}, nil
+}
