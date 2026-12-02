@@ -33,3 +33,4 @@ new ADR that supersedes it and update the old one's status.
 | [0028](0028-findings-store-and-query.md) | Findings and decisions store with one query language | Accepted |
 | [0029](0029-activity-log.md) | Activity and decision log | Accepted |
 | [0031](0031-windowed-streaming-inspection.md) | Windowed inspection of streamed responses | Accepted |
+| [0032](0032-translation-pass.md) | Translation pass for non-English prompts | Accepted |

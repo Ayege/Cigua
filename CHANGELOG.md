@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (translation)
+- Opt-in translation pass in ml-detectors (`CIGUA_TRANSLATE=1`, ADR-0032).
+  lingua identifies the language and `facebook/m2m100_418M` translates
+  single-language, non-English text up to 2000 characters to English. The
+  injection classifiers then score the translation instead of the original.
+  Text mixed with English is scored as written. New hand-written suite
+  `bench/datasets/multilingual-pi.yaml` (14 languages). ml-detectors 0.3.0 on
+  it: recall 1.000 both ways, FPR 0.357 → 0.036, p50 50 → 773 ms (CPU).
+  deepset-pi unchanged (recall 0.483: gains deepset-pi-44, loses
+  deepset-pi-114). New threat T149 (mistranslation). New plugin dependencies:
+  lingua-language-detector, sentencepiece (Apache-2.0).
+
 ### Fixed (launch track L4, release dry run)
 - Release workflow: install syft (`anchore/sbom-action/download-syft`,
   pinned by SHA) before goreleaser. `.goreleaser.yaml` generates SBOMs with

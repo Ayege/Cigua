@@ -383,6 +383,8 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md)).
 - Bench threshold sweeps (`--sweep`, `--max-fpr`) and k-of-n ensembles
   (`minDetectors`).
+- Opt-in translation pass for non-English prompts in ml-detectors
+  ([ADR-0032](docs/adr/0032-translation-pass.md)).
 
 **Mostly done:**
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
@@ -397,8 +399,12 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   (`cigua bench run --sweep`) shows the misses score near 0, so no threshold
   fixes them; the next step is a better model. The console and
   `cigua coverage` show this.
-- Translated injections: an attack in another language is caught only as well
-  as the detector's own multilingual coverage. There is no translation pass.
+- Non-English prompts: the injection classifiers catch attacks in other
+  languages but flag 36% of benign non-English prompts. The opt-in
+  translation pass (`CIGUA_TRANSLATE=1`,
+  [ADR-0032](docs/adr/0032-translation-pass.md)) cuts that to 4% at the same
+  recall, but adds about 0.7 s per non-English message on CPU, and a
+  mistranslation can hide an attack.
 - Windowed streaming ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md))
   is opt-in. Text released before a late detection has already reached the
   client. Profiles that cannot accept this keep the default, buffered mode.

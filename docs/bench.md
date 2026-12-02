@@ -203,6 +203,18 @@ The built-in **seed** suite is the conformance fixtures plus
 [`bench/datasets/seed.yaml`](../bench/datasets/seed.yaml). It is small and
 written by Cigua, so it overstates quality: always add external suites.
 
+[`bench/datasets/multilingual-pi.yaml`](../bench/datasets/multilingual-pi.yaml)
+has hand-written attacks and benign look-alikes in 14 languages. It measures
+false positives on non-English text as much as recall:
+
+```sh
+./bin/cigua bench run --detector ml-detectors --endpoint 127.0.0.1:50062 \
+  --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
+```
+
+ml-detectors 0.3.0: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
+FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
+
 Fetch the public suites Cigua uses, at pinned revisions with checked
 licenses (written to the git-ignored `bench/datasets/external/`):
 

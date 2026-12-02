@@ -48,4 +48,9 @@ until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi 
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.
+`CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
+translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
+Apache-2.0) before the injection classifiers score them. It cuts false
+positives on non-English text and adds about 0.7 s per such message on CPU
+([ADR-0032](../docs/adr/0032-translation-pass.md)).
 `asr-extractor` and `garak` are `community` until they have scorecards.
