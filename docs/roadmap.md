@@ -11,7 +11,7 @@ Order: engine first, then shift-left, then cluster.
 | 4 | **Runtime guard + gateway**: ext_proc guard, Scan API, all M2 detections via plugins, OPA verdicts, token/cost metrics, local guard mode | The 8 runtime detection types demo end-to-end | **Done**: `hack/e2e/phase4-guard.sh`: real Envoy ext_proc, Coraza+CRS, Presidio, HF models; 11/11 checks |
 | 5 | **Agent security**: SPIFFE identities, `AgentPolicy` tool-call rules, MCP/A2A inspection, AlignmentCheck plugin | A goal-hijack via tool result is blocked | **Done**: `hack/e2e/phase5-agents.sh` (14/14): hijack in MCP tool result blocked (TH-PI-003, TH-AG-001), policy denials, arg constraints, tool poisoning, approvals |
 | 6 | **Red teaming**: garak + PyRIT plugins, TargetAdapters, multi-turn/agentic campaigns, risk score, preview-env smoke gate, feedback loop | A nightly campaign plus a PR gate on risk regression | **Done**: `hack/e2e/phase6-redteam.sh`: baseline 5 passes, regression 64 fails the gate, regression probes replayed, CronWorkflow accepted by Argo v4 |
-| 7 | **Inventory & posture**: K8s + cloud discovery (Cloud Custodian ADR), OBI tracer, AI-BOM, posture Rego, Falco AI rules, agent posture | AIAsset inventory + PolicyReports | Planned |
+| 7 | **Inventory & posture**: K8s + cloud discovery (Cloud Custodian ADR), OBI tracer, AI-BOM, posture Rego, Falco AI rules, agent posture | AIAsset inventory + PolicyReports | **Done**: `hack/e2e/phase7-posture.sh` on kind: 4 AIAssets, PolicyReport with 8 failures, AI-BOM (CycloneDX 1.7, schema-valid), Falco rules validated |
 | 8 | **Console & ship**: Backstage plugin (ADR), Helm, docs, OpenSSF Scorecard, CLOMonitor, security self-assessment, CNCF Sandbox application | Sandbox-ready | Planned |
 
 ## Open items

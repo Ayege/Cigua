@@ -1,0 +1,72 @@
+# Thureon Falco rules for AI workloads (Falco: CNCF Graduated).
+# Load after the default ruleset: falco -r falco_rules.yaml -r thureon-ai-rules.yaml
+# Validated with `falco -V` (see hack/e2e/phase7-posture.sh).
+- required_engine_version: 0.31.0
+
+- list: thureon_model_server_images
+  items: [vllm/vllm-openai, ghcr.io/huggingface/text-generation-inference, ollama/ollama,
+          nvcr.io/nvidia/tritonserver, lmsysorg/sglang, ghcr.io/ggml-org/llama.cpp, kserve/huggingfaceserver]
+
+- list: thureon_network_tools
+  items: [curl, wget, nc, ncat, netcat, socat, telnet, ssh, scp]
+
+- macro: thureon_model_server
+  condition: >
+    (container.image.repository in (thureon_model_server_images)
+     or k8s.pod.label[thureon.dev/asset-kind] = endpoint)
+
+- macro: thureon_agent
+  condition: >
+    (k8s.pod.label[thureon.dev/agent] = "true"
+     or k8s.pod.label[thureon.dev/mcp-server] = "true"
+     or k8s.pod.label[thureon.dev/asset-kind] in (agent, mcp_server))
+
+- rule: Thureon shell spawned in model server
+  desc: A model-serving container started a shell. Typical of code execution through a malicious model file (pickle) or an exploited inference server.
+  condition: spawned_process and container and thureon_model_server and proc.name in (shell_binaries)
+  output: >
+    Shell in AI model server (TH-SC-001 runtime indicator) user=%user.name cmd=%proc.cmdline parent=%proc.pname
+    image=%container.image.repository pod=%k8s.pod.name ns=%k8s.ns.name
+  priority: CRITICAL
+  tags: [thureon, ai, supply_chain, mitre_execution, AML.T0011.000]
+
+- rule: Thureon model deserialization spawned a process
+  desc: A Python process in an AI workload spawned a shell or network tool, a common pickle-exploit pattern.
+  condition: >
+    spawned_process and container and (thureon_model_server or thureon_agent)
+    and proc.pname in (python, python3, python3.11, python3.12, python3.13)
+    and (proc.name in (shell_binaries) or proc.name in (thureon_network_tools))
+  output: >
+    Python in AI workload spawned %proc.name (possible model deserialization exploit) cmd=%proc.cmdline
+    image=%container.image.repository pod=%k8s.pod.name ns=%k8s.ns.name
+  priority: CRITICAL
+  tags: [thureon, ai, supply_chain, AML.T0011.000]
+
+- rule: Thureon AI workload read credentials
+  desc: A model server or agent read cloud or SSH credentials.
+  condition: >
+    open_read and container and (thureon_model_server or thureon_agent)
+    and (fd.name pmatch (/root/.aws, /root/.ssh, /root/.config/gcloud, /root/.azure)
+         or fd.name endswith "id_rsa" or fd.name endswith ".env")
+  output: >
+    AI workload read credentials (TH-AG-004 runtime indicator) file=%fd.name cmd=%proc.cmdline
+    pod=%k8s.pod.name ns=%k8s.ns.name
+  priority: ERROR
+  tags: [thureon, ai, credential_access, ASI03]
+
+- rule: Thureon model files modified at runtime
+  desc: Model weights in a serving container were written after start (tampering or backdoor insertion).
+  condition: open_write and container and thureon_model_server and fd.name pmatch (/models, /mnt/models, /root/.cache/huggingface)
+  output: >
+    Model file modified at runtime (TH-SC-002 runtime indicator) file=%fd.name cmd=%proc.cmdline
+    pod=%k8s.pod.name ns=%k8s.ns.name
+  priority: ERROR
+  tags: [thureon, ai, supply_chain, AML.T0018]
+
+- rule: Thureon agent launched network tool
+  desc: An agent or MCP server container launched a raw network tool (exfiltration or tool misuse).
+  condition: spawned_process and container and thureon_agent and proc.name in (thureon_network_tools)
+  output: >
+    Agent launched network tool (TH-AG-006 runtime indicator) cmd=%proc.cmdline pod=%k8s.pod.name ns=%k8s.ns.name
+  priority: WARNING
+  tags: [thureon, ai, agent, exfiltration, ASI05]

@@ -15,7 +15,7 @@ Thureon does **not** write its own ML detectors. It orchestrates, normalizes,
 decides and enforces. Detection comes from sandboxed plugins (Presidio, LLM Guard,
 LlamaFirewall, garak, PyRIT, ModelScan and others).
 
-> **Status: Phases 1–6 done (engine, shift-left, supply chain, runtime guard, agent security, red teaming); Phase 7 in progress.** The engine, Rego
+> **Status: Phases 1–7 done (engine, shift-left, supply chain, runtime guard, agent security, red teaming, inventory & posture); Phase 8 in progress.** The engine, Rego
 > policies, detection catalog, OPA adapter, gRPC plugin contract, CRD types,
 > presenters (OCSF, SARIF), plugin runtime, Python SDK and conformance kit are
 > built and tested. See the

@@ -48,3 +48,5 @@ detections:
   - {id: TH-POS-007, title: Untrusted Agent Skill installed, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI04]}
   - {id: TH-POS-008, title: Publicly readable training or RAG dataset, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM04:2025, LLM08:2025]}
   - {id: TH-POS-009, title: AI workload image not pinned by digest, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM03:2025]}
+  - {id: TH-POS-010, title: Agent without an AgentPolicy (no tool-call authorization), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_agentic: [ASI02, ASI03]}
+  - {id: TH-POS-011, title: Unmanaged LLM provider usage discovered in traffic, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025, LLM10:2025]}
