@@ -122,6 +122,13 @@ flowchart LR
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`. Posture output is `PolicyReport`.
 
+## Scanner output and OCSF
+
+Scanner plugins emit Thureon *scanner findings* (JSON lines on stdout locally,
+CloudEvents `dev.thureon.scanner.output.v1` to `K_SINK` in-cluster), not OCSF.
+Thureon converts them to OCSF in `adapters/present/ocsf` only, so the OCSF
+mapping exists once (ADR-0002) and plugin authors never track OCSF versions.
+
 ## Repository layout
 
 See the [README](../README.md#repository-layout). Each top-level folder has a

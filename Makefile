@@ -3,12 +3,13 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools
+.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools
 
 all: ci
 
 build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o bin/thureon ./cmd/thureon
+	$(GO) build -o bin/toy-detector ./plugins/toy-detector
 
 test:
 	$(GO) test -race ./...
@@ -17,7 +18,8 @@ vet:
 	$(GO) vet ./...
 
 lint:
-	golangci-lint run ./...
+	@test -x bin/tools/golangci-lint || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+	bin/tools/golangci-lint run ./...
 
 arch-lint:
 	$(GO) run ./hack/arch-lint
@@ -38,6 +40,17 @@ tools:
 proto: tools
 	bin/tools/buf lint
 	bin/tools/buf generate
+
+proto-python:
+	uv run --with grpcio-tools==1.71.0 python -m grpc_tools.protoc -I contracts/proto --python_out=sdk/python/src --grpc_python_out=sdk/python/src --pyi_out=sdk/python/src contracts/proto/thureon/plugin/v1/plugin.proto
+
+crds:
+	@test -x bin/tools/controller-gen || GOBIN=$(CURDIR)/bin/tools $(GO) install sigs.k8s.io/controller-tools/cmd/controller-gen@latest
+	bin/tools/controller-gen object paths=./api/...
+	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/thureon/crds
+
+# generate regenerates every derived file (Go stubs, deepcopy, CRDs).
+generate: proto crds
 
 policy-test:
 	$(GO) test ./adapters/outbound/opa/ -run TestBundleUnitTests -v

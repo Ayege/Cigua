@@ -1,0 +1,96 @@
+package v1alpha1
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/thureon/thureon/core/domain"
+)
+
+// ToDomain converts a SecurityProfile into the domain profile, starting from
+// domain.DefaultProfile so unset fields keep safe defaults.
+func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
+	out := domain.DefaultProfile()
+	if p.Name != "" {
+		out.Name = p.Name
+	}
+	s := p.Spec
+	if s.DefaultAction != "" {
+		a, err := domain.ParseAction(s.DefaultAction)
+		if err != nil {
+			return out, err
+		}
+		out.DefaultAction = a
+	}
+	for _, r := range s.Detections {
+		rule := domain.DetectionRule{Enabled: true, Action: out.DefaultAction, Threshold: 0.5}
+		if r.Enabled != nil {
+			rule.Enabled = *r.Enabled
+		}
+		if r.Action != "" {
+			a, err := domain.ParseAction(r.Action)
+			if err != nil {
+				return out, fmt.Errorf("detection %s: %w", r.ID, err)
+			}
+			rule.Action = a
+		}
+		if r.Threshold != "" {
+			f, err := strconv.ParseFloat(r.Threshold, 64)
+			if err != nil || f < 0 || f > 1 {
+				return out, fmt.Errorf("detection %s: threshold %q must be 0..1", r.ID, r.Threshold)
+			}
+			rule.Threshold = f
+		}
+		out.Detections[domain.DetectionID(r.ID)] = rule
+	}
+	for dir, m := range s.FailureModes {
+		if m != string(domain.FailOpen) && m != string(domain.FailClosed) {
+			return out, fmt.Errorf("failureModes.%s: %q must be open or closed", dir, m)
+		}
+		out.FailureModes[domain.Direction(dir)] = domain.FailureMode(m)
+	}
+	if s.FailOn != "" {
+		sev, err := domain.ParseSeverity(s.FailOn)
+		if err != nil {
+			return out, err
+		}
+		out.FailOn = sev
+	}
+	if s.MaxRiskScore != nil {
+		out.MaxRiskScore = *s.MaxRiskScore
+	}
+	if s.MaxRiskRegression != nil {
+		out.MaxRiskRegression = *s.MaxRiskRegression
+	}
+	if s.DetectorTimeoutMS > 0 {
+		out.DetectorTimeout = time.Duration(s.DetectorTimeoutMS) * time.Millisecond
+	}
+	out.Languages, out.AllowedTopics, out.BlockedTopics = s.Languages, s.AllowedTopics, s.BlockedTopics
+	return out, nil
+}
+
+// ToDomain converts an AgentPolicy into the domain form.
+func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
+	out := domain.AgentPolicy{Name: p.Name, Agents: p.Spec.Agents, AllowedPeers: p.Spec.AllowedPeers, DefaultAction: domain.ActionBlock}
+	if p.Spec.DefaultAction != "" {
+		a, err := domain.ParseAction(p.Spec.DefaultAction)
+		if err != nil {
+			return out, err
+		}
+		out.DefaultAction = a
+	}
+	conv := func(rs []ToolRule) []domain.ToolRule {
+		var o []domain.ToolRule
+		for _, r := range rs {
+			dr := domain.ToolRule{Server: r.Server, Tool: r.Tool, Args: map[string]domain.ArgConstraint{}}
+			for k, c := range r.Args {
+				dr.Args[k] = domain.ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
+			}
+			o = append(o, dr)
+		}
+		return o
+	}
+	out.Allow, out.Deny, out.RequireApproval = conv(p.Spec.Allow), conv(p.Spec.Deny), conv(p.Spec.RequireApproval)
+	return out, nil
+}

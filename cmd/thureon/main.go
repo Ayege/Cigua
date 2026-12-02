@@ -1,25 +1,39 @@
-// Command thureon is the Thureon CLI (shift-left surface). In Phase 0 it only
-// reports its version; scanning commands arrive in Phase 2.
+// Command thureon is the Thureon CLI: the shift-left surface (laptop,
+// pre-commit, CI) running the same engine and profiles as the cluster.
 package main
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"os"
+	"os/signal"
+
+	"github.com/thureon/thureon/adapters/inbound/cli"
+	"github.com/thureon/thureon/catalog"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "0.0.0-dev"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := newApp().Run(ctx, newEnv(), os.Args[1:])
+	stop()
+	os.Exit(code)
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "version" || args[0] == "--version" {
-		fmt.Fprintf(stdout, "thureon %s\n", version)
-		return 0
-	}
-	fmt.Fprintf(stderr, "thureon: unknown command %q (only \"version\" exists in Phase 0)\n", args[0])
-	return 2
+func newEnv() *cli.Env {
+	return &cli.Env{Out: os.Stdout, Err: os.Stderr, Version: version, Catalog: catalog.Default(), Getenv: os.Getenv}
 }
+
+// newApp registers every command. Each area wires its own commands in a
+// wire_<area>.go file.
+func newApp() *cli.App {
+	var cmds []cli.Command
+	for _, f := range registry {
+		cmds = append(cmds, f()...)
+	}
+	return cli.New(cmds...)
+}
+
+// registry is filled by init functions in wire_*.go.
+var registry []func() []cli.Command
