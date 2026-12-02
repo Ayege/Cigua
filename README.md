@@ -15,7 +15,11 @@ Thureon does **not** write its own ML detectors. It orchestrates, normalizes,
 decides and enforces. Detection comes from sandboxed plugins (Presidio, LLM Guard,
 LlamaFirewall, garak, PyRIT, ModelScan and others).
 
-> **Status: Phases 1–7 done (engine, shift-left, supply chain, runtime guard, agent security, red teaming, inventory & posture); Phase 8 in progress.** The engine, Rego
+> **Status: Phases 0–8 implemented and tested end to end** (engine, shift-left,
+> supply chain, runtime guard + gateway, agent security, red teaming, AI-SPM,
+> Helm/console/release). Pre-1.0: not yet published; see the open decisions in
+> the [session record](docs/sessions/2026-12-01.md#missing-items-and-decisions)
+> and the [maturity plan](docs/maturity-plan.md) for Phases 9–14. The engine, Rego
 > policies, detection catalog, OPA adapter, gRPC plugin contract, CRD types,
 > presenters (OCSF, SARIF), plugin runtime, Python SDK and conformance kit are
 > built and tested. See the
@@ -74,6 +78,32 @@ thureon policy test --policy-dir policies/custom # Rego unit tests for your cust
 - pre-commit: hooks `thureon-scan` and `thureon-policy-test` in [.pre-commit-hooks.yaml](.pre-commit-hooks.yaml).
 - Same `SecurityProfile` file locally, in CI and in the cluster ([examples/profiles](examples/profiles)).
 
+## Install on Kubernetes
+
+```sh
+helm install thureon deploy/helm/thureon -n thureon-system --create-namespace
+kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + ext_proc guard
+```
+
+Components: `thureon-operator` (CRDs → Kyverno policies, guard config,
+Argo campaigns, AI inventory + PolicyReports), `thureon-guard` (Envoy ext_proc,
+Scan API, approvals, metrics), `thureon-worker` (CloudEvents scans), detector
+plugins (Coraza + CRS, Presidio + Hugging Face models). Guides:
+[runtime guard](docs/runtime-guard.md), [agent security](docs/agent-security.md),
+[red teaming](docs/red-teaming.md), [inventory & posture](docs/inventory-posture.md).
+
+## End-to-end suites
+
+| Suite | Proves |
+|---|---|
+| `go test ./cmd/thureon -run TestPhase2ExitCriterion` | Malicious pickle / poisoned MCP config fails CI |
+| `hack/e2e/phase3-admission.sh` | Kyverno (kind) denies unsigned, unscanned, failed-scan modelcars |
+| `hack/e2e/phase4-guard.sh` | 8 runtime detection types through real Envoy with real detectors |
+| `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
+| `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on regression; nightly CronWorkflow |
+| `hack/e2e/phase7-posture.sh` | AIAssets + PolicyReports on kind; AI-BOM; Falco rules |
+| `hack/e2e/phase8-helm.sh` | Helm install on kind; Envoy Gateway → guard → Coraza in-cluster |
+
 ## Repository layout
 
 ```
@@ -89,6 +119,9 @@ plugins/     reference detector plugins (separate images)
 conformance/ plugin conformance kit
 actions/     GitHub Action
 deploy/helm/ Helm chart
+console/     Backstage plugin
+redteam/     attack library
+internal/    shared wiring for the binaries
 docs/        architecture, ADRs, threat model, feature map, roadmap
 hack/        maturity-gate, arch-lint
 ```
@@ -99,7 +132,7 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 - [Architecture](docs/architecture.md)
 - [Feature map](docs/feature-map.md)
-- [Roadmap](docs/roadmap.md)
+- [Roadmap](docs/roadmap.md) · [Maturity plan to v1.0](docs/maturity-plan.md)
 - [Threat model](docs/threat-model.md)
 - [Architecture decision records](docs/adr/)
 - [Session record and open decisions](docs/sessions/2026-12-01.md)

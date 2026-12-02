@@ -1,0 +1,49 @@
+# In-cluster network intercept e2e: Envoy Gateway -> ext_proc thureon-guard -> mock LLM.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mockllm, namespace: thureon-system}
+spec:
+  selector: {matchLabels: {app: mockllm}}
+  template:
+    metadata: {labels: {app: mockllm}}
+    spec: {containers: [{name: llm, image: "docker.io/library/thureon-mockllm:dev", imagePullPolicy: Never}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mockllm, namespace: thureon-system}
+spec: {selector: {app: mockllm}, ports: [{port: 8099}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: thureon-e2e}
+spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: ai-gateway, namespace: thureon-system}
+spec:
+  gatewayClassName: thureon-e2e
+  listeners: [{name: http, protocol: HTTP, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: chat, namespace: thureon-system}
+spec:
+  parentRefs: [{name: ai-gateway}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /v1}}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {set: [{name: x-thureon-route, value: chat}, {name: x-thureon-agent, value: "spiffe://cluster.local/ns/ai/sa/bot"}]}
+      backendRefs: [{name: mockllm, port: 8099}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata: {name: thureon-guard, namespace: thureon-system}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}]
+  extProc:
+    - backendRefs: [{name: thureon-guard, port: 9002}]
+      failOpen: false
+      messageTimeout: 30s
+      processingMode: {request: {body: Buffered}, response: {body: Buffered}}

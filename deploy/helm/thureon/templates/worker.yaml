@@ -1,0 +1,65 @@
+{{- if .Values.worker.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: thureon-worker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "thureon.labels" . | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thureon-worker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "thureon.labels" . | nindent 4 }}
+    app.kubernetes.io/name: thureon-worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector: {matchLabels: {app.kubernetes.io/name: thureon-worker}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: thureon-worker, app.kubernetes.io/part-of: thureon}
+    spec:
+      serviceAccountName: thureon-worker
+      containers:
+        - name: worker
+          image: {{ include "thureon.image" (list .Values.worker.image .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [-listen=:8080]
+          {{- if .Values.worker.sink }}
+          env: [{name: K_SINK, value: {{ .Values.worker.sink | quote }}}]
+          {{- end }}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: http}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          {{- include "thureon.securityContext" . | nindent 10 }}
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thureon-worker
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "thureon.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: thureon-worker}
+  ports: [{name: http, port: 80, targetPort: http}]
+{{- if .Values.worker.keda.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: thureon-worker
+  namespace: {{ .Release.Namespace }}
+spec:
+  scaleTargetRef: {name: thureon-worker}
+  minReplicaCount: {{ .Values.worker.keda.minReplicas }}
+  maxReplicaCount: {{ .Values.worker.keda.maxReplicas }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-operated.monitoring:9090
+        query: sum(rate(http_requests_total{service="thureon-worker"}[2m]))
+        threshold: "5"
+{{- end }}
+{{- end }}

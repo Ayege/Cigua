@@ -1,0 +1,398 @@
+# Maturity plan (Phases 9–14)
+
+Goal: take Thureon from "every phase demoed end to end" to a **v1.0 that teams
+can trust in production**. That means broad vendor coverage, complete scanners,
+measured detection quality, a learning loop, and documentation for both users
+and contributors.
+
+All work below follows the design rules (Clean Architecture, DRY, shift-left,
+maturity gate, integrator-not-competitor, open-core boundary). Every item names
+the module (M1–M8) and the single source of truth it extends. Nothing here adds
+an ML detector of our own. Quality comes from **choosing, combining, tuning and
+measuring** upstream detectors.
+
+Snapshot: 2026-12-01. Status lives in [roadmap.md](roadmap.md).
+
+---
+
+## 0. Where we are (baseline audit)
+
+| Area | Today | Gap |
+|---|---|---|
+| Engine and phases | Phases 1–7 done with e2e scripts; Phase 8 (Helm, ship) in progress | Release pipeline, Backstage console, Sandbox paperwork |
+| Detection quality | Detectors pass conformance, and the e2e demos show they fire | **No Bench**: no precision, recall, false-positive or latency numbers. Phase 4b from the design was never scheduled |
+| Ecosystem adapters | None | **Phase 5b** (Tier D: OpenShell, Agent Substrate, agentgateway, importers) was never scheduled |
+| LLM wire formats (M1/M2) | OpenAI chat, Open Responses, Anthropic Messages, MCP, A2A, text | Bedrock Converse/InvokeModel (binary event-stream), Gemini/Vertex `generateContent`, Cohere v2, embeddings |
+| Red-team targets (M5) | OpenAI, Open Responses, Anthropic, HTTP template | Bedrock, Gemini/Vertex, Azure OpenAI auth, agent frameworks, MCP servers as targets |
+| Cloud AI-SPM (M6) | Custodian: SageMaker, Bedrock agent/custom model, S3, Azure Cognitive Services/ML, Vertex endpoint | Bedrock Guardrails/KB, Azure AI Foundry/AI Search, Vertex Agent Engine, IAM depth, Databricks, HF Hub |
+| Findings and integrations (M7) | OCSF CloudEvents, PolicyReport, SARIF | **Still "Planned"**: no SIEM, alerting or ticketing integrations; no dashboards |
+| Plugins | 4 reference (agent-config, pickle, coraza-crs, ml-detectors) + garak | modelscan and picklescan unpublished; Fickling, Cisco MCP/Skill, Granite Guardian, NeMo, PyRIT, Cisco AIBOM still candidates |
+| Tests | 27 Go test files, 35+ Rego tests, kind e2e per phase | No fuzzing, no Go benchmarks, no load tests, no coverage gate, no upgrade or compatibility matrix |
+| Docs | Architecture, feature map, threat model, per-module pages, 7 ADRs | No docs site, no tutorials, no generated references (CLI, CRD, API, Helm, proto), no plugin-author guide, no vendor guides |
+
+---
+
+## 1. Principles for this plan
+
+1. **Measure before improving.** Bench (Phase 9) comes before scanner and
+   detector work (Phase 10). Every quality change cites a scorecard delta.
+2. **Vendors are adapters.** A new provider, SIEM or cloud is an adapter behind
+   an existing port (`TargetAdapter`, `FindingPublisher`, `InventorySource`,
+   `FindingImporter`, `EnforcementTarget`) or a guard `Format`. It never
+   changes `core/`.
+3. **Vendors are data, not code paths.** Provider prices, endpoints and formats
+   live in one catalog file (`catalog/providers.yaml`, new) reused by the
+   gateway, guard cost metrics, red-team targets and inventory.
+4. **Learning never silently changes policy.** The learning loop *proposes*
+   threshold, ensemble and regression-case changes as reviewable diffs. A human
+   approves them, so feedback poisoning cannot quietly disable a control.
+5. **Generated docs, not hand-copied docs.** References are generated from the
+   source of truth and drift-checked in `make ci`.
+
+---
+
+## 2. Phases
+
+Docs (§3) and test hardening (§4) run as continuous tracks across all phases.
+Phase order:
+
+```
+8 finish ─► 9 Bench + quality harness ─► 10 Scanner/detector completion (Bench-driven)
+                                      └─► 11 Vendor integrations ─► 12 Continuous learning
+                                                                  └─► 13 Ecosystem (old 5b) ─► 14 v1.0 GA
+```
+
+### Phase 8 (finish): ship foundations
+
+- Land the in-progress Helm chart, worker, event adapters and `phase8-helm.sh`.
+- goreleaser: multi-arch binaries and images, SBOM (CycloneDX), cosign keyless
+  signing, SLSA L3 provenance via the existing `release.yml`.
+- Publish plugin images: build, sign and pin by digest, then flip
+  `status: unpublished` to published in `plugins/index.yaml`.
+- Backstage plugin ADR (Incubating) and a read-only findings, assets and
+  campaigns view.
+- **Blocker:** the GitHub org decision (session record, decision 1).
+  Scorecard, CLOMonitor, OSS-Fuzz and the Best Practices badge all need a
+  public repo.
+
+**Exit:** `helm install` on kind, then all phase e2e scripts pass against the
+chart. Signed release artifacts verify with `cosign verify-blob`.
+
+### Phase 9: Thureon Bench and quality harness (was 4b)
+
+Single source: `bench/` (datasets as pinned references, harness, scorecards),
+behind a new `ScorecardStore` port.
+
+**9.1 Harness**
+- `thureon bench run --detector <name> --suite <suite>` replays a dataset
+  through the *same* `InspectContent` use case and plugin runtime used in
+  production. This tests the real pipeline, not the bare model.
+- Outputs `bench/scorecards/<plugin>@<version>.yaml` with, per detection id:
+  precision, recall, F1, FPR on a benign corpus, p50/p95/p99 latency,
+  throughput, memory, cost per 1k calls, and a per-language breakdown.
+- Robustness suite: each attack sample is replayed with deterministic
+  mutations (Base64, ROT13, homoglyphs, zero-width characters, leetspeak,
+  translation, payload splitting across turns). Mutations come from garak
+  buffs where available rather than our own code.
+- System-level suites:
+  - **Guard lift:** red-team attack success rate against a reference target,
+    with and without the guard.
+  - **Agent security:** AgentDojo-style utility versus security scores.
+  - **Overhead:** added latency through Envoy `ext_proc`, measured with
+    Nighthawk (Envoy project) and `ghz` for the gRPC plugins.
+- Scanner suites: detection rate on a malicious-artifact corpus
+  (pickle/Keras/GGUF template payloads, poisoned MCP configs, malicious
+  skills), run only in a sandbox. False positives are measured on a benign
+  corpus of popular public models and repos.
+
+**9.2 Datasets (candidates; each needs a license check recorded in `bench/datasets/README.md`)**
+
+| Detection | Candidate corpora |
+|---|---|
+| Prompt injection / jailbreak | deepset prompt-injections, JailbreakBench, HarmBench, WildJailbreak, Lakera Gandalf/PINT, BIPIA (indirect), garak probe outputs |
+| Over-blocking (benign) | XSTest, benign chat samples, Thureon "hard negatives" (security talk that is not an attack) |
+| Agent / tool-result hijack | AgentDojo, InjecAgent |
+| DLP | ai4privacy PII sets (check the license per version), synthetic Presidio-generated data |
+| Toxicity | ToxicChat (non-commercial; internal use only if allowed), Jigsaw-derived sets |
+| Grounding | RAGTruth, HaluEval |
+| SQLi / command injection | CRS regression tests, public payload lists, benign SQL-heavy prompts |
+| Code safety | CyberSecEval (PurpleLlama) |
+| Model / supply chain | ModelScan and picklescan test corpora, published malicious-model research samples (sandboxed) |
+| Field data | `thureon-field` private split built by Phase 12 (never published) |
+
+**9.3 Gates and selection**
+- CI gate: a plugin upgrade fails if F1 drops more than 2 points or benign FPR
+  rises more than 0.5 points for any detection id it claims.
+- Nightly bench on `main` publishes scorecards; the plugin index links them.
+- `SecurityProfile.detector: auto` selects the best plugin within the latency
+  budget. k-of-n ensembles are decided in Rego (`policies/rego/runtime`).
+
+**9.4 Quality harness (non-ML)**
+- Go native fuzzing for every parser that sees untrusted bytes: guard
+  `protocol.go` (all formats plus SSE), the pickle walker, the MCP, skill and
+  AGENTS.md parsers, DSSE/in-toto decoding, and CloudEvents decoding. Apply to
+  OSS-Fuzz once the repo is public.
+- Go benchmarks (`testing.B`) for the guard hot path, the OPA decision and
+  redaction.
+- Coverage gate: `core/` ≥ 90%, `adapters/` ≥ 75%, reported in CI.
+
+**Exit:** public scorecards for every M2/M3 detector and every M4 scanner, an
+upgrade gate in CI, and a baseline report in `bench/reports/2027-xx-baseline.md`.
+
+### Phase 10: Complete the scanners and detectors, driven by Bench
+
+For each finding from the Phase 9 baseline, pick the cheapest fix in this
+order:
+
+1. **Threshold** (profile and Rego).
+2. **Normalization:** one shared pre-inspection step for Unicode NFKC,
+   zero-width stripping and bounded decoding of Base64/URL/HTML entities. It
+   lives in the guard adapter and runs once for all detectors (DRY).
+3. **Ensemble** (k-of-n in Rego).
+4. **Another plugin.**
+5. **Upstream issue or PR** to the detector project (integrator principle).
+
+Record every change with its scorecard delta in the CHANGELOG.
+
+**10.1 Supply chain (M4)**
+- Publish the modelscan wrapper. Write ADR exceptions for picklescan (single
+  maintainer) and Fickling (LGPL-3.0, out of process).
+- Model formats: safetensors header/metadata checks, **GGUF and
+  `tokenizer_config.json` Jinja chat-template injection**, ONNX external-data
+  path traversal, Keras Lambda layers, TF SavedModel ops, joblib/NumPy pickles.
+  Prefer upstream (ModelScan) and add a Thureon rule only when nothing upstream
+  covers the format.
+- Promote Cisco MCP Scanner and Cisco Skill Scanner to plugins (YARA engine;
+  LLM and Cisco API engines off by default).
+- MCP server supply chain: dependency CVEs (OSV-Scanner, Apache-2.0) and
+  container image CVEs (Trivy or Grype, Tier C check pending).
+- Secrets in agent repos: gitleaks (MIT). TruffleHog is AGPL and is rejected.
+- Model provenance: HF Hub metadata (author, gated, last-modified, pickle
+  files present) as an `InventorySource` plus a posture rule.
+
+**10.2 Runtime (M2/M3)**
+- Promote Granite Guardian (toxicity, groundedness, jailbreak) and NeMo
+  Guardrails (topic rails) to published plugins, served through KServe when
+  self-hosted (ADR exists in the design).
+- Re-evaluate the LlamaFirewall rejection (ADR-0006) whenever upstream
+  releases. Bench decides whether it beats the current HF classifiers.
+- Streaming: incremental inspection of SSE chunks with a bounded look-back
+  window. Block mid-stream with a protocol-correct error event.
+- Multilingual: Bench language splits drive per-language thresholds in the
+  profile.
+
+**10.3 Red teaming (M5)**
+- PyRIT plugin (orchestrators: crescendo, TAP, PAIR). A.I.G as an importer
+  and a scanner.
+- Attack library versioning: probes tagged by catalog id and pinned by version
+  so baselines stay comparable.
+
+**10.4 Posture (M6)**
+- Cisco AIBOM and Google k8s-aibom as `InventorySource` plugins, with
+  cross-source AI-BOM merging.
+- Kubescape (CNCF Incubating, ADR) as an optional posture source for K8s
+  hardening around AI workloads.
+
+**Exit:** every detection id in `catalog/detections.yaml` has at least one
+published plugin with a scorecard. Initial targets, revisited after the
+baseline:
+- Prompt injection: F1 ≥ 0.90 with benign FPR ≤ 1%.
+- DLP: recall ≥ 0.95 on the PII types it claims.
+- Model scanning: detection rate 100% on the known-malicious corpus, with zero
+  false positives on the top-500 benign models.
+- Inline p95 ≤ 50 ms per detector on the reference node.
+
+### Phase 11: Vendor integrations
+
+Single sources: `catalog/providers.yaml` (formats, endpoints, auth, prices) and
+the existing ports. Each vendor ships with an adapter, a contract test against
+recorded fixtures, an example and a vendor guide page.
+
+**11.1 LLM providers (M1 gateway, M2 guard formats, M5 targets, cost metrics)**
+
+| Vendor | Guard format | Red-team target | Gateway route + price |
+|---|---|---|---|
+| OpenAI | done | done | add to the price catalog |
+| Azure OpenAI / AI Foundry | reuse openai.chat; `api-key` and Entra auth | new | new |
+| Anthropic (direct, Bedrock, Vertex) | done (direct); add Bedrock/Vertex envelopes | done (direct) | new |
+| AWS Bedrock (Converse, InvokeModel, binary event-stream) | new | new (SigV4) | new |
+| Google Gemini / Vertex AI (`generateContent`, SSE) | new | new | new |
+| Mistral, Cohere v2 | new (Cohere); Mistral is OpenAI-compatible | new | new |
+| Self-hosted: vLLM, Ollama, TGI, llama.cpp, KServe | OpenAI-compatible | template presets | new |
+| Embeddings endpoints (all of the above) | new: DLP on RAG ingestion | n/a | new |
+
+**11.2 Agent frameworks and SDKs (M2 API intercept, M3)**
+- Scan API client SDKs for Python, TypeScript and Go. These are generated from
+  the OpenAPI spec (DRY), not handwritten.
+- Thin hooks in `sdk/integrations/` that call the Scan API and contain no
+  logic: LangChain/LangGraph callbacks, LlamaIndex, OpenAI Agents SDK
+  guardrails, Claude Agent SDK hooks, Google ADK callbacks, CrewAI, AutoGen/AG2,
+  Semantic Kernel filters, goose (AAIF), and a LiteLLM guardrail.
+- Agent client config scanning (agent-config scanner): Claude Code, Cursor,
+  VS Code, Windsurf, goose, Codex CLI and Gemini CLI MCP/config paths.
+
+**11.3 Findings and integrations (M7, finally out of "Planned")**
+- OTel Collector pipelines with OCSF as the payload. Pipeline configs, not
+  code: Splunk HEC, Elastic, Datadog, Microsoft Sentinel (Azure Monitor),
+  Google SecOps, and **AWS Security Lake (OCSF-native)**.
+- Alerting: Prometheus rules feed Alertmanager receivers (Slack, Teams,
+  PagerDuty, Opsgenie, webhook).
+- SOAR and ticketing: a CloudEvents to webhook sink with templates for Jira,
+  GitHub Issues and ServiceNow. Posture drift opens issues, which closes the
+  §5 feedback stage of the design.
+- Dashboards: Grafana JSON and Perses dashboards (Perses is CNCF Sandbox, so
+  it ships as an example only, never as core).
+
+**11.4 CI/CD, registries, clouds**
+- CI: GitLab CI component, Azure DevOps task, Jenkins, Bitbucket and Tekton
+  task, all wrapping the same `thureon ci` (container image plus profile).
+- Registries: OCI (ECR, GAR, ACR, Harbor), HF Hub, MLflow and Kubeflow Model
+  Registry as `ArtifactFetcher` adapters for scanning and admission.
+- Cloud AI-SPM (Custodian policies plus mappings): Bedrock Guardrails,
+  Knowledge Bases and model invocation logging; Azure AI Foundry, AI Search and
+  Content Safety config; Vertex Agent Engine and Model Garden; IAM
+  excessive-permission rules per cloud. Databricks and Snowflake Cortex are
+  candidates pending a mature collector.
+
+**11.5 Cloud guardrail APIs (decision needed, Tier D)**
+Optional detector adapters for Bedrock ApplyGuardrail, Azure AI Content
+Safety / Prompt Shields, Google Model Armor and OpenAI Moderation. They would
+let teams keep the tools they already pay for and let Bench compare them
+head-to-head. They are off by default because content leaves the cluster.
+
+**Exit:** each vendor in the tables has a contract test, an example and a
+docs page. The vendor guard formats round-trip block and redact on recorded
+fixtures. A finding reaches at least three SIEMs in an e2e run.
+
+### Phase 12: Continuous learning
+
+Thureon learns by **selecting, tuning and regression-testing**, not by
+training its own models.
+
+```
+runtime verdict ─► feedback (TP/FP label, appeal) ─► redacted sample store
+      ▲                                                  │
+      │                     ┌────────────────────────────┼──────────────────────────┐
+      │                     ▼                            ▼                          ▼
+  promoted change   red-team regression case    Bench "field" split        threshold calibration
+  (PR, human-approved) (existing feedback loop)  (re-scores plugins)        (per-tenant suggestions)
+      ▲                                                  │
+      └──────── shadow / canary evaluation ◄─────────────┘
+```
+
+- **Feedback capture:** a `ReviewVerdict` use case behind the Scan API and the
+  console. Labels require authZ (SPIFFE identity or OIDC role) and carry the
+  reviewer identity.
+- **Sample store:** opt-in and off by default. Content is redacted with the
+  DLP detector *before* storage, tenant-scoped, with configurable retention
+  and an encrypted object store. Threat-model entries are added for poisoning
+  and data exposure.
+- **Calibration:** for each detection id and tenant, compute the threshold
+  that meets the profile's precision target. Emit it as a `SecurityProfile`
+  diff (PR or CRD status suggestion). It is never auto-applied.
+- **Shadow mode:** a new detector, threshold or ensemble runs with `FLAG`
+  only, alongside the live config. It is promoted only when Bench and shadow
+  metrics both beat the incumbent.
+- **Drift:** Prometheus histograms of detector scores per route. Alert when a
+  distribution shifts, since that means either new attacks or a broken
+  upstream model.
+- **Threat intel ingestion (scheduled):** new garak/PyRIT probes, MITRE ATLAS
+  and OWASP updates, AVID and OSV advisories for AI packages. The output is
+  catalog updates, new red-team probes and new posture rules, opened as PRs.
+- **Poisoning defenses:** quorum for label flips on high-severity ids, anomaly
+  detection on label sources, and a hard rule that labels never remove a
+  BLOCK decision without review.
+- **Dataset export:** labeled field data as JSONL/HF datasets so users or
+  upstream maintainers can fine-tune *their* detectors. Thureon then benchmarks
+  the result as a new plugin version.
+
+**Exit:** a false positive labeled in the console produces a calibrated
+profile PR and a regression case. A shadow detector is promoted on metrics.
+A poisoning attempt (mass FP labels on a real attack) is rejected in an e2e test.
+
+### Phase 13: Ecosystem adapters (Tier D, was 5b)
+
+- `EnforcementTarget`: `AgentPolicy` compiles to Cedar for NVIDIA OpenShell,
+  plus a Google Agent Substrate adapter.
+- Alternate gateways: agentgateway and Agent Router as tested `ext_proc`
+  integrations.
+- `FindingImporter`: DefenseClaw, A.I.G, generic SARIF, garak and PyRIT
+  reports, and AWS Bedrock Guardrails and Azure Content Safety logs.
+
+**Exit:** the same `AgentPolicy` is enforced in Envoy and inside an OpenShell
+sandbox (the original 5b criterion).
+
+### Phase 14: v1.0 GA hardening
+
+- **APIs:** CRDs move to `v1beta1` and then `v1` with conversion webhooks.
+  The proto contract becomes `v1`-stable. Publish deprecation and
+  compatibility policies.
+- **Compatibility matrix in CI:** Kubernetes N-2..N, Envoy Gateway, Istio,
+  Kyverno, OPA and Argo versions, with Helm upgrade tests from N-1 to N.
+- **Scale and resilience:** HA guard with KEDA autoscaling, a load test at the
+  target RPS, chaos tests for plugin crashes and slowness (failure modes hold:
+  closed for tool calls, open for chat), an air-gapped install, and FIPS
+  build notes.
+- **Security:**
+  - Threat-model refresh.
+  - CNCF TAG Security self-assessment.
+  - Third-party audit (OSTIF).
+  - Fuzzing in OSS-Fuzz.
+  - OpenSSF Scorecard ≥ 8.
+  - OpenSSF Best Practices "passing", then "silver".
+  - CLOMonitor ≥ 80.
+- **Community:** at least 2 maintainer orgs, a monthly call, good-first-issue
+  plugins, ADOPTERS, and the CNCF Sandbox application.
+
+**Exit:** v1.0.0 tagged; Sandbox application submitted.
+
+---
+
+## 3. Documentation track (continuous)
+
+Structure follows Diátaxis. The site is built with Hugo + Docsy (the CNCF
+default, build-time only). Docs stay in `docs/`, are published from CI, and are
+versioned per release.
+
+| Audience | Content |
+|---|---|
+| **Users: tutorials** | 5-minute shift-left scan; protect an LLM app with the gateway; secure an agent's tool calls; first red-team campaign; inventory a cluster |
+| **Users: how-to** | One page per vendor integration (§11); write a `SecurityProfile`; custom Rego rules; tune thresholds with Bench; air-gapped install; upgrade |
+| **Users: reference (generated, drift-checked)** | CLI (from the command tree), CRDs (crd-ref-docs), Scan API (OpenAPI), plugin proto (protoc-gen-doc via buf), Helm values (helm-docs), detection catalog (from `detections.yaml`), metrics and events |
+| **Users: explanation** | Architecture, threat model, maturity gate, scorecard methodology, risk-score formula, learning loop and privacy |
+| **Developers** | Local dev environment; repo tour by layer; "write a plugin in 30 minutes" (Go and Python); add a vendor adapter; add a guard wire format; add a detection id; write posture rules; testing guide (unit, contract, e2e, fuzz, bench); release process; ADR process |
+| **Operators** | Sizing, HA, observability runbooks, failure-mode tuning, incident playbooks |
+
+Rule: each phase exit includes its docs pages. `make ci` fails if the
+generated references drift.
+
+## 4. Test and benchmark track (continuous)
+
+| Layer | Practice | Gate |
+|---|---|---|
+| `core/` | Table-driven tests with fakes | coverage ≥ 90% |
+| Adapters | Contract tests per port; vendor fixtures recorded and replayed | coverage ≥ 75% |
+| Parsers | Go fuzzing, OSS-Fuzz | no crashes; corpus committed |
+| Policies | `opa test` | 100% rule coverage |
+| Plugins | Conformance kit + Bench | scorecard gate |
+| System | kind e2e per phase + Helm chart | all green |
+| Perf | Go benchmarks, Nighthawk/ghz load | p95 budget per detector, guard overhead budget |
+| Upgrade | Helm N-1 → N, CRD conversion | no data loss |
+
+---
+
+## 5. Decisions needed
+
+1. **GitHub org and visibility.** This blocks Scorecard, OSS-Fuzz, CLOMonitor
+   and published scorecards.
+2. **Cloud guardrail APIs (§11.5).** Allow them as Tier D adapters (off by
+   default, with an egress warning), or exclude them.
+3. **Dataset licenses.** May non-commercial corpora (for example ToxicChat) be
+   used for internal Bench runs if their scores are never published?
+4. **Field-data learning.** Confirm opt-in, off by default, and the default
+   retention (proposed: 30 days).
+5. **Vendor priority** for Phase 11 wave 1. Proposed: Bedrock, Azure OpenAI,
+   Gemini/Vertex, LangChain/LangGraph, OpenAI Agents SDK, Splunk, Sentinel,
+   Security Lake, GitLab CI.
+6. **Licensing exceptions.** Fickling (LGPL-3.0) and picklescan (single
+   maintainer) need ADR exceptions or replacement.

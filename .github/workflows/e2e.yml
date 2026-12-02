@@ -1,0 +1,35 @@
+# End-to-end suites. Heavy (kind, Kyverno, Envoy Gateway, Argo, detector
+# models): run nightly and on demand.
+name: e2e
+on:
+  workflow_dispatch:
+  schedule: [{cron: "30 3 * * *"}]
+permissions: {contents: read}
+jobs:
+  local:
+    name: shift-left, runtime guard, agents, red team
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: go test ./cmd/thureon -run TestPhase2ExitCriterion
+      - run: (cd plugins/ml-detectors && uv sync --python 3.12)
+      - run: hack/e2e/phase4-guard.sh
+      - run: hack/e2e/phase5-agents.sh
+      - run: hack/e2e/phase6-redteam.sh
+  cluster:
+    name: admission, posture, Helm on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: hack/e2e/phase3-admission.sh --keep
+      - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace --wait
+      - run: hack/e2e/phase7-posture.sh
+      - run: hack/e2e/phase8-helm.sh

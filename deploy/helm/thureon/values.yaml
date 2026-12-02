@@ -1,0 +1,68 @@
+# Thureon Helm values. Images must be pinned by digest in production
+# (set image.digest); the maturity gate enforces digests for plugin images.
+image:
+  repository: ghcr.io/thureon/thureon
+  tag: ""            # defaults to .Chart.AppVersion
+  digest: ""         # sha256:... (preferred)
+  pullPolicy: IfNotPresent
+
+operator:
+  enabled: true
+  replicas: 1
+  leaderElect: true
+  inventoryInterval: 5m
+  trustDomain: cluster.local
+  resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+
+guard:
+  enabled: true
+  replicas: 2
+  # Header the gateway sets from authenticated identity (JWT claimToHeaders).
+  # Leave empty when callers use mTLS (x-forwarded-client-cert).
+  identityHeader: x-thureon-agent
+  requireAgentPolicy: false
+  defaultProfile: default
+  apiKeysSecret: ""  # Secret with key "keys" (comma-separated Scan API keys)
+  sink: ""           # CloudEvents sink for findings (Knative Broker URL)
+  resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+  # Detector plugins reachable from the guard.
+  detectors:
+    - name: coraza-crs
+      endpoint: "thureon-coraza:50061"
+
+worker:
+  enabled: true
+  replicas: 1
+  image:
+    repository: ghcr.io/thureon/thureon-worker
+    tag: ""
+    digest: ""
+  sink: ""
+  keda:
+    enabled: false   # KEDA (CNCF Graduated) ScaledObject on the worker
+    minReplicas: 0
+    maxReplicas: 10
+
+coraza:
+  enabled: true
+  image:
+    repository: ghcr.io/thureon/thureon-coraza
+    tag: ""
+    digest: ""
+  paranoia: 1
+
+defaultProfile:
+  create: true
+  spec:
+    defaultAction: block
+    failOn: high
+    failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+    detectorTimeoutMs: 1000
+    detections:
+      - {id: TH-DLP-001, action: redact, threshold: "0.6"}
+
+networkPolicies:
+  enabled: true
+
+prometheusRule:
+  enabled: false

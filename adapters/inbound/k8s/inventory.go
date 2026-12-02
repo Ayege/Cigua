@@ -19,6 +19,17 @@ import (
 	"github.com/thureon/thureon/core/domain"
 )
 
+// +kubebuilder:rbac:groups=apps,resources=deployments;statefulsets,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=services;serviceaccounts;namespaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=ingresses,verbs=get;list;watch
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch
+// +kubebuilder:rbac:groups=serving.kserve.io,resources=inferenceservices,verbs=get;list;watch
+// +kubebuilder:rbac:groups=thureon.dev,resources=aiassets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=thureon.dev,resources=agentpolicies;scanpolicies,verbs=get;list;watch
+// +kubebuilder:rbac:groups=wgpolicyk8s.io,resources=policyreports;clusterpolicyreports,verbs=get;list;watch;create;update;patch
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
+
 // InventoryLoop periodically discovers AI assets in the cluster, mirrors them
 // as AIAsset resources and publishes posture findings as PolicyReports.
 type InventoryLoop struct {

@@ -29,6 +29,8 @@ import (
 	"github.com/thureon/thureon/internal/wiring"
 )
 
+var version = "0.0.0-dev"
+
 func main() {
 	extprocAddr := flag.String("extproc", ":9002", "Envoy ext_proc gRPC listen address")
 	httpAddr := flag.String("http", ":8080", "Scan API listen address")
@@ -53,7 +55,7 @@ func main() {
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
-		RegressionFile: *retain,
+		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
