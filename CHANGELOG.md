@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (tests)
+- Coraza: regression test for backtick command substitution in tool-call
+  arguments (caught: embedded substitution; residual documented in
+  `docs/runtime-guard.md`: a lone ``echo `id` `` at paranoia 1).
+
 ### Added (launch track L2)
 - ml-detectors 0.4.0: Cigua's open prompt-injection model (`cigua-models`,
   Apache-2.0) as a third OR ensemble member (`CIGUA_MODEL_PI3`, threshold

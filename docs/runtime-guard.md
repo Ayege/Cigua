@@ -104,6 +104,16 @@ opt-in ml-detectors pass ([ADR-0032](adr/0032-translation-pass.md)), not part
 of normalization, because it needs a model. Translation and
 multi-turn splitting need a model (residual, T1).
 
+**Backticks depend on the direction.** In prompts they are formatting and are
+removed before CRS; in replies, markdown code spans are hidden from CRS (the
+code-safety rule still reads them); in tool-call arguments they are shell
+syntax and reach CRS unchanged, so substitution embedded in a value
+(``report-`whoami`.txt``, `` `cat /etc/passwd` ``) is `CG-CODE-001`.
+Residual: a lone short command such as ``echo `id` `` is not flagged at
+paranoia 1. A value that is itself a shell command is governed by AgentPolicy
+and the code-safety rule; flagging every backtick span would block markdown
+in message bodies.
+
 ## Compressed bodies (Content-Encoding)
 
 The guard decodes before it inspects, so a compressed body cannot hide a
