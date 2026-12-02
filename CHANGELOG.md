@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (deployment)
+- Helm: `cigua-worker` NetworkPolicy (ingress on 8080 from the namespace and
+  `worker.allowFrom`, default the Knative Eventing namespace; egress to DNS,
+  HTTPS, the namespace and `worker.egressTo`). Threat T157.
+
 ### Added (tests)
 - Coraza: regression test for backtick command substitution in tool-call
   arguments (caught: embedded substitution; residual documented in

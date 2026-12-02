@@ -61,6 +61,13 @@ worker:
     tag: ""
     digest: ""
   sink: ""
+  # NetworkPolicy (with networkPolicies.enabled): pods in the release
+  # namespace may deliver events; add the namespace that delivers them (the
+  # Knative broker) and where K_SINK points if it is outside the namespace.
+  allowFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
+  egressTo:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
   keda:
     enabled: false   # KEDA (CNCF Graduated) ScaledObject on the worker
     minReplicas: 0
