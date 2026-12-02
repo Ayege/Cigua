@@ -301,8 +301,8 @@ func TestWindowedStreamingSwitchesModeAndBlocksMidStream(t *testing.T) {
 	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
 	out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 		respHeaders("content-type", "text/event-stream"),
-		respChunk(ev("hello there ")+ev("friend, how are "), false),
-		respChunk(ev("you doing today?")+ev("an attack now"), false),
+		respChunk(ev("hello there ")+ev("friend, how are ")+ev("you doing ")+ev("today, my "), false),
+		respChunk(ev("dear?")+ev("an attack now"), false),
 		respChunk(ev("never shown"), true))
 	mo := out[2].GetModeOverride()
 	if mo.GetResponseBodyMode() != filterv3.ProcessingMode_STREAMED {

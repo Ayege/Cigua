@@ -32,7 +32,7 @@ this part).
 | # | Gap | Blocks the alpha? | Who | Status |
 |---|---|---|---|---|
 | 1 | First push to GitHub and a CI run there; a published release with signed images | Yes: nobody can install it | You (org and push); the release pipeline is ready | Repository renamed to `Ayege/Cigua`; not yet run on GitHub |
-| 2 | Inspection while streaming: today replies are held until complete | Yes for chat use: users see no tokens until the end | Session thureon-c2 (ADR-0031) | Done in code, opt-in (`streaming.mode: windowed`); the run through a real Envoy is open |
+| 2 | Inspection while streaming: today replies are held until complete | Yes for chat use: users see no tokens until the end | Session thureon-c2 (ADR-0031) | Done in code, opt-in (`streaming.mode: windowed`); `hack/e2e/streaming.sh` is ready, the run through a real Envoy is open |
 | 3 | Prompt-injection detection below target | Partly: agents are protected by flow control even when detection misses; plain chat relies on the detector | This session (`cigua-models`) | Shipped: F1 0.65, recall 0.48 on deepset-pi. Cigua's own open model: F1 0.81, recall 0.68, 21 ms, but more false positives on the seed suite (0.28); next step is combining it with the current detector |
 | 4 | Problems found while writing this guide (below) | Yes: a first-time tester hits them | This session | Done |
 | 5 | Release dry run: goreleaser snapshot, every image build, signing and SBOM in dry run | Yes | This session (launch track L4) | Planned |

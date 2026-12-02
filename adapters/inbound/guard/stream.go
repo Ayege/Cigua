@@ -16,10 +16,12 @@ import (
 // stream in chunks and releases it in windows:
 //
 //   - Only complete SSE events are released; a partial event stays pending.
-//   - Once the pending complete events reach the window size, they are
-//     inspected together with the tail of what was already released
-//     (look-back), so an attack split over a window edge is still seen.
-//   - Allow and flag release the window. Block replaces it with a
+//   - Once the pending complete events reach two windows, they are inspected
+//     together with the tail of what was already released (look-back).
+//   - Allow and flag release the older events and hold back the newest
+//     window, so text is released only after at least one window of what
+//     follows it was inspected with it: an attack shorter than a window is
+//     seen whole before any part of it reaches the client. Block replaces it with a
 //     protocol-correct error event and drops the rest of the stream.
 //   - Tool-call fragments and redaction are never released early: the rest
 //     of the stream is held and decided at the end, as in buffered mode.
@@ -102,12 +104,18 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	if s.hold {
 		return StreamChunk{}
 	}
+	// Inspect every complete event, but release only those followed by at
+	// least one window of newer events (hold-back): an attack shorter than
+	// the window is seen whole before any of it is released.
 	cut := lastEventEnd(s.pending)
-	if cut < s.window {
+	if cut < 2*s.window {
 		return StreamChunk{}
 	}
-	win := s.pending[:cut]
-	ctxBytes := append(append([]byte(nil), s.released...), win...)
+	rel := lastEventEnd(s.pending[:cut-s.window])
+	if rel == 0 {
+		return StreamChunk{}
+	}
+	ctxBytes := append(append([]byte(nil), s.released...), s.pending[:cut]...)
 	p := parseStream(s.format, sseEvents(ctxBytes))
 	if len(p.calls) > 0 {
 		s.hold = true // a tool call is decided whole, at the end
@@ -130,8 +138,8 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 		s.hold = true // redaction needs the whole stream: decided at the end
 		return StreamChunk{}
 	}
-	body := append([]byte(nil), win...)
-	s.pending = append([]byte(nil), s.pending[cut:]...)
+	body := append([]byte(nil), s.pending[:rel]...)
+	s.pending = append([]byte(nil), s.pending[rel:]...)
 	s.released = append(s.released, body...)
 	if n := len(s.released); n > StreamLookback {
 		tail := s.released[n-StreamLookback:]

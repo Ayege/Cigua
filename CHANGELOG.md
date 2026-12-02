@@ -21,6 +21,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   and fails with the log to read if one does not start.
 - Docs: caches from before the rename (`~/.cache/thureon`) are found too.
 
+### Changed (streaming follow-up)
+- Windowed streaming now holds back the newest window: text is released
+  only after the window that follows it was inspected with it, so an attack
+  shorter than `windowBytes` never partly reaches the client. Before this, a
+  `curl … | sh` reply leaked everything but the final `sh`.
+- `hack/e2e/streaming.sh`: the G1/L1 exit test through a real Envoy (clean
+  stream released early, a late attack and a denied streamed tool call
+  stopped). `mockllm` streams Chat Completions SSE when asked
+  (`-stream-delay`).
+
 ### Added (known gaps)
 - Windowed streaming inspection (G1/L1, ADR-0031), opt-in per profile with
   `streaming: {mode: windowed, windowBytes: 1024}`; buffered stays the
