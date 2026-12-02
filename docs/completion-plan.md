@@ -160,8 +160,8 @@ Exit test for M3:
 
 | WP | Deliverable | Exit test |
 |---|---|---|
-| M4.1 | Alert rules = a saved view plus a threshold and a window; delivered as CloudEvents (Knative), webhook, Slack, PagerDuty | e2e: a rule fires once, deduplicated, with a link to the view |
-| M4.2 | Suppressions: query-scoped, expiring, with reason and approver; audited; never applied to `block` decisions, only to alerting and reporting | Tests: expiry, audit record, no effect on enforcement |
+| M4.1 | Alert rules = a saved view plus a threshold and a window; delivered as CloudEvents (Knative), webhook, Slack, PagerDuty | e2e: a rule fires once, deduplicated, with a link to the view. **Done** (ADR-0030): store-mode worker `-alerts`, Helm `store.alerts`; verified live (guard, store, webhook and CloudEvents receiver) |
+| M4.2 | Suppressions: query-scoped, expiring, with reason and approver; audited; never applied to `block` decisions, only to alerting and reporting | Tests: expiry, audit record, no effect on enforcement. **Done**: `cigua suppressions`, `/v1/suppressions` (approver keys, audited) |
 | M4.3 | Feedback labels (false positive or false negative) on findings, feeding Bench regression cases and calibration (Phase 12) | A labeled false positive produces a regression case |
 
 ### M5. Close every open item from earlier sessions

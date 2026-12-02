@@ -102,7 +102,7 @@ flowchart LR
 | **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
 | **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
-| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline | ✅ |
+| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, PagerDuty, webhook, CloudEvents) and expiring suppressions | ✅ |
 | **Console & integrations** | Built-in web console (`cigua ui`, Helm) and Backstage plugin; OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
 | **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Cigua MCP server | ✅ |
 
@@ -385,6 +385,8 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   (`minDetectors`).
 - Opt-in translation pass for non-English prompts in ml-detectors
   ([ADR-0032](docs/adr/0032-translation-pass.md)).
+- Alerting and suppressions over the store
+  ([ADR-0030](docs/adr/0030-alerting-and-suppression.md)).
 
 **Mostly done:**
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
@@ -431,7 +433,7 @@ Open decisions are in the
 | [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) | Identity, tool policy, approvals, information-flow control, grants, plans, kill switch, containment, credential broker |
 | [Console](docs/console.md) | Built-in web console: local and Helm, pages, security model |
 | [Compliance](docs/compliance.md) | Control frameworks, evidence, OSCAL reports, AI system register, system cards, audit log |
-| [Search](docs/query.md) | Query language, fields, saved views, CLI and Scan API, store and retention |
+| [Search](docs/query.md) | Query language, fields, saved views, CLI and Scan API, store and retention, alerts and suppressions |
 | [Testing guide](docs/testing-guide.md) | Launch readiness and a hands-on test of every feature, with expected results |
 | [Security-critical code](docs/security-critical-code.md) and [review checklist](docs/review-checklist.md) | Invariants per security-critical area, owners and how to review changes to them |
 | [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |

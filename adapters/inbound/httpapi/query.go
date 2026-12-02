@@ -28,6 +28,8 @@ import (
 //	GET /v1/export?collection=&q=&view=&format=ocsf|sarif|csv|json&columns=
 //	GET /v1/activity?agent=&session=&since=   one agent's timeline
 //
+// With Alerts or Suppressions set it also serves alerting (alerts.go).
+//
 // Only query keys (CIGUA_QUERY_KEYS) and approver keys may call it:
 // application keys, which agents hold, cannot read what is watched (T151).
 type QueryAPI struct {
@@ -37,6 +39,9 @@ type QueryAPI struct {
 	Views     []domain.View
 	Product   ocsf.Product
 	Now       func() time.Time
+	// Alerts and Suppressions are optional (ADR-0030).
+	Alerts       *app.Alerts
+	Suppressions *app.Suppressions
 
 	ff *app.FieldSet[domain.Finding]
 	df *app.FieldSet[domain.DecisionEvent]

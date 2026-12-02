@@ -1,5 +1,6 @@
 // Package wiring builds runtime components from configuration. It is the
-// shared composition root for cmd/cigua and cmd/cigua-guard.
+// shared composition root for cmd/cigua, cmd/cigua-guard and
+// cmd/cigua-worker.
 package wiring
 
 import (

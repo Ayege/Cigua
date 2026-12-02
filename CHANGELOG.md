@@ -5,6 +5,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (alerting, ADR-0030)
+- Alert rules over saved views (threshold, window, cooldown, severity),
+  evaluated by the store-mode `cigua-worker` (`-alerts FILE`,
+  `-alert-interval`, `-alert-link-base`; Helm `store.alerts`). Channels:
+  webhook, Slack, PagerDuty Events v2 and CloudEvents
+  (`dev.cigua.alert.fired.v1`); secrets named by env var from a Secret.
+  An alert no channel accepted is retried; each firing is in the decision
+  log (`alert_fired`).
+- Suppressions: query-scoped, expiring (at most 30 days), with reason and
+  approver; never hide `block` records and never change enforcement.
+  `GET/POST/DELETE /v1/suppressions` (writes need approver keys and are
+  audited), `GET /v1/alerts`, `cigua suppressions list|add|remove`,
+  `cigua alerts`. Kept in `suppressions.json` on the store volume.
+- Store NetworkPolicy allows DNS, HTTPS and `store.alerts.egressTo` only
+  when alert rules are set. Threats T158–T160.
+
 ### Added (deployment)
 - Helm: `cigua-worker` NetworkPolicy (ingress on 8080 from the namespace and
   `worker.allowFrom`, default the Knative Eventing namespace; egress to DNS,

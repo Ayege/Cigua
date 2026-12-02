@@ -28,6 +28,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 var version = "0.0.0-dev"
@@ -44,6 +45,9 @@ func main() {
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "store findings and decisions from the bus here and serve search over them")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
 	allowAnon := flag.Bool("allow-unauthenticated-query-api", false, "serve search without keys on a non-loopback address (not recommended)")
+	alertsFile := flag.String("alerts", os.Getenv("CIGUA_ALERTS"), "alert rules file (ADR-0030; needs -store-dir)")
+	alertEvery := flag.Duration("alert-interval", time.Minute, "how often alert rules are evaluated")
+	linkBase := flag.String("alert-link-base", os.Getenv("CIGUA_ALERT_LINK_BASE"), "URL prefix for links in alerts, e.g. the console's")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -89,8 +93,16 @@ func main() {
 		if locked {
 			log.Warn("search is locked: set CIGUA_QUERY_KEYS (or CIGUA_APPROVER_KEYS)")
 		}
+		sup, alerts, err := wiring.StoreAlerting(st, *storeDir, *alertsFile, *linkBase, catalog.Views(), cat)
+		if err != nil {
+			log.Error("alerts", "err", err)
+			os.Exit(1)
+		}
+		if alerts != nil {
+			go alerts.Run(ctx, *alertEvery, func(err error) { log.Error("alerts", "err", err) })
+		}
 		api := &httpapi.API{Principals: principals, Locked: locked, Query: &httpapi.QueryAPI{Findings: st.Findings, Decisions: st.Decisions,
-			Catalog: cat, Views: catalog.Views(), Product: product}}
+			Catalog: cat, Views: catalog.Views(), Product: product, Suppressions: sup, Alerts: alerts}}
 		mux.Handle("/v1/", api.Handler())
 	}
 	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}

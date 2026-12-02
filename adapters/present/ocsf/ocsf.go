@@ -189,6 +189,7 @@ const (
 	TypeAssetDiscovered   = "dev.cigua.asset.discovered.v1"
 	TypeScanRequested     = "dev.cigua.scan.requested.v1"
 	TypeCampaignCompleted = "dev.cigua.campaign.completed.v1"
+	TypeAlertFired        = "dev.cigua.alert.fired.v1" // a domain.Alert (ADR-0030)
 	TypeTrustChanged      = "dev.cigua.trust.changed.v1"
 )
 

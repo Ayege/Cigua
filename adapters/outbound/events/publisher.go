@@ -39,7 +39,7 @@ func (c *CloudEvents) Publish(ctx context.Context, fs ...domain.Finding) error {
 		if err != nil {
 			return err
 		}
-		if err := c.post(ctx, cl, b); err != nil {
+		if err := c.post(ctx, cl, b, contentTypeCE); err != nil {
 			return fmt.Errorf("publish finding %s: %w", f.ID, err)
 		}
 	}
@@ -55,7 +55,7 @@ func (c *CloudEvents) PublishDecisions(ctx context.Context, es ...domain.Decisio
 		if err != nil {
 			return err
 		}
-		if err := c.post(ctx, cl, b); err != nil {
+		if err := c.post(ctx, cl, b, contentTypeCE); err != nil {
 			return fmt.Errorf("publish decision %s: %w", e.ID, err)
 		}
 	}
@@ -71,7 +71,10 @@ func (c *CloudEvents) client() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second}
 }
 
-func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte) error {
+const contentTypeCE = "application/cloudevents+json; charset=utf-8"
+
+// post sends b to the sink, retrying network errors, 5xx and 429 with backoff.
+func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, contentType string) error {
 	retries := c.Retries
 	if retries <= 0 {
 		retries = 3
@@ -82,7 +85,7 @@ func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte) error
 		if err != nil {
 			return err
 		}
-		req.Header.Set("Content-Type", "application/cloudevents+json; charset=utf-8")
+		req.Header.Set("Content-Type", contentType)
 		for k, v := range c.Headers {
 			req.Header.Set(k, v)
 		}

@@ -50,6 +50,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	if a.Query != nil {
 		a.Query.register(mux, a.queryAuth)
+		a.registerAlerts(mux)
 	}
 	if a.Engine == nil {
 		return mux
