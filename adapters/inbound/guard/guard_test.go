@@ -191,3 +191,27 @@ func TestDetectFormat(t *testing.T) {
 		t.Error("A2A not detected")
 	}
 }
+
+func TestRequireApprovalFlow(t *testing.T) {
+	e, _ := newEngine(t)
+	pol := e.ToolCalls.Policy.(*fakes.Policy)
+	pol.Rules[app.RuleToolCall] = func(in map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"refund requires approval"}}
+	}
+	e.Approvals = &app.ApproveToolCalls{Store: &fakes.Approvals{}, Clock: fakes.Clock{T: time.Unix(100, 0)}, IDs: &fakes.IDGen{}}
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"refund","arguments":{"order":"o1"}}}`
+	m := Meta{Path: "/mcp", Agent: "spiffe://a/bot"}
+	out := e.Request(context.Background(), m, []byte(call))
+	if out.Action != domain.ActionRequireApproval || len(out.ApprovalIDs) != 1 || !strings.Contains(string(out.Body), out.ApprovalIDs[0]) {
+		t.Fatalf("want pending approval in reply: %v %s", out.Action, out.Body)
+	}
+	if _, err := e.Approvals.Decide(context.Background(), out.ApprovalIDs[0], true, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if out := e.Request(context.Background(), m, []byte(call)); out.Action != domain.ActionAllow {
+		t.Fatalf("approved call must pass: %v %v", out.Action, out.Reasons)
+	}
+	if out := e.Request(context.Background(), m, []byte(call)); out.Action != domain.ActionRequireApproval {
+		t.Fatalf("approval is single use: %v", out.Action)
+	}
+}

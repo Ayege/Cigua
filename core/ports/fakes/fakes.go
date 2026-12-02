@@ -203,3 +203,54 @@ func (s Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, 
 	}
 	return domain.Statement{PredicateType: string(e.Payload)}, nil
 }
+
+// Approvals is an in-memory ApprovalStore.
+type Approvals struct {
+	mu sync.Mutex
+	m  map[string]domain.Approval
+}
+
+func (a *Approvals) Create(_ context.Context, x domain.Approval) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.m == nil {
+		a.m = map[string]domain.Approval{}
+	}
+	a.m[x.ID] = x
+	return nil
+}
+
+func (a *Approvals) Get(_ context.Context, id string) (domain.Approval, bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	x, ok := a.m[id]
+	return x, ok, nil
+}
+
+func (a *Approvals) FindByHash(_ context.Context, h string) ([]domain.Approval, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []domain.Approval
+	for _, x := range a.m {
+		if x.CallHash == h {
+			out = append(out, x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
+}
+
+func (a *Approvals) Update(ctx context.Context, x domain.Approval) error { return a.Create(ctx, x) }
+
+func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []domain.Approval
+	for _, x := range a.m {
+		if st == "" || x.Status == st {
+			out = append(out, x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
+}

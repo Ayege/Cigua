@@ -45,24 +45,31 @@ func (b *TokenBudget) used(route string) int {
 	return total
 }
 
+// SetLimits replaces the limits (hot reload).
+func (b *TokenBudget) SetLimits(l map[string]int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Limits = l
+}
+
 // Allow reports whether a new request on route is within budget.
 func (b *TokenBudget) Allow(route string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	limit := b.Limits[route]
 	if limit <= 0 {
 		return true
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	return b.used(route) < limit
 }
 
 // Add records consumed tokens.
 func (b *TokenBudget) Add(route string, n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if n <= 0 || b.Limits[route] <= 0 {
 		return
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.usage == nil {
 		b.usage = map[string][]stamp{}
 	}

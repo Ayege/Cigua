@@ -2,8 +2,12 @@ package k8s
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -105,5 +109,34 @@ func TestSkillTrustLifecycle(t *testing.T) {
 	}
 	if s := step("reevaluate"); s.Status.State != "reevaluate" || len(s.Status.History) != 3 {
 		t.Fatalf("state %q history %v", s.Status.State, s.Status.History)
+	}
+}
+
+func TestGuardConfigRendersConfigMap(t *testing.T) {
+	s := scheme(t)
+	_ = corev1.AddToScheme(s)
+	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "thureon-system"}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
+	ap := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "support", Namespace: "agents"}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://x/*"}}}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(prof, ap).Build()
+	r := &GuardConfigReconciler{Client: c, Namespace: "thureon-system", Name: "thureon-guard-config"}
+	if _, err := r.Reconcile(context.Background(), ctrl.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	var cm corev1.ConfigMap
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "thureon-system", Name: "thureon-guard-config"}, &cm); err != nil {
+		t.Fatal(err)
+	}
+	y, ok := cm.Data["agentpolicy.agents.support.yaml"]
+	if !ok || len(cm.Data) != 2 {
+		t.Fatalf("unexpected ConfigMap data keys: %v", cm.Data)
+	}
+	// The rendered document must load back through the same loader the guard uses.
+	dir := t.TempDir()
+	for k, v := range cm.Data {
+		_ = os.WriteFile(filepath.Join(dir, k), []byte(v), 0o600)
+	}
+	b, err := v1alpha1.LoadDir(dir)
+	if err != nil || len(b.AgentPolicies) != 1 || b.Profiles["default"] == nil {
+		t.Fatalf("guard cannot load rendered config: %v\n%s", err, y)
 	}
 }

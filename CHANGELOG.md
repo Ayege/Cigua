@@ -66,7 +66,16 @@ Thureon follows [Semantic Versioning](https://semver.org/) from its first releas
   failover) validated against CRDs; standalone Envoy config; mock LLM.
 - e2e `hack/e2e/phase4-guard.sh`; ADR-0006; docs/runtime-guard.md.
 
+- Phase 5 agent security: human-approval workflow (use case, Scan API
+  `/v1/approvals`, `thureon approvals`), TH-AG-002/003 signals, `thureon mcp`
+  (MCP server on the official Go SDK), operator GuardConfig reconciler +
+  guard hot reload (atomic snapshots, last-good config kept), SPIRE
+  ClusterSPIFFEID manifests (validated), identity header option.
+- Mock MCP server; e2e `hack/e2e/phase5-agents.sh`; docs/agent-security.md.
+
 ### Fixed
+- Coraza plugin flattens JSON into arguments (CRS 932370/932380 fired on raw JSON).
+- Injection classifier runs only on natural-language tool arguments.
 - Core redaction masks detector spans itself instead of blocking when a
   detector supplies spans but no redacted text.
 - Scans where no scanner applies now fail closed (an unscanned artifact is not clean).

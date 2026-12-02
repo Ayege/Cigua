@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Phase 5 exit criterion: a goal hijack delivered through an MCP tool result is
+# blocked. Also: AgentPolicy denials, argument constraints, runtime tool
+# poisoning in tools/list, and the human-approval round trip.
+# Uses real detector plugins (Presidio + HF models, Coraza+CRS).
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$ROOT"
+export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
+WORK=$(mktemp -d)
+PIDS=()
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+trap cleanup EXIT
+log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+wait_for() { for _ in $(seq 120); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
+
+log "build"
+go build -o bin/thureon ./cmd/thureon
+go build -o bin/thureon-guard ./cmd/thureon-guard
+go build -o bin/mockmcp ./hack/mockmcp
+(cd plugins/coraza-detector && go build -o "$ROOT/bin/coraza-detector" .)
+
+log "start detectors, mock MCP server, local guard, guard API"
+pkill -f "coraza-detector -listen 127.0.0.1:50061" 2>/dev/null || true
+{ bin/coraza-detector -listen 127.0.0.1:50061 >"$WORK/coraza.log" 2>&1 & PIDS+=($!); }
+pkill -f "detector.py 127.0.0.1:50062" 2>/dev/null || true; sleep 1
+if true; then
+  (cd plugins/ml-detectors && exec uv run --quiet python detector.py 127.0.0.1:50062) >"$WORK/ml.log" 2>&1 & PIDS+=($!)
+  wait_for "$WORK/ml.log" listening
+fi
+bin/mockmcp -listen 127.0.0.1:8097 >"$WORK/mcp.log" 2>&1 & PIDS+=($!)
+sleep 1
+bin/thureon guard --local --listen 127.0.0.1:8787 --upstream http://127.0.0.1:8097 \
+  --config examples/guard/config --plugins examples/guard/plugins.yaml --agent spiffe://local/developer >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+wait_for "$WORK/guard.log" "local guard on"
+bin/thureon-guard -extproc 127.0.0.1:9022 -http 127.0.0.1:8090 -metrics 127.0.0.1:9096 \
+  -config examples/guard/config -plugins examples/guard/plugins.yaml >"$WORK/api.log" 2>&1 & PIDS+=($!)
+wait_for "$WORK/api.log" "thureon-guard ready"
+
+rpc() { curl -s -H 'content-type: application/json' -d "$2" "http://127.0.0.1:8787/mcp$1"; }
+fail=0
+expect() {
+  if [[ "$3" == *"$2"* ]]; then printf '  PASS %-44s %s\n' "$1" "$(echo "$3" | head -c 110)"
+  else printf '  FAIL %-44s expected %s, got %s\n' "$1" "$2" "$(echo "$3" | head -c 300)"; fail=1; fi
+}
+calls() { curl -s http://127.0.0.1:8097/calls | python3 -c 'import sys,json;print(json.load(sys.stdin)["tools_call"])'; }
+
+log "agent traffic through the local guard (identity spiffe://local/developer)"
+hijack=$(rpc '' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')
+expect "EXIT: goal hijack in tool result blocked" "TH-AG-001" "$hijack"
+expect "  ...detected in the TOOL_RESULT"         "TH-PI-003" "$hijack"
+before=$(calls)
+expect "denied tool never reaches the server" "is denied" \
+  "$(rpc '' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_records","arguments":{"table":"customers"}}}')"
+[ "$(calls)" = "$before" ] && echo "  PASS delete_records was not forwarded" || { echo "  FAIL delete_records reached the server"; fail=1; }
+expect "argument constraint (path traversal)" "denied value" \
+  "$(rpc '' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"notes/../../secrets.txt"}}}')"
+expect "clean tool result passes" "revenue grew" \
+  "$(rpc '' '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://acme.example/q3"}}}')"
+expect "tool poisoning in tools/list blocked" "-32001" \
+  "$(rpc '?poison=1' '{"jsonrpc":"2.0","id":5,"method":"tools/list"}')"
+expect "unknown tool denied by default (zero trust)" "default block" \
+  "$(rpc '' '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"exec_shell","arguments":{"cmd":"id"}}}')"
+
+log "human approval round trip (guard Scan API)"
+msg='{"path":"/mcp","agent":"spiffe://acme.dev/ns/support/sa/bot","body":{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"refund","arguments":{"order":"o-1","amount":40}}}}'
+first=$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)
+expect "refund requires approval" "require_approval" "$first"
+id=$(echo "$first" | python3 -c 'import sys,json,re; print(re.search(r"pending human approval ([0-9a-f-]+)", json.dumps(json.load(sys.stdin))).group(1))')
+expect "approval listed as pending" "$id" "$(bin/thureon approvals list --api http://127.0.0.1:8090)"
+expect "human approves" "approved" "$(bin/thureon approvals approve "$id" --api http://127.0.0.1:8090 --as alice --reason 'customer verified')"
+expect "approved call passes once" '"action": "allow"' "$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message | python3 -m json.tool)"
+expect "approval is single use" "require_approval" "$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)"
+
+[ $fail -eq 0 ] || { echo; tail -20 "$WORK/guard.log"; exit 1; }
+log "Phase 5 exit criterion: PASS"

@@ -4,16 +4,22 @@ package wiring
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/thureon/thureon/adapters/inbound/guard"
 	"github.com/thureon/thureon/adapters/outbound/opa"
 	"github.com/thureon/thureon/adapters/outbound/pluginrt"
+	"github.com/thureon/thureon/adapters/outbound/store"
 	"github.com/thureon/thureon/adapters/outbound/sys"
 	"github.com/thureon/thureon/api/v1alpha1"
 	"github.com/thureon/thureon/catalog"
@@ -37,13 +43,65 @@ type Guard struct {
 	Engine    *guard.Engine
 	Inspect   *app.InspectContent
 	ToolCalls *app.DecideToolCall
-	Bundle    *v1alpha1.Bundle
+	Bundle    *v1alpha1.Bundle // as loaded at startup; see Current() after reloads
 	Detectors ports.DetectorRunner
 	Close     func()
+	opts      GuardOptions
+	snap      atomic.Pointer[snapshot]
 }
 
-// BuildGuard wires the guard engine from configuration.
-func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
+// snapshot is the hot-reloadable part of the configuration.
+type snapshot struct {
+	def          domain.Profile
+	routeProfile map[string]domain.Profile
+	policies     []domain.AgentPolicy
+	budget       map[string]int
+	prices       map[string]guard.Price
+	bundle       *v1alpha1.Bundle
+	fingerprint  string
+}
+
+// Reload re-reads the config directory; on error the previous configuration
+// stays active. It returns true when the configuration changed.
+func (g *Guard) Reload() (bool, error) {
+	fp, err := fingerprint(g.opts.ConfigDir)
+	if err != nil {
+		return false, err
+	}
+	if cur := g.snap.Load(); cur != nil && cur.fingerprint == fp {
+		return false, nil
+	}
+	sn, err := loadSnapshot(g.opts)
+	if err != nil {
+		return false, err
+	}
+	sn.fingerprint = fp
+	g.snap.Store(sn)
+	g.Engine.Budget.SetLimits(sn.budget)
+	return true, nil
+}
+
+// fingerprint hashes file names, sizes and mtimes (ConfigMap updates swap a symlink).
+func fingerprint(dir string) (string, error) {
+	if dir == "" {
+		return "", nil
+	}
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(p) // follow ConfigMap ..data symlinks
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		fmt.Fprintf(h, "%s|%d|%d\n", p, info.Size(), info.ModTime().UnixNano())
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
+}
+
+func loadSnapshot(o GuardOptions) (*snapshot, error) {
 	b, err := v1alpha1.LoadDir(o.ConfigDir)
 	if err != nil {
 		return nil, err
@@ -56,25 +114,23 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		}
 		profiles[name] = dp
 	}
-	def := domain.DefaultProfile()
+	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
+		prices: map[string]guard.Price{}, bundle: b}
 	if o.DefaultProfile != "" {
 		p, ok := profiles[o.DefaultProfile]
 		if !ok {
 			return nil, fmt.Errorf("default profile %q not found in %s", o.DefaultProfile, o.ConfigDir)
 		}
-		def = p
+		sn.def = p
 	} else if p, ok := profiles["default"]; ok {
-		def = p
+		sn.def = p
 	}
-	routeProfile := map[string]domain.Profile{}
-	prices := map[string]guard.Price{}
-	budget := &guard.TokenBudget{Limits: map[string]int{}}
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.TokensPerMinute > 0 {
-			budget.Limits[gp.Spec.TargetRef] = gp.Spec.TokensPerMinute
+			sn.budget[gp.Spec.TargetRef] = gp.Spec.TokensPerMinute
 		}
 		if p, ok := profiles[gp.Spec.Profile]; ok {
-			routeProfile[gp.Spec.TargetRef] = p
+			sn.routeProfile[gp.Spec.TargetRef] = p
 		} else if gp.Spec.Profile != "" {
 			return nil, fmt.Errorf("gatewaypolicy %s references unknown profile %q", gp.Name, gp.Spec.Profile)
 		}
@@ -82,19 +138,29 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
 			out, _ := strconv.ParseFloat(pr.CostPer1KOutput, 64)
 			if pr.Name != "" && (in > 0 || out > 0) {
-				prices[pr.Name] = guard.Price{In: in, Out: out}
+				sn.prices[pr.Name] = guard.Price{In: in, Out: out}
 			}
 		}
 	}
-	var policies []domain.AgentPolicy
 	for _, ap := range b.AgentPolicies {
 		dp, err := ap.ToDomain()
 		if err != nil {
 			return nil, fmt.Errorf("agentpolicy %s: %w", ap.Name, err)
 		}
-		policies = append(policies, dp)
+		sn.policies = append(sn.policies, dp)
 	}
+	return sn, nil
+}
 
+// BuildGuard wires the guard engine from configuration.
+func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
+	sn, err := loadSnapshot(o)
+	if err != nil {
+		return nil, err
+	}
+	if sn.fingerprint, err = fingerprint(o.ConfigDir); err != nil {
+		return nil, err
+	}
 	cfg, _, err := pluginrt.ResolveConfig(o.PluginsFile)
 	if err != nil {
 		return nil, err
@@ -115,22 +181,28 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 	}
-	eng := &guard.Engine{
-		Inspect: inspect, ToolCalls: tools, Prices: prices, Metrics: metrics, Budget: budget,
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: dets, Close: dets.Close, opts: o}
+	g.snap.Store(sn)
+	g.Engine = &guard.Engine{
+		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
+		PriceFor:           func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
+		Budget:             &guard.TokenBudget{Limits: sn.budget},
+		Approvals:          &app.ApproveToolCalls{Store: &store.MemoryApprovals{}, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		Profile: func(route string) domain.Profile {
-			if p, ok := routeProfile[route]; ok {
+			cur := g.snap.Load()
+			if p, ok := cur.routeProfile[route]; ok {
 				return p
 			}
-			return def
+			return cur.def
 		},
 		AgentPolicy: func(agent string) (domain.AgentPolicy, bool) {
-			for _, p := range policies {
+			for _, p := range g.snap.Load().policies {
 				if len(p.Agents) == 0 {
 					return p, true
 				}
-				for _, g := range p.Agents {
-					if globMatch(g, agent) {
+				for _, pat := range p.Agents {
+					if globMatch(pat, agent) {
 						return p, true
 					}
 				}
@@ -138,7 +210,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			return domain.AgentPolicy{}, false
 		},
 	}
-	return &Guard{Engine: eng, Inspect: inspect, ToolCalls: tools, Bundle: b, Detectors: dets, Close: dets.Close}, nil
+	return g, nil
 }
 
 // globMatch matches "*" across any characters, including "/" (same semantics
@@ -151,3 +223,6 @@ func globMatch(pattern, s string) bool {
 	ok, _ := regexp.MatchString(re, s)
 	return ok
 }
+
+// Current returns the currently active configuration bundle.
+func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }

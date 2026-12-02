@@ -119,3 +119,29 @@ type AgentPolicy struct {
 	DefaultAction   Action   // when no rule matches (default block: zero trust)
 	AllowedPeers    []string // A2A: agent ids this agent may call
 }
+
+// ApprovalStatus is the state of a human-approval request.
+type ApprovalStatus string
+
+const (
+	ApprovalPending  ApprovalStatus = "pending"
+	ApprovalApproved ApprovalStatus = "approved"
+	ApprovalDenied   ApprovalStatus = "denied"
+	ApprovalUsed     ApprovalStatus = "used" // an approval authorizes exactly one call
+)
+
+// Approval is a human decision on one specific tool call (matched by CallHash).
+type Approval struct {
+	ID        string
+	CallHash  string // hash of agent + server + tool + canonical arguments
+	Agent     string
+	Server    string
+	Tool      string
+	Arguments map[string]any
+	Status    ApprovalStatus
+	Reason    string
+	Approver  string
+	Created   time.Time
+	Decided   time.Time
+	ExpiresAt time.Time
+}
