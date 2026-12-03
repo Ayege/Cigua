@@ -23,6 +23,8 @@ FROM gcr.io/distroless/static-debian12:nonroot AS cigua
 COPY --from=build /out/cigua /out/cigua-guard /out/cigua-operator /out/cigua-broker /out/cigua-agent-config-scanner /usr/local/bin/
 # Published Bench scorecards for the console's coverage view (ADR-0025).
 COPY bench/scorecards /usr/share/cigua/scorecards
+# Bench suites for scheduled quality checks (`cigua bench check`, ADR-0035).
+COPY bench/datasets /usr/share/cigua/datasets
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/cigua"]
 

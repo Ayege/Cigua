@@ -1,0 +1,132 @@
+# ADR-0035: Detector lifecycle: feedback, scheduled checks, shadow mode, retraining
+
+- Status: Accepted
+- Date: 2026-12-03
+- Deciders: Cigua maintainers
+- Related: ADR-0017 (detection quality order), ADR-0018 (coverage honesty),
+  ADR-0029 (decision log), ADR-0030 (alerting), completion plan G2
+
+## Context
+
+Detection quality changes after release. New attack wording appears, users
+report misses and false alarms, and every plugin, model or dependency
+upgrade can move recall or false positives. Bench scorecards (ADR-0017)
+measure a detector once, at release. Nothing:
+
+- turned a reviewed report into a test that every later release must pass;
+- re-measured a running detector, or said when its quality dropped;
+- let a candidate model see real traffic without deciding anything;
+- tied retraining to those signals.
+
+Training on live traffic is not an option. An attacker can steer what a
+model learns by sending crafted prompts (poisoning). Prompts are user data,
+and the guard's own verdicts are not ground truth.
+
+## Decision
+
+Four parts, each reusing an existing mechanism.
+
+### 1. Reviewed feedback becomes regression tests (`cigua feedback`)
+
+- `cigua feedback add` records a reported miss (`--label missed`) or false
+  positive (`--label false-positive`) for one catalog id, with the content
+  the reporter supplies. Decision events hold no content (ADR-0029), so the
+  reporter gives a reproduction; `--decision` links the case to the decision.
+- E-mail addresses, phone and card-like numbers, IP addresses, IBANs,
+  private keys, API keys, tokens and labeled passwords are masked before
+  the case is stored (`app.MaskPersonal`). The mask is best effort.
+- `cigua feedback review ID` shows the case. A **different person** then
+  accepts it, or rejects it with a reason. The reporter cannot review their
+  own case.
+- `cigua feedback export` writes the accepted cases as a Bench suite
+  (default `bench/datasets/regressions/feedback.yaml`). A miss is a positive
+  sample, a false positive a negative one, and sample ids are case ids.
+- Cases live in a JSON Lines file (default `.cigua/feedback.jsonl`, mode
+  0600), rewritten atomically on each change.
+- Gate rule: every reviewed miss stays caught and every reviewed false
+  positive stays quiet. In a gate: `--target ID:min_recall=1,max_fpr=0.000001`.
+- `cigua-models` removes the regression suites from its training data
+  (exact hash). A reviewed case therefore stays a test and is never a
+  training row. The training side gets new templates for the pattern instead.
+
+### 2. Scheduled quality checks (`cigua bench check`)
+
+- `cigua bench check --config FILE` runs each check in the file: one
+  detector (endpoint or built-in), one suite, an optional baseline scorecard,
+  limits and absolute targets. It gates the new scorecard with the existing
+  `cigua.bench` Rego rule.
+- For every failed gate it records a `bench_regression` decision event. The
+  event names the detector, the ids in the gate reasons and the check name
+  (`profile` field). It goes to `--sink` (default `$K_SINK`) as a
+  `dev.cigua.decision.v1` CloudEvent, which the store ingests like any
+  decision.
+- The `bench-regressions` saved view selects these events. An alert rule on
+  that view (ADR-0030) pages or messages someone; no new alert path exists.
+- Helm `bench.enabled` adds a CronJob (default 03:17 daily, distroless, no
+  service-account token) with the checks in a ConfigMap and a NetworkPolicy.
+  It egresses only to DNS, the namespace and `bench.egressTo`.
+- The `cigua` image now ships `bench/datasets` under `/usr/share/cigua/datasets`,
+  next to the published scorecards (`/usr/share/cigua/scorecards`).
+- Site suites, such as the feedback regressions, come from
+  `bench.suitesConfigMap`.
+
+### 3. Shadow detectors
+
+- A Detector entry in the plugins file, or a `CiguaPlugin`, may set
+  `shadow: true`, and optionally `replaces: <live detector>`.
+- A shadow detector never decides. After the live verdict, off the request
+  path, the engine runs every applicable shadow detector. It then rebuilds
+  the detections the decision rule would have seen: the live ones, minus
+  those of the replaced detector, plus the shadow's. It asks the same Rego
+  rule with the same profile, so thresholds, ensembles (`minDetectors`) and
+  failure modes match production.
+- When the action or the fired ids differ, it records a
+  `shadow_disagreement` decision event with `detector` (the shadow),
+  `action` (what the shadow would have done), `live_action`, the fired ids
+  on both sides and the route. The `shadow-disagreements` view lists them.
+- `cigua_shadow_evaluations_total{detector,outcome}` counts agree, disagree
+  and error. The agreement rate is the promotion signal.
+- Shadow evaluation outlives the request context but not shutdown: the guard
+  waits for running shadows before it closes plugins and the store.
+- Red-team campaign grading ignores shadow detectors.
+
+### 4. Retraining cycle (`cigua-models`: `make cycle`)
+
+`scripts/cycle.sh` runs these steps in order:
+
+1. Rebuild the data: pinned sources and templates, with every Bench suite
+   and the feedback regressions removed.
+2. Train a candidate, or take an existing one with `CANDIDATE=`.
+3. Choose each model's threshold on the dev suites only.
+4. Produce official `cigua bench run` scorecards for the baseline and the
+   candidate. The suites are the dev, held-out and multilingual suites plus
+   the regressions.
+5. Gate every suite against the baseline: F1 drop at most 0.02, FPR rise at
+   most 0.005, and every feedback case right.
+
+It writes `eval/cycle-<date>.md` and fails on any gate. A passing candidate
+is **not** promoted. The report ends with the shadow-mode plugin entry to
+deploy next. Promotion follows when the shadow-disagreements view shows no
+new misses on real traffic.
+
+## Consequences
+
+- The loop is: report, review, regression test, retrain, gate, shadow,
+  promote. A person reviews every case, and no step learns from traffic on
+  its own.
+- Cost:
+  - Each shadow detector adds one detector call and one policy evaluation
+    per inspection. Neither is on the latency path, but both add load: run
+    shadows on a subset of guard replicas, or for a limited time.
+  - Streaming window passes run shadows too.
+- The feedback file holds masked reproductions of prompts. The mask can miss
+  personal data, which is why review is mandatory. The file is 0600, and
+  `.gitignore` lists `.cigua/feedback.jsonl`.
+- Threats T162 to T165 cover:
+  - poisoning through feedback;
+  - personal data in feedback;
+  - forged bench_regression events;
+  - shadow-detector load.
+- Shadow mode compares decisions only. It cannot tell which side was right.
+  Disagreements are candidates for `cigua feedback`, reviewed like any other
+  report.

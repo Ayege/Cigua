@@ -391,13 +391,19 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
 - Shared guard state across replicas: approvals, grants and quarantines
   ([ADR-0027](docs/adr/0027-shared-guard-state.md)).
 - Windowed inspection of streamed replies, opt-in per profile
-  ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md)).
+  ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md)), tested end to
+  end through Envoy.
 - Bench threshold sweeps (`--sweep`, `--max-fpr`) and k-of-n ensembles
   (`minDetectors`).
 - Opt-in translation pass for non-English prompts in ml-detectors
   ([ADR-0032](docs/adr/0032-translation-pass.md)).
 - Alerting and suppressions over the store
   ([ADR-0030](docs/adr/0030-alerting-and-suppression.md)).
+- Detector lifecycle ([ADR-0035](docs/adr/0035-detector-lifecycle.md)):
+  - reviewed feedback becomes regression tests (`cigua feedback`);
+  - nightly quality checks alert on a regression (`cigua bench check`);
+  - candidate detectors run in shadow mode before they replace a live one;
+  - a gated retraining cycle in `cigua-models` (`make cycle`).
 
 **Mostly done:**
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
@@ -419,8 +425,9 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   languages but flag 36% of benign non-English prompts. The opt-in
   translation pass (`CIGUA_TRANSLATE=1`,
   [ADR-0032](docs/adr/0032-translation-pass.md)) cuts that to 4% at the same
-  recall, but adds about 0.7 s per non-English message on CPU, and a
-  mistranslation can hide an attack.
+  recall. It translates only messages the classifiers would flag, so benign
+  non-English prompts stay fast (p50 79 ms), but a flagged one takes about
+  0.7 s more on CPU, and a mistranslation can hide an attack.
 - Windowed streaming ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md))
   is opt-in. Text released before a late detection has already reached the
   client. Profiles that cannot accept this keep the default, buffered mode.
@@ -429,6 +436,8 @@ Open decisions are in the
 [session records](docs/sessions/2026-12-01.md#final-missing-items-and-decisions).
 
 **Next:**
+- The [backlog](docs/backlog.md): open items deferred with context, such as
+  the prompt-injection labeling decision and the v3 model regressions.
 - The [maturity plan](docs/maturity-plan.md) to v1.0.
 - The [expansion plan](docs/expansion-plan.md): RAG and data security,
   detection and response, privacy, workforce AI and fleet.

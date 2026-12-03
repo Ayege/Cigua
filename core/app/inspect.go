@@ -34,6 +34,11 @@ type InspectContent struct {
 	Quality func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool)
 	// Decisions records every inspection verdict (ADR-0029). Optional.
 	Decisions *DecisionLog
+	// ShadowObserver, if set, is told the outcome of every shadow
+	// evaluation (ADR-0035): "agree", "disagree" or "error". For metrics.
+	ShadowObserver func(detector, outcome string)
+
+	shadowWG sync.WaitGroup
 }
 
 type detectorOutcome struct {
@@ -47,6 +52,7 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 	v, err := uc.inspect(ctx, p, c)
 	if err == nil {
 		uc.Decisions.Record(ctx, inspectionEvent(c, v))
+		uc.shadow(ctx, p, c, v)
 	}
 	return v, err
 }
@@ -75,13 +81,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 
 	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
 
-	input := map[string]any{
-		"profile": profileInput(p, c.Direction),
-		"content": map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes),
-			"bytes": len(c.Body), "window_bytes": WindowBytes},
-		"detections":       uc.detectionsInput(dets),
-		"failed_detectors": stringsToAny(failed),
-	}
+	input := uc.decisionInput(p, c, dets, failed)
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Profile: p.Name}
 
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input)
@@ -152,17 +152,35 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	return v, nil
 }
 
-func (uc *InspectContent) runDetectors(ctx context.Context, p domain.Profile, c domain.Content) []detectorOutcome {
+// decisionInput is the input of the runtime decision rule.
+func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets []domain.Detection, failed []string) map[string]any {
+	return map[string]any{
+		"profile": profileInput(p, c.Direction),
+		"content": map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes),
+			"bytes": len(c.Body), "window_bytes": WindowBytes},
+		"detections":       uc.detectionsInput(dets),
+		"failed_detectors": stringsToAny(failed),
+	}
+}
+
+// selectDetectors returns the live (shadow false) or shadow detectors that
+// apply to c under p.
+func (uc *InspectContent) selectDetectors(p domain.Profile, c domain.Content, shadow bool) []ports.DetectorRef {
 	var selected []ports.DetectorRef
 	for _, ref := range uc.Detectors.Detectors() {
-		if !directionsInclude(ref.Directions, c.Direction) {
-			continue
-		}
-		if !anyEnabled(p, ref.Detections) {
+		if ref.Shadow != shadow || !directionsInclude(ref.Directions, c.Direction) || !anyEnabled(p, ref.Detections) {
 			continue
 		}
 		selected = append(selected, ref)
 	}
+	return selected
+}
+
+func (uc *InspectContent) runDetectors(ctx context.Context, p domain.Profile, c domain.Content) []detectorOutcome {
+	return uc.runSelected(ctx, p, c, uc.selectDetectors(p, c, false))
+}
+
+func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c domain.Content, selected []ports.DetectorRef) []detectorOutcome {
 	timeout := p.DetectorTimeout
 	if timeout <= 0 {
 		timeout = 200 * time.Millisecond

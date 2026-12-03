@@ -37,11 +37,40 @@ func Dial(endpoint string, useTLS bool) (*grpc.ClientConn, error) {
 	return grpc.NewClient(endpoint, grpc.WithTransportCredentials(creds))
 }
 
+// DescribeName asks a Detector plugin for the name it reports in Describe.
+// Tools that label output by plugin (cigua bench run) use it when the user
+// gives no name. Routing keeps using the configured name.
+func DescribeName(ctx context.Context, endpoint string, useTLS bool) (string, error) {
+	conn, err := Dial(endpoint, useTLS)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	desc, err := pluginv1.NewDetectorClient(conn).Describe(ctx, &pluginv1.DescribeRequest{})
+	if err != nil {
+		return "", fmt.Errorf("describe %s: %w", endpoint, err)
+	}
+	return desc.GetName(), nil
+}
+
 // NewGRPCDetectors dials every detector and calls Describe to learn the
 // detection ids and directions it implements.
 func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, error) {
+	bySpec := map[string]PluginSpec{}
+	for _, sp := range specs {
+		bySpec[sp.Name] = sp
+	}
+	// Shadow mode comes from the plugins file, not from the plugin itself.
+	mode := func(r ports.DetectorRef) ports.DetectorRef {
+		r.Shadow, r.Replaces = bySpec[r.Name].Shadow, bySpec[r.Name].Replaces
+		return r
+	}
 	set, err := newPluginSet(ctx, "detector", specs, func(c grpc.ClientConnInterface) pluginv1.DetectorClient { return pluginv1.NewDetectorClient(c) },
-		func(name string) ports.DetectorRef { return ports.DetectorRef{Name: name} }, describeDetector)
+		func(name string) ports.DetectorRef { return mode(ports.DetectorRef{Name: name}) },
+		func(ctx context.Context, name string, c pluginv1.DetectorClient) (ports.DetectorRef, bool) {
+			r, ok := describeDetector(ctx, name, c)
+			return mode(r), ok
+		})
 	if err != nil {
 		return nil, err
 	}

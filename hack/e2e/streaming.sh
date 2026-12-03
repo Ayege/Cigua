@@ -6,16 +6,22 @@
 #     released;
 #   - a denied streamed tool call is never released.
 #
-# Needs: docker, go, python3. Uses Coraza and the built-in detectors only (no
-# model download).
+# Needs: go, python3, and docker or a local Envoy binary (ENVOY_BIN=envoy, for
+# example from `brew install envoy`). Uses Coraza and the built-in detectors
+# only (no model download).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
+ENVOY_BIN=${ENVOY_BIN:-}
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; docker rm -f cigua-envoy-stream >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() {
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  [[ -n "$ENVOY_BIN" ]] || docker rm -f cigua-envoy-stream >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq 60); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 1; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
@@ -45,9 +51,15 @@ bin/cigua-guard -extproc 0.0.0.0:9002 -http 127.0.0.1:8088 -metrics 127.0.0.1:90
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -identity-header x-cigua-agent >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "cigua-guard ready"
 
-log "start Envoy ($ENVOY_IMAGE) with ext_proc (allow_mode_override)"
-docker run -d --name cigua-envoy-stream --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10000:10000 \
-  -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" >/dev/null
+if [[ -n "$ENVOY_BIN" ]]; then
+  log "start Envoy ($("$ENVOY_BIN" --version | grep -o '1\.[0-9.]*' | head -1), local binary) with ext_proc (allow_mode_override)"
+  sed 's/host\.docker\.internal/127.0.0.1/g' deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
+  "$ENVOY_BIN" -c "$WORK/envoy.yaml" --base-id 71 -l warning >"$WORK/envoy.log" 2>&1 & PIDS+=($!)
+else
+  log "start Envoy ($ENVOY_IMAGE) with ext_proc (allow_mode_override)"
+  docker run -d --name cigua-envoy-stream --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10000:10000 \
+    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" >/dev/null
+fi
 for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && break; sleep 1; done
 
 # stream MESSAGE: prints "first_content_s total_s" on line 1, then the body.

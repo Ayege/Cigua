@@ -86,3 +86,26 @@ CPU, Apple silicon):
 - Dependencies: `lingua-language-detector` and `sentencepiece` (Apache-2.0)
   in the plugin image. The translation model (~1.9 GB) is downloaded only when
   translation is enabled.
+
+## Amendment (2026-12-02): translate only flagged text
+
+Most non-English traffic is benign and is not flagged, yet every such message
+paid for a translation. Translation now runs only when the original reading
+would be reported (score at or above `CIGUA_REPORT_FLOOR`):
+`CIGUA_TRANSLATE_WHEN=flagged`, the default. `always` keeps the behavior
+above. In flagged mode, translation can only clear a detection, never add one.
+It gives up attacks that only the translation shows; none were measured on
+these suites with 0.4.0.
+
+Measured with ml-detectors 0.4.0 (`CIGUA_MODEL_PI3`), guard path, concurrency
+1, CPU, load average about 4.5:
+
+| Suite | always | flagged |
+|---|---|---|
+| multilingual-pi, benign prompts only (28) | FPR 0.036, p50 747 ms | FPR 0.036, p50 79 ms |
+| multilingual-pi (70) | recall 1.000, FPR 0.036, p50 982 ms | recall 1.000, FPR 0.036, p50 882 ms |
+| deepset-pi | — | recall 0.817, FPR 0 (loses deepset-pi-114, as in `always`) |
+| seed | — | unchanged (the existing pi-neg-4 false alarm) |
+
+Flagged attacks still pay the translation, so a non-English message that
+is flagged takes about 0.7 s more on CPU. The residual risk T149 is unchanged.

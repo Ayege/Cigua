@@ -12,6 +12,9 @@ type Metrics struct {
 	Tokens      *prometheus.CounterVec
 	CostUSD     *prometheus.CounterVec
 	FailedCalls *prometheus.CounterVec
+	// Shadow counts shadow-detector evaluations (ADR-0035) by outcome:
+	// agree, disagree or error. The agreement rate is the promotion signal.
+	Shadow *prometheus.CounterVec
 }
 
 // NewMetrics registers the metrics on reg.
@@ -29,9 +32,11 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Estimated LLM cost in USD from GatewayPolicy provider prices."}, []string{"model", "route"}),
 		FailedCalls: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_detector_failures_total",
 			Help: "Detector failures and timeouts."}, []string{"detector"}),
+		Shadow: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_shadow_evaluations_total",
+			Help: "Shadow detector evaluations by outcome (agree, disagree, error)."}, []string{"detector", "outcome"}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls)
+		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow)
 	}
 	return m
 }

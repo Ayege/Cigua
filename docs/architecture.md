@@ -69,7 +69,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Pre-deploy | Red-team smoke campaign on preview env | Risk score must not regress |
 | Admission | Generated Kyverno policies | Deny + PolicyReport |
 | Runtime | Gateway + guard + Falco + agent policies | Block/redact/alert |
-| Feedback | Operator | Runtime findings become red-team regression cases and CI fixtures |
+| Feedback | Operator; `cigua feedback`; `cigua bench check`; shadow detectors (ADR-0035) | Runtime findings become red-team regression cases and CI fixtures; reviewed reports become Bench regression suites; nightly checks raise `bench_regression` alerts; candidates run in shadow before promotion |
 
 ## Container view (C4)
 

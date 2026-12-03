@@ -221,7 +221,36 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
 - Prometheus: `cigua_verdicts_total`, `cigua_detections_total`,
   `cigua_inspection_seconds`, `cigua_llm_tokens_total`,
-  `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`.
+  `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`,
+  `cigua_shadow_evaluations_total`.
+
+## Shadow detectors
+
+A candidate detector, such as a retrained model, can see real traffic
+without deciding anything ([ADR-0035](adr/0035-detector-lifecycle.md)):
+
+```yaml
+plugins:
+  - {name: ml-detectors, kind: Detector, endpoint: "ml:50051"}
+  - {name: ml-detectors-candidate, kind: Detector, endpoint: "ml-next:50051", shadow: true, replaces: ml-detectors}
+```
+
+After each live verdict, the guard runs the shadow detector in the
+background. It asks the same decision rule with the same profile, and
+replaces the detections of `replaces` with the shadow's. Without `replaces`,
+the shadow is evaluated in addition to every live detector.
+
+- When the action or the fired ids differ, the guard records a
+  `shadow_disagreement` decision event: the shadow's action, the live
+  action, the ids fired on each side, route and direction, and no content.
+  Search it with the `shadow-disagreements` view.
+- `cigua_shadow_evaluations_total{detector,outcome}` counts agree, disagree
+  and error.
+- Promote the candidate when disagreements show no new misses. Review the
+  disagreements that look like real misses or false alarms with
+  `cigua feedback`.
+- Each shadow doubles the calls to its plugin: run it on some guard
+  replicas, for a limited time.
 
 ## MCP authorization (OAuth 2.1)
 

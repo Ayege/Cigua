@@ -91,7 +91,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		func(d domain.DecisionEvent) string { return d.ID },
 		func(d domain.DecisionEvent) time.Time { return d.Time },
 		func(d domain.DecisionEvent) []string { return d.Reasons },
-		F{Name: "kind", Desc: "inspection, tool_call, approval_requested, approval_decided, approval_used, grant_created, grant_used, plan_submitted, quarantined, released, suppression_created, suppression_removed, alert_fired", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Kind) })},
+		F{Name: "kind", Desc: "inspection, tool_call, approval_requested, approval_decided, approval_used, grant_created, grant_used, plan_submitted, quarantined, released, suppression_created, suppression_removed, alert_fired, shadow_disagreement, bench_regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Kind) })},
 		F{Name: "action", Desc: "allow, flag, redact, require_approval, block (ordered)", Kind: FieldAction, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Action.String() })},
 		F{Name: "control", Desc: "flow, policy, approval, detector", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Control })},
 		F{Name: "agent", Desc: "workload identity (SPIFFE id)", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Agent })},
@@ -105,6 +105,13 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "untrusted", Desc: "true when the session had read untrusted content", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.Untrusted) })},
 		F{Name: "off_plan", Desc: "true for a call outside the declared plan", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.OffPlan) })},
 		F{Name: "actor", Desc: "who made a state change", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Actor })},
+		F{Name: "detector", Desc: "detector plugin of a shadow disagreement or Bench regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Detector })},
+		F{Name: "live_action", Desc: "action actually taken, for a shadow disagreement", Kind: FieldAction, Get: str(func(d domain.DecisionEvent) string {
+			if d.Kind != domain.KindShadowDisagreement {
+				return ""
+			}
+			return d.LiveAction.String()
+		})},
 		F{Name: AttrDirection, Desc: "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Direction) })},
 		F{Name: AttrProtocol, Desc: "LLM_CHAT, MCP, A2A", Get: str(func(d domain.DecisionEvent) string { return string(d.Protocol) })},
 		F{Name: fieldProfile, Desc: "SecurityProfile", Get: str(func(d domain.DecisionEvent) string { return d.Profile })},

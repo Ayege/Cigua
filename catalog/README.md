@@ -17,3 +17,7 @@ frameworks (Phase 20, [compliance.md](../docs/compliance.md)).
 implemented by the guard's built-in detectors (`core/app/exfil.go`,
 `pkgguard.go`, `codesafety.go`, `promptleak.go`); see
 [runtime-guard.md](../docs/runtime-guard.md#built-in-detectors).
+
+`views.yaml` holds the saved views every surface renders (ADR-0028),
+including `shadow-disagreements` and `bench-regressions` for the detector
+lifecycle (ADR-0035).

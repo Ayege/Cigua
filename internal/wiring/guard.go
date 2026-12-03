@@ -276,6 +276,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		return nil, err
 	}
 	closeAll = withStoreClose(closeAll, pubs.store)
+	// Let running shadow evaluations (ADR-0035) finish before plugins and the store close.
+	closeConns := closeAll
+	closeAll = func() { inspect.WaitShadow(); closeConns() }
 	inspect.Publisher = pubs.findings
 	decisions := &app.DecisionLog{Publisher: pubs.decisions, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	inspect.Decisions = decisions
@@ -295,6 +298,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
+		inspect.ShadowObserver = func(detector, outcome string) { metrics.Shadow.WithLabelValues(detector, outcome).Inc() }
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
 	g.snap.Store(sn)

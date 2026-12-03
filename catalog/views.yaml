@@ -33,3 +33,13 @@ views:
     query: "kind:quarantined,released since:30d"
     columns: [kind, agent, actor]
     description: Quarantines and releases
+  - name: shadow-disagreements
+    collection: decisions
+    query: "kind:shadow_disagreement since:7d"
+    columns: [detector, action, live_action, detection, route, direction]
+    description: Inspections where a shadow detector would have decided differently from the live detectors (ADR-0035)
+  - name: bench-regressions
+    collection: decisions
+    query: "kind:bench_regression since:30d"
+    columns: [detector, detection, actor]
+    description: Scheduled Bench runs that failed their gate against the baseline scorecard (ADR-0035)

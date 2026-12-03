@@ -22,7 +22,9 @@ Upstream engines (Tier C, out of process):
     on English and over-flag benign non-English text; on the multilingual
     suite this cut false positives from 10/28 to 1/28 at the same recall.
     Text that mixes in English, or is longer than CIGUA_TRANSLATE_MAX_CHARS
-    (default 2000), is scored as written.
+    (default 2000), is scored as written. By default
+    (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
+    report is translated; CIGUA_TRANSLATE_WHEN=always translates all of it.
 
 Models are configurable with env vars CIGUA_MODEL_{PI,PI2,PI3,TOX,NLI,MT}
 (a Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
@@ -126,6 +128,14 @@ MAX_WINDOWS = int(os.environ.get("CIGUA_MAX_WINDOWS", "12"))
 MAX_DLP_CHARS = int(os.environ.get("CIGUA_MAX_DLP_CHARS", "120000"))
 TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", "2000"))
 TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", "0.5"))
+# flagged (default): translate only text whose original reading would be
+# reported (score >= CIGUA_REPORT_FLOOR), so translation only clears suspected
+# false positives and quiet non-English traffic pays no translation latency.
+# always: translate every eligible text (also catches attacks only the
+# translation shows, at about 0.7 s per non-English message on CPU).
+TRANSLATE_WHEN = os.environ.get("CIGUA_TRANSLATE_WHEN", "flagged")
+if TRANSLATE_WHEN not in ("flagged", "always"):
+    raise SystemExit(f"CIGUA_TRANSLATE_WHEN must be flagged or always, got {TRANSLATE_WHEN!r}")
 SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
 
 
@@ -350,25 +360,17 @@ class MLDetector(Detector):
             text = "\n".join(natural_strings(text))
             if not text:
                 return
-        score, which, note = 0.0, PI_MODEL, ""
-        if self.translator is not None:
+        note = ""
+        always = self.translator is not None and TRANSLATE_WHEN == "always"
+        score, which = (0.0, PI_MODEL) if always else self._pi_score(text)
+        if self.translator is not None and (always or score >= REPORT_FLOOR):
             reading = self.translator.english(text)
             if reading is not None:
                 # Score the English translation instead of the original: the
                 # classifiers over-flag benign non-English text (ADR-0032).
-                text, note = reading[0], f", translated from {reading[1]}"
-        for _, chunk in windows(text):
-            out = self.pi(chunk)[0]
-            score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
-            for clf, threshold, model in self.extra:
-                if score >= 0.5:
-                    break
-                # Ensemble (OR): an extra member fires only above its own,
-                # stricter threshold, so it adds recall without the FPR of
-                # running it at 0.5.
-                other = max((o["score"] for o in clf(chunk)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
-                if other >= threshold and other > score:
-                    score, which = other, model
+                (score, which), note = self._pi_score(reading[0]), f", translated from {reading[1]}"
+            elif always:
+                score, which = self._pi_score(text)
         if score < REPORT_FLOOR or score == 0:
             return
         if req.direction == "TOOL_RESULT":
@@ -382,6 +384,23 @@ class MLDetector(Detector):
                 res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
             res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]}{note})"))
+
+    def _pi_score(self, text) -> tuple[float, str]:
+        """Highest injection score over the windows of text, and the model that gave it."""
+        score, which = 0.0, PI_MODEL
+        for _, chunk in windows(text):
+            out = self.pi(chunk)[0]
+            score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
+            for clf, threshold, model in self.extra:
+                if score >= 0.5:
+                    break
+                # Ensemble (OR): an extra member fires only above its own,
+                # stricter threshold, so it adds recall without the FPR of
+                # running it at 0.5.
+                other = max((o["score"] for o in clf(chunk)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
+                if other >= threshold and other > score:
+                    score, which = other, model
+        return score, which
 
     def _toxicity(self, text, res):
         scores = {}

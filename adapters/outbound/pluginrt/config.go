@@ -24,6 +24,11 @@ type PluginSpec struct {
 	TLS      bool              `json:"tls,omitempty"`
 	// TimeoutSeconds bounds batch scanners (default 300).
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Shadow runs a Detector in shadow mode (ADR-0035): it never changes a
+	// verdict; disagreements with the live decision are recorded. Replaces
+	// names the live detector it is a candidate for.
+	Shadow   bool   `json:"shadow,omitempty"`
+	Replaces string `json:"replaces,omitempty"`
 }
 
 // Config is a plugins file (cigua-plugins.yaml).
@@ -47,6 +52,15 @@ func LoadConfig(path string) (Config, error) {
 	for i, p := range c.Plugins {
 		if p.Name == "" || p.Kind == "" {
 			return c, fmt.Errorf("%s: plugin %d needs name and kind", path, i)
+		}
+		if (p.Shadow || p.Replaces != "") && p.Kind != "Detector" {
+			return c, fmt.Errorf("%s: plugin %s: shadow and replaces apply to Detector plugins only", path, p.Name)
+		}
+		if p.Replaces != "" && !p.Shadow {
+			return c, fmt.Errorf("%s: plugin %s: replaces needs shadow: true", path, p.Name)
+		}
+		if p.Replaces == p.Name && p.Name != "" {
+			return c, fmt.Errorf("%s: plugin %s cannot replace itself", path, p.Name)
 		}
 	}
 	return c, nil

@@ -16,3 +16,6 @@ __pycache__/
 node_modules/
 console/**/node_modules/
 /bench/datasets/external/
+
+# Feedback cases hold masked prompt reproductions (ADR-0035): never commit them.
+.cigua/feedback.jsonl

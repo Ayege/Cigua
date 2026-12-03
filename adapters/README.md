@@ -13,7 +13,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   rendering), audit (hash-chained audit log), evidence (compliance evidence
   collectors), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store, compliance reports, audit log),
-  scanapi (Scan API and store client).
+  scanapi (Scan API and store client), feedbackfile (reported misses and
+  false positives awaiting review, JSON Lines, ADR-0035).
 - `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
   CLI table/JSON.
 

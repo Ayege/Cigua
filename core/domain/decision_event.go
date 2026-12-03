@@ -47,6 +47,13 @@ type DecisionEvent struct {
 	// Actor is who made a state change (an approver key name or an
 	// AgentPolicy); empty for automatic decisions.
 	Actor string
+
+	// Detector is the detector plugin an event is about: the shadow
+	// detector of a shadow disagreement (ADR-0035) or the detector of a
+	// Bench regression. LiveAction is the action actually taken when Action
+	// is what a shadow detector would have decided.
+	Detector   string
+	LiveAction Action
 }
 
 // Controls that decide (ADR-0018). Flow, policy and approval are
@@ -77,4 +84,9 @@ const (
 	KindSuppressionCreated DecisionKind = "suppression_created"
 	KindSuppressionRemoved DecisionKind = "suppression_removed"
 	KindAlertFired         DecisionKind = "alert_fired"
+	// Detector lifecycle (ADR-0035): a shadow detector would have decided
+	// differently from the live detectors; a scheduled Bench run failed its
+	// gate against the baseline scorecard.
+	KindShadowDisagreement DecisionKind = "shadow_disagreement"
+	KindBenchRegression    DecisionKind = "bench_regression"
 )
