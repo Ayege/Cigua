@@ -14,6 +14,13 @@ func TestLoadConfigShadow(t *testing.T) {
 		{"shadow candidate", `plugins:
   - {name: ml, kind: Detector, endpoint: "a:1"}
   - {name: ml-v3, kind: Detector, endpoint: "a:2", shadow: true, replaces: ml}`, ""},
+		{"sampled shadow", `plugins:
+  - {name: ml, kind: Detector, endpoint: "a:1"}
+  - {name: ml-v3, kind: Detector, endpoint: "a:2", shadow: true, replaces: ml, shadowPercent: 10}`, ""},
+		{"percent out of range", `plugins:
+  - {name: ml-v3, kind: Detector, endpoint: "a:2", shadow: true, shadowPercent: 101}`, "from 1 to 100"},
+		{"percent without shadow", `plugins:
+  - {name: ml, kind: Detector, endpoint: "a:2", shadowPercent: 10}`, "needs shadow"},
 		{"replaces without shadow", `plugins:
   - {name: ml-v3, kind: Detector, endpoint: "a:2", replaces: ml}`, "replaces needs shadow"},
 		{"shadow scanner", `plugins:

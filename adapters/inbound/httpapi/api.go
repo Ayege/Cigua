@@ -51,6 +51,7 @@ func (a *API) Handler() http.Handler {
 	if a.Query != nil {
 		a.Query.register(mux, a.queryAuth)
 		a.registerAlerts(mux)
+		a.registerFeedback(mux)
 	}
 	if a.Engine == nil {
 		return mux
@@ -168,7 +169,15 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	}
 	// Profile-owned attributes (topics, exfiltration allowlist) are applied
 	// by InspectContent.
-	attrs := in.Attributes
+	attrs := make(map[string]string, len(in.Attributes)+1)
+	for k, v := range in.Attributes {
+		attrs[k] = v
+	}
+	if in.Route != "" {
+		// The route chose the profile; decision events and findings carry it
+		// (shadow disagreements, the route column of saved views).
+		attrs["route"] = in.Route
+	}
 	start := time.Now()
 	v, err := a.Engine.Inspect.Inspect(r.Context(), prof, domain.Content{
 		RequestID: in.RequestID, Direction: domain.Direction(in.Direction), Protocol: domain.Protocol(in.Protocol),

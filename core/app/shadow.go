@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -24,8 +25,13 @@ const (
 // shadow's own), asks the same rule, and records a shadow_disagreement event
 // when the action or the fired ids differ. Content is never recorded.
 func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain.Content, v domain.Verdict) {
+	if ctx.Value(noShadowKey{}) != nil {
+		return
+	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	refs := uc.selectDetectors(p, c, true)
+	refs := slices.DeleteFunc(uc.selectDetectors(p, c, true), func(r ports.DetectorRef) bool {
+		return r.ShadowPercent > 0 && r.ShadowPercent < 100 && uc.roll() >= r.ShadowPercent
+	})
 	if len(refs) == 0 {
 		return
 	}
@@ -38,6 +44,22 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 			uc.shadowOne(sctx, p, c, v, refByName(refs, o.name), o)
 		}
 	}()
+}
+
+type noShadowKey struct{}
+
+// WithoutShadow marks an inspection that must not run shadow detectors,
+// such as an intermediate window pass over a streamed response: the final
+// pass over the whole stream runs them once.
+func WithoutShadow(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noShadowKey{}, true)
+}
+
+func (uc *InspectContent) roll() int {
+	if uc.ShadowRoll != nil {
+		return uc.ShadowRoll()
+	}
+	return rand.IntN(100) // #nosec G404 -- sampling, not security
 }
 
 // WaitShadow blocks until every running shadow evaluation is done (tests and

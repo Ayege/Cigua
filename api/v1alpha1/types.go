@@ -25,6 +25,11 @@ type CiguaPluginSpec struct {
 	Shadow bool `json:"shadow,omitempty"`
 	// Replaces names the live Detector a shadow plugin is a candidate for.
 	Replaces string `json:"replaces,omitempty"`
+	// ShadowPercent is the share of inspections a shadow plugin sees,
+	// 1 to 100. Default: every inspection.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	ShadowPercent int `json:"shadowPercent,omitempty"`
 }
 
 // CiguaPluginStatus reports readiness and the descriptor.

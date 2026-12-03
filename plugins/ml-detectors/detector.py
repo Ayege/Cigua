@@ -59,6 +59,11 @@ _MODEL_IDS = [
 ]
 TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
 MT_MODEL = os.environ.get("CIGUA_MODEL_MT", "facebook/m2m100_418M")
+# Optional CTranslate2 (MIT) int8 conversion of MT_MODEL: translation 2.6x
+# faster on CPU with the same decisions on the multilingual and deepset-pi
+# suites (ADR-0032 amendment). Convert with
+#   ct2-transformers-converter --model facebook/m2m100_418M --quantization int8 --output_dir DIR
+MT_CT2_DIR = os.environ.get("CIGUA_MODEL_MT_CT2", "")
 if TRANSLATE:
     _MODEL_IDS.append(MT_MODEL)
 
@@ -108,6 +113,10 @@ PII_ENTITIES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "US_SSN", "IBAN_
 # frequent false positives with the small model; opt in with a larger model.
 if os.environ.get("CIGUA_DLP_PERSON") == "1":
     PII_ENTITIES.append("PERSON")
+# Masking requests (attribute mask_only=true, e.g. `cigua feedback` before a
+# reported prompt is stored, ADR-0035) run only DLP and also mask names and
+# places: there, masking too much is the safe error.
+MASK_ENTITIES = sorted(set(PII_ENTITIES) | {"PERSON", "LOCATION"})
 SECRET_PATTERNS = [
     Pattern("aws_access_key", r"\bAKIA[0-9A-Z]{16}\b", 0.9),
     Pattern("aws_secret", r"(?i)aws.{0,20}secret.{0,20}[A-Za-z0-9/+=]{40}", 0.8),
@@ -154,7 +163,13 @@ class Translator:
 
         self.lid = LanguageDetectorBuilder.from_all_languages().build()
         self.tok = AutoTokenizer.from_pretrained(model)
-        self.mt = AutoModelForSeq2SeqLM.from_pretrained(model)
+        self.ct2 = None
+        if MT_CT2_DIR:
+            import ctranslate2
+
+            self.ct2 = ctranslate2.Translator(MT_CT2_DIR, device="cpu", compute_type="int8", intra_threads=max(TORCH_THREADS, 0))
+        else:
+            self.mt = AutoModelForSeq2SeqLM.from_pretrained(model)
         self.supported = set(getattr(self.tok, "lang_code_to_id", {}) or {})
         self.lock = threading.Lock()
 
@@ -181,6 +196,11 @@ class Translator:
                     return None  # mixed with English: score as written
         with self.lock:
             self.tok.src_lang = lang
+            if self.ct2 is not None:
+                toks = [self.tok.convert_ids_to_tokens(self.tok.encode(x, truncation=True, max_length=256)) for x in sentences]
+                res = self.ct2.translate_batch(toks, target_prefix=[["__en__"]] * len(toks), beam_size=1, max_decoding_length=256)
+                out = [self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True) for r in res]
+                return " ".join(out), lang
             enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=256)
             out = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
                                    num_beams=1, max_new_tokens=256, max_length=None)
@@ -315,6 +335,9 @@ class MLDetector(Detector):
         res = Result()
         if not text.strip():
             return res
+        if req.attributes.get("mask_only") == "true":
+            self._dlp(text, res, MASK_ENTITIES)
+            return res
         system = req.attributes.get("role") == "system"  # trusted developer instructions
         self._dlp(text, res)
         if not system and req.direction in ("PROMPT", "TOOL_RESULT", "TOOL_CALL"):
@@ -326,7 +349,7 @@ class MLDetector(Detector):
         self._urls(text, res)
         return res
 
-    def _dlp(self, text, res):
+    def _dlp(self, text, res, entities=None):
         results = []
         # Presidio over windows of up to 20k chars, capped at MAX_DLP_CHARS total.
         budget = MAX_DLP_CHARS
@@ -334,7 +357,7 @@ class MLDetector(Detector):
             if budget <= 0:
                 break
             budget -= len(chunk)
-            for r in self.analyzer.analyze(text=chunk, language="en", entities=PII_ENTITIES + ["SECRET"], score_threshold=0.4):
+            for r in self.analyzer.analyze(text=chunk, language="en", entities=(entities or PII_ENTITIES) + ["SECRET"], score_threshold=0.4):
                 r.start += off
                 r.end += off
                 results.append(r)

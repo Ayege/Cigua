@@ -373,6 +373,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/state-shared.sh` | Two guard replicas on kind share state: an approval requested on one, decided on the other, is used once; a quarantine reaches the other replica in under a second; `maxCalls` holds across both |
 | `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`CG-PI-004`, `CG-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
 | `hack/e2e/phase20-compliance.sh` | Signed, schema-valid OSCAL report for the EU AI Act; every control has evidence or a named gap; a tampered audit record is detected |
+| `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
 
@@ -402,7 +403,11 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
 - Detector lifecycle ([ADR-0035](docs/adr/0035-detector-lifecycle.md)):
   - reviewed feedback becomes regression tests (`cigua feedback`);
   - nightly quality checks alert on a regression (`cigua bench check`);
-  - candidate detectors run in shadow mode before they replace a live one;
+  - candidate detectors run in shadow mode before they replace a live one,
+    on a sampled share of traffic (`shadowPercent`);
+  - feedback cases can live on the store-mode worker (`/v1/feedback`,
+    `cigua feedback --api`), with names and places masked by Presidio when
+    a masking endpoint is set;
   - a gated retraining cycle in `cigua-models` (`make cycle`).
 
 **Mostly done:**
@@ -427,7 +432,8 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   [ADR-0032](docs/adr/0032-translation-pass.md)) cuts that to 4% at the same
   recall. It translates only messages the classifiers would flag, so benign
   non-English prompts stay fast (p50 79 ms), but a flagged one takes about
-  0.7 s more on CPU, and a mistranslation can hide an attack.
+  0.7 s more on CPU (0.3 s with the CTranslate2 int8 model,
+  `CIGUA_MODEL_MT_CT2`), and a mistranslation can hide an attack.
 - Windowed streaming ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md))
   is opt-in. Text released before a late detection has already reached the
   client. Profiles that cannot accept this keep the default, buffered mode.

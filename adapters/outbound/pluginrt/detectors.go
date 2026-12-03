@@ -62,7 +62,8 @@ func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, 
 	}
 	// Shadow mode comes from the plugins file, not from the plugin itself.
 	mode := func(r ports.DetectorRef) ports.DetectorRef {
-		r.Shadow, r.Replaces = bySpec[r.Name].Shadow, bySpec[r.Name].Replaces
+		sp := bySpec[r.Name]
+		r.Shadow, r.Replaces, r.ShadowPercent = sp.Shadow, sp.Replaces, sp.ShadowPercent
 		return r
 	}
 	set, err := newPluginSet(ctx, "detector", specs, func(c grpc.ClientConnInterface) pluginv1.DetectorClient { return pluginv1.NewDetectorClient(c) },

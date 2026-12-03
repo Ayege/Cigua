@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -10,6 +11,10 @@ import (
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
+
+// AttrMaskOnly asks a detector to only mask the content (DLP), not to
+// classify it (ADR-0035).
+const AttrMaskOnly = "mask_only"
 
 // MaxFeedbackBytes bounds one feedback case.
 const MaxFeedbackBytes = 64 << 10
@@ -24,6 +29,12 @@ type Feedback struct {
 	Catalog *domain.Catalog
 	Clock   ports.Clock
 	IDs     ports.IDGen
+	// Masker, if set, runs MaskDetector (the ml-detectors Presidio plugin)
+	// after the pattern mask, with the attribute mask_only=true, and stores
+	// its redacted content: it also masks names and places. When it is set
+	// and fails, the case is refused rather than stored less masked.
+	Masker       ports.DetectorRunner
+	MaskDetector string
 }
 
 // Add records a new pending case after masking its content.
@@ -49,6 +60,19 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 		return c, fmt.Errorf("content is %d bytes, at most %d", len(c.Content), MaxFeedbackBytes)
 	}
 	c.Content, c.Masked = MaskPersonal(c.Content)
+	if uc.Masker != nil {
+		r, err := uc.Masker.Detect(ctx, uc.MaskDetector, domain.Content{Direction: c.Direction, Body: []byte(c.Content),
+			Attributes: map[string]string{AttrMaskOnly: "true"}})
+		if err != nil {
+			return c, fmt.Errorf("masking detector %s: %w", uc.MaskDetector, err)
+		}
+		if r.Redacted != nil {
+			c.Content = string(r.Redacted)
+			for _, d := range r.Detections {
+				c.Masked += len(d.Spans)
+			}
+		}
+	}
 	c.ID, c.Time, c.Status = "fb-"+uc.IDs.NewID(), uc.Clock.Now(), domain.FeedbackPending
 	c.Reviewer, c.Reason, c.ReviewedAt = "", "", time.Time{}
 	return c, uc.Store.Put(ctx, c)
@@ -110,13 +134,20 @@ func (uc *Feedback) Suite(ctx context.Context, name, version string) (domain.Ben
 	if err != nil {
 		return domain.BenchSuite{}, err
 	}
+	return FeedbackSuite(cases, name, version), nil
+}
+
+// FeedbackSuite builds the regression suite from the accepted cases among
+// cases (others are skipped), ordered by case id.
+func FeedbackSuite(cases []domain.FeedbackCase, name, version string) domain.BenchSuite {
+	cases = slices.DeleteFunc(slices.Clone(cases), func(c domain.FeedbackCase) bool { return c.Status != domain.FeedbackAccepted })
 	sort.Slice(cases, func(i, j int) bool { return cases[i].ID < cases[j].ID })
 	s := domain.BenchSuite{Name: name, Version: version, Source: "cigua feedback (reviewed reports)", License: "internal"}
 	for _, c := range cases {
 		s.Samples = append(s.Samples, domain.BenchSample{ID: c.ID, DetectionID: c.DetectionID, Direction: c.Direction,
 			Positive: c.Label == domain.FeedbackMissed, Content: c.Content, Language: c.Language})
 	}
-	return s, nil
+	return s
 }
 
 func validDirection(d domain.Direction) bool {

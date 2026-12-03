@@ -42,6 +42,9 @@ type QueryAPI struct {
 	// Alerts and Suppressions are optional (ADR-0030).
 	Alerts       *app.Alerts
 	Suppressions *app.Suppressions
+	// Feedback serves reported misses and false positives (ADR-0035).
+	// Optional.
+	Feedback *app.Feedback
 
 	ff *app.FieldSet[domain.Finding]
 	df *app.FieldSet[domain.DecisionEvent]

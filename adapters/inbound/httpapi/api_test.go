@@ -90,3 +90,19 @@ func TestScanAPIRenderAllowlistComesFromProfile(t *testing.T) {
 		t.Fatalf("allowlist = %q, want the profile's corp.example", got)
 	}
 }
+
+// The route a caller names reaches the content attributes, so decision
+// events (shadow disagreements included) and findings carry it.
+func TestScanAPIRouteAttribute(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	body := `{"content":"hi","route":"chat","attributes":{"route":"spoofed"}}`
+	resp, err := http.Post(srv.URL+"/v1/scan", "application/json", bytes.NewReader([]byte(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if seen["route"] != "chat" {
+		t.Fatalf("route attribute = %q, want chat", seen["route"])
+	}
+}

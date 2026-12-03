@@ -311,14 +311,31 @@ cigua bench gate --candidate SCORECARD --target CG-PI-001:min_recall=1,max_fpr=0
 ```
 
 Personal data and secrets are masked when a case is added, and a reviewer
-reads each case before accepting it. The feedback file
+reads each case before accepting it. `--mask-endpoint HOST:PORT` (an
+ml-detectors plugin) also masks names and places with Presidio; when it is
+set and fails, the case is refused.
+
+In a cluster, keep the cases on the store-mode worker instead of a local
+file: every command takes `--api URL`. A query key (`CIGUA_QUERY_KEY`) may
+report and list without seeing the content; an approver key
+(`CIGUA_APPROVER_KEY`) also reads the content, reviews and exports. Reports
+and reviews are audited. The worker keeps the cases in
+`<store-dir>/feedback.jsonl`; `-feedback-mask-endpoint` sets its masking
+plugin.
+
+```sh
+CIGUA_QUERY_KEY=... cigua feedback add --api https://worker --label missed --detection CG-PI-001 prompt.txt
+CIGUA_APPROVER_KEY=... cigua feedback review --api https://worker fb-... --accept
+CIGUA_APPROVER_KEY=... cigua feedback export --api https://worker
+``` The feedback file
 (`.cigua/feedback.jsonl`) is never committed. `cigua-models` removes every
 regression suite from its training data, so a reviewed case stays a test.
 
 `cigua bench check --config checks.yaml` runs scheduled checks. Each check
 names a detector, a suite, a baseline scorecard, limits and targets. It
 gates the new scorecard and publishes a `bench_regression` decision event
-for each failed gate (`--sink`, default `$K_SINK`). An alert rule on the
+for each failed gate (`--sink`, default `$K_SINK`; `--store DIR` also
+records it in a local store, searchable with `cigua decisions --store DIR`). An alert rule on the
 `bench-regressions` view notifies. In the cluster, Helm `bench.enabled`
 runs it nightly; see the `bench` values for the file format.
 

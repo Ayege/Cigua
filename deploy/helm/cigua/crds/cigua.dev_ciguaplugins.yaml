@@ -80,6 +80,13 @@ spec:
                   Shadow runs a Detector in shadow mode (ADR-0035): it never changes a
                   verdict; disagreements with the live decision are recorded.
                 type: boolean
+              shadowPercent:
+                description: |-
+                  ShadowPercent is the share of inspections a shadow plugin sees,
+                  1 to 100. Default: every inspection.
+                maximum: 100
+                minimum: 1
+                type: integer
               timeoutSeconds:
                 description: TimeoutSeconds bounds batch scanners.
                 type: integer

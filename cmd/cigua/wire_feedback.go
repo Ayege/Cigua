@@ -2,15 +2,21 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/feedbackfile"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/scanapi"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/bench"
 	"github.com/ayege/cigua/core/app"
@@ -37,6 +43,7 @@ func feedbackUC(env *cli.Env, path string) *app.Feedback {
 func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback add")
 	file := fs.String("file", defaultFeedbackFile, "feedback store (JSON Lines, mode 0600)")
+	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	label := fs.String("label", "", "missed | false-positive (required)")
 	detection := fs.String("detection", "", "catalog detection id the case is about (required)")
 	direction := fs.String("direction", "PROMPT", "PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
@@ -45,6 +52,7 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 	note := fs.String("note", "", "what happened")
 	decision := fs.String("decision", "", "decision or request id the case is about")
 	reporter := fs.String("reporter", os.Getenv("USER"), "who reports it")
+	maskEP := fs.String("mask-endpoint", env.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places before the case is stored")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || *label == "" || *detection == "" || (*text == "") == (len(pos) == 0) || len(pos) > 1 {
 		fmt.Fprintln(env.Err, "usage: cigua feedback add --label missed|false-positive --detection ID [--text TEXT | FILE | -]")
@@ -64,7 +72,22 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		content = string(b)
 	}
-	c, err := feedbackUC(env, *file).Add(ctx, domain.FeedbackCase{Label: domain.FeedbackLabel(*label), DetectionID: domain.DetectionID(*detection),
+	if *api != "" {
+		body, _ := json.Marshal(map[string]string{"label": *label, "detection": *detection, "direction": *direction, "content": content,
+			"language": *lang, "note": *note, "decision": *decision})
+		return callAPI(ctx, env, *api, http.MethodPost, "/v1/feedback", body, *reporter, "CIGUA_APPROVER_KEY", "CIGUA_QUERY_KEY")
+	}
+	uc := feedbackUC(env, *file)
+	if *maskEP != "" {
+		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: "mask", Kind: "Detector", Endpoint: *maskEP}})
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		defer g.Close()
+		uc.Masker, uc.MaskDetector = g, "mask"
+	}
+	c, err := uc.Add(ctx, domain.FeedbackCase{Label: domain.FeedbackLabel(*label), DetectionID: domain.DetectionID(*detection),
 		Direction: domain.Direction(strings.ToUpper(*direction)), Content: content, Language: *lang, Note: *note, DecisionRef: *decision, Reporter: *reporter})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -77,11 +100,12 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback list")
 	file := fs.String("file", defaultFeedbackFile, "feedback store")
+	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	status := fs.String("status", "", "pending|accepted|rejected (default all)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	cases, err := feedbackUC(env, *file).List(ctx, domain.FeedbackStatus(*status))
+	cases, err := listFeedback(ctx, env, *api, *file, domain.FeedbackStatus(*status))
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 1
@@ -98,6 +122,7 @@ func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback review")
 	file := fs.String("file", defaultFeedbackFile, "feedback store")
+	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	accept := fs.Bool("accept", false, "accept the case")
 	reject := fs.Bool("reject", false, "reject the case (needs --reason)")
 	reason := fs.String("reason", "", "why")
@@ -110,7 +135,7 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 	uc := feedbackUC(env, *file)
 	if *accept == *reject {
 		// Neither flag: show the case so the reviewer reads it first.
-		cases, err := uc.List(ctx, "")
+		cases, err := listFeedback(ctx, env, *api, *file, "")
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 1
@@ -126,6 +151,10 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintf(env.Err, "no feedback case %q\n", pos[0])
 		return 1
 	}
+	if *api != "" {
+		body, _ := json.Marshal(map[string]any{"accept": *accept, "reason": *reason})
+		return callAPI(ctx, env, *api, http.MethodPost, "/v1/feedback/"+url.PathEscape(pos[0])+"/review", body, *reviewer, "CIGUA_APPROVER_KEY")
+	}
 	c, err := uc.Review(ctx, pos[0], *accept, *reviewer, *reason)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -138,6 +167,7 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback export")
 	file := fs.String("file", defaultFeedbackFile, "feedback store")
+	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	out := fs.String("o", "bench/datasets/regressions/feedback.yaml", "output suite YAML (- for stdout)")
 	name := fs.String("suite", "feedback-regressions", "suite name")
 	version := fs.String("version", "", "suite version (default: today's date)")
@@ -147,7 +177,8 @@ func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
 	if *version == "" {
 		*version = sys.Clock{}.Now().UTC().Format("2006-01-02")
 	}
-	s, err := feedbackUC(env, *file).Suite(ctx, *name, *version)
+	cases, err := listFeedback(ctx, env, *api, *file, domain.FeedbackAccepted)
+	s := app.FeedbackSuite(cases, *name, *version)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 1
@@ -179,4 +210,45 @@ func preview(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// listFeedback reads cases from the feedback file or, with api set, from a
+// store-mode worker (an approver key is needed to receive the content).
+func listFeedback(ctx context.Context, env *cli.Env, api, file string, status domain.FeedbackStatus) ([]domain.FeedbackCase, error) {
+	if api == "" {
+		return feedbackUC(env, file).List(ctx, status)
+	}
+	k := env.Getenv("CIGUA_APPROVER_KEY")
+	if k == "" {
+		k = env.Getenv("CIGUA_QUERY_KEY")
+	}
+	c := &scanapi.Client{BaseURL: api, Token: k}
+	b, code, err := c.Raw(ctx, http.MethodGet, "/v1/feedback?status="+url.QueryEscape(string(status)), nil, http.Header{"X-Cigua-Approver": {os.Getenv("USER")}})
+	if err != nil {
+		return nil, err
+	}
+	if code != http.StatusOK {
+		return nil, fmt.Errorf("feedback API: %d %s", code, strings.TrimSpace(string(b)))
+	}
+	var resp struct {
+		Content bool `json:"content"`
+		Cases   []struct {
+			ID, Label, Detection, Direction, Content, Language, Note, Decision, Reporter, Status, Reviewer, Reason string
+			Masked                                                                                                 int
+			Time                                                                                                   time.Time
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(b, &resp); err != nil {
+		return nil, err
+	}
+	if !resp.Content && status == domain.FeedbackAccepted {
+		return nil, fmt.Errorf("the worker withheld case content: export needs an approver key (CIGUA_APPROVER_KEY)")
+	}
+	out := make([]domain.FeedbackCase, 0, len(resp.Cases))
+	for _, x := range resp.Cases {
+		out = append(out, domain.FeedbackCase{ID: x.ID, Time: x.Time, Label: domain.FeedbackLabel(x.Label), DetectionID: domain.DetectionID(x.Detection),
+			Direction: domain.Direction(x.Direction), Content: x.Content, Language: x.Language, Note: x.Note, DecisionRef: x.Decision,
+			Reporter: x.Reporter, Masked: x.Masked, Status: domain.FeedbackStatus(x.Status), Reviewer: x.Reviewer, Reason: x.Reason})
+	}
+	return out, nil
 }

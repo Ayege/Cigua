@@ -5,6 +5,32 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (detector lifecycle follow-ups, ADR-0035 amendment)
+- Feedback on the store-mode worker: `GET/POST /v1/feedback`,
+  `POST /v1/feedback/{id}/review` (query keys report and list without the
+  content; approver keys read, review and export; audited), and `--api URL`
+  on every `cigua feedback` command.
+- Optional Presidio masking of feedback (names and places too):
+  `cigua feedback add --mask-endpoint`, worker `-feedback-mask-endpoint`;
+  ml-detectors answers `mask_only=true` requests with DLP only. A failing
+  masking call refuses the case.
+- `shadowPercent` (1–100) on shadow detectors, in the plugins file and on
+  `CiguaPlugin`; streaming window passes no longer run shadows.
+- `cigua bench check --store DIR` records `bench_regression` events in a
+  local store.
+- `hack/e2e/lifecycle.sh`: shadow mode, sampling, scheduled checks and the
+  feedback API end to end, without containers (16 checks).
+
+### Fixed (Scan API)
+- `POST /v1/scan` dropped its `route` from the content attributes, so
+  decision events (shadow disagreements included) and findings from that
+  path had no route.
+
+### Added (translation engine, ADR-0032 amendment)
+- ml-detectors `CIGUA_MODEL_MT_CT2=DIR`: CTranslate2 int8 translation,
+  p50 301 ms instead of 731 ms on CPU, with no decision change on the 113
+  translated multilingual-pi and deepset-pi prompts.
+
 ### Added (detector lifecycle, ADR-0035)
 - `cigua feedback add|list|review|export`: reported misses and false
   positives, with personal data and secrets masked, reviewed by a person

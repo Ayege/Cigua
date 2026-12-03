@@ -249,8 +249,10 @@ the shadow is evaluated in addition to every live detector.
 - Promote the candidate when disagreements show no new misses. Review the
   disagreements that look like real misses or false alarms with
   `cigua feedback`.
-- Each shadow doubles the calls to its plugin: run it on some guard
-  replicas, for a limited time.
+- Each shadow doubles the calls to its plugin. `shadowPercent: 10` limits
+  it to a random 10% of inspections; streaming window passes never run
+  shadows (the final pass over the whole stream does).
+- Shadow events from the Scan API carry the `route` the caller names.
 
 ## MCP authorization (OAuth 2.1)
 

@@ -122,3 +122,52 @@ func TestShadowSurvivesRequestCancel(t *testing.T) {
 		t.Fatalf("outcomes = %v", counts.n)
 	}
 }
+
+// shadowPercent samples inspections; WithoutShadow (window passes) skips them.
+func TestShadowSampling(t *testing.T) {
+	tests := []struct {
+		name    string
+		percent int
+		rolls   []int
+		ctx     func(context.Context) context.Context
+		want    int
+	}{
+		{"unset runs every inspection", 0, nil, nil, 4},
+		{"10 percent runs rolls below 10", 10, []int{3, 50, 9, 10}, nil, 2},
+		{"100 percent never rolls", 100, nil, nil, 4},
+		{"window pass skips shadows", 0, nil, WithoutShadow, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			det := &fakes.Detectors{
+				Refs:  []ports.DetectorRef{{Name: "pg"}, {Name: "pg-v2", Shadow: true, Replaces: "pg", ShadowPercent: tt.percent}},
+				Funcs: map[string]fakes.DetectorFunc{"pg": detector(nil, 0, ""), "pg-v2": detector(nil, 0, "")},
+			}
+			pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+			uc, _ := newInspect(t, det, pol)
+			counts := &shadowCounts{n: map[string]int{}}
+			uc.ShadowObserver = counts.observe
+			i := 0
+			uc.ShadowRoll = func() int {
+				if i >= len(tt.rolls) {
+					t.Fatal("unexpected roll")
+				}
+				i++
+				return tt.rolls[i-1]
+			}
+			ctx := context.Background()
+			if tt.ctx != nil {
+				ctx = tt.ctx(ctx)
+			}
+			for range 4 {
+				if _, err := uc.Inspect(ctx, domain.DefaultProfile(), domain.Content{RequestID: "r", Direction: domain.DirectionPrompt, Body: []byte("x")}); err != nil {
+					t.Fatal(err)
+				}
+				uc.WaitShadow()
+			}
+			if got := counts.n["pg-v2/"+ShadowAgree]; got != tt.want {
+				t.Fatalf("shadow ran %d times, want %d", got, tt.want)
+			}
+		})
+	}
+}

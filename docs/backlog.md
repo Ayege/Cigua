@@ -4,6 +4,8 @@ Things found missing or deferred while building, with enough context to pick
 them up. Add an item when something is deferred; remove it, or move it to
 the roadmap, when it is done. Started 2026-12-03.
 
+Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B15 route on `/v1/scan`, B16 Presidio masking, B18 `bench check --store`; B12, B17 and B20 narrowed. B23: the lifecycle follow-ups were committed.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -26,25 +28,15 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B12 | Feedback only through the CLI and a local file | Reporters need shell access and the file is per machine; in a cluster, cases should live in the store | Scan API routes (`POST/GET /v1/feedback`, review with approver keys) backed by the store-mode worker, then a console page |
+| B12 | Feedback has an API (worker `/v1/feedback`, `cigua feedback --api`) but no console page | Reviewers without a shell need a page to read and accept cases | Console page listing cases with review buttons for approver identities (the console is read-only today, ADR-0033, so this needs a decision on write actions) |
 | B13 | A shadow disagreement cannot become a feedback case in one step | Decision events hold no content (ADR-0029), so the reviewer must supply a reproduction | Console action that opens a feedback form prefilled with the decision id and ids |
-| B14 | No sampling for shadow detectors | Each shadow doubles the calls to its plugin on every inspection, including streaming window passes | Add `shadowSample: 0..1` to the plugin spec, and skip window passes |
-| B15 | Shadow events from `/v1/scan` have no route | The route attribute is not passed on that path, so the view's route column is empty | Pass the route (or `profile`) attribute from the Scan API |
-| B16 | Feedback masking is pattern based | Names and postal addresses are not masked; review is the safeguard | Use the Presidio detector (ml-detectors) for masking when it is configured |
-| B17 | No automated end-to-end test for shadow mode and `bench check` | Both were checked by hand (guard plus toy detector; test sink); the Helm CronJob has not run on kind | Add `hack/e2e/lifecycle.sh` and a kind run of `bench.enabled` |
-| B18 | `bench check` without a sink records nothing | Locally, failures show only in the output and exit code | Option to write events to a local store (`--store-dir`) |
+| B17 | The Helm `bench` CronJob has not run on kind | Shadow mode, sampling, `bench check` and the feedback API are covered by `hack/e2e/lifecycle.sh` (no containers); the chart path is checked only with `helm template` | Add `bench.enabled` to `hack/e2e/phase8-helm.sh` once Docker responds |
 | B19 | The ml-detectors nightly check is commented out in Helm values | The chart does not deploy ml-detectors itself | Enable it in the values example once an ml-detectors deployment exists in the chart |
 
 ## Runtime guard
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B20 | Translation pass latency on flagged messages | A flagged non-English message still pays about 0.7 s on CPU (ADR-0032 amendment) | CTranslate2 int8 conversion of m2m100 (MIT, already used by asr-extractor), or GPU serving |
+| B20 | Translation latency on GPU-less hosts is still 0.3 s per flagged message | `CIGUA_MODEL_MT_CT2` (CTranslate2 int8) cut it from 0.73 s to 0.30 s p50 with no decision change on 113 prompts; the default still uses transformers, because the converted model must be provided | Ship the converted model with the plugin image (or a modelcar) and make CT2 the default; GPU serving for larger deployments |
 | B21 | Flagged-only translation never adds a detection | An attack that only the translation reveals is missed in the default mode; none were measured on current suites | Keep `CIGUA_TRANSLATE_WHEN=always` for recall-first profiles; recheck when B6 exists |
 | B22 | The streaming e2e ran on a local Envoy binary, not the container | Docker Desktop did not respond during the session | Run `hack/e2e/streaming.sh` once with Docker to cover the image path |
-
-## Housekeeping
-
-| # | Item | Next step | Owner |
-|---|---|---|---|
-| B23 | Uncommitted work | Streaming (Envoy e2e), translation (flagged mode), detector lifecycle (ADR-0035) in this repo; v3 data, cycle and docs in `cigua-models` | user (commit when asked) |

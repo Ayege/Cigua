@@ -46,6 +46,9 @@ spec:
             - -listen=:8080
             - -store-dir=/var/lib/cigua/store
             - -retention={{ .Values.store.retention }}
+            {{- with .Values.store.feedback.maskEndpoint }}
+            - -feedback-mask-endpoint={{ . }}
+            {{- end }}
             {{- if $alerts.rules }}
             - -alerts=/etc/cigua/alerts/alerts.yaml
             - -alert-interval={{ $alerts.interval }}

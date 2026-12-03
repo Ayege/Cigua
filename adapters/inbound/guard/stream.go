@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -127,7 +128,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	out := Outcome{Format: s.format, Stream: true, Model: p.model}
 	quiet := *s.e
 	quiet.Metrics = nil // the final pass records the stream once
-	quiet.inspect(ctx, s.m, quiet.profile(s.m.Route), p, protocolOf(s.format), &out)
+	quiet.inspect(app.WithoutShadow(ctx), s.m, quiet.profile(s.m.Route), p, protocolOf(s.format), &out)
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:
 		for _, v := range out.Verdicts {
