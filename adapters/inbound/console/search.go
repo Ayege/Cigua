@@ -17,6 +17,7 @@ const (
 	DefaultRows = 50
 	MaxRows     = 1000
 	MaxDownload = 10000
+	MaxQuery    = 2000 // bytes of a search query
 )
 
 // Collections and download formats of the findings store (ADR-0028).
@@ -125,6 +126,13 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	}
 	req := Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV, Columns: s.columnsFor(collection, v.View)}
 	v.UIDCol, v.RecordBase = -1, "/"+collection+"/"
+	// The query travels in the URL of every link on the page; a very long
+	// one breaks them before the store sees it.
+	if len(v.Query) > MaxQuery {
+		v.Error = "the query is longer than " + strconv.Itoa(MaxQuery) + " characters. Save it as a view in catalog/views.yaml and narrow that"
+		v.Query = ""
+		return v
+	}
 	t, err := s.Data.Search(r.Context(), req)
 	if errors.Is(err, ErrNotConfigured) {
 		v.Configured = false

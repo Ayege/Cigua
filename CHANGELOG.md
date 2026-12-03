@@ -284,11 +284,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - "Did you mean" for a mistyped query field on Findings and Activity.
 - Global search lists the objects that share a name instead of opening the
   first.
+- Approving a call to a tool its AgentPolicy classes `privileged` takes two
+  steps: the first shows the call alone and approves nothing.
+- A firing alert rule shows when its cooldown ends; shadow plugins are
+  marked; long approval arguments scroll inside the card; a search query
+  over 2,000 characters is refused.
 - Threat intel warns when the advisory cache is over 7 days old.
 - The navigation folds behind a Menu toggle under 1000 px.
 
 ### Changed (console)
 
+- The approvals page reads AgentPolicies as well as the Scan API.
 - A denial with an empty reason is refused by the console. `cigua
   approvals` and the Scan API are unchanged.
 

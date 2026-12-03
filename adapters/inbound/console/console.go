@@ -91,8 +91,11 @@ var pageTitles = map[string]string{
 	pageAudit: "Audit log", "alerts": "Alerts & suppressions", "sources": "Data sources",
 	"tool-calls": "Tool calls", pageRoutes: "Routes", "route": "Route", pageSupply: "Supply chain", pageIntel: "Threat intel",
 	"plugins": "Plugins", "benchmarks": "Benchmarks", "library": "Attack library", "asset": "AI asset",
-	"finding": "Finding", "decision": "Decision",
+	"finding": "Finding", "decision": "Decision", pageConfirm: "Approve this call?",
 }
+
+// pageConfirm is the confirm step before approving a privileged tool call.
+const pageConfirm = "confirm"
 
 // pageTemplate maps pages that share a template.
 var pageTemplate = map[string]string{"finding": "record", "decision": "record"}
@@ -107,7 +110,7 @@ func pageHref(name string) string {
 
 // navParent highlights the list page of a detail page in the nav.
 var navParent = map[string]string{"agent": pageAgents, "campaign": pageRedteam, "detector": pageDetectors, "route": pageRoutes,
-	"library": pageRedteam, "asset": pageInventory, "finding": collFindings, "decision": "activity"}
+	"library": pageRedteam, "asset": pageInventory, "finding": collFindings, "decision": "activity", pageConfirm: "approvals"}
 
 // routes are the GET pages that may be token-exchange redirect targets.
 var routes = []string{"/", "/approvals", "/alerts", "/findings", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
@@ -262,7 +265,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /{$}", s.page("overview", NeedAll, s.overview))
-	mux.HandleFunc("GET /approvals", s.page("approvals", 0, s.approvals))
+	mux.HandleFunc("GET /approvals", s.page("approvals", NeedConfig, s.approvals))
 	mux.HandleFunc("GET /alerts", s.page("alerts", 0, s.alerts))
 	mux.HandleFunc("GET /search", s.authed(s.globalSearch))
 	mux.HandleFunc("GET /findings/{uid}", s.page("finding", 0, s.recordPage(collFindings)))
@@ -491,23 +494,27 @@ func (s *Server) page(name string, need Need, body func(*http.Request, *Snapshot
 			}
 			return
 		}
-		if p, ok := navParent[name]; ok {
-			v.Parent = &Link{Label: pageTitles[p], Href: pageHref(p)}
-		}
 		if h, ok := v.Body.(heading); ok && h.Heading() != "" {
 			v.Title = h.Heading()
 		}
-		// Render to a buffer so a template error is a clean 500, never a
-		// half-drawn page.
-		var buf bytes.Buffer
-		if err := s.pages[name].Execute(&buf, v); err != nil {
-			s.Log.Error("console render", "page", name, "err", err)
-			s.fail(w, http.StatusInternalServerError, "This page could not be drawn", "The error is in the console log.")
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = buf.WriteTo(w)
+		s.render(w, name, v)
 	})
+}
+
+// render draws a page. It renders to a buffer so a template error is a clean
+// 500, never a half-drawn page.
+func (s *Server) render(w http.ResponseWriter, name string, v view) {
+	if p, ok := navParent[name]; ok {
+		v.Parent = &Link{Label: pageTitles[p], Href: pageHref(p)}
+	}
+	var buf bytes.Buffer
+	if err := s.pages[name].Execute(&buf, v); err != nil {
+		s.Log.Error("console render", "page", name, "err", err)
+		s.fail(w, http.StatusInternalServerError, "This page could not be drawn", "The error is in the console log.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = buf.WriteTo(w)
 }
 
 // fail renders an error page.
@@ -563,13 +570,19 @@ func (s *Server) coverageJSON(w http.ResponseWriter, r *http.Request) {
 		"counts": c.Counts, "rows": c.Rows})
 }
 
-func (s *Server) approvals(r *http.Request, _ *Snapshot, _ user) any {
+func (s *Server) approvals(r *http.Request, snap *Snapshot, _ user) any {
 	as, err := s.Data.Approvals(r.Context())
 	if errors.Is(err, ErrNotConfigured) {
 		return ApprovalsView{}
 	}
 	v := FilterApprovals(BuildApprovals(as), r.URL.Query())
 	v.Error = errText(err)
+	v.Privileged = map[string]bool{}
+	for _, a := range v.Pending {
+		if privilegedCall(snap.AgentPolicies, a) {
+			v.Privileged[a.ID] = true
+		}
+	}
 	return v
 }
 
@@ -583,7 +596,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	d := r.PathValue("decision")
-	if d != "approve" && d != "deny" {
+	if d != decisionApprove && d != "deny" {
 		s.fail(w, http.StatusBadRequest, "Bad request", "A decision must be approve or deny.")
 		return
 	}
@@ -597,13 +610,23 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 	if r.PostFormValue("watch") == "1" {
 		back = "/approvals?watch=1"
 	}
+	// A call to a tool its policy classes as privileged (money, identity,
+	// deletion, code execution) is approved in two steps: the first click
+	// shows the call alone, the second approves it.
+	if d == decisionApprove && r.PostFormValue("confirm") != "1" {
+		if a, ok := s.pendingPrivileged(r.Context(), id); ok {
+			s.render(w, pageConfirm, view{Title: pageTitles[pageConfirm], Active: pageConfirm, Version: s.Version, CSRF: s.csrf(u), User: u,
+				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Reason: reason, Watch: back != "/approvals"}})
+			return
+		}
+	}
 	// A denial without a reason leaves the audit record without its why.
 	if d == "deny" && reason == "" {
 		s.setFlash(w, u, "Approval "+id+" was not denied: give a reason. It is recorded with your name.")
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
-	_, err := s.Data.Decide(r.Context(), id, d == "approve", u.Name, reason)
+	_, err := s.Data.Decide(r.Context(), id, d == decisionApprove, u.Name, reason)
 	// Every decision attempt is logged with the human who made it (SEC-12).
 	s.Log.Info("console approval decision", "approval", id, "decision", d, "user", u.Name, "ok", err == nil)
 	s.setFlash(w, u, decisionFlash(d, id, err))

@@ -50,7 +50,7 @@ turns it on.
 | Page | Shows |
 |---|---|
 | Overview | **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). Then coverage, posture, red-team risk, guard verdicts and verdicts per hour, and gaps to close |
-| Approvals | Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. Recent decisions (approved, denied, used, expired) and who made them |
+| Approvals | (Reads AgentPolicies to mark privileged tools.) Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. Recent decisions (approved, denied, used, expired) and who made them |
 | Alerts & suppressions | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in the decision log |
 | Findings | Search over stored findings with the [query language](query.md), saved views (`catalog/views.yaml`), facets that narrow the query, and CSV, OCSF or SARIF downloads. Each row opens the record's page: its fields, its full OCSF record, and the decisions and findings of the same request |
@@ -110,11 +110,25 @@ How the pages behave:
   suppression shows its `cigua suppressions remove` command. Values that
   are not plain printable ASCII are left as a placeholder, and anything
   outside a small safe set is single-quoted (T174).
+- **A privileged tool call is approved in two steps.** When the agent's
+  AgentPolicy classes the tool as `privileged` (`toolClasses`, ADR-0016),
+  the card says so, and "Approve this call once" first shows the call alone
+  on a page ("Nothing has been approved yet") with "Approve this call once"
+  and "Back, approve nothing". Denying always takes one step. A tool no
+  class names takes one step too, although the guard treats it as
+  privileged: confirming every call would teach approvers to click
+  through. Classify the tools that move money, change identity, delete or
+  run code.
 - **Approvals:** denying needs a reason (approving does not). An expired or
   already-decided approval says what happened to the call. The page can
   reload itself every 30 seconds ("Reload it every 30 seconds while nothing
   is waiting", `?watch=1`); the reload stops while a call is waiting, so a
   half-typed reason is never lost.
+- **Alerts:** a firing rule says when its cooldown ends ("can fire again
+  in 50m"). **Plugins:** a shadow detector carries a "shadow" mark and the
+  detector it is a candidate for. **Search:** a query over 2,000 characters
+  is refused with a pointer to saved views. Long approval arguments scroll
+  inside their card.
 - **Threat intel warns when its cache is over 7 days old**, since an old
   cache reads as "no advisories".
 - **Small screens** (under 1000 px): the navigation folds behind a "Menu"

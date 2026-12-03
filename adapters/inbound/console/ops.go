@@ -38,8 +38,9 @@ const (
 // AlertRow is an alert rule as the alerts page shows it.
 type AlertRow struct {
 	AlertRule
-	State    string // domain.AlertRuleState: firing (within its cooldown), quiet, never
-	ViewHref string // the saved view's records
+	State      string    // domain.AlertRuleState: firing (within its cooldown), quiet, never
+	ViewHref   string    // the saved view's records
+	QuietUntil time.Time // firing: when the cooldown ends and the rule can fire again
 }
 
 // AlertsView is the alerts and suppressions page.
@@ -82,6 +83,9 @@ func BuildAlerts(rules []AlertRule, sups []Suppression, views []domain.View, now
 		row := AlertRow{AlertRule: r, State: string(r.state(now)), ViewHref: searchHref(coll[r.View], r.View, r.Query)}
 		if row.State == stateFiring {
 			v.Firing++
+			if c, err := time.ParseDuration(r.Cooldown); err == nil && c > 0 {
+				row.QuietUntil = r.LastFired.Add(c)
+			}
 		}
 		v.Rules = append(v.Rules, row)
 	}

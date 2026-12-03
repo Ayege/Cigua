@@ -9,8 +9,8 @@ How to read it:
 - Routes, layouts, leads, setup cards, empty states and error pages are the
   console as built ([console.md](console.md), ADR-0025, ADR-0033), with the
   text taken from the templates.
-- Lines under **Edge cases** are design requirements. Some are built; they
-  have not each been checked against the code, so treat them as the target.
+- Lines under **Edge cases** were checked against the templates on
+  2026-12-03 and reworded or built where they differed.
 - **Proposed** marks a change that is not built. Section 10 lists what was
   proposed here and what became of it.
 
@@ -71,7 +71,7 @@ Utility
   Error pages                    401, 403, 404, 400, 500, 502
 ```
 
-29 screens: 19 list or dashboard pages, 8 detail pages, the sign-in
+30 screens: 19 list or dashboard pages, 8 detail pages, the approval confirm page, the sign-in
 exchange, and the error page.
 
 ## 4. Shared patterns
@@ -397,10 +397,23 @@ Edge cases:
 | Decided by someone else first | Flash "Approval ID was already decided, so your decision was not recorded. Recent decisions shows who decided it." |
 | Form open for a long time | 403 page "Request refused": "The form expired or came from another site (CSRF check). Reload the page and try again." |
 | Non-approver posts anyway | 403 page "Not an approver" |
-| Very large arguments | The `pre` scrolls inside a fixed max height; the digest is always visible above it |
+| Very large arguments | The `pre` scrolls inside a max height of 22rem; the digest is always visible above it |
 | Deny with no reason | Refused by the console with the flash above. Approving needs no reason |
-| Approve is high-stakes | **Proposed, not built (backlog B39):** a no-script confirm step for calls a policy marks destructive: the first click returns the same card alone on a page, titled "Approve TOOL once?", with "Approve" and "Back". AgentPolicy has no such marker yet |
+| Approve is high-stakes | When the AgentPolicy classes the tool `privileged`, the card shows "tool class: privileged, approving asks you to confirm", and the first click opens the confirm page (below). Tools without a class take one step |
+| Very long reason typed before the confirm step | The reason travels to the confirm page and can be edited there |
 | Stale list | Opt-in watch mode (`?watch=1`): a `<meta http-equiv="refresh" content="30">` is sent only while nothing is waiting, so a reload never wipes a typed reason. A decision keeps the mode |
+
+#### Confirm page (response to the first `POST /approvals/{id}/approve`)
+
+| | |
+|---|---|
+| **Goal** | Make the approver read a privileged call once more before it runs |
+| **Entry** | "Approve this call once" on a card marked privileged. No URL of its own; reloading returns to Approvals |
+| **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held, approval id, args digest, exact arguments, the reason field with what was typed |
+| **Lead** | "This tool is classed **privileged** by its AgentPolicy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
+| **Primary CTA** | "Approve this call once" |
+| **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
+| **States** | Expired or decided meanwhile: there is no confirm page; the click goes straight to the guard, and the flash says what happened |
 
 ### 6.3 Alerts & suppressions `/alerts`
 
@@ -420,10 +433,9 @@ matching record counts toward alerts."); error ("**Alerting:** MESSAGE").
 Each active suppression shows "end it now: `cigua suppressions remove --api
 URL THIS-ID`" under its id.
 
-Edge cases: a rule in cooldown reads "firing" with "will not fire again
-until TIME"; a suppression expiring within an hour gets a warning pill; a
-rule whose view no longer exists shows "view not found" in Counts with no
-link.
+Edge cases: a firing rule shows "can fire again in 50m" (the end of its
+cooldown) under its state; a suppression expiring within 5 minutes gets a
+"soon" pill.
 
 ### 6.4 Findings `/findings`
 
@@ -453,9 +465,10 @@ States:
 | Validation error | "**Search failed:** unknown field "sevrity" … Did you mean `severity`?" above the grid; the suggestion is a link that runs the corrected query, shown when a field is within two edits. The query stays in the box |
 | Populated | Cells render by column: detection id links to its page, agent to its timeline, severity and action as badges |
 
-Edge cases: the query is in the URL, so very long queries can exceed URL
-limits (cap input at 2,000 characters with "Query is too long. Save it as a
-view in `catalog/views.yaml`."); "Show more" extends the page rather than
+Edge cases: the query is in the URL, so a query over 2,000 characters is
+refused before the store is called ("**Search failed:** the query is longer
+than 2000 characters. Save it as a view in catalog/views.yaml and narrow
+that"); "Show more" extends the page rather than
 paging, so the Back button returns to the shorter list; export failure is a
 502 page "Export failed".
 
@@ -519,8 +532,8 @@ resources)."); grants in local mode ("Grants are listed in cluster mode
 memory only."); empty ("No agent is quarantined." / "No live grants.");
 errors per section ("Quarantines: MESSAGE", "Grants: MESSAGE").
 
-Edge cases: a quarantine with no "Until" reads "until released"; a grant
-with zero calls left reads "used up" and sorts last.
+Edge cases: a quarantine with no "Until" reads "until lifted"; a grant
+without a call limit reads "no limit"; expired grants are not listed.
 
 ### 6.9 Agents `/agents`
 
@@ -543,9 +556,8 @@ all").
 | **Layout** | Card "Policy": agents it names, profile, default action, rules table (tool, action, argument constraints). Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
 | **Empty copy** | "None of these agents is quarantined." / "No grants for these agents." / "This policy names agents by glob only. Open a timeline from the decision log." |
 
-Edge cases: policy references a profile that is not loaded (warning in the
-Policy card: "Profile NAME is not loaded; the default profile applies.");
-unknown name → 404.
+Edge cases: a profile that is not loaded reads "NAME not found" in the
+warning color; unknown name → 404.
 
 ### 6.11 Routes `/routes`
 
@@ -581,9 +593,8 @@ has a `spec.register` entry yet. The register drives EU AI Act tier checks
 results.").
 
 Edge cases: an approval that expired reads "expired 12d ago" with a warning
-pill; the "Missing" column lists absent register fields by name; local
-inventory is rescanned at most every 5 minutes, and the card subtitle says
-"scanned 3m ago".
+mark; the "Missing" column lists absent register fields by name; local
+inventory is rescanned at most every 5 minutes.
 
 ### 6.14 Asset `/inventory/asset`
 
@@ -607,8 +618,8 @@ to check inventoried packages against OSV and OpenSSF malicious-packages." /
 attestation check. Write one and render it with `cigua admission render`." /
 "No skill has been evaluated yet." / "No AI artifacts in inventory."
 
-Edge case: an admission policy in audit mode reads "audit (does not block)"
-with a warning pill.
+Edge case: an admission policy in audit mode reads "audit" in the warning
+color; an enforcing one reads "enforce".
 
 ### 6.16 Threat intel `/intel`
 
@@ -686,8 +697,8 @@ case: a run with errors shows the error count in Notes with a warning pill.
 Table: Plugin, Kind, Status (ready, verified, pinned as three marks), Runs,
 Detection ids (with how many meet target). Not ready or unverified first.
 States: setup card "No plugins listed"; "No plugin matches these filters."
-Edge case: a `shadow` plugin carries a "shadow" pill and does not count
-toward coverage.
+Edge case: a shadow detector carries a "shadow" pill and "candidate for
+NAME"; it never changes a verdict.
 
 ### 6.24 Compliance evidence `/compliance`
 
@@ -827,7 +838,7 @@ when a same-site referrer exists.
 | BarChart with numbers table | – | Overview |
 | AttentionList, AttentionItem | urgent, warning, note | Overview |
 | SetupChecklist | open, collapsed | Overview |
-| ApprovalCard, DecisionForm | default, urgent, read-only | Approvals |
+| ApprovalCard, DecisionForm | default, urgent, privileged, read-only, confirm | Approvals |
 | CommandCard, CodeSelect | static, prefilled | Alerts, Quarantines, Library, setup cards |
 | SeverityBadge | critical, high, medium, low, informational | Many |
 | StatusBadge | pass, fail, warning, info, not measured, and per-domain words | Many |
@@ -843,7 +854,7 @@ when a same-site referrer exists.
 | # | Proposal | Where | Status |
 |---|---|---|---|
 | 1 | Require a reason to deny | Approvals | Built |
-| 2 | No-script confirm step for destructive approvals | Approvals | Not built: AgentPolicy has no marker for a destructive call (backlog B39) |
+| 2 | No-script confirm step for destructive approvals | Approvals | Built for tools the AgentPolicy classes `privileged` (backlog B40: unclassified tools) |
 | 3 | Clear expiry and already-decided messages | Approvals | Built |
 | 4 | Timed reload | Approvals | Built as opt-in watch mode, paused while a call is waiting |
 | 5 | Prefilled commands | Timeline, Alerts, Record | Built, with shell quoting (T174) |
