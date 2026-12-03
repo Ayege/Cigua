@@ -126,7 +126,7 @@ contains "CG-PI-002 Jailbreak attempt"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 5 not measured MCP without OAuth (mcpAuth)"
+contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 8 not measured MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 

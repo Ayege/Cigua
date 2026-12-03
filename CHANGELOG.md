@@ -37,6 +37,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Guide 09 (threat intel) shows the same cache on the console's Threat intel
   page, including the header search for an advisory id. Its test checks the
   page and the search redirect.
+- Guides 01 and 07 follow the catalog's growth to 56 ids (CG-MT-001,
+  CG-MT-002, CG-EXF-003, ADR-0036): counts, coverage summaries and their
+  screenshots are updated.
 
 ### Added (detector lifecycle follow-ups, ADR-0035 amendment)
 - Feedback on the store-mode worker: `GET/POST /v1/feedback`,
