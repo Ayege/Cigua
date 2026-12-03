@@ -1,6 +1,10 @@
 # Tekton Task: Cigua shift-left scan (maturity plan 11.4). Runs the signed,
-# distroless release image directly (no shell needed). Pin the image by
-# digest in production: ghcr.io/ayege/cigua@sha256:...
+# distroless release image directly (no shell needed). The image has no
+# default: give it by digest (the release asset cigua.digest), which cannot
+# move, and check its signature first:
+#   cosign verify ghcr.io/ayege/cigua@sha256:... \
+#     --certificate-identity https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/v0.2.0 \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -9,7 +13,7 @@ metadata:
 spec:
   description: Scan MCP configs, skills, prompts and model files; fail on the SecurityProfile gate.
   params:
-    - {name: image, default: "ghcr.io/ayege/cigua:0.2.0"}
+    - {name: image, description: "Release image by digest: ghcr.io/ayege/cigua@sha256:..."}
     - {name: path, default: "."}
     - {name: profile, default: ".cigua/profile.yaml", description: "SecurityProfile in the workspace (must exist)"}
   workspaces:

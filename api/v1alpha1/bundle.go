@@ -26,8 +26,10 @@ type Bundle struct {
 var docSep = regexp.MustCompile(`(?m)^---\s*$`)
 
 // LoadDir reads *.yaml / *.yml files (multi-document allowed) and sorts the
-// documents by kind. Unknown kinds are ignored so the directory can also hold
-// Kubernetes manifests.
+// documents by kind. Documents of other API groups are ignored so the
+// directory can also hold Kubernetes manifests. A cigua.dev document with a
+// version or kind this package does not know is an error: a policy that is
+// silently skipped is a control that is silently off.
 func LoadDir(dir string) (*Bundle, error) {
 	b := &Bundle{Profiles: map[string]*SecurityProfile{}}
 	if dir == "" {
@@ -73,8 +75,11 @@ func (b *Bundle) add(doc []byte) error {
 	if err := yaml.Unmarshal(doc, &head); err != nil {
 		return err
 	}
+	if head.APIVersion != GroupVersion.Group && !strings.HasPrefix(head.APIVersion, GroupVersion.Group+"/") {
+		return nil // another API group: not ours to read
+	}
 	if !Accepted(head.APIVersion) {
-		return nil
+		return fmt.Errorf("%s %s: unsupported apiVersion (accepted: %s, %s)", head.APIVersion, head.Kind, GroupVersion, DeprecatedGroupVersion)
 	}
 	strict := func(into any) error { return yaml.UnmarshalStrict(bytes.TrimSpace(doc), into) }
 	switch head.Kind {
@@ -123,6 +128,17 @@ func (b *Bundle) add(doc []byte) error {
 			return err
 		}
 		b.Plugins = append(b.Plugins, &p)
+	default:
+		if !unbundled[head.Kind] {
+			return fmt.Errorf("%s: unknown kind %q", head.APIVersion, head.Kind)
+		}
 	}
 	return nil
+}
+
+// unbundled are the cigua.dev kinds a directory may hold that the bundle does
+// not load: objects the operator and the guard write at run time, and
+// inventory. TestBundleKnowsEveryKind keeps it in step with the scheme.
+var unbundled = map[string]bool{
+	"ToolApproval": true, "AgentGrant": true, "GrantUsage": true, "AIAsset": true, "SkillTrust": true,
 }

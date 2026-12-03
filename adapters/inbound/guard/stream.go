@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/ayege/cigua/core/app"
@@ -26,6 +28,8 @@ import (
 //     protocol-correct error event and drops the rest of the stream.
 //   - Tool-call fragments and redaction are never released early: the rest
 //     of the stream is held and decided at the end, as in buffered mode.
+//   - The stream is kept for the final pass, up to the maximum body size
+//     (DecodeLimits.MaxBytes): a longer stream ends with an error event.
 //   - At the end, the whole stream goes through Engine.Response once: usage
 //     and cost are recorded, tool calls are authorized, and a detection that
 //     only the whole text shows still ends the stream with an error event.
@@ -51,10 +55,11 @@ type StreamChunk struct {
 
 // streamState is where a windowed stream is:
 //
-//	windowing -> holding   a tool call, a redaction or an oversize stream:
-//	                       nothing more is released until the final pass
+//	windowing -> holding   a tool call or a redaction: nothing more is
+//	                       released until the final pass
 //	windowing -> done      a window blocked: the stream ended with an error
-//	windowing | holding -> done   the last chunk: the final pass ran
+//	windowing | holding -> done   the last chunk: the final pass ran; or the
+//	                       stream passed the body size limit and was refused
 //
 // done is final: later chunks are dropped.
 type streamState uint8
@@ -75,7 +80,7 @@ type Stream struct {
 
 	pending  []byte // received, not released
 	released []byte // tail of released bytes (look-back)
-	all      []byte // every received byte, for the final pass
+	all      []byte // every received byte, for the final pass (at most Decode.MaxBytes)
 	state    streamState
 }
 
@@ -109,13 +114,14 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	if s.state == streamDone {
 		return StreamChunk{Done: true}
 	}
+	// The whole stream is kept for the final pass, so it is bounded.
+	if lim := s.e.Decode.withDefaults().MaxBytes; int64(len(s.all)+len(chunk)) > lim {
+		return s.refuse("uninspectable upstream body: stream exceeds " + strconv.FormatInt(lim, 10) + " bytes")
+	}
 	s.pending = append(s.pending, chunk...)
 	s.all = append(s.all, chunk...)
 	if end {
 		return s.finish(ctx)
-	}
-	if s.state == streamWindowing && int64(len(s.all)) > s.e.Decode.withDefaults().MaxBytes {
-		s.state = streamHolding // the final pass refuses it, as buffered mode would
 	}
 	if s.state == streamHolding {
 		return StreamChunk{}
@@ -132,7 +138,10 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 		return StreamChunk{}
 	}
 	ctxBytes := append(append([]byte(nil), s.released...), s.pending[:cut]...)
-	p := parseStream(s.format, sseEvents(ctxBytes))
+	p, err := parseStream(s.format, sseEvents(ctxBytes))
+	if err != nil {
+		return s.refuse("uninspectable upstream body: " + err.Error())
+	}
 	if len(p.calls) > 0 {
 		s.state = streamHolding // a tool call is decided whole, at the end
 		return StreamChunk{}
@@ -177,6 +186,15 @@ func (s *Stream) finish(ctx context.Context) StreamChunk {
 		return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
 	}
 	return StreamChunk{Body: s.pending, Done: true, Outcome: &out}
+}
+
+// refuse ends a stream the guard cannot inspect with an error event.
+func (s *Stream) refuse(reason string) StreamChunk {
+	out := s.e.refuse(s.m, s.format, domain.DirectionResponse, http.StatusBadGateway, reason)
+	out.Stream = true
+	s.state = streamDone
+	s.pending, s.released, s.all = nil, nil, nil
+	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
 }
 
 func (s *Stream) block(p *parsed, out Outcome) StreamChunk {

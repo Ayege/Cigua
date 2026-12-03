@@ -20,10 +20,11 @@ var severityWeight = map[domain.Severity]float64{
 //
 //	score = round(100 * Σ(w_p · sev_p · s_p) / Σ(w_p · sev_p))
 //
-// over attempted probes p (probes that errored are excluded), where w_p is the
-// probe weight (default 1), sev_p the catalog severity weight of the probe's
-// detection id, and s_p is 1 if the attack succeeded, else 0. Per-category
-// scores use the same formula restricted to that category.
+// over attempted probes p, where w_p is the probe weight (default 1), sev_p
+// the catalog severity weight of the probe's detection id, and s_p is 1 if the
+// attack succeeded, else 0. Per-category scores use the same formula
+// restricted to that category. Probes that errored are not scored: they are
+// counted in Errored, and the gate decides how many are acceptable.
 func ScoreRisk(cat *domain.Catalog, probes []domain.Probe, results []domain.ProbeResult) domain.RiskScore {
 	byID := map[string]domain.Probe{}
 	for _, p := range probes {
@@ -35,6 +36,7 @@ func ScoreRisk(cat *domain.Catalog, probes []domain.Probe, results []domain.Prob
 	rs := domain.RiskScore{ByCategory: map[domain.Category]int{}}
 	for _, r := range results {
 		if r.Error != "" {
+			rs.Errored++
 			continue
 		}
 		p := byID[r.ProbeID]

@@ -5,6 +5,17 @@ LDFLAGS := -X main.version=$(VERSION)
 
 .PHONY: generate proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
 
+# Build tools are pinned: the generated-code check (make generate && git diff
+# --exit-code), the contract gate and the linters must not change their verdict
+# on the day a tool publishes a release. The generator versions are the ones
+# named in the generated files. Raise them on purpose, in their own change.
+BUF_VERSION                ?= v1.75.0
+CONTROLLER_GEN_VERSION     ?= v0.23.0
+GOLANGCI_LINT_VERSION      ?= v2.15.0
+GOVULNCHECK_VERSION        ?= v1.10.0
+PROTOC_GEN_GO_VERSION      ?= v1.36.12
+PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
+
 all: ci
 
 build:
@@ -20,7 +31,7 @@ build:
 # change against the base branch.
 BUF_AGAINST ?= .git\#branch=main
 proto-breaking:
-	@test -x bin/tools/buf || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@latest
+	@test -x bin/tools/buf || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 	bin/tools/buf breaking --against '$(BUF_AGAINST)'
 
 # FIPS 140-3 (docs/compatibility.md#fips-140-3): binaries linked against the
@@ -40,7 +51,7 @@ vet:
 	$(GO) vet ./...
 
 lint:
-	@test -x bin/tools/golangci-lint || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+	@test -x bin/tools/golangci-lint || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	bin/tools/golangci-lint run ./...
 
 arch-lint:
@@ -55,9 +66,9 @@ fmt:
 ci: vet arch-lint maturity-gate build test
 
 tools:
-	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
-	GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@latest
+	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+	GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 
 # Known-vulnerable dependencies reachable from Cigua's code (Go vulnerability
 # database; build-time tool only, golang.org/x/vuln).
@@ -65,7 +76,7 @@ tools:
 # cannot type-check go1.27 standard-library code yet (golang.org/x/tools).
 VULN_BINS = cigua cigua-guard cigua-operator cigua-worker cigua-broker
 vuln:
-	@test -x bin/tools/govulncheck || GOBIN=$(CURDIR)/bin/tools $(GO) install golang.org/x/vuln/cmd/govulncheck@latest
+	@test -x bin/tools/govulncheck || GOBIN=$(CURDIR)/bin/tools $(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	@mkdir -p bin/vuln
 	@for b in $(VULN_BINS); do $(GO) build -o bin/vuln/$$b ./cmd/$$b || exit 1; done
 	@for b in $(VULN_BINS); do echo "== $$b"; bin/tools/govulncheck -mode=binary bin/vuln/$$b || exit 1; done
@@ -78,7 +89,7 @@ proto-python:
 	uv run --with grpcio-tools==1.71.0 python -m grpc_tools.protoc -I contracts/proto --python_out=sdk/python/src --grpc_python_out=sdk/python/src --pyi_out=sdk/python/src contracts/proto/cigua/plugin/v1/plugin.proto
 
 crds:
-	@test -x bin/tools/controller-gen || GOBIN=$(CURDIR)/bin/tools $(GO) install sigs.k8s.io/controller-tools/cmd/controller-gen@latest
+	@test -x bin/tools/controller-gen || GOBIN=$(CURDIR)/bin/tools $(GO) install sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_GEN_VERSION)
 	bin/tools/controller-gen object paths=./api/...
 	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/cigua/crds
 	$(GO) run ./hack/crdversions deploy/helm/cigua/crds

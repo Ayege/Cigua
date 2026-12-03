@@ -151,12 +151,13 @@ func TestGuardConfigRendersConfigMap(t *testing.T) {
 func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 	s := scheme(t)
 	base := 10
-	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u2"}, Spec: v1alpha1.RedTeamCampaignSpec{
+	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u2", Generation: 1}, Spec: v1alpha1.RedTeamCampaignSpec{
 		Target: "http://chat.ai.svc/v1", Model: "m", Schedule: "0 2 * * *", Suites: []string{"full"}, Baseline: &base,
 		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}, JudgePluginsConfigMap: "judges"}}
 	finished := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow",
-		"metadata": map[string]any{"name": "cigua-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"cigua.dev/campaign": "nightly"}},
+		"metadata": map[string]any{"name": "cigua-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"cigua.dev/campaign": "nightly"},
+			"annotations": map[string]any{GenerationAnnotation: "1"}},
 		"status": map[string]any{"phase": "Failed", "finishedAt": "2026-12-01T02:10:00Z", "nodes": map[string]any{
 			"n1": map[string]any{"outputs": map[string]any{"parameters": []any{map[string]any{"name": "report",
 				"value": `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`}}}}}},

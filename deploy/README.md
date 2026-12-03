@@ -10,5 +10,5 @@
 | `falco/` | Falco rules for AI workloads (validated with `falco -V`) |
 | `custodian/` | Cloud Custodian AI inventory policies (validated with `custodian validate`) |
 | `otel/` | OTel Collector config for zero-code traffic discovery (OBI spans) |
-| `otel/siem/` | OTel Collector (contrib) pipelines that forward Cigua's OCSF CloudEvents to Splunk, Elastic, Datadog, Sentinel, Google SecOps and AWS Security Lake; one file per SIEM, merged with `--config` ([integrations](../docs/integrations.md#siem), ADR-0037; checked by `hack/e2e/siem.sh` in CI) |
+| `otel/siem/` | OTel Collector (contrib) pipelines that forward Cigua's OCSF CloudEvents to Splunk, Elastic, Datadog, Sentinel, Google SecOps and AWS Security Lake; one file per SIEM, merged with `--config`. The receiver accepts only senders that present the `Authorization` header in `CIGUA_SIEM_AUTHORIZATION` (the collector does not start without it), and every exporter queues on disk (`file_storage` in `CIGUA_SIEM_QUEUE_DIR`, default `/var/lib/otelcol/file_storage`: mount a persistent volume) and retries, so a SIEM outage or a restart does not lose events ([integrations](../docs/integrations.md#siem), ADR-0037; checked by `hack/e2e/siem.sh` in CI) |
 | `grafana/` | Grafana dashboard for guard metrics |

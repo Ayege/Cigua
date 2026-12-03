@@ -2,6 +2,7 @@ package guard
 
 import (
 	"net/url"
+	"path"
 	"strings"
 
 	"github.com/ayege/cigua/catalog"
@@ -35,18 +36,34 @@ var routes = func() []route {
 	return out
 }()
 
-// normPath lower-cases a path and drops its query, fragment and trailing /.
-func normPath(path string) string {
-	p := strings.ToLower(path)
+// pathSegments splits a request path the way an upstream reads it: without
+// query and fragment, each segment without its path parameters (";x=1")
+// and percent-decoded.
+func pathSegments(p string) []string {
 	if i := strings.IndexAny(p, "?#"); i >= 0 {
 		p = p[:i]
 	}
-	return strings.TrimRight(p, "/")
+	segs := strings.Split(p, "/")
+	for i, s := range segs {
+		s, _, _ = strings.Cut(s, ";")
+		segs[i] = unescape(s)
+	}
+	return segs
+}
+
+// normPath returns the path routes are matched against: pathSegments in
+// lower case, without dot segments and repeated or trailing slashes.
+func normPath(p string) string {
+	p = strings.ToLower(strings.Join(pathSegments(p), "/"))
+	if p == "" {
+		return ""
+	}
+	return strings.TrimRight(path.Clean(p), "/")
 }
 
 // routeFormat returns the format of a provider path, if one matches.
-func routeFormat(path string) (Format, bool) {
-	p := normPath(path)
+func routeFormat(p string) (Format, bool) {
+	p = normPath(p)
 	for _, r := range routes {
 		if catalog.MatchPath(r.pattern, p) {
 			return r.format, true
@@ -57,23 +74,38 @@ func routeFormat(path string) (Format, bool) {
 
 // modelFromPath returns the model a provider names in the path rather than
 // the body: Bedrock /model/{id}/..., Gemini and Vertex .../models/{id}:verb,
-// Azure OpenAI /openai/deployments/{name}/...
-func modelFromPath(path string) string {
-	p := path
-	if i := strings.IndexAny(p, "?#"); i >= 0 {
-		p = p[:i]
+// Azure OpenAI /openai/deployments/{name}/... Only a provider path names a
+// model: on any other path the segment is whatever the client typed.
+func modelFromPath(p string) string {
+	if f, ok := routeFormat(p); !ok || f == FormatJSON {
+		return ""
 	}
-	segs := strings.Split(p, "/")
+	segs := pathSegments(p)
 	for i := 0; i < len(segs)-1; i++ {
-		switch segs[i] {
+		switch strings.ToLower(segs[i]) {
 		case "model", "deployments":
-			return unescape(segs[i+1])
+			return segs[i+1]
 		case "models":
 			name, _, _ := strings.Cut(segs[i+1], ":")
-			return unescape(name)
+			return name
 		}
 	}
 	return ""
+}
+
+// streamPath reports a provider path whose last segment asks for a stream:
+// Bedrock .../converse-stream and .../invoke-with-response-stream, Gemini
+// and Vertex ...:streamGenerateContent and ...:streamRawPredict.
+func streamPath(p string) bool {
+	if f, ok := routeFormat(p); !ok || f == FormatJSON {
+		return false
+	}
+	p = normPath(p)
+	last := p[strings.LastIndex(p, "/")+1:]
+	if i := strings.LastIndex(last, ":"); i >= 0 {
+		return strings.HasPrefix(last[i+1:], "stream")
+	}
+	return strings.HasSuffix(last, "-stream")
 }
 
 func unescape(s string) string {

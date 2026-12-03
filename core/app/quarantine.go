@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"sort"
 	"strings"
@@ -27,7 +26,23 @@ type Quarantines struct {
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
 	fromCRD func() []domain.Quarantine
+	// soonest is the earliest end among runtime entries (zero: none ends),
+	// so a check scans them only when one may have expired.
+	soonest time.Time
+	// Expiries wait in pending for the worker: recording a release or
+	// deleting a stored entry is I/O, never done by a request.
+	pending []expiry
+	tried   map[string]time.Time // stored entries: when their expiry was last queued
+	idle    chan struct{}        // set while the worker runs; closed when it stops
 }
+
+const (
+	// maxPendingExpiries bounds the worker's backlog; what does not fit stays
+	// expired where it is and is queued by a later check.
+	maxPendingExpiries = 1024
+	// expireRetry spaces the attempts to delete one expired stored entry.
+	expireRetry = time.Minute
+)
 
 // ErrQuarantineInvalid rejects an entry without one exact identity.
 var ErrQuarantineInvalid = errors.New("a quarantine names one agent identity (no globs) and an approver")
@@ -43,7 +58,7 @@ func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
 func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 	got, err := q.add(e)
 	if err == nil {
-		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock,
+		q.record(domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock,
 			Control: domain.ControlPolicy, Agent: got.Agent, Actor: got.By, Reasons: []string{got.Reason}})
 	}
 	return got, err
@@ -68,6 +83,9 @@ func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 		q.runtime = map[string]domain.Quarantine{}
 	}
 	q.runtime[e.Agent] = e
+	if !e.Until.IsZero() && (q.soonest.IsZero() || e.Until.Before(q.soonest)) {
+		q.soonest = e.Until
+	}
 	return e, nil
 }
 
@@ -76,7 +94,7 @@ func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 func (q *Quarantines) Lift(agent string) bool {
 	ok := q.lift(agent)
 	if ok {
-		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent})
+		q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent})
 	}
 	return ok
 }
@@ -95,14 +113,33 @@ func (q *Quarantines) lift(agent string) bool {
 	return ok
 }
 
-// Get reports whether an identity is quarantined now.
+// Get reports whether an identity is quarantined now. It runs on every
+// guarded request: a map lookup, plus one cached list with a shared store.
 func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	if q == nil || agent == "" {
 		return domain.Quarantine{}, false
 	}
-	for _, e := range q.List() {
-		if e.Agent == agent {
-			return e, true
+	now := q.Clock.Now()
+	q.mu.Lock()
+	src, store := q.fromCRD, q.Store
+	q.sweep(now)
+	e, ok := q.runtime[agent]
+	q.mu.Unlock()
+	if ok && live(e, now) {
+		return e, true
+	}
+	if store != nil {
+		for _, e := range q.stored(store, now) {
+			if e.Agent == agent {
+				return e, true
+			}
+		}
+	}
+	if src != nil {
+		for _, e := range src() {
+			if e.Agent == agent && live(e, now) {
+				return e, true
+			}
 		}
 	}
 	return domain.Quarantine{}, false
@@ -113,30 +150,19 @@ func (q *Quarantines) List() []domain.Quarantine {
 	if q == nil {
 		return nil
 	}
-	q.mu.Lock()
-	src := q.fromCRD
 	now := q.Clock.Now()
-	var out, expired []domain.Quarantine
-	for agent, e := range q.runtime {
-		if live(e, now) {
-			out = append(out, e)
-			continue
-		}
-		// quarantined -> released by expiry: drop the entry and record the
-		// release, as Lift does for a manual one.
-		delete(q.runtime, agent)
-		expired = append(expired, e)
-	}
-	store := q.Store
-	q.mu.Unlock()
-	for _, e := range expired {
-		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
-			Control: domain.ControlPolicy, Agent: e.Agent, Reasons: []string{"quarantine expired at " + e.Until.UTC().Format(time.RFC3339)}})
-	}
+	q.mu.Lock()
+	src, store := q.fromCRD, q.Store
+	q.sweep(now)
+	var out []domain.Quarantine
 	seen := map[string]bool{}
-	for _, e := range out {
-		seen[e.Agent] = true
+	for _, e := range q.runtime {
+		if live(e, now) {
+			seen[e.Agent] = true
+			out = append(out, e)
+		}
 	}
+	q.mu.Unlock()
 	add := func(es []domain.Quarantine) {
 		for _, e := range es {
 			if live(e, now) && !seen[e.Agent] {
@@ -146,18 +172,149 @@ func (q *Quarantines) List() []domain.Quarantine {
 		}
 	}
 	if store != nil {
-		ctx, cancel := storeCtx()
-		es, err := store.List(ctx)
-		cancel()
-		if err == nil {
-			add(es)
-		}
+		add(q.stored(store, now))
 	}
 	if src != nil {
 		add(src())
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out
+}
+
+// sweep drops the runtime entries that expired and queues their release.
+// The caller holds q.mu.
+func (q *Quarantines) sweep(now time.Time) {
+	if q.soonest.IsZero() || now.Before(q.soonest) {
+		return
+	}
+	q.soonest = time.Time{}
+	for agent, e := range q.runtime {
+		if !live(e, now) && q.enqueue(expiry{e: e, at: now}) {
+			delete(q.runtime, agent)
+			continue
+		}
+		if !e.Until.IsZero() && (q.soonest.IsZero() || e.Until.Before(q.soonest)) {
+			q.soonest = e.Until
+		}
+	}
+}
+
+// stored returns the live entries of the shared store and queues the expiry
+// of the others. Only what the API stored is the guard's to delete; a
+// resource made by hand is lifted by its owner.
+func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) []domain.Quarantine {
+	ctx, cancel := storeCtx()
+	es, err := store.List(ctx)
+	cancel()
+	if err != nil {
+		return nil
+	}
+	out := make([]domain.Quarantine, 0, len(es))
+	var expired []domain.Quarantine
+	for _, e := range es {
+		switch {
+		case live(e, now):
+			out = append(out, e)
+		case e.Source == "api":
+			expired = append(expired, e)
+		}
+	}
+	if len(expired) == 0 {
+		return out
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for agent, at := range q.tried {
+		if now.Sub(at) >= expireRetry {
+			delete(q.tried, agent)
+		}
+	}
+	for _, e := range expired {
+		// The entry stays listed until the delete shows in the store's
+		// cache, or for as long as the delete fails: ask once per interval.
+		if _, recent := q.tried[e.Agent]; recent || !q.enqueue(expiry{e: e, at: now, store: store}) {
+			continue
+		}
+		if q.tried == nil {
+			q.tried = map[string]time.Time{}
+		}
+		q.tried[e.Agent] = now
+	}
+	return out
+}
+
+// expiry is an entry seen past its end: in memory (already dropped) or in
+// the shared store (still to delete).
+type expiry struct {
+	e     domain.Quarantine
+	at    time.Time
+	store ports.QuarantineStore
+}
+
+// enqueue hands an expiry to the worker, starting it when it is not running;
+// false when the backlog is full. The caller holds q.mu.
+func (q *Quarantines) enqueue(x expiry) bool {
+	if len(q.pending) >= maxPendingExpiries {
+		return false
+	}
+	q.pending = append(q.pending, x)
+	if q.idle == nil {
+		q.idle = make(chan struct{})
+		go q.drain()
+	}
+	return true
+}
+
+func (q *Quarantines) drain() {
+	for {
+		q.mu.Lock()
+		if len(q.pending) == 0 {
+			q.pending = nil
+			close(q.idle)
+			q.idle = nil
+			q.mu.Unlock()
+			return
+		}
+		x := q.pending[0]
+		q.pending = q.pending[1:]
+		q.mu.Unlock()
+		q.expire(x)
+	}
+}
+
+// Wait blocks until the expiries seen so far are handled (tests and graceful
+// shutdown).
+func (q *Quarantines) Wait() {
+	q.mu.Lock()
+	idle := q.idle
+	q.mu.Unlock()
+	if idle != nil {
+		<-idle
+	}
+}
+
+// expire is quarantined -> released by expiry, for memory and store entries
+// alike: the release is recorded once, as Lift does for a manual one. With a
+// store only the replica whose delete went through records it.
+func (q *Quarantines) expire(x expiry) {
+	if x.store != nil {
+		ctx, cancel := storeCtx()
+		ok, err := x.store.Expire(ctx, x.e.Agent, x.at)
+		cancel()
+		if err != nil || !ok {
+			return
+		}
+	}
+	q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
+		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{"quarantine expired at " + x.e.Until.UTC().Format(time.RFC3339)}})
+}
+
+// record publishes with a deadline: a sink that does not answer holds an API
+// call or the expiry worker for storeTimeout at most.
+func (q *Quarantines) record(e domain.DecisionEvent) {
+	ctx, cancel := storeCtx()
+	defer cancel()
+	q.Decisions.Record(ctx, e)
 }
 
 func live(e domain.Quarantine, now time.Time) bool { return e.Until.IsZero() || now.Before(e.Until) }

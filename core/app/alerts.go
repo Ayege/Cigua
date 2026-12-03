@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,12 @@ import (
 const (
 	// MaxSuppressionTTL is the longest a suppression may last.
 	MaxSuppressionTTL = 30 * 24 * time.Hour
+	// A channel that failed is retried at the following evaluations with a
+	// doubling backoff (at least the wait the channel asked for), then given
+	// up after alertDeliveryAttempts in all.
+	alertDeliveryAttempts = 6
+	alertRetryBase        = 30 * time.Second
+	alertRetryMax         = 15 * time.Minute
 	// alertCountCap bounds the records read per rule evaluation; counts at
 	// the cap are reported as at least the cap.
 	alertCountCap = 10000
@@ -201,8 +208,10 @@ func (uc *Suppressions) record(ctx context.Context, kind domain.DecisionKind, s 
 }
 
 // Alerts evaluates alert rules over the store and delivers the alerts that
-// fire. A rule fires at most once per cooldown (deduplicated in memory; a
-// restart may repeat the last alert once).
+// fire. A rule fires at most once per cooldown; each channel is sent a
+// firing's alert at most once, and a channel that failed is retried. The
+// state is rebuilt after a restart from the alert events in DecisionStore,
+// so Log must write there (a crash during a delivery may repeat that alert).
 type Alerts struct {
 	FindingStore   ports.FindingStore
 	DecisionStore  ports.DecisionStore
@@ -213,13 +222,29 @@ type Alerts struct {
 	Suppressions   *Suppressions // optional
 	Notifier       ports.AlertNotifier
 	Clock          ports.Clock
-	Log            *DecisionLog // optional: records alert_fired
+	Log            *DecisionLog // optional: records alert_fired and delivery outcomes
 	// LinkBase prefixes links to the matching records, e.g. the console URL
 	// or the store's "https://…/v1"; the link is LinkBase/<collection>?q=…
 	LinkBase string
 
-	mu   sync.Mutex
-	last map[string]time.Time
+	run      sync.Mutex // one evaluation at a time: a delivery is never sent twice
+	restored bool       // the firings were read back from the decision log
+	mu       sync.Mutex
+	firings  map[string]*firing // the last firing of each rule, by rule name
+}
+
+// firing is one firing of a rule and where its delivery stands.
+type firing struct {
+	at      time.Time
+	alert   domain.Alert
+	pending map[string]*delivery // channels that have not taken the alert yet
+	failed  []string             // channels given up
+}
+
+// delivery counts the failed attempts on one channel and holds the next.
+type delivery struct {
+	attempts int
+	next     time.Time
 }
 
 // Validate checks every rule against the views and the query language.
@@ -232,6 +257,9 @@ func (uc *Alerts) Validate() error {
 		seen[r.Name] = true
 		if r.Window <= 0 || len(r.Channels) == 0 || r.Threshold < 0 {
 			return fmt.Errorf("%w: rule %s needs a window, a channel and a threshold of at least 1", ErrAlert, r.Name)
+		}
+		if r.Window < time.Second || r.Cooldown != 0 && r.Cooldown < time.Second {
+			return fmt.Errorf("%w: rule %s: window and cooldown must be at least 1s", ErrAlert, r.Name)
 		}
 		if _, _, err := uc.query(r, time.Now()); err != nil {
 			return fmt.Errorf("rule %s: %w", r.Name, err)
@@ -272,11 +300,20 @@ func (uc *Alerts) query(r domain.AlertRule, now time.Time) (domain.View, domain.
 	return view, q, nil
 }
 
-// Evaluate checks every rule once and returns the alerts that fired. A rule
-// whose query or delivery fails is skipped and reported in the error; the
-// other rules still run.
+// Evaluate checks every rule once and returns the alerts that fired, and
+// retries the deliveries that earlier firings still owe. A rule whose query
+// or delivery fails is reported in the error; the other rules still run.
 func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
+	uc.run.Lock()
+	defer uc.run.Unlock()
 	now := uc.Clock.Now()
+	if !uc.restored {
+		// Without the state a rule in its cooldown would fire again.
+		if err := uc.restore(ctx, now); err != nil {
+			return nil, fmt.Errorf("alert state: %w", err)
+		}
+		uc.restored = true
+	}
 	var fired []domain.Alert
 	var errs []error
 	for _, r := range uc.Rules {
@@ -293,11 +330,32 @@ func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 
 func (uc *Alerts) evaluate(ctx context.Context, r domain.AlertRule, now time.Time) (domain.Alert, bool, error) {
 	uc.mu.Lock()
-	if uc.last == nil {
-		uc.last = map[string]time.Time{}
-	}
-	last := uc.last[r.Name]
+	f := uc.firings[r.Name]
 	uc.mu.Unlock()
+	var last time.Time
+	if f != nil {
+		last = f.at
+	}
+	a, fired, err := uc.trip(ctx, r, last, now)
+	if fired {
+		// A new firing replaces what the previous one still owed.
+		f = &firing{at: now, alert: a, pending: map[string]*delivery{}}
+		for _, ch := range r.Channels {
+			f.pending[ch] = &delivery{}
+		}
+		uc.mu.Lock()
+		if uc.firings == nil {
+			uc.firings = map[string]*firing{}
+		}
+		uc.firings[r.Name] = f
+		uc.mu.Unlock()
+	}
+	return a, fired, errors.Join(err, uc.deliver(ctx, r, f, now, fired))
+}
+
+// trip reports whether the rule fires now: its cooldown since the last
+// firing is over and enough records match.
+func (uc *Alerts) trip(ctx context.Context, r domain.AlertRule, last, now time.Time) (domain.Alert, bool, error) {
 	if r.StateAt(last, now) == domain.AlertRuleFiring {
 		return domain.Alert{}, false, nil // within the cooldown of the last firing
 	}
@@ -315,35 +373,233 @@ func (uc *Alerts) evaluate(ctx context.Context, r domain.AlertRule, now time.Tim
 	} else {
 		n, hidden, err = recordSource[domain.DecisionEvent]{uc.DecisionStore, uc.DecisionFields}.count(ctx, q, sup)
 	}
-	if err != nil {
+	if err != nil || n < max(r.Threshold, 1) {
 		return domain.Alert{}, false, err
 	}
-	threshold := max(r.Threshold, 1)
-	if n < threshold {
-		return domain.Alert{}, false, nil
-	}
+	return uc.alert(r, view, q, now, n, hidden), true, nil
+}
+
+// alert builds the alert of a firing at now.
+func (uc *Alerts) alert(r domain.AlertRule, view domain.View, q domain.Query, now time.Time, n, hidden int) domain.Alert {
 	text := strings.TrimSpace(view.Query + " " + r.Query)
 	a := domain.Alert{Rule: r.Name, Severity: r.Severity, Count: n, Suppressed: hidden, Collection: view.Collection, Query: text,
-		Since: q.Since, Until: now, DedupKey: r.Name + ":" + strconv.FormatInt(now.Unix()/int64(r.EffectiveCooldown().Seconds()), 10)}
+		Since: q.Since, Until: now, DedupKey: r.DedupKey(now)}
 	if uc.LinkBase != "" {
 		a.Link = strings.TrimRight(uc.LinkBase, "/") + "/" + view.Collection + "?q=" + url.QueryEscape(text)
 	}
-	var errs []error
-	for _, ch := range r.Channels {
-		if err := uc.Notifier.Notify(ctx, ch, a); err != nil {
-			errs = append(errs, fmt.Errorf("channel %s: %w", ch, err))
+	return a
+}
+
+// Reason prefixes of the alert events: they name the firing, its counts and
+// the channels. restore reads them back, so they are a stored format.
+const (
+	reasonRule        = "rule "
+	reasonRecords     = " records"
+	reasonSuppressed  = "suppressed: "
+	reasonDedup       = "dedup: "
+	reasonDelivered   = "delivered: "
+	reasonUndelivered = "undelivered: "
+	reasonFailed      = "failed: "
+)
+
+// reasonValues returns what follows prefix in the event's reasons.
+func reasonValues(e domain.DecisionEvent, prefix string) []string {
+	var out []string
+	for _, r := range e.Reasons {
+		if v, ok := strings.CutPrefix(r, prefix); ok {
+			out = append(out, v)
 		}
 	}
-	if len(errs) == len(r.Channels) {
-		// Nobody was told: not fired, so the next evaluation retries.
-		return domain.Alert{}, false, errors.Join(errs...)
+	return out
+}
+
+// restore rebuilds the last firing of each rule, and what it still owes its
+// channels, from the alert events of the decision log. An event that no
+// longer matches a rule is skipped: that rule may fire once more.
+func (uc *Alerts) restore(ctx context.Context, now time.Time) error {
+	if uc.DecisionStore == nil || len(uc.Rules) == 0 {
+		return nil
+	}
+	rules := map[string]domain.AlertRule{}
+	horizon := alertDeliveryAttempts * alertRetryMax // a firing's deliveries end within it
+	for _, r := range uc.Rules {
+		rules[r.Name] = r
+		horizon = max(horizon, r.EffectiveCooldown())
+	}
+	q, err := uc.DecisionFields.Parse("kind:"+string(domain.KindAlertFired)+","+string(domain.KindAlertDelivered)+","+string(domain.KindAlertDeliveryFailed), now)
+	if err != nil {
+		return err
+	}
+	q.Since, q.Asc, q.Limit = now.Add(-horizon), true, MaxQueryLimit
+	var events []domain.DecisionEvent
+	for {
+		page, err := uc.DecisionStore.Query(ctx, q)
+		if err != nil {
+			return err
+		}
+		events = append(events, page.Items...)
+		if page.Next == "" {
+			break
+		}
+		q.Cursor = page.Next
+	}
+	// Oldest first; a firing comes before the outcomes recorded with it.
+	slices.SortStableFunc(events, func(a, b domain.DecisionEvent) int {
+		if c := a.Time.Compare(b.Time); c != 0 || a.Kind == b.Kind {
+			return c
+		}
+		if a.Kind == domain.KindAlertFired {
+			return -1
+		}
+		if b.Kind == domain.KindAlertFired {
+			return 1
+		}
+		return 0
+	})
+	firings := map[string]*firing{}
+	for _, e := range events {
+		key := strings.Join(reasonValues(e, reasonDedup), "")
+		r, ok := rules[domain.DedupKeyRule(key)]
+		if !ok {
+			continue
+		}
+		if e.Kind == domain.KindAlertFired {
+			if f := uc.restoreFiring(r, e, key); f != nil {
+				firings[r.Name] = f
+			}
+			continue
+		}
+		f := firings[r.Name]
+		if f == nil || f.alert.DedupKey != key {
+			continue
+		}
+		for _, ch := range reasonValues(e, reasonDelivered) {
+			delete(f.pending, ch)
+		}
+		for _, ch := range reasonValues(e, reasonFailed) {
+			if f.pending[ch] != nil {
+				delete(f.pending, ch)
+				f.failed = append(f.failed, ch)
+			}
+		}
 	}
 	uc.mu.Lock()
-	uc.last[r.Name] = now
+	uc.firings = firings
 	uc.mu.Unlock()
-	uc.Log.Record(ctx, domain.DecisionEvent{Kind: domain.KindAlertFired, Time: now,
-		Reasons: []string{"rule " + r.Name + ": " + strconv.Itoa(n) + " records", a.Query}})
-	return a, true, errors.Join(errs...)
+	return nil
+}
+
+// restoreFiring rebuilds a firing from its alert_fired event (nil when the
+// event does not parse or the rule's view is gone).
+func (uc *Alerts) restoreFiring(r domain.AlertRule, e domain.DecisionEvent, key string) *firing {
+	view, q, err := uc.query(r, e.Time)
+	if err != nil || len(e.Reasons) == 0 {
+		return nil
+	}
+	count, ok := strings.CutPrefix(e.Reasons[0], reasonRule+r.Name+": ")
+	n, err := strconv.Atoi(strings.TrimSuffix(count, reasonRecords))
+	if !ok || err != nil {
+		return nil
+	}
+	hidden, _ := strconv.Atoi(strings.Join(reasonValues(e, reasonSuppressed), ""))
+	f := &firing{at: e.Time, alert: uc.alert(r, view, q, e.Time, n, hidden), pending: map[string]*delivery{}}
+	f.alert.DedupKey = key
+	for _, ch := range reasonValues(e, reasonUndelivered) {
+		if slices.Contains(r.Channels, ch) {
+			f.pending[ch] = &delivery{attempts: 1, next: e.Time.Add(alertRetryBase)}
+		}
+	}
+	return f
+}
+
+// deliver sends the firing's alert to the channels that are owed it and
+// due. A channel that took the alert is never sent it again, nor is one that
+// may hold it; one that keeps failing is given up after
+// alertDeliveryAttempts. Every failed attempt is in the returned error, and
+// the outcomes are recorded in the decision log.
+func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, now time.Time, first bool) error {
+	if f == nil {
+		return nil
+	}
+	uc.mu.Lock()
+	var due []string
+	for _, ch := range r.Channels {
+		if d := f.pending[ch]; d != nil && !now.Before(d.next) && !slices.Contains(due, ch) {
+			due = append(due, ch)
+		}
+	}
+	uc.mu.Unlock()
+	if len(due) == 0 && !first {
+		return nil
+	}
+	// The channels are notified together: a slow one does not hold the rest.
+	results := make([]error, len(due))
+	var wg sync.WaitGroup
+	for i, ch := range due {
+		wg.Go(func() { results[i] = uc.Notifier.Notify(ctx, ch, f.alert) })
+	}
+	wg.Wait()
+	stopping := ctx.Err() != nil
+	key := reasonDedup + f.alert.DedupKey
+	fired := domain.DecisionEvent{Kind: domain.KindAlertFired, Time: now,
+		Reasons: []string{reasonRule + r.Name + ": " + strconv.Itoa(f.alert.Count) + reasonRecords, f.alert.Query, key}}
+	if f.alert.Suppressed > 0 {
+		fired.Reasons = append(fired.Reasons, reasonSuppressed+strconv.Itoa(f.alert.Suppressed))
+	}
+	var events []domain.DecisionEvent
+	var errs []error
+	if stopping {
+		errs = append(errs, ctx.Err())
+	}
+	uc.mu.Lock()
+	for i, ch := range due {
+		d, err := f.pending[ch], results[i]
+		if err == nil {
+			delete(f.pending, ch)
+			fired.Reasons = append(fired.Reasons, reasonDelivered+ch)
+			if !first {
+				events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDelivered, Time: now,
+					Reasons: []string{"rule " + r.Name + ": channel " + ch + " took the alert on a retry", key, reasonDelivered + ch}})
+			}
+			continue
+		}
+		if stopping {
+			// Shutting down: the attempt does not count.
+			fired.Reasons = append(fired.Reasons, reasonUndelivered+ch)
+			continue
+		}
+		errs = append(errs, fmt.Errorf("channel %s: %w", ch, err))
+		var de *domain.AlertDeliveryError
+		unknown := errors.As(err, &de) && de.Unknown
+		if d.attempts++; d.attempts < alertDeliveryAttempts && !unknown {
+			wait := alertRetryBase << (d.attempts - 1)
+			if de != nil {
+				wait = max(wait, de.RetryAfter)
+			}
+			d.next = now.Add(min(wait, alertRetryMax))
+			fired.Reasons = append(fired.Reasons, reasonUndelivered+ch)
+			continue
+		}
+		delete(f.pending, ch)
+		f.failed = append(f.failed, ch)
+		why := "given up after " + strconv.Itoa(d.attempts) + " attempts"
+		if unknown {
+			// Sending again could open a second ticket.
+			why = "may hold the alert: not sent again"
+		}
+		errs = append(errs, fmt.Errorf("channel %s: %s", ch, why))
+		events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDeliveryFailed, Time: now,
+			Reasons: []string{"rule " + r.Name + ": channel " + ch + " " + why, key, reasonFailed + ch, err.Error()}})
+	}
+	uc.mu.Unlock()
+	if first {
+		events = append([]domain.DecisionEvent{fired}, events...)
+	}
+	// Recorded also when ctx has ended: the next process reads it back.
+	for _, e := range events {
+		uc.Log.Record(context.WithoutCancel(ctx), e)
+	}
+	return errors.Join(errs...)
 }
 
 // Run evaluates the rules every interval until ctx ends, reporting errors
@@ -366,19 +622,32 @@ func (uc *Alerts) Run(ctx context.Context, every time.Duration, report func(erro
 	}
 }
 
-// RuleStatus is one rule and when it last fired (zero if never, since start).
+// RuleStatus is one rule and when it last fired (zero if never, as far back
+// as the decision log was read at start).
+// Pending lists the channels the last firing has not reached yet (they are
+// retried), Failed the channels it gave up on.
 type RuleStatus struct {
-	Rule      domain.AlertRule
-	LastFired time.Time
+	Rule            domain.AlertRule
+	LastFired       time.Time
+	Pending, Failed []string
 }
 
-// Status lists the rules with their last firing.
+// Status lists the rules with their last firing and its delivery.
 func (uc *Alerts) Status() []RuleStatus {
 	uc.mu.Lock()
 	defer uc.mu.Unlock()
 	out := make([]RuleStatus, 0, len(uc.Rules))
 	for _, r := range uc.Rules {
-		out = append(out, RuleStatus{Rule: r, LastFired: uc.last[r.Name]})
+		st := RuleStatus{Rule: r}
+		if f := uc.firings[r.Name]; f != nil {
+			st.LastFired, st.Failed = f.at, slices.Clone(f.failed)
+			for _, ch := range r.Channels {
+				if f.pending[ch] != nil && !slices.Contains(st.Pending, ch) {
+					st.Pending = append(st.Pending, ch)
+				}
+			}
+		}
+		out = append(out, st)
 	}
 	return out
 }

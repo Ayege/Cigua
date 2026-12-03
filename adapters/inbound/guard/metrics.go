@@ -1,8 +1,18 @@
 package guard
 
 import (
+	"strings"
+	"sync"
+
 	"github.com/prometheus/client_golang/prometheus"
 )
+
+// MaxModelLabels caps the distinct values of the model label in one process.
+// The model name comes from the request, so without a cap a client could
+// create time series without limit. Further names are counted as "other".
+const MaxModelLabels = 256
+
+const maxModelLabelLen = 128
 
 // Metrics are the guard's Prometheus metrics (scraped and/or exported via OTel).
 type Metrics struct {
@@ -15,6 +25,41 @@ type Metrics struct {
 	// Shadow counts shadow-detector evaluations (ADR-0035) by outcome:
 	// agree, disagree or error. The agreement rate is the promotion signal.
 	Shadow *prometheus.CounterVec
+
+	modelMu sync.Mutex
+	models  map[string]bool // model label values handed out, at most MaxModelLabels
+}
+
+// modelLabel returns the value of the model label for a model name: cut to
+// a fixed length and character set, and "other" once MaxModelLabels names
+// were seen. A known model (one the operator priced) always keeps its name.
+func (m *Metrics) modelLabel(model string, known bool) string {
+	if len(model) > maxModelLabelLen {
+		model = model[:maxModelLabelLen]
+	}
+	b := []byte(model)
+	for i, c := range b {
+		alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+		if !alnum && strings.IndexByte("._-:/@+", c) < 0 {
+			b[i] = '_'
+		}
+	}
+	label := string(b)
+	if known {
+		return label
+	}
+	m.modelMu.Lock()
+	defer m.modelMu.Unlock()
+	if !m.models[label] {
+		if len(m.models) >= MaxModelLabels {
+			return "other"
+		}
+		if m.models == nil {
+			m.models = map[string]bool{}
+		}
+		m.models[label] = true
+	}
+	return label
 }
 
 // NewMetrics registers the metrics on reg.

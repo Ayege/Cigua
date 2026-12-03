@@ -34,7 +34,7 @@ func TestAdapters(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"answer":"custom ` + body["q"].(string) + `"}}`))
 		case "/blocked/chat/completions":
 			w.WriteHeader(403)
-			_, _ = w.Write([]byte(`{"error":{"message":"Blocked by Cigua"}}`))
+			_, _ = w.Write([]byte(`{"error":{"message":"Blocked by Cigua security policy (CG-PI-001)","type":"cigua_policy_violation","code":"blocked"}}`))
 		}
 	}))
 	defer srv.Close()

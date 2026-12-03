@@ -191,7 +191,7 @@ func TestBedrockConverseStream(t *testing.T) {
 		event("contentBlockDelta", `{"contentBlockIndex":1,"delta":{"toolUse":{"input":"true}"}}}`),
 		event("contentBlockStop", `{"contentBlockIndex":1}`),
 	}, nil)
-	p := parseStream(FormatBedrockConverse, mustEvents(t, tool))
+	p := mustEventStream(t, FormatBedrockConverse, tool)
 	if len(p.calls) != 1 || p.calls[0].tool != "delete_users" || p.calls[0].args["all"] != true {
 		t.Fatalf("tool use not reassembled: %+v", p.calls)
 	}
@@ -235,22 +235,19 @@ func TestEventStreamFailsClosed(t *testing.T) {
 	}
 }
 
-func mustEvents(t *testing.T, b []byte) [][]byte {
+func mustEventStream(t *testing.T, f Format, b []byte) *parsed {
 	t.Helper()
-	ev, err := eventStreamEvents(b)
+	p, err := parseEventStream(f, b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ev
+	return p
 }
 
 func FuzzEventStream(f *testing.F) {
 	f.Add(event("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"hi"}}`))
 	f.Add([]byte{0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
 	f.Fuzz(func(t *testing.T, b []byte) {
-		ev, err := eventStreamEvents(b)
-		if err == nil {
-			_ = parseStream(FormatBedrockConverse, ev)
-		}
+		_, _ = parseEventStream(FormatBedrockConverse, b)
 	})
 }

@@ -2,27 +2,44 @@
 # (contrib distribution), maturity plan 11.3, ADR-0037.
 #
 # Cigua already emits OCSF CloudEvents (guard.sink, worker.sink, store.sink).
-# Point the sink at this collector (http://cigua-siem:8088/events); each
-# event becomes one log record whose body is the CloudEvent JSON with the
-# OCSF finding in `data`. Pick SIEMs by adding their files:
+# Point the sink at this collector; each event becomes one log record whose
+# body is the CloudEvent JSON with the OCSF finding in `data`. Pick SIEMs by
+# adding their files:
 #   otelcol-contrib --config base.yaml --config splunk.yaml --config elastic.yaml
 # Maps merge across files, so each SIEM file adds its exporter and its own
 # pipeline. Secrets come from environment variables (a Secret).
 #
-# Status: written against the contrib component docs; not yet run by
-# hack/e2e/siem.sh in CI (needs Docker or the collector binary).
+# Senders are authenticated: CIGUA_SIEM_AUTHORIZATION holds the exact
+# Authorization header they must send, and the collector does not start
+# without it. An alert channel sends it with headersEnv. A sink takes it from
+# its URL, as Basic credentials (a token of URL-safe characters):
+#   CIGUA_SIEM_AUTHORIZATION="Basic $(printf 'cigua:%s' "$TOKEN" | base64)"
+#   guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
+# The header crosses the network in clear unless the receiver has `tls`
+# (cert_file, key_file); keep the port closed to everything but Cigua.
+#
+# Events wait on disk (file_storage) until the SIEM has taken them, so a SIEM
+# outage or a collector restart does not lose them. Give CIGUA_SIEM_QUEUE_DIR
+# a volume that outlives the pod. No batch processor: it would hold accepted
+# events in memory, so each exporter batches out of its queue instead. When a
+# queue is full the receiver answers with an error and Cigua's publisher sees
+# it.
+#
+# Status: checked as YAML and against the component documentation of
+# collector v0.166.0; hack/e2e/siem.sh runs it (needs Docker or the collector
+# binary).
 extensions:
   health_check: {endpoint: 0.0.0.0:13133}
+  file_storage:
+    directory: "${env:CIGUA_SIEM_QUEUE_DIR:-/var/lib/otelcol/file_storage}"
+    create_directory: true
 receivers:
   webhookevent:
     endpoint: 0.0.0.0:8088
     path: /events
     health_path: /healthz
-    # Cigua's publisher can send a shared secret header (headersEnv);
-    # uncomment to refuse anything else:
-    # required_header: {key: Authorization, value: "${env:CIGUA_SIEM_TOKEN}"}
+    required_header: {key: Authorization, value: "${env:CIGUA_SIEM_AUTHORIZATION}"}
 processors:
-  batch: {timeout: 5s, send_batch_size: 512}
   memory_limiter: {check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 15}
 service:
-  extensions: [health_check]
+  extensions: [health_check, file_storage]

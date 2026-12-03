@@ -45,6 +45,58 @@ func TestApprovalTransitions(t *testing.T) {
 	}
 }
 
+func TestApprovalFinishedAt(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	created, decided := now.Add(-3*time.Hour), now.Add(-2*time.Hour)
+	live, past := now.Add(time.Hour), now.Add(-time.Hour)
+	for _, tc := range []struct {
+		name string
+		a    Approval
+		at   time.Time
+		done bool
+	}{
+		{"pending", Approval{Status: ApprovalPending, ExpiresAt: live}, time.Time{}, false},
+		{"approved", Approval{Status: ApprovalApproved, Decided: decided, ExpiresAt: live}, time.Time{}, false},
+		{"denied", Approval{Status: ApprovalDenied, Decided: decided, ExpiresAt: live}, decided, true},
+		{"used", Approval{Status: ApprovalUsed, Decided: decided, ExpiresAt: past}, decided, true},
+		{"used without a decision time", Approval{Status: ApprovalUsed, Created: created}, created, true},
+		{"expired pending", Approval{Status: ApprovalPending, ExpiresAt: past}, past, true},
+		{"expired approved", Approval{Status: ApprovalApproved, Decided: decided, ExpiresAt: past}, past, true},
+	} {
+		if at, done := tc.a.FinishedAt(now); done != tc.done || !at.Equal(tc.at) {
+			t.Errorf("%s: FinishedAt = %v %v, want %v %v", tc.name, at, done, tc.at, tc.done)
+		}
+	}
+}
+
+func TestApprovalQueryMatches(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	waiting := Approval{Agent: "spiffe://a/bot", Status: ApprovalPending, ExpiresAt: now.Add(time.Hour)}
+	stale := Approval{Agent: "spiffe://a/bot", Status: ApprovalPending, ExpiresAt: now.Add(-time.Hour)}
+	for _, tc := range []struct {
+		name string
+		q    ApprovalQuery
+		a    Approval
+		want bool
+	}{
+		{"no filter", ApprovalQuery{Now: now}, stale, true},
+		{"state", ApprovalQuery{Status: ApprovalPending, Now: now}, waiting, true},
+		{"a pending approval past its expiry is not pending", ApprovalQuery{Status: ApprovalPending, Now: now}, stale, false},
+		{"expired is a state at Now", ApprovalQuery{Status: ApprovalExpired, Now: now}, stale, true},
+		{"agent", ApprovalQuery{Agent: "spiffe://a/bot", Now: now}, waiting, true},
+		{"another agent", ApprovalQuery{Agent: "spiffe://a/other", Now: now}, waiting, false},
+		{"the agent is exact, not a pattern", ApprovalQuery{Agent: "spiffe://a/*", Now: now}, waiting, false},
+		{"agent and state", ApprovalQuery{Agent: "spiffe://a/bot", Status: ApprovalPending, Now: now}, stale, false},
+		{"inside the scope", ApprovalQuery{Scope: "spiffe://a/*", Now: now}, waiting, true},
+		{"outside the scope", ApprovalQuery{Scope: "spiffe://b/*", Now: now}, waiting, false},
+		{"the agent, outside the scope", ApprovalQuery{Agent: "spiffe://a/bot", Scope: "spiffe://b/*", Now: now}, waiting, false},
+	} {
+		if got := tc.q.Matches(tc.a); got != tc.want {
+			t.Errorf("%s: Matches = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestApprovalStatusAt(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Minute)

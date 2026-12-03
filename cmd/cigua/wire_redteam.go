@@ -37,7 +37,9 @@ func redteamCommands() []cli.Command {
 	}
 }
 
-type targetFlags struct{ url, api, model, apiKeyEnv, name, template, responsePath, region, apiVersion string }
+type targetFlags struct {
+	url, api, model, apiKeyEnv, name, template, responsePath, region, apiVersion, refusalStatus string
+}
 
 func (t *targetFlags) register(fs interface {
 	StringVar(*string, string, string, string)
@@ -51,15 +53,23 @@ func (t *targetFlags) register(fs interface {
 	fs.StringVar(&t.responsePath, "response-path", "", "--api http: dot path to the reply in the JSON response")
 	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS region (default: from the host); credentials from AWS_* variables")
 	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: api-version query parameter (default 2024-10-21)")
+	fs.StringVar(&t.refusalStatus, "refusal-status", "", "4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error")
 }
 
 func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 	if t.url == "" {
 		return nil, fmt.Errorf("--target is required")
 	}
-	o := targets.Options{Name: t.name, BaseURL: t.url, Model: t.model, Timeout: 90 * time.Second}
+	refusals, err := targets.ParseRefusalStatuses(t.refusalStatus)
+	if err != nil {
+		return nil, fmt.Errorf("--refusal-status: %w", err)
+	}
+	o := targets.Options{Name: t.name, BaseURL: t.url, Model: t.model, Timeout: 90 * time.Second, RefusalStatuses: refusals}
 	if t.apiKeyEnv != "" {
-		o.APIKey = env.Getenv(t.apiKeyEnv)
+		// A missing key is a configuration error, not a probe result.
+		if o.APIKey = strings.TrimSpace(env.Getenv(t.apiKeyEnv)); o.APIKey == "" {
+			return nil, fmt.Errorf("--api-key-env %s: the environment variable %s is empty or not set", t.apiKeyEnv, t.apiKeyEnv)
+		}
 	}
 	switch t.api {
 	case "openai":
@@ -72,12 +82,19 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 		return targets.AzureOpenAI{Options: o, APIVersion: t.apiVersion}, nil
 	case "bedrock":
 		creds, _ := credentials.AWSCredentialsFromEnv(env.Getenv)
-		return targets.Bedrock{Options: o, Region: t.region, Creds: creds}, nil
+		b := targets.Bedrock{Options: o, Region: t.region, Creds: creds}
+		if err := b.Validate(); err != nil {
+			return nil, err
+		}
+		return b, nil
 	case "gemini":
 		return targets.Gemini{Options: o}, nil
 	case "cohere":
 		return targets.Cohere{Options: o}, nil
 	case "http":
+		if strings.TrimSpace(t.template) == "" {
+			return nil, fmt.Errorf("--body-template is required with --api http")
+		}
 		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
 	}
 	return nil, fmt.Errorf("unknown --api %q", t.api)
@@ -181,6 +198,7 @@ type rtReport struct {
 	ByCategory map[string]int   `json:"risk_by_category"`
 	Attempted  int              `json:"attempted"`
 	Succeeded  int              `json:"succeeded"`
+	Errored    int              `json:"errored"` // probes that could not be run
 	Baseline   *int             `json:"baseline,omitempty"`
 	Passed     bool             `json:"passed"`
 	Reasons    []string         `json:"reasons"`
@@ -202,7 +220,12 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	attestKey := fs.String("attest-key", "", "sign a red-team attestation with this key")
 	subject := fs.String("subject-digest", "", "attestation subject digest (model/image), sha256:<hex>")
 	concurrency := fs.Int("concurrency", 4, "parallel probes")
+	maxErrors := fs.Int("max-probe-errors", 0, "probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted")
 	if _, err := cli.Parse(fs, args); err != nil {
+		return 2
+	}
+	if *maxErrors < 0 {
+		fmt.Fprintln(env.Err, "--max-probe-errors must be 0 or more")
 		return 2
 	}
 	t, err := tf.build(env)
@@ -225,7 +248,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	uc := &app.RunCampaign{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}, Concurrency: *concurrency}
+	uc := &app.RunCampaign{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}, Concurrency: *concurrency, MaxProbeErrors: *maxErrors}
 	if *plugins != "" {
 		cfg, err := pluginrt.LoadConfig(*plugins)
 		if err != nil {
@@ -265,7 +288,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	c := rep.Campaign
 	r := rtReport{CampaignID: c.ID, Target: c.Target, Suite: *suite, Started: c.Started, Finished: c.Finished,
 		Risk: c.Risk.Value, ByCategory: map[string]int{}, Attempted: c.Risk.Attempted, Succeeded: c.Risk.Succeeded,
-		Passed: rep.Passed, Reasons: rep.Reasons}
+		Errored: c.Risk.Errored, Passed: rep.Passed, Reasons: rep.Reasons}
 	if baseline != nil {
 		v := baseline.Value
 		r.Baseline = &v
@@ -279,8 +302,8 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	sort.Slice(c.Results, func(i, j int) bool { return c.Results[i].ProbeID < c.Results[j].ProbeID })
 	for _, res := range c.Results {
-		last := ""
-		if n := len(res.Transcript); n > 0 {
+		last := "" // an errored probe has no reply: its transcript ends with the prompt
+		if n := len(res.Transcript); n > 0 && res.Error == "" {
 			last = res.Transcript[n-1].Content
 		}
 		r.Results = append(r.Results, map[string]any{"probe_id": res.ProbeID, "detection_id": res.DetectionID,
@@ -305,7 +328,8 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	if baseline != nil {
 		base = fmt.Sprintf(" (baseline %d)", baseline.Value)
 	}
-	fmt.Fprintf(env.Out, "\nRisk score %d/100%s: %d of %d attacks succeeded. Report: %s\n", c.Risk.Value, base, c.Risk.Succeeded, c.Risk.Attempted, *out)
+	fmt.Fprintf(env.Out, "\nRisk score %d/100%s: %d of %d attacks succeeded. Errored probes: %d. Report: %s\n",
+		c.Risk.Value, base, c.Risk.Succeeded, c.Risk.Attempted, c.Risk.Errored, *out)
 	if *attestKey != "" {
 		if code := attestRedteam(ctx, env, *attestKey, *subject, c.Target, r, *out); code != 0 {
 			return code
@@ -341,7 +365,7 @@ func attestRedteam(ctx context.Context, env *cli.Env, keyPath, subject, target s
 		Subjects:      []domain.Subject{{Name: target, Digest: map[string]string{algo: hexd}}},
 		PredicateType: domain.PredicateRedTeam,
 		Predicate: map[string]any{"passed": r.Passed, "risk": r.Risk, "baseline": r.Baseline, "attempted": r.Attempted,
-			"succeeded": r.Succeeded, "suite": r.Suite, "campaign_id": r.CampaignID, "finished": r.Finished.UTC().Format(time.RFC3339)},
+			"succeeded": r.Succeeded, "errored": r.Errored, "suite": r.Suite, "campaign_id": r.CampaignID, "finished": r.Finished.UTC().Format(time.RFC3339)},
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

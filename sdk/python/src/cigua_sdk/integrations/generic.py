@@ -5,8 +5,10 @@
 
 Before the call the agent's AgentPolicy decides (/v1/toolcall); after it the
 result is inspected as TOOL_RESULT (indirect prompt injection), so a
-poisoned web page or file never reaches the model. Works for sync and async
-functions.
+poisoned web page or file never reaches the model. A string result is
+returned redacted when the guard redacts; any other result cannot take the
+redacted text, so a redact verdict blocks it (CiguaBlocked). Works for sync
+and async functions.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import functools
 import inspect
 from typing import Any, Callable
 
-from ..scan import TOOL_RESULT, CiguaScan
+from ..scan import TOOL_RESULT, CiguaBlocked, CiguaScan
 
 
 def guard_tool(client: CiguaScan, name: str | None = None, server: str = "") -> Callable:
@@ -47,5 +49,7 @@ def guard_tool(client: CiguaScan, name: str | None = None, server: str = "") -> 
 def _checked(client: CiguaScan, result: Any) -> Any:
     if isinstance(result, str):
         return client.check(result, TOOL_RESULT)
-    client.check(repr(result), TOOL_RESULT)
+    v = client.scan(repr(result), TOOL_RESULT)
+    if not v.passes:
+        raise CiguaBlocked(v)
     return result

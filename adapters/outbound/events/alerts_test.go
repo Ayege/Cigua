@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,5 +67,36 @@ func TestAlertChannelsWireFormats(t *testing.T) {
 	bad := &AlertChannels{Channels: map[string]AlertChannel{"x": {Type: ChannelPagerDuty}}}
 	if bad.Validate() == nil {
 		t.Error("pagerduty without a routing key accepted")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+var testAlert = domain.Alert{Rule: "exfil", Severity: domain.SeverityHigh, Count: 5, Collection: "decisions", Query: "id=CG-EXF-003",
+	Since: time.Unix(0, 0), Until: time.Unix(600, 0), Link: "https://console/x", DedupKey: "exfil:1"}
+
+// A channel URL is a credential (path token, sig= query): a delivery error
+// names the host only.
+func TestAlertDeliveryErrorsNeverCarryTheChannelURL(t *testing.T) {
+	down := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})}
+	n := &AlertChannels{Client: down, sleep: (&sleeps{}).sleep, Channels: map[string]AlertChannel{
+		"teams": {Type: ChannelTeams, URL: "https://user:PASSWORD@prod-1.example.com:443/workflows/TOKEN/invoke?api-version=1&sig=SUPERSECRETSIG"},
+		"slack": {Type: ChannelSlack, URL: "https://hooks.example.com/services/T000/B000/SUPERSECRETTOKEN\n"},
+	}}
+	err := n.Notify(context.Background(), "teams", testAlert)
+	if err == nil || !strings.Contains(err.Error(), "prod-1.example.com:443") || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("a transport error names the host and the cause: %v", err)
+	}
+	for _, secret := range []string{"SUPERSECRETSIG", "TOKEN", "PASSWORD", "api-version"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("the transport error carries %s: %v", secret, err)
+		}
+	}
+	if err := n.Notify(context.Background(), "slack", testAlert); err == nil || strings.Contains(err.Error(), "SUPERSECRETTOKEN") {
+		t.Fatalf("a URL that does not parse is an error without the URL: %v", err)
 	}
 }

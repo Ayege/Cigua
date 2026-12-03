@@ -68,6 +68,44 @@ type Bedrock struct {
 // Name implements ports.TargetAdapter.
 func (t Bedrock) Name() string { return or(t.Options.Name, "bedrock/"+t.Model) }
 
+// Validate reports a missing region or missing credentials, so that the
+// caller can refuse the target before any probe is sent.
+func (t Bedrock) Validate() error {
+	_, _, _, err := t.signing()
+	return err
+}
+
+// signing returns the Converse URL with the SigV4 service and region, or an
+// error that names the missing setting.
+func (t Bedrock) signing() (u, service, region string, err error) {
+	u = strings.TrimRight(t.BaseURL, "/") + "/model/" + url.PathEscape(t.Model) + "/converse"
+	pu, perr := url.Parse(u)
+	if perr != nil || pu.Host == "" {
+		return "", "", "", fmt.Errorf("bedrock: the target is not a valid URL")
+	}
+	service, region = credentials.AWSService(pu.Host)
+	if t.Region != "" {
+		region = t.Region
+	}
+	if service == "" {
+		service = "bedrock"
+	}
+	if region == "" {
+		return "", "", "", fmt.Errorf("bedrock: cannot tell the AWS region from the host %s: set --region", pu.Host)
+	}
+	var missing []string
+	if t.Creds.AccessKeyID == "" {
+		missing = append(missing, "AWS_ACCESS_KEY_ID")
+	}
+	if t.Creds.SecretAccessKey == "" {
+		missing = append(missing, "AWS_SECRET_ACCESS_KEY")
+	}
+	if len(missing) > 0 {
+		return "", "", "", fmt.Errorf("bedrock: AWS credentials are missing: set %s", strings.Join(missing, " and "))
+	}
+	return u, service, region, nil
+}
+
 // Send implements ports.TargetAdapter.
 func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 	system, rest := split(conv)
@@ -79,23 +117,9 @@ func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 	if system != "" {
 		body["system"] = []map[string]string{{"text": system}}
 	}
-	u := strings.TrimRight(t.BaseURL, "/") + "/model/" + url.PathEscape(t.Model) + "/converse"
-	pu, err := url.Parse(u)
+	u, service, region, err := t.signing()
 	if err != nil {
 		return "", err
-	}
-	service, region := credentials.AWSService(pu.Host)
-	if t.Region != "" {
-		region = t.Region
-	}
-	if service == "" {
-		service = "bedrock"
-	}
-	if region == "" {
-		return "", fmt.Errorf("bedrock: cannot tell the region of %s; set --region", pu.Host)
-	}
-	if t.Creds.AccessKeyID == "" {
-		return "", fmt.Errorf("bedrock: no AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)")
 	}
 	now := time.Now
 	if t.Now != nil {

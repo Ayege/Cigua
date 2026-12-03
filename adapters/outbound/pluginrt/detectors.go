@@ -3,6 +3,7 @@ package pluginrt
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 
 	"google.golang.org/grpc"
@@ -123,9 +124,10 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 		GroundingContext: c.Grounding,
 		Attributes:       c.Attributes,
 	})
-	// A cancelled call (the guard's own deadline after another detector
-	// decided, or the client went away) says nothing about plugin health.
-	if ctx.Err() == nil {
+	// A call the caller cancelled (the client went away) says nothing about
+	// plugin health. One that ran into the detector deadline does: a hung
+	// plugin must degrade, or every request waits the full deadline for it.
+	if !errors.Is(ctx.Err(), context.Canceled) {
 		g.health.record(name, err)
 	}
 	if err != nil {

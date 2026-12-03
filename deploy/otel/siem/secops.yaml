@@ -5,9 +5,17 @@ exporters:
     project: "${env:GCP_PROJECT}"
     log:
       default_log_name: cigua-ocsf
+    # On disk until the exporter has taken them. This exporter has no
+    # retry_on_failure: the Cloud Logging client retries on its own,
+    # within the exporter timeout.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+      batch: {flush_timeout: 5s, min_size: 512, sizer: items}
 service:
   pipelines:
     logs/secops:
       receivers: [webhookevent]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [googlecloud]

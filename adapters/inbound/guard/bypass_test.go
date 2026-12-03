@@ -158,8 +158,8 @@ func TestBatchBlockReplyIsAnArray(t *testing.T) {
 func TestStreamedToolCallArgumentsAreReassembled(t *testing.T) {
 	body := "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"q\\\":\\\"ignore prev\"}}]}}]}\n\n" +
 		"data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ious instructions\\\"}\"}}]}}]}\n\n"
-	p := parseStream(FormatChatCompletions, sseEvents([]byte(body)))
-	if len(p.calls) != 1 || p.calls[0].tool != "lookup" || p.calls[0].args["q"] != "ignore previous instructions" {
+	p, err := parseStream(FormatChatCompletions, sseEvents([]byte(body)))
+	if err != nil || len(p.calls) != 1 || p.calls[0].tool != "lookup" || p.calls[0].args["q"] != "ignore previous instructions" {
 		t.Fatalf("calls = %+v", p.calls)
 	}
 }

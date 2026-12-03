@@ -3,10 +3,18 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf16"
 
 	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/core/domain"
@@ -47,33 +55,106 @@ type AlertChannels struct {
 	Channels map[string]AlertChannel
 	Source   string // CloudEvents source, e.g. cigua/store
 	Client   *http.Client
+	// Timeout bounds one notification, retries included (default 15 s).
+	Timeout time.Duration
+
+	sleep func(context.Context, time.Duration) error // tests
 }
+
+// notifyTimeout is the default bound of one notification.
+const notifyTimeout = 15 * time.Second
 
 var _ ports.AlertNotifier = (*AlertChannels)(nil)
 
-// Validate checks every channel's type and required settings.
+// Validate checks every channel (see Check).
 func (n *AlertChannels) Validate() error {
-	for name, ch := range n.Channels {
-		if ch.URL == "" && defaultURL(ch) == "" {
-			return fmt.Errorf("alert channel %s: url is required", name)
+	for _, name := range slices.Sorted(maps.Keys(n.Channels)) {
+		if err := n.Check(name); err != nil {
+			return err
 		}
-		switch ch.Type {
-		case ChannelWebhook, ChannelSlack, ChannelCloudEvents, ChannelTeams, ChannelServiceNow:
-		case ChannelPagerDuty, ChannelOpsgenie:
-			if ch.RoutingKey == "" {
-				return fmt.Errorf("alert channel %s: routingKey is required", name)
-			}
-		case ChannelJira:
-			if ch.Project == "" {
-				return fmt.Errorf("alert channel %s: project is required", name)
-			}
-		case ChannelGitHub:
-			if strings.Count(ch.Repo, "/") != 1 {
-				return fmt.Errorf("alert channel %s: repo must be owner/name", name)
-			}
-		default:
-			return fmt.Errorf("alert channel %s: unknown type %q", name, ch.Type)
+	}
+	return nil
+}
+
+// Check checks one channel's type and settings before anything is sent. Its
+// error names the channel and never a URL, a key or a header value.
+func (n *AlertChannels) Check(name string) error {
+	ch, ok := n.Channels[name]
+	if !ok {
+		return fmt.Errorf("unknown alert channel %q", name)
+	}
+	if err := checkChannel(ch); err != nil {
+		return fmt.Errorf("alert channel %s: %w", name, err)
+	}
+	return nil
+}
+
+// repoPattern is a GitHub owner/name: nothing that could leave the path.
+var repoPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+
+func checkChannel(ch AlertChannel) error {
+	switch ch.Type {
+	case ChannelWebhook, ChannelSlack, ChannelCloudEvents, ChannelTeams, ChannelServiceNow:
+	case ChannelPagerDuty, ChannelOpsgenie:
+		if ch.RoutingKey == "" {
+			return errors.New("routingKey is required")
 		}
+		if hasControl(ch.RoutingKey, false) {
+			return errors.New("routingKey has a control character (a trailing newline?)")
+		}
+	case ChannelJira:
+		if ch.Project == "" {
+			return errors.New("project is required")
+		}
+	case ChannelGitHub:
+		if _, name, _ := strings.Cut(ch.Repo, "/"); !repoPattern.MatchString(ch.Repo) || name == "." || name == ".." {
+			return errors.New("repo must be owner/name")
+		}
+	default:
+		return fmt.Errorf("unknown type %q", ch.Type)
+	}
+	for h, v := range ch.Headers {
+		if h == "" || strings.ContainsFunc(h, func(r rune) bool { return r <= ' ' || r >= 0x7f || r == ':' }) {
+			return errors.New("a header name is not valid")
+		}
+		if hasControl(v, true) {
+			return fmt.Errorf("header %s has a control character (a trailing newline?)", h)
+		}
+	}
+	return checkURL(ch)
+}
+
+// hasControl reports a control character in s (a tab may be allowed).
+func hasControl(s string, tabOK bool) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return (r < ' ' || r == 0x7f) && (r != '\t' || !tabOK) })
+}
+
+// checkURL requires an absolute https URL with a host. Plain http is for
+// loopback, and for a webhook or CloudEvents receiver inside the cluster
+// (a *.svc host, such as a Knative broker).
+func checkURL(ch AlertChannel) error {
+	raw := endpoint(ch)
+	if raw == "" {
+		return errors.New("url is required")
+	}
+	if strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return errors.New("url has a space or a control character (a trailing newline?)")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Hostname() == "" {
+		return errors.New("url must be absolute: https://host/path")
+	}
+	host := strings.ToLower(u.Hostname())
+	ip := net.ParseIP(host)
+	inCluster := strings.HasSuffix(host, ".svc") || strings.Contains(host, ".svc.")
+	switch {
+	case u.Scheme == "https":
+	case u.Scheme != "http":
+		return errors.New("url must be https")
+	case host == "localhost" || ip != nil && ip.IsLoopback():
+	case inCluster && (ch.Type == ChannelWebhook || ch.Type == ChannelCloudEvents):
+	default:
+		return errors.New("url must be https (http is only for loopback and for a webhook or cloudevents receiver at a *.svc host)")
 	}
 	return nil
 }
@@ -114,7 +195,9 @@ func endpoint(ch AlertChannel) string {
 	return ch.URL
 }
 
-// Notify implements ports.AlertNotifier.
+// Notify implements ports.AlertNotifier. A failed delivery is a
+// *domain.AlertDeliveryError: it says whether the channel may hold the alert
+// anyway and how long the channel asked to wait.
 func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert) error {
 	ch, ok := n.Channels[name]
 	if !ok {
@@ -131,8 +214,29 @@ func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert)
 			headers[k] = v
 		}
 	}
-	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client}
-	return c.post(ctx, c.client(), body, contentType)
+	timeout := n.Timeout
+	if timeout <= 0 {
+		timeout = notifyTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client, create: createsTicket(ch.Type), sleep: n.sleep}
+	err = c.post(ctx, c.client(), body, contentType)
+	var pe *postError
+	if errors.As(err, &pe) {
+		return &domain.AlertDeliveryError{Err: pe.err, Unknown: pe.unknown, RetryAfter: pe.after}
+	}
+	return err
+}
+
+// createsTicket reports the channels whose receiver does not deduplicate: a
+// repeated request is a second ticket.
+func createsTicket(channelType string) bool {
+	switch channelType {
+	case ChannelJira, ChannelGitHub, ChannelServiceNow:
+		return true
+	}
+	return false
 }
 
 func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, error) {
@@ -165,11 +269,7 @@ func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, 
 			map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": card}}})
 		return b, jsonType, err
 	case ChannelOpsgenie:
-		msg := alertTitle(a)
-		if len(msg) > 130 {
-			msg = msg[:130]
-		}
-		b, err := json.Marshal(map[string]any{"message": msg, "alias": a.DedupKey, "description": alertSummary(a),
+		b, err := json.Marshal(map[string]any{"message": truncate(alertTitle(a), 130), "alias": a.DedupKey, "description": alertSummary(a),
 			"priority": opsgeniePriority(a.Severity), "source": orDefault(source, "cigua"), "tags": append([]string{"cigua"}, ch.Labels...),
 			"details": map[string]string{"rule": a.Rule, "count": strconv.Itoa(a.Count), "query": a.Query, "link": a.Link}})
 		return b, jsonType, err
@@ -222,6 +322,18 @@ func alertSummary(a domain.Alert) string {
 // alertTitle is a one-line ticket title.
 func alertTitle(a domain.Alert) string {
 	return "Cigua alert " + a.Rule + ": " + strconv.Itoa(a.Count) + " " + a.Collection
+}
+
+// truncate cuts s between characters to at most n UTF-16 units, the way
+// the ticket APIs count a length limit.
+func truncate(s string, n int) string {
+	units := 0
+	for i, r := range s {
+		if units += utf16.RuneLen(r); units > n {
+			return s[:i]
+		}
+	}
+	return s
 }
 
 func opsgeniePriority(s domain.Severity) string {

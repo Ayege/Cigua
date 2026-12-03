@@ -103,6 +103,7 @@ type RiskScore struct {
 	ByCategory map[Category]int
 	Attempted  int
 	Succeeded  int
+	Errored    int // probes that could not be run: neither resisted nor breached
 }
 
 // ArgConstraint restricts one tool-call argument.
@@ -198,6 +199,43 @@ func (a Approval) StatusAt(now time.Time) ApprovalStatus {
 		return ApprovalExpired
 	}
 	return st
+}
+
+// FinishedAt is when the approval stopped being usable: its decision for a
+// denied or used one, its expiry for an expired one. ok is false while it is
+// pending or approved.
+func (a Approval) FinishedAt(now time.Time) (at time.Time, ok bool) {
+	switch a.StatusAt(now) {
+	case ApprovalDenied, ApprovalUsed:
+		if a.Decided.IsZero() {
+			return a.Created, true
+		}
+		return a.Decided, true
+	case ApprovalExpired:
+		return a.ExpiresAt, true
+	}
+	return time.Time{}, false
+}
+
+// ApprovalQuery selects approvals by agent and by their state at Now.
+type ApprovalQuery struct {
+	Status ApprovalStatus // "" for any; expired is a state at Now
+	Agent  string         // exact identity; "" for any
+	// Scope is the identity pattern ("*" is any run) the caller is bound
+	// to; "" for any. Approvals of other agents are never selected.
+	Scope string
+	Now   time.Time
+}
+
+// Matches reports whether q selects a.
+func (q ApprovalQuery) Matches(a Approval) bool {
+	return (q.Agent == "" || a.Agent == q.Agent) && a.InScope(q.Scope) && (q.Status == "" || a.StatusAt(q.Now) == q.Status)
+}
+
+// InScope reports whether a caller bound to the identity pattern scope
+// ("" for any agent) may see and decide the approval.
+func (a Approval) InScope(scope string) bool {
+	return scope == "" || GlobMatch(scope, a.Agent)
 }
 
 // Transition moves the approval to state to at now, if the lifecycle allows

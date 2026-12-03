@@ -3,6 +3,7 @@ package guard
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -19,6 +20,12 @@ import (
 func conversationOf(m Meta, p *parsed) string {
 	switch p.format {
 	case FormatChatCompletions, FormatResponses, FormatAnthropic, FormatJSON:
+	case FormatBedrockConverse, FormatBedrockInvoke, FormatGemini, FormatCohere:
+		// The same formats carry embed and rerank calls: batches of
+		// documents, not conversations.
+		if path := normPath(m.Path); strings.Contains(path, "embed") || strings.HasSuffix(path, "/rerank") {
+			return ""
+		}
 	default:
 		return ""
 	}

@@ -4,9 +4,17 @@ exporters:
     endpoints: ["${env:ELASTIC_URL}"]   # https://es.example:9200
     api_key: "${env:ELASTIC_API_KEY}"
     logs_index: cigua-ocsf
+    # On disk until Elasticsearch has taken them. The exporter batches out of
+    # its queue by default and has its own, bounded retry: about two hours
+    # here.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+    retry: {enabled: true, max_retries: 120, initial_interval: 1s, max_interval: 1m}
 service:
   pipelines:
     logs/elastic:
       receivers: [webhookevent]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [elasticsearch]

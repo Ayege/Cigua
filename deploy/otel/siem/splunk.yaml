@@ -6,9 +6,16 @@ exporters:
     source: cigua
     sourcetype: "ocsf:cigua"
     index: "${env:SPLUNK_INDEX}"
+    # On disk until Splunk has taken them; retried without a time limit.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+      batch: {flush_timeout: 5s, min_size: 512, sizer: items}
+    retry_on_failure: {enabled: true, initial_interval: 5s, max_interval: 60s, max_elapsed_time: 0s}
 service:
   pipelines:
     logs/splunk:
       receivers: [webhookevent]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [splunk_hec]

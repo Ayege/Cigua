@@ -3,26 +3,26 @@
 // Google Model Armor and OpenAI Moderation behind the Cigua Detector
 // contract. Off unless CIGUA_CLOUD_GUARDRAILS names backends: content is
 // sent to those cloud services.
-// Usage: cloud-guardrails [-listen 127.0.0.1:50071]
+// Usage: cloud-guardrails [-listen 127.0.0.1:50071] [-grace 10s]
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"net"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-
-	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/plugins/cloud-guardrails/guardrails"
 )
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50071", "listen address")
+	grace := flag.Duration("grace", 10*time.Second, "how long calls in flight may finish after SIGTERM or SIGINT")
 	flag.Parse()
 	backends, err := guardrails.FromEnv(os.Getenv)
 	if err != nil {
@@ -37,9 +37,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := grpc.NewServer()
-	pluginv1.RegisterDetectorServer(s, guardrails.Server{Backends: backends})
-	healthpb.RegisterHealthServer(s, health.NewServer())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		<-ctx.Done()
+		log.Printf("cloud-guardrails shutting down: not serving, draining for up to %s", *grace)
+		stop() // a second signal ends the process at once
+	}()
 	log.Printf("cloud-guardrails %s listening on %s", guardrails.Version, lis.Addr())
-	log.Fatal(s.Serve(lis))
+	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *grace); err != nil {
+		log.Fatal(err)
+	}
 }

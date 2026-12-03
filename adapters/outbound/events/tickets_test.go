@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -73,5 +75,30 @@ func TestTicketingChannels(t *testing.T) {
 	}
 	if endpoint(AlertChannel{Type: ChannelGitHub, Repo: "o/r"}) != "https://api.github.com/repos/o/r/issues" {
 		t.Error("github default endpoint")
+	}
+}
+
+// Opsgenie takes at most 130 characters: a long title is cut between
+// characters, never inside one.
+func TestOpsgenieMessageIsCutBetweenCharacters(t *testing.T) {
+	for _, rule := range []string{"x" + strings.Repeat("é", 80), strings.Repeat("警", 60), strings.Repeat("é", 200),
+		strings.Repeat("🚨", 100), "x" + strings.Repeat("🚨", 100), strings.Repeat("a", 200), "short"} {
+		a := domain.Alert{Rule: rule, Count: 1, Collection: "findings"}
+		b, _, err := alertBody(AlertChannel{Type: ChannelOpsgenie}, a, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		msg, title := m["message"].(string), alertTitle(a)
+		units := len(utf16.Encode([]rune(msg)))
+		if units > 130 || strings.ContainsRune(msg, utf8.RuneError) || !strings.HasPrefix(title, msg) {
+			t.Errorf("rule of %d bytes: message %q (%d characters)", len(rule), msg, units)
+		}
+		if msg != title && units < 129 {
+			t.Errorf("rule of %d bytes: cut to %d characters, more than needed", len(rule), units)
+		}
 	}
 }

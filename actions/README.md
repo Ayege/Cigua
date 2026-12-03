@@ -31,6 +31,51 @@ component), Azure DevOps (`azure-devops/cigua-scan.yml`), Jenkins
 (`jenkins/vars/ciguaScan.groovy`, shared library), Bitbucket
 (`bitbucket/bitbucket-pipelines.yml`) and Tekton (`tekton/cigua-scan-task.yaml`).
 The release image is distroless, so the shell-based systems install a pinned
-release with `install-cigua.sh`, which verifies `checksums.txt` (and its
-cosign signature when cosign is on PATH) before running anything. Tekton runs
-the signed image directly. See [integrations](../docs/integrations.md#ci-systems).
+release with `install-cigua.sh`. See
+[integrations](../docs/integrations.md#ci-systems).
+
+No template pipes a download into a shell. Each one names a release
+(`version`), downloads `install-cigua.sh` from that release's tag and runs it
+only when its SHA-256 equals the one pinned in the template
+(`installer_sha256` in GitLab, `installerSha256` in Azure DevOps and Jenkins,
+`CIGUA_INSTALLER_SHA256` in Bitbucket). Take the template from the tag of the
+release you run; to run another release, pass that release's hash too. The
+GitLab and Bitbucket jobs install `curl` and `cosign` themselves; Azure DevOps
+and Jenkins agents must provide them.
+
+A job fails when the installer or the scan cannot run, and the error stays in
+the log: no template discards an error stream or ignores an exit code. To make
+a scan advisory, use the CI system's own switch on the job (`allow_failure`,
+`continueOnError`).
+
+The Tekton Task runs the signed image directly. Its `image` parameter has no
+default: give the release image by digest (`ghcr.io/ayege/cigua@sha256:...`,
+from the release asset `cigua.digest`).
+
+When `install-cigua.sh` changes, put its new SHA-256 in the four templates;
+`sh actions/tests/templates_test.sh` fails until they match and prints the
+value.
+
+### `install-cigua.sh`
+
+```sh
+CIGUA_VERSION=0.2.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
+```
+
+Nothing is installed unless both checks pass:
+
+- the archive's SHA-256 equals its line in the release's `checksums.txt`
+  (needs `sha256sum` or `shasum`);
+- `checksums.txt` carries the cosign keyless signature of this repository's
+  `release.yml` workflow at the tag `v$CIGUA_VERSION` (needs `cosign`).
+
+| Variable | Meaning |
+|---|---|
+| `CIGUA_VERSION` | Release to install, without the `v` (required) |
+| `CIGUA_BIN` | Install directory (default `./.cigua/bin`) |
+| `CIGUA_BASE_URL` | An `https` mirror of the release assets. The signature is still checked against the upstream workflow, so the mirror needs no trust |
+| `CIGUA_INSECURE_SKIP_SIGNATURE=1` | Install without cosign on the checksum alone, with a warning. Only for the default download location; with cosign on PATH the signature is checked anyway |
+
+Downloads use `curl` over https only, with retries. Binaries are unpacked next
+to the target and renamed into place. `sh actions/tests/install_test.sh` tests
+the script with stub `curl` and `cosign` (no network).

@@ -6,10 +6,15 @@ package events
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/ayege/cigua/adapters/present/ocsf"
@@ -26,6 +31,11 @@ type CloudEvents struct {
 	Headers map[string]string // e.g. Authorization for a SIEM endpoint
 	Client  *http.Client
 	Retries int
+
+	// create: the receiver does not deduplicate (a ticket create), so a
+	// request is repeated only when it was certainly not processed.
+	create bool
+	sleep  func(context.Context, time.Duration) error // tests; default sleepCtx
 }
 
 var _ ports.FindingPublisher = (*CloudEvents)(nil)
@@ -64,50 +74,154 @@ func (c *CloudEvents) PublishDecisions(ctx context.Context, es ...domain.Decisio
 
 var _ ports.DecisionPublisher = (*CloudEvents)(nil)
 
+// client is the configured client (default: a 10 s timeout) that does not
+// follow redirects: a POST redirected to a login page is not a delivery.
 func (c *CloudEvents) client() *http.Client {
+	cl := http.Client{Timeout: 10 * time.Second}
 	if c.Client != nil {
-		return c.Client
+		cl = *c.Client
 	}
-	return &http.Client{Timeout: 10 * time.Second}
+	if cl.CheckRedirect == nil {
+		cl.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	return &cl
 }
 
-const contentTypeCE = "application/cloudevents+json; charset=utf-8"
+const (
+	contentTypeCE = "application/cloudevents+json; charset=utf-8"
+	retryBackoff  = 200 * time.Millisecond
+	// maxRetryWait is the longest one call waits between attempts; a longer
+	// Retry-After goes back to the caller.
+	maxRetryWait = 10 * time.Second
+)
 
-// post sends b to the sink, retrying network errors, 5xx and 429 with backoff.
+// postError is a failed post and what a caller needs to retry it safely.
+type postError struct {
+	err     error
+	retry   bool          // another attempt may succeed
+	unknown bool          // the receiver may have processed the request
+	after   time.Duration // the wait the receiver asked for (0: none)
+}
+
+func (e *postError) Error() string { return e.err.Error() }
+func (e *postError) Unwrap() error { return e.err }
+
+// post sends b to the sink. Only 2xx is success. Network errors, 5xx and
+// rate-limit replies are retried with backoff, at least the Retry-After the
+// receiver gave; a create is retried only when it was certainly not
+// processed. The waits end with ctx and none follows the last attempt.
 func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, contentType string) error {
 	retries := c.Retries
 	if retries <= 0 {
 		retries = 3
 	}
-	var last error
-	for i := 0; i < retries; i++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Sink, bytes.NewReader(b))
-		if err != nil {
-			return err
+	sleep := c.sleep
+	if sleep == nil {
+		sleep = sleepCtx
+	}
+	for i := 0; ; i++ {
+		pe := c.attempt(ctx, cl, b, contentType)
+		if pe == nil {
+			return nil
 		}
-		req.Header.Set("Content-Type", contentType)
-		for k, v := range c.Headers {
-			req.Header.Set(k, v)
+		wait := max(min(retryBackoff<<min(i, 10), maxRetryWait), pe.after)
+		if !pe.retry || i == retries-1 || wait > maxRetryWait {
+			return pe
 		}
-		resp, err := cl.Do(req)
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode < 300 {
-				return nil
-			}
-			last = fmt.Errorf("sink returned HTTP %d", resp.StatusCode)
-			if resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
-				return last
-			}
-		} else {
-			last = err
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < wait {
+			return pe
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Duration(200*(1<<i)) * time.Millisecond):
+		if sleep(ctx, wait) != nil {
+			return pe
 		}
 	}
-	return last
+}
+
+// attempt is one request (nil: delivered).
+func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, b []byte, contentType string) *postError {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Sink, bytes.NewReader(b))
+	if err != nil {
+		return &postError{err: errors.New("the sink URL is not valid")} // the parse error would quote it
+	}
+	req.Header.Set("Content-Type", contentType)
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := cl.Do(req)
+	if err != nil {
+		sent := !notSent(err)
+		return &postError{err: transportErr(req.URL.Host, err), retry: !c.create || !sent, unknown: c.create && sent}
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	code := resp.StatusCode
+	pe := &postError{err: fmt.Errorf("sink %s returned HTTP %d", req.URL.Host, code)}
+	switch {
+	case code >= 200 && code < 300:
+		return nil
+	case rateLimited(resp):
+		pe.retry, pe.after = true, retryAfter(resp.Header, time.Now())
+	case code >= 500:
+		pe.retry, pe.unknown, pe.after = !c.create, c.create, retryAfter(resp.Header, time.Now())
+	case code >= 300 && code < 400:
+		pe.err = fmt.Errorf("sink %s returned HTTP %d: redirects are not followed", req.URL.Host, code)
+	}
+	return pe
+}
+
+// notSent reports whether the request certainly never reached the receiver:
+// no connection was made, or its certificate was refused.
+func notSent(err error) bool {
+	var op *net.OpError
+	var cert *tls.CertificateVerificationError
+	return errors.As(err, &op) && op.Op == "dial" || errors.As(err, &cert)
+}
+
+// rateLimited reports a rate-limit reply: 429, or the 403 GitHub sends with
+// Retry-After or an exhausted X-RateLimit-Remaining.
+func rateLimited(resp *http.Response) bool {
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	return resp.StatusCode == http.StatusForbidden &&
+		(resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0")
+}
+
+// retryAfter is the wait a reply asks for: Retry-After in seconds or as a
+// date, else the reset time of an exhausted rate limit (0: none given).
+func retryAfter(h http.Header, now time.Time) time.Duration {
+	var d time.Duration
+	if v := h.Get("Retry-After"); v != "" {
+		if secs, err := strconv.ParseInt(v, 10, 32); err == nil {
+			d = time.Duration(secs) * time.Second
+		} else if at, err := http.ParseTime(v); err == nil {
+			d = at.Sub(now)
+		}
+	} else if h.Get("X-RateLimit-Remaining") == "0" {
+		if secs, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			d = time.Unix(secs, 0).Sub(now)
+		}
+	}
+	return max(d, 0)
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// transportErr names the host only: a sink URL can carry a secret in its
+// path, query or user info, and the client's error prints all of it.
+func transportErr(host string, err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return fmt.Errorf("post to %s: %w", host, err)
 }

@@ -203,3 +203,58 @@ func TestStreamWindowedHoldBack(t *testing.T) {
 		t.Fatal("the opening should have been released")
 	}
 }
+
+// A window with an event the client could read differently is never
+// released: the stream ends with an error event.
+func TestStreamWindowedRefusesDuplicateKeyEvent(t *testing.T) {
+	e := windowedEngine(t)
+	var body strings.Builder
+	body.WriteString(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"delete_all","arguments":"{}"}}]}}],"x":1,"x":2}` + "\n\n")
+	for _, w := range strings.Fields("then a long and harmless tail of words that fills more than two windows of text") {
+		body.WriteString(chatDelta(w + " "))
+	}
+	s := e.NewStream(Meta{Route: "r"}, FormatChatCompletions, "text/event-stream")
+	out, done := feed(t, s, body.String(), 40)
+	all := strings.Join(out, "")
+	if !done || strings.Contains(all, "tool_calls") || !strings.Contains(all, `"code":"blocked"`) {
+		t.Fatalf("done=%v released=%q", done, all)
+	}
+}
+
+// A stream is buffered for the final pass, so it is bounded: past the
+// configured body size it ends with an error event and holds no more bytes.
+func TestStreamWindowedOversizeIsRefused(t *testing.T) {
+	const limit = 4096
+	toolCall := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"lookup","arguments":"{}"}}]}}]}` + "\n\n"
+	for name, head := range map[string]string{"released in windows": "", "held for a tool call": toolCall} {
+		t.Run(name, func(t *testing.T) {
+			e := windowedEngine(t)
+			e.Decode = DecodeLimits{MaxBytes: limit}
+			s := e.NewStream(Meta{Route: "r"}, FormatChatCompletions, "text/event-stream")
+			body := head + strings.Repeat(chatDelta("harmless words go here "), 1200) // about 64 KiB
+			var last StreamChunk
+			sent := 0
+			for ; sent < len(body) && !last.Done; sent += 1024 {
+				last = s.Write(context.Background(), []byte(body[sent:min(sent+1024, len(body))]), false)
+				if len(s.all) > limit+1024 {
+					t.Fatalf("%d bytes buffered, limit %d", len(s.all), limit)
+				}
+			}
+			if !last.Done || sent > limit+1024 {
+				t.Fatalf("stream not ended at the limit: done=%v after %d bytes", last.Done, sent)
+			}
+			if last.Outcome == nil || last.Outcome.Action != domain.ActionBlock || !strings.Contains(strings.Join(last.Outcome.Reasons, " "), "exceeds") {
+				t.Fatalf("outcome %+v", last.Outcome)
+			}
+			if !strings.Contains(string(last.Body), `"code":"blocked"`) || !strings.HasSuffix(string(last.Body), "data: [DONE]\n\n") {
+				t.Fatalf("missing protocol error event: %q", last.Body)
+			}
+			if len(s.all)+len(s.pending) != 0 {
+				t.Fatal("buffers kept after the stream ended")
+			}
+			if c := s.Write(context.Background(), []byte(chatDelta("late")), true); !c.Done || len(c.Body) != 0 {
+				t.Fatal("chunks after the refusal must be dropped")
+			}
+		})
+	}
+}
