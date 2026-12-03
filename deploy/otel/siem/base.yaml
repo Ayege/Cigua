@@ -1,0 +1,28 @@
+# Cigua findings and decisions to a SIEM through the OpenTelemetry Collector
+# (contrib distribution), maturity plan 11.3, ADR-0037.
+#
+# Cigua already emits OCSF CloudEvents (guard.sink, worker.sink, store.sink).
+# Point the sink at this collector (http://cigua-siem:8088/events); each
+# event becomes one log record whose body is the CloudEvent JSON with the
+# OCSF finding in `data`. Pick SIEMs by adding their files:
+#   otelcol-contrib --config base.yaml --config splunk.yaml --config elastic.yaml
+# Maps merge across files, so each SIEM file adds its exporter and its own
+# pipeline. Secrets come from environment variables (a Secret).
+#
+# Status: written against the contrib component docs; not yet run by
+# hack/e2e/siem.sh in CI (needs Docker or the collector binary).
+extensions:
+  health_check: {endpoint: 0.0.0.0:13133}
+receivers:
+  webhookevent:
+    endpoint: 0.0.0.0:8088
+    path: /events
+    health_path: /healthz
+    # Cigua's publisher can send a shared secret header (headersEnv);
+    # uncomment to refuse anything else:
+    # required_header: {key: Authorization, value: "${env:CIGUA_SIEM_TOKEN}"}
+processors:
+  batch: {timeout: 5s, send_batch_size: 512}
+  memory_limiter: {check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 15}
+service:
+  extensions: [health_check]

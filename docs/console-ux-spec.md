@@ -1,0 +1,858 @@
+# Console UX specification
+
+A screen-by-screen spec of the Cigua console, written to be turned into
+wireframes and a component library. It covers every workflow the console
+serves, every page, the states each page needs, edge cases and the exact
+words on screen.
+
+How to read it:
+- Routes, layouts, leads, setup cards, empty states and error pages are the
+  console as built ([console.md](console.md), ADR-0025, ADR-0033), with the
+  text taken from the templates.
+- Lines under **Edge cases** are design requirements. Some are built; they
+  have not each been checked against the code, so treat them as the target.
+- **Proposed** marks a change that is not built. Section 10 lists what was
+  proposed here and what became of it.
+
+## 1. Design rules the spec must keep
+
+| Rule | Consequence for design |
+|---|---|
+| One action only: approve or deny a held tool call | Every other change is a CLI command shown on the page (a "command card"). No edit forms, no delete buttons |
+| No JavaScript; CSP `default-src 'none'`, no inline style | Filters, sorting and paging are links and GET forms. No modals, toasts, live updates, client validation or spinners. Disclosure uses `<details>`. Charts use fixed CSS height classes |
+| Server-rendered, data cached 15 seconds | There is no in-page loading state (section 4.2). The header says when data was read |
+| Every source is optional | A missing source is a setup card, never an error |
+| Coverage honesty (ADR-0018) | A detection id is never green without a scorecard. "Not measured" is its own state |
+| Compliance is evidence, not a verdict (ADR-0021) | The word "compliant" never appears |
+| No content is stored | Records show digests, not prompts or tool arguments. Only a pending approval shows exact arguments |
+| Color is never the only signal ([brand.md](brand.md)) | Every status and severity carries a word, and an icon or ordinal mark |
+| Read access is all-or-nothing | Any signed-in user reads every page. Only approvers decide |
+
+## 2. Users and their jobs
+
+| Persona | Job | Home page |
+|---|---|---|
+| On-call approver | Decide held tool calls before they expire | Approvals |
+| Security analyst | Triage alerts and findings, trace an agent, contain it | Overview, Findings, Activity |
+| Platform engineer | Connect sources, harden routes and agent policies, fix posture | Data sources, Routes, Agents, Inventory |
+| Detection engineer | Know which ids are measured and where quality is weak | Detectors, Benchmarks, Plugins |
+| Red teamer | Read campaign gates, pick probes | Red teaming, Attack library |
+| Auditor or GRC lead | Read evidence and verify the audit log | Compliance, Audit log |
+
+## 3. Site map and navigation
+
+```
+Overview                         /
+Respond
+  Approvals                      /approvals          POST /approvals/{id}/{approve|deny}
+  Alerts & suppressions          /alerts
+  Findings                       /findings           → /findings/{uid}
+  Activity                       /activity           → /activity?agent=ID, /decisions/{uid}
+  Tool calls                     /tool-calls
+  Quarantines & grants           /quarantines
+Protect
+  Agents                         /agents             → /agents/{name}
+  Routes                         /routes             → /routes/{name}
+  Inventory & posture            /inventory          → /inventory/asset?…
+  Supply chain                   /supply-chain
+  Threat intel                   /intel
+Test & measure
+  Red teaming                    /redteam            → /redteam/{name}, /redteam/library
+  Detectors & coverage           /detectors          → /detectors/{id}
+  Benchmarks                     /benchmarks
+  Plugins                        /plugins
+Govern
+  Compliance evidence            /compliance
+  Audit log                      /audit
+System
+  Data sources                   /sources
+Utility
+  Global search                  /search?q=          (redirect only, no page)
+  Error pages                    401, 403, 404, 400, 500, 502
+```
+
+29 screens: 19 list or dashboard pages, 8 detail pages, the sign-in
+exchange, and the error page.
+
+## 4. Shared patterns
+
+Design these once. Every page in section 6 is built from them.
+
+### 4.1 App shell
+
+| Region | Content |
+|---|---|
+| Skip link | "Skip to content", first focusable element |
+| Sidebar (fixed, left) | Logo (links to Overview), nav in five labelled groups, footer with a mode badge (`local` or `cluster`) and the version |
+| Breadcrumb (detail pages only) | "Parent list › Object name" |
+| Top bar | Page title (`h1`), global search, "Signed in as NAME" with an `approver` pill when the user can decide |
+| Lead | One sentence under the title that says what the page is for |
+| Freshness line | "Data as of 14:02:11 UTC (refreshed every 15 seconds; reload for newer data)" |
+| Flash | One-time result of a decision, `role="status"` |
+| Source warnings | "**Source unavailable:** MESSAGE [Data sources]", `role="alert"`, one per failing source |
+| Content | The page |
+
+Narrow screens (under 1000 px): the sidebar moves above the page and its
+links fold behind a "Menu" toggle (a checkbox and label, so no script); KPI
+rows wrap to two columns; tables scroll sideways inside their own focusable
+region.
+
+### 4.2 The four states
+
+| State | Rule | Pattern |
+|---|---|---|
+| **Not connected** (setup) | The page's source is not configured | Setup card: title, one paragraph on what the source gives, the command in a one-click-select code block, "See every data source →". Not styled as an error |
+| **Empty** | Source connected, no rows | Sentence that says what would appear here and why it is empty. A good-news empty state carries ✓ ("No tool calls are waiting for a decision.") |
+| **Filtered to nothing** | Rows exist but none match | "No ROW-TYPE matches these filters." plus "Clear all" |
+| **Loading** | Does not exist in the console | The browser's own navigation indicator is the loading state. Do not draw skeletons. Slow sources hit a server timeout and become a source warning. The freshness line tells the user how old the data is |
+| **Partial** | One of several sources failed | Render what loaded, with the source warning banner above. A section that needed the failed source shows its own inline warning, not a blank |
+| **Error** | Upstream call failed for the page's main data | Inline warning card "**SOURCE:** message" in place of the table; shell and filters stay. Full-page errors are for 4xx and 5xx only (section 6.29) |
+| **Populated** | Normal | Section 4.3 onward |
+| **Success** | Only after a decision | Flash: "Approval ID: approved" or "Approval ID: denied" |
+
+The Backstage plugin is a React front end, so there the loading state is
+real: use Backstage `<Progress />` for the first load, a table skeleton of
+five rows for refetch, and `<ResponseErrorPanel />` for errors. Its empty and
+setup copy must match the console's.
+
+### 4.3 List page template
+
+```
+[Lead]
+[Freshness]
+[Alert banner, if the page has a headline risk]
+[Filter bar: Search | Select… | Select… | (Apply)]
+[Chips: Filtered by  key: value ×  key: value ×  Clear all]   "12 of 87 match"
+[Card: h2 Section title  (count)]
+  [Table with sortable headers]
+  [Pager: ← Previous   1–50 of 87 · page 1 of 2   Next →]
+  [Download TABLE, every matching row: CSV · JSON]
+```
+
+- **Primary CTA:** "Apply" on the filter bar. **Secondary:** row links,
+  sort headers, chips, downloads.
+- Filters live in the URL, so a filtered page can be bookmarked.
+- Sorted headers show ▲ or ▼ and set `aria-sort`; unsorted show ↕.
+- Rows that need attention sort first by default (firing, failing, with
+  risks, revoked, not ready).
+- Downloads hold every matching row, not only the visible page, up to
+  10,000.
+
+### 4.4 Detail page template
+
+```
+[Breadcrumb]  Parent › Name
+[h1 Name]
+[Lead: kind pill, location, namespace]
+[Alert banner, if this object has risks]
+[Card: Configuration / Identity  (key–value rows)]
+[Card: related table 1]  [Card: related table 2]
+[Card: raw record, collapsed]
+```
+
+- **Primary CTA:** none; these pages are for reading. The most useful
+  onward link sits in the first card (for an agent, "Timeline").
+- **Exit:** breadcrumb, links to related objects, global search.
+
+### 4.5 Command card
+
+Used wherever a change is needed but the console does not make it.
+
+```
+To quarantine an agent
+  cigua agent quarantine --api URL --agent ID --reason TEXT      [select on click]
+  This command is audited.
+```
+
+Known values are filled in (the agent id on a timeline and a record, the
+detection and record id on a finding, the suppression id in its row), so the
+command can be pasted as is. A value that is not plain printable ASCII stays
+a placeholder; anything outside a small safe set is single-quoted.
+
+### 4.6 Shared elements
+
+| Element | Spec |
+|---|---|
+| Time | Relative text ("5m ago", "in 20m"), exact UTC on hover and in `<time datetime>` |
+| Severity badge | Word plus ordinal mark: critical ▮▮▮▮, high ▮▮▮, medium ▮▮, low ▮, informational |
+| Status badge | Word plus icon: ✓ pass, ▲ warning, ✕ fail, ℹ info, – not measured |
+| Action badge | `allow`, `block`, `redact`, `hold`, `flag` |
+| Id | Monospace, selects in one click, long values shortened with the full value in `title` |
+| Empty cell | "–" with `aria-label="empty"` |
+| KPI tile | Label, large value, one line of context; the whole tile is a link when it has a destination. Value "–" plus "needs `--flag`" when its source is missing |
+| Pill | Small label for server, kind, protocol, role |
+
+### 4.7 Global search
+
+- **Goal:** get to the right page from anywhere without knowing the nav.
+- **Label (screen reader):** "Search findings, detection ids, agents,
+  advisories, policies". **Placeholder:** "Search: CG-PI-001, spiffe://…,
+  GHSA-…, a policy".
+- **Routing:**
+
+| Input | Goes to |
+|---|---|
+| A detection id (`CG-PI-001`) | `/detectors/{id}` |
+| An advisory id (GHSA, CVE, MAL, PYSEC, OSV) | `/intel?q=` |
+| A SPIFFE id | `/activity?agent=` |
+| A query with `field:value` | `/findings?q=` |
+| The name of an agent policy, route or campaign | Its detail page |
+| Anything else | Findings of the last 7 days, as free text |
+
+- **Edge cases:** empty input goes to the Overview; a name that several
+  objects share goes to findings search, with a note above the results:
+  "More than one thing is named **NAME**: AgentPolicy NAME · Route NAME. The
+  records below mention the name."; the redirect target is always a fixed
+  console path.
+
+## 5. Workflows
+
+Each flow lists its steps, the screens it crosses and where it leaves the
+console for the CLI.
+
+### W1. Sign in and first run
+
+1. **Local:** the user runs `cigua ui`; the terminal prints a one-time URL.
+   Opening it swaps the token for a session cookie and redirects to Overview.
+   **Cluster:** the gateway signs the user in with OIDC and forwards identity
+   headers.
+2. Overview shows "Finish setup, N of M sources connected", open when fewer
+   than two sources are connected.
+3. The user copies a command, restarts the console with the new flag, and
+   reloads.
+4. Data sources confirms "connected" and lists the pages the source turns on.
+
+Exit: every source the user runs is connected and the setup panel is gone.
+
+### W2. Triage from the overview
+
+1. Overview → "Needs attention", most severe first.
+2. Each line's button goes to the page that handles it: Review approvals,
+   Open quarantines, See agents, Open campaign, See failures, Open alerts.
+3. Handle it there (W3 to W10), return to Overview.
+
+Exit: "Nothing needs a person right now".
+
+### W3. Decide a held tool call
+
+1. Entry: Overview "Pending approvals", an alert link, or the nav.
+2. Approvals → read the card: server and tool, agent, why held, expiry,
+   exact arguments and their digest.
+3. Optional: open the agent's timeline in a new tab to see what led here.
+4. Type a reason, then "Approve this call once" or "Deny".
+5. The page reloads with the flash and the call appears in Recent decisions.
+
+Exit: no cards waiting. Failure exits: expired, already decided, not an
+approver, form expired (section 6.2).
+
+### W4. Investigate an alert or finding
+
+1. Entry: alert notification link (`/findings?q=…`), Alerts page "Counts"
+   link, Overview, or global search.
+2. Findings → narrow with time range, facets and query terms.
+3. Open a record → fields, related decisions and findings of the same
+   request, full OCSF.
+4. Follow the agent link → Activity timeline for that agent.
+5. Decide: contain (W6), suppress (W5), or note a false positive (CLI:
+   `cigua feedback`).
+
+### W5. Manage alert noise
+
+1. Alerts → firing rules first. Open what a rule counts.
+2. If the records are expected, copy the suppress command, run it in the CLI.
+3. Reload: the suppression is listed under Active suppressions with its
+   expiry and the records it hides.
+4. To end one early, copy the remove command from its row.
+
+### W6. Contain an agent
+
+1. Entry: agent timeline, record page, or Quarantines & grants.
+2. Copy `cigua agent quarantine …`, run it.
+3. Quarantines & grants lists the agent; Overview counts it under
+   Quarantined agents.
+4. To restore: `cigua agent release …`. To allow one task meanwhile:
+   `cigua agent grant …`.
+
+### W7. Review agent and route protection
+
+1. Agents → the banner names inventoried agents with no policy.
+2. Open a policy → rules, profile, quarantines, grants, timeline links.
+3. Routes → routes with risks first → open a route → per-id rating and what
+   runs each id.
+4. Fix in YAML or the cluster; reload to confirm the risk is gone.
+
+### W8. Fix posture and register AI systems
+
+1. Inventory & posture → filter posture results to `fail`.
+2. Read the message and remediation; open the asset.
+3. Asset page → identity, register entry, advisories, governing policies,
+   posture checks.
+4. Fix at the source; the next scan clears the result.
+
+### W9. Check the supply chain
+
+1. Supply chain → malicious-package matches first, then revoked trust.
+2. Open the asset; open the advisory in Threat intel.
+3. Threat intel → "Affecting your inventory" gives the fixed version.
+
+### W10. Read red-team results
+
+1. Red teaming → highest risk first; gate passed, failed or not run.
+2. Open a campaign → configuration and conditions.
+3. Attack library → filter probes by category, source or suite; copy the
+   command that runs a suite.
+
+### W11. Close detection gaps
+
+1. Overview "Gaps to close", or Detectors filtered to below target or not
+   measured.
+2. Open an id → measurements, mappings, controls it serves, profile rules.
+3. Benchmarks → find the scorecard and its trend. Plugins → check the
+   plugin that reports the id is ready, verified and pinned.
+
+### W12. Produce evidence for an audit
+
+1. Compliance evidence → each report's gaps first.
+2. Audit log → confirm "Chain verified" and checkpoint coverage; filter by
+   actor or action; download entries with chain hashes.
+
+### W13. Filter, share and download (cross-cutting)
+
+1. Set filters → Apply → chips appear, "N of M match".
+2. Copy the URL to share the view.
+3. Download CSV or JSON of every matching row.
+
+## 6. Screens
+
+Each screen lists only what differs from the templates in section 4.
+
+### 6.1 Overview `/`
+
+| | |
+|---|---|
+| **Goal** | See what needs a person now, then the health of protection |
+| **Entry** | Sign-in redirect, logo, nav |
+| **Exit** | Any attention button, KPI tile or table link |
+| **Layout** | 1. Needs attention (card, list). 2. Finish setup (`<details>`). 3. KPI row: Detection coverage, Posture failures, Red-team risk, Guard verdicts. 4. KPI row (small): Pending approvals, Alert rules firing, Quarantined agents, Agents without policy. 5. Verdicts per hour (bar chart with a "Show the numbers" table). 6. Two columns: Gaps to close, Failing posture checks |
+| **Primary CTA** | The button on each attention line |
+| **Secondary** | KPI tiles as links; "All data sources →"; table footers |
+
+States:
+
+| State | Design |
+|---|---|
+| Nothing connected | Attention shows the all-clear text limited to "the connected sources"; Finish setup is open; every KPI reads "–" with the flag that fills it |
+| All clear | "✓ Nothing needs a person right now: no pending approvals, quarantines, agents without a policy, failed gates or failing posture checks in the connected sources." |
+| Populated | Attention lines carry a level (Urgent, Warning, Note) as a dot plus a screen-reader word, bold text, muted detail, and a button |
+| Partial | Source warning banners; affected KPIs read "–" |
+| No Prometheus | Verdicts tile: "–", "connect Prometheus (`--prometheus`)"; the chart section is absent |
+
+Edge cases: the list has one line per kind of problem, so it never exceeds
+nine lines; zero ids in the catalog; red-team risk
+with no gated campaign reads "–/100", "no gated campaign yet".
+
+### 6.2 Approvals `/approvals`
+
+| | |
+|---|---|
+| **Goal** | Approve or deny each held call before it expires, knowing exactly what will run |
+| **Entry** | Overview, alert link, nav |
+| **Exit** | Agent timeline, decision log |
+| **Layout** | Filter bar (only when there is history). "Waiting for a decision (N)" as a stack of cards, most urgent first. "Recent decisions" table: Status, Tool, Agent, Approver, Reason, When |
+| **Approval card** | Header: server pill, tool name, "requested 2m ago · expires in 8m". Rows: agent (link to timeline), why held, approval id, args digest. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form |
+| **Primary CTA** | "Approve this call once" |
+| **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |
+
+Microcopy:
+
+| Element | Text |
+|---|---|
+| Lead | "Tool calls an AgentPolicy holds for a person. An approval is single use and bound to the exact arguments shown; their digest is what the decision log records. The agent cannot approve its own call, and the most urgent are listed first." |
+| Reason field | Placeholder "Reason (needed to deny; recorded with your name)", max 500 characters |
+| Watch line, off | "This page does not update by itself. Reload it every 30 seconds while nothing is waiting" (link) |
+| Watch line, on, nothing waiting | "This page reloads every 30 seconds until a call is waiting. Stop reloading" |
+| Watch line, on, a call waiting | "Automatic reload is paused while a call is waiting, so nothing you type is lost. Stop reloading" |
+| Urgent marker | Pill "expires in 4m" (under 5 minutes), card gets an urgent border |
+| Not an approver | "You can view but not decide (not in an approver group)." |
+| Table footnote | "`used` means the approved call ran; an approval authorizes exactly one call. Full history: decision log." |
+| Export label | "Download waiting calls (without arguments)" |
+
+States:
+
+| State | Design |
+|---|---|
+| Not connected | Setup card "Connect the guard's Scan API" with `CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL` |
+| Empty | "✓ No tool calls are waiting for a decision." / "Calls that an AgentPolicy marks `requireApproval` appear here and expire if nobody decides." |
+| Filtered to nothing | "No waiting call matches these filters (the decision filter shows decided calls only)." |
+| Error | "Scan API: MESSAGE" above the sections |
+| Success | Flash "Approval ID: approved" or "Approval ID: denied" |
+| Deny without a reason | Flash "Approval ID was not denied: give a reason. It is recorded with your name." The guard is not called |
+| Decision failed | Flash "Could not approve ID: MESSAGE" |
+
+Edge cases:
+
+| Case | Behavior |
+|---|---|
+| Expired between page load and click | Flash "Approval ID expired before your decision, so the call did not run. It is listed under Recent decisions as expired." |
+| Decided by someone else first | Flash "Approval ID was already decided, so your decision was not recorded. Recent decisions shows who decided it." |
+| Form open for a long time | 403 page "Request refused": "The form expired or came from another site (CSRF check). Reload the page and try again." |
+| Non-approver posts anyway | 403 page "Not an approver" |
+| Very large arguments | The `pre` scrolls inside a fixed max height; the digest is always visible above it |
+| Deny with no reason | Refused by the console with the flash above. Approving needs no reason |
+| Approve is high-stakes | **Proposed, not built (backlog B39):** a no-script confirm step for calls a policy marks destructive: the first click returns the same card alone on a page, titled "Approve TOOL once?", with "Approve" and "Back". AgentPolicy has no such marker yet |
+| Stale list | Opt-in watch mode (`?watch=1`): a `<meta http-equiv="refresh" content="30">` is sent only while nothing is waiting, so a reload never wipes a typed reason. A decision keeps the mode |
+
+### 6.3 Alerts & suppressions `/alerts`
+
+| | |
+|---|---|
+| **Goal** | See which rules fire, what they count, and what is being hidden from alerting |
+| **Layout** | Filter bar (search; rule state). Card "Alert rules": State, Rule, Counts (link to records), Fires when, Severity, Channels, Last fired. Card "Active suppressions": Hides (link), Reason, By, Created, Expires, Id. Card "Expired suppressions". Command card |
+| **Primary CTA** | The "Counts" link (opens the matching records) |
+| **Secondary** | Command card: `cigua alerts --api URL`, `cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'`, `cigua suppressions remove --api URL ID` |
+| **Lead** | "Alert rules count records of a saved view and notify a channel when a threshold is crossed. Suppressions hide matching records from alerts for a while, never from enforcement: a blocked request always counts (ADR-0030)." |
+
+States: not connected ("Connect the findings store"); store without
+alerting ("Alerting is not enabled on this store"); empty rules ("The rules
+file has no rules."); no suppressions ("No suppression is active: every
+matching record counts toward alerts."); error ("**Alerting:** MESSAGE").
+
+Each active suppression shows "end it now: `cigua suppressions remove --api
+URL THIS-ID`" under its id.
+
+Edge cases: a rule in cooldown reads "firing" with "will not fire again
+until TIME"; a suppression expiring within an hour gets a warning pill; a
+rule whose view no longer exists shows "view not found" in Counts with no
+link.
+
+### 6.4 Findings `/findings`
+
+| | |
+|---|---|
+| **Goal** | Find the records that answer a question, then open or export them |
+| **Entry** | Alert links, global search, Overview, facets on other pages |
+| **Layout** | Search form: Query (grows), Saved view select, **Search**. Help row: time-range segments (1h, 24h, 7d, 30d) and grammar help. Two columns: facets (left), results card (right) with count, downloads (CSV, OCSF, SARIF), table, "Show more" |
+| **Primary CTA** | "Search" |
+| **Secondary** | Time range, facet values, "Details →" per row, downloads |
+
+Microcopy:
+
+| Element | Text |
+|---|---|
+| Query placeholder | `severity>=high since:24h` |
+| Help | "Write `field:value`, `field>=value`, `field~text`, `-field:value`, `since:7d` or `"free text"`. A saved view's query comes first and your terms narrow it. List the fields with `cigua findings --fields`." |
+| Count | "50 record(s), more available" |
+| Facet link title | "Add FIELD:VALUE to the query" |
+
+States:
+
+| State | Design |
+|---|---|
+| Not connected | Setup card "Connect the findings store" |
+| Empty or no match | "**No findings match this query.**" / "Widen the time range above, remove a term, or try an example:" followed by three example queries as links |
+| Validation error | "**Search failed:** unknown field "sevrity" … Did you mean `severity`?" above the grid; the suggestion is a link that runs the corrected query, shown when a field is within two edits. The query stays in the box |
+| Populated | Cells render by column: detection id links to its page, agent to its timeline, severity and action as badges |
+
+Edge cases: the query is in the URL, so very long queries can exceed URL
+limits (cap input at 2,000 characters with "Query is too long. Save it as a
+view in `catalog/views.yaml`."); "Show more" extends the page rather than
+paging, so the Back button returns to the shorter list; export failure is a
+502 page "Export failed".
+
+### 6.5 Record `/findings/{uid}`, `/decisions/{uid}`
+
+| | |
+|---|---|
+| **Goal** | Understand one finding or decision and what happened around it |
+| **Layout** | Breadcrumb. Card "Fields" (key–value). Card "Related": decisions and findings of the same request. Card "Full record" (OCSF or JSON, collapsed `<details>`). Footnote: "Records are redacted at write time: they never carry prompt or tool-argument content (ADR-0028)." |
+| **Secondary CTAs** | Detection id → detector page; agent → timeline; route → route page. Card "Act on it": `cigua feedback add --label false-positive --detection ID --decision UID FILE` (findings) and `cigua agent quarantine --api URL --agent ID --reason TEXT` (when the record names an agent) |
+
+States: not found or invalid id → 404 "Not found"; store down →
+"**Findings store:** MESSAGE"; no related records → the Related card is
+absent.
+
+### 6.6 Activity `/activity`
+
+| | |
+|---|---|
+| **Goal** | Read the decision log, or follow one agent through time |
+| **Modes** | (a) Decision log: the search pattern of 6.4 over decisions. (b) Agent timeline (`?agent=ID`): chronological list with the decision, the control that decided, flow facts (tainted arguments, off-allowlist destination, off-plan call) and findings of the same request |
+| **Primary CTA** | "Search" (log); the agent id field's "Show timeline" (timeline) |
+| **Lead** | "Every decision the guard made (inspections, tool calls, approvals, grants, plans, quarantines) and the control that decided it (ADR-0029). Enter an agent id for its timeline. No content is kept: tool arguments are a `sha256:` digest." |
+
+States: not connected (findings store setup card); timeline empty ("**No
+decisions for this agent in the last 24h.**" / "Check the id (it is the
+agent's SPIFFE id), choose a longer range, or find the agent in the decision
+log."); error ("Activity: MESSAGE").
+
+Edge cases: `/decisions?q=` redirects here; an agent id that is not a SPIFFE
+id still searches, the empty state explains the format. Under a timeline:
+"To stop this agent's tool calls on every guard: `cigua agent quarantine
+--api URL --agent THIS-ID --reason TEXT`".
+
+### 6.7 Tool calls `/tool-calls`
+
+| | |
+|---|---|
+| **Goal** | See which tools agents use and where calls are blocked or held |
+| **Layout** | Time-range segments (1h to 30d). Three tables: by tool, by MCP server, by agent, each with Calls, Blocked, Held. Card "By tool class and deciding control". Counts of calls from sessions that read untrusted content or left the plan |
+| **Primary CTA** | A row (opens those calls in the decision log) |
+
+States: not connected (findings store); empty ("**No tool calls in the last
+7d.**" / "Tool calls reach the store when agents call MCP or function tools
+through a guard. Try a longer range."); section empty ("None recorded.");
+error ("**Store:** MESSAGE").
+
+### 6.8 Quarantines & grants `/quarantines`
+
+| | |
+|---|---|
+| **Goal** | Know which agents are stopped and which hold temporary permissions |
+| **Layout** | Filter bar (search). Card "Quarantined agents": Agent, Reason, By, Since, Until, Source. Card "Live task grants": Agent, Tools, Session, Max calls, Granted by, Expires. Command card |
+| **Commands** | `cigua agent quarantine --api URL --agent ID --reason TEXT`; `cigua agent release --api URL --agent ID`; `cigua agent grant --api URL --agent ID --tool server/tool --ttl 15m` |
+| **Lead** | "The kill switch and runtime task grants that every guard enforces (ADR-0027). This page is read-only: change them with the commands shown, which are audited." |
+
+States: quarantines not connected ("Quarantines need the guard's Scan API
+(`--scan-api` with an approver key) or cluster mode (AgentQuarantine
+resources)."); grants in local mode ("Grants are listed in cluster mode
+(AgentGrant resources). A single guard with in-memory state keeps them in
+memory only."); empty ("No agent is quarantined." / "No live grants.");
+errors per section ("Quarantines: MESSAGE", "Grants: MESSAGE").
+
+Edge cases: a quarantine with no "Until" reads "until released"; a grant
+with zero calls left reads "used up" and sorts last.
+
+### 6.9 Agents `/agents`
+
+| | |
+|---|---|
+| **Goal** | Confirm every agent has a policy and see what each policy allows |
+| **Layout** | Banner for unpolicied agents. Filter bar (search; default action). Policy cards or table: name, agents, default action, rule counts (allow, approval, deny), profile. Card "Security profiles": Profile, Default action, Rules, Fail on, Exfiltration allowlist |
+| **Primary CTA** | Policy name → detail |
+| **Banner** | "**3 inventoried agent(s) have no AgentPolicy**, so their tool calls have no authorization (posture rule `CG-POS-010`)." followed by the agent list |
+
+States: empty (setup card "No AgentPolicies yet": "An AgentPolicy says which
+tools an agent may call, which need a person's approval and which are
+denied."); filtered to nothing ("No AgentPolicy matches these filters. Clear
+all").
+
+### 6.10 Agent policy `/agents/{name}`
+
+| | |
+|---|---|
+| **Layout** | Card "Policy": agents it names, profile, default action, rules table (tool, action, argument constraints). Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
+| **Empty copy** | "None of these agents is quarantined." / "No grants for these agents." / "This policy names agents by glob only. Open a timeline from the decision log." |
+
+Edge cases: policy references a profile that is not loaded (warning in the
+Policy card: "Profile NAME is not loaded; the default profile applies.");
+unknown name → 404.
+
+### 6.11 Routes `/routes`
+
+| | |
+|---|---|
+| **Goal** | Find routes whose protection is weak |
+| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of enabled ids (fraction plus bar), Risks (warning pills) |
+| **Lead** | "Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Routes with risks come first." |
+
+States: empty (setup card "No routes yet"); filtered to nothing; no plugin
+list (note above the table: "No CiguaPlugin is listed, so whether measured
+plugins are deployed was not checked.").
+
+### 6.12 Route `/routes/{name}`
+
+| | |
+|---|---|
+| **Layout** | Risk banner "**Risks on this route**" with a list. KPI row of rating counts, including "Not deployed · disabled". Card "Configuration". Card "Detections on this route": Id, Detection, Severity, On this route, Rating, Run by, F1, FPR |
+| **Edge cases** | An id whose measured plugin is not deployed is marked "measured, not deployed" and counts as a gap; ids for directions the protocols do not carry are left out, with a footnote saying so |
+
+### 6.13 Inventory & posture `/inventory`
+
+| | |
+|---|---|
+| **Goal** | See what AI assets exist, whether each is registered, and what fails posture |
+| **Layout** | Filter bar (search; kind; result; severity). Card "AI assets": Name, Kind, Namespace, Location, Exposure, Engine, Source. Card "AI system register": System, Owner, Risk tier, Data, Approval, Missing. Card "Posture results": Result, Rule, Resource, Severity, Message and remediation |
+| **Primary CTA** | Asset name → asset page |
+
+States: no inventory in local mode ("No AIAssets (start the console with
+`cigua ui --inventory PATH`, or cluster mode)."); register empty ("No AIAsset
+has a `spec.register` entry yet. The register drives EU AI Act tier checks
+(`CG-POS-017`) and compliance evidence."); posture empty ("No PolicyReport
+results.").
+
+Edge cases: an approval that expired reads "expired 12d ago" with a warning
+pill; the "Missing" column lists absent register fields by name; local
+inventory is rescanned at most every 5 minutes, and the card subtitle says
+"scanned 3m ago".
+
+### 6.14 Asset `/inventory/asset`
+
+| | |
+|---|---|
+| **Layout** | Lead: kind pill, location, namespace. Malicious-package banner when matched. Cards: Identity, AI register, Advisories, Governed by (agents), Posture checks, All properties (collapsed) |
+| **Banner** | "**Malicious package:** matches ADVISORY. Remove it and rotate any secret it could read." |
+| **Empty copy** | "Not registered. Add a `register` block (owner, purpose, risk tier) to the AIAsset." / "No AgentPolicy governs this agent: its tool calls are not restricted. See Agents." / "No posture result names this asset." |
+
+### 6.15 Supply chain `/supply-chain`
+
+| | |
+|---|---|
+| **Goal** | See what enters the AI systems and whether it is checked |
+| **Layout** | KPI row whose tiles jump to their section (Malicious packages first). Filter bar (search over every section; trust state). Cards in order: Malicious packages in inventory; Admission policies (Policy, Covers, Signature, Attestations, Mode); Skill and MCP server trust (State, Name, Digest, Reason, By; revoked first); AI artifacts in inventory (Kind, Name, Digest, Location, Source; "not pinned" pill); Supply-chain checks |
+
+Empty copy per card: "No inventoried package matches a malicious-package
+advisory." / "Connect threat intel (`cigua intel sync`, then `--intel DIR`)
+to check inventoried packages against OSV and OpenSSF malicious-packages." /
+"No ScanPolicy: images and models are admitted without a signature or
+attestation check. Write one and render it with `cigua admission render`." /
+"No skill has been evaluated yet." / "No AI artifacts in inventory."
+
+Edge case: an admission policy in audit mode reads "audit (does not block)"
+with a warning pill.
+
+### 6.16 Threat intel `/intel`
+
+| | |
+|---|---|
+| **Layout** | KPI row, including "Advisories cached" with "synced 3h ago" or "never synced". Card "Affecting your inventory": Asset, Package, Advisories, Severity, Fixed in. Filter bar (search; malicious or vulnerable). Card "All cached advisories": Advisory, Summary, Packages, Severity, Modified |
+
+States: not connected (setup card "Sync threat intel", `cigua intel sync &&
+cigua ui --intel DIR`); cache empty ("The cache is empty. Run `cigua intel
+sync`."); no matches ("No inventoried package version is affected."); error
+("**Threat intel:** MESSAGE").
+
+Edge case: a cache older than 7 days gets a warning: "**The advisory cache
+is old:** it was last synced 9d ago, so newer advisories are missing from
+this page and from the guard's package checks. Run `cigua intel sync`; in a
+cluster, check the worker's advisory sync (`intel.syncAdvisories`)."
+
+### 6.17 Red teaming `/redteam`
+
+| | |
+|---|---|
+| **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run |
+| **Lead** | "Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the attack library." |
+
+States: empty (setup card "No red-team campaigns yet", `cigua redteam run
+--target URL`); never run ("not run", risk "–").
+
+### 6.18 Campaign `/redteam/{name}`
+
+Cards "Configuration" and "Conditions" (Type, Status, Reason, Message,
+Since). Empty: "No conditions reported."
+
+### 6.19 Attack library `/redteam/library`
+
+| | |
+|---|---|
+| **Layout** | Card "Probes by category" (counts as filter links). Card "Run them" (command card). Filter bar. Table: Probe, Tests (detection id), Category, Source, Suites, Turns |
+| **States** | Not loaded: "**The attack library is not loaded.**" / "List it with `cigua redteam probes`." Filtered to nothing: "**No probe matches the filter.**" |
+
+Probe prompts are never shown or exported.
+
+### 6.20 Detectors & coverage `/detectors`
+
+| | |
+|---|---|
+| **Goal** | Know, per detection id, whether quality is proven |
+| **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
+| **Lead** | "Every catalog id, rated from the best Cigua Bench scorecard against the target of F1 ≥ 90% and false-positive rate ≤ 1%. An id without a scorecard is not measured, never covered (ADR-0018)." |
+
+Status vocabulary (fixed): **meets target** (✓, success), **below target**
+(▲, warning), **not measured** (–, neutral, never green), **deterministic**
+(ℹ, info; decided by a rule, not a model).
+
+### 6.21 Detector `/detectors/{id}`
+
+Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
+(Detector, Suite, F1, Recall, FPR, Target), "Controls it serves", "Profiles"
+(Profile, Enabled, Action, Threshold).
+
+Empty copy: "No scorecard measures this id. It is not counted as covered
+until one does (`cigua bench run`)." / "No framework control maps to this
+id." / "No loaded profile has a rule for this id; profiles apply their
+default action."
+
+### 6.22 Benchmarks `/benchmarks`
+
+Table: Detector, Suite, Run, Samples, Ids meeting target, Latency p50 / p95,
+Notes; the latest run per detector and suite carries a "latest" pill.
+States: setup card "No scorecards loaded" (`cigua bench run --endpoint
+HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
+case: a run with errors shows the error count in Notes with a warning pill.
+
+### 6.23 Plugins `/plugins`
+
+Table: Plugin, Kind, Status (ready, verified, pinned as three marks), Runs,
+Detection ids (with how many meet target). Not ready or unverified first.
+States: setup card "No plugins listed"; "No plugin matches these filters."
+Edge case: a `shadow` plugin carries a "shadow" pill and does not count
+toward coverage.
+
+### 6.24 Compliance evidence `/compliance`
+
+| | |
+|---|---|
+| **Goal** | Read what evidence exists per control and what is missing |
+| **Layout** | One card per report: title, framework and version, generated, signed. KPI row: Evidence found, Gaps, Not applicable, Controls. `<details open>` "N controls, gaps first": Control, Status, Gaps, reason or note. Disclaimer |
+| **Lead** | "What Cigua can show for each control of a framework: evidence found, a gap, or not applicable. It is evidence for an assessor, never a verdict of compliance (ADR-0021)." |
+
+States: not connected (setup card "Point the console at evidence reports");
+none found ("No evidence reports found. Write one with `cigua compliance
+report --framework ID -o DIR`."); one unreadable report (that card alone
+shows the error); unsigned ("signed: no (sign with `--key`)").
+
+Vocabulary: "evidence", "gap", "not applicable". Never "compliant", "pass"
+or a percentage score.
+
+### 6.25 Audit log `/audit`
+
+| | |
+|---|---|
+| **Goal** | Confirm the log is intact and find who changed what |
+| **Layout** | KPI row: Chain (verified or failed), Signed up to, Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: #, Time, Actor, Action, Subject, Detail, Hash. Pager. Download |
+| **Footnote** | "Verify offline with `cigua audit verify`. A ✓ marks entries a signed checkpoint commits to." |
+
+States: not connected (setup card "Point the console at the audit log");
+empty ("The audit log is empty."); filtered ("No entry matches the
+filter."); no key (Signed-up-to tile: "no key: signatures not checked");
+**chain failed** (Chain tile reads "failed" in the error color, and the
+banner "**Verification problems**" lists each one; the entries still render
+so the break can be inspected).
+
+Edge case: only the newest 1,000 entries are read; the card title says
+"newest 1,000 of 48,211 read".
+
+### 6.26 Data sources `/sources`
+
+| | |
+|---|---|
+| **Goal** | See what is connected and how to connect the rest |
+| **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links |
+| **Lead** | "Every page reads one or more of these sources. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
+
+Three card states: connected (✓), not connected (neutral, shows the
+command), unavailable (✕, shows the error).
+
+### 6.27 Sign-in exchange (local mode)
+
+No page of its own. `/?token=…` sets the cookie and redirects to `/`. A
+used, wrong or missing token gets the 401 page.
+
+### 6.28 Backstage plugin
+
+Same tabs, tables, filters and copy as the console, in Backstage
+components. Differences: approvals are read-only ("Decide in the console or
+with `cigua approvals`."); records, assets, routes, policies, campaigns and
+detection ids link out to the console (`consoleUrl`); real loading and error
+states (section 4.2); a missing proxy entry shows a setup card naming the
+proxy key.
+
+### 6.29 Error pages
+
+Centered box: logo, "Error CODE", title, message, "Go to the overview",
+version. No sidebar.
+
+| Code | Title | Message |
+|---|---|---|
+| 401 | Sign in required | Local: "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one." Cluster: "Sign in through your gateway to open the console." |
+| 403 | Not an approver | "You are not in an approver group, so you can view approvals but not decide them." |
+| 403 | Request refused | "The form expired or came from another site (CSRF check). Reload the page and try again." |
+| 403 | Not allowed | "API tokens can read /api/v1/ only." |
+| 404 | Page not found | "There is no console page at PATH." |
+| 404 | Not found | Names the missing object: "No AgentPolicy is named NAME." / "No GatewayPolicy is named NAME." / "No RedTeamCampaign is named NAME." / "No AIAsset is named NAME." / "The detection catalog has no id ID." / "No finding has the id UID." / "That is not a record id." / "Records need the findings store (--store-api)." |
+| 404 | No such download | "This page has no table named "NAME" to download." |
+| 404 | Search is not configured | "Start the console with --store-api URL and a query key in CIGUA_CONSOLE_QUERY_KEY." |
+| 400 | Bad request | "A decision must be approve or deny." / "Choose findings (csv, ocsf, sarif) or decisions (csv, json)." |
+| 500 | This page could not be drawn | "The error is in the console log." |
+| 502 | Export failed | The upstream error |
+
+**Proposed:** the 401 and 404-object pages offer "Go back" as a second link
+when a same-site referrer exists.
+
+## 7. Microcopy rules
+
+- Say what the thing is, then what to do. "No ScanPolicy: images and models
+  are admitted without a signature or attestation check. Write one and
+  render it with `cigua admission render`."
+- Name the source of an error in bold, then the message: "**Scan API:**
+  connection refused".
+- Setup cards never say "error", "failed" or "missing".
+- Use the product's nouns exactly: AgentPolicy, SecurityProfile,
+  GatewayPolicy, ScanPolicy, AIAsset, detection id, held, quarantined, grant,
+  suppression, scorecard.
+- Buttons are verbs with their object: "Approve this call once", "Deny",
+  "Search", "Apply", "Show more", "Clear all".
+- Numbers: thousands separators, percentages to one decimal, risk as
+  "N/100", plurals spelled out ("1 policy", "2 policies").
+- Times are relative on screen and UTC on hover. Never local time.
+- Never print a key, token, tool argument (outside a pending approval) or
+  probe prompt.
+
+## 8. Accessibility
+
+- Landmarks: `aside` nav, `main`, breadcrumb `nav`, `role="search"` on every
+  filter form.
+- Every table has a caption (visually hidden), `scope="col"` headers and
+  `aria-sort` on sorted columns.
+- Wide tables sit in a focusable region labelled "NAME (scrolls sideways)".
+- Flash is `role="status"`; warnings and errors are `role="alert"`.
+- Link text is unique out of context: "Details of this record →", "Review:
+  3 approvals waiting".
+- Focus is always visible; `main` takes focus from the skip link.
+- Contrast meets WCAG 2.2 AA in both themes (computed in
+  [brand.md](brand.md)). Reduced motion is respected.
+
+## 9. Component inventory
+
+| Component | Variants | Used on |
+|---|---|---|
+| AppShell | local, cluster | All pages |
+| SideNav, NavGroup, NavItem | default, current | All pages |
+| Breadcrumb | – | Detail pages |
+| TopBar, GlobalSearch, UserBadge | viewer, approver | All pages |
+| Lead, FreshnessLine | – | All pages |
+| Flash | success, failure | Approvals |
+| SourceWarning | – | Any page |
+| SetupCard | – | Every page with an optional source |
+| EmptyState | neutral, good news, filtered | Every list |
+| InlineError | – | Every section with an upstream call |
+| FilterBar, Select, Chips, MatchCount | – | Every list |
+| SearchForm, TimeRangeSegments, QueryHelp, Facets, ExampleQueries | – | Findings, Activity |
+| DataTable, SortableHeader, ScrollRegion | default, numeric columns | Every list |
+| Pager, ShowMore | – | Lists; search |
+| ExportLinks | CSV and JSON; CSV, OCSF and SARIF | Every table |
+| Card, KeyValueRows, Details | – | Detail pages |
+| KpiTile, KpiRow | large, small; link, static; good, warning, bad, unknown | Overview, Compliance, Audit |
+| BarChart with numbers table | – | Overview |
+| AttentionList, AttentionItem | urgent, warning, note | Overview |
+| SetupChecklist | open, collapsed | Overview |
+| ApprovalCard, DecisionForm | default, urgent, read-only | Approvals |
+| CommandCard, CodeSelect | static, prefilled | Alerts, Quarantines, Library, setup cards |
+| SeverityBadge | critical, high, medium, low, informational | Many |
+| StatusBadge | pass, fail, warning, info, not measured, and per-domain words | Many |
+| ActionBadge, Pill, RiskPill | – | Many |
+| CoverageBar | fraction plus bar | Routes |
+| RelativeTime | past, future | Many |
+| SourceCard | connected, not connected, unavailable | Data sources |
+| ReportCard, Disclaimer | signed, unsigned, unreadable | Compliance |
+| ErrorPage | 400, 401, 403, 404, 500, 502 | – |
+
+## 10. What was proposed, and what became of it
+
+| # | Proposal | Where | Status |
+|---|---|---|---|
+| 1 | Require a reason to deny | Approvals | Built |
+| 2 | No-script confirm step for destructive approvals | Approvals | Not built: AgentPolicy has no marker for a destructive call (backlog B39) |
+| 3 | Clear expiry and already-decided messages | Approvals | Built |
+| 4 | Timed reload | Approvals | Built as opt-in watch mode, paused while a call is waiting |
+| 5 | Prefilled commands | Timeline, Alerts, Record | Built, with shell quoting (T174) |
+| 6 | "Did you mean" for unknown query fields | Findings, Activity | Built |
+| 7 | Cap attention lines at ten | Overview | Dropped: the list has at most nine lines |
+| 8 | Stale intel cache warning | Threat intel | Built (over 7 days) |
+| 9 | Collapsible navigation on small screens | Shell | Built (under 1000 px, the existing breakpoint) |
+| 10 | Shared-name handling in global search | Search | Built |
+
+One proposal is still open on the 401 and 404 pages: a "Go back" link when a
+same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,
+so it would need another way to know the previous page.

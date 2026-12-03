@@ -73,3 +73,12 @@ Records stay in the store and in search whether or not they are suppressed.
   through the existing Prometheus metrics.
 - **Suppressions applied in the guard:** rejected. A suppression must
   never change a decision, so it is applied only where alerts are counted.
+
+## Amendment (2026-12-03): rule states
+
+A rule is `never` (not fired since the evaluator started), `firing` (fired,
+and within its cooldown: it cannot fire again yet) or `quiet` (cooldown
+over). `domain.AlertRule.StateAt` decides the state; the evaluator and the
+console both use it. Before, the console showed `firing` within the
+window while the evaluator muted the rule for the cooldown, so the two
+disagreed whenever a cooldown was set.

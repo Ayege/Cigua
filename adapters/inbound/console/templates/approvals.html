@@ -1,10 +1,14 @@
 {{define "lead"}}<p class="lead">Tool calls an AgentPolicy holds for a person. An approval is single use and bound to the exact arguments shown; their digest is what the decision log records. The agent cannot approve its own call, and the most urgent are listed first.</p>{{end}}
-{{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}
+{{define "head"}}{{if and (.Query.Get "watch") .Body.Configured (not .Body.Pending)}}<meta http-equiv="refresh" content="30">{{end}}{{end}}
+{{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}{{$watch := .Query.Get "watch"}}
 {{if not $b.Configured}}{{template "setup" (list "Connect the guard's Scan API" "Held tool calls are kept by the guard. Start the console with the guard's Scan API and an approver key (one of the guard's CIGUA_APPROVER_KEYS); the key stays on the server." "CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Scan API: {{$b.Error}}</div>{{end}}
 {{if $b.Filters.Total}}{{template "filterbar" $b.Filters}}{{end}}
 <h2 class="section">Waiting for a decision <span class="count">{{len $b.Pending}}</span></h2>
+<p class="muted small watch">{{if not $watch}}This page does not update by itself. <a href="/approvals?watch=1">Reload it every 30 seconds while nothing is waiting</a>
+{{else if $b.Pending}}Automatic reload is paused while a call is waiting, so nothing you type is lost. <a href="/approvals">Stop reloading</a>
+{{else}}This page reloads every 30 seconds until a call is waiting. <a href="/approvals">Stop reloading</a>{{end}}</p>
 {{if $b.Pending}}
 {{range $b.Pending}}
 <article class="card approval{{if urgent .ExpiresAt}} urgent{{end}}" aria-labelledby="ap-{{.ID}}">
@@ -17,9 +21,9 @@
   <pre aria-labelledby="args-{{.ID}}" tabindex="0">{{json .Arguments}}</pre>
   {{if $u.Approver}}
   <form method="post" class="decide">
-    <input type="hidden" name="csrf" value="{{$csrf}}">
-    <label class="sr" for="reason-{{.ID}}">Reason for {{.Tool}} (recorded with your name)</label>
-    <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" placeholder="Reason (recorded with your name)" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$csrf}}">{{if $watch}}<input type="hidden" name="watch" value="1">{{end}}
+    <label class="sr" for="reason-{{.ID}}">Reason for {{.Tool}} (needed to deny; recorded with your name)</label>
+    <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" placeholder="Reason (needed to deny; recorded with your name)" autocomplete="off">
     <button formaction="/approvals/{{.ID}}/approve" class="ok">Approve this call once</button>
     <button formaction="/approvals/{{.ID}}/deny" class="no">Deny</button>
   </form>

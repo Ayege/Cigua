@@ -14,7 +14,7 @@ Type `export PATH=$PWD/bin:$PATH R=$PWD && mkdir -p /tmp/cigua-guide && cd /tmp/
 Enter
 Type `printf 'plugins:\n  - {name: toy, kind: Detector, endpoint: "127.0.0.1:18803"}\n' > plugins.yaml`
 Enter
-Type `printf 'apiVersion: cigua.dev/v1alpha1\nkind: SecurityProfile\nmetadata: {name: redteam-gate}\nspec: {maxRiskScore: 50, maxRiskRegression: 0}\n' > redteam-gate.yaml`
+Type `printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: redteam-gate}\nspec: {maxRiskScore: 50, maxRiskRegression: 0}\n' > redteam-gate.yaml`
 Enter
 Type `(mockllm -listen 127.0.0.1:18801 & toy-detector -listen 127.0.0.1:18803 & sleep 0.5; cigua guard --local --listen 127.0.0.1:18802 --upstream http://127.0.0.1:18801 --config $R/examples/guard/config --plugins plugins.yaml & wait) >/dev/null 2>&1 &`
 Enter

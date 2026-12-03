@@ -225,10 +225,21 @@ details>summary{cursor:pointer;color:var(--muted);margin:8px 0}
 /* search results: keep the message readable beside long ids */
 .search-grid td:last-child{min-width:200px}
 /* small screens */
+/* the menu toggle exists only on small screens; it is a checkbox, so it needs no script */
+.navt,.navl{display:none}
+.watch{margin:-4px 0 12px}
 @media (max-width:1000px){
   body{flex-direction:column}
-  .side{width:auto;height:auto;position:static;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}
-  .brand img{width:130px;margin:0 6px 10px}
+  .side{width:auto;height:auto;position:static;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .brand img{width:130px;margin:0 6px}
+  .navt{display:block;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .navl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer}
+  .navl::after{content:"▾"}
+  .navt:checked+.navl::after{content:"▴"}
+  .navt:focus-visible+.navl{outline:2px solid var(--brand1);outline-offset:2px}
+  .navt:not(:checked)~nav,.navt:not(:checked)~.side-foot{display:none}
+  .side nav{flex-basis:100%;margin-top:10px}
+  .side-foot{flex-basis:100%}
   .side nav{flex-direction:row;flex-wrap:wrap;gap:4px}
   .side nav a{padding:6px 10px}
   .nav-group{display:none}

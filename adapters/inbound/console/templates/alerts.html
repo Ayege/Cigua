@@ -40,7 +40,7 @@
     <td>{{.Reason}}</td><td>{{.By}}</td>
     <td class="small nowrap">{{if not .Created.IsZero}}{{template "ago" .Created}}{{end}}</td>
     <td class="small nowrap">{{template "until" .Expires}}{{if urgent .Expires}} <span class="pill warnc">soon</span>{{end}}</td>
-    <td><code class="cmd small">{{.ID}}</code></td>
+    <td><code class="cmd small">{{.ID}}</code><div class="small muted">end it now: <code class="cmd">cigua suppressions remove --api URL {{sharg .ID "ID"}}</code></div></td>
   </tr>{{end}}
   </tbody></table></div>
   {{template "export" (list $.Query "suppressions" "suppressions (active and expired)")}}

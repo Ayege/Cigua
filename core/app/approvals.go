@@ -16,6 +16,9 @@ import (
 // ErrApprovalNotPending is returned when deciding a non-pending approval.
 var ErrApprovalNotPending = errors.New("approval is not pending")
 
+// ErrApprovalExpired is returned when deciding an approval past its expiry.
+var ErrApprovalExpired = domain.ErrApprovalExpired
+
 // ApproveToolCalls implements human-in-the-loop approval for tool calls that
 // an AgentPolicy marks require_approval. An approval authorizes exactly one
 // identical call (same agent, server, tool and arguments) before it expires.
@@ -54,13 +57,16 @@ func (uc *ApproveToolCalls) consume(ctx context.Context, c domain.ToolCall) (boo
 	}
 	now := uc.Clock.Now()
 	for _, a := range as {
-		if a.Status == domain.ApprovalApproved && now.Before(a.ExpiresAt) {
-			a.Status = domain.ApprovalUsed
-			if err := uc.Store.Update(ctx, a); err != nil {
-				return false, "", err
-			}
-			return true, a.ID, nil
+		if a.StatusAt(now) != domain.ApprovalApproved {
+			continue
 		}
+		if err := a.Transition(domain.ApprovalUsed, now); err != nil {
+			return false, "", err
+		}
+		if err := uc.Store.Update(ctx, a); err != nil {
+			return false, "", err
+		}
+		return true, a.ID, nil
 	}
 	return false, "", nil
 }
@@ -84,7 +90,7 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	}
 	now := uc.Clock.Now()
 	for _, a := range as {
-		if a.Status == domain.ApprovalPending && now.Before(a.ExpiresAt) {
+		if a.StatusAt(now) == domain.ApprovalPending {
 			return a, false, nil
 		}
 	}
@@ -120,7 +126,12 @@ func (uc *ApproveToolCalls) decide(ctx context.Context, id string, approve bool,
 	if !ok {
 		return a, fmt.Errorf("approval %s not found", id)
 	}
-	if a.Status != domain.ApprovalPending {
+	now := uc.Clock.Now()
+	switch a.StatusAt(now) {
+	case domain.ApprovalPending:
+	case domain.ApprovalExpired:
+		return a, ErrApprovalExpired
+	default:
 		return a, ErrApprovalNotPending
 	}
 	if approver == "" {
@@ -129,13 +140,35 @@ func (uc *ApproveToolCalls) decide(ctx context.Context, id string, approve bool,
 	if approver == a.Agent {
 		return a, errors.New("an agent cannot approve its own action")
 	}
-	a.Status = domain.ApprovalDenied
+	to := domain.ApprovalDenied
 	if approve {
-		a.Status = domain.ApprovalApproved
+		to = domain.ApprovalApproved
 	}
-	a.Approver, a.Decided = approver, uc.Clock.Now()
+	if err := a.Transition(to, now); err != nil {
+		return a, err
+	}
+	a.Approver, a.Decided = approver, now
 	if reason != "" {
 		a.Reason = reason
 	}
 	return a, uc.Store.Update(ctx, a)
+}
+
+// List returns the approvals in state st ("" for all), oldest first, each
+// with its state at now: a pending or approved approval past its expiry is
+// listed as expired, so it never shows as waiting for a decision.
+func (uc *ApproveToolCalls) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
+	all, err := uc.Store.List(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	now := uc.Clock.Now()
+	out := all[:0:0]
+	for _, a := range all {
+		a.Status = a.StatusAt(now)
+		if st == "" || a.Status == st {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }

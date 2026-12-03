@@ -21,10 +21,20 @@ type health struct {
 	state map[string]*pluginHealth
 }
 
+// healthState is a plugin's state: healthy (called normally) or degraded
+// (not called, except one probe per ProbeEvery). healthy -> degraded after
+// DegradeAfter failures in a row; degraded -> healthy on any success.
+type healthState uint8
+
+const (
+	stateHealthy healthState = iota
+	stateDegraded
+)
+
 type pluginHealth struct {
-	fails     int
-	degraded  bool
-	lastProbe time.Time
+	state     healthState
+	fails     int       // failures in a row
+	lastProbe time.Time // degraded: when the last probe was let through
 }
 
 // ErrDegraded is returned for calls to a degraded plugin.
@@ -42,7 +52,7 @@ func (h *health) allow(name string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	p := h.state[name]
-	if p == nil || !p.degraded {
+	if p == nil || p.state == stateHealthy {
 		return true
 	}
 	every := h.ProbeEvery
@@ -69,7 +79,7 @@ func (h *health) record(name string, err error) {
 		h.state[name] = p
 	}
 	if err == nil {
-		p.fails, p.degraded = 0, false
+		p.state, p.fails = stateHealthy, 0
 		return
 	}
 	p.fails++
@@ -77,8 +87,8 @@ func (h *health) record(name string, err error) {
 	if after <= 0 {
 		after = 5
 	}
-	if p.fails >= after && !p.degraded {
-		p.degraded, p.lastProbe = true, h.clock()
+	if p.state == stateHealthy && p.fails >= after {
+		p.state, p.lastProbe = stateDegraded, h.clock()
 	}
 }
 
@@ -88,7 +98,7 @@ func (h *health) degraded() []string {
 	defer h.mu.Unlock()
 	var out []string
 	for n, p := range h.state {
-		if p.degraded {
+		if p.state == stateDegraded {
 			out = append(out, n)
 		}
 	}

@@ -23,6 +23,19 @@ jobs:
       - name: generated code is up to date
         run: make generate && git diff --exit-code
 
+  contracts:
+    name: plugin contract stays v1-compatible, FIPS mode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: buf breaking against the base branch
+        run: make proto-breaking BUF_AGAINST=".git#ref=${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
+      - run: make build-fips test-fips
+
   quality:
     name: coverage ratchet, fuzz, Bench gate
     runs-on: ubuntu-latest

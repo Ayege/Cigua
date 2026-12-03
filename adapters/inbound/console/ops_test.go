@@ -18,6 +18,10 @@ func TestBuildAlertsStatesAndOrder(t *testing.T) {
 		{Name: "quiet", View: "v-find", Window: "10m", LastFired: now.Add(-time.Hour)},
 		{Name: "firing", View: "v-dec", Query: "agent:x", Window: "1h", LastFired: now.Add(-5 * time.Minute)},
 		{Name: "bad-window", Window: "soon", LastFired: now.Add(-time.Second)},
+		// The evaluator will not fire it again for an hour: it is still firing.
+		{Name: "cooling", View: "v-dec", Window: "10m", Cooldown: "1h", LastFired: now.Add(-30 * time.Minute)},
+		// Its cooldown is over, so it can fire again: quiet, though within its window.
+		{Name: "short-cooldown", View: "v-dec", Window: "1h", Cooldown: "5m", LastFired: now.Add(-10 * time.Minute)},
 	}
 	sups := []Suppression{
 		{Suppression: domain.Suppression{ID: "late", Expires: now.Add(3 * time.Hour)}, Active: true},
@@ -26,14 +30,15 @@ func TestBuildAlertsStatesAndOrder(t *testing.T) {
 	}
 	views := []domain.View{{Name: "v-dec", Collection: "decisions"}, {Name: "v-find", Collection: "findings"}}
 	v := BuildAlerts(rules, sups, views, now)
-	if v.Firing != 1 || v.Rules[0].Name != "firing" || v.Rules[0].State != "firing" {
+	if v.Firing != 2 || v.Rules[0].Name != "firing" || v.Rules[0].State != "firing" {
 		t.Fatalf("firing rules come first: %+v", v.Rules)
 	}
 	states := map[string]string{}
 	for _, r := range v.Rules {
 		states[r.Name] = r.State
 	}
-	if states["never"] != "never" || states["quiet"] != "quiet" || states["bad-window"] != "quiet" {
+	if states["never"] != "never" || states["quiet"] != "quiet" || states["bad-window"] != "quiet" ||
+		states["cooling"] != "firing" || states["short-cooldown"] != "quiet" {
 		t.Fatalf("states: %v", states)
 	}
 	if v.Rules[0].ViewHref != "/activity?q=agent%3Ax&view=v-dec" {

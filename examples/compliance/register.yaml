@@ -2,7 +2,7 @@
 # the operator discovers the assets and people add spec.register; the
 # operator keeps the register across inventory runs. Locally, pass this file
 # to `cigua compliance report --register` or `cigua compliance cards`.
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AIAsset
 metadata:
   name: support-bot
@@ -25,7 +25,7 @@ spec:
       expires: "2027-11-15"
     controls: [risk_management, data_governance, logging, transparency, human_oversight]
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AIAsset
 metadata:
   name: code-review-agent

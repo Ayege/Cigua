@@ -11,6 +11,7 @@
 package extproc
 
 import (
+	"context"
 	"errors"
 	"io"
 	"sort"
@@ -47,12 +48,39 @@ func New(e *guard.Engine, ids ports.IDGen) *Server {
 	return &Server{Engine: e, IDs: ids, InspectResponses: true}
 }
 
+// phase is where one HTTP exchange is in Envoy's ext_proc message order:
+// request headers, request body (absent when the request has none),
+// response headers, response body.
+type phase uint8
+
+const (
+	phaseStart           phase = iota // nothing received yet
+	phaseRequestHeaders               // headers seen (authorized); a body may follow
+	phaseRequestDone                  // request body inspected
+	phaseResponseHeaders              // response headers seen
+)
+
 type exchange struct {
+	phase       phase
 	meta        guard.Meta
 	format      guard.Format
 	contentType string
 	groundingOn bool
 	stream      *guard.Stream // windowed inspection of a streamed response
+}
+
+// inspectRequest runs request inspection on the body and records what the
+// response phase needs from it.
+func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) guard.Outcome {
+	out := s.Engine.Request(ctx, x.meta, body)
+	x.phase = phaseRequestDone
+	x.format = out.Format
+	x.meta.System = out.System
+	x.meta.Conversation = out.Conversation
+	if x.groundingOn {
+		x.meta.Grounding = out.Prompt
+	}
+	return out
 }
 
 // Process implements the bidirectional ext_proc stream for one HTTP exchange.
@@ -75,6 +103,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		case *extprocv3.ProcessingRequest_RequestHeaders:
 			hm := r.RequestHeaders.GetHeaders()
 			s.requestHeaders(x, hm)
+			x.phase = phaseRequestHeaders
 			auth := s.Engine.AuthorizeHeaders(x.meta, header(hm, ":method"), header(hm, ":authority"), header(hm, "authorization"))
 			if auth.Refused {
 				resp = immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
@@ -96,15 +125,16 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			}
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
 		case *extprocv3.ProcessingRequest_RequestBody:
-			out := s.Engine.Request(ctx, x.meta, r.RequestBody.GetBody())
-			x.format = out.Format
-			x.meta.System = out.System
-			x.meta.Conversation = out.Conversation
-			if x.groundingOn {
-				x.meta.Grounding = out.Prompt
-			}
-			resp = bodyResponse(out, true)
+			resp = bodyResponse(s.inspectRequest(ctx, x, r.RequestBody.GetBody()), true)
 		case *extprocv3.ProcessingRequest_ResponseHeaders:
+			if x.phase != phaseRequestDone {
+				// No RequestBody message came (a GET, an MCP stream open):
+				// take the format from the path, as Engine.Request does for
+				// an empty body, rather than inspect the response with none.
+				// (Quarantine and MCP authorization already ran at headers.)
+				x.format = guard.DetectFormat(x.meta.Path, nil)
+			}
+			x.phase = phaseResponseHeaders
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
 			x.meta.ResponseEncoding = header(r.ResponseHeaders.GetHeaders(), "content-encoding")
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{}}}

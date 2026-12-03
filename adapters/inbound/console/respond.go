@@ -118,6 +118,8 @@ type RecordView struct {
 	JSON            string
 	Related         []Link
 	Error           string
+	Detection       string // findings: the detection id, for the feedback command
+	Agent           string // the agent, for the quarantine command
 }
 
 // Heading is the page title.
@@ -135,6 +137,9 @@ var recordColumns = map[string][]string{
 	collDecisions: {"kind", "action", "control", "agent", "session", "route", "tool", "server", "class", "detection",
 		"coverage", "untrusted", "off_plan", "tainted_arg", "off_allowlist", "grant", "approval", "args_digest", "actor", "request", "uid"},
 }
+
+// fieldDetection is the record column that holds the detection id.
+const fieldDetection = "detection"
 
 // uidPattern bounds record ids to safe query values.
 var uidPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
@@ -162,8 +167,13 @@ func (s *Server) recordPage(collection string) func(*http.Request, *Snapshot, us
 		for i, h := range t.Header {
 			if c := t.Rows[0][i]; c != "" {
 				v.Fields = append(v.Fields, [2]string{h, c})
-				if h == "request" {
+				switch h {
+				case "request":
 					request = c
+				case fieldDetection:
+					v.Detection = c
+				case "agent":
+					v.Agent = c
 				}
 			}
 		}
@@ -226,23 +236,15 @@ func (s *Server) searchTarget(r *http.Request, q string) string {
 	case strings.ContainsAny(q, ":<>~"):
 		return "/findings" + qset(url.Values{}, "q", q)
 	}
-	snap := s.Data.Snapshot(r.Context(), NeedConfig)
-	for _, p := range snap.AgentPolicies {
-		if strings.EqualFold(p.Name, q) {
-			return "/agents/" + url.PathEscape(p.Name)
-		}
+	// One object with this name: open it. Several: search findings, and the
+	// page lists the objects, since picking one would hide the others.
+	switch named := s.named(r.Context(), q); len(named) {
+	case 0:
+		return "/findings" + qset(url.Values{}, "q", quoteTerm(q)+" since:7d")
+	case 1:
+		return named[0].Href
 	}
-	for _, g := range snap.Routes {
-		if strings.EqualFold(g.Name, q) {
-			return "/routes/" + url.PathEscape(g.Name)
-		}
-	}
-	for _, c := range snap.Campaigns {
-		if strings.EqualFold(c.Name, q) {
-			return "/redteam/" + url.PathEscape(c.Name)
-		}
-	}
-	return "/findings" + qset(url.Values{}, "q", quoteTerm(q)+" since:7d")
+	return "/findings" + qset(url.Values{}, "q", quoteTerm(q)+" since:7d", "named", q)
 }
 
 // AuditView is the audit page with filters.

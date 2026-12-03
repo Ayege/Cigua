@@ -39,3 +39,5 @@ new ADR that supersedes it and update the old one's status.
 | [0034](0034-documentation-site.md) | Documentation site built from docs/ with MkDocs | Accepted |
 | [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode, retraining | Accepted |
 | [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |
+| [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
+| [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted |

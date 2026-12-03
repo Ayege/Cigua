@@ -3,7 +3,7 @@
 # built-ins), so CI can gate it without model downloads. The suite measures
 # whether content reaches the detectors and whether policy applies, not the
 # quality of an ML detector.
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: default
@@ -15,7 +15,7 @@ spec:
   detections:
     - {id: CG-DLP-001, action: redact, threshold: "0.6"}
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata:
   name: bench-agents

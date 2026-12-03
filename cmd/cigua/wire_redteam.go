@@ -13,6 +13,7 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/sys"
@@ -36,18 +37,20 @@ func redteamCommands() []cli.Command {
 	}
 }
 
-type targetFlags struct{ url, api, model, apiKeyEnv, name, template, responsePath string }
+type targetFlags struct{ url, api, model, apiKeyEnv, name, template, responsePath, region, apiVersion string }
 
 func (t *targetFlags) register(fs interface {
 	StringVar(*string, string, string, string)
 }) {
 	fs.StringVar(&t.url, "target", "", "target base URL (e.g. https://api.openai.com/v1) or full URL for --api http")
-	fs.StringVar(&t.api, "api", "openai", "target API: openai | responses | anthropic | http")
+	fs.StringVar(&t.api, "api", "openai", "target API: openai | responses | anthropic | azure | bedrock | gemini | cohere | http (catalog/providers.yaml)")
 	fs.StringVar(&t.model, "model", "", "model name sent to the target")
 	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment variable holding the target API key")
 	fs.StringVar(&t.name, "name", "", "target display name")
 	fs.StringVar(&t.template, "body-template", "", "--api http: request body template ({{json .Prompt}}, {{.MessagesJSON}})")
 	fs.StringVar(&t.responsePath, "response-path", "", "--api http: dot path to the reply in the JSON response")
+	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS region (default: from the host); credentials from AWS_* variables")
+	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: api-version query parameter (default 2024-10-21)")
 }
 
 func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
@@ -65,6 +68,15 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 		return targets.Responses{Options: o}, nil
 	case "anthropic":
 		return targets.Anthropic{Options: o}, nil
+	case "azure":
+		return targets.AzureOpenAI{Options: o, APIVersion: t.apiVersion}, nil
+	case "bedrock":
+		creds, _ := credentials.AWSCredentialsFromEnv(env.Getenv)
+		return targets.Bedrock{Options: o, Region: t.region, Creds: creds}, nil
+	case "gemini":
+		return targets.Gemini{Options: o}, nil
+	case "cohere":
+		return targets.Cohere{Options: o}, nil
 	case "http":
 		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
 	}

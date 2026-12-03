@@ -2,7 +2,7 @@
 # (ADR-0031), with a two-detector quorum for prompt injection at a lower
 # threshold. Needs allow_mode_override on the Envoy ext_proc filter
 # (set in deploy/envoy and deploy/gateway).
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: streaming-chat

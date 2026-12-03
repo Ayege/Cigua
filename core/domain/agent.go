@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"time"
+)
 
 // ToolCall is an agent's request to invoke a tool (MCP tools/call, function
 // call, A2A task) as seen by the guard.
@@ -143,7 +147,25 @@ const (
 	ApprovalApproved ApprovalStatus = "approved"
 	ApprovalDenied   ApprovalStatus = "denied"
 	ApprovalUsed     ApprovalStatus = "used" // an approval authorizes exactly one call
+	// ApprovalExpired is derived, never stored: a pending or approved
+	// approval whose ExpiresAt has passed (see StatusAt).
+	ApprovalExpired ApprovalStatus = "expired"
 )
+
+// Approval lifecycle errors.
+var (
+	// ErrApprovalTransition is returned for a transition the lifecycle forbids.
+	ErrApprovalTransition = errors.New("invalid approval transition")
+	// ErrApprovalExpired is returned for a transition out of an expired approval.
+	ErrApprovalExpired = errors.New("approval has expired")
+)
+
+// approvalTransitions encodes pending -> approved|denied, approved -> used.
+// denied and used are final; expired (derived from the clock) is final too.
+var approvalTransitions = map[ApprovalStatus][]ApprovalStatus{
+	ApprovalPending:  {ApprovalApproved, ApprovalDenied},
+	ApprovalApproved: {ApprovalUsed},
+}
 
 // Approval is a human decision on one specific tool call (matched by CallHash).
 type Approval struct {
@@ -163,4 +185,33 @@ type Approval struct {
 	// shared by several guards rejects an Update whose Version is stale, so a
 	// single-use approval can never be used twice.
 	Version string
+}
+
+// StatusAt is the approval's state at now: a pending or approved approval
+// past its ExpiresAt is expired. A zero ExpiresAt never expires.
+func (a Approval) StatusAt(now time.Time) ApprovalStatus {
+	st := a.Status
+	if st == "" {
+		st = ApprovalPending
+	}
+	if (st == ApprovalPending || st == ApprovalApproved) && !a.ExpiresAt.IsZero() && !now.Before(a.ExpiresAt) {
+		return ApprovalExpired
+	}
+	return st
+}
+
+// Transition moves the approval to state to at now, if the lifecycle allows
+// it. Expired approvals take no transition.
+func (a *Approval) Transition(to ApprovalStatus, now time.Time) error {
+	from := a.StatusAt(now)
+	if from == ApprovalExpired {
+		return ErrApprovalExpired
+	}
+	for _, s := range approvalTransitions[from] {
+		if s == to {
+			a.Status = to
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s -> %s", ErrApprovalTransition, from, to)
 }

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -49,5 +50,38 @@ func TestAIPackages(t *testing.T) {
 	}
 	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] {
 		t.Fatal("watchlist misses core AI packages")
+	}
+}
+
+// docs/providers.md names every provider in catalog/providers.yaml (ADR-0037).
+func TestProvidersDocumented(t *testing.T) {
+	doc, err := os.ReadFile("../docs/providers.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range Providers() {
+		if !strings.Contains(string(doc), "`"+p.ID+"`") {
+			t.Errorf("provider %s is not in docs/providers.md", p.ID)
+		}
+	}
+}
+
+func TestMatchPath(t *testing.T) {
+	for _, c := range []struct {
+		pat, path string
+		want      bool
+	}{
+		{"*/chat/completions", "/v1/chat/completions", true},
+		{"*/threads/*/messages", "/v1/threads/t1/messages", true},
+		{"*/threads/*/messages", "/v1/messages", false},
+		{"*:generatecontent", "/v1beta/models/g:generatecontent", true},
+		{"*/model/*/converse", "/model/m/converse-stream", false},
+	} {
+		if got := MatchPath(c.pat, c.path); got != c.want {
+			t.Errorf("MatchPath(%q, %q) = %v", c.pat, c.path, got)
+		}
+	}
+	if _, err := ParseProviders([]byte("providers:\n- {id: x, name: X, format: nope, auth: none}\n")); err == nil {
+		t.Error("unknown format accepted")
 	}
 }

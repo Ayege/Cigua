@@ -40,6 +40,7 @@ jobs:
           - {name: cigua, target: cigua, file: Dockerfile}
           - {name: cigua-worker, target: worker, file: Dockerfile}
           - {name: cigua-coraza, target: "", file: plugins/coraza-detector/Dockerfile}
+          - {name: cigua-cloud-guardrails, target: "", file: plugins/cloud-guardrails/Dockerfile}  # Tier D, off by default
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

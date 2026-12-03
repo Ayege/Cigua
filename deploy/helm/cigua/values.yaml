@@ -93,7 +93,7 @@ store:
   alerts:
     # [{name, view, query, threshold, window, cooldown, severity, channels}]
     rules: []
-    # name: {type: webhook|slack|pagerduty|cloudevents, url | urlEnv,
+    # name: {type: webhook|slack|pagerduty|cloudevents|teams|opsgenie|jira|github|servicenow, url | urlEnv,
     # routingKeyEnv, headersEnv: {Header: ENV}}. Secrets go by env name only.
     channels: {}
     secret: ""     # Secret whose keys are the env vars the channels name

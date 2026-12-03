@@ -26,7 +26,7 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 | Lifetime at most 15 minutes | `core/app.MintCredential` | Requested TTLs are capped at `maxTTL` (never above 15 min). A source that reports a longer expiry, or none (static Secrets), is treated as expiring at the cap |
 | Audience-bound | use case, `credentials.Client` | Each audience has exactly one source. A credential the source binds to another audience is refused |
 | Grants | `GrantCheck` | No grant check, or no matching grant, denies (SEC-01). Until AgentPolicy grants (17.5) are wired, grants come from the broker configuration |
-| Cache | use case | One credential per (agent, audience, tool, task), replaced a minute (or a fifth of its life) before expiry |
+| Cache | use case | One credential per (agent, audience, tool, task), replaced a minute (or a fifth of its life) before expiry. A cached credential that would outlive the requested TTL is not reused: the request gets a fresh one with the shorter life |
 | Rate limit | use case | `ratePerMinute` fresh mints per agent (cache hits are not counted) → HTTP 429 |
 | Audit | `ports.MintAuditor` | Every issuance (also from the cache) and every denial is recorded before the credential is returned. If the record cannot be written, the request is refused (HTTP 503). Records never contain credential values |
 | Only the guard asks | `cigua-broker` | mTLS with X.509-SVIDs; the caller's SPIFFE id must match `--allowed-callers`. Agents are refused at the TLS handshake and again in the handler |

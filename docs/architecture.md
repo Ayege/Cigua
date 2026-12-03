@@ -54,6 +54,8 @@ plugin SDK. Plugins never link into Go binaries.
 | Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI) or Pods/Jobs (cluster), same `DetectorRunner` port |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
 | Console read model | `adapters/outbound/consoledata` over the store's `/v1/export`, `/v1/facets`, `/v1/alerts` and `/v1/suppressions` (columns from the field registry), `oscal.Read` beside `oscal.Render`, `app.AuditTrail.Verify`, `app.MatchAdvisories` over the `store.Advisories` cache (the scanners' matcher), `store.FileTrust` or SkillTrusts, `redteam.Builtin()` metadata for the attack library, and for local inventory the `cigua inventory`/`cigua posture` discovery and rules injected as a `Discoverer`; the `/api/v1/` JSON reuses each page's builder ([ADR-0033](adr/0033-console-pages-and-api-tokens.md)) | Console pages; Backstage plugin through `GET /api/v1/coverage` |
+| LLM providers | `catalog/providers.yaml` (wire format, path patterns, auth, red-team API, base URL) ([ADR-0037](adr/0037-vendor-integrations.md)) | Guard format detection, `cigua redteam --api`, [providers](providers.md) page (a test checks it names every id) |
+| SIEM delivery | `deploy/otel/siem/*.yaml` (OTel Collector pipelines; OCSF CloudEvents as the payload) | Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake |
 | Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture CG-POS-012/013, `cigua intel`, daily intel workflow, GitHub Action `intel` input |
 | Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
@@ -134,7 +136,7 @@ flowchart LR
   `dev.cigua.verdict.v1`, `dev.cigua.asset.discovered.v1`,
   `dev.cigua.scan.requested.v1`, `dev.cigua.campaign.completed.v1`,
   `dev.cigua.trust.changed.v1`.
-- **CRDs** (`cigua.dev/v1alpha1`): `CiguaPlugin`, `SecurityProfile`,
+- **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`. Posture output is `PolicyReport`.
 

@@ -1,0 +1,26 @@
+# Azure DevOps step template: Cigua shift-left scan (maturity plan 11.4).
+#   resources:
+#     repositories: [{repository: cigua, type: github, name: Ayege/Cigua, ref: refs/tags/v0.2.0, endpoint: github}]
+#   steps:
+#     - template: actions/azure-devops/cigua-scan.yml@cigua
+#       parameters: {version: "0.2.0", profile: .cigua/profile.yaml}
+parameters:
+  - {name: version, type: string}
+  - {name: path, type: string, default: "."}
+  - {name: profile, type: string, default: ""}
+  - {name: plugins, type: string, default: ""}
+steps:
+  - bash: |
+      set -eu
+      CIGUA_VERSION='${{ parameters.version }}' sh "$(Build.SourcesDirectory)/cigua/actions/install-cigua.sh" 2>/dev/null \
+        || curl -fsSL "https://raw.githubusercontent.com/Ayege/Cigua/v${{ parameters.version }}/actions/install-cigua.sh" | CIGUA_VERSION='${{ parameters.version }}' sh
+      set -- ci '${{ parameters.path }}' --sarif "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs/cigua.sarif"
+      mkdir -p "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs"
+      if [ -n '${{ parameters.profile }}' ]; then set -- "$@" --profile '${{ parameters.profile }}'; fi
+      if [ -n '${{ parameters.plugins }}' ]; then set -- "$@" --plugins '${{ parameters.plugins }}'; fi
+      .cigua/bin/cigua "$@"
+    displayName: Cigua scan
+  # CodeAnalysisLogs is the artifact name the SARIF SAST Scans Tab extension reads.
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    inputs: {PathtoPublish: "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs", ArtifactName: CodeAnalysisLogs}

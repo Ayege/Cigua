@@ -332,3 +332,33 @@ func TestBufferedProfileKeepsBufferedMode(t *testing.T) {
 		t.Fatal("default profile must not override the processing mode")
 	}
 }
+
+func reqHeadersOnly(kv ...string) *extprocv3.ProcessingRequest {
+	return &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_RequestHeaders{RequestHeaders: &extprocv3.HttpHeaders{Headers: headers(kv...), EndOfStream: true}}}
+}
+
+// A request without a body gets no RequestBody message: the exchange still
+// refuses a quarantined agent at headers and inspects the response.
+func TestBodilessExchange(t *testing.T) {
+	s, _ := newServer(t)
+	s.IdentityHeader = "x-agent"
+	s.Engine.Quarantine = &app.Quarantines{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	if _, err := s.Engine.Quarantine.Add(domain.Quarantine{Agent: "spiffe://x/bad", By: "alice", Reason: "incident"}); err != nil {
+		t.Fatal(err)
+	}
+	// A quarantined agent's GET (no body, so Envoy sends no RequestBody)
+	// must not reach the upstream.
+	out := run(t, s, reqHeadersOnly(":path", "/mcp", ":method", "GET", "x-agent", "spiffe://x/bad"))
+	if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+		t.Fatalf("bodiless request of a quarantined agent passed: %v", out[0])
+	}
+	// Anyone else's GET passes, and its response is still inspected.
+	out = run(t, s, reqHeadersOnly(":path", "/mcp", ":method", "GET", "x-agent", "spiffe://x/good"),
+		respHeaders("content-type", "text/plain"), respBody("an attack in the reply"))
+	if out[0].GetRequestHeaders() == nil {
+		t.Fatalf("clean bodiless request: want a headers response, got %v", out[0])
+	}
+	if ir := out[2].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+		t.Fatalf("response of a bodiless request was not inspected: %v", out[2])
+	}
+}

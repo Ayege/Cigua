@@ -94,7 +94,7 @@ flowchart LR
 
 | Module | What you get | Status |
 |---|---|---|
-| **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
+| **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover (OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral, self-hosted: [providers](docs/providers.md)), rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
 | **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded. Opt-in session assessment catches attacks that only show across turns: crescendo escalation, probing after blocks, slow exfiltration | ✅ |
 | **Multimodal** | Images (OCR), audio (speech-to-text) and documents (PDF and Office, including hidden text) turned into text once, by sandboxed extractor plugins, so every detector covers them. Remote URLs are never fetched | ◐ mostly done |
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals, credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
@@ -102,9 +102,9 @@ flowchart LR
 | **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
 | **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
-| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, PagerDuty, webhook, CloudEvents) and expiring suppressions | ✅ |
-| **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals, alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources. Backstage plugin with the same tabs; OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
-| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Cigua MCP server | ✅ |
+| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) and expiring suppressions | ✅ |
+| **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals, alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources. Backstage plugin with the same tabs; SIEM pipelines for Splunk, Elastic, Datadog, Sentinel, SecOps and Security Lake ([integrations](docs/integrations.md)); OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
+| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton wrappers, Python Scan API client with LangChain, OpenAI Agents SDK, LiteLLM and Claude Agent SDK hooks, local guard for AI coding assistants, Cigua MCP server | ✅ |
 
 Full parity checklist with the engine behind each feature:
 [docs/feature-map.md](docs/feature-map.md).
@@ -127,7 +127,7 @@ actual binaries and detector plugins.
 Every list filters (search, selects, chips) and every table downloads as
 CSV or JSON with the rows the filters match.
 
-Approvers decide held tool calls there. The screenshots are the console
+Approvers decide held tool calls there (a denial needs a reason), and pages show the audited CLI command for every other change with its values filled in. The screenshots are the console
 against `examples/guard/config`, the committed Bench scorecards, a
 compliance report and an audit log written by the CLI, and approvals from a
 stand-in Scan API.
@@ -387,6 +387,9 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`CG-PI-004`, `CG-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
 | `hack/e2e/phase20-compliance.sh` | Signed, schema-valid OSCAL report for the EU AI Act; every control has evidence or a named gap; a tampered audit record is detected |
 | `go test ./adapters/inbound/guard -run TestGuardSessionCrescendo` · `hack/e2e/phase18-session.sh` | A 6-turn crescendo that passes every single-turn check is blocked by turn 4; probing after blocks is stopped per session and per identity; slow exfiltration is blocked; the decision log holds no content (14 checks) |
+| `hack/e2e/siem.sh` | One OCSF finding reaches the Splunk, Elastic and Datadog intake APIs through the OTel Collector pipelines (fakes; runs in CI, not yet run locally) |
+| `hack/e2e/upgrade.sh` | Helm upgrade from the previous release to the working tree on kind: objects from before read at `v1beta1` and `v1alpha1`, the operator renders them, storage migration, rollback (`compat` workflow on Kubernetes 1.35–1.37; not yet run) |
+| `go test ./internal/wiring -run TestChaos` | A real gRPC detector made slow, failing, killed and restarted: tool calls block, chat does not, every inspection ends within 2 s, detection resumes |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
@@ -430,11 +433,31 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   and slow exfiltration (`CG-EXF-003`), opt-in per profile.
 
 **Mostly done:**
+- Phase 11, vendor integrations
+  ([ADR-0037](docs/adr/0037-vendor-integrations.md)): Bedrock, Gemini/Vertex,
+  Cohere and embeddings formats; Azure OpenAI, Bedrock, Gemini and Cohere
+  red-team targets; SIEM pipelines; ticketing and on-call channels;
+  framework hooks; CI wrappers; an optional cloud guardrail plugin. Tested
+  against fakes, not live accounts. Open: the SIEM e2e run, registries,
+  Azure/GCP Custodian, generated SDKs.
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
   test through Envoy.
 - Phase 17, agent credentials and containment, including information-flow
   control. Open: the end-to-end test on kind with SPIRE, Tetragon and the
   broker.
+
+**Started:**
+- Phase 14, v1.0 hardening
+  ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
+  - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);
+  - a [compatibility and upgrade policy](docs/compatibility.md);
+  - `buf breaking` in CI;
+  - Helm upgrade and rollback e2e on Kubernetes 1.35–1.37, not yet run;
+  - a chaos test of detector failure modes;
+  - FIPS 140-3 builds.
+
+  The audit, Scorecard, OSS-Fuzz, the Sandbox application and the v1.0.0 tag
+  need a public repository.
 
 **Known gaps:** we list these rather than hide them.
 - **Prompt injection is still below target on one external suite.**
@@ -494,19 +517,19 @@ Open decisions are in the
 
 ```
 contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter), OCSF profile, pinned standards
-catalog/     detection taxonomy and control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks)
+catalog/     detection taxonomy, control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks), LLM provider catalog
 core/        domain, use cases, ports: standard library only
 adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web console), outbound, presenters
 cmd/         cigua, cigua-guard, cigua-operator, cigua-worker, cigua-broker
-api/         CRD types (cigua.dev/v1alpha1)
+api/         CRD types (cigua.dev/v1beta1; v1alpha1 served, deprecated)
 policies/    Rego bundle
-plugins/     reference detector, extractor and scanner plugins
+plugins/     reference detector, extractor and scanner plugins (+ optional cloud-guardrails, Tier D)
 redteam/     attack library
 bench/       Cigua Bench: suites, scorecards, baseline reports
-sdk/         Python plugin SDK
+sdk/         Python plugin SDK, Scan API client and framework hooks
 conformance/ plugin conformance kit (detectors, extractors)
 console/     Backstage plugin, tabbed (the built-in console lives in adapters/inbound/console)
-deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel, Grafana (Tetragon policies are rendered by `cigua agent containment`)
+deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)
 hack/        CI gates, e2e suites, demo
 docs/        guides, ADRs, strategy, threat model, roadmap, session records
 ```

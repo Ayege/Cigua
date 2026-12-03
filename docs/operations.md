@@ -98,6 +98,12 @@ minutes (one hour of grace). Policy-grant counters are kept.
 - **Threat-intel cache and scorecards:** these can be rebuilt with
   `cigua intel sync` and Bench. No backup is needed.
 
+## Upgrades
+
+Apply the CRDs before `helm upgrade` (Helm never upgrades `crds/`). Steps,
+rollback and the `v1alpha1` → `v1beta1` storage migration are in
+[compatibility](compatibility.md#upgrading).
+
 ## Air-gapped installs
 
 - Images are digest-pinned and signed. Mirror them, then set

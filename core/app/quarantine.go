@@ -116,14 +116,23 @@ func (q *Quarantines) List() []domain.Quarantine {
 	q.mu.Lock()
 	src := q.fromCRD
 	now := q.Clock.Now()
-	var out []domain.Quarantine
-	for _, e := range q.runtime {
+	var out, expired []domain.Quarantine
+	for agent, e := range q.runtime {
 		if live(e, now) {
 			out = append(out, e)
+			continue
 		}
+		// quarantined -> released by expiry: drop the entry and record the
+		// release, as Lift does for a manual one.
+		delete(q.runtime, agent)
+		expired = append(expired, e)
 	}
 	store := q.Store
 	q.mu.Unlock()
+	for _, e := range expired {
+		q.Decisions.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
+			Control: domain.ControlPolicy, Agent: e.Agent, Reasons: []string{"quarantine expired at " + e.Until.UTC().Format(time.RFC3339)}})
+	}
 	seen := map[string]bool{}
 	for _, e := range out {
 		seen[e.Agent] = true

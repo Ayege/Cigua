@@ -164,6 +164,29 @@ Three more problems:
     select filters and the same CSV/JSON export of the rows they match,
     with no new dependency (material-table's export menu).
 
+13. **Pages that say what to do next** (amendment, 2026-12-03, from the
+    [console UX specification](../console-ux-spec.md)). Still one action
+    and no script:
+    - Denying an approval needs a reason; the console refuses before it
+      calls the guard. Expired and already-decided approvals get their own
+      message.
+    - Approvals can reload every 30 seconds (`?watch=1`, a `<meta
+      refresh>`), only while nothing is waiting, so typed text is never
+      lost. A decision's redirect keeps the mode: the target is one of two
+      fixed paths.
+    - Commands are filled in with the values the page shows, through one
+      quoting function (T174).
+    - A mistyped query field gets the closest name from the field registry
+      (`app.FindingFields`, `app.DecisionFields`: no new source).
+    - Global search no longer picks the first of several objects with the
+      same name; it lists them above the findings search.
+    - Threat intel warns when the cache is over 7 days old.
+    - Under 1000 px the navigation folds behind a checkbox toggle.
+
+    Not done: a confirm step for destructive approvals. AgentPolicy has no
+    field that marks a tool call as destructive, and confirming every
+    approval would slow the on-call approver (backlog B39).
+
 ## Consequences
 
 - One console covers every surface Cigua stores. The "no per-request

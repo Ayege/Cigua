@@ -58,3 +58,28 @@ func TestOffPlanCallIsReported(t *testing.T) {
 		t.Fatalf("got %+v err %v", v, err)
 	}
 }
+
+func TestPlanResubmissionIsNewestForEviction(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	r := &PlanRegistry{Clock: clk, TTL: time.Hour, MaxPlans: 2}
+	submit := func(agent string) {
+		t.Helper()
+		if _, err := r.Submit(domain.Plan{Agent: agent, Session: "s", Tools: []string{"fs/read"}}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit("a")
+	submit("b")
+	clk.T = t0.Add(2 * time.Hour) // both expire
+	submit("a")                   // a's new plan is now the newest
+	submit("c")                   // full: the oldest (b's expired plan) goes
+	if _, ok := r.Get("a", "s"); !ok {
+		t.Fatal("a fresh resubmitted plan was evicted as the oldest")
+	}
+	if _, ok := r.Get("c", "s"); !ok {
+		t.Fatal("newest plan missing")
+	}
+	if _, ok := r.plans[planKey("b", "s")]; ok {
+		t.Fatal("the oldest plan should have been evicted")
+	}
+}

@@ -1,0 +1,12 @@
+# Elasticsearch / Elastic Security.
+exporters:
+  elasticsearch:
+    endpoints: ["${env:ELASTIC_URL}"]   # https://es.example:9200
+    api_key: "${env:ELASTIC_API_KEY}"
+    logs_index: cigua-ocsf
+service:
+  pipelines:
+    logs/elastic:
+      receivers: [webhookevent]
+      processors: [memory_limiter, batch]
+      exporters: [elasticsearch]

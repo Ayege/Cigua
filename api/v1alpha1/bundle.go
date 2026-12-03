@@ -73,7 +73,7 @@ func (b *Bundle) add(doc []byte) error {
 	if err := yaml.Unmarshal(doc, &head); err != nil {
 		return err
 	}
-	if head.APIVersion != GroupVersion.String() {
+	if !Accepted(head.APIVersion) {
 		return nil
 	}
 	strict := func(into any) error { return yaml.UnmarshalStrict(bytes.TrimSpace(doc), into) }

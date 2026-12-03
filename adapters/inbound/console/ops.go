@@ -32,13 +32,13 @@ const (
 	pageRedteam    = "redteam"
 	pageRoutes     = "routes"
 	pageSupply     = "supply-chain"
-	stateFiring    = "firing"
+	stateFiring    = string(domain.AlertRuleFiring)
 )
 
 // AlertRow is an alert rule as the alerts page shows it.
 type AlertRow struct {
 	AlertRule
-	State    string // firing (fired within its window), quiet, never
+	State    string // domain.AlertRuleState: firing (within its cooldown), quiet, never
 	ViewHref string // the saved view's records
 }
 
@@ -62,6 +62,15 @@ func searchHref(collection, view, query string) string {
 	return path + qset(url.Values{}, "view", view, "q", query)
 }
 
+// state is the rule's state at now, as the alert evaluator decides it
+// (domain.AlertRule.StateAt). A window or cooldown that does not parse
+// counts as zero.
+func (r AlertRule) state(now time.Time) domain.AlertRuleState {
+	w, _ := time.ParseDuration(r.Window)
+	c, _ := time.ParseDuration(r.Cooldown)
+	return domain.AlertRule{Window: w, Cooldown: c}.StateAt(r.LastFired, now)
+}
+
 // BuildAlerts builds the alerts page from the store's rules and suppressions.
 func BuildAlerts(rules []AlertRule, sups []Suppression, views []domain.View, now time.Time) AlertsView {
 	v := AlertsView{Configured: true, Alerting: true}
@@ -70,13 +79,9 @@ func BuildAlerts(rules []AlertRule, sups []Suppression, views []domain.View, now
 		coll[x.Name] = x.Collection
 	}
 	for _, r := range rules {
-		row := AlertRow{AlertRule: r, State: "never", ViewHref: searchHref(coll[r.View], r.View, r.Query)}
-		if !r.LastFired.IsZero() {
-			row.State = "quiet"
-			if w, err := time.ParseDuration(r.Window); err == nil && now.Sub(r.LastFired) < w {
-				row.State = stateFiring
-				v.Firing++
-			}
+		row := AlertRow{AlertRule: r, State: string(r.state(now)), ViewHref: searchHref(coll[r.View], r.View, r.Query)}
+		if row.State == stateFiring {
+			v.Firing++
 		}
 		v.Rules = append(v.Rules, row)
 	}
@@ -260,7 +265,7 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 	}
 	if l.rulesErr == nil {
 		if v := BuildAlerts(l.rules, nil, nil, now); v.Firing > 0 {
-			add("warn", plural(v.Firing, "alert rule is", "alert rules are")+" firing", "Each fired within its window.", "/alerts", "Open alerts")
+			add("warn", plural(v.Firing, "alert rule is", "alert rules are")+" firing", "Each fired within its cooldown.", "/alerts", "Open alerts")
 		}
 	}
 	expired := 0

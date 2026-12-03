@@ -294,7 +294,7 @@ func (a *API) listApprovals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := domain.ApprovalStatus(r.URL.Query().Get("status"))
-	as, err := a.Engine.Approvals.Store.List(r.Context(), st)
+	as, err := a.Engine.Approvals.List(r.Context(), st)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

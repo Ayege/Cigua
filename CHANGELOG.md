@@ -5,6 +5,127 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (console, ADR-0033 item 13)
+
+- `docs/console-ux-spec.md`: a UX specification of the console (workflows,
+  every screen with layout, states, edge cases and on-screen text, component
+  inventory).
+- Approvals: denying needs a reason; expired and already-decided approvals
+  say what happened to the call; `?watch=1` reloads the page every 30
+  seconds while nothing is waiting.
+- Commands filled in with the page's values (agent quarantine, feedback,
+  suppression removal), quoted for the shell (T174).
+- "Did you mean" for a mistyped query field on Findings and Activity.
+- Global search lists the objects that share a name instead of opening the
+  first.
+- Threat intel warns when the advisory cache is over 7 days old.
+- The navigation folds behind a Menu toggle under 1000 px.
+
+### Changed (console)
+
+- A denial with an empty reason is refused by the console. `cigua
+  approvals` and the Scan API are unchanged.
+
+### Changed (API versions, ADR-0038)
+
+- CRDs are now `cigua.dev/v1beta1` (served and stored). `v1alpha1` has the
+  same schema and is still served with a deprecation warning, and the CLI,
+  CI action and guard still load `v1alpha1` files. Conversion is strategy
+  None. **Upgrade:** apply `deploy/helm/cigua/crds` before `helm upgrade`
+  ([compatibility](docs/compatibility.md#upgrading)).
+- Examples, guides and the Backstage plugin use `v1beta1`.
+
+### Added (v1.0 hardening, Phase 14)
+
+- Compatibility, deprecation and upgrade policy (`docs/compatibility.md`).
+- `make proto-breaking` and a CI `contracts` job: `buf breaking` against the
+  base branch (the proto said this ran; now it does).
+- `hack/e2e/upgrade.sh` and the `compat` workflow: Helm upgrade N-1 → N,
+  storage migration and rollback on Kubernetes 1.35, 1.36 and 1.37 (not yet
+  run).
+- `TestChaosDetectorFailureModesHold`: failure modes hold with a slow,
+  failing, killed and restarted detector.
+- `make build-fips` / `make test-fips`: FIPS 140-3 builds against the Go
+  Cryptographic Module v1.0.0.
+- Threat model refreshed: T171–T173; backlog B35–B38.
+
+### Deprecated
+
+- `cigua.dev/v1alpha1`. It will be removed no earlier than two minor releases
+  after v1.0.
+
+### Added (vendor integrations, ADR-0037)
+
+- Phase 11 mostly done. `catalog/providers.yaml` lists LLM providers (wire
+  format, path patterns, auth, red-team API, base URL; no prices) and drives
+  the guard's format detection; `docs/providers.md` must name every id.
+- Guard formats: Bedrock Converse and InvokeModel, including the binary
+  `application/vnd.amazon.eventstream` (CRC-checked; a bad frame is refused
+  with 502; fuzzed), Gemini/Vertex `generateContent`, Cohere v2 and
+  OpenAI-compatible embeddings. Azure OpenAI deployments and Anthropic on
+  Vertex map onto the existing formats. Tool results are recognised by their
+  wrapping field (`functionResponse`, `toolResult`, Cohere `documents`);
+  model and usage are read from the path and vendor fields; blocks answer in
+  each provider's error shape. `x-goog-api-key` is stripped with the other
+  agent credentials.
+- Red-team targets: `--api azure|bedrock|gemini|cohere` (Bedrock signed with
+  SigV4; `--region`, `--api-version`).
+- Alert channels: `teams`, `opsgenie`, `jira`, `github`, `servicenow`
+  (counts, query and link, never content).
+- SIEM pipelines in `deploy/otel/siem/` for Splunk, Elastic, Datadog,
+  Sentinel, Google SecOps and Security Lake; `hack/e2e/siem.sh` and a `siem`
+  CI job (not yet run).
+- Python: `cigua_sdk.scan.CiguaScan` and hooks for LangChain/LangGraph,
+  OpenAI Agents SDK, LiteLLM, the Claude Agent SDK and any tool function.
+- CI wrappers for GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton, with
+  `actions/install-cigua.sh` (checksum and optional cosign check).
+- Optional Tier D plugin `plugins/cloud-guardrails` (Bedrock Guardrails,
+  Azure AI Content Safety, Model Armor, OpenAI Moderation); off unless
+  `CIGUA_CLOUD_GUARDRAILS` names backends; egress warning (T168).
+- Threats T168–T170; backlog B29–B34.
+
+### Changed (CI on a private repository)
+
+- Scorecard and the docs deploy are skipped while the repository is
+  private; the e2e workflow's `local` and `cluster` jobs run only on
+  schedule and dispatch, and the new `siem` job on SIEM config changes.
+
+### Fixed (implicit state machines made explicit)
+
+- Tool-call approvals have a transition table (`domain.Approval.Transition`:
+  `pending → approved | denied`, `approved → used`) and a derived `expired`
+  state (`StatusAt`). An expired request can no longer be approved (the
+  approver got a success for an approval that could never be used); it is
+  refused with `approval has expired` (409). `GET /v1/approvals` reports
+  each approval's state now, so `?status=pending` (and `cigua approvals`)
+  no longer lists expired requests, and `?status=expired` lists them.
+- `RedTeamCampaign` reconciler: removing `schedule` deletes the campaign's
+  CronWorkflow (it kept running next to the new one-shot Workflow); a
+  one-shot campaign whose spec changes runs again (edits were ignored).
+  Argo objects carry `cigua.dev/campaign-generation`; Workflows from before
+  are adopted, not re-run.
+- Alert rule state (`domain.AlertRule.StateAt`, ADR-0030 amendment): the
+  console shows a rule as `firing` for its cooldown, the period in which the
+  evaluator will not fire it again, instead of for its window.
+- Credential cache (`MintCredential`): a cached credential that would outlive
+  the requested TTL is no longer reused; a caller asking for a short-lived
+  credential got a longer-lived one from the cache.
+- Plan registry: a plan resubmitted after expiry, or replaced by an
+  approver, now moves to the end of the eviction order. Before, a full
+  registry could evict that fresh plan as the oldest one.
+- Runtime quarantines: an expired entry is removed from memory and its
+  release is recorded (`released`, reason `quarantine expired at ...`), as
+  for `cigua agent release`. Expired entries were never removed or recorded.
+- ext_proc: a request without a body (a GET, an MCP stream open) gets no
+  `RequestBody` message. The exchange now tracks its phase and takes the
+  format from the path, instead of inspecting the response with an empty
+  format. Quarantine and MCP authorization already ran at headers.
+- Feedback review uses a transition table (`domain.FeedbackCase.Transition`,
+  `pending → accepted | rejected`, both final). Plugin health
+  (`healthy`/`degraded`) and windowed stream inspection
+  (`windowing`/`holding`/`done`) use named states instead of booleans.
+  Behaviour is unchanged.
+
 ### Added (session assessment across turns, ADR-0036)
 
 - Phase 18 started (WP 18.1–18.3). Opt-in per profile (`spec.session`),

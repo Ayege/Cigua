@@ -1,0 +1,17 @@
+# Bitbucket Pipelines step: Cigua shift-left scan (maturity plan 11.4).
+# Copy the step into your bitbucket-pipelines.yml and pin CIGUA_VERSION.
+definitions:
+  steps:
+    - step: &cigua-scan
+        name: Cigua scan
+        image: alpine:3.22
+        script:
+          - apk add --no-cache curl
+          - export CIGUA_VERSION=0.2.0
+          - curl -fsSL "https://raw.githubusercontent.com/Ayege/Cigua/v${CIGUA_VERSION}/actions/install-cigua.sh" | sh
+          - .cigua/bin/cigua ci . --sarif cigua.sarif --profile .cigua/profile.yaml
+        artifacts: [cigua.sarif]
+pipelines:
+  pull-requests:
+    "**":
+      - step: *cigua-scan

@@ -6,6 +6,8 @@ metadata:
     controller-gen.kubebuilder.io/version: v0.23.0
   name: securityprofiles.cigua.dev
 spec:
+  conversion:
+    strategy: None
   group: cigua.dev
   names:
     kind: SecurityProfile
@@ -16,7 +18,7 @@ spec:
     singular: securityprofile
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - name: v1beta1
     schema:
       openAPIV3Schema:
         description: SecurityProfile selects detections, actions, thresholds and gates.
@@ -232,3 +234,222 @@ spec:
         type: object
     served: true
     storage: true
+  - deprecated: true
+    deprecationWarning: cigua.dev/v1alpha1 is deprecated; use cigua.dev/v1beta1 (same
+      schema)
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: SecurityProfile selects detections, actions, thresholds and gates.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: SecurityProfileSpec is the single security configuration
+              used by every surface.
+            properties:
+              allowedRenderDomains:
+                description: |-
+                  AllowedRenderDomains are hosts whose markdown images and links in
+                  responses are trusted by the exfiltration detector (CG-EXF-001).
+                items:
+                  type: string
+                type: array
+              allowedTopics:
+                items:
+                  type: string
+                type: array
+              blockedTopics:
+                items:
+                  type: string
+                type: array
+              defaultAction:
+                enum:
+                - allow
+                - flag
+                - redact
+                - require_approval
+                - block
+                type: string
+              detections:
+                items:
+                  description: DetectionRule configures one catalog detection.
+                  properties:
+                    action:
+                      enum:
+                      - allow
+                      - flag
+                      - redact
+                      - require_approval
+                      - block
+                      type: string
+                    enabled:
+                      default: true
+                      type: boolean
+                    id:
+                      type: string
+                    minDetectors:
+                      description: |-
+                        MinDetectors is a k-of-n quorum: the detection fires only when at least
+                        this many distinct detectors report it at or above Threshold. Use it to
+                        run a lower threshold over two detectors without more false positives.
+                        Default 1 (any detector).
+                      minimum: 1
+                      type: integer
+                    threshold:
+                      description: Threshold is a decimal string 0..1 (e.g. "0.7").
+                      type: string
+                  required:
+                  - id
+                  type: object
+                type: array
+              detectorTimeoutMs:
+                type: integer
+              failOn:
+                enum:
+                - info
+                - low
+                - medium
+                - high
+                - critical
+                type: string
+              failureModes:
+                additionalProperties:
+                  type: string
+                description: 'FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL,
+                  TOOL_RESULT): open|closed.'
+                type: object
+              languages:
+                items:
+                  type: string
+                type: array
+              maxRiskRegression:
+                type: integer
+              maxRiskScore:
+                type: integer
+              multimodal:
+                description: |-
+                  Multimodal bounds extraction of images, audio and documents and sets
+                  the action for parts that cannot be inspected (ADR-0014).
+                properties:
+                  maxBytes:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  maxFrames:
+                    minimum: 1
+                    type: integer
+                  maxPages:
+                    minimum: 1
+                    type: integer
+                  maxSeconds:
+                    minimum: 1
+                    type: integer
+                  maxTextBytes:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  timeoutMs:
+                    minimum: 1
+                    type: integer
+                  unresolved:
+                    description: |-
+                      Unresolved is the action for parts that cannot be inspected (remote
+                      URLs, unsupported types, extractor errors) in prompts and responses.
+                      Tool results are always blocked. Default flag; allow is not accepted.
+                    enum:
+                    - flag
+                    - redact
+                    - require_approval
+                    - block
+                    type: string
+                type: object
+              session:
+                description: |-
+                  Session turns on assessment across turns (ADR-0036): escalation
+                  (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration
+                  (CG-EXF-003). Off when unset.
+                properties:
+                  blockWindowSeconds:
+                    minimum: 1
+                    type: integer
+                  enabled:
+                    type: boolean
+                  exfilCount:
+                    description: |-
+                      ExfilCount unredacted personal-data passes within TTLSeconds trip
+                      CG-EXF-003 (default 5).
+                    minimum: 1
+                    type: integer
+                  floor:
+                    description: |-
+                      Floor is the score (0..1, default "0.2") at or above which a turn is
+                      suspicious and personal data counts toward slow exfiltration.
+                    type: string
+                  maxBlocks:
+                    description: |-
+                      MaxBlocks blocked prompts of a session, or MaxIdentityBlocks of an
+                      identity, within BlockWindowSeconds trip CG-MT-002 (defaults 3, 10, 600).
+                    minimum: 1
+                    type: integer
+                  maxIdentityBlocks:
+                    minimum: 1
+                    type: integer
+                  minRise:
+                    type: string
+                  minTurns:
+                    description: |-
+                      MinTurns suspicious turns among the last Window (defaults 3 and 6),
+                      rising by at least MinRise (default "0.1"), trip CG-MT-001.
+                    minimum: 2
+                    type: integer
+                  ttlSeconds:
+                    description: TTLSeconds keeps a session after its last turn (default
+                      1800).
+                    minimum: 60
+                    type: integer
+                  window:
+                    maximum: 16
+                    minimum: 2
+                    type: integer
+                type: object
+              streaming:
+                description: Streaming selects how streamed (SSE) responses are inspected
+                  (ADR-0031).
+                properties:
+                  mode:
+                    description: |-
+                      Mode buffered (default) holds the whole stream and inspects it once.
+                      Mode windowed releases complete events in inspected windows, so the
+                      client sees tokens sooner; tool calls are still held until complete.
+                    enum:
+                    - buffered
+                    - windowed
+                    type: string
+                  windowBytes:
+                    description: WindowBytes is the window size in bytes (default
+                      1024).
+                    minimum: 64
+                    type: integer
+                type: object
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: false

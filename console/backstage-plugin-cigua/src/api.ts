@@ -307,7 +307,7 @@ export class CiguaClient implements CiguaApi {
   }
 
   listAssets(cluster: string) {
-    return this.list<AIAsset>(cluster, '/apis/cigua.dev/v1alpha1/aiassets');
+    return this.list<AIAsset>(cluster, '/apis/cigua.dev/v1beta1/aiassets');
   }
 
   async listPostureReports(cluster: string) {
@@ -316,23 +316,23 @@ export class CiguaClient implements CiguaApi {
   }
 
   listCampaigns(cluster: string) {
-    return this.list<RedTeamCampaign>(cluster, '/apis/cigua.dev/v1alpha1/redteamcampaigns');
+    return this.list<RedTeamCampaign>(cluster, '/apis/cigua.dev/v1beta1/redteamcampaigns');
   }
 
   listApprovals(cluster: string) {
-    return this.list<ToolApproval>(cluster, '/apis/cigua.dev/v1alpha1/toolapprovals');
+    return this.list<ToolApproval>(cluster, '/apis/cigua.dev/v1beta1/toolapprovals');
   }
 
   listAgentPolicies(cluster: string) {
-    return this.list<AgentPolicy>(cluster, '/apis/cigua.dev/v1alpha1/agentpolicies');
+    return this.list<AgentPolicy>(cluster, '/apis/cigua.dev/v1beta1/agentpolicies');
   }
 
   listQuarantines(cluster: string) {
-    return this.list<AgentQuarantine>(cluster, '/apis/cigua.dev/v1alpha1/agentquarantines');
+    return this.list<AgentQuarantine>(cluster, '/apis/cigua.dev/v1beta1/agentquarantines');
   }
 
   listGrants(cluster: string) {
-    return this.list<AgentGrant>(cluster, '/apis/cigua.dev/v1alpha1/agentgrants');
+    return this.list<AgentGrant>(cluster, '/apis/cigua.dev/v1beta1/agentgrants');
   }
 
   async getCoverage() {

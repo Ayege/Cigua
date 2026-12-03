@@ -57,7 +57,7 @@ fi
 step "6. profile, stand-in LLM and guard"
 mkdir -p "$WORK/config"
 cat > "$WORK/config/profile.yaml" <<'YAML'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: packages

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -57,7 +58,7 @@ func (r *PlanRegistry) submit(p domain.Plan, replacedBy string) (domain.Plan, er
 	}
 	now := r.Clock.Now()
 	k := planKey(p.Agent, p.Session)
-	if old, ok := r.plans[k]; ok && now.Before(old.ExpiresAt) && replacedBy == "" {
+	if old, ok := r.plans[k]; ok && old.ActiveAt(now) && replacedBy == "" {
 		return old, ErrPlanExists
 	}
 	ttl := r.TTL
@@ -65,9 +66,12 @@ func (r *PlanRegistry) submit(p domain.Plan, replacedBy string) (domain.Plan, er
 		ttl = 8 * time.Hour
 	}
 	p.Submitted, p.ExpiresAt, p.ReplacedBy = now, now.Add(ttl), replacedBy
-	if _, ok := r.plans[k]; !ok {
-		r.order = append(r.order, k)
+	if _, ok := r.plans[k]; ok {
+		// A replacement or a resubmission after expiry is the newest plan:
+		// move it to the end, or eviction would take it as the oldest.
+		r.order = slices.DeleteFunc(r.order, func(o string) bool { return o == k })
 	}
+	r.order = append(r.order, k)
 	r.plans[k] = p
 	max := r.MaxPlans
 	if max <= 0 {
@@ -88,7 +92,7 @@ func (r *PlanRegistry) Get(agent, session string) (domain.Plan, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	p, ok := r.plans[planKey(agent, session)]
-	if !ok || !r.Clock.Now().Before(p.ExpiresAt) {
+	if !ok || !p.ActiveAt(r.Clock.Now()) {
 		return domain.Plan{}, false
 	}
 	return p, true

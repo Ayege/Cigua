@@ -150,6 +150,12 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		// (malformed, or duplicate keys): never forwarded (SEC-01).
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "uninspectable body: "+err.Error())
 	}
+	if p.model == "" {
+		p.model = modelFromPath(m.Path)
+	}
+	if strings.HasSuffix(normPath(m.Path), "-stream") || strings.Contains(strings.ToLower(m.Path), ":stream") {
+		p.stream = true // Bedrock converse-stream, Gemini streamGenerateContent
+	}
 	out.Model, out.Stream = p.model, p.stream
 	prof := e.profile(m.Route)
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
@@ -195,7 +201,14 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	}
 	out := Outcome{Format: reqFormat, Decoded: decoded}
 	var p *parsed
-	if isSSE(contentType, body) {
+	if isEventStream(contentType) {
+		events, err := eventStreamEvents(body)
+		if err != nil {
+			return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
+		}
+		p = parseStream(reqFormat, events)
+		out.Stream = true
+	} else if isSSE(contentType, body) {
 		p = parseStream(reqFormat, sseEvents(body))
 		out.Stream = true
 	} else {
@@ -215,6 +228,9 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 				p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}
 			}
 		}
+	}
+	if p.model == "" {
+		p.model = modelFromPath(m.Path)
 	}
 	out.Model = p.model
 	if p.usageIn == 0 && p.usageOut == 0 {
@@ -547,14 +563,24 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 		b, _ := json.Marshal(reply)
 		return http.StatusOK, b // JSON-RPC errors travel in a 200 response
 	}
-	if p.format == FormatAnthropic {
-		b, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{
-			"type": "permission_error", "message": msg}})
-		return http.StatusForbidden, b
+	detail := map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons, "approval_ids": out.ApprovalIDs}
+	var reply any
+	switch p.format {
+	case FormatAnthropic:
+		reply = map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": msg}}
+	case FormatBedrockConverse, FormatBedrockInvoke:
+		// AWS JSON error: SDKs read message and the __type (or the
+		// x-amzn-ErrorType header) as AccessDeniedException.
+		reply = map[string]any{"__type": "AccessDeniedException", "message": msg, "cigua": detail}
+	case FormatGemini:
+		reply = map[string]any{"error": map[string]any{"code": http.StatusForbidden, "message": msg, "status": "PERMISSION_DENIED",
+			"details": []any{map[string]any{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "CIGUA_POLICY_VIOLATION",
+				"domain": "cigua.dev", "metadata": map[string]any{"detections": strings.Join(ids, ","), "request_id": reqID}}}}}
+	case FormatCohere:
+		reply = map[string]any{"message": msg, "cigua": detail}
+	default:
+		reply = map[string]any{"error": map[string]any{"message": msg, "type": "cigua_policy_violation", "code": "blocked", "cigua": detail}}
 	}
-	b, _ := json.Marshal(map[string]any{"error": map[string]any{
-		"message": msg, "type": "cigua_policy_violation", "code": "blocked",
-		"cigua": map[string]any{"detections": ids, "request_id": reqID, "action": out.Action.String(), "reasons": out.Reasons, "approval_ids": out.ApprovalIDs},
-	}})
+	b, _ := json.Marshal(reply)
 	return http.StatusForbidden, b
 }

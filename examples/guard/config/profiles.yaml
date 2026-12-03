@@ -1,4 +1,4 @@
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: default
@@ -15,7 +15,7 @@ spec:
     - {id: CG-GND-001, action: block, threshold: "0.6"}
     - {id: CG-TOP-001, action: block, threshold: "0.85"}
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: GatewayPolicy
 metadata:
   name: chat
@@ -28,7 +28,7 @@ spec:
   providers:
     - {name: gpt-demo, host: llm.internal, priority: 1, costPer1kInput: "0.0025", costPer1kOutput: "0.01"}
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata:
   name: support-agents

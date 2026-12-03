@@ -292,18 +292,14 @@ func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 }
 
 func (uc *Alerts) evaluate(ctx context.Context, r domain.AlertRule, now time.Time) (domain.Alert, bool, error) {
-	cooldown := r.Cooldown
-	if cooldown <= 0 {
-		cooldown = r.Window
-	}
 	uc.mu.Lock()
 	if uc.last == nil {
 		uc.last = map[string]time.Time{}
 	}
-	last, seen := uc.last[r.Name]
+	last := uc.last[r.Name]
 	uc.mu.Unlock()
-	if seen && now.Sub(last) < cooldown {
-		return domain.Alert{}, false, nil
+	if r.StateAt(last, now) == domain.AlertRuleFiring {
+		return domain.Alert{}, false, nil // within the cooldown of the last firing
 	}
 	view, q, err := uc.query(r, now)
 	if err != nil {
@@ -328,7 +324,7 @@ func (uc *Alerts) evaluate(ctx context.Context, r domain.AlertRule, now time.Tim
 	}
 	text := strings.TrimSpace(view.Query + " " + r.Query)
 	a := domain.Alert{Rule: r.Name, Severity: r.Severity, Count: n, Suppressed: hidden, Collection: view.Collection, Query: text,
-		Since: q.Since, Until: now, DedupKey: r.Name + ":" + strconv.FormatInt(now.Unix()/int64(cooldown.Seconds()), 10)}
+		Since: q.Since, Until: now, DedupKey: r.Name + ":" + strconv.FormatInt(now.Unix()/int64(r.EffectiveCooldown().Seconds()), 10)}
 	if uc.LinkBase != "" {
 		a.Link = strings.TrimRight(uc.LinkBase, "/") + "/" + view.Collection + "?q=" + url.QueryEscape(text)
 	}

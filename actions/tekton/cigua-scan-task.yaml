@@ -1,0 +1,22 @@
+# Tekton Task: Cigua shift-left scan (maturity plan 11.4). Runs the signed,
+# distroless release image directly (no shell needed). Pin the image by
+# digest in production: ghcr.io/ayege/cigua@sha256:...
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: cigua-scan
+  labels: {app.kubernetes.io/part-of: cigua}
+spec:
+  description: Scan MCP configs, skills, prompts and model files; fail on the SecurityProfile gate.
+  params:
+    - {name: image, default: "ghcr.io/ayege/cigua:0.2.0"}
+    - {name: path, default: "."}
+    - {name: profile, default: ".cigua/profile.yaml", description: "SecurityProfile in the workspace (must exist)"}
+  workspaces:
+    - {name: source, description: The checked-out repository}
+  steps:
+    - name: scan
+      image: $(params.image)
+      workingDir: $(workspaces.source.path)
+      args: ["ci", "$(params.path)", "--sarif", "cigua.sarif", "--profile", "$(params.profile)"]
+      securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

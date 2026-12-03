@@ -3,7 +3,7 @@
 D=/tmp/cigua-llm
 mkdir -p $D
 cat > $D/profile.yaml <<'Y'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: chat

@@ -36,6 +36,10 @@ type alertsFile struct {
 		URLEnv        string            `json:"urlEnv"` // or the variable holding it
 		RoutingKeyEnv string            `json:"routingKeyEnv"`
 		HeadersEnv    map[string]string `json:"headersEnv"` // header name -> variable
+		Project       string            `json:"project"`    // jira
+		IssueType     string            `json:"issueType"`  // jira (default Task)
+		Repo          string            `json:"repo"`       // github: owner/name
+		Labels        []string          `json:"labels"`     // jira, github, opsgenie tags
 	} `json:"channels"`
 }
 
@@ -61,7 +65,8 @@ func LoadAlerts(path string, getenv func(string) string) ([]domain.AlertRule, *e
 	}
 	chans := &events.AlertChannels{Channels: map[string]events.AlertChannel{}, Source: "cigua/store"}
 	for name, c := range f.Channels {
-		ch := events.AlertChannel{Type: c.Type, URL: c.URL, Headers: map[string]string{}}
+		ch := events.AlertChannel{Type: c.Type, URL: c.URL, Headers: map[string]string{},
+			Project: c.Project, IssueType: c.IssueType, Repo: c.Repo, Labels: c.Labels}
 		if c.URLEnv != "" {
 			if ch.URL, err = secret(name, c.URLEnv); err != nil {
 				return nil, nil, err

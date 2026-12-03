@@ -109,6 +109,8 @@ nav:
       - How to contribute: https://github.com/Ayege/Cigua/blob/main/CONTRIBUTING.md
   - Reference:
       - Runtime guard: runtime-guard.md
+      - LLM providers: providers.md
+      - Integrations: integrations.md
       - Multimodal: multimodal.md
       - Agent security: agent-security.md
       - Credentials: credentials.md
@@ -116,10 +118,12 @@ nav:
       - Inventory and posture: inventory-posture.md
       - How Cigua stays current: threat-intel.md
       - Console: console.md
+      - Console UX specification: console-ux-spec.md
       - Compliance: compliance.md
       - Search: query.md
       - Cigua Bench: bench.md
       - Operations: operations.md
+      - Compatibility and upgrades: compatibility.md
       - Production readiness: production-readiness.md
   - Design:
       - Architecture: architecture.md

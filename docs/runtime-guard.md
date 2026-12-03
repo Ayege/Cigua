@@ -25,7 +25,10 @@ in the direction of the message.
 | Anthropic Messages | `system` → system; `tool_result` blocks → TOOL_RESULT; other blocks (text, documents) → PROMPT | text and thinking → RESPONSE; `tool_use`, `server_tool_use`, `mcp_tool_use` → TOOL_CALL |
 | MCP JSON-RPC (AAIF) | `tools/call` → TOOL_CALL + AgentPolicy; params of every other method → TOOL_CALL. Batches are supported; a blocked batch is refused whole | the whole result → TOOL_RESULT: content, `structuredContent`, resources, prompts, tool and schema descriptions, error messages, and server-to-client requests such as `sampling/createMessage` |
 | A2A JSON-RPC (AAIF) | all message parts (text, data, text files) → PROMPT; peer authorization via `AgentPolicy.allowedPeers` | the whole result → RESPONSE |
-| Any other JSON API (Ollama, Gemini, Bedrock, legacy completions, Assistants) | every string → PROMPT, with the same role rules | every string → RESPONSE; tool calls found by shape (`functionCall`, `toolUse`, `function`) → TOOL_CALL |
+| AWS Bedrock Converse / InvokeModel (ADR-0037) | `system` → system; `toolResult` → TOOL_RESULT; `toolConfig` → TOOL_RESULT; model from the path | text → RESPONSE; `toolUse` → TOOL_CALL; binary event stream decoded (CRC-checked, fails closed); block = `AccessDeniedException` |
+| Google Gemini / Vertex AI (ADR-0037) | `systemInstruction` → system; `functionResponse` → TOOL_RESULT; `tools` → TOOL_RESULT | text → RESPONSE; `functionCall` → TOOL_CALL; block = `PERMISSION_DENIED` |
+| Cohere v2, OpenAI-compatible embeddings (ADR-0037) | `documents` → TOOL_RESULT; embedding `input` → PROMPT (DLP before a RAG store) | text → RESPONSE; `tool_calls` → TOOL_CALL |
+| Any other JSON API (Ollama native, legacy completions, Assistants) | every string → PROMPT, with the same role rules | every string → RESPONSE; tool calls found by shape (`functionCall`, `toolUse`, `function`) → TOOL_CALL |
 | Not JSON | whole body → PROMPT | whole body → RESPONSE |
 
 Rules that hold for every format:
@@ -209,7 +212,8 @@ that is not acceptable, for example strict DLP. End-to-end test:
 
 `allow`, `flag`, `redact` (spans replaced by `[REDACTED]` inside the original
 JSON), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
-Anthropic `permission_error`, JSON-RPC error `-32001` for MCP/A2A). Failure
+Anthropic `permission_error`, AWS `AccessDeniedException`, Google
+`PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).
 
 ## Limits and metrics

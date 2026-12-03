@@ -50,6 +50,9 @@ type SearchView struct {
 	RecordBase              string // path prefix of a record's page
 	Configured              bool
 	Error                   string
+	Suggest                 *Link  // the query with a mistyped field corrected
+	Name                    string // a searched name that several objects share
+	Named                   []Link // their pages
 }
 
 // FacetGroup is the top values of one field; each value narrows the query.
@@ -129,7 +132,11 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	}
 	if err != nil {
 		v.Error = err.Error()
+		v.Suggest = s.suggestField(collection, v.Query, v.Error)
 		return v
+	}
+	if v.Name = strings.TrimSpace(q.Get("named")); v.Name != "" {
+		v.Named = s.named(r.Context(), v.Name)
 	}
 	v.Table = t
 	for i, h := range t.Header {
