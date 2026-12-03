@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
@@ -30,5 +31,25 @@ func TestAlertRuleStateAt(t *testing.T) {
 				t.Fatalf("StateAt = %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAlertRuleDedupKey(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 500, time.UTC)
+	hourly := AlertRule{Name: "r", Window: 10 * time.Minute, Cooldown: time.Hour}
+	if got, want := hourly.DedupKey(now), "r:"+strconv.FormatInt(now.Unix()/3600, 10); got != want {
+		t.Fatalf("whole-second cooldowns bucket by seconds: %s, want %s", got, want)
+	}
+	if hourly.DedupKey(now) != hourly.DedupKey(now.Add(time.Minute)) || hourly.DedupKey(now) == hourly.DedupKey(now.Add(time.Hour)) {
+		t.Fatal("the key is stable within a cooldown and changes with the next")
+	}
+	colon := AlertRule{Name: "team:a", Window: time.Hour}
+	if DedupKeyRule(hourly.DedupKey(now)) != "r" || DedupKeyRule(colon.DedupKey(now)) != "team:a" || DedupKeyRule("") != "" {
+		t.Fatal("the rule name reads back from its key")
+	}
+	for _, r := range []AlertRule{{Name: "fast", Window: 500 * time.Millisecond}, {Name: "ns", Window: time.Hour, Cooldown: 1}, {Name: "unset"}} {
+		if r.DedupKey(now) == "" { // must not panic for any duration
+			t.Fatalf("%s: empty key", r.Name)
+		}
 	}
 }

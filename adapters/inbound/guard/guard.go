@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -136,25 +137,29 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}
-	f := DetectFormat(m.Path, body)
+	f, p, err := readRequest(m.Path, body)
 	out := Outcome{Format: f, Decoded: decoded}
-	p, err := parseRequest(f, body)
 	switch {
 	case err == nil:
-	case f == FormatJSON && !errors.Is(err, errDuplicateKey):
+	case f == FormatJSON && errors.Is(err, errMalformed):
 		// An unknown API whose body only starts like JSON: plain text.
 		f, out.Format = FormatText, FormatText
 		p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
 	default:
 		// A JSON API body the guard cannot read the way the upstream will
-		// (malformed, or duplicate keys): never forwarded (SEC-01).
+		// (malformed, duplicate keys, a loose JSON-RPC envelope): never
+		// forwarded (SEC-01).
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "uninspectable body: "+err.Error())
 	}
-	if p.model == "" {
-		p.model = modelFromPath(m.Path)
-	}
-	if strings.HasSuffix(normPath(m.Path), "-stream") || strings.Contains(strings.ToLower(m.Path), ":stream") {
-		p.stream = true // Bedrock converse-stream, Gemini streamGenerateContent
+	if protocolOf(f) == domain.ProtocolLLMChat {
+		// A provider path names the model and the stream verb; not for a
+		// JSON-RPC body sent to such a path.
+		if p.model == "" {
+			p.model = modelFromPath(m.Path)
+		}
+		if streamPath(m.Path) {
+			p.stream = true // Bedrock converse-stream, Gemini streamGenerateContent
+		}
 	}
 	out.Model, out.Stream = p.model, p.stream
 	prof := e.profile(m.Route)
@@ -200,35 +205,11 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, derr)
 	}
 	out := Outcome{Format: reqFormat, Decoded: decoded}
-	var p *parsed
-	if isEventStream(contentType) {
-		events, err := eventStreamEvents(body)
-		if err != nil {
-			return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
-		}
-		p = parseStream(reqFormat, events)
-		out.Stream = true
-	} else if isSSE(contentType, body) {
-		p = parseStream(reqFormat, sseEvents(body))
-		out.Stream = true
-	} else {
-		f := reqFormat
-		if f == FormatText && looksJSON(body) {
-			f = DetectFormat("", body) // a JSON reply to a request the guard saw as text
-		}
-		var err error
-		if p, err = parseResponse(f, body); err != nil {
-			if errors.Is(err, errDuplicateKey) {
-				return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
-			}
-			if events, ok := ndjsonEvents(body); ok {
-				p = parseStream(reqFormat, events)
-				out.Stream = true
-			} else {
-				p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}
-			}
-		}
+	p, err := readResponse(m.Path, reqFormat, contentType, body)
+	if err != nil {
+		return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
 	}
+	out.Stream = p.stream
 	if p.model == "" {
 		p.model = modelFromPath(m.Path)
 	}
@@ -254,6 +235,48 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	}
 	e.finish(p, &out)
 	return out
+}
+
+// readResponse parses a reply the way its client will read it: a stream
+// (AWS event stream, SSE, NDJSON) or one document. An error is a reply the
+// guard cannot read that way: it is never forwarded (SEC-01).
+func readResponse(path string, reqFormat Format, contentType string, body []byte) (*parsed, error) {
+	switch {
+	case isEventStream(contentType), hasEventPrelude(body):
+		// The bytes decide too: a wrong Content-Type must not turn frames
+		// with a tool call into opaque text.
+		p, err := parseEventStream(reqFormat, body)
+		if err == nil && !isEventStream(contentType) && !bedrockStreamRoute(reqFormat, path) {
+			// Nothing says the client decodes frames: what it would read
+			// as text is inspected as well.
+			p.segments = append(p.segments, segment{dir: domain.DirectionResponse, text: string(body)})
+		}
+		return p, err
+	case bedrockStreamRoute(reqFormat, path) && len(bytes.TrimSpace(body)) > 0:
+		// Not an event stream: the SDK reads only a JSON error document.
+		p, err := parseResponse(reqFormat, body)
+		if errors.Is(err, errMalformed) {
+			err = errEventStream
+		}
+		return p, err
+	case isSSE(contentType, body):
+		return parseStream(reqFormat, sseEvents(body))
+	}
+	f := reqFormat
+	if f == FormatText && looksJSON(body) {
+		f = DetectFormat("", body) // a JSON reply to a request the guard saw as text
+	}
+	p, err := parseResponse(f, body)
+	switch {
+	case err == nil:
+		return p, nil
+	case errors.Is(err, errDuplicateKey):
+		return nil, err
+	}
+	if events, ok := ndjsonEvents(body); ok {
+		return parseStream(reqFormat, events)
+	}
+	return &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}, nil
 }
 
 func protocolOf(f Format) domain.Protocol {
@@ -468,14 +491,17 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	if model == "" {
 		model = "unknown"
 	}
-	e.Metrics.Tokens.WithLabelValues(model, "input", route).Add(float64(p.usageIn))
-	e.Metrics.Tokens.WithLabelValues(model, "output", route).Add(float64(p.usageOut))
 	price := func(m string) (Price, bool) { p, ok := e.Prices[m]; return p, ok }
 	if e.PriceFor != nil {
 		price = e.PriceFor
 	}
-	if pr, ok := price(model); ok {
-		e.Metrics.CostUSD.WithLabelValues(model, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
+	pr, priced := price(model)
+	// The model name is the client's: the label is bounded (MaxModelLabels).
+	label := e.Metrics.modelLabel(model, priced)
+	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
+	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
+	if priced {
+		e.Metrics.CostUSD.WithLabelValues(label, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
 	}
 }
 

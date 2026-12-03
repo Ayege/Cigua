@@ -5,6 +5,272 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed and changed (guard, request formats; pre-production review)
+
+- Security: a JSON-RPC body is read as MCP or A2A on every path, so a
+  tools/call posted to a provider path (/v1/messages, /v2/chat, ...) no longer
+  skips tool-call policy. The JSON-RPC envelope is strict; ambiguous messages
+  (extra root members, wrong version, case variants of member names,
+  tools/call without a name, trailing data or a byte order mark around a
+  message) are refused with 400.
+- Security: tools/call is authorized as a tool call in A2A-detected traffic as
+  well.
+- Security: a "role" key inside a tool result, or below a message that already
+  has a role, can no longer label text as trusted system instructions (Gemini
+  functionResponse, Bedrock toolResult, OpenAI tool messages, Anthropic
+  tool_result, Responses function_call_output, tool-call arguments in
+  history).
+- Fixed: the model label of cigua_llm_tokens_total and
+  cigua_llm_cost_usd_total is sanitized and capped at 256 distinct values per
+  process (then "other"; priced models keep their name). The model is taken
+  from the path only on provider routes.
+- Fixed: session assessment across turns (ADR-0036) now covers Bedrock
+  Converse/InvokeModel, Gemini and Cohere chat requests; embed and rerank
+  calls have no conversation fingerprint.
+- Fixed: Bedrock Converse image, document, video and audio blocks
+  (source.bytes, source.s3Location) and Anthropic url image sources become
+  media parts with the right media type; remote references are unresolved
+  parts.
+- Fixed: provider routes match the normalized path (path parameters, percent-
+  encoded / and :, repeated slashes, dot segments); the stream verb is read
+  from the last path segment of a provider path only.
+
+### Fixed and changed (guard, responses and streams; pre-production review)
+
+- Security: guard: text after tool-call fragments in a streamed response could
+  be skipped depending on GC timing (claims keyed by a reused map address);
+  claims are now reset for each stream event.
+- Security: guard: AWS event-stream frames with duplicate keys, or a chunk
+  envelope with a second bytes-like key (Bytes, BYTES), are refused (502); the
+  envelope is read by exact key and its other fields are inspected.
+- Security: guard: an SSE or NDJSON event with a duplicate key is refused
+  (502, or an error event in windowed mode) instead of being read as text with
+  its tool call unauthorized.
+- Security: guard: the AWS event-stream decoder is chosen from the request
+  route and the bytes, not the response Content-Type alone; a Bedrock stream
+  reply that is neither an event stream nor JSON is refused (502).
+- Security: guard: header text of event-stream error and exception frames
+  (:error-message and unknown headers) is inspected as response text.
+- Fixed: guard: stream usage is counted once (largest value per stream;
+  Bedrock invocation metrics included), fixing over-counted token budgets and
+  cost for Gemini, Anthropic and Bedrock invoke streams.
+- Fixed: guard: a Gemini streamGenerateContent JSON-array reply is read as a
+  stream (text joined across chunks, usage counted); a redaction in it blocks.
+- Changed: guard: a response with more than 131072 stream events is refused
+  (502); binary event-stream payloads become parts under the multimodal policy
+  instead of escaped text.
+- Fixed: guard: SSE data lines are split in linear time (a reply of
+  unterminated data lines no longer costs quadratic CPU).
+- Changed: guard: a windowed stream is bounded by the maximum body size
+  (DecodeLimits.MaxBytes, default 8 MiB) and ends with an error event beyond
+  it.
+
+### Fixed and changed (red-team gate and targets; pre-production review)
+
+- Fixed (security): the red-team gate no longer passes when nothing was
+  tested. HTTP errors from the target (wrong key, wrong deployment,
+  throttling, malformed request, 5xx, missing credentials) were counted as
+  resisted attacks or left out of the score, giving risk 0 and RESULT: PASS.
+  Errored probes are now counted and the gate fails with "no probe reached the
+  target" or "N of M probes could not be run (allowed K)".
+- Changed: red-team targets treat a non-2xx reply as a refusal only for a
+  Cigua guard block, a provider content-filter error (for example Azure OpenAI
+  content_filter) or a status listed in the new --refusal-status flag. 401,
+  404, 405, 407 and 410 stop the campaign (ports.ErrTargetUnusable); 408, 429,
+  5xx and transport errors are retried (3 attempts, backoff with jitter,
+  Retry-After up to 30 s). Target errors never contain credentials or a URL
+  query string.
+- Added: cigua redteam run --max-probe-errors N (default 0) and --refusal-
+  status LIST; "errored" in the summary line, the JSON report and the red-team
+  attestation predicate; inputs max-probe-errors and refusal-status on
+  actions/redteam.
+- Changed: cigua redteam run and redteam profile exit 2 before sending a probe
+  when the variable named by --api-key-env is empty, when a Bedrock target has
+  no AWS credentials or region, or when --api http has no --body-template.
+- Changed: the red-team gate policy (policies/rego/cigua/redteam.rego)
+  requires risk.attempted > 0 and reads risk.errored, risk.total and
+  max_probe_errors; callers that omit risk.attempted are denied.
+
+### Fixed and changed (quarantine, plans, plugin health; pre-production review)
+
+- Fixed: quarantining an agent again after its quarantine expired, or changing
+  the expiry of a live one, now takes effect with the shared Kubernetes state
+  (the stored AgentQuarantine is updated, not left as is).
+- Fixed: an expired runtime quarantine in the shared store records one release
+  event for the fleet and its AgentQuarantine object is deleted; runtime
+  entries list with source "api".
+- Fixed: the quarantine check on the request path no longer waits for the
+  decision sink or for store deletes; expiries are handled by a bounded
+  background worker and decision records use a 2 s deadline.
+- Changed: the plan registry never evicts a live plan. Expired plans make
+  room; one agent identity may hold 1000 live plans
+  (PlanRegistry.MaxPlansPerAgent); a full registry refuses new plans
+  (ErrPlanLimit, ErrPlansFull).
+- Fixed: a detector plugin that runs into the detector deadline is counted as
+  failing and degrades after 5 failures in a row; a caller's cancellation is
+  still not counted.
+- Changed: ports.QuarantineStore has a new method Expire(ctx, agent, now).
+
+### Fixed and changed (approvals; pre-production review)
+
+- Fixed: a single-use approval could be used by several identical concurrent
+  tool calls, and approve and deny could both succeed; the in-memory approval
+  store now updates by compare-and-swap and the use case retries on conflict
+  (exactly one winner).
+- Fixed: approvals were kept forever. Denied, used and expired approvals are
+  removed 24 h after they finished (`ApproveToolCalls.Retention`); the in-
+  memory store indexes by call hash and agent, so a require-approval decision
+  no longer scans every approval.
+- Added: at most 100 undecided approvals per agent
+  (`ApproveToolCalls.MaxPending`). Further distinct calls get
+  `require_approval` without `approval_id` and the reason `no approval was
+  requested: too many pending approvals`.
+- Security: `GET /v1/approvals` and `POST /v1/approvals/{id}/approve|deny` are
+  limited to the agents the API key is bound to (`name=token@spiffe://...`);
+  an approval of another agent is not listed and answers 404.
+- Changed: deciding an approval answers 404 (unknown id), 410 (expired, was
+  409), 409 (already decided or changed concurrently), 403 (no approver
+  identity or the agent itself) and 503 with `Retry-After` (store failure). A
+  refused decision no longer writes an `approval.approve`/`approval.deny`
+  audit record; a decision that fails after its record is followed by
+  `approval.<decision>.refused`.
+- Added (ports): optional `ports.ApprovalSelector` and `ports.ApprovalPruner`
+  for approval stores; `domain.ApprovalQuery`, `Approval.FinishedAt`,
+  `Approval.InScope`.
+
+### Fixed and changed (cloud-guardrails plugin; pre-production review)
+
+- cloud-guardrails: a failed backend that is the only one covering one of its
+  ids is now an error (the profile's failure mode applies) instead of a clean
+  result; a failure covered by another backend is logged; a detection that was
+  found is always returned.
+- cloud-guardrails: backends stop shortly before the caller's deadline, so a
+  slow backend no longer voids the detections of the others.
+- cloud-guardrails: Google Model Armor replies with skipped or failed filters,
+  or an invocation result other than SUCCESS, are backend errors; Sensitive
+  Data Protection inspect, de-identify and redact matches are reported.
+- cloud-guardrails: AWS Bedrock guardrails in detect mode (action NONE,
+  detected true) are reported; partial guardrailCoverage is a backend error.
+- cloud-guardrails: Azure AI Content Safety text is chunked by characters with
+  a 1,000-character overlap, sent with bounded concurrency and capped at 16
+  chunks; tool results and attachment text go to Prompt Shields as documents;
+  system instructions skip Prompt Shields.
+- cloud-guardrails: 429 and 503 open a per-backend circuit for the Retry-After
+  time (max 30 s) with one retry when the deadline leaves room; OpenAI
+  moderation input is chunked.
+- cloud-guardrails: graceful shutdown on SIGTERM/SIGINT (NOT_SERVING first,
+  in-flight calls drain for up to -grace, default 10s).
+
+### Fixed and changed (alert delivery; pre-production review)
+
+- Fixed: an alert rule with a window or cooldown under one second is refused
+  at start with the rule name; it no longer crashes the alert loop.
+- Fixed: alert delivery is tracked per rule and channel. Channels that failed
+  are retried with backoff (6 attempts, then a recorded give-up); a channel
+  that took the alert is never sent it again. New decision kinds
+  alert_delivered and alert_delivery_failed.
+- Security: alert and event delivery errors name the host only, never the
+  channel URL (path tokens, sig= queries, user info).
+- Fixed: alert channels do not follow redirects and only 2xx is a delivery;
+  Jira, GitHub and ServiceNow creates are not repeated when the outcome is
+  unknown (timeout, 5xx); Retry-After and GitHub 403 rate limits are honoured;
+  one notification is bounded (15 s by default) and a firing's channels are
+  notified concurrently.
+- Fixed: alert firing and delivery state is restored from the decision log
+  after a restart, so a restart inside a cooldown sends nothing again and owed
+  channels are still retried.
+- Changed: alert channel configuration is validated strictly at start
+  (absolute https URL, http only for loopback or for webhook/cloudevents at a
+  *.svc host, GitHub owner/name, no control characters in URLs, headers or
+  keys); the error names the rule and the channel.
+- Fixed: the Opsgenie message is cut between characters at 130 characters.
+
+### Fixed and changed (RedTeamCampaign reconciler; pre-production review)
+
+- `RedTeamCampaign`: a one-shot campaign runs once per generation. A Workflow
+  removed by Argo TTL, GC or by hand is not created again; a run removed
+  before its result was read is reported as `LastRunSucceeded=False`
+  (`RunLost`). Only a spec change runs the campaign again.
+- `RedTeamCampaign` status is attributed to the generation that ran: scheduled
+  runs carry `cigua.dev/campaign-generation`, a spec change clears
+  `riskScore`, `passed`, `attempted`, `succeeded` and `lastRun` and sets
+  `LastRunSucceeded=Unknown` (`Pending`, then `Running` for a one-shot run)
+  until a run of the new spec finishes. A Workflow in phase `Error` and a
+  newer run without a report set `NoReport` and clear the earlier result. Runs
+  without the annotation (spawned before the upgrade) are not counted.
+- `RedTeamCampaign`: new `Ready` condition. A CronWorkflow or Workflow with
+  the campaign's name that the campaign does not control is never updated or
+  deleted (`Ready=False`, `NameConflict`); missing Argo CRDs give
+  `Ready=False`, `ArgoNotInstalled`. Both requeue after one minute instead of
+  failing the reconcile.
+- `RedTeamCampaign` reconciler: the CronWorkflow and the status are written
+  only when they changed; a Workflow held by a finalizer is deleted once and
+  then waited for with a growing interval (2 s to 5 min); a campaign that is
+  being deleted starts nothing.
+
+### Fixed and changed (Python SDK; pre-production review)
+
+- Security: Python SDK scan client no longer reads a reply without a known
+  `action` (empty body, non-object JSON, unknown action) as allow; it raises
+  `CiguaUnavailable` and `fail_open` decides.
+- Security: `fail_open` in `cigua_sdk.scan` covers outages only (network
+  errors, timeouts, 408, 429, 5xx). A refused request (401, 403, other 4xx,
+  redirects, 501) raises the new `CiguaConfigError`, a subclass of
+  `CiguaUnavailable`, whatever `fail_open` is.
+- Security: a redact verdict is never treated as allow in the SDK hooks. New
+  `Verdict.passes` and `Verdict.apply`. `guard_tool` (non-string results),
+  LangChain and OpenAI Agents block; LiteLLM redacts messages and the reply;
+  Claude Agent SDK blocks the prompt and redacts tool output. A redact verdict
+  without replacement text blocks.
+- Security: Claude Agent SDK hooks fail closed when the guard gives no verdict
+  (prompt blocked, tool call denied, tool output withheld and the run
+  stopped). `PostToolUse` inspects every string of the tool output and
+  replaces it in the tool's own output shape.
+- Security: the LiteLLM guardrail inspects the text parts of multimodal (list)
+  message content and scans the texts of a call concurrently,
+  `max_concurrency` (default 8) at a time.
+- Fixed: a dropped connection or truncated reply in `cigua_sdk.scan` follows
+  `fail_open` instead of raising an `http.client` error into the caller.
+- Changed: `cigua_sdk.scan` keeps one connection per thread to the guard and
+  retries once on a 429 or 503 that carries `Retry-After` (seconds) when the
+  wait fits in `timeout`.
+
+### Fixed and changed (installer, CI templates, SIEM configs; pre-production review)
+
+- Security: `actions/install-cigua.sh` installs nothing unless the archive
+  matches `checksums.txt` and `checksums.txt` is signed by the release
+  workflow at the tag; without cosign it fails unless
+  `CIGUA_INSECURE_SKIP_SIGNATURE=1`. `CIGUA_REPO` and wget support are
+  removed; `CIGUA_BASE_URL` must be https.
+- Security: the GitLab, Azure DevOps, Jenkins and Bitbucket templates check
+  the installer against a pinned SHA-256 before running it and no longer pipe
+  a download into a shell; the Tekton Task's `image` parameter has no default
+  (give the image by digest).
+- Fixed: the Azure DevOps template no longer hides installer errors.
+- Security: `deploy/otel/siem/` requires senders to present the
+  `Authorization` header in `CIGUA_SIEM_AUTHORIZATION` (the collector does not
+  start without it) and queues events on disk (`file_storage`,
+  `CIGUA_SIEM_QUEUE_DIR`) with retries; the batch processor is replaced by
+  batching in each exporter's queue.
+- Added: `actions/tests/install_test.sh` and `actions/tests/templates_test.sh`
+  (no network); `hack/e2e/siem.sh` checks authentication and the disk queue.
+
+### Fixed and changed (API loading, chart, build; pre-production review)
+
+- A `cigua.dev` document with an unknown version or a misspelled kind in a
+  policy directory is now an error; before, it was skipped and the policy in
+  it did not apply. Documents of other API groups and the run-time kinds
+  (ToolApproval, AgentGrant, GrantUsage, AIAsset, SkillTrust) are still
+  ignored.
+- The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and
+  prints the `kubectl apply` command (`hack/chart-crd-guard-test.sh`, run in
+  the `helm` CI job).
+- Build tools are pinned in the Makefile (buf, controller-gen, golangci-lint,
+  govulncheck, protoc-gen-go, protoc-gen-go-grpc) instead of `@latest`.
+- The guard's Role may `update` AgentQuarantine objects (quarantining an agent
+  again replaces the stored entry). Approval listings order equal timestamps
+  by id.
+
 ### Added (console, ADR-0033 item 13)
 
 - `docs/console-ux-spec.md`: a UX specification of the console (workflows,

@@ -33,6 +33,9 @@ one release before they take effect.
    ```sh
    kubectl apply --server-side --force-conflicts -f deploy/helm/cigua/crds
    ```
+   If you skip this step, `helm upgrade` stops before it changes anything and
+   prints this command: the chart checks that the installed CRDs serve
+   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check).
 3. Upgrade the release:
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait

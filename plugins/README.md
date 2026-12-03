@@ -16,7 +16,7 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection |
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint |
 | `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs |
-| `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends ([integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
+| `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. A failed backend that is the only one for one of its ids is an error, not a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
 
 Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md).
 

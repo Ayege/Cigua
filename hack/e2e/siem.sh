@@ -3,7 +3,9 @@
 # Runs the OpenTelemetry Collector (contrib) with deploy/otel/siem/base.yaml
 # plus the Splunk, Elastic and Datadog files, pointed at local fakes of the
 # three intake APIs, posts one OCSF finding CloudEvent the way Cigua's
-# publisher does, and checks that all three received it.
+# publisher does, and checks that all three received it. Also checks that the
+# receiver refuses events without the shared Authorization header and that
+# the exporters queue on disk.
 # Needs: python3, curl, and either otelcol-contrib on PATH or Docker
 # (OTELCOL_IMAGE, default the pinned contrib image below).
 set -euo pipefail
@@ -16,6 +18,21 @@ trap cleanup EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then printf '  PASS %-50s %s\n' "$1" "$3"; else printf '  FAIL %-50s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
 wait_http() { for _ in $(seq 150); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
+
+# Static: the receiver authenticates senders and every exporter queues on
+# disk. These need no collector, so they run first.
+SIEM=deploy/otel/siem
+has() { grep -qE -- "$2" "$1" && echo yes || echo no; }
+echo "==> configuration"
+check "receiver requires a header from the environment" yes "$(has $SIEM/base.yaml '^[^#]*required_header:.*\$\{env:CIGUA_SIEM_AUTHORIZATION\}')"
+check "file_storage extension is enabled" yes "$(has $SIEM/base.yaml '^  extensions: \[.*file_storage')"
+for f in splunk elastic datadog sentinel secops securitylake; do
+  check "$f: sending queue on disk" yes "$(has $SIEM/$f.yaml '^[^#]*storage: file_storage')"
+  check "$f: no in-memory batch processor before the queue" no "$(has $SIEM/$f.yaml '^[^#]*processors: \[.*batch')"
+done
+for f in splunk datadog securitylake; do check "$f: retries a failed export" yes "$(has $SIEM/$f.yaml '^    retry_on_failure:.*enabled: true')"; done
+check "elastic: retries a failed export" yes "$(has $SIEM/elastic.yaml '^    retry:.*enabled: true')"
+[ $fail = 0 ] || { echo "==> siem e2e: FAIL (configuration)"; exit 1; }
 
 FAKE=50281
 OTELCOL_IMAGE=${OTELCOL_IMAGE:-otel/opentelemetry-collector-contrib:0.166.0}
@@ -34,6 +51,8 @@ class H(http.server.BaseHTTPRequestHandler):
         api = "splunk" if self.path.startswith("/services/collector") else "elastic" if "_bulk" in self.path else "datadog" if "/api/v2/logs" in self.path else ""
         if api and "cigua-e2e-finding" in text:
             seen.write(api + "\n"); seen.flush()
+        if "cigua-e2e-refused" in text:
+            seen.write("refused\n"); seen.flush()
         reply = {}
         if api == "elastic":
             n = sum(1 for l in text.splitlines() if l.strip()) // 2
@@ -49,27 +68,40 @@ EOF
 python3 "$WORK/fake.py" $FAKE "$WORK/seen" & PIDS+=($!)
 
 HOST=127.0.0.1
-ENVS=(SPLUNK_HEC_TOKEN=t SPLUNK_INDEX=main ELASTIC_API_KEY=k DD_API_KEY=k DD_SITE=datadoghq.com)
+AUTH="Bearer cigua-e2e-token"
+QUEUE=$WORK/queue
+mkdir -p "$QUEUE" && chmod 777 "$QUEUE"   # the image runs as a non-root user
+ENVS=(SPLUNK_HEC_TOKEN=t SPLUNK_INDEX=main ELASTIC_API_KEY=k DD_API_KEY=k DD_SITE=datadoghq.com "CIGUA_SIEM_AUTHORIZATION=$AUTH")
 CFG=(--config deploy/otel/siem/base.yaml --config deploy/otel/siem/splunk.yaml --config deploy/otel/siem/elastic.yaml --config deploy/otel/siem/datadog.yaml)
 if command -v otelcol-contrib >/dev/null; then
-  env "${ENVS[@]}" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
+  env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$QUEUE" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
     otelcol-contrib "${CFG[@]}" >"$WORK/otel.log" 2>&1 & PIDS+=($!)
 else
   HOST=host.docker.internal
   args=(); for e in "${ENVS[@]}"; do args+=(-e "$e"); done
-  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" "${args[@]}" \
+  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$QUEUE:/queue" -e CIGUA_SIEM_QUEUE_DIR=/queue "${args[@]}" \
     -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector -e ELASTIC_URL=http://$HOST:$FAKE -e DD_LOGS_URL=http://$HOST:$FAKE \
     "$OTELCOL_IMAGE" --config /siem/base.yaml --config /siem/splunk.yaml --config /siem/elastic.yaml --config /siem/datadog.yaml)
 fi
 wait_http http://127.0.0.1:13133/
 
+# post ID [curl options]: one OCSF finding CloudEvent; prints the HTTP status.
+post() {
+  local id=$1; shift
+  curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:8088/events -H 'Content-Type: application/cloudevents+json' "$@" -d '{
+  "specversion":"1.0","id":"'"$id"'","source":"cigua/guard","type":"dev.cigua.finding.v1",
+  "data":{"class_uid":2004,"finding_info":{"uid":"'"$id"'","title":"Direct prompt injection"},"severity_id":4}}' || true
+}
+echo "==> senders are authenticated"
+check "event without the header is refused" 401 "$(post cigua-e2e-refused)"
+check "event with a wrong header is refused" 401 "$(post cigua-e2e-refused -H 'Authorization: Bearer wrong')"
 echo "==> post one OCSF finding CloudEvent"
-curl -sf -XPOST http://127.0.0.1:8088/events -H 'Content-Type: application/cloudevents+json' -d '{
-  "specversion":"1.0","id":"cigua-e2e-finding","source":"cigua/guard","type":"dev.cigua.finding.v1",
-  "data":{"class_uid":2004,"finding_info":{"uid":"cigua-e2e-finding","title":"Direct prompt injection"},"severity_id":4}}' >/dev/null
+check "event with the header is accepted" 200 "$(post cigua-e2e-finding -H "Authorization: $AUTH")"
 
-for _ in $(seq 60); do [ "$(sort -u "$WORK/seen" 2>/dev/null | wc -l | tr -d ' ')" = 3 ] && break; sleep 0.5; done
+for _ in $(seq 60); do [ "$(grep -v refused "$WORK/seen" 2>/dev/null | sort -u | wc -l | tr -d ' ')" = 3 ] && break; sleep 0.5; done
 for api in splunk elastic datadog; do
   check "finding reached $api" yes "$(grep -qx "$api" "$WORK/seen" 2>/dev/null && echo yes || echo no)"
 done
+check "refused events reached no SIEM" no "$(grep -qx refused "$WORK/seen" 2>/dev/null && echo yes || echo no)"
+check "the sending queues are on disk" yes "$([ -n "$(ls -A "$QUEUE")" ] && echo yes || echo no)"
 [ $fail = 0 ] && echo "==> siem e2e: PASS" || { echo "==> siem e2e: FAIL"; [ -f "$WORK/otel.log" ] && tail -30 "$WORK/otel.log"; exit 1; }

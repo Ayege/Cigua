@@ -1,14 +1,22 @@
 # Bitbucket Pipelines step: Cigua shift-left scan (maturity plan 11.4).
-# Copy the step into your bitbucket-pipelines.yml and pin CIGUA_VERSION.
+# Copy the step into your bitbucket-pipelines.yml from the tag of the release
+# you run: CIGUA_INSTALLER_SHA256 pins that release's install-cigua.sh, which
+# is checked before it runs. The installer then checks the release against its
+# checksum and cosign signature.
 definitions:
   steps:
     - step: &cigua-scan
         name: Cigua scan
         image: alpine:3.22
         script:
-          - apk add --no-cache curl
+          - apk add --no-cache curl cosign
           - export CIGUA_VERSION=0.2.0
-          - curl -fsSL "https://raw.githubusercontent.com/Ayege/Cigua/v${CIGUA_VERSION}/actions/install-cigua.sh" | sh
+          - export CIGUA_INSTALLER_SHA256=e58a969dc4316ba5c7b9aca06d21bc79db83906b681da17929ef3abf0d8ba40d
+          - mkdir -p .cigua
+          - curl --fail --silent --show-error --location --proto =https --tlsv1.2 --retry 3 --output .cigua/install-cigua.sh "https://raw.githubusercontent.com/Ayege/Cigua/v${CIGUA_VERSION}/actions/install-cigua.sh"
+          - sum=$(sha256sum .cigua/install-cigua.sh || shasum -a 256 .cigua/install-cigua.sh)
+          - '[ "${sum%% *}" = "${CIGUA_INSTALLER_SHA256:?}" ] || { echo "install-cigua.sh does not match the pinned SHA-256" >&2; exit 1; }'
+          - sh .cigua/install-cigua.sh
           - .cigua/bin/cigua ci . --sarif cigua.sarif --profile .cigua/profile.yaml
         artifacts: [cigua.sarif]
 pipelines:

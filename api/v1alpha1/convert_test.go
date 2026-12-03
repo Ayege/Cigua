@@ -3,8 +3,11 @@ package v1alpha1
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -110,5 +113,54 @@ func TestLoadAcceptsDeprecatedVersion(t *testing.T) {
 	}
 	if GroupVersion.Version != "v1beta1" || !Accepted("cigua.dev/v1alpha1") || Accepted("cigua.dev/v1") {
 		t.Fatal("versions")
+	}
+}
+
+// A cigua.dev document with an unknown version or a misspelled kind must not
+// be skipped: the policy in it would silently not apply.
+func TestLoadDirRefusesUnknownCiguaDocuments(t *testing.T) {
+	load := func(doc string) (*Bundle, error) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadDir(dir)
+	}
+	profile := "kind: SecurityProfile\nmetadata: {name: p}\nspec: {defaultAction: block}\n"
+	for name, doc := range map[string]string{
+		"future version":  "apiVersion: cigua.dev/v1beta2\n" + profile,
+		"no version":      "apiVersion: cigua.dev\n" + profile,
+		"misspelled kind": "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfle\nmetadata: {name: p}\n",
+	} {
+		if b, err := load(doc); err == nil {
+			t.Errorf("%s: loaded without error (profiles=%d)", name, len(b.Profiles))
+		}
+	}
+	// Other groups and run-time kinds may share the directory.
+	ok := "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: d}\n---\n" +
+		"apiVersion: cigua.dev/v1beta1\nkind: AIAsset\nmetadata: {name: a}\n---\n" +
+		"apiVersion: cigua.dev/v1alpha1\n" + profile
+	b, err := load(ok)
+	if err != nil || len(b.Profiles) != 1 {
+		t.Fatalf("mixed directory: profiles=%v err=%v", b, err)
+	}
+}
+
+// Every kind in the scheme is either loaded by the bundle or listed as
+// unbundled, so a new CRD cannot become an "unknown kind" by accident.
+func TestBundleKnowsEveryKind(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	for kind := range s.KnownTypes(GroupVersion) {
+		if strings.HasSuffix(kind, "List") || strings.HasSuffix(kind, "Options") || kind == "WatchEvent" {
+			continue
+		}
+		b := &Bundle{Profiles: map[string]*SecurityProfile{}}
+		err := b.add([]byte("apiVersion: " + GroupVersion.String() + "\nkind: " + kind + "\nmetadata: {name: x}\n"))
+		if err != nil && strings.Contains(err.Error(), "unknown kind") {
+			t.Errorf("%s is in the scheme but the bundle calls it unknown", kind)
+		}
 	}
 }

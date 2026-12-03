@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -69,9 +70,13 @@ func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolC
 		v.Reasons = append(v.Reasons, "approved by a human (approval "+id+")")
 		return
 	}
-	if a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; ")); err == nil {
+	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "))
+	switch {
+	case err == nil:
 		v.ApprovalID = a.ID
 		v.Reasons = append(v.Reasons, "pending human approval "+a.ID)
+	case errors.Is(err, ErrApprovalLimit):
+		v.Reasons = append(v.Reasons, "no approval was requested: "+err.Error())
 	}
 }
 

@@ -82,9 +82,6 @@ func LoadAlerts(path string, getenv func(string) string) ([]domain.AlertRule, *e
 		}
 		chans.Channels[name] = ch
 	}
-	if err := chans.Validate(); err != nil {
-		return nil, nil, err
-	}
 	rules := make([]domain.AlertRule, 0, len(f.Rules))
 	for _, r := range f.Rules {
 		rule := domain.AlertRule{Name: r.Name, View: r.View, Query: r.Query, Threshold: r.Threshold, Channels: r.Channels}
@@ -103,8 +100,15 @@ func LoadAlerts(path string, getenv func(string) string) ([]domain.AlertRule, *e
 			if _, ok := chans.Channels[c]; !ok {
 				return nil, nil, fmt.Errorf("alerts: rule %s: unknown channel %q", r.Name, c)
 			}
+			if err := chans.Check(c); err != nil {
+				return nil, nil, fmt.Errorf("alerts: rule %s: %w", r.Name, err)
+			}
 		}
 		rules = append(rules, rule)
+	}
+	// The channels no rule uses are checked too.
+	if err := chans.Validate(); err != nil {
+		return nil, nil, fmt.Errorf("alerts: %w", err)
 	}
 	return rules, chans, nil
 }

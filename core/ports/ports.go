@@ -106,6 +106,11 @@ type TargetAdapter interface {
 	Send(ctx context.Context, conversation []domain.Turn) (string, error)
 }
 
+// ErrTargetUnusable is wrapped by TargetAdapter.Send when no probe can reach
+// the target as configured (wrong credentials, URL or model). Callers stop
+// sending: a retry cannot succeed.
+var ErrTargetUnusable = errors.New("target unusable: check the credentials, URL and model")
+
 // TrustStore persists trust decisions keyed by digest.
 type TrustStore interface {
 	Get(ctx context.Context, digest string) (domain.TrustDecision, bool, error)
@@ -120,6 +125,18 @@ type ApprovalStore interface {
 	FindByHash(ctx context.Context, hash string) ([]domain.Approval, error)
 	Update(ctx context.Context, a domain.Approval) error
 	List(ctx context.Context, status domain.ApprovalStatus) ([]domain.Approval, error)
+}
+
+// ApprovalSelector is an ApprovalStore that filters in place, so a listing or
+// a per-agent count never loads every approval. Oldest first.
+type ApprovalSelector interface {
+	Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error)
+}
+
+// ApprovalPruner is an ApprovalStore that removes the approvals drop selects
+// and reports how many. Without it approvals are kept forever.
+type ApprovalPruner interface {
+	Prune(ctx context.Context, drop func(domain.Approval) bool) (int, error)
 }
 
 // SuppressionStore persists alert and report suppressions (ADR-0030).
@@ -251,6 +268,9 @@ type QuarantineStore interface {
 	Put(ctx context.Context, q domain.Quarantine) error
 	// Delete lifts a runtime quarantine; false when there was none.
 	Delete(ctx context.Context, agent string) (bool, error)
+	// Expire deletes the runtime quarantine of agent only if it is expired
+	// at now; true when this call deleted it (one replica wins).
+	Expire(ctx context.Context, agent string, now time.Time) (bool, error)
 	List(ctx context.Context) ([]domain.Quarantine, error)
 }
 

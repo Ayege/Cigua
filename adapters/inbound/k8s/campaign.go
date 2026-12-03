@@ -1,13 +1,16 @@
 package k8s
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,8 +24,8 @@ import (
 )
 
 // RedTeamCampaignReconciler schedules campaigns as Argo CronWorkflows (or a
-// one-shot Workflow, run again when the spec changes) and copies the latest
-// finished run's report into status.
+// one-shot Workflow, run again when the spec changes) and copies the report of
+// the newest finished run of the current generation into status.
 type RedTeamCampaignReconciler struct {
 	Client client.Client
 }
@@ -36,6 +39,59 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	if err := r.Client.Get(ctx, req.NamespacedName, &c); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	if !c.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, nil // its Argo objects go with it: start nothing
+	}
+	before := c.Status.DeepCopy()
+	if currentRun(&c) == nil {
+		// The spec changed: a result of an earlier generation says nothing
+		// about it.
+		c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions}
+		setLastRun(&c, metav1.ConditionUnknown, reasonPending, "no run of this generation has finished")
+	}
+	res, err := r.sync(ctx, &c)
+	if err == nil {
+		setCondition(&c, readyCondition, metav1.ConditionTrue, "Reconciled", "")
+		err = r.observeRuns(ctx, &c)
+	}
+	if meta.IsNoMatchError(err) {
+		err = &blocked{reasonArgoNotInstalled, "the Argo Workflows CRDs are not installed: " + err.Error()}
+	}
+	var stop *blocked
+	if errors.As(err, &stop) {
+		setCondition(&c, readyCondition, metav1.ConditionFalse, stop.reason, stop.message)
+		return ctrl.Result{RequeueAfter: blockedRetry}, r.writeStatus(ctx, &c, before)
+	}
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	return res, r.writeStatus(ctx, &c, before)
+}
+
+// writeStatus updates status only when it differs from what was read.
+func (r *RedTeamCampaignReconciler) writeStatus(ctx context.Context, c *v1alpha1.RedTeamCampaign, before *v1alpha1.RedTeamCampaignStatus) error {
+	if equality.Semantic.DeepEqual(before, &c.Status) {
+		return nil
+	}
+	return r.Client.Status().Update(ctx, c)
+}
+
+// blocked is a state that only a person can resolve. It is reported in the
+// Ready condition and retried slowly, not returned as an error.
+type blocked struct{ reason, message string }
+
+func (b *blocked) Error() string { return b.reason + ": " + b.message }
+
+// Requeue intervals. A Workflow in deletion is checked again after as long as
+// it has been waiting, between deleteRetry and resync.
+const (
+	resync       = 5 * time.Minute
+	blockedRetry = time.Minute
+	deleteRetry  = 2 * time.Second
+)
+
+// sync drives the campaign's Argo object to the spec.
+func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTeamCampaign) (ctrl.Result, error) {
 	// A campaign is in one of two modes: scheduled (a CronWorkflow) or
 	// one-shot (a Workflow), chosen by spec.schedule. Both are named
 	// argo.Name(c). Reconcile drives the mode's object to the spec and
@@ -43,24 +99,29 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	// orphaned CronWorkflow running.
 	var obj map[string]any
 	gvk, stale := argo.WorkflowGVK, argo.CronWorkflowGVK
+	generation := strconv.FormatInt(c.Generation, 10)
 	if c.Spec.Schedule != "" {
 		var err error
-		if obj, err = argo.CronWorkflow(&c); err != nil {
+		if obj, err = argo.CronWorkflow(c); err != nil {
 			return ctrl.Result{}, err
 		}
 		gvk, stale = argo.CronWorkflowGVK, argo.WorkflowGVK
+		// Scheduled runs carry the generation they test.
+		if err := unstructured.SetNestedField(obj, generation, "spec", "workflowMetadata", "annotations", GenerationAnnotation); err != nil {
+			return ctrl.Result{}, err
+		}
 	} else {
-		obj = argo.Workflow(&c)
+		obj = argo.Workflow(c)
 	}
 	desired := &unstructured.Unstructured{Object: obj}
 	desired.SetGroupVersionKind(gvk)
 	desired.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: v1alpha1.GroupVersion.String(), Kind: "RedTeamCampaign",
 		Name: c.Name, UID: c.UID, Controller: ptr(true), BlockOwnerDeletion: ptr(true)}})
-	desired.SetAnnotations(map[string]string{GenerationAnnotation: strconv.FormatInt(c.Generation, 10)})
+	desired.SetAnnotations(map[string]string{GenerationAnnotation: generation})
 	if gvk == argo.WorkflowGVK {
 		// Scheduled -> one-shot: stop the schedule. (One-shot -> scheduled
-		// keeps the finished run: its report is still the latest result.)
-		if err := r.deleteOwned(ctx, &c, stale, desired.GetName()); err != nil {
+		// keeps the finished run as a record of the earlier generation.)
+		if err := r.deleteOwned(ctx, c, stale, desired.GetName()); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -68,19 +129,32 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	existing.SetGroupVersionKind(gvk)
 	err := r.Client.Get(ctx, client.ObjectKey{Namespace: c.Namespace, Name: desired.GetName()}, existing)
 	switch {
+	case apierrors.IsNotFound(err) && gvk == argo.WorkflowGVK && runStarted(c):
+		// One run per generation: a Workflow that is gone (TTL, GC, cleanup)
+		// is not created again. Only a spec change runs the campaign again.
+		if currentRun(c).Reason == reasonRunning {
+			setLastRun(c, metav1.ConditionFalse, reasonRunLost, "the workflow was removed before its result was read")
+		}
 	case apierrors.IsNotFound(err):
 		if err := r.Client.Create(ctx, desired); err != nil {
 			return ctrl.Result{}, fmt.Errorf("create %s: %w", gvk.Kind, err)
 		}
 	case err != nil:
 		return ctrl.Result{}, err
+	case !isOwnedBy(existing, c):
+		// Someone else's object has the name: never update or delete it.
+		return ctrl.Result{}, &blocked{reasonNameConflict, fmt.Sprintf("%s %s/%s exists and is not controlled by this campaign",
+			gvk.Kind, c.Namespace, existing.GetName())}
 	case gvk == argo.CronWorkflowGVK:
+		if existing.GetAnnotations()[GenerationAnnotation] == generation && sameJSON(existing.Object["spec"], desired.Object["spec"]) {
+			break
+		}
 		existing.Object["spec"] = desired.Object["spec"]
 		existing.SetAnnotations(mergeAnnotations(existing.GetAnnotations(), desired.GetAnnotations()))
 		if err := r.Client.Update(ctx, existing); err != nil {
 			return ctrl.Result{}, err
 		}
-	case existing.GetAnnotations()[GenerationAnnotation] == "" && isOwnedBy(existing, &c):
+	case existing.GetAnnotations()[GenerationAnnotation] == "":
 		// Rendered before generations were recorded: adopt it as current
 		// rather than re-running every campaign on upgrade.
 		existing.SetAnnotations(mergeAnnotations(existing.GetAnnotations(), desired.GetAnnotations()))
@@ -89,30 +163,28 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 		}
 	case existing.GetAnnotations()[GenerationAnnotation] != desired.GetAnnotations()[GenerationAnnotation]:
 		// A Workflow cannot be changed once it runs: a one-shot campaign
-		// whose spec changed runs again. Delete now, create on the requeue
-		// (the old Workflow may hold finalizers for a while).
-		if !isOwnedBy(existing, &c) {
-			return ctrl.Result{}, fmt.Errorf("workflow %s/%s is not owned by campaign %s", c.Namespace, existing.GetName(), c.Name)
+		// whose spec changed runs again. Delete once, create on a requeue
+		// after the old Workflow's finalizers let it go.
+		if ts := existing.GetDeletionTimestamp(); !ts.IsZero() {
+			return ctrl.Result{RequeueAfter: min(max(time.Since(ts.Time), deleteRetry), resync)}, nil
 		}
 		if err := r.Client.Delete(ctx, existing, client.PropagationPolicy(metav1.DeletePropagationBackground)); client.IgnoreNotFound(err) != nil {
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+		return ctrl.Result{RequeueAfter: deleteRetry}, nil
 	}
-	if err := r.updateStatus(ctx, &c); err != nil {
-		return ctrl.Result{}, err
+	if gvk == argo.WorkflowGVK && !runStarted(c) {
+		setLastRun(c, metav1.ConditionUnknown, reasonRunning, "the workflow has not finished")
 	}
-	return ctrl.Result{RequeueAfter: 5 * time.Minute}, nil
+	return ctrl.Result{RequeueAfter: resync}, nil
 }
 
-// updateStatus reads the newest finished Workflow's "report" output parameter.
-func (r *RedTeamCampaignReconciler) updateStatus(ctx context.Context, c *v1alpha1.RedTeamCampaign) error {
+// observeRuns copies the "report" output parameter of the newest finished
+// Workflow of the campaign's generation into status.
+func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1.RedTeamCampaign) error {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(argo.WorkflowGVK.GroupVersion().WithKind("WorkflowList"))
 	if err := r.Client.List(ctx, list, client.InNamespace(c.Namespace), client.MatchingLabels{argo.CampaignLabel: c.Name}); err != nil {
-		if meta.IsNoMatchError(err) {
-			return nil // Argo not installed yet
-		}
 		return err
 	}
 	type run struct {
@@ -121,9 +193,13 @@ func (r *RedTeamCampaignReconciler) updateStatus(ctx context.Context, c *v1alpha
 		report   string
 	}
 	var runs []run
+	generation := strconv.FormatInt(c.Generation, 10)
 	for _, wf := range list.Items {
+		if wf.GetAnnotations()[GenerationAnnotation] != generation {
+			continue // tested another spec
+		}
 		phase, _, _ := unstructured.NestedString(wf.Object, "status", "phase")
-		if phase != "Succeeded" && phase != "Failed" {
+		if phase != "Succeeded" && phase != "Failed" && phase != "Error" {
 			continue
 		}
 		fin, _, _ := unstructured.NestedString(wf.Object, "status", "finishedAt")
@@ -152,7 +228,9 @@ func (r *RedTeamCampaignReconciler) updateStatus(ctx context.Context, c *v1alpha
 		Attempted int  `json:"attempted"`
 		Succeeded int  `json:"succeeded"`
 	}
-	cond := metav1.Condition{Type: "LastRunSucceeded", ObservedGeneration: c.Generation}
+	cond := metav1.Condition{Type: lastRunCondition, ObservedGeneration: c.Generation}
+	// A run replaces the earlier result as a whole, also when it has none.
+	c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions}
 	if err := json.Unmarshal([]byte(latest.report), &rep); err != nil {
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "NoReport", "workflow "+latest.phase+" without a readable report"
 	} else {
@@ -166,15 +244,58 @@ func (r *RedTeamCampaignReconciler) updateStatus(ctx context.Context, c *v1alpha
 	lr := metav1.NewTime(latest.finished)
 	c.Status.LastRun = &lr
 	meta.SetStatusCondition(&c.Status.Conditions, cond)
-	return r.Client.Status().Update(ctx, c)
+	return nil
 }
 
 // GenerationAnnotation records the campaign generation an Argo object was
 // rendered from.
 const GenerationAnnotation = "cigua.dev/campaign-generation"
 
+// lastRunCondition reports the newest run of the generation named by its
+// observedGeneration, which is how a started run is remembered after its
+// Workflow is gone. It is Unknown until a run of that generation finishes.
+const (
+	lastRunCondition = "LastRunSucceeded"
+	reasonPending    = "Pending"
+	reasonRunning    = "Running"
+	reasonRunLost    = "RunLost"
+)
+
+// currentRun returns the last-run condition when it describes the campaign's
+// current generation.
+func currentRun(c *v1alpha1.RedTeamCampaign) *metav1.Condition {
+	cond := meta.FindStatusCondition(c.Status.Conditions, lastRunCondition)
+	if cond == nil || cond.ObservedGeneration != c.Generation {
+		return nil
+	}
+	return cond
+}
+
+// runStarted reports whether a run of the campaign's current generation was
+// already created.
+func runStarted(c *v1alpha1.RedTeamCampaign) bool {
+	run := currentRun(c)
+	return run != nil && run.Reason != reasonPending
+}
+
+func setLastRun(c *v1alpha1.RedTeamCampaign, status metav1.ConditionStatus, reason, message string) {
+	setCondition(c, lastRunCondition, status, reason, message)
+}
+
+// readyCondition reports whether the campaign's Argo object is in place.
+const (
+	readyCondition         = "Ready"
+	reasonNameConflict     = "NameConflict"
+	reasonArgoNotInstalled = "ArgoNotInstalled"
+)
+
+func setCondition(c *v1alpha1.RedTeamCampaign, typ string, status metav1.ConditionStatus, reason, message string) {
+	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: typ, Status: status,
+		Reason: reason, Message: message, ObservedGeneration: c.Generation})
+}
+
 // deleteOwned deletes the campaign's object of kind gvk named name, if one
-// exists and this campaign controls it.
+// exists, this campaign controls it and it is not in deletion already.
 func (r *RedTeamCampaignReconciler) deleteOwned(ctx context.Context, c *v1alpha1.RedTeamCampaign, gvk schema.GroupVersionKind, name string) error {
 	obj := &unstructured.Unstructured{}
 	obj.SetGroupVersionKind(gvk)
@@ -184,7 +305,7 @@ func (r *RedTeamCampaignReconciler) deleteOwned(ctx context.Context, c *v1alpha1
 		}
 		return err
 	}
-	if !isOwnedBy(obj, c) {
+	if !isOwnedBy(obj, c) || !obj.GetDeletionTimestamp().IsZero() {
 		return nil
 	}
 	return client.IgnoreNotFound(r.Client.Delete(ctx, obj, client.PropagationPolicy(metav1.DeletePropagationBackground)))
@@ -197,6 +318,13 @@ func isOwnedBy(obj *unstructured.Unstructured, c *v1alpha1.RedTeamCampaign) bool
 		}
 	}
 	return false
+}
+
+// sameJSON compares two values the way the API server stores them.
+func sameJSON(a, b any) bool {
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
 func mergeAnnotations(have, set map[string]string) map[string]string {

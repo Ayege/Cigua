@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -16,8 +17,29 @@ import (
 // ErrApprovalNotPending is returned when deciding a non-pending approval.
 var ErrApprovalNotPending = errors.New("approval is not pending")
 
+// ErrApprovalNotFound is returned for an unknown id and for an approval of
+// an agent outside the caller's scope, so a scoped caller cannot probe ids.
+var ErrApprovalNotFound = errors.New("approval not found")
+
 // ErrApprovalExpired is returned when deciding an approval past its expiry.
 var ErrApprovalExpired = domain.ErrApprovalExpired
+
+// Refusals of an approver: it has no identity, or it is the agent itself.
+var (
+	ErrApproverRequired = errors.New("approver identity is required")
+	ErrSelfApproval     = errors.New("an agent cannot approve its own action")
+)
+
+// ErrApprovalLimit is returned when an agent already has MaxPending
+// approvals waiting for a decision.
+var ErrApprovalLimit = errors.New("too many pending approvals")
+
+const (
+	defaultApprovalRetention = 24 * time.Hour
+	defaultMaxPending        = 100
+	// approvalSweepEvery bounds how often finished approvals are removed.
+	approvalSweepEvery = time.Minute
+)
 
 // ApproveToolCalls implements human-in-the-loop approval for tool calls that
 // an AgentPolicy marks require_approval. An approval authorizes exactly one
@@ -27,8 +49,57 @@ type ApproveToolCalls struct {
 	Clock ports.Clock
 	IDs   ports.IDGen
 	TTL   time.Duration // default 1h
+	// Retention is how long a denied, used or expired approval is kept
+	// before it is removed (default 24h). The decision log keeps the history.
+	Retention time.Duration
+	// MaxPending caps the approvals of one agent that wait for a decision
+	// (default 100); a request beyond it fails with ErrApprovalLimit.
+	// Concurrent requests may exceed it by the number in flight.
+	MaxPending int
 	// Decisions records requests, decisions and uses (ADR-0029). Optional.
 	Decisions *DecisionLog
+
+	nextSweep atomic.Int64 // unix nanoseconds
+}
+
+// query filters in the store when it can; otherwise it filters a full
+// listing here.
+func (uc *ApproveToolCalls) query(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
+	if s, ok := uc.Store.(ports.ApprovalSelector); ok {
+		return s.Select(ctx, q)
+	}
+	all, err := uc.Store.List(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0:0]
+	for _, a := range all {
+		if q.Matches(a) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// sweep removes the approvals finished for Retention, at most once per
+// approvalSweepEvery. Best effort: a failed sweep is retried by the next.
+func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
+	p, ok := uc.Store.(ports.ApprovalPruner)
+	if !ok {
+		return
+	}
+	next := uc.nextSweep.Load()
+	if now.UnixNano() < next || !uc.nextSweep.CompareAndSwap(next, now.Add(approvalSweepEvery).UnixNano()) {
+		return
+	}
+	keep := uc.Retention
+	if keep <= 0 {
+		keep = defaultApprovalRetention
+	}
+	_, _ = p.Prune(ctx, func(a domain.Approval) bool {
+		at, done := a.FinishedAt(now)
+		return done && !now.Before(at.Add(keep))
+	})
 }
 
 // CallHash identifies a call independent of map ordering.
@@ -50,8 +121,23 @@ func (uc *ApproveToolCalls) Consume(ctx context.Context, c domain.ToolCall) (boo
 	return ok, id, err
 }
 
-func (uc *ApproveToolCalls) consume(ctx context.Context, c domain.ToolCall) (bool, string, error) {
-	as, err := uc.Store.FindByHash(ctx, CallHash(c))
+// approvalAttempts bounds the re-reads after a lost compare-and-swap.
+const approvalAttempts = 4
+
+// consume re-reads and re-applies the transition when the store reports a
+// conflict, so of several identical calls exactly one uses the approval.
+func (uc *ApproveToolCalls) consume(ctx context.Context, c domain.ToolCall) (ok bool, id string, err error) {
+	hash := CallHash(c)
+	for i := 0; i < approvalAttempts; i++ {
+		if ok, id, err = uc.consumeOnce(ctx, hash); !errors.Is(err, ports.ErrConflict) {
+			break
+		}
+	}
+	return ok, id, err
+}
+
+func (uc *ApproveToolCalls) consumeOnce(ctx context.Context, hash string) (bool, string, error) {
+	as, err := uc.Store.FindByHash(ctx, hash)
 	if err != nil {
 		return false, "", err
 	}
@@ -94,6 +180,18 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 			return a, false, nil
 		}
 	}
+	uc.sweep(ctx, now)
+	limit := uc.MaxPending
+	if limit <= 0 {
+		limit = defaultMaxPending
+	}
+	waiting, err := uc.query(ctx, domain.ApprovalQuery{Status: domain.ApprovalPending, Agent: c.Agent, Now: now})
+	if err != nil {
+		return domain.Approval{}, false, err
+	}
+	if len(waiting) >= limit {
+		return domain.Approval{}, false, fmt.Errorf("%w: agent %s has %d (limit %d)", ErrApprovalLimit, c.Agent, len(waiting), limit)
+	}
 	ttl := uc.TTL
 	if ttl <= 0 {
 		ttl = time.Hour
@@ -103,9 +201,15 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	return a, true, uc.Store.Create(ctx, a)
 }
 
-// Decide approves or denies a pending approval.
+// Decide approves or denies a pending approval of any agent.
 func (uc *ApproveToolCalls) Decide(ctx context.Context, id string, approve bool, approver, reason string) (domain.Approval, error) {
-	a, err := uc.decide(ctx, id, approve, approver, reason)
+	return uc.DecideWithin(ctx, "", id, approve, approver, reason)
+}
+
+// DecideWithin is Decide for a caller bound to the identity pattern scope
+// ("" for any agent): an approval of another agent is not found.
+func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
+	a, err := uc.decide(ctx, scope, id, approve, approver, reason)
 	if err == nil {
 		action := domain.ActionBlock
 		if approve {
@@ -118,27 +222,21 @@ func (uc *ApproveToolCalls) Decide(ctx context.Context, id string, approve bool,
 	return a, err
 }
 
-func (uc *ApproveToolCalls) decide(ctx context.Context, id string, approve bool, approver, reason string) (domain.Approval, error) {
-	a, ok, err := uc.Store.Get(ctx, id)
+// decide re-reads after a conflict: a concurrent decision makes the retry
+// fail with ErrApprovalNotPending, so one approval has one decision.
+func (uc *ApproveToolCalls) decide(ctx context.Context, scope, id string, approve bool, approver, reason string) (a domain.Approval, err error) {
+	for i := 0; i < approvalAttempts; i++ {
+		if a, err = uc.decideOnce(ctx, scope, id, approve, approver, reason); !errors.Is(err, ports.ErrConflict) {
+			break
+		}
+	}
+	return a, err
+}
+
+func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
+	a, now, err := uc.decidable(ctx, scope, id, approver)
 	if err != nil {
 		return a, err
-	}
-	if !ok {
-		return a, fmt.Errorf("approval %s not found", id)
-	}
-	now := uc.Clock.Now()
-	switch a.StatusAt(now) {
-	case domain.ApprovalPending:
-	case domain.ApprovalExpired:
-		return a, ErrApprovalExpired
-	default:
-		return a, ErrApprovalNotPending
-	}
-	if approver == "" {
-		return a, errors.New("approver identity is required")
-	}
-	if approver == a.Agent {
-		return a, errors.New("an agent cannot approve its own action")
 	}
 	to := domain.ApprovalDenied
 	if approve {
@@ -154,21 +252,54 @@ func (uc *ApproveToolCalls) decide(ctx context.Context, id string, approve bool,
 	return a, uc.Store.Update(ctx, a)
 }
 
-// List returns the approvals in state st ("" for all), oldest first, each
-// with its state at now: a pending or approved approval past its expiry is
-// listed as expired, so it never shows as waiting for a decision.
-func (uc *ApproveToolCalls) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
-	all, err := uc.Store.List(ctx, "")
+// Decidable returns the approval when approver may decide it now, and the
+// error DecideWithin would return otherwise. Nothing is stored, so a caller
+// can refuse a decision before it records one.
+func (uc *ApproveToolCalls) Decidable(ctx context.Context, scope, id, approver string) (domain.Approval, error) {
+	a, _, err := uc.decidable(ctx, scope, id, approver)
+	return a, err
+}
+
+// decidable also returns the time the state was read at. An error that is
+// none of the package's approval errors is a store failure.
+func (uc *ApproveToolCalls) decidable(ctx context.Context, scope, id, approver string) (domain.Approval, time.Time, error) {
+	now := uc.Clock.Now()
+	a, ok, err := uc.Store.Get(ctx, id)
+	if err != nil {
+		return domain.Approval{}, now, err
+	}
+	if !ok || !a.InScope(scope) {
+		return domain.Approval{}, now, fmt.Errorf("%w: %s", ErrApprovalNotFound, id)
+	}
+	switch a.StatusAt(now) {
+	case domain.ApprovalPending:
+	case domain.ApprovalExpired:
+		return a, now, ErrApprovalExpired
+	default:
+		return a, now, ErrApprovalNotPending
+	}
+	if approver == "" {
+		return a, now, ErrApproverRequired
+	}
+	if approver == a.Agent {
+		return a, now, ErrSelfApproval
+	}
+	return a, now, nil
+}
+
+// List returns the approvals in state st ("" for all) of the agents the
+// identity pattern scope matches ("" for all), oldest first, each with its
+// state at now: a pending or approved approval past its expiry is listed as
+// expired, so it never shows as waiting for a decision.
+func (uc *ApproveToolCalls) List(ctx context.Context, st domain.ApprovalStatus, scope string) ([]domain.Approval, error) {
+	now := uc.Clock.Now()
+	uc.sweep(ctx, now)
+	out, err := uc.query(ctx, domain.ApprovalQuery{Status: st, Scope: scope, Now: now})
 	if err != nil {
 		return nil, err
 	}
-	now := uc.Clock.Now()
-	out := all[:0:0]
-	for _, a := range all {
-		a.Status = a.StatusAt(now)
-		if st == "" || a.Status == st {
-			out = append(out, a)
-		}
+	for i := range out {
+		out[i].Status = out[i].StatusAt(now)
 	}
 	return out, nil
 }

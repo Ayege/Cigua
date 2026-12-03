@@ -1,6 +1,10 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,12 +60,8 @@ func TestRuntimeQuarantineExpiryIsRecorded(t *testing.T) {
 			t.Fatal("expired quarantine still applies")
 		}
 	}
-	var released int
-	for _, e := range sink.events {
-		if e.Kind == domain.KindReleased && e.Agent == "spiffe://a/b" {
-			released++
-		}
-	}
+	q.Wait()
+	released := releases(sink.events, "spiffe://a/b")
 	if released != 1 {
 		t.Fatalf("want one release event for the expiry, got %d: %+v", released, sink.events)
 	}
@@ -70,5 +70,283 @@ func TestRuntimeQuarantineExpiryIsRecorded(t *testing.T) {
 	}
 	if q.Lift("spiffe://a/b") {
 		t.Fatal("an expired quarantine has nothing left to lift")
+	}
+}
+
+// sharedQuarantines is a ports.QuarantineStore in memory: what two guard
+// replicas share.
+type sharedQuarantines struct {
+	mu      sync.Mutex
+	entries map[string]domain.Quarantine
+	expires int
+}
+
+func (s *sharedQuarantines) Put(_ context.Context, q domain.Quarantine) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.entries == nil {
+		s.entries = map[string]domain.Quarantine{}
+	}
+	s.entries[q.Agent] = q
+	return nil
+}
+
+func (s *sharedQuarantines) Delete(_ context.Context, agent string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.entries[agent]
+	delete(s.entries, agent)
+	return ok, nil
+}
+
+func (s *sharedQuarantines) Expire(_ context.Context, agent string, now time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expires++
+	e, ok := s.entries[agent]
+	if !ok || e.Source != "api" || live(e, now) {
+		return false, nil
+	}
+	delete(s.entries, agent)
+	return true, nil
+}
+
+func (s *sharedQuarantines) List(context.Context) ([]domain.Quarantine, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]domain.Quarantine, 0, len(s.entries))
+	for _, e := range s.entries {
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func releases(events []domain.DecisionEvent, agent string) (n int) {
+	for _, e := range events {
+		if e.Kind == domain.KindReleased && e.Agent == agent {
+			n++
+		}
+	}
+	return n
+}
+
+// A quarantine kept in the shared store expires like one kept in memory:
+// one release event for the fleet and the stored entry is deleted.
+func TestStoredQuarantineExpiryIsRecordedOnceAndDeleted(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink, st := &decisionSink{}, &sharedQuarantines{}
+	log := &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}
+	a := &Quarantines{Clock: clk, Store: st, Decisions: log}
+	b := &Quarantines{Clock: clk, Store: st, Decisions: log}
+	agent := "spiffe://a/b"
+	if _, err := a.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident", Until: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	// A resource an operator made by hand is theirs to delete.
+	_ = st.Put(context.Background(), domain.Quarantine{Agent: "spiffe://a/byhand", By: "AgentQuarantine x", Source: "crd", Until: t0.Add(time.Minute)})
+	if _, ok := b.Get(agent); !ok {
+		t.Fatal("not quarantined on the other replica")
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	for range 3 {
+		for _, q := range []*Quarantines{a, b} {
+			if _, ok := q.Get(agent); ok {
+				t.Fatal("expired quarantine still applies")
+			}
+			if len(q.List()) != 0 {
+				t.Fatalf("expired entries listed: %+v", q.List())
+			}
+			q.Wait()
+		}
+	}
+	if n := releases(sink.events, agent); n != 1 {
+		t.Fatalf("want one release event for the expiry across replicas, got %d: %+v", n, sink.events)
+	}
+	if n := releases(sink.events, "spiffe://a/byhand"); n != 0 {
+		t.Fatalf("a hand-made resource is not released by the guard: %+v", sink.events)
+	}
+	if _, kept := st.entries[agent]; kept {
+		t.Fatal("the expired entry was left in the store")
+	}
+	if _, kept := st.entries["spiffe://a/byhand"]; !kept {
+		t.Fatal("a hand-made resource must not be deleted by the guard")
+	}
+	// A new incident after the expiry is a fresh quarantine.
+	if _, err := b.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "incident 2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := a.Get(agent); !ok || got.By != "bob" {
+		t.Fatalf("second quarantine: %+v %v", got, ok)
+	}
+	a.Wait()
+	b.Wait()
+	if n := releases(sink.events, agent); n != 1 {
+		t.Fatalf("a live quarantine must not be released: %+v", sink.events)
+	}
+}
+
+// stuckSink is a decision sink that does not answer until released.
+type stuckSink struct {
+	release chan struct{}
+	mu      sync.Mutex
+	events  []domain.DecisionEvent
+	bounded []bool // per event: the publish context had a deadline
+}
+
+func (s *stuckSink) PublishDecisions(ctx context.Context, es ...domain.DecisionEvent) error {
+	_, bounded := ctx.Deadline()
+	<-s.release
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range es {
+		s.events = append(s.events, e)
+		s.bounded = append(s.bounded, bounded)
+	}
+	return nil
+}
+
+// returns fails the test when f is still running after a generous wait.
+func returns(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s is blocked", what)
+	}
+}
+
+// The quarantine check runs on every guarded request: observing an expiry
+// must not make it wait for the decision sink.
+func TestQuarantineCheckDoesNotWaitForDecisionSink(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &stuckSink{release: make(chan struct{})}
+	q := &Quarantines{Clock: clk}
+	if _, err := q.Add(domain.Quarantine{Agent: "spiffe://a/b", By: "alice", Reason: "incident", Until: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	q.Decisions = &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}
+	clk.T = t0.Add(2 * time.Minute)
+	returns(t, "the check for an unrelated agent, with a stuck decision sink,", func() {
+		for range 3 {
+			if _, ok := q.Get("spiffe://some/other/agent"); ok {
+				t.Error("unrelated agent quarantined")
+			}
+			if _, ok := q.Get("spiffe://a/b"); ok {
+				t.Error("expired quarantine still applies")
+			}
+		}
+	})
+	close(sink.release)
+	q.Wait()
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if n := releases(sink.events, "spiffe://a/b"); n != 1 {
+		t.Fatalf("want one release event once the sink answers, got %d: %+v", n, sink.events)
+	}
+	if !sink.bounded[0] {
+		t.Fatal("the release was published with a context that never ends")
+	}
+}
+
+// slowStore counts the calls the check makes and holds Expire until released.
+type slowStore struct {
+	sharedQuarantines
+	release chan struct{}
+	fail    error
+	lists   int
+}
+
+func (s *slowStore) List(ctx context.Context) ([]domain.Quarantine, error) {
+	s.mu.Lock()
+	s.lists++
+	s.mu.Unlock()
+	return s.sharedQuarantines.List(ctx)
+}
+
+func (s *slowStore) Expire(ctx context.Context, agent string, now time.Time) (bool, error) {
+	<-s.release
+	if s.fail != nil {
+		s.mu.Lock()
+		s.expires++
+		s.mu.Unlock()
+		return false, s.fail
+	}
+	return s.sharedQuarantines.Expire(ctx, agent, now)
+}
+
+// With a shared store the check is one cached list: deleting an expired entry
+// happens off the request path and is not asked again on every request.
+func TestQuarantineCheckDoesNotWaitForStoreExpiry(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &decisionSink{}
+	st := &slowStore{release: make(chan struct{}), fail: errors.New("api server away")}
+	q := &Quarantines{Clock: clk, Store: st, Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}}
+	if _, err := q.Add(domain.Quarantine{Agent: "spiffe://a/b", By: "alice", Reason: "incident", Until: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	const checks = 20
+	returns(t, "the check, with a store that does not answer the delete,", func() {
+		for range checks {
+			if _, ok := q.Get("spiffe://a/b"); ok {
+				t.Error("expired quarantine still applies")
+			}
+		}
+	})
+	close(st.release)
+	q.Wait()
+	if st.lists != checks {
+		t.Fatalf("%d checks listed the store %d times", checks, st.lists)
+	}
+	if st.expires != 1 {
+		t.Fatalf("%d checks asked the store to expire the entry %d times", checks, st.expires)
+	}
+	if n := releases(sink.events, "spiffe://a/b"); n != 0 {
+		t.Fatalf("a delete that failed must not record a release: %+v", sink.events)
+	}
+	// The failed delete is tried again later, and then recorded.
+	st.fail = nil
+	clk.T = clk.T.Add(expireRetry)
+	if _, ok := q.Get("spiffe://a/b"); ok {
+		t.Fatal("expired quarantine still applies")
+	}
+	q.Wait()
+	if n := releases(sink.events, "spiffe://a/b"); n != 1 || len(st.entries) != 0 {
+		t.Fatalf("want the retry to delete and record once: %d releases, store %+v", n, st.entries)
+	}
+}
+
+// More expiries than the worker may hold are kept for a later check, not lost.
+func TestQuarantineExpiryBacklogIsBounded(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &stuckSink{release: make(chan struct{})}
+	q := &Quarantines{Clock: clk}
+	const n = maxPendingExpiries + 50
+	for i := range n {
+		if _, err := q.Add(domain.Quarantine{Agent: fmt.Sprintf("spiffe://a/%d", i), By: "alice", Until: t0.Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q.Decisions = &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}
+	clk.T = t0.Add(2 * time.Minute)
+	if l := q.List(); len(l) != 0 {
+		t.Fatalf("expired entries listed: %d", len(l))
+	}
+	q.mu.Lock()
+	queued, kept := len(q.pending), len(q.runtime)
+	q.mu.Unlock()
+	if queued > maxPendingExpiries || kept == 0 {
+		t.Fatalf("backlog of %d with %d kept back, bound is %d", queued, kept, maxPendingExpiries)
+	}
+	close(sink.release)
+	q.Wait()
+	_ = q.List()
+	q.Wait()
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if len(sink.events) != n {
+		t.Fatalf("want %d release events, got %d", n, len(sink.events))
 	}
 }

@@ -4,22 +4,32 @@
 #   steps:
 #     - template: actions/azure-devops/cigua-scan.yml@cigua
 #       parameters: {version: "0.2.0", profile: .cigua/profile.yaml}
+# Take the template from the tag of the release you run: installerSha256 pins
+# that release's install-cigua.sh, which is checked before it runs. The
+# installer then checks the release against its checksum and cosign signature
+# (the agent needs curl and cosign).
 parameters:
   - {name: version, type: string}
+  - {name: installerSha256, type: string, default: "e58a969dc4316ba5c7b9aca06d21bc79db83906b681da17929ef3abf0d8ba40d"}
   - {name: path, type: string, default: "."}
   - {name: profile, type: string, default: ""}
   - {name: plugins, type: string, default: ""}
 steps:
   - bash: |
       set -eu
-      CIGUA_VERSION='${{ parameters.version }}' sh "$(Build.SourcesDirectory)/cigua/actions/install-cigua.sh" 2>/dev/null \
-        || curl -fsSL "https://raw.githubusercontent.com/Ayege/Cigua/v${{ parameters.version }}/actions/install-cigua.sh" | CIGUA_VERSION='${{ parameters.version }}' sh
+      mkdir -p .cigua "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs"
+      curl --fail --silent --show-error --location --proto =https --tlsv1.2 --retry 3 --output .cigua/install-cigua.sh "https://raw.githubusercontent.com/Ayege/Cigua/v${CIGUA_VERSION}/actions/install-cigua.sh"
+      sum=$(sha256sum .cigua/install-cigua.sh || shasum -a 256 .cigua/install-cigua.sh)
+      [ "${sum%% *}" = "${CIGUA_INSTALLER_SHA256:?}" ] || { echo "install-cigua.sh does not match the pinned SHA-256" >&2; exit 1; }
+      sh .cigua/install-cigua.sh
       set -- ci '${{ parameters.path }}' --sarif "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs/cigua.sarif"
-      mkdir -p "$(Build.ArtifactStagingDirectory)/CodeAnalysisLogs"
       if [ -n '${{ parameters.profile }}' ]; then set -- "$@" --profile '${{ parameters.profile }}'; fi
       if [ -n '${{ parameters.plugins }}' ]; then set -- "$@" --plugins '${{ parameters.plugins }}'; fi
       .cigua/bin/cigua "$@"
     displayName: Cigua scan
+    env:
+      CIGUA_VERSION: ${{ parameters.version }}
+      CIGUA_INSTALLER_SHA256: ${{ parameters.installerSha256 }}
   # CodeAnalysisLogs is the artifact name the SARIF SAST Scans Tab extension reads.
   - task: PublishBuildArtifacts@1
     condition: always()

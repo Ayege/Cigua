@@ -1,10 +1,21 @@
 package domain
 
-import "time"
+import (
+	"strconv"
+	"strings"
+	"time"
+)
 
 // Alerting and suppression (ADR-0030). An alert rule is a saved view plus a
 // threshold and a window; a suppression hides matching records from alerts
 // and reports for a while. Neither ever changes an enforcement decision.
+
+// Decision kinds of alert delivery: a channel took an alert on a retry, or
+// was given up after repeated failures.
+const (
+	KindAlertDelivered      DecisionKind = "alert_delivered"
+	KindAlertDeliveryFailed DecisionKind = "alert_delivery_failed"
+)
 
 // AlertRule fires when at least Threshold records match View (narrowed by
 // Query) within Window. It fires at most once per Cooldown.
@@ -22,7 +33,7 @@ type AlertRule struct {
 // AlertRuleState is where an alert rule is in its cycle.
 type AlertRuleState string
 
-// Alert rule states: never (not fired since the evaluator started), firing
+// Alert rule states: never (no firing known to the evaluator), firing
 // (fired, and within its cooldown: it cannot fire again yet) and quiet
 // (cooldown over: it fires again on the next evaluation that trips).
 const (
@@ -37,6 +48,27 @@ func (r AlertRule) EffectiveCooldown() time.Duration {
 		return r.Cooldown
 	}
 	return r.Window
+}
+
+// DedupKey names the firing window that holds t: firings of the rule within
+// one cooldown-sized bucket share it, so a channel with native deduplication
+// collapses repeats. Any cooldown is safe, also one under a second.
+func (r AlertRule) DedupKey(t time.Time) string {
+	bucket := r.EffectiveCooldown()
+	if bucket <= 0 {
+		bucket = time.Second
+	}
+	return r.Name + ":" + strconv.FormatInt(t.UnixNano()/int64(bucket), 10)
+}
+
+// DedupKeyRule is the name of the rule a dedup key belongs to ("" if the key
+// is not one).
+func DedupKeyRule(key string) string {
+	i := strings.LastIndexByte(key, ':')
+	if i < 0 {
+		return ""
+	}
+	return key[:i]
 }
 
 // StateAt is the rule's state at now, given when it last fired (zero: never).
@@ -66,6 +98,20 @@ type Alert struct {
 	Link       string // console or API link to the matching records
 	DedupKey   string // stable per rule and firing window
 }
+
+// AlertDeliveryError is a failed delivery to one channel, with what the
+// evaluator needs to retry it safely.
+type AlertDeliveryError struct {
+	Err error
+	// Unknown: the channel may hold the alert anyway (a timeout or a server
+	// error on a create it does not deduplicate). It is not sent again.
+	Unknown bool
+	// RetryAfter is how long the channel asked to wait (0: it did not say).
+	RetryAfter time.Duration
+}
+
+func (e *AlertDeliveryError) Error() string { return e.Err.Error() }
+func (e *AlertDeliveryError) Unwrap() error { return e.Err }
 
 // Suppression hides records matching Query in Collection from alerts and
 // reports until Expires. Records whose action is block are never

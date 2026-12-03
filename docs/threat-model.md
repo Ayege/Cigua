@@ -142,3 +142,56 @@ Rows become live (moved to the table above with their verifying test) when the p
   Scorecard and CLOMonitor wait for a public repository. Session state is per
   replica (B24): without session affinity a multi-turn attack spread over
   replicas is assessed in parts.
+
+## Hardening from the pre-production review of Phase 11 (2026-12-03)
+
+- add the tool-policy bypass by path (JSON-RPC body on a provider path, on
+  /mcp/a2a, or in a batch with a message/ method) and its mitigation: body-
+  first format detection plus strict JSON-RPC envelope (refused: extra
+  members, case variants, wrong version, tools/call without name, trailing
+  data/BOM).
+- add role confusion inside tool results and tool-call arguments (nested
+  role:system) and its mitigation: trust is never raised below a tool result
+  or a role'd object.
+- add metric cardinality exhaustion via client-chosen model names; mitigation
+  MaxModelLabels = 256, sanitized label, model from path only on provider
+  routes. Residual: a client can fill the 256 slots, after which new unpriced
+  models are counted as "other" (priced models keep their label).
+- streamed replies: (1) claims are per event, so tool-call padding cannot hide
+  later text; (2) duplicate keys in any stream event (AWS event stream, chunk
+  inner document, SSE, NDJSON) are refused like a JSON reply; (3) chunk
+  envelope read by exact key, case variants of "bytes" refused; (4) the event-
+  stream decoder is chosen by route and bytes, not Content-Type; a Bedrock
+  stream reply that is neither event stream nor JSON is refused; (5) error-
+  frame header text is inspected; (6) at most 131072 events per response; (7)
+  a windowed stream is bounded by DecodeLimits.MaxBytes.
+- add or update the red-team entry: a campaign that cannot reach its target
+  (expired key, wrong deployment, throttling) must not produce a passing gate;
+  mitigated by errored-probe counting, the Rego gate reasons and the exit-2
+  pre-flight checks.
+- plan registry flood is mitigated by never evicting live plans, a per-agent
+  cap (default 1000) and refusal when full; kill switch re-quarantine is an
+  upsert; expiry delete is compare-and-swap so a renewed quarantine is not
+  lifted.
+- T15 (approvals) can cite TestApprovalsAreLimitedToTheKeysAgents (cross-agent
+  listing and deciding) and TestApprovalIsUsedOnceUnderConcurrentCalls (single
+  use under concurrency); the approval audit keeps 'audited first, refused
+  when the audit log is unavailable' and adds the approval.<decision>.refused
+  follow-up record (TestDecideApprovalStatusAndAudit).
+- partial backend failure, skipped Model Armor filters, Bedrock partial
+  coverage and throttling are now reported as detector failures (failure mode
+  applies) rather than clean results. Residual: when a detection is returned,
+  an uncovered backend failure in the same call is only logged.
+- channel URLs are secrets and are kept out of errors, logs and validation
+  messages; redirects are not followed (no alert body or headers to a redirect
+  target); plain http is limited to loopback and in-cluster
+  webhook/cloudevents receivers.
+- the reconciler no longer overwrites or deletes Argo objects it does not
+  control, and a foreign Workflow with the campaign's name can no longer set a
+  campaign's status.
+- record the mitigations for G-1, G-2 and G-4, and the residual risk that if
+  the Claude Agent SDK refuses the withheld replacement, the original tool
+  output stays in the transcript (the run is stopped).
+- installer and CI templates (supply chain: pinned installer hash, signature
+  pinned to release.yml at the tag) and SIEM collector (sender authentication
+  by shared header, in clear unless receiver TLS is configured; disk queue).

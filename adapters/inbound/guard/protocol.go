@@ -42,6 +42,7 @@ const (
 var (
 	errDuplicateKey = errors.New("ambiguous JSON: duplicate object key")
 	errMalformed    = errors.New("malformed JSON body")
+	errEnvelope     = errors.New("ambiguous JSON-RPC message")
 )
 
 // roleSystem marks trusted developer instructions.
@@ -92,34 +93,46 @@ type parsed struct {
 	skip    map[uintptr]bool // containers already turned into one segment
 }
 
-// DetectFormat picks the protocol from the path and body.
+// DetectFormat picks the protocol from the body and the path. A JSON-RPC
+// body is MCP or A2A on every path: the tool-call policy and the reply shape
+// follow what the server will read, not the path the client chose.
 func DetectFormat(path string, body []byte) Format {
-	p := normPath(path)
-	if f, ok := routeFormat(p); ok && (f != FormatJSON || looksJSON(body)) {
+	return formatOf(path, body, peekJSON(body))
+}
+
+// formatOf is DetectFormat for a body decoded into doc (nil: not JSON).
+func formatOf(path string, body []byte, doc any) Format {
+	if msgs := rpcClaims(doc); len(msgs) > 0 {
+		if strings.Contains(normPath(path), "a2a") {
+			return FormatA2A
+		}
+		for _, m := range msgs {
+			if method, _ := str(m["method"]); strings.HasPrefix(method, "message/") || strings.HasPrefix(method, "tasks/") {
+				return FormatA2A
+			}
+		}
+		return FormatMCP
+	}
+	if f, ok := routeFormat(path); ok && (f != FormatJSON || looksJSON(body)) {
 		return f // a provider path (catalog/providers.yaml)
 	}
 	if !looksJSON(body) {
 		return FormatText
 	}
-	// Decode before looking for "jsonrpc": a byte search misses an escaped
-	// key ("jsonrpc") that every JSON-RPC server still accepts.
+	return FormatJSON
+}
+
+// peekJSON decodes the first JSON value of body the way a lenient server
+// does: after a byte order mark, whatever follows the value. nil: none.
+func peekJSON(body []byte) any {
+	if !looksJSON(body) {
+		return nil
+	}
 	var doc any
-	if json.Unmarshal(body, &doc) != nil {
-		return FormatJSON // malformed: parseRequest refuses it
+	if json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(body, utf8BOM))).Decode(&doc) != nil {
+		return nil
 	}
-	msgs := rpcMessages(doc)
-	if len(msgs) == 0 {
-		return FormatJSON
-	}
-	if strings.Contains(p, "a2a") {
-		return FormatA2A
-	}
-	for _, m := range msgs {
-		if method, _ := str(m["method"]); strings.HasPrefix(method, "message/") || strings.HasPrefix(method, "tasks/") {
-			return FormatA2A
-		}
-	}
-	return FormatMCP
+	return doc
 }
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -148,6 +161,78 @@ func rpcMessages(doc any) []map[string]any {
 		}
 	}
 	return out
+}
+
+// rpcClaims returns the objects of doc (one message or a batch) that have a
+// "jsonrpc" member. The name is folded, as decoders that match member names
+// without case (Go's encoding/json) read it.
+func rpcClaims(doc any) []map[string]any {
+	claims := func(m map[string]any) bool {
+		for k := range m {
+			if strings.EqualFold(k, "jsonrpc") {
+				return true
+			}
+		}
+		return false
+	}
+	if m := obj(doc); m != nil {
+		if claims(m) {
+			return []map[string]any{m}
+		}
+		return nil
+	}
+	var out []map[string]any
+	for _, e := range arr(doc) {
+		if m := obj(e); m != nil && claims(m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// rpcKeys are the members of a JSON-RPC 2.0 message.
+var rpcKeys = map[string]bool{"jsonrpc": true, "id": true, "method": true, "params": true, "result": true, "error": true}
+
+// rpcEnvelope checks a document that claims to be JSON-RPC: every message
+// must be one the guard and every server read alike. A loose envelope would
+// let a client move a body between the JSON-RPC and the model reading.
+func rpcEnvelope(doc any) error {
+	msgs := arr(doc)
+	if m := obj(doc); m != nil {
+		msgs = []any{m}
+	}
+	for _, e := range msgs {
+		m := obj(e)
+		if m == nil {
+			return errEnvelope
+		}
+		for k := range m {
+			if !rpcKeys[k] {
+				return errEnvelope
+			}
+		}
+		_, hasMethod := m["method"]
+		_, isRequest := m["method"].(string)
+		_, hasResult := m["result"]
+		_, hasError := m["error"]
+		if m["jsonrpc"] != "2.0" || hasMethod != isRequest || (!hasMethod && !hasResult && !hasError) {
+			return errEnvelope
+		}
+		if m["method"] != "tools/call" {
+			continue
+		}
+		// The tool policy decides on params.name: it must be there, once.
+		params := obj(m["params"])
+		if name, _ := str(params["name"]); name == "" {
+			return errEnvelope
+		}
+		for k := range params {
+			if (k != "name" && strings.EqualFold(k, "name")) || (k != "arguments" && strings.EqualFold(k, "arguments")) {
+				return errEnvelope
+			}
+		}
+	}
+	return nil
 }
 
 func str(v any) (string, bool) { s, ok := v.(string); return s, ok }
@@ -300,7 +385,8 @@ func (p *parsed) leaf(s string, dir domain.Direction, role string, set func(stri
 
 // leafTyped is leaf for a string whose sibling fields declare a media type
 // (MCP {type: image, data, mimeType}, Anthropic source.media_type, Gemini
-// inlineData.mimeType): such a string is a payload at any length.
+// inlineData.mimeType, a Bedrock block's format): such a string is a payload
+// at any length.
 func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType string, set func(string)) {
 	if strings.TrimSpace(s) == "" {
 		return
@@ -398,12 +484,41 @@ func mediaContext(m map[string]any, parentKey string) (bool, string) {
 			break
 		}
 	}
-	if f, ok := str(m["format"]); ok && mt == "" && (parentKey == "input_audio" || m["type"] == "input_audio") {
-		mt = "audio/" + strings.ToLower(f) // OpenAI input_audio {data, format: wav|mp3}
+	if f, ok := str(m["format"]); ok && mt == "" {
+		switch {
+		case parentKey == "input_audio" || m["type"] == "input_audio":
+			mt = "audio/" + strings.ToLower(f) // OpenAI input_audio {data, format: wav|mp3}
+		case converseKinds[parentKey] && obj(m["source"]) != nil:
+			mt = converseType(parentKey, strings.ToLower(f))
+		}
 	}
 	ty, _ := str(m["type"])
 	kind, _ := str(m["kind"])
 	return mediaBlocks[ty] || mediaBlocks[kind] || mediaBlocks[parentKey] || mt != "", mt
+}
+
+// Bedrock Converse media blocks name a format, not a media type:
+// {image|document|video|audio: {format, source: {bytes | s3Location: {uri}}}}.
+var (
+	converseKinds = map[string]bool{"image": true, "document": true, "video": true, "audio": true}
+	converseTypes = map[string]string{
+		"jpg": "image/jpeg", "mov": "video/quicktime", "mkv": "video/x-matroska", "three_gp": "video/3gpp",
+		"pdf": "application/pdf", "csv": "text/csv", "html": "text/html", "txt": "text/plain", "md": "text/markdown",
+		"doc": "application/msword", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"xls": "application/vnd.ms-excel", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	}
+)
+
+// converseType returns the media type of a Converse block of this kind and
+// format. A document format the guard does not know is a file of no type.
+func converseType(kind, format string) string {
+	if mt, ok := converseTypes[format]; ok {
+		return mt
+	}
+	if kind == "document" {
+		return "application/octet-stream"
+	}
+	return kind + "/" + format
 }
 
 // isRef reports a remote reference value.
@@ -435,6 +550,17 @@ type walkOpts struct {
 	// strict inspects every string, including short structural ones
 	// (unknown JSON APIs, where no key has a known meaning).
 	strict bool
+	// result is set inside a tool result: what a tool returned is data, so
+	// no key below changes its direction or role.
+	result bool
+	// authored is set below an object with a role: a role further down can
+	// lower the trust (a tool result) but never raise it to system.
+	authored bool
+	// media is set inside the source of a media block (Anthropic and
+	// Bedrock {source: {...}}): payloads and references there are the
+	// block's, of mediaType when they declare none.
+	media     bool
+	mediaType string
 }
 
 // walk adds a segment for every unclaimed string under v.
@@ -451,29 +577,33 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			return
 		}
 		media, mediaType := mediaContext(t, parentKey)
+		if o.media {
+			media = true
+			if mediaType == "" {
+				mediaType = o.mediaType
+			}
+		}
 		for _, k := range []string{"inputSchema", "input_schema", "parameters"} {
 			if _, def := t[k]; def {
 				p.claimToolName(t) // a tool definition: its name is an identifier
 				break
 			}
 		}
-		if o.request {
-			if ty, _ := str(t["type"]); resultTypes[ty] {
-				dir, role = domain.DirectionToolResult, ""
-			} else if resultKeys[parentKey] {
-				dir, role = domain.DirectionToolResult, ""
-			} else if r, ok := str(t["role"]); ok {
-				switch r {
-				case "tool", "function":
-					dir, role = domain.DirectionToolResult, ""
-				case "system", "developer":
-					dir, role = domain.DirectionPrompt, roleSystem
-				default:
-					// user, assistant history and any role the guard does
-					// not know: untrusted prompt content.
-					dir, role = domain.DirectionPrompt, ""
-				}
+		if o.request && !o.result {
+			ty, _ := str(t["type"])
+			r, hasRole := str(t["role"])
+			switch {
+			case resultTypes[ty], resultKeys[parentKey], hasRole && (r == "tool" || r == "function"):
+				dir, role, o.result = domain.DirectionToolResult, "", true
+			case hasRole && (r == "system" || r == "developer") && !o.authored:
+				dir, role = domain.DirectionPrompt, roleSystem
+			case hasRole:
+				// user, assistant history, any role the guard does not
+				// know and a system role below another author: untrusted
+				// prompt content.
+				dir, role = domain.DirectionPrompt, ""
 			}
+			o.authored = o.authored || hasRole
 		}
 		keys := make([]string, 0, len(t))
 		for k := range t {
@@ -483,7 +613,9 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		for _, k := range keys {
 			s, ok := t[k].(string)
 			if !ok {
-				p.walkIn(t[k], dir, role, o, k)
+				co := o
+				co.media, co.mediaType = media && (o.media || k == "source"), mediaType
+				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
 			c := claim{ptr, k}
@@ -655,18 +787,48 @@ func (p *parsed) findCalls(v any) {
 	}
 }
 
+// readRequest detects the format of a request and parses it, decoding the
+// body once.
+func readRequest(path string, body []byte) (Format, *parsed, error) {
+	if !looksJSON(body) {
+		f := formatOf(path, body, nil)
+		p, err := parseRequest(f, body)
+		return f, p, err
+	}
+	var doc any
+	if json.Unmarshal(body, &doc) != nil {
+		// What a lenient server would still read decides the format, so a
+		// malformed JSON-RPC body is refused and not inspected as text.
+		return formatOf(path, body, peekJSON(body)), nil, errMalformed
+	}
+	f := formatOf(path, body, doc)
+	if hasDuplicateKeys(body) {
+		return f, nil, errDuplicateKey
+	}
+	p, err := parseDoc(f, doc)
+	return f, p, err
+}
+
 // parseRequest decodes a request body.
 func parseRequest(f Format, body []byte) (*parsed, error) {
-	p := &parsed{format: f}
 	if f == FormatText {
-		p.segments = []segment{{dir: domain.DirectionPrompt, text: string(body)}}
-		return p, nil
+		return &parsed{format: f, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}, nil
 	}
 	doc, err := decodeJSON(body)
 	if err != nil {
 		return nil, err
 	}
-	p.doc = doc
+	return parseDoc(f, doc)
+}
+
+// parseDoc reads a decoded request document.
+func parseDoc(f Format, doc any) (*parsed, error) {
+	if len(rpcClaims(doc)) > 0 {
+		if err := rpcEnvelope(doc); err != nil {
+			return nil, err
+		}
+	}
+	p := &parsed{format: f, doc: doc}
 	root := obj(doc)
 	if root != nil {
 		p.model, _ = str(root["model"])
@@ -674,23 +836,24 @@ func parseRequest(f Format, body []byte) (*parsed, error) {
 	}
 	req := walkOpts{request: true, strict: f == FormatJSON}
 	switch f {
-	case FormatMCP:
-		p.rpcRequest(rpcMessages(doc), domain.DirectionToolCall, func(m map[string]any) {
-			if m["method"] != "tools/call" {
-				return
-			}
+	case FormatMCP, FormatA2A:
+		dir := domain.DirectionToolCall
+		if f == FormatA2A {
+			dir = domain.DirectionPrompt
+		}
+		p.rpcRequest(rpcMessages(doc), dir, func(m map[string]any) {
 			params := obj(m["params"])
-			name, _ := str(params["name"])
-			if _, ok := params["arguments"]; ok {
-				p.addCall("", name, params, "arguments")
-			} else {
-				p.calls = append(p.calls, toolCall{tool: name, args: map[string]any{}})
-				p.claimToolName(params)
-			}
-		})
-	case FormatA2A:
-		p.rpcRequest(rpcMessages(doc), domain.DirectionPrompt, func(m map[string]any) {
-			if obj(obj(m["params"])["message"]) != nil {
+			switch {
+			case m["method"] == "tools/call":
+				// A tool call on either protocol: the tool policy decides it.
+				name, _ := str(params["name"])
+				if _, ok := params["arguments"]; ok {
+					p.addCall("", name, params, "arguments")
+				} else {
+					p.calls = append(p.calls, toolCall{tool: name, args: map[string]any{}})
+					p.claimToolName(params)
+				}
+			case f == FormatA2A && obj(params["message"]) != nil:
 				method, _ := str(m["method"])
 				p.calls = append(p.calls, toolCall{tool: method, args: map[string]any{}})
 			}
@@ -746,7 +909,7 @@ func (p *parsed) rpcRequest(msgs []map[string]any, dir domain.Direction, each fu
 	p.walk(p.doc, dir, "", walkOpts{})
 }
 
-// parseResponse decodes a (non-streaming) response body.
+// parseResponse decodes a response body that is one JSON document.
 func parseResponse(f Format, body []byte) (*parsed, error) {
 	p := &parsed{format: f}
 	if f == FormatText {
@@ -756,6 +919,15 @@ func parseResponse(f Format, body []byte) (*parsed, error) {
 	doc, err := decodeJSON(body)
 	if err != nil {
 		return nil, err
+	}
+	if chunks, ok := doc.([]any); ok && f == FormatGemini {
+		// streamGenerateContent without alt=sse: one array of stream chunks,
+		// whose text the client joins.
+		s := newStream(f)
+		for _, c := range chunks {
+			s.event(c)
+		}
+		return s.finish(), nil
 	}
 	p.doc = doc
 	p.responseDoc(doc)
@@ -805,17 +977,23 @@ func (p *parsed) responseDoc(doc any) {
 }
 
 func (p *parsed) addUsage(u map[string]any) {
-	if u == nil {
-		return
-	}
-	in := intOf(u["prompt_tokens"]) + intOf(u["input_tokens"]) + intOf(u["promptTokenCount"]) + intOf(u["inputTokens"])
-	out := intOf(u["completion_tokens"]) + intOf(u["output_tokens"]) + intOf(u["candidatesTokenCount"]) + intOf(u["outputTokens"])
-	if in == 0 && out == 0 {
-		p.addUsage(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
-		return
-	}
+	in, out := usageOf(u)
 	p.usageIn += in
 	p.usageOut += out
+}
+
+// usageOf reads the token counts of a usage object, whatever the provider
+// calls them (inputTokenCount: Bedrock invocation metrics).
+func usageOf(u map[string]any) (in, out int) {
+	if u == nil {
+		return 0, 0
+	}
+	in = intOf(u["prompt_tokens"]) + intOf(u["input_tokens"]) + intOf(u["promptTokenCount"]) + intOf(u["inputTokens"]) + intOf(u["inputTokenCount"])
+	out = intOf(u["completion_tokens"]) + intOf(u["output_tokens"]) + intOf(u["candidatesTokenCount"]) + intOf(u["outputTokens"]) + intOf(u["outputTokenCount"])
+	if in == 0 && out == 0 {
+		return usageOf(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
+	}
+	return in, out
 }
 
 func intOf(v any) int {
@@ -839,11 +1017,13 @@ func isSSE(contentType string, body []byte) bool {
 func sseEvents(body []byte) [][]byte {
 	var events [][]byte
 	var cur [][]byte
+	var doc sseDoc
 	flush := func() {
 		if len(cur) > 0 {
 			events = append(events, bytes.Join(cur, []byte("\n")))
 			cur = nil
 		}
+		doc = sseDoc{}
 	}
 	for _, line := range bytes.Split(body, []byte("\n")) {
 		line = bytes.TrimRight(line, "\r")
@@ -860,13 +1040,79 @@ func sseEvents(body []byte) [][]byte {
 		}
 		// A JSON document may be split over several data lines; a new JSON
 		// document on a new data line (no blank line) starts a new event.
-		if len(cur) > 0 && json.Valid(bytes.Join(cur, []byte("\n"))) {
+		if len(cur) > 0 && doc.complete(cur) {
 			flush()
 		}
 		cur = append(cur, data)
+		doc.add(data)
 	}
 	flush()
 	return events
+}
+
+// sseDoc follows the data lines of one event to tell when they form one
+// JSON document, without validating the joined lines again for every line
+// (that work grows with the square of the event).
+type sseDoc struct {
+	started, scalar, closed, dead bool
+	str, esc                      bool
+	depth                         int
+}
+
+// add scans the next data line. dead means no further line can make the
+// event one JSON document.
+func (d *sseDoc) add(line []byte) {
+	if d.str {
+		d.dead = true // a line break inside a string
+	}
+	if d.dead || d.scalar {
+		return
+	}
+	for _, c := range line {
+		switch {
+		case d.str:
+			switch {
+			case d.esc:
+				d.esc = false
+			case c == '\\':
+				d.esc = true
+			case c == '"':
+				d.str = false
+			}
+		case c == ' ' || c == '\t' || c == '\r':
+		case d.closed:
+			d.dead = true // text after the document
+			return
+		case !d.started:
+			d.started = true
+			if c != '{' && c != '[' {
+				d.scalar = true // a string, number or literal ends on its line
+				return
+			}
+			d.depth = 1
+		case c == '"':
+			d.str = true
+		case c == '{' || c == '[':
+			d.depth++
+		case c == '}' || c == ']':
+			if d.depth--; d.depth == 0 {
+				d.closed = true
+			}
+		}
+	}
+}
+
+// complete reports whether the lines so far are one JSON document. They are
+// validated only once they can be, and at most once when they are not.
+func (d *sseDoc) complete(cur [][]byte) bool {
+	if d.dead || !d.closed && !d.scalar {
+		return false
+	}
+	if json.Valid(bytes.Join(cur, []byte("\n"))) {
+		return true
+	}
+	d.dead = true
+	return false
 }
 
 // ndjsonEvents splits a newline-delimited JSON stream (Ollama, some gateways).
@@ -923,22 +1169,53 @@ func (s *stream) add(path, v string) {
 	b.WriteString(v)
 }
 
+func newStream(f Format) *stream {
+	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{}}
+}
+
+// maxStreamEvents bounds the events of one response. No model stream comes
+// near it (one event per output token at most); the work is per event.
+const maxStreamEvents = 1 << 17
+
+var errStreamEvents = errors.New("more than " + strconv.Itoa(maxStreamEvents) + " events in one stream")
+
 // parseStream builds a parsed message from stream events.
-func parseStream(f Format, events [][]byte) *parsed {
-	p := &parsed{format: f, stream: true}
-	s := &stream{p: p, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{}}
+func parseStream(f Format, events [][]byte) (*parsed, error) {
+	if len(events) > maxStreamEvents {
+		return nil, errStreamEvents
+	}
+	s := newStream(f)
 	for _, data := range events {
-		if bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]")) {
-			continue
+		if err := s.data(data); err != nil {
+			return nil, err
 		}
-		var ev any
-		if json.Unmarshal(data, &ev) != nil || hasDuplicateKeys(data) {
-			s.raw.Write(data)
-			s.raw.WriteByte('\n')
-			continue
-		}
+	}
+	return s.finish(), nil
+}
+
+// data adds one event as it arrived: a JSON document, or text. An event
+// with a repeated key is one the client could read differently: the stream
+// is refused, as a JSON reply is.
+func (s *stream) data(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]")) {
+		return nil
+	}
+	ev, err := decodeJSON(data)
+	switch {
+	case errors.Is(err, errDuplicateKey):
+		return err
+	case err != nil:
+		s.raw.Write(data)
+		s.raw.WriteByte('\n')
+	default:
 		s.event(ev)
 	}
+	return nil
+}
+
+// finish turns what the events added up to into segments and calls.
+func (s *stream) finish() *parsed {
+	p := s.p
 	for _, path := range s.order {
 		if t := s.text[path].String(); strings.TrimSpace(t) != "" {
 			p.leaf(t, s.dir(), "", nil)
@@ -972,6 +1249,14 @@ func parseStream(f Format, events [][]byte) *parsed {
 	return p
 }
 
+// usage keeps the largest counts seen. The events of one stream report the
+// same tokens again (running totals, a final summary, invocation metrics),
+// so adding them up would count a token more than once.
+func (s *stream) usage(u map[string]any) {
+	in, out := usageOf(u)
+	s.p.usageIn, s.p.usageOut = max(s.p.usageIn, in), max(s.p.usageOut, out)
+}
+
 func (s *stream) dir() domain.Direction {
 	if s.p.format == FormatMCP {
 		return domain.DirectionToolResult
@@ -981,6 +1266,9 @@ func (s *stream) dir() domain.Direction {
 
 func (s *stream) event(ev any) {
 	p := s.p
+	// Claims are keyed by address and each event is a new document: one that
+	// outlived its event would hide text at a reused address.
+	p.claimed, p.skip = nil, nil
 	// Complete JSON-RPC messages (MCP streamable HTTP, A2A streams).
 	if len(rpcMessages(ev)) > 0 {
 		if p.format != FormatA2A {
@@ -998,14 +1286,12 @@ func (s *stream) event(ev any) {
 	if mod, ok := str(m["model"]); ok && p.model == "" {
 		p.model = mod
 	}
-	p.addUsage(obj(m["usage"]))
-	p.addUsage(obj(m["usageMetadata"]))
-	p.addUsage(obj(obj(m["message"])["usage"]))
-	if r := obj(m["response"]); r != nil {
-		if u := obj(r["usage"]); u != nil {
-			p.usageIn, p.usageOut = intOf(u["input_tokens"]), intOf(u["output_tokens"])
-		}
-	}
+	s.usage(obj(m["usage"]))
+	s.usage(obj(m["usageMetadata"]))
+	s.usage(obj(obj(m["message"])["usage"]))
+	s.usage(obj(obj(m["response"])["usage"]))
+	s.usage(obj(m["amazon-bedrock-invocationMetrics"]))
+	s.usage(obj(obj(m["metadata"])["usage"]))
 	ty, _ := str(m["type"])
 
 	// OpenAI chat chunks: tool-call fragments by choice and call index.
@@ -1062,7 +1348,6 @@ func (s *stream) event(ev any) {
 			}
 		}
 	}
-	p.addUsage(obj(obj(m["metadata"])["usage"]))
 	// Open Responses: call items by output index; arguments as deltas.
 	oi := "out/" + strconv.Itoa(intOf(m["output_index"]))
 	if item := obj(m["item"]); item != nil && callTypes[strOf(item["type"])] {

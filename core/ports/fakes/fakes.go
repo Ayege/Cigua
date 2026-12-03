@@ -237,7 +237,12 @@ func (a *Approvals) FindByHash(_ context.Context, h string) ([]domain.Approval, 
 			out = append(out, x)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Created.Equal(out[j].Created) {
+			return out[i].Created.Before(out[j].Created)
+		}
+		return out[i].ID < out[j].ID // same instant: a stable order
+	})
 	return out, nil
 }
 
@@ -252,7 +257,12 @@ func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.
 			out = append(out, x)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Created.Equal(out[j].Created) {
+			return out[i].Created.Before(out[j].Created)
+		}
+		return out[i].ID < out[j].ID // same instant: a stable order
+	})
 	return out, nil
 }
 

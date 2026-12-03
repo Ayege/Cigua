@@ -6,9 +6,17 @@
 exporters:
   azuremonitor:
     connection_string: "${env:APPLICATIONINSIGHTS_CONNECTION_STRING}"
+    # On disk until the exporter has taken them. This exporter has no
+    # retry_on_failure, and its Application Insights client batches in memory
+    # before sending (maxbatchinterval), so a crash can lose what it holds.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+      batch: {flush_timeout: 5s, min_size: 512, sizer: items}
 service:
   pipelines:
     logs/sentinel:
       receivers: [webhookevent]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter]
       exporters: [azuremonitor]

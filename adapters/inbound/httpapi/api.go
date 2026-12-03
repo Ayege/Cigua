@@ -288,13 +288,21 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, verdictJSON(v, time.Since(start)))
 }
 
+// agentScope is the identity pattern the caller's key is bound to ("" for
+// any agent).
+func agentScope(r *http.Request) string {
+	p, _ := principalOf(r)
+	return p.Agents
+}
+
 func (a *API) listApprovals(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Approvals == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "approvals are not enabled"})
 		return
 	}
 	st := domain.ApprovalStatus(r.URL.Query().Get("status"))
-	as, err := a.Engine.Approvals.List(r.Context(), st)
+	// A key bound to an identity pattern lists only those agents' approvals.
+	as, err := a.Engine.Approvals.List(r.Context(), st, agentScope(r))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
@@ -324,15 +332,49 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	// writes. Only approver keys may decide; an application key (which the
 	// agent itself may hold) cannot approve the agent's own action (T15).
 	approver, ok := a.approver(w, r)
-	if !ok || !a.auditOrRefuse(w, r, approver, "approval."+d, r.PathValue("id"), map[string]string{"reason": in.Reason}) {
+	if !ok {
 		return
 	}
-	x, err := a.Engine.Approvals.Decide(r.Context(), r.PathValue("id"), d == "approve", approver, in.Reason)
+	id, scope := r.PathValue("id"), agentScope(r)
+	// A decision that cannot be made is refused before the audit record, so
+	// the log never names a decision that was refused; one that cannot be
+	// audited is not made.
+	if _, err := a.Engine.Approvals.Decidable(r.Context(), scope, id, approver); err != nil {
+		refuseDecision(w, err)
+		return
+	}
+	if !a.auditOrRefuse(w, r, approver, "approval."+d, id, map[string]string{"reason": in.Reason}) {
+		return
+	}
+	x, err := a.Engine.Approvals.DecideWithin(r.Context(), scope, id, d == "approve", approver, in.Reason)
 	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		// Lost to another writer after the record: the log says so.
+		_ = a.audit(r.Context(), approver, "approval."+d+".refused", id, map[string]string{"error": err.Error()})
+		refuseDecision(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, approvalJSON(x))
+}
+
+// refuseDecision answers a decision that was not made: 404 unknown (or out
+// of the key's scope), 410 expired, 409 already decided or changed
+// concurrently, 403 approver not allowed, and 503 (retryable) for a store
+// failure.
+func refuseDecision(w http.ResponseWriter, err error) {
+	code := http.StatusServiceUnavailable
+	switch {
+	case errors.Is(err, app.ErrApprovalNotFound):
+		code = http.StatusNotFound
+	case errors.Is(err, app.ErrApprovalExpired):
+		code = http.StatusGone
+	case errors.Is(err, app.ErrApprovalNotPending), errors.Is(err, ports.ErrConflict), errors.Is(err, domain.ErrApprovalTransition):
+		code = http.StatusConflict
+	case errors.Is(err, app.ErrApproverRequired), errors.Is(err, app.ErrSelfApproval):
+		code = http.StatusForbidden
+	default:
+		w.Header().Set("Retry-After", "1")
+	}
+	writeJSON(w, code, map[string]any{"error": err.Error()})
 }
 
 func approvalJSON(x domain.Approval) map[string]any {

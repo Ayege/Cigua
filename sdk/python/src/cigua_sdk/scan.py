@@ -7,8 +7,7 @@ the model or its tools directly, it can ask the guard instead:
     cigua = CiguaScan("http://cigua-guard:8080", api_key=os.environ["CIGUA_API_KEY"],
                       agent="spiffe://acme.dev/ns/support/sa/bot")
     v = cigua.scan("user text", direction="PROMPT")
-    if v.blocked: ...
-    text = v.redacted or "user text"
+    text = v.apply("user text")   # unchanged or redacted; raises CiguaBlocked
 
 Every framework hook in cigua_sdk.integrations is a thin wrapper over this
 client: the decision is the guard's (the same SecurityProfile, Rego and
@@ -17,17 +16,25 @@ detectors as the gateway), never the hook's.
 
 from __future__ import annotations
 
+import http.client
 import json
+import math
+import os
+import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
 PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT = "PROMPT", "RESPONSE", "TOOL_CALL", "TOOL_RESULT"
+# The guard's actions (domain.Action), least to most restrictive.
+ACTIONS = ("allow", "flag", "redact", "require_approval", "block")
 
 
 class CiguaBlocked(Exception):
-    """Raised by hooks when the guard blocks (or requires approval)."""
+    """Raised by hooks when the guard blocks, requires approval, or redacts where the text cannot be replaced."""
 
     def __init__(self, verdict: "Verdict"):
         ids = ", ".join(verdict.fired) or "policy"
@@ -36,7 +43,40 @@ class CiguaBlocked(Exception):
 
 
 class CiguaUnavailable(Exception):
-    """The guard could not be reached or returned an error."""
+    """No verdict: the guard could not be reached, returned an error or sent a reply that is not a verdict."""
+
+
+class CiguaConfigError(CiguaUnavailable):
+    """The guard refused the request (bad key, wrong URL, a feature it does not have): retrying cannot help.
+
+    Raised whatever fail_open is. A subclass of CiguaUnavailable, so code that
+    catches CiguaUnavailable still sees every call that got no verdict.
+    """
+
+    def __init__(self, status: int, detail: str):
+        super().__init__(f"the guard refused the request (HTTP {status}): {detail}")
+        self.status = status
+
+
+def _transient(status: int) -> bool:
+    """An availability failure: 408, 429 and 5xx, except 501 (a feature the guard does not have)."""
+    return status in (408, 429) or (status >= 500 and status != 501)
+
+
+def _detail(status: int, body: bytes) -> str:
+    try:
+        return str(json.loads(body)["error"])[:200]
+    except (ValueError, KeyError, TypeError):
+        return http.client.responses.get(status, "")
+
+
+def _retry_after(headers: Any) -> float | None:
+    """Retry-After in seconds; None when absent or not a number of seconds (the date form is not waited for)."""
+    try:
+        wait = float(headers.get("Retry-After", ""))
+    except (TypeError, ValueError):
+        return None
+    return wait if math.isfinite(wait) and wait >= 0 else None
 
 
 @dataclass
@@ -53,18 +93,48 @@ class Verdict:
     def blocked(self) -> bool:
         return self.action in ("block", "require_approval")
 
+    @property
+    def passes(self) -> bool:
+        """The content may go on unchanged (allow, flag). A redact verdict does not pass."""
+        return self.action in ("allow", "flag")
+
+    def apply(self, content: str) -> str:
+        """The text to forward: content, or the guard's redacted text. Raises CiguaBlocked otherwise."""
+        if self.passes:
+            return content
+        if self.action == "redact" and self.redacted is not None:
+            return self.redacted
+        raise CiguaBlocked(self)
+
     @classmethod
-    def from_json(cls, d: dict[str, Any]) -> "Verdict":
-        return cls(action=d.get("action", "allow"), fired=list(d.get("fired") or []), reasons=list(d.get("reasons") or []),
-                   redacted=d.get("redacted"), request_id=d.get("request_id", ""), approval_id=d.get("approval_id", ""), raw=d)
+    def from_json(cls, d: Any) -> "Verdict":
+        """Parse a guard reply. A reply that is not a verdict raises ValueError: it is never read as allow."""
+        if not isinstance(d, dict):
+            raise ValueError("the reply is not a JSON object")
+        action, redacted = d.get("action"), d.get("redacted")
+        if not isinstance(action, str) or action not in ACTIONS:
+            raise ValueError(f"the reply has no known action: {action!r}")
+        if redacted is not None and not isinstance(redacted, str):
+            raise ValueError("the reply's redacted text is not a string")
+        return cls(action=action, fired=list(d.get("fired") or []), reasons=list(d.get("reasons") or []),
+                   redacted=redacted, request_id=d.get("request_id", ""), approval_id=d.get("approval_id", ""), raw=d)
 
 
 class CiguaScan:
     """Client for POST /v1/scan and /v1/toolcall.
 
-    fail_open decides what happens when the guard is unreachable: False
-    (default) raises CiguaUnavailable, so the hook blocks; True returns an
-    allow verdict with the error in reasons. Match the profile's failure mode.
+    fail_open decides what happens when the guard is unavailable (network
+    error, timeout, a connection closed or reply cut short, HTTP 408, 429 or
+    5xx, a reply that is not a verdict):
+    False (default) raises CiguaUnavailable, so the hook blocks; True returns
+    an allow verdict with the error in reasons. Match the profile's failure
+    mode. A request the guard refuses (401, 403, other 4xx, 501) raises
+    CiguaConfigError whatever fail_open is: a misconfigured client never
+    runs unguarded.
+
+    Each thread keeps one connection to the guard open and reuses it. A 429
+    or 503 with Retry-After (seconds) is retried once when the wait fits in
+    timeout, which then bounds the whole call.
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
@@ -76,21 +146,81 @@ class CiguaScan:
         self.session = session
         self.timeout = timeout
         self.fail_open = fail_open
+        self._local = threading.local()
+        self._proxies: dict[str, str] | None = None
+        self._sleep = time.sleep
 
     def _post(self, path: str, body: dict[str, Any]) -> Verdict:
-        req = urllib.request.Request(self.api + path, data=json.dumps(body).encode(), method="POST",
-                                     headers={"Content-Type": "application/json"})
+        url, data, headers = self.api + path, json.dumps(body).encode(), {"Content-Type": "application/json"}
         if self.api_key:
-            req.add_header("Authorization", "Bearer " + self.api_key)
+            headers["Authorization"] = "Bearer " + self.api_key
         if self.session:
-            req.add_header("X-Cigua-Session", self.session)
+            headers["X-Cigua-Session"] = self.session
+        deadline = time.monotonic() + self.timeout
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310 (configured URL)
-                return Verdict.from_json(json.loads(r.read() or b"{}"))
-        except (urllib.error.URLError, TimeoutError, ValueError) as e:
-            if self.fail_open:
-                return Verdict(action="allow", reasons=[f"cigua unavailable (fail open): {e}"])
-            raise CiguaUnavailable(str(e)) from None
+            status, reply, raw = self._send(url, data, headers, self.timeout)
+            wait = _retry_after(reply) if status in (429, 503) else None
+            if wait is not None and time.monotonic() + wait < deadline:
+                self._sleep(wait)
+                status, reply, raw = self._send(url, data, headers, max(deadline - time.monotonic(), 0.1))
+            if 200 <= status < 300:
+                return Verdict.from_json(json.loads(raw))
+            if not _transient(status):
+                raise CiguaConfigError(status, _detail(status, raw))
+            return self._unavailable(f"HTTP Error {status}: {http.client.responses.get(status, '')}")
+        # OSError covers URLError, timeouts, resets and TLS errors; HTTPException a reply cut short or not HTTP.
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            return self._unavailable(e)
+
+    def _send(self, url: str, data: bytes, headers: dict[str, str], timeout: float) -> tuple[int, Any, bytes]:
+        """POST once on this thread's connection: (status, headers, body)."""
+        u = urllib.parse.urlsplit(url)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            raise ValueError(f"not an http(s) URL: {url}")
+        if self._proxies is None:
+            self._proxies = urllib.request.getproxies()
+        if u.scheme in self._proxies and not urllib.request.proxy_bypass(u.netloc):
+            # A configured proxy keeps urllib's handling (one connection per request).
+            req = urllib.request.Request(url, data=data, method="POST", headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (configured URL)
+                    return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers, e.read()
+        conn, to = getattr(self._local, "conn", None), (os.getpid(), u.scheme, u.netloc)  # never shared across a fork
+        if conn is None or self._local.to != to:
+            if conn is not None:
+                conn.close()
+            kind = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+            conn = self._local.conn = kind(u.hostname, u.port)
+            self._local.to = to
+        target = (u.path or "/") + ("?" + u.query if u.query else "")
+        for reused in (conn.sock is not None, False):
+            conn.timeout = timeout
+            if conn.sock is not None:
+                conn.sock.settimeout(timeout)
+            try:
+                conn.request("POST", target, body=data, headers=headers)
+                r = conn.getresponse()
+            except ConnectionError:
+                conn.close()
+                if not reused:
+                    raise
+                continue  # the guard closed the idle connection before answering: once more on a new one
+            except BaseException:
+                conn.close()
+                raise
+            try:
+                return r.status, r.headers, r.read()
+            except BaseException:
+                conn.close()  # a late reply must not answer the next request
+                raise
+        raise AssertionError("unreachable")
+
+    def _unavailable(self, e: object) -> Verdict:
+        if self.fail_open:
+            return Verdict(action="allow", reasons=[f"cigua unavailable (fail open): {e}"])
+        raise CiguaUnavailable(str(e)) from None
 
     def scan(self, content: str, direction: str = PROMPT, grounding: str = "", attributes: dict[str, str] | None = None) -> Verdict:
         """Inspect one piece of text in a direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT)."""
@@ -117,13 +247,10 @@ class CiguaScan:
 
     def check(self, content: str, direction: str = PROMPT, **kw: Any) -> str:
         """Scan and return the text to use (redacted if the guard redacted); raise CiguaBlocked on block."""
-        v = self.scan(content, direction, **kw)
-        if v.blocked:
-            raise CiguaBlocked(v)
-        return v.redacted if v.redacted is not None else content
+        return self.scan(content, direction, **kw).apply(content)
 
     def check_tool(self, tool: str, arguments: dict[str, Any] | None = None, server: str = "") -> None:
         """Raise CiguaBlocked unless the tool call is allowed."""
         v = self.toolcall(tool, arguments, server)
-        if v.blocked:
+        if not v.passes:
             raise CiguaBlocked(v)

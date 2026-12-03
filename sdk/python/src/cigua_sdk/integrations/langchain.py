@@ -28,7 +28,7 @@ class CiguaCallbackHandler(BaseCallbackHandler):
         if not text.strip():
             return
         v = self.client.scan(text, direction, attributes=attrs or None)
-        if v.blocked or v.action == "redact":
+        if not v.passes:
             raise CiguaBlocked(v)
 
     def on_chat_model_start(self, serialized: Any, messages: list[list[Any]], **kwargs: Any) -> None:

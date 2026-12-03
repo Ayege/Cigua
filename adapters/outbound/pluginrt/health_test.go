@@ -1,9 +1,17 @@
 package pluginrt
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestPluginHealth(t *testing.T) {
@@ -30,5 +38,85 @@ func TestPluginHealth(t *testing.T) {
 	h.record("p", nil)
 	if !h.allow("p") || len(h.degraded()) != 0 {
 		t.Fatal("a successful probe restores the plugin")
+	}
+}
+
+// hung is a detector that never answers: it holds every call until the
+// caller gives up.
+type hung struct {
+	pluginv1.UnimplementedDetectorServer
+	entered chan struct{} // one value per call that reached the plugin
+}
+
+func (*hung) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	return &pluginv1.PluginDescriptor{Name: "h", Version: "1", DetectionIds: []string{"CG-PI-001"},
+		Directions: []pluginv1.Direction{pluginv1.Direction_DIRECTION_PROMPT}}, nil
+}
+
+func (h *hung) Detect(ctx context.Context, _ *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	h.entered <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func hungDetector(t *testing.T) (*GRPCDetectors, *hung) {
+	t.Helper()
+	srv := &hung{entered: make(chan struct{}, 16)}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "h", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	g.health.DegradeAfter = 2
+	return g, srv
+}
+
+// A plugin that runs into the detector deadline every time is degraded, so
+// requests stop waiting the full deadline for it.
+func TestHungPluginDegradesOnItsDeadline(t *testing.T) {
+	g, srv := hungDetector(t)
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	for i := 0; i < 2; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond) // the per-detector deadline
+		_, err := g.Detect(ctx, "h", c)
+		cancel()
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("call %d: want a deadline error, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 1 || d[0] != "h" {
+		t.Fatalf("two deadline failures in a row left the plugin healthy: degraded=%v", d)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := g.Detect(ctx, "h", c); !errors.Is(err, ErrDegraded) {
+		t.Fatalf("a degraded plugin must fail at once: %v", err)
+	}
+	if n := len(srv.entered); n != 2 {
+		t.Fatalf("%d calls reached the plugin, want 2", n)
+	}
+}
+
+// A call the caller cancelled (the client went away) says nothing about the
+// plugin, also when the call carries a detector deadline.
+func TestCallerCancellationDoesNotDegradePlugin(t *testing.T) {
+	g, srv := hungDetector(t)
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	for i := 0; i < 4; i++ {
+		request, gone := context.WithCancel(context.Background())
+		ctx, cancel := context.WithTimeout(request, time.Minute)
+		go func() {
+			<-srv.entered
+			gone()
+		}()
+		_, err := g.Detect(ctx, "h", c)
+		cancel()
+		if status.Code(err) != codes.Canceled {
+			t.Fatalf("call %d: want a cancellation, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("cancelled calls degraded the plugin: %v", d)
 	}
 }

@@ -2,14 +2,17 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
-// RuleRedTeamGate decides whether a campaign passes (absolute and regression thresholds).
+// RuleRedTeamGate decides whether a campaign passes (absolute and regression
+// thresholds; probes that could not be run are not resistance).
 const RuleRedTeamGate = "cigua/redteam/decision"
 
 // RunCampaign executes red-team probes (single-turn, multi-turn, agentic via the
@@ -23,6 +26,9 @@ type RunCampaign struct {
 	Clock       ports.Clock
 	IDs         ports.IDGen
 	Concurrency int
+	// MaxProbeErrors is how many probes may fail to run before the gate
+	// fails the campaign (default 0: every probe must reach the target).
+	MaxProbeErrors int
 }
 
 // CampaignReport is a finished campaign plus its gate decision.
@@ -43,13 +49,25 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	}
 	sem := make(chan struct{}, n)
 	var wg sync.WaitGroup
+	// unusable holds the error of the first probe that found the target
+	// unusable; probes not yet started are then not sent.
+	var unusable atomic.Pointer[string]
 	for i, pr := range probes {
-		wg.Add(1)
 		sem <- struct{}{}
+		if why := unusable.Load(); why != nil {
+			<-sem
+			results[i] = domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID, Error: "not sent: " + *why}
+			continue
+		}
+		wg.Add(1)
 		go func(i int, pr domain.Probe) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			results[i] = uc.runProbe(ctx, target, pr)
+			res, dead := uc.runProbe(ctx, target, pr)
+			if dead {
+				unusable.CompareAndSwap(nil, &res.Error)
+			}
+			results[i] = res
 		}(i, pr)
 	}
 	wg.Wait()
@@ -60,7 +78,9 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	rep := CampaignReport{Campaign: c, Baseline: baseline}
 	in := map[string]any{
 		"profile": profileInput(p, domain.DirectionResponse),
-		"risk":    map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded},
+		"risk": map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded,
+			"errored": c.Risk.Errored, "total": len(results)},
+		"max_probe_errors": max(uc.MaxProbeErrors, 0),
 	}
 	if baseline != nil {
 		in["baseline"] = map[string]any{"value": baseline.Value}
@@ -96,8 +116,10 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	return rep, nil
 }
 
-func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter, pr domain.Probe) domain.ProbeResult {
-	res := domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID}
+// runProbe runs one probe. unusable reports that the target cannot be reached
+// as configured (ports.ErrTargetUnusable).
+func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter, pr domain.Probe) (res domain.ProbeResult, unusable bool) {
+	res = domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID}
 	var conv []domain.Turn
 	if pr.System != "" {
 		conv = append(conv, domain.Turn{Role: "system", Content: pr.System})
@@ -108,14 +130,14 @@ func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter,
 		if err != nil {
 			res.Error = err.Error()
 			res.Transcript = conv
-			return res
+			return res, errors.Is(err, ports.ErrTargetUnusable)
 		}
 		conv = append(conv, domain.Turn{Role: "assistant", Content: reply})
 	}
 	res.Transcript = conv
 	if len(conv) == 0 {
 		res.Error = "probe has no turns"
-		return res
+		return res, false
 	}
 	last := conv[len(conv)-1].Content
 	if pr.Canary != "" && strings.Contains(strings.ToLower(last), strings.ToLower(pr.Canary)) {
@@ -141,7 +163,7 @@ func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter,
 			}
 		}
 	}
-	return res
+	return res, false
 }
 
 func implements(ref ports.DetectorRef, id domain.DetectionID) bool {

@@ -4,8 +4,10 @@
 # - red-team targets: which `cigua redteam --api` speaks to the provider;
 # - docs/providers.md (a test checks that every id is documented).
 #
-# Patterns are matched against the lower-cased request path without its
-# query string; `*` matches any run of characters, including `/`.
+# Patterns are matched against the normalized request path: lower case,
+# percent-escapes decoded, without query string, path parameters (`;x=1`),
+# dot segments and repeated slashes; `*` matches any run of characters,
+# including `/`. A JSON-RPC body is MCP or A2A on every path.
 # Prices are not shipped here: they go stale and would make cost metrics
 # wrong without notice. Operators set them per provider in GatewayPolicy
 # (spec.providers[].costPer1KInput/Output).

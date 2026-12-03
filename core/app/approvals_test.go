@@ -3,11 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
@@ -79,7 +82,7 @@ func TestApprovalExpiry(t *testing.T) {
 		domain.ApprovalExpired: {stale.ID},
 		"":                     {stale.ID, fresh.ID},
 	} {
-		as, err := uc.List(ctx, st)
+		as, err := uc.List(ctx, st, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,6 +95,321 @@ func TestApprovalExpiry(t *testing.T) {
 		}
 		if strings.Join(ids, ",") != strings.Join(want, ",") {
 			t.Errorf("List(%q) = %v, want %v", st, ids, want)
+		}
+	}
+}
+
+// casApprovals is an ApprovalStore whose Update is a compare-and-swap on
+// Version. beforeUpdate runs ahead of each Update, to interleave a writer.
+type casApprovals struct {
+	fakes.Approvals
+	rev          int
+	updates      int
+	beforeUpdate func()
+}
+
+func (s *casApprovals) Create(ctx context.Context, a domain.Approval) error {
+	s.rev++
+	a.Version = strconv.Itoa(s.rev)
+	return s.Approvals.Create(ctx, a)
+}
+
+func (s *casApprovals) Update(ctx context.Context, a domain.Approval) error {
+	s.updates++
+	if s.beforeUpdate != nil {
+		s.beforeUpdate()
+	}
+	if cur, _, _ := s.Get(ctx, a.ID); cur.Version != a.Version {
+		return fmt.Errorf("%w: approval %s", ports.ErrConflict, a.ID)
+	}
+	return s.Create(ctx, a)
+}
+
+// touch rewrites an approval unchanged, as an unrelated writer would.
+func (s *casApprovals) touch(id string) {
+	a, _, _ := s.Get(context.Background(), id)
+	_ = s.Create(context.Background(), a)
+}
+
+// once runs f ahead of the next Update only.
+func (s *casApprovals) once(f func()) {
+	s.beforeUpdate = func() { s.beforeUpdate = nil; f() }
+}
+
+func TestApprovalTransitionsSurviveStoreConflicts(t *testing.T) {
+	ctx := context.Background()
+	call := domain.ToolCall{Agent: "spiffe://a/bot", Server: "payments", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
+	setup := func(t *testing.T) (*ApproveToolCalls, *casApprovals, string) {
+		st := &casApprovals{}
+		uc := &ApproveToolCalls{Store: st, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TTL: time.Hour}
+		a, err := uc.Request(ctx, call, "refund needs approval")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return uc, st, a.ID
+	}
+	status := func(st *casApprovals, id string) domain.ApprovalStatus {
+		a, _, _ := st.Get(ctx, id)
+		return a.Status
+	}
+
+	t.Run("a decision is re-applied after an unrelated write", func(t *testing.T) {
+		uc, st, id := setup(t)
+		st.once(func() { st.touch(id) })
+		if _, err := uc.Decide(ctx, id, true, "alice", ""); err != nil || status(st, id) != domain.ApprovalApproved {
+			t.Fatalf("decide = %v, stored %s", err, status(st, id))
+		}
+	})
+	t.Run("the second of two decisions is refused", func(t *testing.T) {
+		uc, st, id := setup(t)
+		st.once(func() {
+			if _, err := uc.Decide(ctx, id, false, "bob", ""); err != nil {
+				t.Errorf("the first decision: %v", err)
+			}
+		})
+		if _, err := uc.Decide(ctx, id, true, "alice", ""); !errors.Is(err, ErrApprovalNotPending) {
+			t.Fatalf("the losing decision = %v, want ErrApprovalNotPending", err)
+		}
+		if got := status(st, id); got != domain.ApprovalDenied {
+			t.Fatalf("stored %s, want the first decision (denied)", got)
+		}
+	})
+	t.Run("a use is re-applied after an unrelated write", func(t *testing.T) {
+		uc, st, id := setup(t)
+		_, _ = uc.Decide(ctx, id, true, "alice", "")
+		st.once(func() { st.touch(id) })
+		if ok, got, err := uc.Consume(ctx, call); !ok || got != id || err != nil {
+			t.Fatalf("consume = %v %q %v, want the approval used", ok, got, err)
+		}
+	})
+	t.Run("the second of two uses is refused", func(t *testing.T) {
+		uc, st, id := setup(t)
+		_, _ = uc.Decide(ctx, id, true, "alice", "")
+		st.once(func() {
+			if ok, _, err := uc.Consume(ctx, call); !ok || err != nil {
+				t.Errorf("the first use = %v %v", ok, err)
+			}
+		})
+		if ok, _, err := uc.Consume(ctx, call); ok || err != nil {
+			t.Fatalf("the losing use = %v %v, want false without an error", ok, err)
+		}
+	})
+	t.Run("retries are bounded and fail closed", func(t *testing.T) {
+		uc, st, id := setup(t)
+		st.beforeUpdate = func() { st.touch(id) }
+		if _, err := uc.Decide(ctx, id, true, "alice", ""); !errors.Is(err, ports.ErrConflict) || st.updates != approvalAttempts {
+			t.Fatalf("decide = %v after %d updates, want ErrConflict after %d", err, st.updates, approvalAttempts)
+		}
+		st.beforeUpdate = nil
+		_, _ = uc.Decide(ctx, id, true, "alice", "")
+		st.updates, st.beforeUpdate = 0, func() { st.touch(id) }
+		if ok, _, err := uc.Consume(ctx, call); ok || !errors.Is(err, ports.ErrConflict) || st.updates != approvalAttempts {
+			t.Fatalf("consume = %v %v after %d updates, want refused with ErrConflict after %d", ok, err, st.updates, approvalAttempts)
+		}
+	})
+}
+
+func TestPendingApprovalsAreCappedPerAgent(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour, MaxPending: 2}
+	refund := func(agent, order string) domain.ToolCall {
+		return domain.ToolCall{Agent: agent, Server: "payments", Tool: "refund", Arguments: map[string]any{"order": order}}
+	}
+	first, err := uc.Request(ctx, refund("spiffe://a/bot", "o1"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Request(ctx, refund("spiffe://a/bot", "o2"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Request(ctx, refund("spiffe://a/bot", "o3"), ""); !errors.Is(err, ErrApprovalLimit) {
+		t.Fatalf("a request beyond the cap = %v, want ErrApprovalLimit", err)
+	}
+	if all, _ := uc.Store.List(ctx, ""); len(all) != 2 {
+		t.Fatalf("a refused request was stored: %d approvals", len(all))
+	}
+	if again, err := uc.Request(ctx, refund("spiffe://a/bot", "o1"), ""); err != nil || again.ID != first.ID {
+		t.Fatalf("at the cap an identical call must still find its pending approval: %+v %v", again, err)
+	}
+	if _, err := uc.Request(ctx, refund("spiffe://a/other", "o3"), ""); err != nil {
+		t.Fatalf("the cap is per agent: %v", err)
+	}
+	if _, err := uc.Decide(ctx, first.ID, false, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Request(ctx, refund("spiffe://a/bot", "o3"), ""); err != nil {
+		t.Fatalf("a decided approval must free its place: %v", err)
+	}
+	clock.T = t0.Add(2 * time.Hour)
+	if _, err := uc.Request(ctx, refund("spiffe://a/bot", "o4"), ""); err != nil {
+		t.Fatalf("expired approvals must not count: %v", err)
+	}
+}
+
+// A tool call that cannot get an approval because of the cap says so.
+func TestToolCallOverTheApprovalCapSaysWhy(t *testing.T) {
+	ctx := context.Background()
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"refund needs approval"}}
+	}}}
+	appr := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, MaxPending: 1}
+	uc := &DecideToolCall{Policy: pol, Approvals: appr}
+	call := func(order string) domain.ToolCall {
+		return domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund", Arguments: map[string]any{"order": order}}
+	}
+	if v, _ := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{}, call("o1")); v.ApprovalID == "" {
+		t.Fatalf("the first call must get an approval: %+v", v)
+	}
+	v, err := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{}, call("o2"))
+	if err != nil || v.Action != domain.ActionRequireApproval || v.ApprovalID != "" {
+		t.Fatalf("over the cap: %v %q %v, want require_approval without an approval", v.Action, v.ApprovalID, err)
+	}
+	if why := strings.Join(v.Reasons, "; "); !strings.Contains(why, ErrApprovalLimit.Error()) {
+		t.Fatalf("reasons %q do not name the cap", why)
+	}
+}
+
+// failingApprovals cannot be read.
+type failingApprovals struct{ fakes.Approvals }
+
+func (*failingApprovals) Get(context.Context, string) (domain.Approval, bool, error) {
+	return domain.Approval{}, false, errStoreDown
+}
+
+var errStoreDown = errors.New("store is down")
+
+func TestRefusedDecisionsAreTyped(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour}
+	request := func(order string) domain.Approval {
+		t.Helper()
+		a, err := uc.Request(ctx, domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund", Arguments: map[string]any{"order": order}}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	stale := request("stale")
+	clock.T = t0.Add(2 * time.Hour)
+	open, decided := request("open"), request("decided")
+	if _, err := uc.Decide(ctx, decided.ID, false, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, id, approver string
+		want               error
+	}{
+		{"unknown id", "no-such-id", "alice", ErrApprovalNotFound},
+		{"expired", stale.ID, "alice", ErrApprovalExpired},
+		{"already decided", decided.ID, "alice", ErrApprovalNotPending},
+		{"no approver", open.ID, "", ErrApproverRequired},
+		{"the agent itself", open.ID, "spiffe://a/bot", ErrSelfApproval},
+	} {
+		if _, err := uc.Decidable(ctx, "", tc.id, tc.approver); !errors.Is(err, tc.want) {
+			t.Errorf("%s: Decidable = %v, want %v", tc.name, err, tc.want)
+		}
+		if _, err := uc.Decide(ctx, tc.id, true, tc.approver, ""); !errors.Is(err, tc.want) {
+			t.Errorf("%s: Decide = %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	if a, err := uc.Decidable(ctx, "", open.ID, "alice"); err != nil || a.ID != open.ID {
+		t.Fatalf("Decidable = %+v %v, want the pending approval", a, err)
+	}
+	if a, _, _ := uc.Store.Get(ctx, open.ID); a.Status != domain.ApprovalPending || a.Approver != "" {
+		t.Fatalf("Decidable stored a decision: %+v", a)
+	}
+	down := &ApproveToolCalls{Store: &failingApprovals{}, Clock: clock, IDs: &fakes.IDGen{}}
+	if _, err := down.Decide(ctx, open.ID, true, "alice", ""); !errors.Is(err, errStoreDown) || errors.Is(err, ErrApprovalNotFound) {
+		t.Fatalf("a store failure = %v, want the store's error, not a missing approval", err)
+	}
+}
+
+func TestApprovalsAreLimitedToTheCallersScope(t *testing.T) {
+	ctx := context.Background()
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TTL: time.Hour}
+	acme, err := uc.Request(ctx, domain.ToolCall{Agent: "spiffe://acme/bot", Tool: "refund"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := uc.Request(ctx, domain.ToolCall{Agent: "spiffe://other/bot", Tool: "refund"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for scope, want := range map[string][]string{
+		"":                  {acme.ID, other.ID},
+		"spiffe://acme/*":   {acme.ID},
+		"spiffe://other/*":  {other.ID},
+		"spiffe://nobody/*": nil,
+	} {
+		as, err := uc.List(ctx, domain.ApprovalPending, scope)
+		var ids []string
+		for _, a := range as {
+			ids = append(ids, a.ID)
+		}
+		if err != nil || strings.Join(ids, ",") != strings.Join(want, ",") {
+			t.Errorf("List within %q = %v %v, want %v", scope, ids, err, want)
+		}
+	}
+	got, err := uc.DecideWithin(ctx, "spiffe://other/*", acme.ID, true, "carol", "")
+	if !errors.Is(err, ErrApprovalNotFound) || got.Agent != "" || got.Arguments != nil {
+		t.Fatalf("deciding outside the scope = %+v %v, want ErrApprovalNotFound and no approval", got, err)
+	}
+	if a, _, _ := uc.Store.Get(ctx, acme.ID); a.Status != domain.ApprovalPending {
+		t.Fatalf("a refused decision changed the approval to %s", a.Status)
+	}
+	if _, err := uc.DecideWithin(ctx, "spiffe://other/*", "no-such-id", true, "carol", ""); !errors.Is(err, ErrApprovalNotFound) {
+		t.Fatalf("deciding an unknown id = %v, want ErrApprovalNotFound", err)
+	}
+	if a, err := uc.DecideWithin(ctx, "spiffe://acme/*", acme.ID, true, "carol", ""); err != nil || a.Status != domain.ApprovalApproved {
+		t.Fatalf("deciding inside the scope = %+v %v", a, err)
+	}
+}
+
+// selectingApprovals filters in the store; a full listing fails the test.
+type selectingApprovals struct {
+	fakes.Approvals
+	t       *testing.T
+	queries []domain.ApprovalQuery
+}
+
+func (s *selectingApprovals) List(context.Context, domain.ApprovalStatus) ([]domain.Approval, error) {
+	s.t.Error("the use case loaded every approval")
+	return nil, nil
+}
+
+func (s *selectingApprovals) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
+	s.queries = append(s.queries, q)
+	all, err := s.Approvals.List(ctx, "")
+	var out []domain.Approval
+	for _, a := range all {
+		if q.Matches(a) {
+			out = append(out, a)
+		}
+	}
+	return out, err
+}
+
+func TestApprovalsAreFilteredByTheStore(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	st := &selectingApprovals{t: t}
+	uc := &ApproveToolCalls{Store: st, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour}
+	call := domain.ToolCall{Agent: "spiffe://a/bot", Server: "payments", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
+	stale, err := uc.Request(ctx, call, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := st.queries[0]; q.Agent != call.Agent || q.Status != domain.ApprovalPending || !q.Now.Equal(t0) {
+		t.Fatalf("the cap counted with %+v, want this agent's pending approvals at the clock's time", q)
+	}
+	clock.T = t0.Add(2 * time.Hour)
+	fresh, _ := uc.Request(ctx, call, "")
+	for st, want := range map[domain.ApprovalStatus]string{domain.ApprovalPending: fresh.ID, domain.ApprovalExpired: stale.ID} {
+		as, err := uc.List(ctx, st, "")
+		if err != nil || len(as) != 1 || as[0].ID != want || as[0].Status != st {
+			t.Errorf("List(%q) = %+v %v, want %s with that status", st, as, err, want)
 		}
 	}
 }

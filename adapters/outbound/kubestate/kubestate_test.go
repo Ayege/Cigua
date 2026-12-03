@@ -7,8 +7,13 @@ import (
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
@@ -217,5 +222,174 @@ func TestCollect(t *testing.T) {
 	}
 	if c, _, _ := gs.Uses(ctx, ports.GrantUse{GrantID: "kept", Agent: "a"}); c != 1 {
 		t.Fatal("counters of live runtime grants must be kept")
+	}
+}
+
+// Quarantining again replaces the stored entry: the new reason, actor and
+// expiry win, also when the old entry already expired.
+func TestQuarantinePutReplacesStoredEntry(t *testing.T) {
+	st := newStore(t)
+	clk := &fakes.Clock{T: now}
+	q := &app.Quarantines{Clock: clk, Store: st.QuarantineStore()}
+	agent := "spiffe://x/ns/a/sa/bot"
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident 1", Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	// Extending a timed quarantine to an indefinite one.
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "keep it"}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = now.Add(2 * time.Minute)
+	if got, ok := q.Get(agent); !ok || got.By != "bob" || got.Reason != "keep it" || !got.Until.IsZero() {
+		t.Fatalf("the extension was lost: %+v quarantined=%v", got, ok)
+	}
+	// Shortening it again, then quarantining after that expiry.
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "short", Until: clk.T.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = clk.T.Add(2 * time.Minute)
+	if _, ok := q.Get(agent); ok {
+		t.Fatal("expired quarantine still applies")
+	}
+	// Put on the stored (expired) object itself, whatever the use case does with it.
+	if err := st.Put(context.Background(), domain.Quarantine{Agent: agent, By: "carol", Reason: "incident 2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := q.Get(agent); !ok || got.By != "carol" || got.Reason != "incident 2" {
+		t.Fatalf("quarantine after expiry reported success but the agent is released: %+v quarantined=%v", got, ok)
+	}
+	if l, _ := st.ListQuarantines(context.Background()); len(l) != 1 {
+		t.Fatalf("one object per agent, got %+v", l)
+	}
+}
+
+// Another replica changing the entry between the read and the update is
+// retried against the fresh object, never reported as done.
+func TestQuarantinePutRetriesOnConflict(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := v1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	conflicts := 1
+	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
+			if conflicts > 0 {
+				conflicts--
+				return apierrors.NewConflict(schema.GroupResource{Group: "cigua.dev", Resource: "agentquarantines"}, o.GetName(), errors.New("stale"))
+			}
+			return c.Update(ctx, o, opts...)
+		}}).Build()
+	st := &Store{Client: cl, Namespace: "cigua-system"}
+	ctx := context.Background()
+	if err := st.Put(ctx, domain.Quarantine{Agent: "spiffe://x/a", By: "alice", Reason: "first", Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Put(ctx, domain.Quarantine{Agent: "spiffe://x/a", By: "bob", Reason: "second"}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := st.ListQuarantines(ctx)
+	if err != nil || len(l) != 1 || l[0].By != "bob" || l[0].Reason != "second" || !l[0].Until.IsZero() {
+		t.Fatalf("after a conflict the new entry must win: %+v %v", l, err)
+	}
+	conflicts = 100
+	if err := st.Put(ctx, domain.Quarantine{Agent: "spiffe://x/a", By: "carol", Reason: "third"}); !errors.Is(err, ports.ErrConflict) {
+		t.Fatalf("a quarantine that could not be stored must not report success: %v", err)
+	}
+}
+
+type decisions struct{ events []domain.DecisionEvent }
+
+func (d *decisions) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {
+	d.events = append(d.events, es...)
+	return nil
+}
+
+// An expired runtime quarantine is released for the whole fleet: one release
+// event, the object deleted, and the agent can be quarantined again.
+func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
+	st := newStore(t)
+	clk := &fakes.Clock{T: now}
+	sink := &decisions{}
+	log := &app.DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}
+	a := &app.Quarantines{Clock: clk, Store: st.QuarantineStore(), Decisions: log}
+	b := &app.Quarantines{Clock: clk, Store: st.QuarantineStore(), Decisions: log}
+	agent := "spiffe://x/ns/a/sa/bot"
+	if _, err := a.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident 1", Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = now.Add(2 * time.Minute)
+	for range 3 {
+		for _, q := range []*app.Quarantines{a, b} {
+			if _, ok := q.Get(agent); ok {
+				t.Fatal("expired quarantine still applies")
+			}
+			q.Wait()
+		}
+	}
+	released := 0
+	for _, e := range sink.events {
+		if e.Kind == domain.KindReleased && e.Agent == agent {
+			released++
+		}
+	}
+	if released != 1 {
+		t.Fatalf("want one release event for the expiry, got %d: %+v", released, sink.events)
+	}
+	if left, _ := st.ListQuarantines(context.Background()); len(left) != 0 {
+		t.Fatalf("expired AgentQuarantine left in the cluster: %+v", left)
+	}
+	if _, err := b.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "incident 2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := a.Get(agent); !ok || got.By != "bob" {
+		t.Fatalf("quarantine after an expiry: %+v %v", got, ok)
+	}
+}
+
+// Expire deletes only an expired entry the guard wrote: never a renewed one,
+// never a resource made by hand.
+func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	agent := "spiffe://x/a"
+	later := now.Add(2 * time.Minute)
+	if err := st.Put(ctx, domain.Quarantine{Agent: agent, By: "alice", Reason: "r", Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.Expire(ctx, agent, now); ok || err != nil {
+		t.Fatalf("a live quarantine must not be expired: %v %v", ok, err)
+	}
+	// Renewed after a replica saw it expired.
+	if err := st.Put(ctx, domain.Quarantine{Agent: agent, By: "bob", Reason: "renewed"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.Expire(ctx, agent, later); ok || err != nil {
+		t.Fatalf("a renewed quarantine must not be expired: %v %v", ok, err)
+	}
+	byHand := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: "by-hand", Namespace: st.Namespace},
+		Spec: v1alpha1.AgentQuarantineSpec{Agent: "spiffe://x/b", Reason: "manual", Until: now.Add(time.Minute).Format(time.RFC3339)}}
+	if err := st.Client.Create(ctx, byHand); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.Expire(ctx, "spiffe://x/b", later); ok || err != nil {
+		t.Fatalf("a hand-made resource must not be expired by the guard: %v %v", ok, err)
+	}
+	l, err := st.ListQuarantines(ctx)
+	if err != nil || len(l) != 2 {
+		t.Fatalf("both entries must be kept: %+v %v", l, err)
+	}
+	for _, q := range l {
+		if want := map[string]string{agent: "api", "spiffe://x/b": "crd"}[q.Agent]; q.Source != want {
+			t.Errorf("%s: source %q, want %q", q.Agent, q.Source, want)
+		}
+	}
+	if err := st.Put(ctx, domain.Quarantine{Agent: agent, By: "bob", Reason: "short", Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.Expire(ctx, agent, later); !ok || err != nil {
+		t.Fatalf("expire: %v %v", ok, err)
+	}
+	if ok, err := st.Expire(ctx, agent, later); ok || err != nil {
+		t.Fatalf("only one replica expires an entry: %v %v", ok, err)
 	}
 }

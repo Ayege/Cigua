@@ -30,6 +30,7 @@ const (
 	labelCallHash = "cigua.dev/call-hash"
 	labelManaged  = "cigua.dev/managed-by"
 	managedBy     = "cigua-guard"
+	annotationBy  = "cigua.dev/quarantined-by"
 )
 
 // Store implements ports.ApprovalStore, ports.QuarantineStore and
@@ -146,7 +147,12 @@ func (s *Store) FindByHash(ctx context.Context, hash string) ([]domain.Approval,
 			out = append(out, toApproval(&l.Items[i]))
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Created.Equal(out[j].Created) {
+			return out[i].Created.Before(out[j].Created)
+		}
+		return out[i].ID < out[j].ID // same instant: a stable order
+	})
 	return out, nil
 }
 
@@ -174,7 +180,12 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 			out = append(out, a)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Created.Equal(out[j].Created) {
+			return out[i].Created.Before(out[j].Created)
+		}
+		return out[i].ID < out[j].ID // same instant: a stable order
+	})
 	return out, nil
 }
 
@@ -182,22 +193,44 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 
 // Put implements ports.QuarantineStore. The AgentQuarantine resource is the
 // same kind operators create by hand, so a runtime kill switch is visible
-// with kubectl and lifted by deleting it.
+// with kubectl and lifted by deleting it. Put is an upsert: an entry that
+// exists (live or expired) takes the new reason, actor and expiry.
 func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
-	r := &v1alpha1.AgentQuarantine{
-		ObjectMeta: metav1.ObjectMeta{Name: name("q", q.Agent), Namespace: s.Namespace,
-			Labels:      map[string]string{labelManaged: managedBy},
-			Annotations: map[string]string{"cigua.dev/quarantined-by": q.By}},
-		Spec: v1alpha1.AgentQuarantineSpec{Agent: q.Agent, Reason: q.Reason},
-	}
+	key := client.ObjectKey{Namespace: s.Namespace, Name: name("q", q.Agent)}
+	spec := v1alpha1.AgentQuarantineSpec{Agent: q.Agent, Reason: q.Reason}
 	if !q.Until.IsZero() {
-		r.Spec.Until = q.Until.UTC().Format(time.RFC3339)
+		spec.Until = q.Until.UTC().Format(time.RFC3339)
 	}
-	err := s.Client.Create(ctx, r)
-	if apierrors.IsAlreadyExists(err) {
-		return nil // already quarantined: idempotent
+	for attempt := 0; attempt < 5; attempt++ {
+		r := &v1alpha1.AgentQuarantine{
+			ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace,
+				Labels:      map[string]string{labelManaged: managedBy},
+				Annotations: map[string]string{annotationBy: q.By}},
+			Spec: spec,
+		}
+		err := s.Client.Create(ctx, r)
+		if !apierrors.IsAlreadyExists(err) {
+			return err
+		}
+		var cur v1alpha1.AgentQuarantine
+		if err := s.direct().Get(ctx, key, &cur); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue // lifted meanwhile: create it again
+			}
+			return err
+		}
+		cur.Spec = spec
+		if cur.Annotations == nil {
+			cur.Annotations = map[string]string{}
+		}
+		cur.Annotations[annotationBy] = q.By
+		if err := s.Client.Update(ctx, &cur); err == nil {
+			return nil
+		} else if !apierrors.IsConflict(err) && !apierrors.IsNotFound(err) {
+			return err
+		}
 	}
-	return err
+	return fmt.Errorf("%w: quarantine %s", ports.ErrConflict, key.Name)
 }
 
 // Delete implements ports.QuarantineStore.
@@ -212,8 +245,30 @@ func (s *Store) Delete(ctx context.Context, agent string) (bool, error) {
 	return true, nil
 }
 
+// Expire implements ports.QuarantineStore. The fresh object is read first and
+// deleted at that resourceVersion, so a quarantine renewed meanwhile stays.
+func (s *Store) Expire(ctx context.Context, agent string, now time.Time) (bool, error) {
+	var r v1alpha1.AgentQuarantine
+	if err := s.direct().Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: name("q", agent)}, &r); err != nil {
+		return false, client.IgnoreNotFound(err)
+	}
+	until, err := time.Parse(time.RFC3339, r.Spec.Until)
+	if err != nil || now.Before(until) {
+		return false, nil // no end, or live again
+	}
+	rv := r.ResourceVersion
+	if err := s.Client.Delete(ctx, &r, client.Preconditions{ResourceVersion: &rv}); err != nil {
+		if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
+			return false, nil // another replica was first, or it was renewed
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // ListQuarantines returns every AgentQuarantine in the namespace, including
-// hand-made ones (ports.QuarantineStore.List via QuarantineStore()).
+// hand-made ones (ports.QuarantineStore.List via QuarantineStore()). Source
+// is "api" for the entries Put wrote, the only ones Expire deletes.
 func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error) {
 	var l v1alpha1.AgentQuarantineList
 	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
@@ -221,8 +276,11 @@ func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error
 	}
 	out := make([]domain.Quarantine, 0, len(l.Items))
 	for _, r := range l.Items {
-		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations["cigua.dev/quarantined-by"],
+		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations[annotationBy],
 			Since: r.CreationTimestamp.Time, Source: "crd"}
+		if r.Labels[labelManaged] == managedBy && r.Name == name("q", r.Spec.Agent) {
+			q.Source = "api"
+		}
 		if q.By == "" {
 			q.By = "AgentQuarantine " + r.Name
 		}
@@ -245,6 +303,9 @@ type quarantines struct{ s *Store }
 func (q quarantines) Put(ctx context.Context, e domain.Quarantine) error { return q.s.Put(ctx, e) }
 func (q quarantines) Delete(ctx context.Context, agent string) (bool, error) {
 	return q.s.Delete(ctx, agent)
+}
+func (q quarantines) Expire(ctx context.Context, agent string, now time.Time) (bool, error) {
+	return q.s.Expire(ctx, agent, now)
 }
 func (q quarantines) List(ctx context.Context) ([]domain.Quarantine, error) {
 	return q.s.ListQuarantines(ctx)

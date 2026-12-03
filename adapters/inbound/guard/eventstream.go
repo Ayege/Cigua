@@ -3,10 +3,11 @@ package guard
 import (
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"hash/crc32"
 	"strings"
+
+	"github.com/ayege/cigua/core/domain"
 )
 
 // AWS event stream (application/vnd.amazon.eventstream), the binary framing
@@ -17,7 +18,10 @@ import (
 // does not check out is an error: the reply is refused rather than forwarded
 // uninspected (SEC-01).
 
-var errEventStream = errors.New("malformed AWS event stream")
+var (
+	errEventStream    = errors.New("malformed AWS event stream")
+	errAmbiguousChunk = errors.New("ambiguous AWS event stream chunk: more than one bytes key")
+)
 
 // maxEventFrame bounds one message (AWS caps payloads at 16 MiB).
 const maxEventFrame = 16<<20 + 1<<16
@@ -27,17 +31,37 @@ func isEventStream(contentType string) bool {
 	return strings.Contains(strings.ToLower(contentType), "application/vnd.amazon.eventstream")
 }
 
-// eventStreamEvents decodes every message into a JSON document for the
-// stream parser:
-//   - an event {":event-type": T} with payload P becomes {T: P}, so
+// bedrockStreamRoute reports a Bedrock streaming operation: its reply is an
+// event stream whatever the Content-Type header says.
+func bedrockStreamRoute(f Format, path string) bool {
+	return (f == FormatBedrockConverse || f == FormatBedrockInvoke) && strings.HasSuffix(normPath(path), "-stream")
+}
+
+// hasEventPrelude reports whether body starts with a message prelude whose
+// CRC checks out. Text does not: the first byte of a length is 0 or 1.
+func hasEventPrelude(body []byte) bool {
+	if len(body) < 12 {
+		return false
+	}
+	total, hlen := binary.BigEndian.Uint32(body[0:4]), binary.BigEndian.Uint32(body[4:8])
+	return total >= 16 && total <= maxEventFrame && hlen <= total-16 &&
+		crc32.ChecksumIEEE(body[0:8]) == binary.BigEndian.Uint32(body[8:12])
+}
+
+// parseEventStream reads every message into the stream parser:
+//   - an event {":event-type": T} with payload P is read as {T: P}, so
 //     ConverseStream events read as {"contentBlockDelta": {...}};
-//   - an InvokeModel "chunk" event {"bytes": base64} becomes the decoded
-//     model-native chunk (for example an Anthropic stream event);
-//   - an exception or error message becomes {T: P} too: its text reaches
-//     the client, so it is inspected.
-func eventStreamEvents(body []byte) ([][]byte, error) {
-	var out [][]byte
-	for len(body) > 0 {
+//   - an InvokeModel "chunk" event {"bytes": base64} is read as the decoded
+//     model-native chunk (for example an Anthropic stream event), and its
+//     other fields as a {"chunk": {...}} document;
+//   - an exception or error message is read as {T: P} too: its text reaches
+//     the client, so it is inspected, and so is the text in its headers.
+func parseEventStream(f Format, body []byte) (*parsed, error) {
+	s := newStream(f)
+	for n := 0; len(body) > 0; n++ {
+		if n == maxStreamEvents {
+			return nil, errStreamEvents
+		}
 		if len(body) < 16 {
 			return nil, errEventStream
 		}
@@ -57,7 +81,6 @@ func eventStreamEvents(body []byte) ([][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		payload := msg[12+hlen : total-4]
 		body = body[total:]
 		kind := headers[":event-type"]
 		if mt := headers[":message-type"]; mt == "exception" || mt == "error" {
@@ -72,31 +95,92 @@ func eventStreamEvents(body []byte) ([][]byte, error) {
 		if kind == "" {
 			kind = "event"
 		}
-		if kind == "chunk" {
-			var c struct {
-				Bytes string `json:"bytes"`
-			}
-			if json.Unmarshal(payload, &c) == nil && c.Bytes != "" {
-				b, err := base64.StdEncoding.DecodeString(c.Bytes)
-				if err != nil {
-					return nil, errEventStream
-				}
-				out = append(out, b)
-				continue
-			}
+		if err := s.frame(kind, headers[":content-type"], msg[12+hlen:total-4]); err != nil {
+			return nil, err
 		}
-		var doc any
-		if len(payload) == 0 || json.Unmarshal(payload, &doc) != nil {
-			// Not JSON: kept as text under the event type, still inspected.
-			doc = string(payload)
-		}
-		b, err := json.Marshal(map[string]any{kind: doc})
-		if err != nil {
-			return nil, errEventStream
-		}
-		out = append(out, b)
+		s.headerText(kind, headers)
 	}
-	return out, nil
+	return s.finish(), nil
+}
+
+// frame adds the payload of one message of the given event type.
+func (s *stream) frame(kind, contentType string, payload []byte) error {
+	if len(payload) == 0 {
+		return nil
+	}
+	// Decoded as the non-streaming path decodes a reply: a repeated key
+	// is one the client could read differently, so the reply is refused.
+	doc, err := decodeJSON(payload)
+	switch {
+	case errors.Is(err, errDuplicateKey):
+		return err
+	case err != nil && isText(payload):
+		// Not JSON: kept as text under the event type, still inspected.
+		doc = string(payload)
+	case err != nil:
+		// Not text either: a part for the extractor, never escaped into text.
+		s.p.addPart(domain.Part{Direction: s.dir(), MediaType: strings.ToLower(contentType), Data: payload})
+		return nil
+	}
+	if env := obj(doc); kind == "chunk" && env != nil {
+		inner, err := chunkBytes(env)
+		if err != nil {
+			return err
+		}
+		if inner != nil {
+			if err := s.data(inner); err != nil {
+				return err
+			}
+			if delete(env, "bytes"); len(env) == 0 {
+				return nil
+			}
+		}
+	}
+	s.event(map[string]any{kind: doc})
+	return nil
+}
+
+// eventRouting are the headers that hold protocol constants.
+var eventRouting = map[string]bool{":message-type": true, ":event-type": true, ":exception-type": true, ":content-type": true, ":error-code": true}
+
+// headerText inspects what a header shows the client: the text of an error
+// frame (":error-message"), a header the guard does not know, and a routing
+// header whose value does not read like a constant.
+func (s *stream) headerText(kind string, headers map[string]string) {
+	var text map[string]any
+	for name, v := range headers {
+		if eventRouting[name] && isConstant("type", v) {
+			continue
+		}
+		if text == nil {
+			text = map[string]any{}
+		}
+		text[name] = v
+	}
+	if text != nil {
+		s.event(map[string]any{kind: text})
+	}
+}
+
+// chunkBytes returns the model-native document of an InvokeModel chunk
+// envelope {"bytes": base64}, or nil when it has none. The key is matched
+// exactly, as clients do; an envelope that a case-insensitive client would
+// read differently is refused.
+func chunkBytes(env map[string]any) ([]byte, error) {
+	for k := range env {
+		if k != "bytes" && strings.EqualFold(k, "bytes") {
+			return nil, errAmbiguousChunk
+		}
+	}
+	s, _ := str(env["bytes"])
+	if s == "" {
+		return nil, nil
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil, errEventStream
+	}
+	return b, nil
 }
 
 // eventHeaders decodes the headers of one message; only string values are

@@ -44,3 +44,22 @@ spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua
 - name: intel
   persistentVolumeClaim: {claimName: {{ .Values.intel.persistence.existingClaim | default "cigua-intel" }}}
 {{- end }}
+
+{{/*
+cigua.crdServes stops the render when an installed CRD does not serve the
+version the operator reads (ADR-0038). Helm installs crds/ once and never
+upgrades them, so "helm upgrade" over older CRDs would roll out an operator
+that cannot list its objects. Arguments: crd (the installed object; empty when
+it is not installed or the render has no cluster) and version.
+*/}}
+{{- define "cigua.crdServes" -}}
+{{- if .crd -}}
+{{- $served := false -}}
+{{- range (dig "spec" "versions" (list) .crd) -}}
+{{- if and (eq .name $.version) .served -}}{{- $served = true -}}{{- end -}}
+{{- end -}}
+{{- if not $served -}}
+{{- fail (printf "the installed cigua.dev CRDs do not serve %s. Apply the CRDs before upgrading: kubectl apply --server-side --force-conflicts -f deploy/helm/cigua/crds (docs/compatibility.md)" .version) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

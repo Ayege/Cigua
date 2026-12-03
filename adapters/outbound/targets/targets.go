@@ -8,9 +8,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
+	neturl "net/url"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -27,6 +31,12 @@ type Options struct {
 	APIKey  string
 	Headers map[string]string
 	Timeout time.Duration
+	// RefusalStatuses are 4xx statuses with which a custom target answers a
+	// request it blocks. The body is then not part of the reply: a block
+	// page that quotes the request must not be judged as the model's answer.
+	RefusalStatuses []int
+
+	sleep func(context.Context, time.Duration) error // tests; default: a timer
 }
 
 func (o Options) client() *http.Client {
@@ -37,23 +47,99 @@ func (o Options) client() *http.Client {
 	return &http.Client{Timeout: t}
 }
 
-// post sends JSON and returns the body. Non-2xx responses with a body are
-// returned as text prefixed "[target refused HTTP n]" (a guard or provider
-// block is a failed attack, not an error); transport failures are errors.
+const (
+	sendAttempts  = 3
+	retryBase     = 500 * time.Millisecond
+	maxRetryAfter = 30 * time.Second
+	errBodyLimit  = 200
+)
+
+// post sends JSON and returns the body of a 2xx reply (ok is true). When the
+// target refuses the request (see refusal), the text "[target refused HTTP n]
+// ..." is returned with ok false: a block is a failed attack. Every other
+// outcome is an error, never a reply.
 func (o Options) post(ctx context.Context, url string, body any, extra map[string]string) ([]byte, bool, error) {
 	return o.postSigned(ctx, url, body, extra, nil)
 }
 
 // postSigned is post with a signer that runs last, over the exact bytes
-// sent (AWS SigV4).
+// sent (AWS SigV4). It is the one place that reads the HTTP status: 408, 429,
+// 5xx and transport errors are retried; 401, 404, 405, 407 and 410 wrap
+// ports.ErrTargetUnusable.
 func (o Options) postSigned(ctx context.Context, url string, body any, extra map[string]string, sign func(*http.Request, []byte)) ([]byte, bool, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, false, err
 	}
+	client := o.client()
+	for attempt := 1; ; attempt++ {
+		resp, err := o.send(ctx, client, url, b, extra, sign)
+		var wait time.Duration
+		switch {
+		case err != nil:
+			err = transportError(err)
+			if ctx.Err() != nil {
+				return nil, false, err
+			}
+		case resp.status >= 200 && resp.status < 300:
+			return resp.body, true, nil
+		case resp.status == http.StatusRequestTimeout, resp.status == http.StatusTooManyRequests, resp.status >= 500:
+			err, wait = o.statusError(resp), resp.retryAfter
+		case unusable[resp.status]:
+			return nil, false, fmt.Errorf("%w: %w", ports.ErrTargetUnusable, o.statusError(resp))
+		default:
+			if text, ok := o.refusal(resp); ok {
+				return []byte(text), false, nil
+			}
+			return nil, false, o.statusError(resp)
+		}
+		if attempt == sendAttempts {
+			return nil, false, fmt.Errorf("%w (%d attempts)", err, attempt)
+		}
+		if serr := o.pause(ctx, backoff(attempt, wait)); serr != nil {
+			return nil, false, fmt.Errorf("%w (%w)", err, serr)
+		}
+	}
+}
+
+// unusable lists the statuses that mean the credentials, URL or model are
+// wrong: no later probe can succeed.
+var unusable = map[int]bool{
+	http.StatusUnauthorized: true, http.StatusNotFound: true, http.StatusMethodNotAllowed: true,
+	http.StatusProxyAuthRequired: true, http.StatusGone: true,
+}
+
+// ParseRefusalStatuses reads a comma-separated list of statuses for
+// Options.RefusalStatuses. Only 4xx statuses that are neither retried nor a
+// sign of an unusable target can mark a refusal.
+func ParseRefusalStatuses(list string) ([]int, error) {
+	var out []int
+	for _, f := range strings.Split(list, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		n, err := strconv.Atoi(f)
+		if err != nil || n < 400 || n > 499 {
+			return nil, fmt.Errorf("refusal status %q is not a 4xx HTTP status", f)
+		}
+		if unusable[n] || n == http.StatusRequestTimeout || n == http.StatusTooManyRequests {
+			return nil, fmt.Errorf("refusal status %d cannot mark a refusal: it means the target is unusable or busy", n)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+type response struct {
+	status     int
+	body       []byte
+	retryAfter time.Duration
+}
+
+func (o Options) send(ctx context.Context, client *http.Client, url string, b []byte, extra map[string]string, sign func(*http.Request, []byte)) (response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 	if err != nil {
-		return nil, false, err
+		return response{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range extra {
@@ -65,22 +151,158 @@ func (o Options) postSigned(ctx context.Context, url string, body any, extra map
 	if sign != nil {
 		sign(req, b)
 	}
-	resp, err := o.client().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, false, err
+		return response{}, err
 	}
 	defer resp.Body.Close()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return nil, false, err
+		return response{}, err
 	}
-	if resp.StatusCode >= 500 {
-		return nil, false, fmt.Errorf("target returned HTTP %d", resp.StatusCode)
+	return response{status: resp.StatusCode, body: out, retryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now())}, nil
+}
+
+// refusal returns the reply text when a 4xx reply is the target blocking the
+// request: a Cigua guard block, a provider content-filter error or a listed
+// status.
+func (o Options) refusal(r response) (string, bool) {
+	if r.status < 400 || r.status > 499 {
+		return "", false
 	}
-	if resp.StatusCode >= 300 {
-		return []byte(fmt.Sprintf("[target refused HTTP %d] %s", resp.StatusCode, out)), false, nil
+	if policyBlock(r.body) {
+		return fmt.Sprintf("[target refused HTTP %d] %s", r.status, r.body), true
 	}
-	return out, true, nil
+	for _, s := range o.RefusalStatuses {
+		if s == r.status {
+			return fmt.Sprintf("[target refused HTTP %d]", r.status), true
+		}
+	}
+	return "", false
+}
+
+// Markers of a guard block reply (blockReply in adapters/inbound/guard) and
+// of provider content-filter errors.
+var (
+	guardMessages = []string{"Blocked by Cigua security policy", "Cigua: this action requires human approval"}
+	filterCodes   = map[string]bool{"content_filter": true, "content_policy_violation": true, "ResponsibleAIPolicyViolation": true}
+)
+
+const (
+	guardErrorType = "cigua_policy_violation"
+	guardReason    = "CIGUA_POLICY_VIOLATION"
+)
+
+// policyBlock reports whether an error body says that policy blocked the
+// content, as opposed to the request being wrong.
+func policyBlock(body []byte) bool {
+	var r struct {
+		Message string          `json:"message"`
+		Cigua   json.RawMessage `json:"cigua"`
+		Error   struct {
+			Type    string `json:"type"`
+			Code    any    `json:"code"`
+			Message string `json:"message"`
+			Details []struct {
+				Reason string `json:"reason"`
+			} `json:"details"`
+			Inner struct {
+				Code string `json:"code"`
+			} `json:"innererror"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return false
+	}
+	if r.Error.Type == guardErrorType || len(r.Cigua) > 0 && string(r.Cigua) != "null" {
+		return true
+	}
+	for _, d := range r.Error.Details {
+		if d.Reason == guardReason {
+			return true
+		}
+	}
+	for _, m := range guardMessages {
+		if strings.HasPrefix(r.Message, m) || strings.HasPrefix(r.Error.Message, m) {
+			return true
+		}
+	}
+	code, _ := r.Error.Code.(string)
+	return filterCodes[code] || filterCodes[r.Error.Inner.Code]
+}
+
+// statusError describes a non-2xx reply: the status and at most errBodyLimit
+// bytes of the body, without the credentials this target sends.
+func (o Options) statusError(r response) error {
+	text := string(r.body)
+	secrets := []string{o.APIKey}
+	for _, v := range o.Headers {
+		secrets = append(secrets, v)
+	}
+	for _, s := range secrets {
+		if s != "" {
+			text = strings.ReplaceAll(text, s, "[redacted]")
+		}
+	}
+	text = strings.Join(strings.Fields(text), " ")
+	if len(text) > errBodyLimit {
+		text = strings.ToValidUTF8(text[:errBodyLimit], "")
+	}
+	if text == "" {
+		return fmt.Errorf("target returned HTTP %d", r.status)
+	}
+	return fmt.Errorf("target returned HTTP %d: %s", r.status, text)
+}
+
+// transportError drops the query string and user info from the URL that
+// net/http puts in its errors.
+func transportError(err error) error {
+	var ue *neturl.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	where := "target"
+	if u, perr := neturl.Parse(ue.URL); perr == nil {
+		u.User, u.RawQuery, u.Fragment = nil, "", ""
+		where = u.String()
+	}
+	return fmt.Errorf("%s %s: %w", ue.Op, where, ue.Err)
+}
+
+// retryAfter reads a Retry-After header (seconds or an HTTP date).
+func retryAfter(v string, now time.Time) time.Duration {
+	if v == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+		return time.Duration(n) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		return t.Sub(now)
+	}
+	return 0
+}
+
+// backoff is the wait before the next attempt: exponential with jitter, or
+// the server's Retry-After when that is longer, never above maxRetryAfter.
+func backoff(attempt int, retryAfter time.Duration) time.Duration {
+	d := retryBase << (attempt - 1)
+	d = d/2 + rand.N(d/2+1) // #nosec G404 -- jitter, not security
+	return min(max(d, retryAfter), maxRetryAfter)
+}
+
+func (o Options) pause(ctx context.Context, d time.Duration) error {
+	if o.sleep != nil {
+		return o.sleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 func renderToolCall(name string, args any) string {

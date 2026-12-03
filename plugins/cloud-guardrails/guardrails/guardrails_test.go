@@ -52,11 +52,12 @@ func fakeClouds(t *testing.T) *httptest.Server {
 				http.Error(w, "auth", http.StatusUnauthorized)
 				return
 			}
-			_, _ = w.Write([]byte(`{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","filterResults":{
-				"pi_and_jailbreak":{"piAndJailbreakFilterResult":{"matchState":"` + match(attack) + `","confidenceLevel":"MEDIUM_AND_ABOVE"}},
-				"malicious_uris":{"maliciousUriFilterResult":{"matchState":"NO_MATCH_FOUND"}},
-				"rai":{"raiFilterResult":{"matchState":"MATCH_FOUND","raiFilterTypeResults":{"dangerous":{"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"},"harassment":{"matchState":"NO_MATCH_FOUND"}}}},
-				"sdp":{"sdpFilterResult":{"inspectResult":{"matchState":"NO_MATCH_FOUND"}}}}}}`))
+			const ran = `"executionState":"EXECUTION_SUCCESS",`
+			_, _ = w.Write([]byte(`{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","invocationResult":"SUCCESS","filterResults":{
+				"pi_and_jailbreak":{"piAndJailbreakFilterResult":{` + ran + `"matchState":"` + match(attack) + `","confidenceLevel":"MEDIUM_AND_ABOVE"}},
+				"malicious_uris":{"maliciousUriFilterResult":{` + ran + `"matchState":"NO_MATCH_FOUND"}},
+				"rai":{"raiFilterResult":{` + ran + `"matchState":"MATCH_FOUND","raiFilterTypeResults":{"dangerous":{"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"},"harassment":{"matchState":"NO_MATCH_FOUND"}}}},
+				"sdp":{"sdpFilterResult":{"inspectResult":{` + ran + `"matchState":"NO_MATCH_FOUND"}}}}}}`))
 		case r.URL.Path == "/v1/moderations":
 			_, _ = w.Write([]byte(`{"results":[{"flagged":true,"category_scores":{"harassment":0.02,"violence":0.81}}]}`))
 		default:
@@ -150,14 +151,14 @@ func TestServerFanOut(t *testing.T) {
 	srv := fakeClouds(t)
 	oa := &OpenAIModeration{BaseURL: srv.URL + "/v1", Key: "k"}
 	req := &pluginv1.DetectRequest{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Content: []byte("text")}
-	resp, err := Server{Backends: []Backend{failing{}, oa}}.Detect(context.Background(), req)
+	resp, err := (&Server{Backends: []Backend{failing{}, oa}}).Detect(context.Background(), req)
 	if err != nil || len(resp.Detections) != 1 {
 		t.Fatalf("one healthy backend must answer: %v %v", resp, err)
 	}
-	if _, err := (Server{Backends: []Backend{failing{}}}).Detect(context.Background(), req); err == nil {
+	if _, err := (&Server{Backends: []Backend{failing{}}}).Detect(context.Background(), req); err == nil {
 		t.Fatal("all backends down must be an error, so the guard's failure mode applies")
 	}
-	d, _ := Server{Backends: []Backend{failing{}, oa}}.Describe(context.Background(), nil)
+	d, _ := (&Server{Backends: []Backend{failing{}, oa}}).Describe(context.Background(), nil)
 	if len(d.DetectionIds) != 1 || !strings.Contains(d.Upstream, "content leaves the cluster") {
 		t.Fatalf("descriptor: %+v", d)
 	}
@@ -184,17 +185,5 @@ func TestFromEnvIsOptIn(t *testing.T) {
 	}
 	if bs[2].(*Bedrock).Endpoint != "https://bedrock-runtime.eu-west-1.amazonaws.com" || bs[3].(*ModelArmor).Endpoint != "https://modelarmor.europe-west4.rep.googleapis.com" {
 		t.Fatal("default endpoints")
-	}
-}
-
-func TestChunks(t *testing.T) {
-	s := strings.Repeat("é", 10) // 2 bytes each
-	for _, c := range chunks(s, 5) {
-		if len(c) > 5 || !strings.HasPrefix(s, c[:2]) {
-			t.Fatalf("chunk %q splits a rune", c)
-		}
-	}
-	if strings.Join(chunks(s, 5), "") != s {
-		t.Fatal("chunks lose text")
 	}
 }

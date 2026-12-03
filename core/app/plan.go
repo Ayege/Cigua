@@ -18,23 +18,40 @@ import (
 type PlanRegistry struct {
 	Clock ports.Clock
 	TTL   time.Duration // default 8h
-	// MaxPlans bounds memory (default 10000); the oldest plan is evicted.
+	// MaxPlans bounds memory (default 10000). Expired plans make room; a
+	// live plan is never evicted: a registry full of live plans refuses the
+	// new one (ErrPlansFull).
 	MaxPlans int
+	// MaxPlansPerAgent caps the live plans of one agent identity (default
+	// 1000), so one agent cannot fill the registry (ErrPlanLimit).
+	MaxPlansPerAgent int
 	// Decisions records plan submissions (ADR-0029). Optional.
 	Decisions *DecisionLog
 
 	mu    sync.Mutex
 	plans map[string]domain.Plan
-	order []string
+	// order is by submission and so by expiry: every plan gets the same TTL.
+	order    []string
+	perAgent map[string]int // stored plans per agent
 }
 
 // Plan errors.
 var (
 	ErrPlanExists = errors.New("a plan for this agent and session already exists; only an approver can replace it")
 	ErrPlanEmpty  = errors.New("a plan needs an agent, a session and at least one tool")
+	ErrPlanLimit  = errors.New("this agent has too many live plans; they expire, or an operator raises the limit")
+	ErrPlansFull  = errors.New("the plan registry is full of live plans")
 )
 
 func planKey(agent, session string) string { return agent + "\x00" + session }
+
+// positive returns v, or the default d when v is not set.
+func positive[T int | time.Duration](v, d T) T {
+	if v <= 0 {
+		return d
+	}
+	return v
+}
 
 // Submit records a plan. replacedBy is the approver for a replacement, or
 // "" for the agent's own first submission.
@@ -57,31 +74,51 @@ func (r *PlanRegistry) submit(p domain.Plan, replacedBy string) (domain.Plan, er
 		r.plans = map[string]domain.Plan{}
 	}
 	now := r.Clock.Now()
+	r.dropExpired(now)
 	k := planKey(p.Agent, p.Session)
-	if old, ok := r.plans[k]; ok && old.ActiveAt(now) && replacedBy == "" {
+	old, exists := r.plans[k]
+	if exists && old.ActiveAt(now) && replacedBy == "" {
 		return old, ErrPlanExists
 	}
-	ttl := r.TTL
-	if ttl <= 0 {
-		ttl = 8 * time.Hour
-	}
-	p.Submitted, p.ExpiresAt, p.ReplacedBy = now, now.Add(ttl), replacedBy
-	if _, ok := r.plans[k]; ok {
-		// A replacement or a resubmission after expiry is the newest plan:
-		// move it to the end, or eviction would take it as the oldest.
+	if exists {
+		// A replacement is the newest plan: it moves to the end.
 		r.order = slices.DeleteFunc(r.order, func(o string) bool { return o == k })
+	} else {
+		// A live plan is never evicted to make room: refuse the new one.
+		if r.perAgent[p.Agent] >= positive(r.MaxPlansPerAgent, 1000) {
+			return p, ErrPlanLimit
+		}
+		if len(r.plans) >= positive(r.MaxPlans, 10000) {
+			return p, ErrPlansFull
+		}
+		if r.perAgent == nil {
+			r.perAgent = map[string]int{}
+		}
+		r.perAgent[p.Agent]++
 	}
+	ttl := positive(r.TTL, 8*time.Hour)
+	p.Submitted, p.ExpiresAt, p.ReplacedBy = now, now.Add(ttl), replacedBy
 	r.order = append(r.order, k)
 	r.plans[k] = p
-	max := r.MaxPlans
-	if max <= 0 {
-		max = 10000
-	}
-	for len(r.order) > max {
-		delete(r.plans, r.order[0])
-		r.order = r.order[1:]
-	}
 	return p, nil
+}
+
+// dropExpired removes the expired plans, which are the oldest. The caller
+// holds r.mu.
+func (r *PlanRegistry) dropExpired(now time.Time) {
+	n := 0
+	for ; n < len(r.order); n++ {
+		k := r.order[n]
+		p := r.plans[k]
+		if p.ActiveAt(now) {
+			break
+		}
+		if r.perAgent[p.Agent]--; r.perAgent[p.Agent] <= 0 {
+			delete(r.perAgent, p.Agent)
+		}
+		delete(r.plans, k)
+	}
+	r.order = r.order[n:]
 }
 
 // Get returns the live plan for an agent's session.

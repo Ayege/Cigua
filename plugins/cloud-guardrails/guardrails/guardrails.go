@@ -14,8 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
+	"log"
 	"os"
 	"sort"
 	"strings"
@@ -45,9 +44,20 @@ type Input struct {
 	Direction pluginv1.Direction
 	Text      string
 	Grounding string
+	// Role is the guard's "role" attribute: "system" marks trusted
+	// instructions. PartKind is its "part_kind": set for text extracted
+	// from an attachment (image, audio, document, file).
+	Role, PartKind string
 }
 
-// Backend is one cloud guardrail service.
+// thirdParty reports content the user did not write: what a tool or a
+// retrieval returned, or text extracted from an attachment.
+func (in Input) thirdParty() bool {
+	return in.Direction == pluginv1.Direction_DIRECTION_TOOL_RESULT || in.PartKind != ""
+}
+
+// Backend is one cloud guardrail service. Check may return detections
+// together with an error: what it found before a part of the check failed.
 type Backend interface {
 	Name() string
 	IDs() []string
@@ -58,10 +68,17 @@ type Backend interface {
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 	Backends []Backend
+	// Logf reports degraded backends (default log.Printf); Now is the clock
+	// that rate limits it (default time.Now).
+	Logf func(format string, args ...any)
+	Now  func() time.Time
+
+	mu     sync.Mutex
+	logged map[string]time.Time
 }
 
 // Describe lists the union of the backends' ids.
-func (s Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	seen := map[string]bool{}
 	var ids, names []string
 	for _, b := range s.Backends {
@@ -80,45 +97,141 @@ func (s Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.
 	}, nil
 }
 
-// Detect asks every backend in parallel. A backend that fails is reported
-// only when all fail, so the guard's failure mode applies then; otherwise
-// the others' results stand and the failure is named in a message.
-func (s Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
-	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext())}
+type result struct {
+	dets []*pluginv1.Detection
+	err  error
+}
+
+// Detect asks every backend in parallel. A detection that was found is
+// always returned. Without one, a failed backend that is the only one
+// answering for one of its ids is an error, so the guard's failure mode
+// applies; a failure the other backends cover is logged. A backend that has
+// not answered shortly before the caller's deadline counts as failed.
+func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
+		Role: req.GetAttributes()["role"], PartKind: req.GetAttributes()["part_kind"]}
 	if strings.TrimSpace(in.Text) == "" || len(s.Backends) == 0 {
 		return &pluginv1.DetectResponse{}, nil
 	}
-	type result struct {
-		dets []*pluginv1.Detection
-		err  error
+	bctx, wait, cancel := budgets(ctx)
+	defer cancel()
+	type answer struct {
+		i int
+		result
 	}
-	res := make([]result, len(s.Backends))
-	var wg sync.WaitGroup
+	done := make(chan answer, len(s.Backends)) // buffered: a late backend never blocks
 	for i, b := range s.Backends {
-		wg.Add(1)
 		go func(i int, b Backend) {
-			defer wg.Done()
-			d, err := b.Check(ctx, in)
-			if err != nil {
-				err = fmt.Errorf("%s: %w", b.Name(), err)
-			}
-			res[i] = result{d, err}
+			d, err := b.Check(bctx, in)
+			done <- answer{i, result{d, err}}
 		}(i, b)
 	}
-	wg.Wait()
+	res := make([]result, len(s.Backends))
+	for i := range res {
+		res[i].err = errNoAnswer
+	}
+collect:
+	for range s.Backends {
+		select {
+		case a := <-done:
+			res[a.i] = a.result
+		case <-wait.Done():
+			break collect
+		}
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, ctx.Err() // the caller left: no backend failed
+	}
+	for i, b := range s.Backends {
+		if res[i].err != nil {
+			res[i].err = fmt.Errorf("%s: %w", b.Name(), res[i].err)
+		}
+	}
+	return s.merge(res)
+}
+
+var errNoAnswer = errors.New("no answer before the deadline")
+
+// budgets splits the caller's deadline: the backends stop first, then their
+// answers (what each found until then) are collected, and time is left to
+// reply. So a slow backend costs its own result, not the others'.
+func budgets(ctx context.Context) (backends, collect context.Context, cancel context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		c, cancel := context.WithCancel(ctx)
+		return c, c, cancel
+	}
+	headroom := min(max(time.Until(deadline)/8, 16*time.Millisecond), 400*time.Millisecond)
+	collect, stopCollect := context.WithDeadline(ctx, deadline.Add(-headroom/2))
+	backends, stopBackends := context.WithDeadline(collect, deadline.Add(-headroom))
+	return backends, collect, func() { stopBackends(); stopCollect() }
+}
+
+// merge applies the coverage rule to the backends' results.
+func (s *Server) merge(res []result) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
-	var errs []error
-	for _, r := range res {
-		if r.err != nil {
-			errs = append(errs, r.err)
+	answered := map[string]bool{}
+	for i, r := range res {
+		resp.Detections = append(resp.Detections, r.dets...)
+		if r.err == nil {
+			for _, id := range s.Backends[i].IDs() {
+				answered[id] = true
+			}
+		}
+	}
+	var uncovered []error
+	for i, r := range res {
+		if r.err == nil {
 			continue
 		}
-		resp.Detections = append(resp.Detections, r.dets...)
+		covered := true
+		for _, id := range s.Backends[i].IDs() {
+			covered = covered && answered[id]
+		}
+		if !covered {
+			uncovered = append(uncovered, r.err)
+		}
+		// The gRPC reply carries detections or an error, never both.
+		if covered || len(resp.Detections) > 0 {
+			s.logDegraded(s.Backends[i].Name(), r.err, covered)
+		}
 	}
-	if len(errs) == len(s.Backends) {
-		return nil, errors.Join(errs...)
+	if len(resp.Detections) == 0 && len(uncovered) > 0 {
+		return nil, errors.Join(uncovered...)
 	}
 	return resp, nil
+}
+
+// degradedLogEvery bounds the log to one line per backend and interval.
+const degradedLogEvery = 30 * time.Second
+
+func (s *Server) logDegraded(backend string, err error, covered bool) {
+	now, logf := time.Now, log.Printf
+	if s.Now != nil {
+		now = s.Now
+	}
+	if s.Logf != nil {
+		logf = s.Logf
+	}
+	t := now()
+	s.mu.Lock()
+	last, seen := s.logged[backend]
+	quiet := seen && t.Sub(last) < degradedLogEvery
+	if !quiet {
+		if s.logged == nil {
+			s.logged = map[string]time.Time{}
+		}
+		s.logged[backend] = t
+	}
+	s.mu.Unlock()
+	if quiet {
+		return
+	}
+	note := "its ids are covered by another backend"
+	if !covered {
+		note = "some of its ids have no other backend; detections from the others are returned"
+	}
+	logf("cloud-guardrails: backend %s degraded (%s): %v", backend, note, err)
 }
 
 // det builds a detection; messages carry the backend name for provenance.
@@ -151,26 +264,6 @@ func confidence(level string) float64 {
 		return 0.5
 	}
 	return 0.9 // matched without a level
-}
-
-// httpClient is shared by the backends; the guard's deadline is the context.
-var httpClient = &http.Client{Timeout: 10 * time.Second}
-
-// do sends req and returns the body of a 2xx reply.
-func do(req *http.Request) ([]byte, error) {
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("HTTP %d: %.200s", resp.StatusCode, b)
-	}
-	return b, nil
 }
 
 // secret reads NAME, or the file named by NAME_FILE (a mounted Secret).

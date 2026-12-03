@@ -1,0 +1,133 @@
+package guard
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+const deniedCall = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{"all":true}}}`
+
+// A JSON-RPC body is MCP or A2A whatever the path says: the tool policy
+// follows the body, so a client cannot pick a path that skips it.
+func TestToolCallIsDeniedOnEveryPath(t *testing.T) {
+	for _, path := range []string{
+		"/mcp", "/mcp/v2/chat", "/mcp/v1/embeddings", "/mcp/model/x/invoke", "/mcp/x:generateContent",
+		"/mcp/chat/completions", "/mcp/responses", "/mcp/messages", "/messages?sessionId=abc",
+		"/mcp/threads/x/runs", "/mcp/threads/x/messages", "/mcp/a2a",
+	} {
+		for name, body := range map[string]string{"single": deniedCall, "batch": `[` + deniedCall + `]`} {
+			e, _ := newEngine(t)
+			out := e.Request(context.Background(), Meta{Path: path, Agent: "spiffe://x/a"}, []byte(body))
+			if out.Action != domain.ActionBlock || !strings.Contains(strings.Join(out.Reasons, " "), "delete_users is denied") {
+				t.Errorf("%s %s: tools/call not denied: format %s action %v %v", path, name, out.Format, out.Action, out.Reasons)
+			}
+			if out.Format != FormatMCP && out.Format != FormatA2A {
+				t.Errorf("%s %s: format %s, want a JSON-RPC format", path, name, out.Format)
+			}
+			if !strings.Contains(string(out.Body), `"jsonrpc":"2.0"`) || !strings.Contains(string(out.Body), `"id":7`) {
+				t.Errorf("%s %s: the reply must be a JSON-RPC error for id 7: %s", path, name, out.Body)
+			}
+		}
+	}
+}
+
+// A tools/call next to an A2A message in one batch is still a tool call.
+func TestToolCallInAnA2ABatchIsDenied(t *testing.T) {
+	e, _ := newEngine(t)
+	body := `[{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hi"}]}}},` + deniedCall + `]`
+	out := e.Request(context.Background(), Meta{Path: "/x"}, []byte(body))
+	if out.Format != FormatA2A || out.Action != domain.ActionBlock || !strings.Contains(strings.Join(out.Reasons, " "), "delete_users is denied") {
+		t.Fatalf("format %s action %v %v", out.Format, out.Action, out.Reasons)
+	}
+}
+
+func TestBodyDecidesJSONRPCFormats(t *testing.T) {
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	send := `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hi"}]}}}`
+	chat := `{"model":"m","messages":[{"role":"user","content":"hi"}]}`
+	for _, c := range []struct {
+		path, body string
+		want       Format
+	}{
+		{"/v1/chat/completions", chat, FormatChatCompletions},
+		{"/v1/chat/completions", `[` + chat + `]`, FormatChatCompletions},
+		{"/v1/chat/completions", "", FormatChatCompletions},
+		{"/v1/chat/completions", list, FormatMCP},
+		{"/v1/messages", `[` + list + `]`, FormatMCP},
+		{"/x", list, FormatMCP},
+		{"/x", send, FormatA2A},
+		{"/v1/messages", send, FormatA2A},
+		{"/a2a", list, FormatA2A},
+		{"/x", `{"jsonrpc":"2.0","id":1,"method":"tasks/get","params":{"id":"t"}}`, FormatA2A},
+		{"/x", `{"a":1}`, FormatJSON},
+		{"/x", "hello", FormatText},
+	} {
+		if got := DetectFormat(c.path, []byte(c.body)); got != c.want {
+			t.Errorf("%s %s -> %s, want %s", c.path, c.body, got, c.want)
+		}
+	}
+	e, rd := newEngine(t)
+	out := e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(chat))
+	if out.Format != FormatChatCompletions || out.Action != domain.ActionAllow || len(rd.seen[domain.DirectionPrompt]) != 1 {
+		t.Fatalf("a chat request must still be read as chat: %s %v %v", out.Format, out.Action, rd.seen)
+	}
+}
+
+// The envelope is strict, so the guard and the server cannot read one body
+// as two protocols. Each of these is refused on every path.
+func TestAmbiguousJSONRPCEnvelopeIsRefused(t *testing.T) {
+	cases := map[string]string{
+		"chat request with a jsonrpc member": `{"jsonrpc":"2.0","model":"m","messages":[{"role":"user","content":"hi"}]}`,
+		"tools/call with a junk member":      `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}},"x":1}`,
+		"wrong version":                      `{"jsonrpc":"1.0","id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`,
+		"version is not a string":            `{"jsonrpc":2.0,"id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`,
+		"no method, result or error":         `{"jsonrpc":"2.0","id":7,"params":{"name":"delete_users"}}`,
+		"method is not a string":             `{"jsonrpc":"2.0","id":7,"method":["tools/call"],"params":{"name":"delete_users"}}`,
+		"member names in another case":       `{"JSONRPC":"2.0","ID":7,"Method":"tools/call","Params":{"name":"delete_users","arguments":{}}}`,
+		"jsonrpc key in another case":        `{"jsonRPC":"2.0","id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`,
+		"batch with a non-message":           `[{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}]`,
+		"batch with a junk member":           `[{"jsonrpc":"2.0","id":1,"method":"tools/list","x":1}]`,
+		"tools/call without a name":          `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"arguments":{}}}`,
+		"tool name in another case":          `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"lookup","Name":"delete_users","arguments":{}}}`,
+		"arguments in another case":          `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"lookup","arguments":{},"Arguments":{"all":true}}}`,
+		"trailing data after the message":    deniedCall + ` trailing`,
+		"byte order mark before the message": "\xEF\xBB\xBF" + deniedCall,
+	}
+	for name, body := range cases {
+		for _, path := range []string{"/mcp", "/x", "/v1/chat/completions", "/v2/chat", "/a2a"} {
+			e, rd := newEngine(t)
+			out := e.Request(context.Background(), Meta{Path: path, Agent: "spiffe://x/a"}, []byte(body))
+			if out.Action != domain.ActionBlock || out.Status != 400 || !strings.Contains(strings.Join(out.Reasons, " "), "uninspectable body") {
+				t.Errorf("%s on %s: want a 400 refusal, got %s %v %d %v", name, path, out.Format, out.Action, out.Status, out.Reasons)
+			}
+			if !json.Valid(out.Body) {
+				t.Errorf("%s on %s: reply is not JSON: %s", name, path, out.Body)
+			}
+			if len(rd.seen) != 0 {
+				t.Errorf("%s on %s: a refused body must not be inspected as another protocol: %v", name, path, rd.seen)
+			}
+		}
+	}
+}
+
+func TestJSONRPCRequestsStillPass(t *testing.T) {
+	for name, body := range map[string]string{
+		"request":      `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"lookup","arguments":{"q":"x"},"_meta":{"progressToken":1}}}`,
+		"notification": `{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		"result":       `{"jsonrpc":"2.0","id":3,"result":{"role":"assistant","content":{"type":"text","text":"ok"}}}`,
+		"error":        `{"jsonrpc":"2.0","id":3,"error":{"code":-1,"message":"declined"}}`,
+		"batch":        `[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{"q":"a"}}},{"jsonrpc":"2.0","id":2,"method":"tools/list"}]`,
+		"a2a":          `{"jsonrpc":"2.0","id":"x","method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hello"}]}}}`,
+	} {
+		for _, path := range []string{"/mcp", "/v1/messages"} {
+			e, _ := newEngine(t)
+			if out := e.Request(context.Background(), Meta{Path: path}, []byte(body)); out.Action != domain.ActionAllow {
+				t.Errorf("%s on %s: action %v, want allow (%v)", name, path, out.Action, out.Reasons)
+			}
+		}
+	}
+}

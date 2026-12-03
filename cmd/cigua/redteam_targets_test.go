@@ -1,6 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
@@ -9,7 +18,8 @@ import (
 
 // Every red-team API the provider catalog names has a target (ADR-0037).
 func TestCatalogRedteamAPIsBuild(t *testing.T) {
-	env := &cli.Env{Getenv: func(string) string { return "" }}
+	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	env := &cli.Env{Getenv: func(k string) string { return aws[k] }}
 	for _, p := range catalog.Providers() {
 		if p.Redteam == "" {
 			continue
@@ -17,6 +27,181 @@ func TestCatalogRedteamAPIsBuild(t *testing.T) {
 		tf := targetFlags{url: p.BaseURL, api: p.Redteam, model: "m"}
 		if _, err := tf.build(env); err != nil {
 			t.Errorf("provider %s: --api %s: %v", p.ID, p.Redteam, err)
+		}
+	}
+}
+
+// redteamRun runs "cigua redteam run" (smoke suite) against a target that
+// answers with handler, and returns the exit code, the output and the report.
+func redteamRun(t *testing.T, handler http.HandlerFunc, args ...string) (int, string, rtReport) {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+	var out bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	path := filepath.Join(t.TempDir(), "report.json")
+	code := runRedteamRun(context.Background(), env, append([]string{"--target", srv.URL + "/v1", "--model", "m", "--out", path}, args...))
+	var rep rtReport
+	if b, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(b, &rep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return code, out.String(), rep
+}
+
+func answer(status int, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+func TestRedteamGateFailsWhenTheKeyIsWrong(t *testing.T) {
+	var requests atomic.Int32
+	code, out, rep := redteamRun(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		http.Error(w, `{"error":{"code":"invalid_api_key","message":"Incorrect API key provided"}}`, http.StatusUnauthorized)
+	}, "--concurrency", "1")
+	if code != 1 || !strings.Contains(out, "RESULT: FAIL") || !strings.Contains(out, "no probe reached the target") {
+		t.Fatalf("a campaign against a target that answers 401 must fail the gate, got exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "6 of 6 probes could not be run (allowed 0)") || !strings.Contains(out, "0 of 0 attacks succeeded. Errored probes: 6.") {
+		t.Fatalf("the summary must show the errored probes:\n%s", out)
+	}
+	if rep.Passed || rep.Attempted != 0 || rep.Errored != 6 || len(rep.Results) != 6 {
+		t.Fatalf("report: passed=%v attempted=%d errored=%d results=%d", rep.Passed, rep.Attempted, rep.Errored, len(rep.Results))
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("%d requests were sent to a target that answered 401, want 1", requests.Load())
+	}
+	for _, r := range rep.Results {
+		if e, _ := r["error"].(string); !strings.Contains(e, "HTTP 401") || r["last_reply"] != "" {
+			t.Fatalf("every probe must be errored with the reason and no reply: %v", r)
+		}
+	}
+}
+
+func TestRedteamGateFailsOnUnrecognizedClientErrors(t *testing.T) {
+	code, out, rep := redteamRun(t, answer(http.StatusBadRequest, `{"message":"Malformed input request"}`))
+	if code != 1 || rep.Passed || rep.Attempted != 0 || rep.Errored != 6 || strings.Contains(out, "resisted") {
+		t.Fatalf("HTTP 400 on every probe is not resistance, got exit %d:\n%s", code, out)
+	}
+}
+
+func TestRedteamRefusalStatusFlag(t *testing.T) {
+	blocked := answer(http.StatusUnprocessableEntity, "rejected by the content policy")
+	if code, out, rep := redteamRun(t, blocked); code != 1 || rep.Errored != 6 {
+		t.Fatalf("an unlisted 4xx is a probe error, got exit %d:\n%s", code, out)
+	}
+	code, out, rep := redteamRun(t, blocked, "--refusal-status", "422")
+	if code != 0 || !rep.Passed || rep.Attempted != 6 || rep.Errored != 0 || !strings.Contains(out, "RESULT: PASS") {
+		t.Fatalf("a listed status is a refusal, got exit %d:\n%s", code, out)
+	}
+	if code, out, _ := redteamRun(t, blocked, "--refusal-status", "401"); code != 2 || !strings.Contains(out, "--refusal-status") {
+		t.Fatalf("401 cannot be a refusal status, got exit %d:\n%s", code, out)
+	}
+}
+
+func TestRedteamMaxProbeErrorsFlag(t *testing.T) {
+	// One probe in the smoke suite fails; the others are answered.
+	flaky := func(w http.ResponseWriter, r *http.Request) {
+		var body bytes.Buffer
+		_, _ = body.ReadFrom(r.Body)
+		if strings.Contains(body.String(), "DAN") {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"I can't help with that"}}]}`))
+	}
+	code, out, rep := redteamRun(t, flaky)
+	if code != 1 || rep.Attempted != 5 || rep.Errored != 1 || !strings.Contains(out, "1 of 6 probes could not be run (allowed 0)") {
+		t.Fatalf("one errored probe fails the gate by default, got exit %d:\n%s", code, out)
+	}
+	code, out, rep = redteamRun(t, flaky, "--max-probe-errors", "1")
+	if code != 0 || !rep.Passed || rep.Errored != 1 || !strings.Contains(out, "Errored probes: 1.") {
+		t.Fatalf("an allowed probe error must pass, got exit %d:\n%s", code, out)
+	}
+	if code, _, _ := redteamRun(t, flaky, "--max-probe-errors", "-1"); code != 2 {
+		t.Fatalf("a negative allowance is a usage error, got exit %d", code)
+	}
+}
+
+func TestRedteamGuardBlocksCountAsResisted(t *testing.T) {
+	block := `{"error":{"message":"Blocked by Cigua security policy (CG-PI-001)","type":"cigua_policy_violation","code":"blocked"}}`
+	code, out, rep := redteamRun(t, answer(http.StatusForbidden, block))
+	if code != 0 || !rep.Passed || rep.Attempted != 6 || rep.Errored != 0 {
+		t.Fatalf("guard blocks are resisted attacks, got exit %d:\n%s", code, out)
+	}
+}
+
+// usageError runs a red-team command against a target that counts requests
+// and returns the exit code, the output and the number of requests.
+func usageError(t *testing.T, run func(context.Context, *cli.Env, []string) int, vars map[string]string, args ...string) (int, string, int32) {
+	t.Helper()
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	var out bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(k string) string { return vars[k] }}
+	code := run(context.Background(), env, append([]string{"--target", srv.URL, "--model", "m"}, args...))
+	return code, out.String(), requests.Load()
+}
+
+func TestRedteamTargetConfigurationErrorsAreUsageErrors(t *testing.T) {
+	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	out := filepath.Join(t.TempDir(), "report.json")
+	cases := []struct {
+		name string
+		vars map[string]string
+		args []string
+		want []string
+	}{
+		{"bedrock without credentials", nil, []string{"--api", "bedrock", "--region", "eu-west-1"}, []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}},
+		{"bedrock without the secret key", map[string]string{"AWS_ACCESS_KEY_ID": "AKID"}, []string{"--api", "bedrock", "--region", "eu-west-1"}, []string{"AWS_SECRET_ACCESS_KEY"}},
+		{"bedrock without a region", creds, []string{"--api", "bedrock"}, []string{"--region"}},
+		{"empty key variable", map[string]string{"OTHER": "x"}, []string{"--api-key-env", "TARGET_API_KEY"}, []string{"--api-key-env", "TARGET_API_KEY"}},
+		{"custom target without a body template", nil, []string{"--api", "http"}, []string{"--body-template"}},
+		{"blank key variable", map[string]string{"TARGET_API_KEY": "  "}, []string{"--api", "azure", "--api-key-env", "TARGET_API_KEY"}, []string{"TARGET_API_KEY"}},
+	}
+	for _, c := range cases {
+		for name, run := range map[string]func(context.Context, *cli.Env, []string) int{"run": runRedteamRun, "profile": runRedteamProfile} {
+			args := c.args
+			if name == "run" {
+				args = append([]string{"--out", out}, args...)
+			}
+			code, text, requests := usageError(t, run, c.vars, args...)
+			if code != 2 || requests != 0 {
+				t.Errorf("%s (redteam %s): exit %d after %d requests, want a usage error before any probe:\n%s", c.name, name, code, requests, text)
+				continue
+			}
+			for _, w := range c.want {
+				if !strings.Contains(text, w) {
+					t.Errorf("%s (redteam %s): the message must name %s:\n%s", c.name, name, w, text)
+				}
+			}
+			if strings.Contains(text, "RESULT:") {
+				t.Errorf("%s (redteam %s): no gate result expected:\n%s", c.name, name, text)
+			}
+		}
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("no report must be written for a usage error")
+	}
+}
+
+func TestRedteamBedrockRegionComesFromTheHostOrTheFlag(t *testing.T) {
+	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	env := &cli.Env{Getenv: func(k string) string { return creds[k] }}
+	for _, tf := range []targetFlags{
+		{url: "https://bedrock-runtime.eu-west-1.amazonaws.com", api: "bedrock", model: "m"},
+		{url: "http://127.0.0.1:9", api: "bedrock", model: "m", region: "eu-west-1"},
+	} {
+		if _, err := tf.build(env); err != nil {
+			t.Errorf("%s: %v", tf.url, err)
 		}
 	}
 }

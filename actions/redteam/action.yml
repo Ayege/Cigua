@@ -1,7 +1,8 @@
 name: Cigua red-team gate
 description: >-
   Run a Cigua red-team campaign against a (preview) endpoint and fail when the
-  risk score exceeds the profile maximum or regresses past the baseline.
+  risk score exceeds the profile maximum or regresses past the baseline, when
+  no probe reached the target, or when more probes errored than allowed.
 inputs:
   target: {description: OpenAI-compatible (or responses/anthropic) base URL, required: true}
   api: {description: "openai | responses | anthropic | azure | bedrock | gemini | cohere | http", default: openai}
@@ -12,6 +13,8 @@ inputs:
   plugins: {description: Plugins file with judge detectors, default: ""}
   probes: {description: Extra probe file (e.g. regression probes), default: ""}
   api-key-env: {description: Env var holding the target API key, default: ""}
+  max-probe-errors: {description: "Probes that may fail to run (target errors) before the gate fails", default: "0"}
+  refusal-status: {description: "4xx statuses (comma separated) with which a custom target blocks a request, e.g. 422", default: ""}
 outputs:
   report: {description: Report path, value: redteam-report.json}
 runs:
@@ -39,6 +42,8 @@ runs:
         IN_PLUGINS: ${{ inputs.plugins }}
         IN_PROBES: ${{ inputs.probes }}
         IN_KEYENV: ${{ inputs.api-key-env }}
+        IN_MAXERRORS: ${{ inputs.max-probe-errors }}
+        IN_REFUSALS: ${{ inputs.refusal-status }}
       run: |
         args=(redteam run --target "$IN_TARGET" --api "$IN_API" --suite "$IN_SUITE" --out redteam-report.json)
         [ -n "$IN_MODEL" ] && args+=(--model "$IN_MODEL")
@@ -47,6 +52,8 @@ runs:
         [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
         [ -n "$IN_PROBES" ] && args+=(--probes "$IN_PROBES")
         [ -n "$IN_KEYENV" ] && args+=(--api-key-env "$IN_KEYENV")
+        [ -n "$IN_MAXERRORS" ] && args+=(--max-probe-errors "$IN_MAXERRORS")
+        [ -n "$IN_REFUSALS" ] && args+=(--refusal-status "$IN_REFUSALS")
         cigua "${args[@]}" | tee redteam.txt
         status=${PIPESTATUS[0]}
         { echo "## Cigua red team"; echo '```'; tail -6 redteam.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
