@@ -17,7 +17,7 @@
 <td><code>{{index .Asset.Spec.Properties "package"}}@{{index .Asset.Spec.Properties "version"}}</code></td>
 <td class="small">{{if .Malicious}}<span class="pill bad-pill">malicious</span> {{.Malicious}} {{end}}{{.Advisories}}</td>
 <td>{{if .Severity}}<span class="sev {{.Severity}}">{{.Severity}}</span>{{else}}<span class="muted">–</span>{{end}}</td><td>{{if .FixedIn}}<code>{{.FixedIn}}</code>{{else}}<span class="muted">no fix</span>{{end}}</td></tr>{{end}}
-</tbody></table></div>
+</tbody></table></div>{{template "export" (list $.Query "affected" "affected inventory")}}
 {{else}}<p class="empty">No inventoried package version is affected{{if not .Snap.Assets}} (no inventory loaded: start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}
 </div>
 
@@ -33,7 +33,7 @@
 {{range $v.Advisories}}<tr><td><code>{{.ID}}</code>{{if .Malicious}} <span class="pill bad-pill">malicious</span>{{end}}{{if .Aliases}}<div class="small muted">{{join .Aliases ", "}}</div>{{end}}</td>
 <td class="small">{{short .Summary 120}}</td><td class="small">{{range .Affected}}<div><span class="muted">{{.Ecosystem}}</span> {{.Name}}</div>{{end}}</td>
 <td>{{if .Malicious}}<span class="sev critical">critical</span>{{else}}<span class="sev {{lower .Severity.String}}">{{.Severity.String}}</span>{{end}}</td><td class="small nowrap">{{if not .Modified.IsZero}}{{template "ago" .Modified}}{{end}}</td></tr>{{end}}
-</tbody></table></div>{{template "pager" $v.Pager}}
+</tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "advisories" "advisories")}}
 {{else}}<p class="empty">{{if $v.Intel.Advisories}}No advisory matches the filter.{{else}}The cache is empty. Run <code class="cmd">cigua intel sync</code>.{{end}}</p>{{end}}
 </div>
 {{end}}

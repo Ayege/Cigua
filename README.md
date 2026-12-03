@@ -124,6 +124,9 @@ actual binaries and detector plugins.
 - what enters the supply chain, and which packages match a known advisory;
 - what the compliance evidence and the audit log say.
 
+Every list filters (search, selects, chips) and every table downloads as
+CSV or JSON with the rows the filters match.
+
 Approvers decide held tool calls there. The screenshots are the console
 against `examples/guard/config`, the committed Bench scorecards, a
 compliance report and an audit log written by the CLI, and approvals from a

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { EmptyState, InfoCard, Table, TableColumn } from '@backstage/core-components';
+import { EmptyState, InfoCard, TableColumn } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
 import { ciguaApiRef, PluginRow, Probe, RouteRating, Scorecard, SupplyChain, ThreatIntel, ToolCallRow } from '../api';
-import { ConsoleLink, dash, Loaded, severityRank, useLoad, when } from './common';
+import { CiguaTable, ConsoleLink, dash, Loaded, severityRank, useLoad, when } from './common';
 
 /** Tabs for the console pages added with ADR-0033 item 11. Each reads the
  * console's read-only JSON (`/api/v1/...` through the cigua-console proxy),
@@ -52,9 +52,9 @@ export const ToolCallsTab = () => {
               <Figure title="After untrusted content" value={v.untrusted} note="the session had read untrusted input" />
               <Figure title="Off plan" value={v.offPlan} note="outside the declared plan" />
             </div>
-            <Table title="Tools" subtitle="Most blocked first" options={{ paging: false, search: false }} columns={toolColumns('Tool')} data={v.tools} />
-            <Table title="MCP servers" options={{ paging: false, search: false }} columns={toolColumns('Server')} data={v.servers} />
-            <Table title="Agents" options={{ paging: false, search: false }} columns={toolColumns('Agent')} data={v.agents} />
+            <CiguaTable title="Tools" subtitle="Most blocked first" options={{ paging: false }} columns={toolColumns('Tool')} data={v.tools} />
+            <CiguaTable title="MCP servers" options={{ paging: false }} columns={toolColumns('Server')} data={v.servers} />
+            <CiguaTable title="Agents" options={{ paging: false }} columns={toolColumns('Agent')} data={v.agents} />
           </>
         )}
       </Loaded>
@@ -88,7 +88,7 @@ export const RoutesTab = () => {
   return (
     <Loaded load={load} title="routes">
       {rs => (
-        <Table title="Routes" options={{ paging: false }} columns={routeColumns} data={rs}
+        <CiguaTable title="Routes" options={{ paging: false }} columns={routeColumns} data={rs}
           subtitle={`Each GatewayPolicy, routes with risks first. Runtime ids only; an id measured on a plugin counts when a ready CiguaPlugin serves it${rs.length && !rs[0].pluginsChecked ? ' (no CiguaPlugins listed: not checked)' : ''}; ids that only inspect directions a route's protocols do not carry are left out.`}
           emptyContent={<EmptyState missing="data" title="No routes" description="A GatewayPolicy attaches the guard to an HTTPRoute and names its SecurityProfile." />} />
       )}
@@ -113,25 +113,25 @@ export const SupplyChainTab = () => {
             <Figure title="AI artifacts" value={v.artifacts.length} note={`${v.unsigned} without a digest`} />
             <Figure title="Admission policies" value={v.policies.length} note="ScanPolicies" />
           </div>
-          <Table title="Malicious packages in inventory" subtitle="Remove them, then rotate any secret they could read (CG-POS-013)" options={{ paging: false, search: false }}
+          <CiguaTable title="Malicious packages in inventory" subtitle="Remove them, then rotate any secret they could read (CG-POS-013)" options={{ paging: false }}
             columns={[{ title: 'Asset', field: 'name' }, { title: 'Package', render: m => `${m.ecosystem ?? ''}/${m.package ?? ''}@${m.version ?? ''}` },
               { title: 'Advisory', field: 'advisories' }, { title: 'Location', field: 'location' }]}
             data={v.malicious} emptyContent={<EmptyState missing="data" title="No inventoried package matches a malicious-package advisory" />} />
-          <Table title="Admission policies" subtitle="What images and models must prove before they run" options={{ paging: false, search: false }}
+          <CiguaTable title="Admission policies" subtitle="What images and models must prove before they run" options={{ paging: false }}
             columns={[{ title: 'Policy', field: 'name' }, { title: 'Covers', render: p => (p.images ?? []).join(', ') },
               { title: 'Signature', render: p => (p.requireSignature ? 'required' : 'NOT required') },
               { title: 'Attestations', render: p => dash(p.attestations?.join(', ')) }, { title: 'Mode', render: p => (p.mode === 'Audit' ? 'audit' : 'enforce') }]}
             data={v.policies} emptyContent={<EmptyState missing="data" title="No ScanPolicy" description="Images and models are admitted without a signature or attestation check." />} />
-          <Table title="Skill and MCP server trust" subtitle={v.trustError ? `Error: ${v.trustError}` : 'Revoked first. Revoke with cigua skill revoke.'} options={{ paging: true, pageSize: 10 }}
+          <CiguaTable filters={[{ column: 'State', type: 'select' }]} title="Skill and MCP server trust" subtitle={v.trustError ? `Error: ${v.trustError}` : 'Revoked first. Revoke with cigua skill revoke.'} options={{ paging: true, pageSize: 10 }}
             columns={[{ title: 'State', field: 'state' }, { title: 'Name', field: 'name' }, { title: 'Digest', field: 'digest' },
               { title: 'Reason', render: t => dash(t.reason) }, { title: 'By', render: t => dash(t.actor) }]}
             data={[...v.trust].sort((a, b) => (trustOrder[a.state] ?? 9) - (trustOrder[b.state] ?? 9))}
             emptyContent={<EmptyState missing="data" title="No trust decisions" description="SkillTrust resources record them (cigua skill evaluate)." />} />
-          <Table title="AI artifacts" options={{ paging: true, pageSize: 10 }}
+          <CiguaTable title="AI artifacts" options={{ paging: true, pageSize: 10 }}
             columns={[{ title: 'Kind', field: 'kind' }, { title: 'Name', field: 'name' }, { title: 'Namespace', render: a => dash(a.namespace) },
               { title: 'Digest', render: a => a.digest || 'none' }, { title: 'Location', field: 'location' }]}
             data={v.artifacts} filters={[{ column: 'Kind', type: 'multiple-select' }]} />
-          <Table title="Supply-chain checks" subtitle="Posture results of supply-chain rules (OWASP LLM03, ASI04)" options={{ paging: true, pageSize: 10 }}
+          <CiguaTable filters={[{ column: 'Result', type: 'select' }]} title="Supply-chain checks" subtitle="Posture results of supply-chain rules (OWASP LLM03, ASI04)" options={{ paging: true, pageSize: 10 }}
             columns={[{ title: 'Result', field: 'result' }, { title: 'Rule', field: 'policy' }, { title: 'Severity', render: c => dash(c.severity) },
               { title: 'Resource', render: c => dash(c.resource) }, { title: 'Message', render: c => dash(c.message) }]}
             data={v.checks} />
@@ -159,12 +159,12 @@ export const ThreatIntelTab = () => {
             <Figure title="Malicious packages" value={v.maliciousTotal ?? 0} note="known-malicious entries" />
             <Figure title="Affecting inventory" value={v.affected?.length ?? 0} note="inventoried packages" />
           </div>
-          <Table title="Affecting your inventory" options={{ paging: false, search: false }}
+          <CiguaTable title="Affecting your inventory" options={{ paging: false }}
             columns={[{ title: 'Asset', field: 'name' }, { title: 'Package', render: a => `${a.package ?? ''}@${a.version ?? ''}` },
               { title: 'Advisories', render: a => [a.malicious && `MALICIOUS ${a.malicious}`, a.advisories].filter(Boolean).join(' ') },
               { title: 'Severity', render: a => dash(a.severity) }, { title: 'Fixed in', render: a => a.fixedIn || 'no fix' }]}
             data={v.affected ?? []} emptyContent={<EmptyState missing="data" title="No inventoried package version is affected" />} />
-          <Table<Advisory> title="Cached advisories" subtitle="Malicious and most severe first" options={{ paging: true, pageSize: 20 }}
+          <CiguaTable<Advisory> title="Cached advisories" subtitle="Malicious and most severe first" options={{ paging: true, pageSize: 20 }}
             columns={[{ title: 'Advisory', render: a => `${a.id}${a.malicious ? ' (malicious)' : ''}` }, { title: 'Aliases', render: a => dash(a.aliases?.join(', ')) },
               { title: 'Summary', render: a => dash(a.summary) }, { title: 'Packages', render: a => a.packages.join(', ') },
               { title: 'Severity', render: a => (a.malicious ? 'critical' : a.severity) }, { title: 'Modified', render: a => when(a.modified) }]}
@@ -191,7 +191,7 @@ export const PluginsTab = () => {
   return (
     <Loaded load={load} title="plugins">
       {ps => (
-        <Table title="Plugins" subtitle="Not ready or unverified first. Each must be pinned by digest and pass cigua plugin verify." options={{ paging: false }}
+        <CiguaTable filters={[{ column: 'Kind', type: 'select' }]} title="Plugins" subtitle="Not ready or unverified first. Each must be pinned by digest and pass cigua plugin verify." options={{ paging: false }}
           columns={pluginColumns} data={ps} emptyContent={<EmptyState missing="data" title="No CiguaPlugins" />} />
       )}
     </Loaded>
@@ -213,7 +213,7 @@ export const BenchmarksTab = () => {
   return (
     <Loaded load={load} title="benchmarks">
       {bs => (
-        <Table title="Benchmarks" subtitle="Every Cigua Bench scorecard, newest first. Target: F1 ≥ 90% and FPR ≤ 1% per id." options={{ paging: true, pageSize: 20 }}
+        <CiguaTable filters={[{ column: 'Suite', type: 'select' }]} title="Benchmarks" subtitle="Every Cigua Bench scorecard, newest first. Target: F1 ≥ 90% and FPR ≤ 1% per id." options={{ paging: true, pageSize: 20 }}
           columns={benchColumns} data={bs} emptyContent={<EmptyState missing="data" title="No scorecards" />} />
       )}
     </Loaded>
@@ -236,7 +236,7 @@ export const LibraryTab = () => {
   return (
     <Loaded load={load} title="attack library">
       {ps => (
-        <Table title="Attack library" subtitle="The probes Cigua Red Team runs; each tests one detection id. Run a suite with cigua redteam run --suite." options={{ paging: true, pageSize: 25 }}
+        <CiguaTable title="Attack library" subtitle="The probes Cigua Red Team runs; each tests one detection id. Run a suite with cigua redteam run --suite." options={{ paging: true, pageSize: 25 }}
           columns={probeColumns} data={ps} filters={[{ column: 'Category', type: 'multiple-select' }, { column: 'Source', type: 'select' }]} />
       )}
     </Loaded>

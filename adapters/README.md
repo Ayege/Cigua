@@ -3,7 +3,8 @@
 Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 
 - `inbound/`: grpc, http Scan API, cli, ext_proc, k8s reconcilers, and the
-  web console (`console/`: server-rendered pages, no JavaScript; ADR-0025,
+  web console (`console/`: server-rendered pages, no JavaScript, filters and
+  CSV/JSON downloads on every list; ADR-0025,
   ADR-0033).
 - `outbound/`: plugin runtime, opa, knative, otel, cosign, k8s, oci,
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),

@@ -3,6 +3,7 @@
 {{if not $b.Configured}}{{template "setup" (list "Connect the guard's Scan API" "Held tool calls are kept by the guard. Start the console with the guard's Scan API and an approver key (one of the guard's CIGUA_APPROVER_KEYS); the key stays on the server." "CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Scan API: {{$b.Error}}</div>{{end}}
+{{if $b.Filters.Total}}{{template "filterbar" $b.Filters}}{{end}}
 <h2 class="section">Waiting for a decision <span class="count">{{len $b.Pending}}</span></h2>
 {{if $b.Pending}}
 {{range $b.Pending}}
@@ -25,7 +26,9 @@
   {{else}}<p class="muted small">You can view but not decide (not in an approver group).</p>{{end}}
 </article>
 {{end}}
+{{else if $b.Filters.Active}}<p class="empty card">No waiting call matches these filters{{if $b.Filters.Query.Get "status"}} (the decision filter shows decided calls only){{end}}.</p>
 {{else}}<div class="card empty-state"><p><span class="good" aria-hidden="true">✓</span> <strong>No tool calls are waiting for a decision.</strong></p><p class="muted small">Calls that an AgentPolicy marks <code>requireApproval</code> appear here and expire if nobody decides.</p></div>{{end}}
+{{if $b.Pending}}{{template "export" (list $.Query "pending" "waiting calls (without arguments)")}}{{end}}
 
 <div class="card">
   <h2>Recent decisions <span class="muted small">newest first</span></h2>
@@ -35,8 +38,9 @@
   <td><a href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{short .Agent 36}}</a></td><td>{{.Approver}}</td><td class="small">{{.Reason}}</td>
   <td class="small nowrap">{{if not .Decided.IsZero}}{{template "ago" .Decided}}{{else}}{{template "ago" .Created}}{{end}}</td></tr>{{end}}
   </tbody></table></div>
+  {{template "export" (list $.Query "decided" "decisions")}}
   <p class="muted small foot"><code>used</code> means the approved call ran; an approval authorizes exactly one call. Full history: <a href="/activity?q=kind%3Aapproval_decided%2Capproval_used+since%3A7d">decision log</a>.</p>
-  {{else}}<p class="empty">No decided approvals are kept by the guard.</p>{{end}}
+  {{else if $b.Filters.Active}}<p class="empty">No decided approval matches these filters.</p>{{else}}<p class="empty">No decided approvals are kept by the guard.</p>{{end}}
 </div>
 {{end}}
 {{end}}

@@ -41,7 +41,10 @@ type Route struct {
 }
 
 // RoutesView is the routes page.
-type RoutesView struct{ Routes []Route }
+type RoutesView struct {
+	Routes  []Route
+	Filters FilterBar
+}
 
 // RouteDetail is one route's page.
 type RouteDetail struct {
@@ -248,8 +251,8 @@ func BuildRoutes(cat *domain.Catalog, snap Snapshot) RoutesView {
 	return v
 }
 
-func (s *Server) routesPage(_ *http.Request, snap *Snapshot, _ user) any {
-	return BuildRoutes(s.Catalog, *snap)
+func (s *Server) routesPage(r *http.Request, snap *Snapshot, _ user) any {
+	return FilterRoutes(BuildRoutes(s.Catalog, *snap), r.URL.Query())
 }
 
 func (s *Server) routePage(r *http.Request, snap *Snapshot, _ user) any {
@@ -273,6 +276,7 @@ type PluginRow struct {
 type PluginsView struct {
 	Plugins                []PluginRow
 	Ready, Verified, Total int
+	Filters                FilterBar
 }
 
 // BuildPlugins lists CiguaPlugins: not ready or unverified first.
@@ -311,8 +315,8 @@ func BuildPlugins(cat *domain.Catalog, snap Snapshot) PluginsView {
 	return v
 }
 
-func (s *Server) pluginsPage(_ *http.Request, snap *Snapshot, _ user) any {
-	return BuildPlugins(s.Catalog, *snap)
+func (s *Server) pluginsPage(r *http.Request, snap *Snapshot, _ user) any {
+	return FilterPlugins(BuildPlugins(s.Catalog, *snap), r.URL.Query())
 }
 
 // BenchRow is one scorecard, rated against the target.
@@ -386,6 +390,7 @@ type SupplyView struct {
 	IntelOK       bool
 	IntelSynced   time.Time
 	AdmissionRows []ReportResult // posture results of supply-chain rules
+	Filters       FilterBar
 }
 
 // supplyKinds are the asset kinds that are artifacts of the supply chain.
@@ -441,7 +446,7 @@ func (s *Server) supplyPage(r *http.Request, snap *Snapshot, _ user) any {
 	v := BuildSupply(s.Catalog, *snap, trust, intel)
 	v.TrustOK, v.TrustError = !isNotConfigured(terr), errText(terr)
 	v.IntelOK = ierr == nil
-	return v
+	return FilterSupply(v, r.URL.Query())
 }
 
 // annotate runs app.MatchAdvisories over AIAssets and returns them with the
