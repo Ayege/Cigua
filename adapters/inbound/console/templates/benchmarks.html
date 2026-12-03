@@ -18,7 +18,7 @@
   <td class="num small">{{dur .P50}} / {{dur .P95}}</td>
   <td class="small">{{if not .Normalized}}<span class="warnc">not normalized</span> {{end}}{{if .Sweeps}}<span class="pill">threshold sweep</span>{{end}}</td>
 </tr>{{end}}
-</tbody></table></div>{{template "pager" $v.Pager}}
+</tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "benchmarks" "scorecards")}}
 <p class="foot small muted">Older runs are dimmed. Per-id scores are on each <a href="/detectors">detection id</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>
 {{else}}<div class="empty-state"><p><strong>No scorecard matches the filter.</strong></p><p class="muted small"><a href="/benchmarks">Clear all filters</a></p></div>{{end}}</div>
 {{end}}

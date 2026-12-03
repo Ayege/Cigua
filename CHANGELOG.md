@@ -118,6 +118,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   counts only when a ready CiguaPlugin serves it; each id shows what runs
   it, and ids whose plugin is not deployed are a gap and a route risk.
 
+### Added (console filters and downloads)
+- Every console table downloads as CSV or JSON (link under the table,
+  `?format=csv|json&table=NAME`): every row the page's filters match, not
+  only the page shown, up to 10,000. Approval arguments, probe prompts and
+  credentials are never exported; CSV cells are neutralized against
+  formula injection (T167).
+- Filter bars (search, selects, removable chips, "N of M match") on
+  Routes, Plugins, Agents, Red team, Approvals, Alerts, Quarantines and
+  Supply chain, joining the pages that already filtered.
+- Backstage plugin: every table has search and a CSV/JSON export of the
+  rows it matches; more select filters (trust state, artifact kind,
+  supply-chain result, plugin kind, benchmark suite, alert state).
+
 ### Added (console limits closed)
 - `cigua ui --inventory PATH`: inventory and posture over local source
   trees, so Inventory, Supply chain, Threat intel matches and asset pages

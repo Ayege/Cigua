@@ -10,6 +10,7 @@
   <div class="kpi"><div class="k">Active suppressions</div><div class="v {{if $v.Active}}warnc{{end}}">{{len $v.Active}}</div><div class="s">hiding records from alerts</div></div>
   <div class="kpi"><div class="k">Expired</div><div class="v muted">{{len $v.Expired}}</div><div class="s">kept for review</div></div>
 </section>
+{{if $v.Filters.Total}}{{template "filterbar" $v.Filters}}{{end}}
 
 <div class="card" id="rules">
   <h2>Alert rules <span class="muted small">firing first</span></h2>
@@ -25,7 +26,8 @@
     <td class="small nowrap">{{if .LastFired.IsZero}}<span class="muted">never</span>{{else}}{{template "ago" .LastFired}}{{end}}</td>
   </tr>{{end}}
   </tbody></table></div>
-  {{else}}<p class="empty">The rules file has no rules.</p>{{end}}
+  {{template "export" (list $.Query "rules" "rules")}}
+  {{else if $v.Filters.Active}}<p class="empty">No rule matches these filters.</p>{{else}}<p class="empty">The rules file has no rules.</p>{{end}}
   <p class="muted small foot">Rules come from the worker's rules file (Helm <code>store.alerts</code>). List them with <code class="cmd">cigua alerts --api URL</code>.</p>
 </div>
 
@@ -41,6 +43,7 @@
     <td><code class="cmd small">{{.ID}}</code></td>
   </tr>{{end}}
   </tbody></table></div>
+  {{template "export" (list $.Query "suppressions" "suppressions (active and expired)")}}
   {{else}}<p class="empty">No suppression is active: every matching record counts toward alerts.</p>{{end}}
   <p class="muted small foot">This page is read-only. Changes need an approver key and are audited:
   add <code class="cmd">cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'</code>,

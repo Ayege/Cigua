@@ -25,8 +25,12 @@ type Option struct {
 	Selected     bool
 }
 
-// paginate returns the rows of the page named by ?page= in q.
+// paginate returns the rows of the page named by ?page= in q, or every row
+// when the request is a download (?format=csv|json).
 func paginate[T any](rows []T, q url.Values, size int) ([]T, Pager) {
+	if exporting(q) {
+		return rows, Pager{Page: 1, Pages: 1, Total: len(rows), From: min(1, len(rows)), To: len(rows)}
+	}
 	p := Pager{Total: len(rows), Pages: (len(rows) + size - 1) / size, Page: 1}
 	if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 {
 		p.Page = n

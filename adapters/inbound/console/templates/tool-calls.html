@@ -12,11 +12,11 @@
 </section>
 {{if not $v.Total}}<div class="card empty-state"><p><strong>No tool calls in the last {{$v.Since}}.</strong></p><p class="muted small">Tool calls reach the store when agents call MCP or function tools through a guard. Try a longer range.</p></div>{{else}}
 <div class="grid2">
-{{template "toolrows" (list "Tools" "tool" $v.Tools)}}
-{{template "toolrows" (list "Servers" "server" $v.Servers)}}
+{{template "toolrows" (list "Tools" "tool" $v.Tools $.Query "tools")}}
+{{template "toolrows" (list "Servers" "server" $v.Servers $.Query "servers")}}
 </div>
 <div class="grid2">
-{{template "toolrows" (list "Agents" "agent" $v.Agents)}}
+{{template "toolrows" (list "Agents" "agent" $v.Agents $.Query "agents")}}
 <div class="card"><h2>By tool class and deciding control</h2>
   <h3>Class</h3><ul class="bars">{{range $v.Classes}}<li><a href="{{.Href}}">{{.Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No class recorded.</li>{{end}}</ul>
   <h3 class="sub">Control</h3><ul class="bars">{{range $v.Controls}}<li><a href="{{.Href}}">{{.Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No control recorded.</li>{{end}}</ul>
@@ -29,4 +29,4 @@
 {{with index . 2}}<div class="tw" {{template "tw" (index $ 0)}}><table><caption class="sr">Tool calls by {{index $ 1}}</caption>
 <thead><tr><th scope="col">{{index $ 1}}</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Blocked</th><th scope="col" class="num">Held</th></tr></thead><tbody>
 {{range .}}<tr><td><a href="{{.Href}}" title="{{.Name}}">{{short .Name 44}}</a></td><td class="num">{{.Total}}</td><td class="num{{if .Blocked}} bad{{end}}">{{.Blocked}}</td><td class="num{{if .Approval}} warnc{{end}}">{{.Approval}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="empty">None recorded.</p>{{end}}</div>{{end}}
+</tbody></table></div>{{template "export" (list (index $ 3) (index $ 4) (index $ 4))}}{{else}}<p class="empty">None recorded.</p>{{end}}</div>{{end}}

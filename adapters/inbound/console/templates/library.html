@@ -28,7 +28,7 @@
 {{range $v.Probes}}<tr><td><code>{{.ID}}</code>{{if .Tags}}<div class="small muted">{{join .Tags ", "}}</div>{{end}}</td>
 <td>{{if .Detection}}<a href="/detectors/{{.Detection}}"><code>{{.Detection}}</code></a>{{else}}<span class="muted">–</span>{{end}}</td>
 <td>{{.Category}}</td><td class="small">{{.Source}}</td><td class="small">{{range .Suites}}<span class="pill">{{.}}</span> {{end}}</td><td class="num">{{.Turns}}</td></tr>{{end}}
-</tbody></table></div>{{template "pager" $v.Pager}}
+</tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "probes" "probe metadata")}}
 {{else}}<div class="empty-state"><p><strong>No probe matches the filter.</strong></p><p class="muted small"><a href="/redteam/library">Clear all filters</a></p></div>{{end}}</div>
 {{end}}
 {{end}}

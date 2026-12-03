@@ -50,6 +50,7 @@ type AlertsView struct {
 	Configured      bool          // the findings store is configured
 	Alerting        bool          // and serves alerting
 	Error           string
+	Filters         FilterBar
 }
 
 // searchHref links to the records of a collection's query or saved view.
@@ -111,7 +112,7 @@ func (s *Server) alerts(r *http.Request, _ *Snapshot, _ user) any {
 	if errors.Is(rerr, ErrNoAlerting) && errors.Is(serr, ErrNoAlerting) {
 		return AlertsView{Configured: true}
 	}
-	v := BuildAlerts(rules, sups, s.Views, s.now())
+	v := FilterAlerts(BuildAlerts(rules, sups, s.Views, s.now()), r.URL.Query())
 	for _, e := range []error{rerr, serr} {
 		if t := errText(e); t != "" && !errors.Is(e, ErrNoAlerting) {
 			v.Error = t
