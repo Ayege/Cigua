@@ -1,0 +1,4 @@
+{{define "content"}}{{$s := .Body}}
+<p class="muted">Findings from the guard, scanners and red-team runs, kept by the findings store (ADR-0028). Evidence is redacted; prompts are never stored.</p>
+{{if not $s.Configured}}{{template "search-unconfigured"}}{{else}}{{template "search" $s}}{{end}}
+{{end}}

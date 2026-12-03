@@ -8,28 +8,38 @@
 <link rel="icon" href="/static/logo-dark.svg">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <aside class="side">
-  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua"></picture></a>
-  <nav>
-    <a href="/" class="{{if eq .Active "overview"}}on{{end}}">Overview</a>
-    <a href="/approvals" class="{{if eq .Active "approvals"}}on{{end}}">Approvals</a>
-    <a href="/agents" class="{{if eq .Active "agents"}}on{{end}}">Agents</a>
-    <a href="/inventory" class="{{if eq .Active "inventory"}}on{{end}}">Inventory &amp; posture</a>
-    <a href="/redteam" class="{{if eq .Active "redteam"}}on{{end}}">Red teaming</a>
-    <a href="/detectors" class="{{if eq .Active "detectors"}}on{{end}}">Detectors &amp; coverage</a>
+  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home"></picture></a>
+  <nav aria-label="Console">
+    {{template "nav" (list "overview" "/" .Active)}}
+    <div class="nav-group">Respond</div>
+    {{template "nav" (list "approvals" "/approvals" .Active)}}
+    {{template "nav" (list "findings" "/findings" .Active)}}
+    {{template "nav" (list "activity" "/activity" .Active)}}
+    {{template "nav" (list "quarantines" "/quarantines" .Active)}}
+    <div class="nav-group">Protect</div>
+    {{template "nav" (list "agents" "/agents" .Active)}}
+    {{template "nav" (list "inventory" "/inventory" .Active)}}
+    {{template "nav" (list "redteam" "/redteam" .Active)}}
+    {{template "nav" (list "detectors" "/detectors" .Active)}}
+    <div class="nav-group">Govern</div>
+    {{template "nav" (list "compliance" "/compliance" .Active)}}
+    {{template "nav" (list "audit" "/audit" .Active)}}
   </nav>
   <div class="side-foot">
     <span class="badge {{.Snap.Mode}}">{{.Snap.Mode}}</span>
     <span class="muted">v{{.Version}}</span>
   </div>
 </aside>
-<main>
+<main id="main" tabindex="-1">
   <header class="top">
     <h1>{{.Title}}</h1>
     <div class="who">{{.User.Name}}{{if .User.Approver}} <span class="pill">approver</span>{{end}}</div>
   </header>
-  {{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-  {{range .Snap.Warnings}}<div class="warn">{{.}}</div>{{end}}
+  {{if not .Snap.Taken.IsZero}}<p class="fresh muted small">Data as of {{stamp .Snap.Taken}} · reload the page for newer data</p>{{end}}
+  {{if .Flash}}<div class="flash" role="status">{{.Flash}}</div>{{end}}
+  {{range .Snap.Warnings}}<div class="warn" role="alert">{{.}}</div>{{end}}
   {{template "content" .}}
 </main>
 </body>

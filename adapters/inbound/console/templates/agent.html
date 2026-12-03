@@ -1,0 +1,29 @@
+{{define "content"}}{{$d := .Body}}{{$p := $d.Policy}}
+<p><a href="/agents">← Agents</a></p>
+{{range $d.StateErrors}}<div class="warn" role="alert">{{.}}</div>{{end}}
+<div class="card">
+  <h2>{{$p.Name}} <span class="muted small">default: {{if $p.Spec.DefaultAction}}{{$p.Spec.DefaultAction}}{{else}}block{{end}}</span></h2>
+  <div class="ag"><span class="muted">agents</span> {{range $p.Spec.Agents}}<code>{{.}}</code> {{end}}</div>
+  {{if $p.Spec.AllowedPeers}}<div class="ag"><span class="muted">A2A peers</span> {{range $p.Spec.AllowedPeers}}<code>{{.}}</code> {{end}}</div>{{end}}
+  <div class="ag"><span class="muted">profile</span> {{if $d.Profile}}{{$d.Profile.Name}} <span class="muted small">({{len $d.Profile.Spec.Detections}} rules)</span>{{else if $p.Spec.Profile}}{{$p.Spec.Profile}} <span class="warnc small">not found</span>{{else}}<span class="muted">default</span>{{end}}</div>
+  {{if $p.Spec.RequireGrant}}<div class="ag"><span class="muted">grants</span> every tool call needs a live grant</div>{{end}}
+  <div class="rules">
+    <div><h3 class="good">Allow</h3>{{range $p.Spec.Allow}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+    <div><h3 class="warnc">Require approval</h3>{{range $p.Spec.RequireApproval}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+    <div><h3 class="bad">Deny</h3>{{range $p.Spec.Deny}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
+  </div>
+</div>
+<section class="grid2">
+  <div class="card"><h2>Quarantines</h2>
+    {{if $d.Quarantines}}<ul class="plain">{{range $d.Quarantines}}<li><code>{{.Agent}}</code> <span class="bad">quarantined</span> {{if not .Since.IsZero}}{{ago .Since}}{{end}}{{if .By}} by {{.By}}{{end}}<div class="small muted">{{.Reason}}</div></li>{{end}}</ul>
+    {{else}}<p class="empty">None of these agents is quarantined.</p>{{end}}
+    <p class="foot small"><a href="/quarantines">Kill switch →</a></p></div>
+  <div class="card"><h2>Live grants</h2>
+    {{if $d.Grants}}<ul class="plain">{{range $d.Grants}}<li><code>{{.Agent}}</code>: {{range .Tools}}<code>{{.}}</code> {{end}}<div class="small muted">by {{.GrantedBy}}{{if not .ExpiresAt.IsZero}} · expires {{until .ExpiresAt}}{{end}}</div></li>{{end}}</ul>
+    {{else}}<p class="empty">No grants for these agents.</p>{{end}}</div>
+</section>
+<div class="card"><h2>Activity</h2>
+  {{if $d.Concrete}}<ul class="plain">{{range $d.Concrete}}<li><a href="/activity?agent={{.}}">Timeline of <code>{{.}}</code> →</a></li>{{end}}</ul>
+  {{else}}<p class="empty">This policy names agents by glob only. Open a timeline from the <a href="/activity">decision log</a>.</p>{{end}}
+</div>
+{{end}}

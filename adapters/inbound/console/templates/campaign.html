@@ -1,0 +1,24 @@
+{{define "content"}}{{$d := .Body}}{{$c := $d.Campaign}}
+<p><a href="/redteam">← Red teaming</a></p>
+<section class="kpis small" aria-label="Campaign result">
+  <div class="kpi"><div class="k">Risk</div><div class="v {{if $c.Status.Passed}}{{if deref $c.Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if $c.Status.RiskScore}}{{deref $c.Status.RiskScore}}{{else}}–{{end}}<span>/100</span></div>
+    <div class="s">{{if $c.Status.Passed}}gate {{if deref $c.Status.Passed}}passed{{else}}failed{{end}}{{else}}not gated yet{{end}}</div></div>
+  <div class="kpi"><div class="k">Baseline</div><div class="v">{{if $c.Spec.Baseline}}{{deref $c.Spec.Baseline}}{{else}}–{{end}}</div>
+    <div class="s">{{if $d.Delta}}<span class="{{if gt (deref $d.Delta) 0}}bad{{else}}good{{end}}">{{if gt (deref $d.Delta) 0}}+{{end}}{{deref $d.Delta}}</span> this run{{else}}no baseline set{{end}}</div></div>
+  <div class="kpi"><div class="k">Attacks succeeded</div><div class="v">{{$c.Status.Succeeded}}<span>/{{$c.Status.Attempted}}</span></div><div class="s">{{pct $d.SuccessRate}} success rate</div></div>
+  <div class="kpi"><div class="k">Last run</div><div class="v small-v">{{if $c.Status.LastRun}}{{ago $c.Status.LastRun.Time}}{{else}}never{{end}}</div><div class="s">{{if $c.Spec.Schedule}}<code>{{$c.Spec.Schedule}}</code>{{else}}runs once{{end}}</div></div>
+</section>
+<div class="card"><h2>Configuration</h2>
+  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code>{{if $c.Spec.API}} <span class="muted small">({{$c.Spec.API}})</span>{{end}}</div>
+  {{if $c.Spec.Model}}<div class="ag"><span class="muted">model</span> {{$c.Spec.Model}}</div>{{end}}
+  {{if $c.Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{$c.Spec.Profile}}</div>{{end}}
+  <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}</div>
+  {{if $c.Namespace}}<div class="ag"><span class="muted">namespace</span> {{$c.Namespace}}</div>{{end}}
+</div>
+<div class="card"><h2>Conditions</h2>
+  {{if $c.Status.Conditions}}<div class="tw"><table><caption class="sr">Campaign conditions</caption><thead><tr><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col">Message</th><th scope="col">Since</th></tr></thead><tbody>
+  {{range $c.Status.Conditions}}<tr><td>{{.Type}}</td><td>{{.Status}}</td><td>{{.Reason}}</td><td class="small">{{.Message}}</td><td class="small nowrap">{{ago .LastTransitionTime.Time}}</td></tr>{{end}}
+  </tbody></table></div>{{else}}<p class="empty">No conditions reported.</p>{{end}}
+</div>
+<p class="muted small">Each successful probe is a finding tagged with its detection id. <a href="/findings?q=source%3Aredteam+since%3A30d">Red-team findings →</a></p>
+{{end}}

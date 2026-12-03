@@ -1,6 +1,6 @@
 # ADR-0025: A built-in web console
 
-- Status: Accepted (amends ADR-0008)
+- Status: Accepted (amends ADR-0008; amended by ADR-0033)
 - Date: 2026-12-02
 
 ## Context

@@ -327,8 +327,12 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 }
 
 func approvalJSON(x domain.Approval) map[string]any {
-	return map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
+	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
 		"arguments": x.Arguments, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+	if !x.Decided.IsZero() {
+		m["decided"] = x.Decided
+	}
+	return m
 }
 
 func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {

@@ -31,6 +31,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   arguments (caught: embedded substitution; residual documented in
   `docs/runtime-guard.md`: a lone ``echo `id` `` at paranoia 1).
 
+### Added (user guides)
+- `docs/guides/`: eight task-based guides for people using Cigua: getting
+  started, scanning in CI, protecting an LLM app with the guard, securing an
+  agent, red teaming, inventory and posture, the web console, and compliance
+  evidence. Every output and image comes from a real run.
+- `make docs-test` (`hack/docs/guides/`): runs each guide's commands in order
+  and fails if the output no longer matches what the guide shows. `vhs` tapes
+  in `hack/docs/guides/tapes/` regenerate the guide images.
+
 ### Added (launch track L2)
 - ml-detectors 0.4.0: Cigua's open prompt-injection model (`cigua-models`,
   Apache-2.0) as a third OR ensemble member (`CIGUA_MODEL_PI3`, threshold
@@ -47,6 +56,60 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   target before a lower F1, and rank measured sources before unmeasured
   ones.
 - `multilingual-pi` is listed as an internal suite (written for Cigua).
+
+### Added (console, ADR-0033)
+- New console pages, all read-only and without JavaScript:
+  - **Findings:** search with the query language, saved views, facets and
+    CSV/OCSF/SARIF downloads.
+  - **Activity:** the decision log, and per-agent timelines with the control
+    that decided and flow facts.
+  - **Quarantines & grants**, **Compliance evidence** (reads
+    `cigua compliance report` output) and **Audit log** (chain and checkpoint
+    verification).
+  - **Detail pages** for a detection id, an agent policy and a campaign.
+- Improvements to existing pages:
+  - **Overview:** verdicts per hour, pending approvals and quarantined
+    agents.
+  - **Approvals:** recent decisions, the argument digest, and arguments as
+    indented JSON.
+  - **Agents:** flags inventoried agents that no policy covers.
+  - **Inventory:** the AI system register, remediation, filters and paging.
+  - **Red team:** risk compared with the baseline, and the success rate.
+  - **Detectors:** filters, sorting and paging.
+- `cigua ui` flags `--store-api` (with `CIGUA_CONSOLE_QUERY_KEY`),
+  `--compliance` and `--audit`/`--audit-key`. Cluster mode reads
+  AgentQuarantines and AgentGrants.
+- Read-only console API tokens (`CIGUA_CONSOLE_API_TOKENS`) for
+  `GET /api/v1/coverage`.
+- Helm `console.queryKeySecret`, `console.apiTokensSecret` and
+  `console.allowFrom`.
+- Backstage plugin 0.2.0 with tabs: overview, posture, inventory, red team,
+  coverage, approvals (read-only), agents and findings. It must now be
+  mounted at `/cigua/*`.
+- The Scan API's approval JSON carries `decided`. The client gained
+  quarantine, export, facets and activity calls. `oscal.Read` reads Cigua's
+  OSCAL reports.
+- Accessibility and layout: skip link, `aria-current`, table captions,
+  labelled fields, visible focus, a layout for small screens, a print
+  stylesheet, and styled 401/403/404 pages. The header shows when the data
+  was read.
+- Threats T154 (API token scope), T155 (spoofed messages) and T156 (console
+  readers see findings).
+
+### Changed (console)
+- Each page reads only the sources it shows. Sources are cached for 15
+  seconds.
+- The message after a decision is a signed, per-user cookie; `?flash=` is no
+  longer read.
+
+### Security (console)
+- New `cigua-console` NetworkPolicy, with `networkPolicies.enabled`. Before
+  it, any pod that could reach the console could forge the trusted identity
+  header. Only `console.allowFrom` (default: `envoy-gateway-system`) may
+  reach the console now. Set it if your gateway runs elsewhere.
+
+### Fixed (console)
+- A denied approval's message read "denyd".
 
 ### Added (translation)
 - Opt-in translation pass in ml-detectors (`CIGUA_TRANSLATE=1`, ADR-0032).

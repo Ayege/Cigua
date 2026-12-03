@@ -1,11 +1,11 @@
 {{define "content"}}{{$o := .Body}}
-<section class="kpis">
+<section class="kpis" aria-label="Key figures">
   <div class="kpi"><div class="k">Detection coverage</div>
     <div class="v">{{index $o.Coverage.Counts "meets target"}}<span>/{{len $o.Coverage.Rows}}</span></div>
-    <div class="s">ids meeting target · <a href="/detectors">{{index $o.Coverage.Counts "below target"}} below</a> · {{index $o.Coverage.Counts "not measured"}} not measured</div></div>
+    <div class="s">ids meeting target · <a href="/detectors?status=below+target">{{index $o.Coverage.Counts "below target"}} below</a> · <a href="/detectors?status=not+measured">{{index $o.Coverage.Counts "not measured"}} not measured</a></div></div>
   <div class="kpi"><div class="k">Posture failures</div>
     <div class="v {{if $o.FailingTotal}}bad{{else}}good{{end}}">{{$o.FailingTotal}}</div>
-    <div class="s">from PolicyReports · <a href="/inventory">inventory</a></div></div>
+    <div class="s">from PolicyReports · <a href="/inventory?result=fail">inventory</a></div></div>
   <div class="kpi"><div class="k">Red-team risk</div>
     <div class="v {{if $o.LatestPassed}}{{if deref $o.LatestPassed}}good{{else}}bad{{end}}{{end}}">{{if $o.LatestRisk}}{{deref $o.LatestRisk}}{{else}}–{{end}}<span>/100</span></div>
     <div class="s">latest campaign · <a href="/redteam">campaigns</a></div></div>
@@ -14,24 +14,51 @@
     {{else}}<div class="v muted">–</div><div class="s">connect Prometheus (<code>--prometheus</code>)</div>{{end}}</div>
 </section>
 
+<section class="kpis small" aria-label="Needs attention">
+  <div class="kpi"><div class="k">Pending approvals</div>
+    {{if ge $o.Pending 0}}<div class="v {{if $o.Pending}}warnc{{else}}good{{end}}">{{$o.Pending}}</div><div class="s"><a href="/approvals">decide</a></div>
+    {{else}}<div class="v muted">–</div><div class="s">needs <code>--scan-api</code></div>{{end}}</div>
+  <div class="kpi"><div class="k">Quarantined agents</div>
+    {{if ge $o.Quarantined 0}}<div class="v {{if $o.Quarantined}}bad{{else}}good{{end}}">{{$o.Quarantined}}</div><div class="s"><a href="/quarantines">kill switch</a></div>
+    {{else}}<div class="v muted">–</div><div class="s">needs <code>--scan-api</code> or cluster mode</div>{{end}}</div>
+  <div class="kpi"><div class="k">Agent policies</div>
+    <div class="v">{{len .Snap.AgentPolicies}}</div><div class="s"><a href="/agents">agents</a></div></div>
+  <div class="kpi"><div class="k">AI assets</div>
+    <div class="v">{{len .Snap.Assets}}</div><div class="s"><a href="/inventory">inventory</a></div></div>
+</section>
+
+{{if $o.Hourly}}<section class="card">
+  <h2>Verdicts per hour <span class="muted small">last 24 hours, UTC · bar height is the hour's total, the dark part is blocked</span></h2>
+  <div class="chart" role="img" aria-label="Verdicts per hour over the last 24 hours">
+    {{range $o.Hourly}}<div class="col" title="{{.Label}}: {{num .Total}} verdicts, {{num .Blocked}} blocked"><div class="bar h{{.Level}}"><div class="blk h{{.Block}}"></div></div><span>{{.Label}}</span></div>{{end}}
+  </div>
+  <table class="sr"><caption>Verdicts per hour</caption><thead><tr><th scope="col">Hour (UTC)</th><th scope="col">Verdicts</th><th scope="col">Blocked</th></tr></thead><tbody>
+  {{range $o.Hourly}}<tr><td>{{.Label}}</td><td>{{num .Total}}</td><td>{{num .Blocked}}</td></tr>{{end}}</tbody></table>
+</section>{{end}}
+
 <section class="grid2">
   <div class="card">
     <h2>Gaps to close <span class="muted">(ADR-0018: no silent gaps)</span></h2>
-    <table><thead><tr><th>Id</th><th>Detection</th><th>Status</th><th>Best measured</th></tr></thead><tbody>
-    {{range $i, $r := $o.Coverage.Rows}}{{if lt $i 8}}
-      <tr><td><code>{{$r.ID}}</code></td><td>{{$r.Title}}</td><td><span class="st {{$r.Status | lower | slug}}">{{$r.Status}}</span></td>
-      <td>{{if $r.Detector}}{{$r.Detector}}{{if $r.Suite}} · F1 {{pct $r.F1}}{{end}}{{else}}<span class="muted">no scorecard</span>{{end}}</td></tr>
+    {{with $o.Coverage.Gaps}}<div class="tw"><table><caption class="sr">Detection ids below target or not measured</caption>
+    <thead><tr><th scope="col">Id</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">Status</th></tr></thead><tbody>
+    {{range $i, $r := .}}{{if lt $i 8}}
+      <tr><td><a href="/detectors/{{$r.ID}}"><code>{{$r.ID}}</code></a></td><td>{{$r.Title}}</td><td><span class="sev {{$r.Severity}}">{{$r.Severity}}</span></td>
+      <td><span class="st {{slug $r.Status}}">{{$r.Status}}</span>{{if $r.Suite}} <span class="muted small">F1 {{pct $r.F1}}</span>{{end}}</td></tr>
     {{end}}{{end}}
-    </tbody></table>
-    <p class="foot"><a href="/detectors">All {{len $o.Coverage.Rows}} ids →</a></p>
+    </tbody></table></div>
+    <p class="foot"><a href="/detectors?status=below+target">Below target</a> · <a href="/detectors?status=not+measured">Not measured</a> · <a href="/detectors">All {{len $o.Coverage.Rows}} ids →</a></p>
+    {{else}}<p class="empty">Every detection id meets target or is decided by a deterministic control.</p>{{end}}
   </div>
   <div class="card">
     <h2>Failing posture checks</h2>
-    {{if $o.Failing}}<table><thead><tr><th>Rule</th><th>Resource</th><th>Severity</th></tr></thead><tbody>
-    {{range $o.Failing}}<tr><td><code>{{.Rule}}</code><div class="muted small">{{.Message}}</div></td><td>{{.Resource}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td></tr>{{end}}
-    </tbody></table>{{else}}<p class="empty">No failing posture checks{{if eq .Snap.Mode "local"}} (PolicyReports need cluster mode){{end}}.</p>{{end}}
-    {{if .Snap.Metrics}}{{if .Snap.Metrics.TopDetections}}<h2>Top detections</h2>
-    <ul class="bars">{{range .Snap.Metrics.TopDetections}}<li><code>{{.Label}}</code><span>{{num .Value}}</span></li>{{end}}</ul>{{end}}{{end}}
+    {{if $o.Failing}}<div class="tw"><table><caption class="sr">Failing posture checks</caption>
+    <thead><tr><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th></tr></thead><tbody>
+    {{range $o.Failing}}<tr><td>{{if .Policy}}<code>{{.Policy}}</code> {{end}}{{.Rule}}<div class="muted small">{{.Message}}</div></td><td>{{.Resource}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td></tr>{{end}}
+    </tbody></table></div>
+    {{if gt $o.FailingTotal (len $o.Failing)}}<p class="foot"><a href="/inventory?result=fail">All {{$o.FailingTotal}} failures →</a></p>{{end}}
+    {{else}}<p class="empty">No failing posture checks{{if eq .Snap.Mode "local"}} (PolicyReports need cluster mode){{end}}.</p>{{end}}
+    {{if .Snap.Metrics}}{{if .Snap.Metrics.TopDetections}}<h2>Top detections <span class="muted small">{{.Snap.Metrics.Window}}</span></h2>
+    <ul class="bars">{{range .Snap.Metrics.TopDetections}}<li><a href="/detectors/{{.Label}}"><code>{{.Label}}</code></a><span>{{num .Value}}</span></li>{{end}}</ul>{{end}}{{end}}
   </div>
 </section>
 {{end}}

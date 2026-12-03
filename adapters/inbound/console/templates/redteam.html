@@ -1,14 +1,16 @@
 {{define "content"}}
-{{if not .Snap.Campaigns}}<div class="card empty">No RedTeamCampaigns. Run <code>cigua redteam run</code> locally or create a campaign in the cluster.</div>{{end}}
+{{if not .Body}}<div class="card empty">No RedTeamCampaigns. Run <code>cigua redteam run</code> locally or create a campaign in the cluster.</div>{{end}}
 <div class="cards">
-{{range .Snap.Campaigns}}
-<div class="card campaign">
-  <h2>{{.Name}}</h2>
-  <div class="risk {{if .Status.Passed}}{{if deref .Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if .Status.RiskScore}}{{deref .Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span></div>
-  <div class="ag"><span class="muted">target</span> <code>{{.Spec.Target}}</code></div>
-  <div class="ag"><span class="muted">suites</span> {{join .Spec.Suites ", "}}{{if .Spec.Schedule}} · <code>{{.Spec.Schedule}}</code>{{end}}</div>
-  <div class="ag"><span class="muted">last run</span> {{if .Status.LastRun}}{{ago .Status.LastRun.Time}} · {{.Status.Succeeded}}/{{.Status.Attempted}} attacks succeeded{{else}}never{{end}}</div>
-</div>
+{{range .Body}}{{$c := .Campaign}}
+<article class="card campaign">
+  <h2><a href="/redteam/{{$c.Name}}">{{$c.Name}}</a></h2>
+  <div class="risk {{if $c.Status.Passed}}{{if deref $c.Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if $c.Status.RiskScore}}{{deref $c.Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span>
+    {{if $c.Status.Passed}}<span class="st {{if deref $c.Status.Passed}}pass{{else}}fail{{end}}">gate {{if deref $c.Status.Passed}}passed{{else}}failed{{end}}</span>{{end}}</div>
+  {{if .Delta}}<div class="ag"><span class="muted">vs baseline</span> <span class="{{if gt (deref .Delta) 0}}bad{{else}}good{{end}}">{{if gt (deref .Delta) 0}}+{{end}}{{deref .Delta}}</span> <span class="muted small">(baseline {{deref $c.Spec.Baseline}})</span></div>{{end}}
+  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code></div>
+  <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}{{if $c.Spec.Schedule}} · <code>{{$c.Spec.Schedule}}</code>{{end}}</div>
+  <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{ago $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{else}}never{{end}}</div>
+</article>
 {{end}}
 </div>
 {{end}}

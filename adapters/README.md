@@ -2,14 +2,19 @@
 
 Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 
-- `inbound/`: grpc, http Scan API, cli, ext_proc, k8s reconcilers.
+- `inbound/`: grpc, http Scan API, cli, ext_proc, k8s reconcilers, and the
+  web console (`console/`: server-rendered pages, no JavaScript; ADR-0025,
+  ADR-0033).
 - `outbound/`: plugin runtime, opa, knative, otel, cosign, k8s, oci,
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   store (file stores, including the advisory cache and alert suppressions),
   events (CloudEvents and alert channels: webhook, Slack, PagerDuty), credentials (credential
   broker sources, Phase 17), containment (Tetragon, Falco and NetworkPolicy
   rendering), audit (hash-chained audit log), evidence (compliance evidence
-  collectors).
-- `present/`: OCSF, SARIF, CycloneDX, PolicyReport, CLI table/JSON.
+  collectors), consoledata (the console's read model: Kubernetes, scorecards,
+  Prometheus, Scan API, findings store, compliance reports, audit log),
+  scanapi (Scan API and store client).
+- `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
+  CLI table/JSON.
 
 Starts in Phase 1 (presenters, plugin runtime).

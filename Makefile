@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln
+.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test
 
 all: ci
 
@@ -98,6 +98,13 @@ fuzz:
 # Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build
 	hack/bench/ci-gate.sh
+
+# Runs every user guide in docs/guides end to end and checks the output each
+# guide shows (hack/docs/guides).
+docs-test: build
+	$(GO) build -o bin/mockllm ./hack/mockllm
+	$(GO) build -o bin/mockmcp ./hack/mockmcp
+	hack/docs/guides/run-all.sh
 
 clean:
 	rm -rf bin
