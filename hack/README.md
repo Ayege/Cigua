@@ -5,6 +5,7 @@ Build-time tools, never shipped. Both run in `make ci` and CI, and both are stdl
 - `arch-lint/`: enforces the Clean Architecture dependency rule in `core/` (ADR-0003).
 - `maturity-gate/`: checks go.mod, Helm chart dependencies and the plugin index against `allowlist.txt` (ADR-0001).
 - `coverage-gate.sh`: coverage ratchet used by `make coverage` (floors in the Makefile).
+- `e2e/lifecycle.sh`: detector lifecycle without containers (ADR-0035): a shadow disagreement in the view and metric, `shadowPercent` sampling, `bench check` recording `bench_regression` in a local store, and feedback through a store-mode worker (masking, keys, review, export, gate).
 - `bench/ci-gate.sh`: Cigua Bench gate for the Coraza plugin, the built-in scanners, the built-in detectors and the whole guard (bypass suite with absolute targets, residual suite regression-only), used by `make bench-gate` and CI (ADR-0009).
 - `bench/fetch-datasets.sh`: fetches the public Bench suites at pinned revisions (licenses checked) into `bench/datasets/external/`; `--check` only reports datasets whose upstream moved (exit 3), for the daily intel workflow.
 - `bench/scanner_corpus.py`: generates the scanner corpus and suite in `bench/datasets/scanners/`.

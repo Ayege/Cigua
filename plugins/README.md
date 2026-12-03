@@ -61,4 +61,11 @@ only messages the original reading would flag are translated, so quiet
 non-English traffic pays no translation time; `always` translates every
 non-English message, about 0.7 s each on CPU
 ([ADR-0032](../docs/adr/0032-translation-pass.md)).
+`CIGUA_MODEL_MT_CT2=DIR` uses a CTranslate2 int8 conversion of the
+translation model instead (0.3 s, same decisions on the multilingual and
+deepset-pi suites): `ct2-transformers-converter --model facebook/m2m100_418M
+--quantization int8 --output_dir DIR`.
+A request with the attribute `mask_only=true` runs only Presidio and
+returns the content with personal data, names and places masked; `cigua
+feedback` uses it before a reported prompt is stored (ADR-0035).
 `asr-extractor` and `garak` are `community` until they have scorecards.

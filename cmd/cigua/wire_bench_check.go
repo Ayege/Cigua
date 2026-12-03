@@ -12,6 +12,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/events"
+	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/store"
@@ -88,10 +89,11 @@ func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
 	config := fs.String("config", "", "checks file (required)")
 	out := fs.String("out", "", "directory to store the new scorecards in (\"\" = do not store)")
 	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink for bench_regression decision events (default $K_SINK)")
+	storeDir := fs.String("store", env.Getenv("CIGUA_STORE_DIR"), "local store directory to record bench_regression events in (search it with cigua decisions --store)")
 	intelDir := fs.String("intel-dir", "", "threat-intel cache for built-in package checks")
 	only := fs.String("only", "", "comma list of check names to run (default all)")
 	if fs.Parse(args) != nil || *config == "" {
-		fmt.Fprintln(env.Err, "usage: cigua bench check --config FILE [--out DIR] [--sink URL]")
+		fmt.Fprintln(env.Err, "usage: cigua bench check --config FILE [--out DIR] [--sink URL] [--store DIR]")
 		return 2
 	}
 	checks, err := loadBenchChecks(*config)
@@ -104,10 +106,22 @@ func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	var decisions *app.DecisionLog
+	var pubs findingstore.TeeDecisions
 	if *sink != "" {
-		decisions = &app.DecisionLog{Publisher: &events.CloudEvents{Sink: *sink, Source: "cigua/bench", Catalog: env.Catalog,
-			Product: cliProduct(env)}, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+		pubs = append(pubs, &events.CloudEvents{Sink: *sink, Source: "cigua/bench", Catalog: env.Catalog, Product: cliProduct(env)})
+	}
+	if *storeDir != "" {
+		st, err := findingstore.OpenStore(*storeDir, env.Catalog, 30*24*time.Hour)
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		defer func() { _ = st.Close() }()
+		pubs = append(pubs, st)
+	}
+	var decisions *app.DecisionLog
+	if len(pubs) > 0 {
+		decisions = &app.DecisionLog{Publisher: pubs, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	}
 	want := map[string]bool{}
 	for _, n := range strings.Split(*only, ",") {

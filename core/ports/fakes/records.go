@@ -120,3 +120,30 @@ func (n *Notifier) Notify(_ context.Context, ch string, a domain.Alert) error {
 	n.Sent[ch] = append(n.Sent[ch], a)
 	return nil
 }
+
+// Feedback is an in-memory ports.FeedbackStore.
+type Feedback struct {
+	mu    sync.Mutex
+	cases []domain.FeedbackCase
+}
+
+// List implements ports.FeedbackStore.
+func (m *Feedback) List(context.Context) ([]domain.FeedbackCase, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]domain.FeedbackCase(nil), m.cases...), nil
+}
+
+// Put implements ports.FeedbackStore.
+func (m *Feedback) Put(_ context.Context, c domain.FeedbackCase) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.cases {
+		if m.cases[i].ID == c.ID {
+			m.cases[i] = c
+			return nil
+		}
+	}
+	m.cases = append(m.cases, c)
+	return nil
+}

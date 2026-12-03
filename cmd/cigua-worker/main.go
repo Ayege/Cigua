@@ -13,12 +13,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/events"
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	outevents "github.com/ayege/cigua/adapters/outbound/events"
+	"github.com/ayege/cigua/adapters/outbound/feedbackfile"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
 	"github.com/ayege/cigua/adapters/outbound/opa"
@@ -42,6 +44,7 @@ func main() {
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume)")
 	names := flag.Bool("sync-names", false, "sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004)")
 	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists")
+	maskEP := flag.String("feedback-mask-endpoint", os.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places in feedback cases (ADR-0035)")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "store findings and decisions from the bus here and serve search over them")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
 	allowAnon := flag.Bool("allow-unauthenticated-query-api", false, "serve search without keys on a non-loopback address (not recommended)")
@@ -101,8 +104,18 @@ func main() {
 		if alerts != nil {
 			go alerts.Run(ctx, *alertEvery, func(err error) { log.Error("alerts", "err", err) })
 		}
+		fb := &app.Feedback{Store: &feedbackfile.Store{Path: filepath.Join(*storeDir, "feedback.jsonl")}, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+		if *maskEP != "" {
+			g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: "mask", Kind: "Detector", Endpoint: *maskEP}})
+			if err != nil {
+				log.Error("feedback masking detector", "err", err)
+				os.Exit(1)
+			}
+			defer g.Close()
+			fb.Masker, fb.MaskDetector = g, "mask"
+		}
 		api := &httpapi.API{Principals: principals, Locked: locked, Query: &httpapi.QueryAPI{Findings: st.Findings, Decisions: st.Decisions,
-			Catalog: cat, Views: catalog.Views(), Product: product, Suppressions: sup, Alerts: alerts}}
+			Catalog: cat, Views: catalog.Views(), Product: product, Suppressions: sup, Alerts: alerts, Feedback: fb}}
 		mux.Handle("/v1/", api.Handler())
 	}
 	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}

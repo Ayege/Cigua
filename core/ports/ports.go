@@ -21,6 +21,9 @@ type DetectorRef struct {
 	// shadow is evaluated in addition to every live detector.
 	Shadow   bool
 	Replaces string
+	// ShadowPercent is the share of inspections a shadow detector sees,
+	// 1 to 100; 0 means every inspection.
+	ShadowPercent int
 }
 
 // DetectResult is a detector's answer.

@@ -37,6 +37,9 @@ type InspectContent struct {
 	// ShadowObserver, if set, is told the outcome of every shadow
 	// evaluation (ADR-0035): "agree", "disagree" or "error". For metrics.
 	ShadowObserver func(detector, outcome string)
+	// ShadowRoll returns a number in [0, 100) to sample shadow detectors
+	// with ShadowPercent set (default math/rand). Tests replace it.
+	ShadowRoll func() int
 
 	shadowWG sync.WaitGroup
 }

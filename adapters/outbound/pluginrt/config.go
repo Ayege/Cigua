@@ -29,6 +29,9 @@ type PluginSpec struct {
 	// names the live detector it is a candidate for.
 	Shadow   bool   `json:"shadow,omitempty"`
 	Replaces string `json:"replaces,omitempty"`
+	// ShadowPercent is the share of inspections the shadow sees, 1 to 100
+	// (default 100): each shadow adds one plugin call per inspection.
+	ShadowPercent int `json:"shadowPercent,omitempty"`
 }
 
 // Config is a plugins file (cigua-plugins.yaml).
@@ -58,6 +61,9 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if p.Replaces != "" && !p.Shadow {
 			return c, fmt.Errorf("%s: plugin %s: replaces needs shadow: true", path, p.Name)
+		}
+		if p.ShadowPercent != 0 && (!p.Shadow || p.ShadowPercent < 1 || p.ShadowPercent > 100) {
+			return c, fmt.Errorf("%s: plugin %s: shadowPercent needs shadow: true and a value from 1 to 100", path, p.Name)
 		}
 		if p.Replaces == p.Name && p.Name != "" {
 			return c, fmt.Errorf("%s: plugin %s cannot replace itself", path, p.Name)

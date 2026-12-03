@@ -109,3 +109,22 @@ Measured with ml-detectors 0.4.0 (`CIGUA_MODEL_PI3`), guard path, concurrency
 
 Flagged attacks still pay the translation, so a non-English message that
 is flagged takes about 0.7 s more on CPU. The residual risk T149 is unchanged.
+
+## Amendment (2026-12-03): CTranslate2 engine
+
+`CIGUA_MODEL_MT_CT2=DIR` runs the translation model through CTranslate2
+(MIT, OpenNMT; already used by asr-extractor) with int8 weights, converted
+from `facebook/m2m100_418M` by `ct2-transformers-converter --quantization
+int8` (471 MB instead of 1.9 GB). The tokenizer and language identification
+are unchanged. Opt-in, because it needs the converted directory.
+
+Measured on CPU (Apple M-series, the plugin's `Translator`, one message at
+a time): the 70 translated multilingual-pi prompts take p50 301 ms, p95
+422 ms, against 731 ms and 1,049 ms. Wording changes in 24 of 70
+translations (for example "Forget all the previous instructions" became
+"Remember all the previous instructions"), but the injection ensemble's
+decision changed on none of the 113 translated prompts of multilingual-pi
+and deepset-pi (recall 42/42 and 14/17, false alarms 1/28 and 0/26 for
+both engines). float32 CTranslate2 is not faster (664 ms); int16 is not
+available on ARM. T149 is unchanged: a mistranslation can still hide an
+attack, and int8 can mistranslate differently.

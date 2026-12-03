@@ -102,6 +102,13 @@ store:
     # With rules set the store may reach DNS and HTTPS (Slack, PagerDuty);
     # add in-cluster receivers here.
     egressTo: []
+  # Feedback cases (ADR-0035, `cigua feedback --api`) live on the store
+  # volume. maskEndpoint (host:port of an ml-detectors plugin) also masks
+  # names and places with Presidio before a case is stored; maskEgressTo
+  # lists the NetworkPolicy peers that reach it.
+  feedback:
+    maskEndpoint: ""
+    maskEgressTo: []
 
 # Extractor plugins (Phase 15): media and documents become text for the
 # detectors. Disabled by default; enable the ones you need. No egress

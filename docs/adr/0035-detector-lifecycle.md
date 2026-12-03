@@ -130,3 +130,34 @@ new misses on real traffic.
 - Shadow mode compares decisions only. It cannot tell which side was right.
   Disagreements are candidates for `cigua feedback`, reviewed like any other
   report.
+
+## Amendment (2026-12-03): worker API, sampling, masking plugin
+
+Closes backlog items B12 (API part), B14 to B18:
+
+- **Feedback on the worker.** A store-mode worker serves `GET /v1/feedback`,
+  `POST /v1/feedback` and `POST /v1/feedback/{id}/review`, with the cases
+  in `<store-dir>/feedback.jsonl`. Query and approver keys may report and
+  list; only approver keys receive case content, review (never their own
+  report) and export. Application keys get 403. Reports and reviews are
+  audited, and refused when the audit log is set and unavailable. Every
+  `cigua feedback` command takes `--api URL`.
+- **Masking plugin.** `cigua feedback add --mask-endpoint` and the worker's
+  `-feedback-mask-endpoint` call an ml-detectors plugin after the pattern
+  mask, with the attribute `mask_only=true`. The plugin then runs only
+  Presidio, with names and places added, and returns the masked text. If
+  the call fails, the case is refused rather than stored less masked.
+- **Shadow sampling.** `shadowPercent` (1 to 100, plugins file and
+  `CiguaPlugin`) limits a shadow detector to a random share of inspections.
+  Streaming window passes never run shadows; the final pass does.
+- **Route on the Scan API.** `POST /v1/scan` passes its `route` to the
+  content attributes, so shadow events and findings from that path carry
+  it.
+- **Local bench events.** `cigua bench check --store DIR` records
+  `bench_regression` events in a local store, beside or instead of the
+  sink.
+- **End-to-end test.** `hack/e2e/lifecycle.sh` covers all of the above
+  without containers (16 checks).
+
+Still open (see `docs/backlog.md`): a console page and a one-step "report
+this decision" action (B12, B13), a kind run of the Helm CronJob (B17).
