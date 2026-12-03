@@ -1,0 +1,44 @@
+package fakes
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// Sessions is an in-memory ports.SessionStore without expiry.
+type Sessions struct {
+	mu sync.Mutex
+	m  map[string]domain.SessionState
+	// Err, if set, is returned by every Update.
+	Err error
+}
+
+// Update implements ports.SessionStore.
+func (s *Sessions) Update(_ context.Context, key string, _ time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+	if s.Err != nil {
+		return domain.SessionState{}, s.Err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]domain.SessionState{}
+	}
+	st := s.m[key]
+	fn(&st)
+	s.m[key] = st
+	return st, nil
+}
+
+// Keys returns the stored keys (tests).
+func (s *Sessions) Keys() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.m))
+	for k := range s.m {
+		out = append(out, k)
+	}
+	return out
+}

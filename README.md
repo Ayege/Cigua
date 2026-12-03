@@ -95,7 +95,7 @@ flowchart LR
 | Module | What you get | Status |
 |---|---|---|
 | **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover, rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
-| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded | ✅ |
+| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded. Opt-in session assessment catches attacks that only show across turns: crescendo escalation, probing after blocks, slow exfiltration | ✅ |
 | **Multimodal** | Images (OCR), audio (speech-to-text) and documents (PDF and Office, including hidden text) turned into text once, by sandboxed extractor plugins, so every detector covers them. Remote URLs are never fetched | ◐ mostly done |
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals, credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
@@ -383,6 +383,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/state-shared.sh` | Two guard replicas on kind share state: an approval requested on one, decided on the other, is used once; a quarantine reaches the other replica in under a second; `maxCalls` holds across both |
 | `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`CG-PI-004`, `CG-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
 | `hack/e2e/phase20-compliance.sh` | Signed, schema-valid OSCAL report for the EU AI Act; every control has evidence or a named gap; a tampered audit record is detected |
+| `go test ./adapters/inbound/guard -run TestGuardSessionCrescendo` · `hack/e2e/phase18-session.sh` | A 6-turn crescendo that passes every single-turn check is blocked by turn 4; probing after blocks is stopped per session and per identity; slow exfiltration is blocked; the decision log holds no content (14 checks) |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
@@ -419,6 +420,11 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
     `cigua feedback --api`), with names and places masked by Presidio when
     a masking endpoint is set;
   - a gated retraining cycle in `cigua-models` (`make cycle`).
+
+- Session assessment across turns
+  ([ADR-0036](docs/adr/0036-session-assessment.md), Phase 18 started):
+  crescendo escalation (`CG-MT-001`), probing after blocks (`CG-MT-002`)
+  and slow exfiltration (`CG-EXF-003`), opt-in per profile.
 
 **Mostly done:**
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end

@@ -15,7 +15,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   Prometheus, Scan API, findings store with alert rules and suppressions,
   compliance reports, audit log, threat-intel cache, skill trust),
   scanapi (Scan API and store client), feedbackfile (reported misses and
-  false positives awaiting review, JSON Lines, ADR-0035).
+  false positives awaiting review, JSON Lines, ADR-0035), sessionstore
+  (per-session features for session assessment, in memory, ADR-0036).
 - `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
   CLI table/JSON.
 

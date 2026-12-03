@@ -101,6 +101,41 @@ type SecurityProfileSpec struct {
 	Multimodal *MultimodalSpec `json:"multimodal,omitempty"`
 	// Streaming selects how streamed (SSE) responses are inspected (ADR-0031).
 	Streaming *StreamingSpec `json:"streaming,omitempty"`
+	// Session turns on assessment across turns (ADR-0036): escalation
+	// (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration
+	// (CG-EXF-003). Off when unset.
+	Session *SessionSpec `json:"session,omitempty"`
+}
+
+// SessionSpec configures session assessment. Zero fields take the defaults.
+type SessionSpec struct {
+	Enabled bool `json:"enabled,omitempty"`
+	// Floor is the score (0..1, default "0.2") at or above which a turn is
+	// suspicious and personal data counts toward slow exfiltration.
+	Floor string `json:"floor,omitempty"`
+	// MinTurns suspicious turns among the last Window (defaults 3 and 6),
+	// rising by at least MinRise (default "0.1"), trip CG-MT-001.
+	// +kubebuilder:validation:Minimum=2
+	MinTurns int `json:"minTurns,omitempty"`
+	// +kubebuilder:validation:Minimum=2
+	// +kubebuilder:validation:Maximum=16
+	Window  int    `json:"window,omitempty"`
+	MinRise string `json:"minRise,omitempty"`
+	// MaxBlocks blocked prompts of a session, or MaxIdentityBlocks of an
+	// identity, within BlockWindowSeconds trip CG-MT-002 (defaults 3, 10, 600).
+	// +kubebuilder:validation:Minimum=1
+	MaxBlocks int `json:"maxBlocks,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	MaxIdentityBlocks int `json:"maxIdentityBlocks,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	BlockWindowSeconds int `json:"blockWindowSeconds,omitempty"`
+	// ExfilCount unredacted personal-data passes within TTLSeconds trip
+	// CG-EXF-003 (default 5).
+	// +kubebuilder:validation:Minimum=1
+	ExfilCount int `json:"exfilCount,omitempty"`
+	// TTLSeconds keeps a session after its last turn (default 1800).
+	// +kubebuilder:validation:Minimum=60
+	TTLSeconds int `json:"ttlSeconds,omitempty"`
 }
 
 // StreamingSpec configures streamed-response inspection.

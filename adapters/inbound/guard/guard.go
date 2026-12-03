@@ -71,8 +71,12 @@ type Meta struct {
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
 	Session   string // task or session id (x-cigua-session), for plan conformance
-	Method    string // HTTP method (signing forwarded AWS requests)
-	Grounding []byte // reference context for grounding checks
+	// Conversation is the fingerprint of a chat conversation without a
+	// session id (Outcome.Conversation of the request), for session
+	// assessment of the response (ADR-0036).
+	Conversation string
+	Method       string // HTTP method (signing forwarded AWS requests)
+	Grounding    []byte // reference context for grounding checks
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
 	System []byte
@@ -94,6 +98,9 @@ type Outcome struct {
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
 	System   []byte // request system text (for the response prompt-leak rule)
+	// Conversation is the request's conversation fingerprint (ADR-0036):
+	// pass it as Meta.Conversation when inspecting the response.
+	Conversation string
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
 	// Decoded reports that the body arrived Content-Encoded and was decoded
@@ -152,6 +159,10 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		out.Body = b
 		return out
 	}
+	if m.Session == "" && m.Conversation == "" {
+		m.Conversation = conversationOf(m, p)
+	}
+	out.Conversation = m.Conversation
 	e.extractParts(ctx, m, prof, p, protocolOf(f), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(f), &out)
 	if out.Action != domain.ActionBlock {
@@ -268,6 +279,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, app.AttrSession: m.Session, "format": string(p.format)}
 		if role != "" {
 			attrs["role"] = role
+		}
+		if m.Conversation != "" {
+			attrs[app.AttrConversation] = m.Conversation
 		}
 		if source != "" {
 			// Text extracted from a part: core derives the multimodal ids

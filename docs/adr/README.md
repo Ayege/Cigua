@@ -38,3 +38,4 @@ new ADR that supersedes it and update the old one's status.
 | [0033](0033-console-pages-and-api-tokens.md) | Console pages for stored data, and read-only API tokens | Accepted |
 | [0034](0034-documentation-site.md) | Documentation site built from docs/ with MkDocs | Accepted |
 | [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode, retraining | Accepted |
+| [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |

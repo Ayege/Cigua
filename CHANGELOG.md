@@ -5,6 +5,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (session assessment across turns, ADR-0036)
+
+- Phase 18 started (WP 18.1–18.3). Opt-in per profile (`spec.session`),
+  the guard and Scan API assess attacks that only show across turns:
+  - `CG-MT-001` multi-turn escalation: suspicious turns whose scores climb
+    while each stays below its threshold (crescendo);
+  - `CG-MT-002` probing after blocks, per session and per identity across
+    sessions; the lockout ends when the blocks age out;
+  - `CG-EXF-003` slow exfiltration: personal data passing unredacted
+    repeatedly in a session.
+- `SessionStore` port with an in-memory adapter (`sessionstore`): per turn
+  a hash, score, direction and time, never the text; bounded, expiring.
+- Conversation fingerprint for chat APIs without `X-Cigua-Session`
+  (route, identity, system prompt, first user message and first reply),
+  carried from request to response by the ext_proc server and local proxy.
+- `input.session` in the runtime Rego decision for custom policy.
+- `app.PartialInspection` replaces `app.WithoutShadow`: streaming window
+  passes run no shadows and record no session turns.
+- Tests: `TestSessionCrescendo` and `TestGuardSessionCrescendo` (a 6-turn
+  crescendo passing every single-turn check is blocked by turn 4),
+  `hack/e2e/phase18-session.sh` (14 checks).
+
 ### Changed (user guides follow the new console pages)
 
 - Guide 07 (console) now runs the guard with a local findings store

@@ -40,6 +40,9 @@ type InspectContent struct {
 	// ShadowRoll returns a number in [0, 100) to sample shadow detectors
 	// with ShadowPercent set (default math/rand). Tests replace it.
 	ShadowRoll func() int
+	// Sessions assesses turns across a session (ADR-0036) for profiles
+	// that turn it on. Optional.
+	Sessions *AssessSession
 
 	shadowWG sync.WaitGroup
 }
@@ -83,8 +86,13 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	}
 
 	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
+	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
+	dets = append(dets, sdets...)
 
 	input := uc.decisionInput(p, c, dets, failed)
+	if turn != nil {
+		input["session"] = sessionInput(turn)
+	}
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Profile: p.Name}
 
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input)
@@ -100,6 +108,9 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
+	if serr != nil {
+		v.Reasons = append(v.Reasons, serr.Error())
+	}
 
 	fired := map[string]bool{}
 	for _, id := range toStrings(dec.Extra["fired"]) {
@@ -145,6 +156,9 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 			v.Action = domain.ActionBlock
 			v.Reasons = append(v.Reasons, "redaction requested but no detector returned redacted content")
 		}
+	}
+	if err := uc.Sessions.Record(ctx, turn, c, dets, v); err != nil {
+		v.Reasons = append(v.Reasons, err.Error())
 	}
 	if uc.Publisher != nil && len(v.Findings) > 0 {
 		if err := uc.Publisher.Publish(ctx, v.Findings...); err != nil {

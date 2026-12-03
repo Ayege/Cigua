@@ -320,3 +320,12 @@ type FeedbackStore interface {
 	// Put adds a case or replaces the case with the same id.
 	Put(ctx context.Context, c domain.FeedbackCase) error
 }
+
+// SessionStore keeps per-session features for assessment across turns
+// (ADR-0036): hashes, scores and times, never content (SEC-08).
+type SessionStore interface {
+	// Update applies fn to the state under key atomically (a missing or
+	// expired key starts empty) and returns the state fn left. ttl is how
+	// long the state is kept after this update.
+	Update(ctx context.Context, key string, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error)
+}

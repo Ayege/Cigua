@@ -85,6 +85,7 @@ func (p *Proxy) Handler() http.Handler {
 			r.Header.Set(k, v)
 		}
 		m.System = out.System
+		m.Conversation = out.Conversation
 		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt
 		}

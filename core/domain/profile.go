@@ -40,6 +40,8 @@ type Profile struct {
 	Multimodal MultimodalPolicy
 	// Streaming selects how streamed responses are inspected (ADR-0031).
 	Streaming StreamingPolicy
+	// Session turns on assessment across turns (ADR-0036). Off by default.
+	Session SessionPolicy
 }
 
 // StreamMode selects buffered or windowed inspection of streamed responses.
