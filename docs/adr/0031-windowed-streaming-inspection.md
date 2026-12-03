@@ -84,7 +84,9 @@ Constraints:
   attacks but delays the first tokens by about two windows of output.
 - Measured end to end through the local guard (40 ms per event, 1024-byte
   window): first tokens after 0.68 s of a 2.2 s reply, against 2.2 s in
-  buffered mode.
+  buffered mode. Through a real Envoy 1.40.2 (`hack/e2e/streaming.sh`, mode
+  override to STREAMED): first tokens after 0.63 s of 2.15 s; the late
+  `curl | sh` and the denied tool call were never released.
 - Every streamed chunk is one ext_proc round trip. The existing
   `message_timeout` applies to each chunk.
 - Encoded streams (gzip) cannot be decoded chunk by chunk and stay buffered.

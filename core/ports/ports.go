@@ -14,6 +14,13 @@ type DetectorRef struct {
 	Version    string               // plugin version (from Describe)
 	Detections []domain.DetectionID // catalog ids it implements (from Describe)
 	Directions []domain.Direction   // empty means all
+	// Shadow detectors (ADR-0035) never decide: they run after the verdict,
+	// off the request path, and their would-be decision is compared with the
+	// live one. Replaces names the live detector a shadow is a candidate for
+	// (its detections are left out of the shadow decision); empty means the
+	// shadow is evaluated in addition to every live detector.
+	Shadow   bool
+	Replaces string
 }
 
 // DetectResult is a detector's answer.
@@ -302,4 +309,11 @@ type CheckpointAnchor interface {
 type AnchorReceiptStore interface {
 	AppendReceipt(ctx context.Context, r domain.AnchorReceipt) error
 	Receipts(ctx context.Context) ([]domain.AnchorReceipt, error)
+}
+
+// FeedbackStore keeps reported misses and false positives (ADR-0035).
+type FeedbackStore interface {
+	List(ctx context.Context) ([]domain.FeedbackCase, error)
+	// Put adds a case or replaces the case with the same id.
+	Put(ctx context.Context, c domain.FeedbackCase) error
 }

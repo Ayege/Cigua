@@ -77,6 +77,8 @@ Defined once in `catalog/views.yaml`:
 - `pending-approvals`
 - `blocked-tool-calls`
 - `kill-switch`
+- `shadow-disagreements`: a shadow detector would have decided differently (ADR-0035)
+- `bench-regressions`: a scheduled Bench check failed its gate (ADR-0035)
 
 Use them with `--view NAME` or `?view=NAME`. Extra terms narrow the view.
 

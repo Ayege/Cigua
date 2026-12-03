@@ -1,0 +1,207 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/events"
+	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/wiring"
+)
+
+func init() {
+	registry = append(registry, func() []cli.Command {
+		return []cli.Command{{Name: "bench check", Summary: "scheduled quality checks: run, gate against baselines, publish bench_regression events (--config FILE)", Run: runBenchCheck}}
+	})
+}
+
+// benchChecksFile is the --config file of `cigua bench check` (ADR-0035).
+type benchChecksFile struct {
+	Checks []benchCheckSpec `json:"checks"`
+}
+
+type benchCheckSpec struct {
+	Name      string  `json:"name"`
+	Detector  string  `json:"detector"`
+	Endpoint  string  `json:"endpoint,omitempty"`
+	TLS       bool    `json:"tls,omitempty"`
+	Builtin   bool    `json:"builtin,omitempty"`
+	Suite     string  `json:"suite"`
+	Baseline  string  `json:"baseline,omitempty"`
+	Threshold float64 `json:"threshold,omitempty"`
+	Mutations string  `json:"mutations,omitempty"`
+	// Timeout is the per-call timeout (default 10s); Concurrency defaults to 2.
+	Timeout     string `json:"timeout,omitempty"`
+	Concurrency int    `json:"concurrency,omitempty"`
+	Limits      struct {
+		MaxF1Drop    float64 `json:"maxF1Drop,omitempty"`
+		MaxFPRRise   float64 `json:"maxFPRRise,omitempty"`
+		P95Budget    string  `json:"p95Budget,omitempty"`
+		MaxErrorRate float64 `json:"maxErrorRate,omitempty"`
+	} `json:"limits,omitempty"`
+	Targets map[string]struct {
+		MinF1     float64 `json:"minF1,omitempty"`
+		MinRecall float64 `json:"minRecall,omitempty"`
+		MaxFPR    float64 `json:"maxFPR,omitempty"`
+	} `json:"targets,omitempty"`
+}
+
+func loadBenchChecks(path string) ([]benchCheckSpec, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- the operator names the file
+	if err != nil {
+		return nil, err
+	}
+	var f benchChecksFile
+	if err := yaml.UnmarshalStrict(b, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	seen := map[string]bool{}
+	for i, c := range f.Checks {
+		switch {
+		case c.Name == "" || c.Detector == "" || c.Suite == "":
+			return nil, fmt.Errorf("%s: check %d needs name, detector and suite", path, i)
+		case (c.Endpoint == "") == !c.Builtin:
+			return nil, fmt.Errorf("%s: check %s needs exactly one of endpoint and builtin", path, c.Name)
+		case seen[c.Name]:
+			return nil, fmt.Errorf("%s: duplicate check %s", path, c.Name)
+		}
+		seen[c.Name] = true
+	}
+	return f.Checks, nil
+}
+
+func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench check")
+	config := fs.String("config", "", "checks file (required)")
+	out := fs.String("out", "", "directory to store the new scorecards in (\"\" = do not store)")
+	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink for bench_regression decision events (default $K_SINK)")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache for built-in package checks")
+	only := fs.String("only", "", "comma list of check names to run (default all)")
+	if fs.Parse(args) != nil || *config == "" {
+		fmt.Fprintln(env.Err, "usage: cigua bench check --config FILE [--out DIR] [--sink URL]")
+		return 2
+	}
+	checks, err := loadBenchChecks(*config)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	pol, err := opa.New()
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	var decisions *app.DecisionLog
+	if *sink != "" {
+		decisions = &app.DecisionLog{Publisher: &events.CloudEvents{Sink: *sink, Source: "cigua/bench", Catalog: env.Catalog,
+			Product: cliProduct(env)}, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	}
+	want := map[string]bool{}
+	for _, n := range strings.Split(*only, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			want[n] = true
+		}
+	}
+	failed, errored := 0, 0
+	for _, c := range checks {
+		if len(want) > 0 && !want[c.Name] {
+			continue
+		}
+		res, err := runOneCheck(ctx, env, c, pol, decisions, *out, *intelDir)
+		switch {
+		case err != nil:
+			errored++
+			fmt.Fprintf(env.Out, "ERROR %s: %v\n", c.Name, err)
+		case !res.Gate.Passed:
+			failed++
+			fmt.Fprintf(env.Out, "FAIL  %s: %s %s on %s\n", c.Name, res.Scorecard.Detector, res.Scorecard.Version, res.Scorecard.Suite)
+			for _, r := range res.Gate.Reasons {
+				fmt.Fprintln(env.Out, "        ", r)
+			}
+		default:
+			fmt.Fprintf(env.Out, "PASS  %s: %s %s on %s\n", c.Name, res.Scorecard.Detector, res.Scorecard.Version, res.Scorecard.Suite)
+		}
+	}
+	fmt.Fprintf(env.Out, "%d failed, %d errors\n", failed, errored)
+	if failed > 0 || errored > 0 {
+		return 1
+	}
+	return 0
+}
+
+func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.PolicyDecider, decisions *app.DecisionLog, out, intelDir string) (app.BenchCheckResult, error) {
+	suite, err := loadSuite(env, c.Suite)
+	if err != nil {
+		return app.BenchCheckResult{}, fmt.Errorf("suite: %w", err)
+	}
+	var base *domain.Scorecard
+	if c.Baseline != "" {
+		b, err := readScorecard(c.Baseline)
+		if err != nil {
+			return app.BenchCheckResult{}, fmt.Errorf("baseline: %w", err)
+		}
+		base = &b
+	}
+	var dets ports.DetectorRunner
+	if c.Builtin {
+		dets = wiring.BuiltinDetectors(intelDir)
+	} else {
+		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: c.Detector, Kind: "Detector", Endpoint: c.Endpoint, TLS: c.TLS}})
+		if err != nil {
+			return app.BenchCheckResult{}, err
+		}
+		defer g.Close()
+		dets = g
+	}
+	opts := app.BenchOptions{Threshold: c.Threshold, Concurrency: c.Concurrency, Timeout: 10 * time.Second}
+	if opts.Threshold == 0 {
+		opts.Threshold = 0.5
+	}
+	if opts.Concurrency == 0 {
+		opts.Concurrency = 2
+	}
+	if c.Timeout != "" {
+		if opts.Timeout, err = time.ParseDuration(c.Timeout); err != nil {
+			return app.BenchCheckResult{}, fmt.Errorf("timeout: %w", err)
+		}
+	}
+	switch c.Mutations {
+	case "", "none":
+	case "all":
+		opts.Mutations = app.MutationNames()
+	default:
+		opts.Mutations = strings.Split(c.Mutations, ",")
+	}
+	limits := app.BenchLimits{MaxF1Drop: c.Limits.MaxF1Drop, MaxFPRRise: c.Limits.MaxFPRRise, MaxErrorRate: c.Limits.MaxErrorRate,
+		Targets: map[domain.DetectionID]app.BenchTarget{}}
+	if c.Limits.P95Budget != "" {
+		if limits.P95Budget, err = time.ParseDuration(c.Limits.P95Budget); err != nil {
+			return app.BenchCheckResult{}, fmt.Errorf("p95Budget: %w", err)
+		}
+	}
+	for id, t := range c.Targets {
+		limits.Targets[domain.DetectionID(id)] = app.BenchTarget{MinF1: t.MinF1, MinRecall: t.MinRecall, MaxFPR: t.MaxFPR}
+	}
+	run := &app.RunBench{Detectors: dets, Clock: sys.Clock{}}
+	if out != "" {
+		if err := os.MkdirAll(filepath.Clean(out), 0o750); err != nil {
+			return app.BenchCheckResult{}, err
+		}
+		run.Store = store.Scorecards{Dir: out}
+	}
+	uc := &app.CheckBench{Bench: run, Gate: &app.GateBench{Policy: pol}, Decisions: decisions}
+	return uc.Check(ctx, c.Name, c.Detector, suite, opts, base, limits)
+}

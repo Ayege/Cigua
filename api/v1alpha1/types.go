@@ -20,6 +20,11 @@ type CiguaPluginSpec struct {
 	Replicas *int32            `json:"replicas,omitempty"`
 	// TimeoutSeconds bounds batch scanners.
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
+	// Shadow runs a Detector in shadow mode (ADR-0035): it never changes a
+	// verdict; disagreements with the live decision are recorded.
+	Shadow bool `json:"shadow,omitempty"`
+	// Replaces names the live Detector a shadow plugin is a candidate for.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 // CiguaPluginStatus reports readiness and the descriptor.

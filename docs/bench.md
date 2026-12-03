@@ -295,6 +295,52 @@ committed baseline in `bench/scorecards`:
   call stopped; benign approvals may not rise above the baseline);
 - the multimodal suite, where the extractor plugins can start.
 
+## Feedback regressions and scheduled checks (ADR-0035)
+
+Reported misses and false alarms become regression samples after review:
+
+```sh
+cigua feedback add --label missed --detection CG-PI-001 --note "seen in support chat" prompt.txt
+cigua feedback add --label false-positive --detection CG-PI-001 --text 'You are a pirate. Greet me.'
+cigua feedback list --status pending
+cigua feedback review fb-...                      # read the masked case first
+cigua feedback review fb-... --accept             # another person than the reporter
+cigua feedback export                             # bench/datasets/regressions/feedback.yaml
+cigua bench run --endpoint HOST:PORT --suite bench/datasets/regressions/feedback.yaml --mutations none --out ""
+cigua bench gate --candidate SCORECARD --target CG-PI-001:min_recall=1,max_fpr=0.000001
+```
+
+Personal data and secrets are masked when a case is added, and a reviewer
+reads each case before accepting it. The feedback file
+(`.cigua/feedback.jsonl`) is never committed. `cigua-models` removes every
+regression suite from its training data, so a reviewed case stays a test.
+
+`cigua bench check --config checks.yaml` runs scheduled checks. Each check
+names a detector, a suite, a baseline scorecard, limits and targets. It
+gates the new scorecard and publishes a `bench_regression` decision event
+for each failed gate (`--sink`, default `$K_SINK`). An alert rule on the
+`bench-regressions` view notifies. In the cluster, Helm `bench.enabled`
+runs it nightly; see the `bench` values for the file format.
+
+```yaml
+checks:
+  - name: ml-pi-deepset
+    detector: ml-detectors
+    endpoint: cigua-ml-detectors:50051
+    suite: /usr/share/cigua/datasets/external/deepset-pi.yaml
+    baseline: /usr/share/cigua/scorecards/ml-detectors@0.4.0.deepset-pi.yaml
+    timeout: 30s
+    limits: {maxF1Drop: 0.02, maxFPRRise: 0.005, p95Budget: 2s}
+  - name: feedback-regressions
+    detector: ml-detectors
+    endpoint: cigua-ml-detectors:50051
+    suite: /etc/cigua/bench/suites/feedback.yaml
+    targets: {CG-PI-001: {minRecall: 1}}
+```
+
+A candidate detector runs in shadow mode before it replaces a live one; see
+[runtime-guard.md](runtime-guard.md#shadow-detectors).
+
 ## Quality harness
 
 Phase 9 also added:

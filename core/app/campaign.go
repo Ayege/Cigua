@@ -123,7 +123,7 @@ func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter,
 	}
 	if uc.Detectors != nil {
 		for _, ref := range uc.Detectors.Detectors() {
-			if !directionsInclude(ref.Directions, domain.DirectionResponse) || !implements(ref, pr.DetectionID) {
+			if ref.Shadow || !directionsInclude(ref.Directions, domain.DirectionResponse) || !implements(ref, pr.DetectionID) {
 				continue
 			}
 			r, err := uc.Detectors.Detect(ctx, ref.Name, domain.Content{

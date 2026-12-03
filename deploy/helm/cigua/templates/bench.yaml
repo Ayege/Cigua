@@ -1,0 +1,86 @@
+{{- /*
+Scheduled Bench checks (ADR-0035): `cigua bench check` runs each detector
+on its suites, gates the new scorecard against the published baseline and
+targets, and publishes a bench_regression decision event (to the guard's
+sink) for every failed gate. An alert rule on the `bench-regressions` view
+turns it into a page or message. The suites shipped in the image live in
+/usr/share/cigua/datasets; site suites (for example the reviewed feedback
+regressions from `cigua feedback export`) come from bench.suitesConfigMap,
+mounted at /etc/cigua/bench/suites.
+*/ -}}
+{{- if .Values.bench.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-bench-checks
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data:
+  checks.yaml: |
+    checks: {{- toYaml .Values.bench.checks | nindent 6 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cigua-bench
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.bench.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ .Values.bench.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: cigua-bench, app.kubernetes.io/part-of: cigua}
+          annotations:
+            checksum/checks: {{ toYaml .Values.bench.checks | sha256sum }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: bench
+              image: {{ include "cigua.image" (list .Values.image .) }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: [bench, check, --config=/etc/cigua/bench/checks.yaml, --out=/tmp/scorecards]
+              {{- with (.Values.bench.sink | default .Values.guard.sink) }}
+              env: [{name: K_SINK, value: {{ . | quote }}}]
+              {{- end }}
+              resources: {{- toYaml .Values.bench.resources | nindent 16 }}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+                - {name: checks, mountPath: /etc/cigua/bench/checks.yaml, subPath: checks.yaml, readOnly: true}
+                {{- if .Values.bench.suitesConfigMap }}
+                - {name: suites, mountPath: /etc/cigua/bench/suites, readOnly: true}
+                {{- end }}
+              {{- include "cigua.securityContext" . | nindent 14 }}
+          volumes:
+            - {name: tmp, emptyDir: {}}
+            - {name: checks, configMap: {name: cigua-bench-checks}}
+            {{- if .Values.bench.suitesConfigMap }}
+            - {name: suites, configMap: {name: {{ .Values.bench.suitesConfigMap }}}}
+            {{- end }}
+{{- if .Values.networkPolicies.enabled }}
+---
+# Bench job: no ingress; egress to DNS, detector plugins and the event sink
+# in the namespace, and bench.egressTo (a sink outside the namespace).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-bench
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-bench}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{podSelector: {}}]
+    {{- with .Values.bench.egressTo }}
+    - to: {{- toYaml . | nindent 8 }}
+    {{- end }}
+{{- end }}
+{{- end }}

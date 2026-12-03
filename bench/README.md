@@ -15,6 +15,7 @@ gate plugin upgrades on it ([ADR-0009](../docs/adr/0009-cigua-bench.md),
 | `datasets/multimodal/` | Generated multimodal suite (git-ignored output of `hack/bench/multimodal_corpus.py`) |
 | `guard.go` | Guard suite format (`cigua bench guard`) |
 | `datasets/external/` | Public suites fetched by `hack/bench/fetch-datasets.sh` (git-ignored) |
+| `datasets/regressions/` | Reviewed feedback regressions written by `cigua feedback export` (site data, created on first export; ADR-0035). Every accepted miss must stay caught and every accepted false positive quiet |
 | `scorecards/` | Published scorecards, one per detector, version and suite (no content, sample ids only) |
 | `reports/` | Baseline and comparison reports with findings |
 
@@ -28,6 +29,8 @@ cigua bench import --suite deepset-pi --license Apache-2.0 --detection CG-PI-001
 cigua bench run --endpoint 127.0.0.1:50062 --detector ml-detectors --suite deepset.yaml
 cigua bench gate --candidate new.yaml --baseline old.yaml --target CG-PI-001:min_f1=0.9
 cigua bench scan                                                             # built-in scanners on the scanner corpus
+cigua bench check --config checks.yaml --sink $K_SINK                        # scheduled checks; bench_regression events on failure
+cigua feedback add --label missed --detection CG-PI-001 prompt.txt          # reported miss → reviewed → regression suite
 cigua bench guard --plugins plugins.yaml                                      # whole guard on the bypass suite
 cigua bench run --builtin --detector cigua-exfil --suite bench/datasets/builtins/suite.yaml --mutations none
 cigua bench list

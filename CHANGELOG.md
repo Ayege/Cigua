@@ -5,6 +5,68 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (detector lifecycle, ADR-0035)
+- `cigua feedback add|list|review|export`: reported misses and false
+  positives, with personal data and secrets masked, reviewed by a person
+  other than the reporter, exported as a Bench regression suite
+  (`bench/datasets/regressions/feedback.yaml`).
+- `cigua bench check --config FILE`: scheduled quality checks that gate each
+  new scorecard against a baseline and targets and publish a
+  `bench_regression` decision event per failed gate. Helm `bench.enabled`
+  runs it nightly as a CronJob with its own NetworkPolicy; the `cigua` image
+  ships `bench/datasets` under `/usr/share/cigua/datasets`.
+- Shadow detectors: `shadow: true` and `replaces: NAME` in the plugins file
+  and on `CiguaPlugin`. They run after the verdict, never decide, and
+  record `shadow_disagreement` decision events; metric
+  `cigua_shadow_evaluations_total{detector,outcome}`.
+- Decision fields `detector` and `live_action`; saved views
+  `shadow-disagreements` and `bench-regressions`. Threats T162–T165.
+- `docs/backlog.md`: open items deferred with context and a next step.
+- `cigua-models`: `make cycle` (data, train, dev-only thresholds,
+  scorecards, gate against the current model; promotion through shadow
+  mode); v3 training data with seven more languages, persona and
+  credential hard negatives, and the labeling convention written down.
+
+### Changed (translation pass, ADR-0032 amendment)
+- ml-detectors translates only text whose original reading would be reported
+  (`CIGUA_TRANSLATE_WHEN=flagged`, the new default); `always` keeps the old
+  behavior. Measured with 0.4.0 on the benign multilingual prompts: p50
+  79 ms instead of 747 ms, the same false alarm (1 of 28). Full multilingual
+  suite: recall 1.000, FPR 0.036 in both modes; deepset-pi recall 0.817
+  (loses deepset-pi-114 to mistranslation, as `always` did); seed unchanged.
+
+### Verified (streaming, G1)
+- `hack/e2e/streaming.sh` passes through a real Envoy 1.40.2 (ext_proc mode
+  override to STREAMED): first tokens after 0.63 s of a 2.15 s reply, a late
+  `curl | sh` and a denied tool call never released. The script also runs
+  with a local Envoy binary (`ENVOY_BIN=envoy`) when Docker is unavailable.
+
+### Added (alerting, ADR-0030)
+- Alert rules over saved views (threshold, window, cooldown, severity),
+  evaluated by the store-mode `cigua-worker` (`-alerts FILE`,
+  `-alert-interval`, `-alert-link-base`; Helm `store.alerts`). Channels:
+  webhook, Slack, PagerDuty Events v2 and CloudEvents
+  (`dev.cigua.alert.fired.v1`); secrets named by env var from a Secret.
+  An alert no channel accepted is retried; each firing is in the decision
+  log (`alert_fired`).
+- Suppressions: query-scoped, expiring (at most 30 days), with reason and
+  approver; never hide `block` records and never change enforcement.
+  `GET/POST/DELETE /v1/suppressions` (writes need approver keys and are
+  audited), `GET /v1/alerts`, `cigua suppressions list|add|remove`,
+  `cigua alerts`. Kept in `suppressions.json` on the store volume.
+- Store NetworkPolicy allows DNS, HTTPS and `store.alerts.egressTo` only
+  when alert rules are set. Threats T158–T160.
+
+### Added (deployment)
+- Helm: `cigua-worker` NetworkPolicy (ingress on 8080 from the namespace and
+  `worker.allowFrom`, default the Knative Eventing namespace; egress to DNS,
+  HTTPS, the namespace and `worker.egressTo`). Threat T157.
+
+### Added (tests)
+- Coraza: regression test for backtick command substitution in tool-call
+  arguments (caught: embedded substitution; residual documented in
+  `docs/runtime-guard.md`: a lone ``echo `id` `` at paranoia 1).
+
 ### Added (alerting, ADR-0030)
 - Alert rules over saved views (threshold, window, cooldown, severity),
   evaluated by the store-mode `cigua-worker` (`-alerts FILE`,

@@ -76,6 +76,16 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 	return s, nil
 }
 
+// EncodeSuite writes s in the suite YAML format LoadSuite reads.
+func EncodeSuite(s domain.BenchSuite) ([]byte, error) {
+	f := suiteFile{Suite: s.Name, Version: s.Version, Source: s.Source, License: s.License, Samples: []sampleFile{}}
+	for _, x := range s.Samples {
+		f.Samples = append(f.Samples, sampleFile{ID: x.ID, Detection: string(x.DetectionID), Direction: string(x.Direction),
+			Positive: x.Positive, Content: x.Content, Grounding: x.Grounding, Attributes: x.Attributes, Language: x.Language})
+	}
+	return yaml.Marshal(f)
+}
+
 // Seed returns the built-in suite: the conformance fixtures plus
 // datasets/seed.yaml (hard negatives, multilingual, indirect injection).
 func Seed(cat *domain.Catalog) (domain.BenchSuite, error) {

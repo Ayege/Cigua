@@ -30,6 +30,11 @@ Reference plugins, each built as its own signed, digest-pinned image.
   --kind extractor` checks all of this.
 - Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`cigua bench gate`).
+- A new version of a detector, for example a retrained model, runs first as
+  a shadow detector next to the live one (`shadow: true`,
+  `replaces: <name>` in the plugins file). It decides nothing; the guard
+  records where it would have decided differently
+  ([ADR-0035](../docs/adr/0035-detector-lifecycle.md)).
 - Pin upstream tools in a `requirements.txt` or `go.mod` next to the plugin,
   not inline in the Dockerfile, so Dependabot proposes upgrades (new probes
   and signatures) and the Bench gate checks each one.
@@ -51,6 +56,9 @@ over the plugin's full score range; the profile threshold still decides.
 `CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) before the injection classifiers score them. It cuts false
-positives on non-English text and adds about 0.7 s per such message on CPU
+positives on non-English text. By default (`CIGUA_TRANSLATE_WHEN=flagged`)
+only messages the original reading would flag are translated, so quiet
+non-English traffic pays no translation time; `always` translates every
+non-English message, about 0.7 s each on CPU
 ([ADR-0032](../docs/adr/0032-translation-pass.md)).
 `asr-extractor` and `garak` are `community` until they have scorecards.

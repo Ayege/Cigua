@@ -68,9 +68,18 @@ spec:
                 items:
                   type: string
                 type: array
+              replaces:
+                description: Replaces names the live Detector a shadow plugin is a
+                  candidate for.
+                type: string
               replicas:
                 format: int32
                 type: integer
+              shadow:
+                description: |-
+                  Shadow runs a Detector in shadow mode (ADR-0035): it never changes a
+                  verdict; disagreements with the live decision are recorded.
+                type: boolean
               timeoutSeconds:
                 description: TimeoutSeconds bounds batch scanners.
                 type: integer
