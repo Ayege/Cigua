@@ -1,0 +1,29 @@
+{{define "content"}}{{$d := .Body}}{{$e := $d.Entry}}
+<p><a href="/detectors">← Detectors &amp; coverage</a></p>
+<div class="card">
+  <h2><code>{{$e.ID}}</code> {{$e.Title}}</h2>
+  <div class="ag"><span class="muted">status</span> <span class="st {{slug $d.Row.Status}}">{{$d.Row.Status}}</span>{{if $d.Row.Detector}} <span class="small muted">best: {{$d.Row.Detector}}{{if $d.Row.Suite}} on {{$d.Row.Suite}}{{end}}</span>{{end}}</div>
+  <div class="ag"><span class="muted">category</span> {{$e.Category}}</div>
+  <div class="ag"><span class="muted">severity</span> <span class="sev {{$e.DefaultSeverity.String}}">{{$e.DefaultSeverity.String}}</span> <span class="muted small">(default)</span></div>
+  {{if $e.OWASPLLM}}<div class="ag"><span class="muted">OWASP LLM</span> {{range $e.OWASPLLM}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
+  {{if $e.OWASPAgentic}}<div class="ag"><span class="muted">OWASP Agentic</span> {{range $e.OWASPAgentic}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
+  {{if $e.ATLAS}}<div class="ag"><span class="muted">MITRE ATLAS</span> {{range $e.ATLAS}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
+  {{if $e.OCSFClass}}<div class="ag"><span class="muted">OCSF class</span> {{$e.OCSFClass}}</div>{{end}}
+  <p class="foot small"><a href="/findings?q=detection%3A{{$e.ID}}+since%3A7d">Findings for this id, last 7 days →</a></p>
+</div>
+<div class="card"><h2>Measurements <span class="muted small">every Bench scorecard that scores this id</span></h2>
+{{if $d.Scores}}<div class="tw"><table><caption class="sr">Scorecard measurements</caption><thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">TP</th><th scope="col">FN</th><th scope="col">FP</th><th scope="col">F1</th><th scope="col">Recall</th><th scope="col">FPR</th><th scope="col">Target</th></tr></thead><tbody>
+{{range $d.Scores}}<tr><td>{{.Detector}}</td><td>{{.Suite}}</td><td>{{.Score.TP}}</td><td>{{.Score.FN}}</td><td>{{.Score.FP}}</td><td>{{pct .Score.F1}}</td><td>{{pct .Score.Recall}}</td><td>{{pct .Score.FPR}}</td>
+<td>{{if .Meets}}<span class="st meets-target">meets</span>{{else}}<span class="st below-target">below</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="empty">No scorecard measures this id. It is not counted as covered until one does (<code>cigua bench run</code>).</p>{{end}}</div>
+<section class="grid2">
+  <div class="card"><h2>Controls it serves</h2>
+  {{if $d.Controls}}<ul class="plain">{{range $d.Controls}}<li><span class="pill">{{.Framework}}</span> {{.Ref}} {{.Title}}</li>{{end}}</ul>
+  {{else}}<p class="empty">No framework control maps to this id.</p>{{end}}</div>
+  <div class="card"><h2>Profiles</h2>
+  {{if $d.Profiles}}<div class="tw"><table><caption class="sr">Profile rules for this id</caption><thead><tr><th scope="col">Profile</th><th scope="col">Enabled</th><th scope="col">Action</th><th scope="col">Threshold</th></tr></thead><tbody>
+  {{range $d.Profiles}}<tr><td>{{.Profile}}</td><td>{{if .Enabled}}yes{{else}}<span class="warnc">no</span>{{end}}</td><td>{{if .Action}}{{.Action}}{{else}}<span class="muted">default</span>{{end}}</td><td>{{if .Threshold}}{{.Threshold}}{{else}}<span class="muted">default</span>{{end}}</td></tr>{{end}}
+  </tbody></table></div>{{else}}<p class="empty">No loaded profile has a rule for this id; profiles apply their default action.</p>{{end}}</div>
+</section>
+{{end}}

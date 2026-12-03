@@ -1,18 +1,23 @@
 // Package consoledata assembles the console's read model (ADR-0025) from
 // sources Cigua already has: the Kubernetes API (cluster mode) or a config
-// directory (local mode), Bench scorecards, Prometheus and the Scan API. A
-// source that fails becomes a warning; the console never fails because one
-// source is down.
+// directory (local mode), Bench scorecards, Prometheus, the Scan API
+// (approvals, quarantines), the findings store (search, ADR-0028),
+// compliance reports and the audit log (ADR-0021). A source that fails
+// becomes a warning; the console never fails because one source is down.
 package consoledata
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -20,11 +25,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/ayege/cigua/adapters/inbound/console"
+	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/adapters/outbound/audit"
 	"github.com/ayege/cigua/adapters/outbound/scanapi"
+	"github.com/ayege/cigua/adapters/present/oscal"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
+
+// DefaultCacheTTL is how long a snapshot source is reused across pages.
+const DefaultCacheTTL = 15 * time.Second
 
 // Source implements console.Data.
 type Source struct {
@@ -34,92 +46,190 @@ type Source struct {
 	ConfigDir string
 
 	Scorecards ports.ScorecardStore // optional (bench/scorecards)
-	ScanAPI    *scanapi.Client      // optional: enables the approvals page (approver key)
+	ScanAPI    *scanapi.Client      // optional: approvals and quarantines (approver key)
+	Store      *scanapi.Client      // optional: findings and decisions search (query key)
 	Prometheus string               // optional Prometheus base URL
 	HTTP       *http.Client         // for Prometheus (default 5s timeout)
+
+	ComplianceDir string              // optional: `cigua compliance report -o` output, or a directory of them
+	AuditDir      string              // optional: audit log location (directory or s3:// URL)
+	AuditKeys     []*ecdsa.PublicKey  // keys trusted for audit checkpoints
+	Getenv        func(string) string // for s3:// audit credentials (default os.Getenv)
+
+	// CacheTTL reuses snapshot sources across page loads (default
+	// DefaultCacheTTL; negative disables the cache).
+	CacheTTL time.Duration
+	Now      func() time.Time
+
+	mu    sync.Mutex
+	cache map[string]cached
+}
+
+type cached struct {
+	v     any
+	warns []string
+	at    time.Time
 }
 
 var _ console.Data = (*Source)(nil)
 
+func (s *Source) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// get returns the cached value of key, or fetches it.
+func (s *Source) get(key string, fetch func() (any, []string)) cached {
+	ttl := s.CacheTTL
+	if ttl == 0 {
+		ttl = DefaultCacheTTL
+	}
+	s.mu.Lock()
+	c, ok := s.cache[key]
+	s.mu.Unlock()
+	if ok && ttl > 0 && s.now().Sub(c.at) < ttl {
+		return c
+	}
+	v, warns := fetch()
+	c = cached{v: v, warns: warns, at: s.now()}
+	if ttl > 0 {
+		s.mu.Lock()
+		if s.cache == nil {
+			s.cache = map[string]cached{}
+		}
+		s.cache[key] = c
+		s.mu.Unlock()
+	}
+	return c
+}
+
+type configData struct {
+	profiles  []*v1alpha1.SecurityProfile
+	policies  []*v1alpha1.AgentPolicy
+	campaigns []*v1alpha1.RedTeamCampaign
+}
+
+type inventoryData struct {
+	assets   []v1alpha1.AIAsset
+	findings []console.ReportResult
+}
+
 // Snapshot implements console.Data.
-func (s *Source) Snapshot(ctx context.Context) console.Snapshot {
+func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapshot {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	var snap console.Snapshot
-	warn := func(what string, err error) { snap.Warnings = append(snap.Warnings, what+": "+err.Error()) }
+	snap := console.Snapshot{Mode: "local"}
 	if s.Cluster != nil {
 		snap.Mode = "cluster"
-		s.fromCluster(ctx, &snap, warn)
-	} else {
-		snap.Mode = "local"
+	}
+	use := func(c cached) {
+		snap.Warnings = append(snap.Warnings, c.warns...)
+		if snap.Taken.IsZero() || c.at.Before(snap.Taken) {
+			snap.Taken = c.at
+		}
+	}
+	if need&console.NeedConfig != 0 {
+		c := s.get("config", func() (any, []string) { return s.config(ctx) })
+		use(c)
+		d := c.v.(configData)
+		snap.Profiles, snap.AgentPolicies, snap.Campaigns = d.profiles, d.policies, d.campaigns
+	}
+	if need&console.NeedInventory != 0 && s.Cluster != nil {
+		c := s.get("inventory", func() (any, []string) { return s.inventory(ctx) })
+		use(c)
+		d := c.v.(inventoryData)
+		snap.Assets, snap.Findings = d.assets, d.findings
+	}
+	if need&console.NeedScorecards != 0 && s.Scorecards != nil {
+		c := s.get("scorecards", func() (any, []string) {
+			cs, err := s.Scorecards.List(ctx)
+			if err != nil {
+				return []domain.Scorecard(nil), []string{"scorecards: " + err.Error()}
+			}
+			return cs, nil
+		})
+		use(c)
+		snap.Scorecards = c.v.([]domain.Scorecard)
+	}
+	if need&console.NeedMetrics != 0 && s.Prometheus != "" {
+		c := s.get("metrics", func() (any, []string) {
+			m, err := s.metrics(ctx)
+			if err != nil {
+				return (*console.Metrics)(nil), []string{"prometheus: " + err.Error()}
+			}
+			return m, nil
+		})
+		use(c)
+		snap.Metrics = c.v.(*console.Metrics)
+	}
+	return snap
+}
+
+func (s *Source) config(ctx context.Context) (any, []string) {
+	var d configData
+	var warns []string
+	warn := func(what string, err error) { warns = append(warns, what+": "+err.Error()) }
+	if s.Cluster == nil {
 		if s.ConfigDir != "" {
 			b, err := v1alpha1.LoadDir(s.ConfigDir)
 			if err != nil {
 				warn("config "+s.ConfigDir, err)
 			} else {
 				for _, p := range b.Profiles {
-					snap.Profiles = append(snap.Profiles, p)
+					d.profiles = append(d.profiles, p)
 				}
-				sort.Slice(snap.Profiles, func(i, j int) bool { return snap.Profiles[i].Name < snap.Profiles[j].Name })
-				snap.AgentPolicies, snap.Campaigns = b.AgentPolicies, b.Campaigns
+				sort.Slice(d.profiles, func(i, j int) bool { return d.profiles[i].Name < d.profiles[j].Name })
+				d.policies, d.campaigns = b.AgentPolicies, b.Campaigns
 			}
 		}
+		return d, warns
 	}
-	if s.Scorecards != nil {
-		if cs, err := s.Scorecards.List(ctx); err != nil {
-			warn("scorecards", err)
-		} else {
-			snap.Scorecards = cs
-		}
-	}
-	if s.Prometheus != "" {
-		if m, err := s.metrics(ctx); err != nil {
-			warn("prometheus", err)
-		} else {
-			snap.Metrics = m
-		}
-	}
-	return snap
-}
-
-func (s *Source) fromCluster(ctx context.Context, snap *console.Snapshot, warn func(string, error)) {
 	var profiles v1alpha1.SecurityProfileList
 	if err := s.Cluster.List(ctx, &profiles); err != nil {
 		warn("SecurityProfiles", err)
 	}
 	for i := range profiles.Items {
-		snap.Profiles = append(snap.Profiles, &profiles.Items[i])
+		d.profiles = append(d.profiles, &profiles.Items[i])
 	}
 	var policies v1alpha1.AgentPolicyList
 	if err := s.Cluster.List(ctx, &policies); err != nil {
 		warn("AgentPolicies", err)
 	}
 	for i := range policies.Items {
-		snap.AgentPolicies = append(snap.AgentPolicies, &policies.Items[i])
+		d.policies = append(d.policies, &policies.Items[i])
 	}
 	var campaigns v1alpha1.RedTeamCampaignList
 	if err := s.Cluster.List(ctx, &campaigns); err != nil {
 		warn("RedTeamCampaigns", err)
 	}
 	for i := range campaigns.Items {
-		snap.Campaigns = append(snap.Campaigns, &campaigns.Items[i])
+		d.campaigns = append(d.campaigns, &campaigns.Items[i])
 	}
+	return d, warns
+}
+
+func (s *Source) inventory(ctx context.Context) (any, []string) {
+	var d inventoryData
+	var warns []string
 	var assets v1alpha1.AIAssetList
 	if err := s.Cluster.List(ctx, &assets); err != nil {
-		warn("AIAssets", err)
+		warns = append(warns, "AIAssets: "+err.Error())
 	}
-	snap.Assets = assets.Items
+	d.assets = assets.Items
 	for _, kind := range []string{"PolicyReportList", "ClusterPolicyReportList"} {
 		l := &unstructured.UnstructuredList{}
 		l.SetGroupVersionKind(schema.GroupVersionKind{Group: "wgpolicyk8s.io", Version: "v1alpha2", Kind: kind})
 		if err := s.Cluster.List(ctx, l); err != nil {
-			warn(kind, err)
+			warns = append(warns, kind+": "+err.Error())
 			continue
 		}
 		for _, item := range l.Items {
-			snap.Findings = append(snap.Findings, reportResults(item)...)
+			d.findings = append(d.findings, reportResults(item)...)
 		}
 	}
+	return d, warns
 }
 
 // reportResults flattens the results of one (Cluster)PolicyReport.
@@ -134,6 +244,9 @@ func reportResults(u unstructured.Unstructured) []console.ReportResult {
 		str := func(k string) string { v, _ := m[k].(string); return v }
 		rr := console.ReportResult{Namespace: u.GetNamespace(), Policy: str("policy"), Rule: str("rule"),
 			Result: str("result"), Severity: str("severity"), Message: str("message")}
+		if props, ok := m["properties"].(map[string]any); ok {
+			rr.Remediation, _ = props["remediation"].(string)
+		}
 		if res, ok := m["resources"].([]any); ok && len(res) > 0 {
 			if rm, ok := res[0].(map[string]any); ok {
 				k, _ := rm["kind"].(string)
@@ -162,13 +275,28 @@ func (s *Source) metrics(ctx context.Context) (*console.Metrics, error) {
 	}
 	sort.Slice(top, func(i, j int) bool { return top[i].Value > top[j].Value })
 	m.TopDetections = top
+	// The hourly series is a nicety: the page works without it.
+	m.Hourly, _ = s.hourly(ctx)
 	return m, nil
 }
 
-func (s *Source) query(ctx context.Context, q, label string) ([]console.Count, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Prometheus+"/api/v1/query?query="+url.QueryEscape(q), nil)
+type promResponse struct {
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	Data   struct {
+		Result []struct {
+			Metric map[string]string `json:"metric"`
+			Value  [2]any            `json:"value"`
+			Values [][2]any          `json:"values"`
+		} `json:"result"`
+	} `json:"data"`
+}
+
+func (s *Source) prom(ctx context.Context, path string, v url.Values) (promResponse, error) {
+	var body promResponse
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Prometheus+path+"?"+v.Encode(), nil)
 	if err != nil {
-		return nil, err
+		return body, err
 	}
 	hc := s.HTTP
 	if hc == nil {
@@ -176,44 +304,78 @@ func (s *Source) query(ctx context.Context, q, label string) ([]console.Count, e
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return body, err
 	}
 	defer resp.Body.Close()
-	var body struct {
-		Status string `json:"status"`
-		Error  string `json:"error"`
-		Data   struct {
-			Result []struct {
-				Metric map[string]string `json:"metric"`
-				Value  [2]any            `json:"value"`
-			} `json:"result"`
-		} `json:"data"`
-	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, err
+		return body, err
 	}
 	if body.Status != "success" {
-		return nil, fmt.Errorf("query failed: %s", body.Error)
+		return body, fmt.Errorf("query failed: %s", body.Error)
+	}
+	return body, nil
+}
+
+func sample(v any) (float64, bool) {
+	str, _ := v.(string)
+	f, err := strconv.ParseFloat(str, 64)
+	return f, err == nil
+}
+
+func (s *Source) query(ctx context.Context, q, label string) ([]console.Count, error) {
+	body, err := s.prom(ctx, "/api/v1/query", url.Values{"query": {q}})
+	if err != nil {
+		return nil, err
 	}
 	var out []console.Count
 	for _, r := range body.Data.Result {
-		v, _ := r.Value[1].(string)
-		f, err := strconv.ParseFloat(v, 64)
-		if err != nil {
-			continue
+		if f, ok := sample(r.Value[1]); ok {
+			out = append(out, console.Count{Label: r.Metric[label], Value: f})
 		}
-		out = append(out, console.Count{Label: r.Metric[label], Value: f})
 	}
 	return out, nil
 }
 
-// Approvals implements console.Data.
-func (s *Source) Approvals(ctx context.Context) ([]domain.Approval, bool, error) {
-	if s.ScanAPI == nil {
-		return nil, false, nil
+// hourly returns verdicts and blocks per hour over the last 24 hours.
+func (s *Source) hourly(ctx context.Context) ([]console.Bucket, error) {
+	end := s.now().Truncate(time.Hour)
+	start := end.Add(-23 * time.Hour)
+	v := url.Values{"query": {`sum by (action) (increase(cigua_verdicts_total[1h]))`},
+		"start": {strconv.FormatInt(start.Unix(), 10)}, "end": {strconv.FormatInt(end.Unix(), 10)}, "step": {"3600"}}
+	body, err := s.prom(ctx, "/api/v1/query_range", v)
+	if err != nil {
+		return nil, err
 	}
-	as, err := s.ScanAPI.Approvals(ctx, domain.ApprovalPending)
-	return as, true, err
+	buckets := make([]console.Bucket, 24)
+	for i := range buckets {
+		buckets[i].Start = start.Add(time.Duration(i) * time.Hour)
+	}
+	for _, r := range body.Data.Result {
+		for _, p := range r.Values {
+			ts, ok := p[0].(float64)
+			f, ok2 := sample(p[1])
+			if !ok || !ok2 {
+				continue
+			}
+			i := int(time.Unix(int64(ts), 0).Sub(start) / time.Hour)
+			if i < 0 || i >= len(buckets) {
+				continue
+			}
+			buckets[i].Total += f
+			if r.Metric["action"] == "block" {
+				buckets[i].Blocked += f
+			}
+		}
+	}
+	return buckets, nil
+}
+
+// Approvals implements console.Data.
+func (s *Source) Approvals(ctx context.Context) ([]domain.Approval, error) {
+	if s.ScanAPI == nil {
+		return nil, console.ErrNotConfigured
+	}
+	return s.ScanAPI.Approvals(ctx, "")
 }
 
 // Decide implements console.Data. The Scan API records the console's approver
@@ -221,7 +383,195 @@ func (s *Source) Approvals(ctx context.Context) ([]domain.Approval, bool, error)
 // console's audit log.
 func (s *Source) Decide(ctx context.Context, id string, approve bool, user, reason string) (domain.Approval, error) {
 	if s.ScanAPI == nil {
-		return domain.Approval{}, fmt.Errorf("approvals are not configured")
+		return domain.Approval{}, fmt.Errorf("approvals are %w", console.ErrNotConfigured)
 	}
 	return s.ScanAPI.Decide(ctx, id, approve, "[console:"+user+"] "+reason)
+}
+
+// Quarantines implements console.Data: from the guard when the Scan API is
+// configured (it knows API and resource quarantines), else from the
+// AgentQuarantine resources.
+func (s *Source) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
+	if s.ScanAPI != nil {
+		return s.ScanAPI.Quarantines(ctx)
+	}
+	if s.Cluster == nil {
+		return nil, console.ErrNotConfigured
+	}
+	var l v1alpha1.AgentQuarantineList
+	if err := s.Cluster.List(ctx, &l); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Quarantine, 0, len(l.Items))
+	for _, q := range l.Items {
+		d := domain.Quarantine{Agent: q.Spec.Agent, Reason: q.Spec.Reason, Since: q.CreationTimestamp.Time, Source: "crd"}
+		if t, err := time.Parse(time.RFC3339, q.Spec.Until); err == nil {
+			if t.Before(s.now()) {
+				continue
+			}
+			d.Until = t
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// Grants implements console.Data (AgentGrant resources, cluster mode).
+func (s *Source) Grants(ctx context.Context) ([]console.Grant, error) {
+	if s.Cluster == nil {
+		return nil, console.ErrNotConfigured
+	}
+	var l v1alpha1.AgentGrantList
+	if err := s.Cluster.List(ctx, &l); err != nil {
+		return nil, err
+	}
+	out := make([]console.Grant, 0, len(l.Items))
+	for _, g := range l.Items {
+		cg := console.Grant{Name: g.Name, Agent: g.Spec.Agent, Session: g.Spec.Session, GrantedBy: g.Spec.GrantedBy,
+			MaxCalls: g.Spec.MaxCalls, DataScopes: g.Spec.DataScopes, ExpiresAt: g.Spec.ExpiresAt.Time}
+		for _, t := range g.Spec.Tools {
+			cg.Tools = append(cg.Tools, t.Server+"/"+t.Tool)
+		}
+		out = append(out, cg)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
+	return out, nil
+}
+
+func search(s console.Search) scanapi.Search {
+	return scanapi.Search{Collection: s.Collection, Query: s.Query, View: s.View, Format: s.Format, Columns: s.Columns, Limit: s.Limit}
+}
+
+// Search implements console.Data through the store's CSV export, so the
+// columns and their rendering come from the server's field registry.
+func (s *Source) Search(ctx context.Context, q console.Search) (console.Table, error) {
+	if s.Store == nil {
+		return console.Table{}, console.ErrNotConfigured
+	}
+	q.Format = "csv"
+	b, _, err := s.Store.Export(ctx, search(q))
+	if err != nil {
+		return console.Table{}, err
+	}
+	return parseTable(b)
+}
+
+// Facets implements console.Data.
+func (s *Source) Facets(ctx context.Context, q console.Search, fields []string) (map[string][]domain.FacetCount, error) {
+	if s.Store == nil {
+		return nil, console.ErrNotConfigured
+	}
+	return s.Store.Facets(ctx, search(q), fields, 8)
+}
+
+// Export implements console.Data.
+func (s *Source) Export(ctx context.Context, q console.Search) ([]byte, string, error) {
+	if s.Store == nil {
+		return nil, "", console.ErrNotConfigured
+	}
+	return s.Store.Export(ctx, search(q))
+}
+
+// Activity implements console.Data.
+func (s *Source) Activity(ctx context.Context, agent, session, since string) ([]console.ActivityItem, error) {
+	if s.Store == nil {
+		return nil, console.ErrNotConfigured
+	}
+	items, err := s.Store.Activity(ctx, agent, session, since)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]console.ActivityItem, 0, len(items))
+	for _, m := range items {
+		out = append(out, activityItem(m))
+	}
+	return out, nil
+}
+
+// Compliance implements console.Data: ComplianceDir is one report directory
+// or a directory of them.
+func (s *Source) Compliance(context.Context) ([]console.ComplianceReport, error) {
+	if s.ComplianceDir == "" {
+		return nil, console.ErrNotConfigured
+	}
+	dirs := []string{s.ComplianceDir}
+	if _, err := os.Stat(filepath.Join(s.ComplianceDir, oscal.ReportFile)); err != nil {
+		entries, err := os.ReadDir(s.ComplianceDir)
+		if err != nil {
+			return nil, err
+		}
+		dirs = dirs[:0]
+		for _, e := range entries {
+			if e.IsDir() {
+				if _, err := os.Stat(filepath.Join(s.ComplianceDir, e.Name(), oscal.ReportFile)); err == nil {
+					dirs = append(dirs, filepath.Join(s.ComplianceDir, e.Name()))
+				}
+			}
+		}
+	}
+	out := make([]console.ComplianceReport, 0, len(dirs))
+	for _, d := range dirs {
+		r := console.ComplianceReport{Dir: d}
+		if _, err := os.Stat(filepath.Join(d, oscal.SignatureFile)); err == nil {
+			r.Signed = true
+		}
+		b, err := os.ReadFile(filepath.Join(d, oscal.ReportFile)) // #nosec G304 -- operator-provided directory
+		if err == nil {
+			r.Summary, err = oscal.Read(b)
+		}
+		if err != nil {
+			r.Error = err.Error()
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// chainOnly hides checkpoints, so a log without trusted keys is verified as
+// a hash chain and its signatures are reported as not checked.
+type chainOnly struct{ ports.AuditStore }
+
+func (chainOnly) Checkpoints(context.Context) ([]domain.Envelope, error) { return nil, nil }
+
+type clock struct{ now func() time.Time }
+
+func (c clock) Now() time.Time { return c.now() }
+
+// Audit implements console.Data.
+func (s *Source) Audit(ctx context.Context, limit int) (console.AuditLog, error) {
+	if s.AuditDir == "" {
+		return console.AuditLog{}, console.ErrNotConfigured
+	}
+	getenv := s.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	st, err := audit.Open(s.AuditDir, "", getenv, clock{s.now})
+	if err != nil {
+		return console.AuditLog{}, err
+	}
+	l := console.AuditLog{Location: s.AuditDir, KeysConfigured: len(s.AuditKeys) > 0}
+	var verifyStore ports.AuditStore
+	verifyStore = st
+	if !l.KeysConfigured {
+		verifyStore = chainOnly{st}
+	}
+	v, err := (&app.AuditTrail{Store: verifyStore, Signer: &attest.Signer{Trusted: s.AuditKeys}, Clock: clock{s.now}}).Verify(ctx)
+	if err != nil {
+		return l, err
+	}
+	l.Total, l.Checkpoints, l.Covered, l.Anchored, l.Problems = v.Entries, v.Checkpoints, v.Covered, v.Anchored, v.Problems
+	if !l.KeysConfigured {
+		if cps, err := st.Checkpoints(ctx); err == nil {
+			l.Checkpoints = len(cps)
+		}
+	}
+	es, err := st.Entries(ctx)
+	if err != nil {
+		return l, err
+	}
+	for i := len(es) - 1; i >= 0 && len(l.Entries) < limit; i-- {
+		l.Entries = append(l.Entries, es[i])
+	}
+	return l, nil
 }

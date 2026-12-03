@@ -2,6 +2,7 @@
 
 | Page | What it covers |
 |---|---|
+| [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence |
 | [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, C4 container view, repo layout |
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |

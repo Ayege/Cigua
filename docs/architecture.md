@@ -53,6 +53,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI) or Pods/Jobs (cluster), same `DetectorRunner` port |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
+| Console read model | `adapters/outbound/consoledata` over the store's `/v1/export` and `/v1/facets` (columns from the field registry), `oscal.Read` beside `oscal.Render`, `app.AuditTrail.Verify` ([ADR-0033](adr/0033-console-pages-and-api-tokens.md)) | Console pages; Backstage plugin through `GET /api/v1/coverage` |
 | Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture CG-POS-012/013, `cigua intel`, daily intel workflow, GitHub Action `intel` input |
 | Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
@@ -91,6 +92,8 @@ flowchart LR
     SP[SPIRE]
     FA[Falco]
     BR[Knative Broker]
+    ST[cigua-store<br/>findings + decisions]
+    CO[cigua-console<br/>behind gateway OIDC]
   end
   DET[Detector plugins]
   SCN[Scanner / TargetAdapter / Inventory plugins]
@@ -104,6 +107,9 @@ flowchart LR
   SP --> EG
   GU & WK & FA --> BR --> OP
   BR --> OT
+  GU --> ST
+  EG --> CO
+  CO --> GU & ST
 ```
 
 ## Contracts (Phase 1)

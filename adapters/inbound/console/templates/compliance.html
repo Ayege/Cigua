@@ -1,0 +1,26 @@
+{{define "content"}}{{$b := .Body}}
+{{if not $b.Configured}}<div class="card empty">Compliance evidence comes from reports written by <code>cigua compliance report -o DIR</code> (ADR-0021). Start the console with <code>--compliance DIR</code>: a report directory, or a directory of them.</div>
+{{else}}
+{{if $b.Error}}<div class="warn" role="alert">Compliance: {{$b.Error}}</div>{{end}}
+{{range $b.Reports}}{{$s := .Summary}}
+<article class="card">
+  {{if .Error}}<h2>{{.Dir}}</h2><div class="warn" role="alert">{{.Error}}</div>
+  {{else}}
+  <h2>{{$s.Title}} <span class="muted small">{{$s.Framework}}{{if $s.Version}} · {{$s.Version}}{{end}}</span></h2>
+  <div class="ag"><span class="muted">generated</span> {{if not $s.Generated.IsZero}}{{stamp $s.Generated}} ({{ago $s.Generated}}){{end}}</div>
+  <div class="ag"><span class="muted">signed</span> {{if .Signed}}an attestation sits next to the report; check it with <code>cigua compliance verify {{.Dir}}</code>{{else}}<span class="warnc">no</span> (sign with <code>--key</code>){{end}}</div>
+  <section class="kpis small" aria-label="Control statuses">
+    <div class="kpi"><div class="k">Evidence found</div><div class="v good">{{index $s.Counts "evidence"}}</div></div>
+    <div class="kpi"><div class="k">Gaps</div><div class="v {{if index $s.Counts "gap"}}warnc{{else}}good{{end}}">{{index $s.Counts "gap"}}</div></div>
+    <div class="kpi"><div class="k">Not applicable</div><div class="v muted">{{index $s.Counts "not-applicable"}}</div></div>
+    <div class="kpi"><div class="k">Controls</div><div class="v">{{len $s.Controls}}</div></div>
+  </section>
+  <div class="tw"><table><caption class="sr">Controls of {{$s.Framework}}</caption><thead><tr><th scope="col">Control</th><th scope="col">Status</th><th scope="col">Gaps, reason or note</th></tr></thead><tbody>
+  {{range $s.Controls}}<tr><td>{{.Title}}<div class="small muted"><code>{{.ID}}</code></div></td><td><span class="st cs-{{.Status}}">{{.Status}}</span></td><td class="small">{{.Detail}}</td></tr>{{end}}
+  </tbody></table></div>
+  <p class="disclaimer small">{{$s.Disclaimer}}</p>
+  {{end}}
+</article>
+{{else}}<div class="card empty">No evidence reports found. Write one with <code>cigua compliance report --framework ID -o DIR</code>.</div>{{end}}
+{{end}}
+{{end}}

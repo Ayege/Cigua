@@ -11,3 +11,4 @@ Build-time tools, never shipped. Both run in `make ci` and CI, and both are stdl
 - `bench/guard_corpus.py`: generates the guard bypass and residual suites in `bench/datasets/guard/` (wire-format exchanges for `cigua bench guard`).
 - `bench/builtins_corpus.py`: generates the built-in detector suite and its synthetic intel fixture in `bench/datasets/builtins/`.
 - `bench/multimodal_corpus.py`: generates synthetic images, PDFs and optional audio and a guard suite that carries them (Phase 15.11), into the git-ignored `bench/datasets/multimodal/generated/`.
+- `docs/guides/`: one test script per user guide in `docs/guides/`. Each runs the guide's commands in order and asserts the output the guide shows; `make docs-test` runs them all (`run-all.sh`). `tapes/` holds the `vhs` tapes that render the guide images into `docs/assets/guides/`.

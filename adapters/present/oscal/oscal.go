@@ -33,6 +33,12 @@ const Version = "1.1.3"
 // NS is the namespace of Cigua-specific OSCAL properties.
 const NS = "https://cigua.dev/ns/oscal"
 
+// File names in a report directory (`cigua compliance report -o DIR`).
+const (
+	ReportFile    = "assessment-results.json"
+	SignatureFile = "assessment-results.intoto.json"
+)
+
 // uuidNS is the UUIDv5 namespace for Cigua OSCAL identifiers.
 var uuidNS = [16]byte{0x6b, 0x9e, 0x2c, 0x1a, 0x7d, 0x3f, 0x4e, 0x58, 0x9a, 0x01, 0x5c, 0x7e, 0x21, 0x43, 0x8f, 0xd2}
 

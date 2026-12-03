@@ -81,6 +81,8 @@ minutes (one hour of grace). Policy-grant counters are kept.
 | Scan API keys (`guard.apiKeysSecret`, key `keys`) | Keys are a comma-separated list. Add the new key, roll the guard, move clients, remove the old key, roll again |
 | Approver keys (`guard.approverKeysSecret`) | Same procedure. Approver keys can decide approvals, so rotate them on any staff change |
 | Console approver key (`console.approverKeySecret`) | Add a new approver key on the guard first, then update the console Secret, then remove the old one |
+| Console query key (`console.queryKeySecret`) | Add a new key to `store.queryKeysSecret`, update the console Secret, roll the console, remove the old key |
+| Console API tokens (`console.apiTokensSecret`, key `tokens`) | Tokens are a comma-separated list. Add the new token, roll the console, move the Backstage proxy, remove the old one |
 | Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
 | Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy |
 

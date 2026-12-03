@@ -1,0 +1,19 @@
+{{define "content"}}{{$b := .Body}}{{$l := $b.Log}}
+{{if not $b.Configured}}<div class="card empty">The audit log is a SHA-256 hash chain with signed checkpoints (ADR-0021). Start the console with <code>--audit DIR</code> and the checkpoint public key(s) with <code>--audit-key FILE</code> to verify it here.</div>
+{{else}}
+{{if $b.Error}}<div class="warn" role="alert">Audit log: {{$b.Error}}</div>{{else}}
+<section class="kpis small" aria-label="Verification">
+  <div class="kpi"><div class="k">Chain</div><div class="v {{if $l.OK}}good{{else}}bad{{end}}">{{if $l.OK}}verified{{else}}failed{{end}}</div><div class="s">{{$l.Total}} entries</div></div>
+  <div class="kpi"><div class="k">Signed up to</div><div class="v">{{$l.Covered}}</div><div class="s">{{if $l.KeysConfigured}}{{$l.Checkpoints}} checkpoint(s){{else}}<span class="warnc">no key: signatures not checked</span>{{end}}</div></div>
+  <div class="kpi"><div class="k">Not yet signed</div><div class="v {{if $l.Unsigned}}warnc{{else}}good{{end}}">{{$l.Unsigned}}</div><div class="s">entries after the last checkpoint</div></div>
+  <div class="kpi"><div class="k">Anchored</div><div class="v">{{$l.Anchored}}</div><div class="s">checkpoints in a transparency log</div></div>
+</section>
+{{if $l.Problems}}<div class="warn" role="alert"><strong>Verification problems</strong><ul>{{range $l.Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<div class="card"><h2>Newest entries <span class="muted small">{{len $l.Entries}} of {{$l.Total}} · {{$l.Location}}</span></h2>
+{{if $l.Entries}}<div class="tw"><table><caption class="sr">Audit log entries, newest first</caption><thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Subject</th><th scope="col">Detail</th><th scope="col">Hash</th></tr></thead><tbody>
+{{range $l.Entries}}<tr><td>{{.Seq}}{{if le .Seq $l.Covered}} <span class="good small" title="committed by a signed checkpoint">✓</span>{{end}}</td><td class="small nowrap">{{stamp .Record.Time}}</td><td>{{.Record.Actor}}</td><td><code>{{.Record.Action}}</code></td><td class="small">{{.Record.Subject}}</td>
+<td class="small">{{range $k, $v := .Record.Detail}}<div><span class="muted">{{$k}}</span> {{$v}}</div>{{end}}</td><td class="small"><code title="{{.Hash}}">{{short .Hash 12}}</code></td></tr>{{end}}
+</tbody></table></div>{{else}}<p class="empty">The audit log is empty.</p>{{end}}
+<p class="muted small foot">Verify offline with <code>cigua audit verify</code>. A ✓ marks entries a signed checkpoint commits to.</p></div>
+{{end}}{{end}}
+{{end}}

@@ -1,0 +1,48 @@
+{{define "nav"}}{{$name := index . 0}}<a href="{{index . 1}}"{{if on (index . 2) $name}} class="on" aria-current="page"{{end}}>{{title $name}}</a>{{end}}
+
+{{define "pager"}}{{if gt .Pages 1}}<nav class="pager" aria-label="Pages">
+  {{if .Prev}}<a href="{{.Prev}}" rel="prev">← Previous</a>{{else}}<span class="muted">← Previous</span>{{end}}
+  <span class="muted small">{{.From}}–{{.To}} of {{.Total}} · page {{.Page}} of {{.Pages}}</span>
+  {{if .Next}}<a href="{{.Next}}" rel="next">Next →</a>{{else}}<span class="muted">Next →</span>{{end}}
+</nav>{{else if .Total}}<p class="muted small foot">{{.Total}} shown</p>{{end}}{{end}}
+
+{{define "select"}}{{$id := index . 0}}<label for="f-{{$id}}">{{index . 1}}</label>
+<select id="f-{{$id}}" name="{{$id}}">{{range index . 2}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+
+{{define "search-unconfigured"}}<div class="card empty">Search needs the findings store (ADR-0028): start the console with <code>--store-api URL</code> (a guard with <code>-store-dir</code>, or the <code>cigua-store</code> service) and a read-only query key in <code>CIGUA_CONSOLE_QUERY_KEY</code> (one of the store's <code>CIGUA_QUERY_KEYS</code>).</div>{{end}}
+
+{{define "search"}}{{$s := .}}
+<form class="filters" method="get" role="search">
+  <div class="grow"><label for="f-q">Query</label>
+  <input id="f-q" type="text" name="q" value="{{$s.Query}}" placeholder="severity>=high since:24h" aria-describedby="q-help"></div>
+  {{if $s.Views}}<div><label for="f-view">Saved view</label>
+  <select id="f-view" name="view"><option value="">None</option>{{range $s.Views}}<option value="{{.Name}}"{{if eq .Name $s.View}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>{{end}}
+  <div class="actions"><button type="submit">Search</button></div>
+</form>
+<p id="q-help" class="muted small">Fields: <code>field:value</code>, <code>field&gt;=value</code>, <code>field~text</code>, <code>-field:value</code>, <code>since:7d</code>, <code>"free text"</code>. A saved view's query comes first; your terms narrow it. See <code>cigua {{$s.Collection}} --fields</code>.</p>
+{{if $s.Error}}<div class="warn" role="alert">Search: {{$s.Error}}</div>{{end}}
+<div class="search-grid">
+  {{if $s.Facets}}<aside class="card facets" aria-label="Facets">
+    {{range $s.Facets}}<h3>{{.Field}}</h3><ul>{{range .Values}}<li><a href="{{.Href}}" title="Add {{.Value}} to the query">{{short .Value 34}}</a><span class="muted">{{.Count}}</span></li>{{end}}</ul>{{end}}
+  </aside>{{end}}
+  <div class="card">
+    {{if $s.Table.Rows}}
+    <div class="tw"><table><caption class="sr">{{$s.Collection}} matching the query</caption>
+    <thead><tr>{{range $s.Table.Header}}<th scope="col">{{.}}</th>{{end}}</tr></thead><tbody>
+    {{range $s.Table.Rows}}<tr>{{range $i, $c := .}}{{$h := index $s.Table.Header $i}}<td{{if eq $h "time"}} class="small nowrap"{{end}}>
+      {{- if not $c}}<span class="muted">–</span>
+      {{- else if eq $h "detection"}}<a href="/detectors/{{$c}}"><code>{{$c}}</code></a>
+      {{- else if eq $h "agent"}}<a href="/activity?agent={{$c}}" title="{{$c}}">{{short $c 40}}</a>
+      {{- else if eq $h "severity"}}<span class="sev {{$c}}">{{$c}}</span>
+      {{- else if eq $h "action"}}<span class="act {{$c}}">{{$c}}</span>
+      {{- else}}<span title="{{$c}}">{{short $c 60}}</span>{{end -}}
+    </td>{{end}}</tr>{{end}}
+    </tbody></table></div>
+    <div class="foot row"><span class="muted small">{{len $s.Table.Rows}} record(s){{if $s.More}} · <a href="{{$s.More}}">Show more</a>{{end}}</span>
+    <span class="small">Download: {{range $i, $e := $s.Exports}}{{if $i}} · {{end}}<a href="{{$e.Href}}" download>{{$e.Label}}</a>{{end}}</span></div>
+    {{else if not $s.Error}}<p class="empty">No {{$s.Collection}} match this query.</p>{{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "flags"}}{{range .}}<span class="pill warnc">{{.}}</span> {{end}}{{end}}

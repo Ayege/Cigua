@@ -213,6 +213,17 @@ console:
   approverGroups: ""                     # comma-separated groups that may decide approvals
   prometheus: ""                         # e.g. http://prometheus-operated.monitoring:9090
   # Secret with key "key": an approver key from guard.approverKeysSecret
-  # (enables the approvals page).
+  # (enables the approvals page and the quarantine list).
   approverKeySecret: ""
+  # Secret with key "key": a read-only query key from store.queryKeysSecret
+  # (enables the findings and activity pages when store.enabled).
+  queryKeySecret: ""
+  # Secret with key "tokens": comma-separated read-only API tokens (16+
+  # characters) for GET /api/v1/ JSON, e.g. the Backstage plugin's proxy.
+  apiTokensSecret: ""
+  # NetworkPolicy peers that may reach the console (with networkPolicies.enabled).
+  # Keep this to the gateway that sets the identity header; add a Backstage
+  # backend only if it uses an API token.
+  allowFrom:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
   resources: {requests: {cpu: 20m, memory: 48Mi}, limits: {memory: 128Mi}}

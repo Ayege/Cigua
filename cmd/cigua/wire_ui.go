@@ -24,12 +24,14 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/scanapi"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func init() { registry = append(registry, uiCommands) }
 
 func uiCommands() []cli.Command {
-	return []cli.Command{{Name: "ui", Summary: "web console: coverage, approvals, agents, inventory, red teaming, detectors", Run: runUI}}
+	return []cli.Command{{Name: "ui", Summary: "web console: approvals, findings, activity, agents, inventory, red teaming, coverage, compliance, audit", Run: runUI}}
 }
 
 func runUI(ctx context.Context, env *cli.Env, args []string) int {
@@ -40,6 +42,11 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	scan := fs.String("scan-api", env.Getenv("CIGUA_CONSOLE_SCAN_API"), "cigua-guard Scan API URL for approvals; the approver key is read from CIGUA_CONSOLE_APPROVER_KEY")
 	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base URL for guard metrics")
 	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard directory")
+	storeAPI := fs.String("store-api", env.Getenv("CIGUA_CONSOLE_STORE_API"), "findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA_CONSOLE_QUERY_KEY")
+	complianceDir := fs.String("compliance", "", "evidence report directory written by `cigua compliance report -o`, or a directory of them")
+	auditDir := fs.String("audit", "", "audit log directory (or s3:// location) to verify and show")
+	var auditKeys cli.StringList
+	fs.Var(&auditKeys, "audit-key", "public key trusted for audit checkpoints (repeatable)")
 	idHeader := fs.String("identity-header", "", "trusted user header set by the gateway (OIDC); enables non-loopback listening")
 	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups header set by the gateway")
 	approvers := fs.String("approver-groups", "", "comma-separated groups allowed to decide approvals (gateway mode)")
@@ -51,7 +58,13 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 
-	src := &consoledata.Source{ConfigDir: *config, Prometheus: strings.TrimRight(*prom, "/")}
+	keys, err := loadPubs(auditKeys)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	src := &consoledata.Source{ConfigDir: *config, Prometheus: strings.TrimRight(*prom, "/"), ComplianceDir: *complianceDir,
+		AuditDir: *auditDir, AuditKeys: keys, Getenv: env.Getenv}
 	if *cluster {
 		cfg, err := ctrl.GetConfig()
 		if err != nil {
@@ -74,8 +87,13 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	if *scan != "" {
 		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY")}
 	}
+	if *storeAPI != "" {
+		src.Store = &scanapi.Client{BaseURL: strings.TrimRight(*storeAPI, "/"), Token: env.Getenv("CIGUA_CONSOLE_QUERY_KEY"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+	}
 
-	auth := console.Auth{IdentityHeader: *idHeader, GroupsHeader: *groupsHeader}
+	// Read-only API tokens (e.g. for the Backstage plugin's proxy) can read
+	// /api/v1/ JSON and nothing else.
+	auth := console.Auth{IdentityHeader: *idHeader, GroupsHeader: *groupsHeader, APITokens: splitCSV(env.Getenv("CIGUA_CONSOLE_API_TOKENS"))}
 	for _, g := range strings.Split(*approvers, ",") {
 		if g = strings.TrimSpace(g); g != "" {
 			auth.ApproverGroups = append(auth.ApproverGroups, g)
@@ -86,8 +104,13 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		_, _ = rand.Read(b)
 		auth.LocalToken = hex.EncodeToString(b)
 	}
-	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Auth: auth, Version: env.Version,
-		Log: slog.New(slog.NewJSONHandler(env.Err, nil))})
+	ctl := catalog.DefaultControls()
+	var controls []domain.Control
+	for _, f := range ctl.Frameworks {
+		controls = append(controls, ctl.For(f.ID)...)
+	}
+	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Controls: controls, Views: catalog.Views(), Auth: auth,
+		Version: env.Version, Log: slog.New(slog.NewJSONHandler(env.Err, nil))})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

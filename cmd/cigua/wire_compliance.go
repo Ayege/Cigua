@@ -46,8 +46,8 @@ func complianceCommands() []cli.Command {
 
 // File names in a report directory.
 const (
-	reportFile    = "assessment-results.json"
-	reportSigFile = "assessment-results.intoto.json"
+	reportFile    = oscal.ReportFile
+	reportSigFile = oscal.SignatureFile
 	reportMDFile  = "report.md"
 )
 

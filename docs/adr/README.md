@@ -35,3 +35,4 @@ new ADR that supersedes it and update the old one's status.
 | [0030](0030-alerting-and-suppression.md) | Alerting and suppression | Accepted |
 | [0031](0031-windowed-streaming-inspection.md) | Windowed inspection of streamed responses | Accepted |
 | [0032](0032-translation-pass.md) | Translation pass for non-English prompts | Accepted |
+| [0033](0033-console-pages-and-api-tokens.md) | Console pages for stored data, and read-only API tokens | Accepted |

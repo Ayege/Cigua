@@ -1,5 +1,7 @@
-// Package scanapi is a client for the cigua-guard Scan API approval
-// endpoints, used by the `cigua approvals` commands and the console.
+// Package scanapi is a client for the cigua-guard Scan API: the approval and
+// quarantine endpoints (approver key) and the search endpoints of a guard or
+// the cigua-store worker (query key, ADR-0028). The `cigua approvals`
+// commands and the console use it.
 package scanapi
 
 import (
@@ -10,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -34,12 +38,13 @@ type approvalJSON struct {
 	Reason    string         `json:"reason"`
 	Approver  string         `json:"approver"`
 	Created   time.Time      `json:"created"`
+	Decided   time.Time      `json:"decided"`
 	ExpiresAt time.Time      `json:"expires_at"`
 }
 
 func (a approvalJSON) domain() domain.Approval {
 	return domain.Approval{ID: a.ID, Status: domain.ApprovalStatus(a.Status), Agent: a.Agent, Server: a.Server, Tool: a.Tool,
-		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, Created: a.Created, ExpiresAt: a.ExpiresAt}
+		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt}
 }
 
 // Approvals lists approvals with the given status ("" for all).
@@ -69,11 +74,109 @@ func (c *Client) Decide(ctx context.Context, id string, approve bool, reason str
 	return out.domain(), err
 }
 
+// Quarantines lists the agents quarantined at the guard (kill switch).
+func (c *Client) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
+	var out struct {
+		Quarantines []struct {
+			Agent  string    `json:"agent"`
+			Reason string    `json:"reason"`
+			By     string    `json:"by"`
+			Since  time.Time `json:"since"`
+			Until  time.Time `json:"until"`
+			Source string    `json:"source"`
+		} `json:"quarantines"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/quarantine", nil, &out); err != nil {
+		return nil, err
+	}
+	qs := make([]domain.Quarantine, 0, len(out.Quarantines))
+	for _, q := range out.Quarantines {
+		qs = append(qs, domain.Quarantine{Agent: q.Agent, Reason: q.Reason, By: q.By, Since: q.Since, Until: q.Until, Source: q.Source})
+	}
+	return qs, nil
+}
+
+// Search is one search request (GET /v1/export, /v1/facets).
+type Search struct {
+	Collection string // findings or decisions
+	Query      string // the ADR-0028 grammar
+	View       string // a saved view name (catalog/views.yaml)
+	Format     string // export: csv, json, ocsf, sarif
+	Columns    []string
+	Limit      int
+}
+
+func (s Search) values() url.Values {
+	v := url.Values{"collection": {s.Collection}}
+	set := func(k, x string) {
+		if x != "" {
+			v.Set(k, x)
+		}
+	}
+	set("q", s.Query)
+	set("view", s.View)
+	set("format", s.Format)
+	set("columns", strings.Join(s.Columns, ","))
+	if s.Limit > 0 {
+		v.Set("limit", strconv.Itoa(s.Limit))
+	}
+	return v
+}
+
+// Export returns the matching records rendered by the server's presenters,
+// and their content type.
+func (c *Client) Export(ctx context.Context, s Search) ([]byte, string, error) {
+	b, code, ctype, err := c.raw(ctx, http.MethodGet, "/v1/export?"+s.values().Encode(), nil, nil, 64<<20)
+	if err != nil {
+		return nil, "", err
+	}
+	if code >= 300 {
+		return nil, "", apiError(http.MethodGet, "/v1/export", code, b)
+	}
+	return b, ctype, nil
+}
+
+// Facets returns the top values of fields over the matching records.
+func (c *Client) Facets(ctx context.Context, s Search, fields []string, top int) (map[string][]domain.FacetCount, error) {
+	v := s.values()
+	v.Set("fields", strings.Join(fields, ","))
+	if top > 0 {
+		v.Set("top", strconv.Itoa(top))
+	}
+	var out struct {
+		Facets map[string][]domain.FacetCount `json:"facets"`
+	}
+	err := c.do(ctx, http.MethodGet, "/v1/facets?"+v.Encode(), nil, &out)
+	return out.Facets, err
+}
+
+// Activity returns one agent's timeline (ADR-0029), newest first: decisions
+// and the findings of the same requests, as the server renders them.
+func (c *Client) Activity(ctx context.Context, agent, session, since string) ([]map[string]any, error) {
+	v := url.Values{"agent": {agent}}
+	if session != "" {
+		v.Set("session", session)
+	}
+	if since != "" {
+		v.Set("since", since)
+	}
+	var out struct {
+		Items []map[string]any `json:"items"`
+	}
+	err := c.do(ctx, http.MethodGet, "/v1/activity?"+v.Encode(), nil, &out)
+	return out.Items, err
+}
+
 // Raw sends a request and returns the response body and status (CLI output).
 func (c *Client) Raw(ctx context.Context, method, path string, body []byte, header http.Header) ([]byte, int, error) {
+	b, code, _, err := c.raw(ctx, method, path, body, header, 4<<20)
+	return b, code, err
+}
+
+func (c *Client) raw(ctx context.Context, method, path string, body []byte, header http.Header, max int64) ([]byte, int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, vs := range header {
@@ -90,11 +193,22 @@ func (c *Client) Raw(ctx context.Context, method, path string, body []byte, head
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	return b, resp.StatusCode, err
+	b, err := io.ReadAll(io.LimitReader(resp.Body, max))
+	return b, resp.StatusCode, resp.Header.Get("Content-Type"), err
+}
+
+func apiError(method, path string, code int, b []byte) error {
+	var e struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(b, &e)
+	if e.Error == "" {
+		e.Error = http.StatusText(code)
+	}
+	return fmt.Errorf("scan api %s %s: %d %s", method, path, code, e.Error)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body []byte, out any) error {
@@ -103,14 +217,8 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 		return err
 	}
 	if code >= 300 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		_ = json.Unmarshal(b, &e)
-		if e.Error == "" {
-			e.Error = http.StatusText(code)
-		}
-		return fmt.Errorf("scan api %s %s: %d %s", method, path, code, e.Error)
+		p, _, _ := strings.Cut(path, "?")
+		return apiError(method, p, code, b)
 	}
 	return json.Unmarshal(b, out)
 }
