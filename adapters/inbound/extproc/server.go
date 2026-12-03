@@ -99,6 +99,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			out := s.Engine.Request(ctx, x.meta, r.RequestBody.GetBody())
 			x.format = out.Format
 			x.meta.System = out.System
+			x.meta.Conversation = out.Conversation
 			if x.groundingOn {
 				x.meta.Grounding = out.Prompt
 			}

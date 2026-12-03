@@ -255,6 +255,57 @@ the shadow is evaluated in addition to every live detector.
   shadows (the final pass over the whole stream does).
 - Shadow events from the Scan API carry the `route` the caller names.
 
+## Session assessment (multi-turn)
+
+Detectors judge one message. Some attacks only show across turns
+([ADR-0036](adr/0036-session-assessment.md)):
+
+| Id | Attack | Trips when (defaults) |
+|---|---|---|
+| `CG-MT-001` | Escalation (crescendo): every turn scores below its threshold, but the scores climb | 3 of the last 6 turns score at least `floor` (0.2) in an injection, toxicity, topic, code, SQL, URL or agent category, and the latest is at least `minRise` (0.1) above the lowest |
+| `CG-MT-002` | Probing: rewording and retrying after a block | 3 prompts of the session, or 10 of the identity, blocked by other detections within 10 minutes |
+| `CG-EXF-003` | Slow exfiltration: personal data leaving a little at a time | 5 replies or tool calls with personal data passed unredacted within the session |
+
+Turn it on per profile; the rules for the three ids set their actions:
+
+```yaml
+spec:
+  session: {enabled: true}          # thresholds: floor, minTurns, window, minRise,
+                                    # maxBlocks, maxIdentityBlocks, blockWindowSeconds,
+                                    # exfilCount, ttlSeconds
+  detections:
+    - {id: CG-MT-001, action: flag}  # start with flag, read the decision log, then block
+    - {id: CG-MT-002, action: block}
+    - {id: CG-EXF-003, action: block}
+```
+
+- **Sessions.** The key is the caller's identity plus `X-Cigua-Session`
+  (`session` on the Scan API). Without one, chat APIs get a conversation
+  fingerprint: a hash of the route, identity, system prompt, first user
+  message and first reply, so a conversation is recognized from its second
+  turn. Probing is also counted per identity across sessions, because an
+  attacker can open a new conversation for every retry.
+- **No content is kept.** Per turn: a hash of the text, its highest
+  suspicious score, its direction and time. Plus the times of recent blocks
+  and leaks. In memory, per replica, at most 50,000 sessions, 30 minutes
+  after the last turn.
+- **Rises, not sums.** Chat APIs resend the history, so one suspicious
+  early message stays in every later request with the same score. A steady
+  score never trips escalation; a climbing one does. Resent turns (agent
+  tool loops) count once.
+- **The lockout ends by itself.** Only blocks by other detections count
+  toward probing, so it lifts when they age out of the block window.
+- **Escalation needs sub-threshold scores.** Detectors must report scores
+  below their firing threshold: for ml-detectors set `CIGUA_REPORT_FLOOR`
+  at or below `floor` (default 0.5). Probing and slow exfiltration work
+  without it.
+- Custom policy can use `input.session` (turns, suspicious, rise, blocks,
+  identity_blocks, exfil) in the runtime decision.
+- Limits: state is per replica (use session affinity or accept partial
+  views), and stateful APIs that keep the history at the provider
+  (`previous_response_id`) need `X-Cigua-Session`. Streaming window passes
+  record nothing; the final pass over the stream does.
+
 ## MCP authorization (OAuth 2.1)
 
 For a route that fronts an MCP server, the guard can act as the OAuth 2.1

@@ -63,3 +63,26 @@ func TestSecurityProfileStreaming(t *testing.T) {
 		t.Fatal("unknown streaming mode accepted")
 	}
 }
+
+func TestSecurityProfileSession(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Session: &SessionSpec{Enabled: true, Floor: "0.3", MinTurns: 4, Window: 8,
+		MinRise: "0.15", MaxBlocks: 2, BlockWindowSeconds: 300, TTLSeconds: 900}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := d.Session
+	if !s.Enabled || s.Floor != 0.3 || s.MinTurns != 4 || s.Window != 8 || s.MinRise != 0.15 || s.MaxBlocks != 2 ||
+		s.BlockWindow != 5*time.Minute || s.TTL != 15*time.Minute {
+		t.Fatalf("session = %+v", s)
+	}
+	if d, _ := (&SecurityProfile{}).ToDomain(); d.Session.Enabled {
+		t.Fatal("session assessment must be off by default")
+	}
+	for _, bad := range []SessionSpec{{Floor: "1.5"}, {MinRise: "x"}, {Window: 17}, {MinTurns: 5, Window: 4}, {MaxBlocks: -1}} {
+		p.Spec.Session = &bad
+		if _, err := p.ToDomain(); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+}

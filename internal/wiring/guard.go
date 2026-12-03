@@ -22,6 +22,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/intel"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/sessionstore"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/ocsf"
@@ -256,7 +257,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if !o.NoBuiltinDetectors {
 		runner = app.NewMultiDetectors(dets, BuiltinDetectors(o.IntelDir))
 	}
-	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{},
+		// Session assessment (ADR-0036) runs only for profiles that set
+		// spec.session. State is per replica, in memory.
+		Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: sys.Clock{}}}
 	if dir := scorecardDir(o.ScorecardDir); dir != "" {
 		if cards, err := (store.Scorecards{Dir: dir}).List(ctx); err == nil && len(cards) > 0 {
 			qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {

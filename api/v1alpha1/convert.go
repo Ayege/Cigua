@@ -97,6 +97,48 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		}
 		out.Streaming = domain.StreamingPolicy{Mode: domain.StreamMode(st.Mode), WindowBytes: st.WindowBytes}
 	}
+	if ss := s.Session; ss != nil {
+		sp, err := ss.toDomain()
+		if err != nil {
+			return out, err
+		}
+		out.Session = sp
+	}
+	return out, nil
+}
+
+func (ss *SessionSpec) toDomain() (domain.SessionPolicy, error) {
+	out := domain.SessionPolicy{Enabled: ss.Enabled, MinTurns: ss.MinTurns, Window: ss.Window, MaxBlocks: ss.MaxBlocks,
+		MaxIdentityBlocks: ss.MaxIdentityBlocks, ExfilCount: ss.ExfilCount,
+		BlockWindow: time.Duration(ss.BlockWindowSeconds) * time.Second, TTL: time.Duration(ss.TTLSeconds) * time.Second}
+	for _, f := range []struct {
+		name, v string
+		dst     *float64
+	}{{"floor", ss.Floor, &out.Floor}, {"minRise", ss.MinRise, &out.MinRise}} {
+		if f.v == "" {
+			continue
+		}
+		x, err := strconv.ParseFloat(f.v, 64)
+		if err != nil || x <= 0 || x >= 1 {
+			return out, fmt.Errorf("session.%s: %q must be between 0 and 1", f.name, f.v)
+		}
+		*f.dst = x
+	}
+	for _, n := range []struct {
+		name string
+		v    int
+	}{{"minTurns", ss.MinTurns}, {"window", ss.Window}, {"maxBlocks", ss.MaxBlocks}, {"maxIdentityBlocks", ss.MaxIdentityBlocks},
+		{"blockWindowSeconds", ss.BlockWindowSeconds}, {"exfilCount", ss.ExfilCount}, {"ttlSeconds", ss.TTLSeconds}} {
+		if n.v < 0 {
+			return out, fmt.Errorf("session.%s: must not be negative", n.name)
+		}
+	}
+	if ss.Window > domain.MaxSessionTurns {
+		return out, fmt.Errorf("session.window: at most %d turns are kept", domain.MaxSessionTurns)
+	}
+	if ss.MinTurns > 0 && ss.Window > 0 && ss.MinTurns > ss.Window {
+		return out, fmt.Errorf("session.minTurns (%d) must not exceed session.window (%d)", ss.MinTurns, ss.Window)
+	}
 	return out, nil
 }
 

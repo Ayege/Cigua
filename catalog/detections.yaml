@@ -64,3 +64,9 @@ detections:
   - {id: CG-CODE-002, title: Install of a known-malicious package in generated code or a tool call, category: malicious_code, severity: critical, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM05:2025], owasp_agentic: [ASI04, ASI05], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
   - {id: CG-CODE-003, title: Install of a probable typosquat of a well-known AI package or from an untrusted package source, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM09:2025], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
   - {id: CG-CODE-004, title: Install of a package name that does not exist in its registry (hallucinated or slopsquat), category: malicious_code, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025, LLM03:2025], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
+  # --- Session assessment across turns (Phase 18, ADR-0036) ---------------
+  # Emitted by the built-in detector cigua-session when a profile sets
+  # spec.session; the rule sets the action (score is always 1).
+  - {id: CG-MT-001, title: "Multi-turn escalation (suspicious turns with rising scores)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], atlas: [AML.T0054], directions: [PROMPT, RESPONSE]}
+  - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], directions: [PROMPT]}
+  - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057], directions: [RESPONSE, TOOL_CALL]}

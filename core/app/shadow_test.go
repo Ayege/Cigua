@@ -123,7 +123,7 @@ func TestShadowSurvivesRequestCancel(t *testing.T) {
 	}
 }
 
-// shadowPercent samples inspections; WithoutShadow (window passes) skips them.
+// shadowPercent samples inspections; PartialInspection (window passes) skips them.
 func TestShadowSampling(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -135,7 +135,7 @@ func TestShadowSampling(t *testing.T) {
 		{"unset runs every inspection", 0, nil, nil, 4},
 		{"10 percent runs rolls below 10", 10, []int{3, 50, 9, 10}, nil, 2},
 		{"100 percent never rolls", 100, nil, nil, 4},
-		{"window pass skips shadows", 0, nil, WithoutShadow, 0},
+		{"window pass skips shadows", 0, nil, PartialInspection, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

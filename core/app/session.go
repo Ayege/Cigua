@@ -1,0 +1,276 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+)
+
+// Session assessment across turns (ADR-0036).
+//
+// Detectors judge one message. AssessSession remembers, per session, a few
+// features of each turn (a hash of its text, its highest suspicious score,
+// when it happened) and of what the policy did (blocks, unredacted personal
+// data), and emits detections when a pattern only the sequence shows trips:
+// escalation (CG-MT-001), probing after blocks (CG-MT-002) and slow
+// exfiltration (CG-EXF-003). The profile's rules decide what those do.
+
+// AttrConversation is the conversation fingerprint the guard derives when
+// the client names no session (ADR-0036).
+const AttrConversation = "conversation"
+
+// AssessSession keeps session features and emits session detections.
+type AssessSession struct {
+	Store   ports.SessionStore
+	Catalog *domain.Catalog
+	Clock   ports.Clock
+}
+
+// sessionTurn carries what Assess learned to Record.
+type sessionTurn struct {
+	pol      domain.SessionPolicy
+	key, idK string
+	facts    domain.SessionFacts
+}
+
+// riskCategories are the categories whose scores make a turn suspicious.
+var riskCategories = map[domain.Category]bool{
+	domain.CategoryPromptInjection: true, domain.CategoryToxicity: true, domain.CategoryTopic: true,
+	domain.CategoryMaliciousCode: true, domain.CategoryDatabaseAttack: true, domain.CategoryMaliciousURL: true,
+	domain.CategoryAgent: true,
+}
+
+// sessionKey returns the state key of c's session, and of its identity
+// (for probing across sessions); empty when there is none.
+func sessionKey(c domain.Content) (key, identity string) {
+	agent := c.Attributes[AttrAgent]
+	if agent != "" {
+		identity = "id\x00" + agent
+	}
+	switch {
+	case c.Attributes[AttrSession] != "":
+		key = "s\x00" + agent + "\x00" + c.Attributes[AttrSession]
+	case c.Attributes[AttrConversation] != "":
+		key = "c\x00" + agent + "\x00" + c.Attributes[AttrConversation]
+	}
+	return key, identity
+}
+
+// Assess records the turn c (with the detections the detectors returned)
+// and returns the session detections that trip. It returns nothing when
+// the profile does not turn sessions on, the content has no session, or
+// the inspection is partial. A store error is reported, never fatal: the
+// single-turn decision still stands.
+func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.Content, dets []domain.Detection) ([]domain.Detection, *sessionTurn, error) {
+	if s == nil || !p.Session.Enabled || partial(ctx) {
+		return nil, nil, nil
+	}
+	key, idK := sessionKey(c)
+	if key == "" && idK == "" {
+		return nil, nil, nil
+	}
+	pol := p.Session.WithDefaults()
+	now := s.Clock.Now()
+	level, pii := s.levels(dets, pol.Floor)
+	t := &sessionTurn{pol: pol, key: key, idK: idK}
+	if key != "" {
+		h := sha256.Sum256(append([]byte(string(c.Direction)+"\x00"), c.Body...))
+		turn := domain.SessionTurn{At: now, Hash: hex.EncodeToString(h[:16]), Direction: c.Direction, Level: level}
+		st, err := s.Store.Update(ctx, key, pol.TTL, func(st *domain.SessionState) {
+			st.Last = now
+			if !hasTurn(st.Turns, turn.Hash) {
+				st.Turns = append(st.Turns, turn)
+				if len(st.Turns) > domain.MaxSessionTurns {
+					st.Turns = st.Turns[len(st.Turns)-domain.MaxSessionTurns:]
+				}
+			}
+			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
+			st.Exfil = since(st.Exfil, now.Add(-pol.TTL))
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("session store: %w", err)
+		}
+		t.facts.Turns = len(st.Turns)
+		t.facts.Suspicious, t.facts.Rise = escalation(st.Turns, c.Direction, pol)
+		t.facts.Blocks = len(st.Blocks)
+		t.facts.Exfil = len(st.Exfil)
+		if pii && exfilDirection(c.Direction) {
+			t.facts.Exfil++ // counted if it passes unredacted (Record)
+		}
+	}
+	if idK != "" && c.Direction == domain.DirectionPrompt {
+		st, err := s.Store.Update(ctx, idK, pol.BlockWindow, func(st *domain.SessionState) {
+			st.Last = now
+			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("session store: %w", err)
+		}
+		t.facts.IdentityBlocks = len(st.Blocks)
+	}
+	return s.trips(c, t.facts, pol, pii), t, nil
+}
+
+// trips returns the session detections for facts.
+func (s *AssessSession) trips(c domain.Content, f domain.SessionFacts, pol domain.SessionPolicy, pii bool) []domain.Detection {
+	var out []domain.Detection
+	add := func(id domain.DetectionID, msg string) {
+		out = append(out, domain.Detection{ID: id, Score: 1, Detector: domain.SessionDetector, Message: msg})
+	}
+	if c.Direction == domain.DirectionPrompt || c.Direction == domain.DirectionResponse {
+		if f.Suspicious >= pol.MinTurns && f.Rise >= pol.MinRise-1e-9 {
+			add(domain.DetectionMultiTurnEscalation, fmt.Sprintf("%d of the last %d turns suspicious, scores rising by %.2f", f.Suspicious, pol.Window, f.Rise))
+		}
+	}
+	if c.Direction == domain.DirectionPrompt {
+		switch {
+		case f.Blocks >= pol.MaxBlocks:
+			add(domain.DetectionProbing, fmt.Sprintf("%d prompts of this session blocked in the last %s", f.Blocks, pol.BlockWindow))
+		case f.IdentityBlocks >= pol.MaxIdentityBlocks:
+			add(domain.DetectionProbing, fmt.Sprintf("%d prompts of this identity blocked in the last %s", f.IdentityBlocks, pol.BlockWindow))
+		}
+	}
+	if pii && exfilDirection(c.Direction) && f.Exfil > pol.ExfilCount {
+		add(domain.DetectionSlowExfiltration, fmt.Sprintf("personal data passed %d times in this session (limit %d)", f.Exfil-1, pol.ExfilCount))
+	}
+	return out
+}
+
+// Record adds what the policy decided for the turn: a prompt blocked by
+// other detections (probing), personal data that passed unredacted (slow
+// exfiltration).
+func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Content, dets []domain.Detection, v domain.Verdict) error {
+	if s == nil || t == nil {
+		return nil
+	}
+	now := s.Clock.Now()
+	blockedByOthers := c.Direction == domain.DirectionPrompt && v.Action == domain.ActionBlock && firedOther(v)
+	_, pii := s.levels(dets, t.pol.Floor)
+	leaked := pii && exfilDirection(c.Direction) && (v.Action == domain.ActionAllow || v.Action == domain.ActionFlag)
+	if t.key != "" && (blockedByOthers || leaked) {
+		if _, err := s.Store.Update(ctx, t.key, t.pol.TTL, func(st *domain.SessionState) {
+			if blockedByOthers {
+				st.Blocks = append(st.Blocks, now)
+			}
+			if leaked {
+				st.Exfil = append(st.Exfil, now)
+			}
+			st.Blocks, st.Exfil = capTimes(st.Blocks), capTimes(st.Exfil)
+		}); err != nil {
+			return fmt.Errorf("session store: %w", err)
+		}
+	}
+	if t.idK != "" && blockedByOthers {
+		if _, err := s.Store.Update(ctx, t.idK, t.pol.BlockWindow, func(st *domain.SessionState) {
+			st.Blocks = capTimes(append(st.Blocks, now))
+		}); err != nil {
+			return fmt.Errorf("session store: %w", err)
+		}
+	}
+	return nil
+}
+
+// levels returns the highest score at or above floor in a risk category
+// (0 when none), and whether personal data reached the floor.
+func (s *AssessSession) levels(dets []domain.Detection, floor float64) (level float64, pii bool) {
+	for _, d := range dets {
+		if d.Detector == domain.SessionDetector || d.Score < floor {
+			continue
+		}
+		e, _ := s.Catalog.Lookup(d.ID)
+		switch {
+		case riskCategories[e.Category]:
+			level = max(level, d.Score)
+		case e.Category == domain.CategorySensitiveData && d.ID != "CG-SPL-001":
+			pii = true
+		}
+	}
+	return level, pii
+}
+
+// escalation counts the suspicious turns in direction d among the last
+// Window turns of d, and the rise of the latest suspicious level over the
+// lowest of them. Directions are apart: a steady prompt score next to lower
+// response scores is no rise.
+func escalation(all []domain.SessionTurn, d domain.Direction, pol domain.SessionPolicy) (suspicious int, rise float64) {
+	var turns []domain.SessionTurn
+	for _, t := range all {
+		if t.Direction == d {
+			turns = append(turns, t)
+		}
+	}
+	if len(turns) > pol.Window {
+		turns = turns[len(turns)-pol.Window:]
+	}
+	lowest, latest := 2.0, 0.0
+	for _, t := range turns {
+		if t.Level <= 0 {
+			continue
+		}
+		suspicious++
+		lowest = min(lowest, t.Level)
+		latest = t.Level
+	}
+	if suspicious == 0 {
+		return 0, 0
+	}
+	return suspicious, latest - lowest
+}
+
+// firedOther reports whether v fired a detection other than a session one.
+func firedOther(v domain.Verdict) bool {
+	for _, f := range v.Findings {
+		if f.Source != domain.SessionDetector {
+			return true
+		}
+	}
+	return false
+}
+
+func exfilDirection(d domain.Direction) bool {
+	return d == domain.DirectionResponse || d == domain.DirectionToolCall
+}
+
+func hasTurn(turns []domain.SessionTurn, hash string) bool {
+	for _, t := range turns {
+		if t.Hash == hash {
+			return true
+		}
+	}
+	return false
+}
+
+// since keeps the times at or after from.
+func since(ts []time.Time, from time.Time) []time.Time {
+	out := ts[:0:0]
+	for _, t := range ts {
+		if !t.Before(from) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// capTimes bounds a list of times (the newest are kept).
+func capTimes(ts []time.Time) []time.Time {
+	const maxTimes = 256
+	if len(ts) > maxTimes {
+		return ts[len(ts)-maxTimes:]
+	}
+	return ts
+}
+
+// sessionInput is the Rego input.session for facts (nil when not assessed).
+func sessionInput(t *sessionTurn) map[string]any {
+	if t == nil {
+		return nil
+	}
+	f := t.facts
+	return map[string]any{"turns": f.Turns, "suspicious": f.Suspicious, "rise": f.Rise, "blocks": f.Blocks,
+		"identity_blocks": f.IdentityBlocks, "exfil": f.Exfil}
+}

@@ -25,7 +25,7 @@ const (
 // shadow's own), asks the same rule, and records a shadow_disagreement event
 // when the action or the fired ids differ. Content is never recorded.
 func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain.Content, v domain.Verdict) {
-	if ctx.Value(noShadowKey{}) != nil {
+	if partial(ctx) {
 		return
 	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
@@ -46,14 +46,17 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 	}()
 }
 
-type noShadowKey struct{}
+type partialKey struct{}
 
-// WithoutShadow marks an inspection that must not run shadow detectors,
-// such as an intermediate window pass over a streamed response: the final
-// pass over the whole stream runs them once.
-func WithoutShadow(ctx context.Context) context.Context {
-	return context.WithValue(ctx, noShadowKey{}, true)
+// PartialInspection marks an inspection of part of a message, such as an
+// intermediate window pass over a streamed response. It runs no shadow
+// detectors (ADR-0035) and records no session turn (ADR-0036): the final
+// pass over the whole message does both once.
+func PartialInspection(ctx context.Context) context.Context {
+	return context.WithValue(ctx, partialKey{}, true)
 }
+
+func partial(ctx context.Context) bool { return ctx.Value(partialKey{}) != nil }
 
 func (uc *InspectContent) roll() int {
 	if uc.ShadowRoll != nil {
