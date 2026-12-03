@@ -14,7 +14,7 @@
 {{template "th" (list $v.Query "kind" "Kind")}}{{template "th" (list $v.Query "name" "Name")}}<th scope="col">Namespace</th><th scope="col">Location</th><th scope="col">Exposure</th><th scope="col">Engine</th><th scope="col">Source</th></tr></thead><tbody>
 {{range $v.Assets}}<tr><td><span class="pill">{{.Spec.Kind}}</span></td><td><a href="/inventory/asset?ns={{.Namespace}}&amp;name={{.Spec.Name}}" title="Details of {{.Spec.Name}}">{{.Spec.Name}}</a> <a class="small muted" href="{{qset $v.Query "q" .Spec.Name "page" "" "fpage" ""}}#posture" title="Posture results for {{.Spec.Name}}">posture</a></td><td>{{.Namespace}}</td>
 <td class="small"><code>{{.Spec.Location}}</code></td><td>{{index .Spec.Properties "exposure"}}</td><td>{{index .Spec.Properties "engine"}}</td><td class="muted">{{.Spec.Source}}</td></tr>{{end}}
-</tbody></table></div>{{template "pager" $v.AssetPager}}
+</tbody></table></div>{{template "pager" $v.AssetPager}}{{template "export" (list $.Query "assets" "assets")}}
 {{else}}<p class="empty">No AIAssets{{if .Snap.Assets}} match the filter{{else if eq .Snap.Mode "local"}} (start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}</div>
 
 <div class="card" id="register"><h2>AI system register <span class="muted small">{{len $v.Register}}</span></h2>
@@ -23,13 +23,13 @@
 <td>{{if .Reg.RiskTier}}<span class="pill tier-{{.Reg.RiskTier}}">{{.Reg.RiskTier}}</span>{{end}}</td><td class="small">{{join .Reg.DataCategories ", "}}</td>
 <td class="small">{{if .Reg.Approval}}{{.Reg.Approval.ApprovedBy}}{{if .Expires}}<div class="{{if .Expired}}bad{{else}}muted{{end}}">{{if .Expired}}expired {{else}}until {{end}}{{.Expires}}</div>{{end}}{{end}}</td>
 <td>{{range .Missing}}<span class="pill warnc">{{.}}</span> {{else}}<span class="good small">complete</span>{{end}}</td></tr>{{end}}
-</tbody></table></div><p class="muted small foot">People fill <code>spec.register</code> on AIAsset; posture rule <code>CG-POS-017</code> reports gaps. Evidence reports read it (see <a href="/compliance">Compliance</a>).</p>
+</tbody></table></div>{{template "export" (list $.Query "register" "the register")}}<p class="muted small foot">People fill <code>spec.register</code> on AIAsset; posture rule <code>CG-POS-017</code> reports gaps. Evidence reports read it (see <a href="/compliance">Compliance</a>).</p>
 {{else}}<p class="empty">No AIAsset has a <code>spec.register</code> entry yet. The register drives EU AI Act tier checks (<code>CG-POS-017</code>) and compliance evidence.</p>{{end}}</div>
 
 <div class="card" id="posture"><h2>Posture results <span class="muted small">{{$v.FailTotal}} failing · {{$v.FindingPager.Total}} shown of {{len .Snap.Findings}}</span></h2>
 {{if $v.Findings}}<div class="tw" {{template "tw" "Posture results"}}><table><caption class="sr">Posture results</caption><thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th><th scope="col">Message and remediation</th></tr></thead><tbody>
 {{range $v.Findings}}<tr><td><span class="st {{.Result}}">{{.Result}}</span></td><td>{{if .Policy}}<code>{{.Policy}}</code>{{end}}<div class="small">{{.Rule}}</div></td><td class="small">{{.Resource}}{{if .Namespace}}<div class="muted">{{.Namespace}}</div>{{end}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
 <td class="small">{{.Message}}{{if .Remediation}}<div class="muted">Fix: {{.Remediation}}</div>{{end}}</td></tr>{{end}}
-</tbody></table></div>{{template "pager" $v.FindingPager}}
+</tbody></table></div>{{template "pager" $v.FindingPager}}{{template "export" (list $.Query "posture" "posture results")}}
 {{else}}<p class="empty">No PolicyReport results{{if .Snap.Findings}} match the filter{{end}}.</p>{{end}}</div>
 {{end}}

@@ -24,5 +24,6 @@
 <td>{{if .Enabled}}{{if .Action}}{{.Action}}{{else}}<span class="muted">default action</span>{{end}}{{if .Threshold}} <span class="muted small">≥ {{.Threshold}}</span>{{end}}{{else}}<span class="st fail">disabled</span>{{end}}</td>
 <td><span class="st {{slug .Status}}">{{.Status}}</span></td><td class="small">{{if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{else if .ServedBy}}{{.ServedBy}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
+{{template "export" (list $.Query "detections" "this route's detections")}}
 {{if $d.OutOfScope}}<p class="foot small muted">{{$d.OutOfScope}} runtime {{if eq $d.OutOfScope 1}}id is{{else}}ids are{{end}} left out: {{if eq $d.OutOfScope 1}}it inspects{{else}}they inspect{{end}} only directions this route's protocols do not carry (MCP: tool calls and results; A2A: agent messages; LLM_CHAT: all).</p>{{end}}</div>
 {{end}}

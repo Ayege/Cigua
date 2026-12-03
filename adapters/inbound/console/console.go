@@ -179,15 +179,16 @@ func New(s *Server) (*Server, error) {
 			}
 			return string(b)
 		},
-		"digest":   func(args map[string]any) string { return app.ArgsDigest(args) },
-		"qset":     qset,
-		"sortLink": sortLink,
-		"sortDir":  sortDir,
-		"chips":    chips,
-		"short":    short,
-		"title":    func(name string) string { return pageTitles[name] },
-		"list":     func(v ...any) []any { return v },
-		"on":       func(active, name string) bool { return active == name || navParent[active] == name },
+		"digest":     func(args map[string]any) string { return app.ArgsDigest(args) },
+		"qset":       qset,
+		"exportHref": exportHref,
+		"sortLink":   sortLink,
+		"sortDir":    sortDir,
+		"chips":      chips,
+		"short":      short,
+		"title":      func(name string) string { return pageTitles[name] },
+		"list":       func(v ...any) []any { return v },
+		"on":         func(active, name string) bool { return active == name || navParent[active] == name },
 	}
 	s.pages = map[string]*template.Template{}
 	for name := range pageTitles {
@@ -482,6 +483,12 @@ func (s *Server) page(name string, need Need, body func(*http.Request, *Snapshot
 			s.fail(w, http.StatusNotFound, "Not found", nf.what)
 			return
 		}
+		if exporting(v.Query) {
+			if !writeExport(w, v.Query, name, v.Body, s.now()) {
+				s.fail(w, http.StatusNotFound, "No such download", "This page has no table named "+strconv.Quote(v.Query.Get("table"))+" to download.")
+			}
+			return
+		}
 		if p, ok := navParent[name]; ok {
 			v.Parent = &Link{Label: pageTitles[p], Href: pageHref(p)}
 		}
@@ -559,7 +566,7 @@ func (s *Server) approvals(r *http.Request, _ *Snapshot, _ user) any {
 	if errors.Is(err, ErrNotConfigured) {
 		return ApprovalsView{}
 	}
-	v := BuildApprovals(as)
+	v := FilterApprovals(BuildApprovals(as), r.URL.Query())
 	v.Error = errText(err)
 	return v
 }
@@ -604,13 +611,15 @@ func (s *Server) quarantines(r *http.Request, _ *Snapshot, _ user) any {
 			live = append(live, g)
 		}
 	}
-	return map[string]any{
-		"Quarantines": qs, "QConfigured": !errors.Is(qerr, ErrNotConfigured), "QError": errText(qerr),
-		"Grants": live, "GConfigured": !errors.Is(gerr, ErrNotConfigured), "GError": errText(gerr),
-	}
+	return FilterQuarantines(QuarantinesView{
+		Quarantines: qs, QConfigured: !errors.Is(qerr, ErrNotConfigured), QError: errText(qerr),
+		Grants: live, GConfigured: !errors.Is(gerr, ErrNotConfigured), GError: errText(gerr),
+	}, r.URL.Query())
 }
 
-func (s *Server) agents(_ *http.Request, snap *Snapshot, _ user) any { return BuildAgents(*snap) }
+func (s *Server) agents(r *http.Request, snap *Snapshot, _ user) any {
+	return FilterAgents(BuildAgents(*snap), r.URL.Query())
+}
 
 func (s *Server) agent(r *http.Request, snap *Snapshot, _ user) any {
 	qs, qerr := s.Data.Quarantines(r.Context())
@@ -634,7 +643,9 @@ func (s *Server) inventory(r *http.Request, snap *Snapshot, _ user) any {
 	return BuildInventory(*snap, r.URL.Query(), s.now())
 }
 
-func (s *Server) campaigns(_ *http.Request, snap *Snapshot, _ user) any { return BuildCampaigns(*snap) }
+func (s *Server) campaigns(r *http.Request, snap *Snapshot, _ user) any {
+	return FilterCampaigns(BuildCampaigns(*snap), r.URL.Query())
+}
 
 func (s *Server) campaign(r *http.Request, snap *Snapshot, _ user) any {
 	d, ok := BuildCampaignDetail(*snap, r.PathValue("name"))

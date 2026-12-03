@@ -1,8 +1,10 @@
 {{define "lead"}}<p class="lead">Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the <a href="/redteam/library">attack library</a>.</p>{{end}}
-{{define "content"}}
-{{if not .Body}}{{template "setup" (list "No red-team campaigns yet" "A RedTeamCampaign attacks a target with probe suites on a schedule and gates on a risk score. Run one locally or create one in the cluster." "cigua redteam run --target URL")}}{{end}}
+{{define "content"}}{{$v := .Body}}
+{{if not $v.Filters.Total}}{{template "setup" (list "No red-team campaigns yet" "A RedTeamCampaign attacks a target with probe suites on a schedule and gates on a risk score. Run one locally or create one in the cluster." "cigua redteam run --target URL")}}{{else}}
+{{template "filterbar" $v.Filters}}
+{{if not $v.Campaigns}}<p class="empty card">No campaign matches these filters. <a href="/redteam">Clear all</a></p>{{end}}
 <div class="cards">
-{{range .Body}}{{$c := .Campaign}}
+{{range $v.Campaigns}}{{$c := .Campaign}}
 <article class="card campaign">
   <h2><a href="/redteam/{{$c.Name}}">{{$c.Name}}</a></h2>
   <div class="risk {{if $c.Status.Passed}}{{if deref $c.Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if $c.Status.RiskScore}}{{deref $c.Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span>
@@ -14,4 +16,6 @@
 </article>
 {{end}}
 </div>
+{{if $v.Campaigns}}{{template "export" (list $.Query "campaigns" "campaigns")}}{{end}}
+{{end}}
 {{end}}

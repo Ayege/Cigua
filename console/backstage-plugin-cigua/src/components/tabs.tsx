@@ -1,11 +1,11 @@
 import { FormEvent, useState } from 'react';
-import { EmptyState, InfoCard, Table, TableColumn } from '@backstage/core-components';
+import { EmptyState, InfoCard, TableColumn } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
 import {
   AgentGrant, AgentPolicy, AgentQuarantine, AIAsset, AlertRule, ciguaApiRef, Coverage, CoverageRow, displayValue,
   FindingsQuery, PolicyReportResult, RedTeamCampaign, Suppression, ToolApproval,
 } from '../api';
-import { ConsoleLink, dash, goDuration, isPast, Load, Loaded, LoadError, pct, rule, severityRank, shortDuration, useLoad, when } from './common';
+import { CiguaTable, ConsoleLink, dash, goDuration, isPast, Load, Loaded, LoadError, pct, rule, severityRank, shortDuration, useLoad, when } from './common';
 
 type Finding = PolicyReportResult & { namespace: string };
 
@@ -93,7 +93,7 @@ const findingColumns: TableColumn<Finding>[] = [
 export const PostureTab = ({ s }: { s: Sources }) => (
   <Loaded load={s.findings} title="posture findings">
     {fs => (
-      <Table title="Posture findings" options={{ paging: true, pageSize: 20 }} columns={findingColumns} data={fs}
+      <CiguaTable title="Posture findings" options={{ paging: true, pageSize: 20 }} columns={findingColumns} data={fs}
         filters={[{ column: 'Result', type: 'multiple-select' }, { column: 'Severity', type: 'multiple-select' }, { column: 'Namespace', type: 'select' }]}
         initialState={{ filtersOpen: true, filters: { Result: ['fail'] } }}
         emptyContent={<EmptyState missing="data" title="No posture findings" description="The operator writes PolicyReports named cigua-ai-posture." />} />
@@ -135,7 +135,7 @@ const assetColumns: TableColumn<AIAsset>[] = [
 export const InventoryTab = ({ s }: { s: Sources }) => (
   <Loaded load={s.assets} title="AI inventory">
     {as => (
-      <Table title="AI inventory" subtitle="AIAssets; register fields come from spec.register (CG-POS-017)" options={{ paging: true, pageSize: 20 }}
+      <CiguaTable title="AI inventory" subtitle="AIAssets; register fields come from spec.register (CG-POS-017)" options={{ paging: true, pageSize: 20 }}
         columns={assetColumns} data={as} filters={[{ column: 'Kind', type: 'multiple-select' }, { column: 'Namespace', type: 'select' }]}
         emptyContent={<EmptyState missing="data" title="No AI assets" description="The operator's inventory loop writes AIAssets." />} />
     )}
@@ -169,7 +169,7 @@ const campaignColumns: TableColumn<RedTeamCampaign>[] = [
 export const RedTeamTab = ({ s }: { s: Sources }) => (
   <Loaded load={s.campaigns} title="red-team campaigns">
     {cs => (
-      <Table title="Red-team campaigns" options={{ paging: false }} columns={campaignColumns} data={cs}
+      <CiguaTable title="Red-team campaigns" options={{ paging: false }} columns={campaignColumns} data={cs}
         emptyContent={<EmptyState missing="data" title="No campaigns" description="Create a RedTeamCampaign or run `cigua redteam run`." />} />
     )}
   </Loaded>
@@ -193,7 +193,7 @@ const coverageColumns: TableColumn<CoverageRow>[] = [
 export const CoverageTab = ({ s }: { s: Sources }) => (
   <Loaded load={s.coverage} title="coverage">
     {c => (
-      <Table title="Detectors & coverage"
+      <CiguaTable title="Detectors & coverage"
         subtitle={`Every catalog id, rated from the best Cigua Bench scorecard (target: F1 ≥ ${pct(c.targets.f1)}, FPR ≤ ${pct(c.targets.fpr)}). Ids without a scorecard are not measured, never covered.`}
         options={{ paging: true, pageSize: 25 }} columns={coverageColumns} data={c.rows}
         filters={[{ column: 'Status', type: 'multiple-select' }, { column: 'Category', type: 'select' }, { column: 'Severity', type: 'multiple-select' }]} />
@@ -220,7 +220,7 @@ const approvalOrder: Record<string, number> = { pending: 0, approved: 1, used: 2
 export const ApprovalsTab = ({ s }: { s: Sources }) => (
   <Loaded load={s.approvals} title="approvals">
     {as => (
-      <Table title="Tool-call approvals" subtitle="Read-only. Decide in the Cigua console or with `cigua approvals`."
+      <CiguaTable title="Tool-call approvals" subtitle="Read-only. Decide in the Cigua console or with `cigua approvals`."
         options={{ paging: true, pageSize: 20 }} columns={approvalColumns}
         data={[...as].sort((a, b) => (approvalOrder[a.spec.status] ?? 9) - (approvalOrder[b.spec.status] ?? 9) || b.spec.created.localeCompare(a.spec.created))}
         emptyContent={<EmptyState missing="data" title="No approvals" description="ToolApprovals appear when guards use the Kubernetes state store (ADR-0027)." />} />
@@ -261,20 +261,20 @@ export const AgentsTab = ({ s }: { s: Sources }) => (
   <>
     <Loaded load={s.quarantines} title="quarantines">
       {qs => (
-        <Table title="Quarantines (kill switch)" subtitle="Lift with `cigua agent release` or by deleting the AgentQuarantine."
-          options={{ paging: false, search: false }} columns={quarantineColumns} data={qs.filter(activeQuarantine)}
+        <CiguaTable title="Quarantines (kill switch)" subtitle="Lift with `cigua agent release` or by deleting the AgentQuarantine."
+          options={{ paging: false }} columns={quarantineColumns} data={qs.filter(activeQuarantine)}
           emptyContent={<EmptyState missing="data" title="No agent is quarantined" />} />
       )}
     </Loaded>
     <Loaded load={s.policies} title="agent policies">
       {ps => (
-        <Table title="Agent policies" options={{ paging: false }} columns={policyColumns} data={ps}
+        <CiguaTable title="Agent policies" options={{ paging: false }} columns={policyColumns} data={ps}
           emptyContent={<EmptyState missing="data" title="No AgentPolicies" description="Agents without one have no tool-call authorization (CG-POS-010)." />} />
       )}
     </Loaded>
     <Loaded load={s.grants} title="task grants">
       {gs => (
-        <Table title="Task grants" options={{ paging: false, search: false }} columns={grantColumns} data={gs.filter(g => !isPast(g.spec.expiresAt))}
+        <CiguaTable title="Task grants" options={{ paging: false }} columns={grantColumns} data={gs.filter(g => !isPast(g.spec.expiresAt))}
           emptyContent={<EmptyState missing="data" title="No live task grants" />} />
       )}
     </Loaded>
@@ -316,7 +316,7 @@ export const FindingsTab = () => {
       ) : 'error' in load ? (
         <LoadError title="findings" error={load.error} />
       ) : (
-        <Table title={query.view ? `Findings · view ${query.view}` : 'Findings'} subtitle="From the Cigua findings store (ADR-0028), newest 200"
+        <CiguaTable title={query.view ? `Findings · view ${query.view}` : 'Findings'} subtitle="From the Cigua findings store (ADR-0028), newest 200"
           options={{ paging: true, pageSize: 25 }}
           columns={load.value.header.map((h, i) => ({
             title: h,
@@ -372,16 +372,16 @@ export const AlertsTab = () => {
         {rs => {
           const rows = rs.map(r => ({ ...r, state: ruleState(r) })).sort((a, b) => order[a.state] - order[b.state]);
           return (
-            <Table title="Alert rules" subtitle={`${rows.filter(r => r.state === 'firing').length} firing · from the Cigua findings store (ADR-0030)`}
-              options={{ paging: false, search: false }} columns={ruleColumns} data={rows}
+            <CiguaTable filters={[{ column: 'State', type: 'select' }]} title="Alert rules" subtitle={`${rows.filter(r => r.state === 'firing').length} firing · from the Cigua findings store (ADR-0030)`}
+              options={{ paging: false }} columns={ruleColumns} data={rows}
               emptyContent={<EmptyState missing="data" title="No alert rules" description="Give cigua-store a rules file (Helm store.alerts)." />} />
           );
         }}
       </Loaded>
       <Loaded load={sups} title="suppressions">
         {ss => (
-          <Table title="Active suppressions" subtitle="Hidden from alerts, never from enforcement: a blocked request always counts. Change with cigua suppressions (approver key)."
-            options={{ paging: false, search: false }} columns={supColumns}
+          <CiguaTable title="Active suppressions" subtitle="Hidden from alerts, never from enforcement: a blocked request always counts. Change with cigua suppressions (approver key)."
+            options={{ paging: false }} columns={supColumns}
             data={ss.filter(s => s.active).sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires))}
             emptyContent={<EmptyState missing="data" title="No active suppressions" />} />
         )}

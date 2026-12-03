@@ -1,6 +1,6 @@
 {{define "lead"}}<p class="lead">The detectors, scanners, target adapters and inventory sources Cigua runs. Each must be pinned by digest and pass the conformance kit (<code>cigua plugin verify</code>); not ready or unverified plugins come first.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
-{{if not $v.Plugins}}{{template "setup" (list "No plugins listed" "CiguaPlugin resources (or plugin entries in --config DIR) declare the detectors and scanners the guard and scanners call. Built-in rules still run without them." "cigua plugin verify --endpoint HOST:PORT   # then apply its CiguaPlugin")}}
+{{if not $v.Filters.Total}}{{template "setup" (list "No plugins listed" "CiguaPlugin resources (or plugin entries in --config DIR) declare the detectors and scanners the guard and scanners call. Built-in rules still run without them." "cigua plugin verify --endpoint HOST:PORT   # then apply its CiguaPlugin")}}
 {{else}}
 <section class="kpis small" aria-label="Plugin summary">
   <div class="kpi"><div class="k">Plugins</div><div class="v">{{$v.Total}}</div></div>
@@ -8,7 +8,8 @@
   <div class="kpi"><div class="k">Verified</div><div class="v {{if lt $v.Verified $v.Total}}warnc{{else}}good{{end}}">{{$v.Verified}}</div><div class="s">passed the conformance kit</div></div>
   <div class="kpi"><div class="k">Detection ids</div><div class="v"><a href="/detectors">→</a></div><div class="s">coverage per id</div></div>
 </section>
-<div class="card"><div class="tw" {{template "tw" "Plugins"}}><table><caption class="sr">Plugins, not ready or unverified first</caption>
+{{template "filterbar" $v.Filters}}
+<div class="card">{{if $v.Plugins}}<div class="tw" {{template "tw" "Plugins"}}><table><caption class="sr">Plugins, not ready or unverified first</caption>
 <thead><tr><th scope="col">Plugin</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Runs</th><th scope="col">Detection ids</th></tr></thead><tbody>
 {{range $v.Plugins}}{{$p := .Plugin}}<tr>
   <td><strong>{{$p.Name}}</strong>{{if $p.Namespace}}<div class="small muted">{{$p.Namespace}}</div>{{end}}</td>
@@ -17,6 +18,7 @@
   <td class="small">{{if $p.Spec.Image}}<code title="{{$p.Spec.Image}}">{{short $p.Spec.Image 48}}</code>{{if not .Pinned}} <span class="warnc">not pinned</span>{{end}}{{else if $p.Spec.Endpoint}}<code>{{$p.Spec.Endpoint}}</code>{{else}}<code>{{join $p.Spec.Command " "}}</code>{{end}}</td>
   <td class="small">{{if .IDs}}{{.Covered}} of {{len .IDs}} meet target<div>{{range .IDs}}<a href="/detectors/{{.}}"><code>{{.}}</code></a> {{end}}</div>{{else}}<span class="muted">none reported</span>{{end}}</td>
 </tr>{{end}}
-</tbody></table></div></div>
+</tbody></table></div>
+{{template "export" (list $.Query "plugins" "plugins")}}{{else}}<p class="empty">No plugin matches these filters. <a href="/plugins">Clear all</a></p>{{end}}</div>
 {{end}}
 {{end}}

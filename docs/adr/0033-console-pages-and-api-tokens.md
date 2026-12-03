@@ -151,6 +151,19 @@ Three more problems:
       and assets open in the console through links (`consoleUrl`), under
       the console's own sign-in.
 
+12. **Filters and downloads on every list** (amendment, 2026-12). One
+    filter bar (search, selects, chips, "N of M match") on every list
+    page, the URL holding the state. Every table downloads as CSV or JSON
+    (`?format=csv|json&table=NAME`): the page wrapper asks the page's view
+    for its tables, and `paginate` returns every row for a download, so a
+    file holds exactly what the page's filters match across all pages.
+    Filters run in the page handlers, after the builders the JSON API
+    shares, so `/api/v1/` stays unfiltered. Downloads never carry approval
+    arguments, probe prompts or credentials, and CSV cells are neutralized
+    against formula injection (T167). The Backstage tables get search,
+    select filters and the same CSV/JSON export of the rows they match,
+    with no new dependency (material-table's export menu).
+
 ## Consequences
 
 - One console covers every surface Cigua stores. The "no per-request
