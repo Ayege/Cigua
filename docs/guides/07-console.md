@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and are we covered?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 53 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 56 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
 
 **Needs attention** comes first: one line per thing a person should act
 on, most severe first, each with a button to the page that handles it.
@@ -231,7 +231,7 @@ Open **Detectors & coverage**. Every detection id is rated from the best
 Bench scorecard: **meets target** (F1 ≥ 90% and false-positive rate ≤ 1%),
 **below target**, **not measured** or **deterministic**.
 
-![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 25 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 28 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
