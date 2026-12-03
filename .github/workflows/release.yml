@@ -100,3 +100,24 @@ jobs:
           EOF
           gh release upload "$TAG" values-digests.yaml -R "$REPO" --clobber
 
+
+  python-sdk:
+    # Publishes cigua-sdk to PyPI with trusted publishing (OIDC, no stored
+    # token). One-time setup on pypi.org: add a trusted publisher for this
+    # repository, workflow release.yml, environment "pypi".
+    runs-on: ubuntu-latest
+    environment: {name: pypi, url: "https://pypi.org/project/cigua-sdk/"}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: The tag must match the SDK version
+        env: {TAG: "${{ github.ref_name }}"}
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' sdk/python/pyproject.toml | head -1)
+          [ "v$v" = "$TAG" ] || { echo "tag $TAG but sdk/python version $v: bump sdk/python/pyproject.toml"; exit 1; }
+      - run: uv build --directory sdk/python --out-dir "$GITHUB_WORKSPACE/dist-py"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with: {packages-dir: dist-py}

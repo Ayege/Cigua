@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Tests docs/guides/07-console.md: runs its commands in order and checks the
+# pages with curl instead of a browser.
+# SCREENSHOTS=1 also renders docs/assets/guides/07-*.png with headless Chrome
+# (CHROME=path to override the browser).
+source "$(dirname "$0")/lib.sh"
+D="$WORK/cigua-console"
+if [ "${SCREENSHOTS:-0}" = 1 ]; then D=/tmp/cigua-console; rm -rf "$D"; fi # paths as the guide shows them
+mkdir -p "$D"
+UI=http://127.0.0.1:18900
+API=http://127.0.0.1:18901
+CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+
+shot() { # shot PAGE NAME: screenshot a console page into docs/assets/guides.
+  [ "${SCREENSHOTS:-0}" = 1 ] || return 0
+  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
+    --user-data-dir="$WORK/chrome-$2" --window-size=1440,"${3:-1000}" \
+    --screenshot="$ROOT/docs/assets/guides/07-$2.png" "$UI/$1?token=$TOKEN" >/dev/null 2>&1
+  echo "rendered docs/assets/guides/07-$2.png"
+}
+page() { curl -fsS -b "$WORK/jar" "$UI$1" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' '; }
+toolcall() {
+  curl -s -H 'Authorization: Bearer app-key-change-me-0001' \
+    -d '{"agent":"spiffe://acme.dev/ns/support/bot-1","server":"billing","tool":"refund","arguments":{"order":"A-1001","amount":42}}' \
+    "$API/v1/toolcall"
+}
+
+step "1. prepare evidence for the console"
+run_expect 0 cigua keygen --out "$D/signer"
+run_expect 0 cigua audit append --log "$D/audit" --actor alice --action approve --subject refund-42
+run_expect 0 cigua audit checkpoint --log "$D/audit" --key "$D/signer.key"
+contains "signed checkpoint at entry 1"
+run_expect 0 cigua compliance report --framework eu-ai-act \
+  --register examples/compliance/register.yaml \
+  --config examples/guard/config --plugins examples/guard/plugins.yaml \
+  --bench bench/scorecards --audit "$D/audit" --audit-key "$D/signer.pub" \
+  --key "$D/signer.key" -o "$D/eu-ai-act"
+contains "eu-ai-act: 3 evidence, 5 gap, 3 not applicable"
+
+step "2. start a guard (terminal 1)"
+CIGUA_API_KEYS=app=app-key-change-me-0001 \
+CIGUA_APPROVER_KEYS=oncall=approver-key-change-me-0001 \
+CIGUA_QUERY_KEYS=console=query-key-change-me-0001 \
+  cigua-guard --config examples/guard/config --audit-log "$D/audit" --store-dir "$D/store" \
+  --http 127.0.0.1:18901 --extproc 127.0.0.1:18902 --metrics 127.0.0.1:18903 \
+  >"$WORK/guard.log" 2>&1 &
+PIDS+=($!)
+wait_port 127.0.0.1:18901
+# The ready line can follow the port by a moment: poll for it (up to 10 s).
+for _ in $(seq 1 100); do grep -q '"msg":"cigua-guard ready"' "$WORK/guard.log" && break; sleep 0.1; done
+OUT="$(cat "$WORK/guard.log")"
+contains '"msg":"cigua-guard ready"'
+contains '"agent_policies":1'
+
+step "3. start the console (terminal 2)"
+CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
+CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
+  cigua ui --config examples/guard/config --scan-api "$API" --store-api "$API" \
+  --inventory examples/vulnerable-agent-repo \
+  --compliance "$D/eu-ai-act" --audit "$D/audit" --audit-key "$D/signer.pub" \
+  --listen 127.0.0.1:18900 >"$WORK/ui.log" 2>&1 &
+PIDS+=($!)
+wait_port 127.0.0.1:18900
+wait_log "$WORK/ui.log" "Cigua console: "
+OUT="$(cat "$WORK/ui.log")"
+contains "Cigua console: $UI/?token="
+TOKEN="$(grep -o 'token=[0-9a-f]*' "$WORK/ui.log" | cut -d= -f2)"
+
+step "4. open the link (and nothing opens without it)"
+code="$(curl -s -o "$WORK/noauth.html" -w '%{http_code}' "$UI/")"
+[ "$code" = 401 ] || fail "page without the token answered $code, want 401"
+OUT="$(cat "$WORK/noauth.html")"
+contains "Open the URL that"
+code="$(curl -s -c "$WORK/jar" -o /dev/null -w '%{http_code}' "$UI/?token=$TOKEN")"
+[ "$code" = 303 ] || fail "token exchange answered $code, want 303"
+grep -q cigua_console "$WORK/jar" || fail "no session cookie after the token exchange"
+
+step "5. read the overview"
+OUT="$(page /)"
+contains "Needs attention 1 Urgent: 1 critical or high posture check fails"
+contains "Detection coverage 27 /53 ids meeting target"
+contains "Pending approvals 0"
+contains "CG-POS-003 Plaintext secrets in AI workload configuration mcp_server github has plaintext secrets"
+contains "Gaps to close"
+shot "" overview
+
+step "6. hold a tool call (terminal 3)"
+OUT="$(toolcall)"; printf '%s\n' "$OUT"
+contains '"action":"require_approval"'
+contains '"reasons":["tool billing/refund requires human approval"'
+
+step "7. decide it in Approvals"
+OUT="$(page /approvals)"
+contains "Waiting for a decision 1"
+contains "why held tool billing/refund requires human approval"
+contains "agent spiffe://acme.dev/ns/support/bot-1"
+shot approvals approvals 760
+html="$(curl -fsS -b "$WORK/jar" "$UI/approvals")"
+csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
+id="$(grep -o '/approvals/[^/"]*/approve' <<<"$html" | head -1 | cut -d/ -f3)"
+code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "reason=customer confirmed by phone" \
+  "$UI/approvals/$id/approve")"
+[ "$code" = 303 ] || fail "approve answered $code, want 303"
+OUT="$(page /approvals)"
+contains "Waiting for a decision 0"
+contains "approved billing refund spiffe://acme.dev/ns/support/bot-1 oncall [console:local] customer confirmed by phone"
+OUT="$(toolcall)"; printf '%s\n' "$OUT"
+contains '"action":"allow"'
+contains "\"approval_id\":\"$id\""
+OUT="$(toolcall)"; printf '%s\n' "$OUT"
+contains '"action":"require_approval"'
+
+step "8. see every tool call"
+OUT="$(page /tool-calls)"
+contains "Tool calls 3 last 24h"
+contains "refund 3 0 2"
+contains "spiffe://acme.dev/ns/support/bot-1 3 0 2"
+shot tool-calls tool-calls 900
+
+step "9. check detectors, coverage and routes"
+OUT="$(page /detectors)"
+contains "Meets target 27"
+contains "Not measured 25"
+contains "CG-PI-002 Jailbreak attempt"
+shot detectors detectors
+
+OUT="$(page /routes)"
+contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 5 not measured MCP without OAuth (mcpAuth)"
+OUT="$(page /routes/chat)"
+contains "MCP OAuth not set"
+
+step "10. check the supply chain"
+OUT="$(page /supply-chain)"
+contains "AI artifacts 8 6 without a digest"
+contains "No ScanPolicy"
+contains "mcp_server github none .mcp.json#github"
+shot supply-chain supply-chain
+
+step "11. review agents"
+OUT="$(page /agents)"
+contains "support-agents default: block"
+contains "3 allow · 1 approval · 1 deny"
+
+step "12. compliance evidence and the audit log"
+OUT="$(page /compliance)"
+contains "Evidence found 3"
+contains "Gaps 5"
+contains "Cigua found the evidence this control asks for."
+OUT="$(page /audit)"
+contains "Chain verified 2 entries"
+contains "Not yet signed 1"
+contains "approval.approve"
+run_expect 0 cigua audit checkpoint --log "$D/audit" --key "$D/signer.key"
+contains "signed checkpoint at entry 2"
+sleep 16 # the console caches data for 15 seconds
+OUT="$(page /audit)"
+contains "Signed up to 2"
+contains "Not yet signed 0"
+shot audit audit 520
+shot compliance compliance
+
+pass

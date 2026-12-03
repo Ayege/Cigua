@@ -3,6 +3,7 @@ package scanapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,5 +41,33 @@ func TestClient(t *testing.T) {
 	}
 	if _, err := c.Decide(context.Background(), "a1", false, ""); err == nil || !strings.Contains(err.Error(), "cannot decide") {
 		t.Fatalf("server error must surface: %v", err)
+	}
+}
+
+func TestAlertsAndSuppressions(t *testing.T) {
+	alerting := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case !alerting:
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/v1/alerts":
+			_, _ = w.Write([]byte(`{"rules":[{"name":"pi-burst","view":"prompt-injection","threshold":5,"window":"10m0s","severity":"high","channels":["slack"],"last_fired":"2026-12-01T10:00:00Z"}]}`))
+		case r.URL.Path == "/v1/suppressions":
+			_, _ = w.Write([]byte(`{"suppressions":[{"id":"s1","collection":"findings","query":"agent:x","reason":"test","by":"amy","expires":"2026-12-03T00:00:00Z","active":true}]}`))
+		}
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL}
+	rs, err := c.Alerts(context.Background())
+	if err != nil || len(rs) != 1 || rs[0].Threshold != 5 || rs[0].LastFired.IsZero() || rs[0].Channels[0] != "slack" {
+		t.Fatalf("alerts: %v %+v", err, rs)
+	}
+	ss, err := c.Suppressions(context.Background())
+	if err != nil || len(ss) != 1 || !ss[0].Active || ss[0].By != "amy" || ss[0].Expires.IsZero() {
+		t.Fatalf("suppressions: %v %+v", err, ss)
+	}
+	alerting = false
+	if _, err := c.Alerts(context.Background()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a 404 must wrap ErrNotFound: %v", err)
 	}
 }

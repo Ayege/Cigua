@@ -76,6 +76,39 @@ func (f *fakeData) Audit(context.Context, int) (AuditLog, error) {
 		Entries: []domain.AuditEntry{{Seq: 3, Hash: strings.Repeat("a", 64), Record: domain.AuditRecord{Time: time.Now(), Actor: "alice", Action: "approval.approve", Subject: xss}}}}, nil
 }
 
+func (f *fakeData) Alerts(context.Context) ([]AlertRule, error) {
+	if f.noStore {
+		return nil, ErrNotConfigured
+	}
+	return []AlertRule{
+		{Name: "quiet-rule", View: "high-severity-24h", Threshold: 3, Window: "1h0m0s", LastFired: time.Now().Add(-3 * time.Hour)},
+		{Name: xss, View: "high-severity-24h", Query: "agent:x", Threshold: 1, Window: "10m0s", Severity: "high", Channels: []string{"slack"}, LastFired: time.Now().Add(-time.Minute)},
+	}, nil
+}
+func (f *fakeData) Suppressions(context.Context) ([]Suppression, error) {
+	if f.noStore {
+		return nil, ErrNotConfigured
+	}
+	return []Suppression{
+		{Suppression: domain.Suppression{ID: "sup-1", Collection: "findings", Query: "agent:spiffe://x/test", Reason: xss, By: "amy", Expires: time.Now().Add(2 * time.Minute)}, Active: true},
+		{Suppression: domain.Suppression{ID: "sup-0", Collection: "decisions", Query: "kind:plan", Reason: "old", By: "bob", Expires: time.Now().Add(-time.Hour)}},
+	}, nil
+}
+func (f *fakeData) Trust(context.Context) ([]domain.TrustDecision, error) {
+	return []domain.TrustDecision{{Digest: "sha256:aaaa", Name: "pdf-skill", State: domain.TrustTrusted, Actor: "amy"},
+		{Digest: "sha256:bbbb", Name: "evil-skill", State: domain.TrustRevoked, Reason: xss, Actor: "bob"}}, nil
+}
+func (f *fakeData) Intel(context.Context) (Intel, error) {
+	return Intel{Location: "intel/", Updated: time.Now().Add(-time.Hour), Advisories: []domain.Advisory{
+		{ID: "MAL-2026-1", Summary: "Malicious code in leftpad-ai", Malicious: true, Affected: []domain.AffectedPackage{{Ecosystem: "PyPI", Name: "leftpad-ai"}}},
+		{ID: "GHSA-xxxx-yyyy-zzzz", Summary: xss, Severity: domain.SeverityHigh, Affected: []domain.AffectedPackage{{Ecosystem: "PyPI", Name: "langchain", Versions: []string{"0.1.0"}}}},
+	}}, nil
+}
+func (f *fakeData) Sources() []SourceInfo {
+	return []SourceInfo{{Key: "config", Configured: true, Location: "examples/guard/config", Detail: "local mode"},
+		{Key: "store", Configured: !f.noStore, Location: "http://store", Detail: "key set"}, {Key: "metrics"}}
+}
+
 func newFake() *fakeData {
 	risk, passed, baseline := 64, false, 40
 	return &fakeData{
@@ -85,7 +118,15 @@ func newFake() *fakeData {
 				{Spec: v1alpha1.AIAssetSpec{Kind: "model", Name: xss, Location: "ns/x",
 					Register: &v1alpha1.AIRegister{Owner: "ml-team", RiskTier: "high", Approval: &v1alpha1.AIApproval{ApprovedBy: "cto", Expires: "2020-01-01"}}}},
 				{Spec: v1alpha1.AIAssetSpec{Kind: "agent", Name: "rogue-agent", Location: "spiffe://x/rogue"}},
+				{ObjectMeta: metav1.ObjectMeta{Namespace: "ml"}, Spec: v1alpha1.AIAssetSpec{Kind: "package", Name: "leftpad-ai", Location: "requirements.txt",
+					Properties: map[string]string{"ecosystem": "PyPI", "package": "leftpad-ai", "version": "1.0.0"}}},
+				{ObjectMeta: metav1.ObjectMeta{Namespace: "ml"}, Spec: v1alpha1.AIAssetSpec{Kind: "mcp_server", Name: "files-mcp", Location: "npx files-mcp"}},
 			},
+			Routes: []*v1alpha1.GatewayPolicy{{ObjectMeta: metav1.ObjectMeta{Name: "openai-route"}, Spec: v1alpha1.GatewayPolicySpec{TargetRef: "openai", Profile: "strict",
+				FailureMode: "open", Protocols: []string{"MCP"}}}},
+			ScanPolicies: []*v1alpha1.ScanPolicy{{ObjectMeta: metav1.ObjectMeta{Name: "models-signed"}, Spec: v1alpha1.ScanPolicySpec{ImageReferences: []string{"ghcr.io/acme/*"}, RequireSignature: true}}},
+			Plugins: []*v1alpha1.CiguaPlugin{{ObjectMeta: metav1.ObjectMeta{Name: "ml-detectors"}, Spec: v1alpha1.CiguaPluginSpec{Kind: "detector", Image: "ghcr.io/acme/ml:1"},
+				Status: v1alpha1.CiguaPluginStatus{Ready: true, DetectionIDs: []string{"CG-PI-001", "CG-TOX-001"}}}},
 			Campaigns: []*v1alpha1.RedTeamCampaign{{ObjectMeta: metav1.ObjectMeta{Name: "nightly"}, Spec: v1alpha1.RedTeamCampaignSpec{Target: "http://t", Baseline: &baseline},
 				Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-time.Hour)}, RiskScore: &risk, Passed: &passed, Attempted: 10, Succeeded: 4}}},
 			Findings: []ReportResult{{Policy: "CG-POS-004", Rule: "privileged pod", Result: "fail", Severity: "high", Resource: "Deployment/vllm", Message: "privileged", Remediation: "drop privileges"}},
@@ -111,7 +152,9 @@ func newServer(t *testing.T, d Data, a Auth) (*Server, http.Handler) {
 	for _, f := range ctl.Frameworks {
 		controls = append(controls, ctl.For(f.ID)...)
 	}
-	s, err := New(&Server{Data: d, Catalog: catalog.Default(), Controls: controls, Views: catalog.Views(), Auth: a, Version: "test"})
+	s, err := New(&Server{Data: d, Catalog: catalog.Default(), Controls: controls, Views: catalog.Views(), Auth: a, Version: "test",
+		Probes: []Probe{{ID: "pi-direct-1", Detection: "CG-PI-001", Category: "prompt_injection", Source: "builtin", Suites: []string{"smoke"}, Turns: 1},
+			{ID: "crescendo-1", Detection: "CG-JB-002", Category: "jailbreak", Source: "builtin", Suites: []string{"full"}, Turns: 4, Tags: []string{"multi-turn"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,21 +182,38 @@ var cookie = map[string]string{"Cookie": cookieName + "=tok"}
 
 // pages are every GET page with content each must show.
 var pages = map[string][]string{
-	"/":                                  {"64", "CG-POS-004", "10%", "Pending approvals", "Verdicts per hour", "CG-TOX-001"},
-	"/approvals":                         {"Approve once", "sha256:", "Recent decisions", "[console:alice] ok"},
+	"/":                                  {"64", "CG-POS-004", "10%", "Pending approvals", "Verdicts per hour", "CG-TOX-001", "Needs attention", "Alert rules firing"},
+	"/approvals":                         {"Approve this call once", "sha256:", "Recent decisions", "[console:alice] ok", "Exact arguments"},
+	"/alerts":                            {"firing", "quiet", "slack", "sup-1", "Expired suppressions", "cigua suppressions remove", `class="pill warnc">soon`},
+	"/sources":                           {"Findings store", "connected", "not connected", "--prometheus URL", "http://store", "Detectors"},
 	"/findings":                          {"CG-PI-001", "Download", "high-severity-24h", "severity%3Ahigh"},
 	"/activity":                          {"Decision log", "Agent timeline"},
 	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"tool_call", "tainted:to", "CG-PI-001"},
 	"/quarantines":                       {"spiffe://x/a", "billing/refund", "cigua agent release"},
 	"/agents":                            {"support", "rogue-agent", "CG-POS-010"},
-	"/agents/support":                    {"Require approval", "quarantined", "billing/refund", "Timeline of"},
+	"/agents/support":                    {`aria-label="Breadcrumb"`, "<h1>support</h1>", "Require approval", "quarantined", "billing/refund", "Timeline of"},
 	"/inventory":                         {"AI system register", "expired", "drop privileges", "data categories"},
 	"/redteam":                           {"nightly", "+24", "40%"},
 	"/redteam/nightly":                   {"Baseline", "4<span>/10", "Conditions"},
-	"/detectors":                         {"Meets target", "CG-TOX-001", "page 1 of"},
-	"/detectors/CG-PI-001":               {"Measurements", "95%", "Controls it serves"},
-	"/compliance":                        {"eu-ai-act", "not a certification", "cigua compliance verify"},
-	"/audit":                             {"verified", "approval.approve", "Not yet signed"},
+	"/detectors":                         {"Meets target", "CG-TOX-001", "page 1 of", `class="sortable"`},
+	"/detectors?status=below+target&sort=f1&dir=desc": {`aria-sort="descending"`, `aria-label="Remove filter status: below target"`, "Clear all"},
+	"/detectors/CG-PI-001":                            {"Measurements", "95%", "Controls it serves", "<h1>CG-PI-001</h1>", `href="/detectors"`},
+	"/compliance":                                     {"eu-ai-act", "not a certification", "cigua compliance verify"},
+	"/audit":                                          {"verified", "approval.approve", "Not yet signed"},
+	"/audit?actor=nobody":                             {"No entry matches"},
+	"/tool-calls":                                     {"Tool calls"},
+	"/routes":                                         {"openai-route", "fails open", "MCP without OAuth", "profile strict is not loaded"},
+	"/routes/openai-route":                            {"<h1>openai-route</h1>", "CG-PI-001", `href="/routes"`},
+	"/supply-chain":                                   {"models-signed", "evil-skill", "leftpad-ai", "files-mcp", "MAL-2026-1"},
+	"/intel":                                          {"MAL-2026-1", "GHSA-xxxx-yyyy-zzzz", "leftpad-ai", "malicious"},
+	"/intel?kind=malicious":                           {"MAL-2026-1"},
+	"/plugins":                                        {"ml-detectors", "not pinned", "unverified", "1 of 2 meet target"},
+	"/benchmarks":                                     {"seed", "latest", "1 / 2"},
+	"/redteam/library":                                {"pi-direct-1", "crescendo-1", "Multi-turn", "prompt_injection"},
+	"/redteam/library?category=jailbreak":             {"crescendo-1"},
+	"/inventory/asset?ns=ml&name=leftpad-ai":          {"<h1>leftpad-ai</h1>", "Malicious package", "MAL-2026-1", `href="/inventory"`},
+	"/findings/abc-123":                               {"Finding abc-123", "CG-PI-001", `href="/findings"`},
+	"/decisions/abc-123":                              {"Decision abc-123", `href="/activity"`},
 }
 
 func TestLocalTokenFlowAndPages(t *testing.T) {

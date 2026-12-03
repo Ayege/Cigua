@@ -18,7 +18,7 @@ Gateway guard · Agent security · AI supply chain · Red teaming · AI posture 
 [![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
 [![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[Why](#why-cigua) · [How it protects an agent](#how-cigua-protects-an-agent) · [See it](#see-it-in-action) · [Quick start](#quick-start) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [Security](SECURITY.md)
+[**Get started**](docs/guides/01-getting-started.md) · [FAQ](docs/faq.md) · [Why](#why-cigua) · [How it protects an agent](#how-cigua-protects-an-agent) · [See it](#see-it-in-action) · [Quick start](#quick-start) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [Security](SECURITY.md)
 
 <br>
 
@@ -103,7 +103,7 @@ flowchart LR
 | **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
 | **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, PagerDuty, webhook, CloudEvents) and expiring suppressions | ✅ |
-| **Console & integrations** | Built-in web console (`cigua ui`, Helm): approvals, findings search, activity timelines, kill switch, agents, inventory and register, red teaming, coverage, compliance evidence, audit log. Backstage plugin with the same tabs; OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
+| **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals, alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources. Backstage plugin with the same tabs; OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
 | **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), local guard for AI coding assistants, Cigua MCP server | ✅ |
 
 Full parity checklist with the engine behind each feature:
@@ -120,6 +120,8 @@ actual binaries and detector plugins.
 - which detections meet their measured target and which are gaps;
 - what the guard decided, and why, for each agent;
 - who is quarantined;
+- which tools agents call, and how each gateway route is protected;
+- what enters the supply chain, and which packages match a known advisory;
 - what the compliance evidence and the audit log say.
 
 Approvers decide held tool calls there. The screenshots are the console
@@ -127,12 +129,17 @@ against `examples/guard/config`, the committed Bench scorecards, a
 compliance report and an audit log written by the CLI, and approvals from a
 stand-in Scan API.
 
-<img src="docs/assets/console-overview.png" alt="Cigua console overview: coverage, posture, red-team risk, gaps to close" width="900">
+<img src="docs/assets/console-overview.png" alt="Cigua console overview: needs attention, coverage, posture, red-team risk, gaps to close" width="900">
 
 <details>
-<summary>More console pages: approvals, detectors and coverage, an agent policy, compliance evidence</summary>
+<summary>More console pages: approvals, alerts and suppressions, tool calls, routes, supply chain, threat intel, detectors and coverage, an agent policy, compliance evidence</summary>
 
 <img src="docs/assets/console-approvals.png" alt="Approvals inbox with arguments, digests and recent decisions" width="900">
+<img src="docs/assets/console-alerts.png" alt="Alert rules, firing first, and active suppressions" width="900">
+<img src="docs/assets/console-tool-calls.png" alt="Tool calls by tool, server and agent, with blocked and held counts" width="900">
+<img src="docs/assets/console-routes.png" alt="Gateway routes with per-route coverage and the settings that weaken them" width="900">
+<img src="docs/assets/console-supply-chain.png" alt="Supply chain: admission policies, skill trust decisions, artifacts" width="900">
+<img src="docs/assets/console-intel.png" alt="Threat intel: cached advisories, malicious packages first" width="900">
 <img src="docs/assets/console-detectors.png" alt="Detectors and coverage with filters" width="900">
 <img src="docs/assets/console-agents.png" alt="An agent policy with its quarantines and grants" width="900">
 <img src="docs/assets/console-compliance.png" alt="Compliance evidence: controls with evidence and named gaps" width="900">
@@ -176,6 +183,8 @@ PolicyReports up to date.
 ## Quick start
 
 For a guided walk-through of each task, see the [user guides](docs/guides/).
+They are also published, with the rest of `docs/`, as a documentation site
+([ADR-0034](docs/adr/0034-documentation-site.md)).
 
 **Scan a repository (one minute):**
 
@@ -235,6 +244,7 @@ make coverage      # coverage ratchet (core, adapters)
 make fuzz          # fuzz parsers of untrusted input
 make bench-gate    # Cigua Bench regression gate (Coraza + built-in scanners)
 make docs-test     # run every user guide end to end and check its output
+make docs-serve    # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
 make proto         # regenerate gRPC stubs (buf)
 ```
 
@@ -452,7 +462,8 @@ Open decisions are in the
 
 | Guide | |
 |---|---|
-| [**User guides**](docs/guides/) | Step-by-step, tested guides for using Cigua: get started, CI, runtime guard, agents, red teaming, posture, console, compliance |
+| [Install](docs/install.md) · [FAQ](docs/faq.md) | How to install; short answers on requirements, data, detection quality and comparisons with other tools |
+| [**User guides**](docs/guides/) | Step-by-step, tested guides for using Cigua: get started, CI, runtime guard, agents, red teaming, posture, console, compliance, threat intel, writing a detector plugin |
 | [Brand](docs/brand.md) | Name, logo, color system and design tokens |
 | [Strategy](docs/strategy.md) | Positioning and answers to the hard questions: detection quality, maintenance, standards, the maturity rule, competition |
 | [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
@@ -463,6 +474,7 @@ Open decisions are in the
 | [Search](docs/query.md) | Query language, fields, saved views, CLI and Scan API, store and retention, alerts and suppressions |
 | [Testing guide](docs/testing-guide.md) | Launch readiness and a hands-on test of every feature, with expected results |
 | [Security-critical code](docs/security-critical-code.md) and [review checklist](docs/review-checklist.md) | Invariants per security-critical area, owners and how to review changes to them |
+| [How Cigua stays current](docs/threat-intel.md) | Threat data versus detection logic, the threat-intel cache, and how vulnerable, malicious, typosquatted and hallucinated packages are detected |
 | [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Cigua Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
 | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) | Parity and plans |
@@ -494,7 +506,8 @@ docs/        guides, ADRs, strategy, threat model, roadmap, session records
 
 ## Contributing
 
-Contributions and design discussions are welcome. Read
+Contributions and design discussions are welcome. The quickest first
+contribution is a detector plugin: [write one in 30 minutes](docs/guides/10-write-a-detector-plugin.md). Read
 [CONTRIBUTING.md](CONTRIBUTING.md), sign off commits (DCO), and follow the
 [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as
 described in [SECURITY.md](SECURITY.md).

@@ -1,0 +1,19 @@
+[project]
+name = "{{.Name}}"
+version = "0.1.0"
+description = "Cigua Detector plugin: {{.Title}}"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["cigua-sdk"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.uv.sources]
+{{.SDKSource}}
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

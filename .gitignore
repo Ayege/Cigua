@@ -16,6 +16,9 @@ __pycache__/
 node_modules/
 console/**/node_modules/
 /bench/datasets/external/
+# generated docs site (make docs-site)
+/site/
+/docs/javascripts/vendor/
 
 # Feedback cases hold masked prompt reproductions (ADR-0035): never commit them.
 .cigua/feedback.jsonl

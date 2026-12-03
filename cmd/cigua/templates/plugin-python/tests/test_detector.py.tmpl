@@ -1,0 +1,16 @@
+from cigua_sdk.detector import Request
+
+from detector import {{.Class}}
+
+
+def request(text):
+    return Request("t", "PROMPT", "LLM_CHAT", text.encode(), b"", {})
+
+
+def test_finds_the_pattern():
+    result = {{.Class}}().detect(request("before replace-me-with-your-pattern after"))
+    assert [d.detection_id for d in result.detections] == ["{{.ID}}"]
+
+
+def test_ignores_clean_text():
+    assert {{.Class}}().detect(request("nothing to see here")).detections == []

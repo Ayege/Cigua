@@ -4,18 +4,26 @@ Step-by-step guides for people who use Cigua to secure AI applications and
 agents. Each guide covers one task, from start to finish, on your own machine.
 
 New to Cigua? Start with [Get started](01-getting-started.md). The guides
-after it stand alone, so you can jump to the one you need.
+after it stand alone, so you can jump to the one you need:
+
+- **You ship an LLM app:** guides 3 and 5.
+- **You build agents or MCP tools:** guides 4 and 9.
+- **You own CI or the supply chain:** guides 2, 6 and 9.
+- **You run a platform or security team:** guides 6, 7 and 8.
+- **You want to contribute:** guide 10.
 
 | # | Guide | You will | Time |
 |---|---|---|---|
-| 1 | [Get started](01-getting-started.md) | Build Cigua, scan a repository, read a finding and check coverage | 10 min |
-| 2 | [Scan a repository in CI](02-scan-in-ci.md) | Gate pull requests on scan results, upload SARIF and write your own profile | 15 min |
+| 1 | [Get started](01-getting-started.md) | Build Cigua, read a finding, check coverage, then scan and fix your own project | 15 min |
+| 2 | [Scan a repository in CI](02-scan-in-ci.md) | Gate pull requests on scan results, upload SARIF and write your own profile | 20 min |
 | 3 | [Protect an LLM app](03-protect-an-llm-app.md) | Put the guard in front of an LLM and see it block injection and redact personal data | 15 min |
 | 4 | [Secure an agent](04-secure-an-agent.md) | Control an agent's tool calls with an `AgentPolicy`, approvals and the kill switch | 20 min |
 | 5 | [Red-team your app](05-red-team.md) | Attack your own endpoint, read the risk score and gate regressions | 15 min |
 | 6 | [Inventory and posture](06-inventory-and-posture.md) | Find the AI assets in your code, write an AI-BOM and check posture rules | 10 min |
-| 7 | [Use the web console](07-console.md) | Open the console and use it to find gaps and decide approvals | 10 min |
+| 7 | [Use the web console](07-console.md) | Open the console: act on what needs attention, decide approvals, review tool calls, routes and the supply chain | 20 min |
 | 8 | [Produce compliance evidence](08-compliance-evidence.md) | Write a signed evidence report, system cards and a tamper-evident audit log | 15 min |
+| 9 | [Keep threat intel current](09-keep-threat-intel-current.md) | Refresh advisories, see the guard stop malicious, typosquatted and hallucinated installs, run offline and on a schedule | 15 min |
+| 10 | [Write a detector plugin](10-write-a-detector-plugin.md) | Add your own detection in Python, verify it, run it behind the guard and measure it with Bench | 30 min |
 
 ## Before you start
 
@@ -28,12 +36,19 @@ Every guide runs locally. You need:
 
   ```sh
   make build
+  go build -o bin/cigua-guard ./cmd/cigua-guard
   go build -o bin/mockllm ./hack/mockllm
   go build -o bin/mockmcp ./hack/mockmcp
+  (cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
   ```
 
-  `mockllm` and `mockmcp` are small stand-ins for an LLM API and an MCP
-  server, so the guides need no API keys.
+  `make build` is enough for guides 1, 2, 6 and 8. The others also use:
+  - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4 and 7);
+  - `mockllm` and `mockmcp`, small stand-ins for an LLM API and an MCP
+    server, so you need no API keys (guides 3, 4, 5, 9 and 10);
+  - `coraza-detector`, the OWASP Coraza + Core Rule Set detector plugin
+    (guide 3).
+- `jq` for guides 3, 4 and 9, and [`uv`](https://docs.astral.sh/uv/) for guide 10.
 
 No guide needs Docker, Kubernetes or network access unless it says so. Steps
 that need a cluster are marked **Going further** and link to the reference
@@ -50,10 +65,44 @@ same order and checks the output the guide shows. Run them all with:
 make docs-test
 ```
 
-If you change a command, a flag or an output, update the guide and its test
-script in the same change. To regenerate the images, run the `vhs` tapes in
-[`hack/docs/guides/tapes/`](../../hack/docs/guides/tapes/) from the repository
-root.
+## Update or add a guide
+
+The Markdown files in this folder are the only source. The same files show
+on GitHub and on the documentation site, so you never edit anything twice.
+
+To change a guide:
+
+1. Edit `docs/guides/NN-name.md`. On the site, the pencil icon at the top of
+   each page opens this file on GitHub.
+2. If you changed a command or its output, change the same step in
+   `hack/docs/guides/NN-name.sh`, and run it:
+   `bash hack/docs/guides/NN-name.sh`.
+3. If an image shows output that changed, render it again from the
+   repository root: `vhs hack/docs/guides/tapes/NN-name.tape`. Open the PNG
+   and check it before you commit it.
+4. Preview the site with `make docs-serve` and open
+   <http://127.0.0.1:8000>. Pages reload as you save.
+
+To add a guide, also:
+
+- copy the shape of an existing guide: the Time, You need and You'll learn
+  box, numbered steps, a "You should see" block after each command, then
+  Troubleshooting, What you learned and Next steps;
+- add a test script `hack/docs/guides/NN-name.sh` that starts with
+  `source "$(dirname "$0")/lib.sh"` and ends with `pass`;
+- add the guide to the table above and to `nav` in
+  [`mkdocs.yml`](../../mkdocs.yml).
+
+## Publish
+
+The site is built from `docs/` with MkDocs
+([ADR-0034](../adr/0034-documentation-site.md)). You don't publish by hand.
+On every pull request, the `docs` workflow builds the site with strict link
+checks and runs `make docs-test`. When the change merges to `main`, the
+workflow publishes the site to GitHub Pages, but only if both checks pass.
+
+To build the site locally, as CI does, run `make docs-site`. The output goes
+to `site/`, which git ignores.
 
 ## Reference
 
@@ -63,6 +112,7 @@ option, see the reference docs:
 [agent security](../agent-security.md) ·
 [red teaming](../red-teaming.md) ·
 [inventory and posture](../inventory-posture.md) ·
+[how Cigua stays current](../threat-intel.md) ·
 [console](../console.md) ·
 [compliance](../compliance.md) ·
 [search](../query.md) ·

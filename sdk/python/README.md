@@ -1,6 +1,15 @@
 # cigua-sdk (Python)
 
-Write Cigua plugins in Python. Detectors subclass `cigua_sdk.Detector` and call `serve()`; scanners call `run_scanner(name, fn)`.
+Write Cigua plugins in Python. The quickest start is the scaffold:
+
+```sh
+cigua plugin new my-detector --detection CG-PI-001   # pyproject wired to this SDK, detector, tests, README
+```
+
+Step by step: [Write a detector plugin](../../docs/guides/10-write-a-detector-plugin.md).
+The package is built for PyPI by the release workflow (`python-sdk` job).
+
+ Detectors subclass `cigua_sdk.Detector` and call `serve()`; scanners call `run_scanner(name, fn)`.
 
 ```python
 from cigua_sdk import Detector, Detection, Result, serve

@@ -1,5 +1,6 @@
+{{define "lead"}}<p class="lead">What Cigua can show for each control of a framework: evidence found, a gap, or not applicable. It is evidence for an assessor, never a verdict of compliance (ADR-0021).</p>{{end}}
 {{define "content"}}{{$b := .Body}}
-{{if not $b.Configured}}<div class="card empty">Compliance evidence comes from reports written by <code>cigua compliance report -o DIR</code> (ADR-0021). Start the console with <code>--compliance DIR</code>: a report directory, or a directory of them.</div>
+{{if not $b.Configured}}{{template "setup" (list "Point the console at evidence reports" "Evidence reports are written by cigua compliance report (ADR-0021). Start the console with a report directory, or a directory of them." "cigua compliance report --framework ID -o DIR && cigua ui --compliance DIR")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Compliance: {{$b.Error}}</div>{{end}}
 {{range $b.Reports}}{{$s := .Summary}}
@@ -7,7 +8,7 @@
   {{if .Error}}<h2>{{.Dir}}</h2><div class="warn" role="alert">{{.Error}}</div>
   {{else}}
   <h2>{{$s.Title}} <span class="muted small">{{$s.Framework}}{{if $s.Version}} · {{$s.Version}}{{end}}</span></h2>
-  <div class="ag"><span class="muted">generated</span> {{if not $s.Generated.IsZero}}{{stamp $s.Generated}} ({{ago $s.Generated}}){{end}}</div>
+  <div class="ag"><span class="muted">generated</span> {{if not $s.Generated.IsZero}}{{stamp $s.Generated}} ({{template "ago" $s.Generated}}){{end}}</div>
   <div class="ag"><span class="muted">signed</span> {{if .Signed}}an attestation sits next to the report; check it with <code>cigua compliance verify {{.Dir}}</code>{{else}}<span class="warnc">no</span> (sign with <code>--key</code>){{end}}</div>
   <section class="kpis small" aria-label="Control statuses">
     <div class="kpi"><div class="k">Evidence found</div><div class="v good">{{index $s.Counts "evidence"}}</div></div>
@@ -15,9 +16,10 @@
     <div class="kpi"><div class="k">Not applicable</div><div class="v muted">{{index $s.Counts "not-applicable"}}</div></div>
     <div class="kpi"><div class="k">Controls</div><div class="v">{{len $s.Controls}}</div></div>
   </section>
-  <div class="tw"><table><caption class="sr">Controls of {{$s.Framework}}</caption><thead><tr><th scope="col">Control</th><th scope="col">Status</th><th scope="col">Gaps, reason or note</th></tr></thead><tbody>
+  <details open><summary>{{len $s.Controls}} controls, gaps first</summary>
+  <div class="tw" {{template "tw" "Controls of"}}><table><caption class="sr">Controls of {{$s.Framework}}</caption><thead><tr><th scope="col">Control</th><th scope="col">Status</th><th scope="col">Gaps, reason or note</th></tr></thead><tbody>
   {{range $s.Controls}}<tr><td>{{.Title}}<div class="small muted"><code>{{.ID}}</code></div></td><td><span class="st cs-{{.Status}}">{{.Status}}</span></td><td class="small">{{.Detail}}</td></tr>{{end}}
-  </tbody></table></div>
+  </tbody></table></div></details>
   <p class="disclaimer small">{{$s.Disclaimer}}</p>
   {{end}}
 </article>

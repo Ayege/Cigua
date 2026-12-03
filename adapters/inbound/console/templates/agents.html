@@ -1,7 +1,8 @@
+{{define "lead"}}<p class="lead">AgentPolicies authorize each agent's tool calls (allow, require approval, deny) and SecurityProfiles set which detections run and what they do.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if $v.Unpolicied}}<div class="warn" role="alert"><strong>{{len $v.Unpolicied}} inventoried agent(s) have no AgentPolicy</strong>, so their tool calls have no authorization (posture rule <code>CG-POS-010</code>):
 {{range $i, $a := $v.Unpolicied}}{{if $i}}, {{end}}<code>{{$a.Spec.Name}}</code>{{end}}.</div>{{end}}
-{{if not $v.Policies}}<div class="card empty">No AgentPolicies. Agents without one have no tool-call authorization (posture rule <code>CG-POS-010</code>).</div>{{end}}
+{{if not $v.Policies}}{{template "setup" (list "No AgentPolicies yet" "An AgentPolicy says which tools an agent may call, which need a person's approval and which are denied. Agents without one have no tool-call authorization (posture rule CG-POS-010)." "kubectl apply -f examples/guard/config/profiles.yaml")}}{{end}}
 <div class="cards">
 {{range $v.Policies}}
 <article class="card">
@@ -9,12 +10,12 @@
   <div class="ag"><span class="muted">agents</span> {{range .Spec.Agents}}<code>{{.}}</code> {{end}}</div>
   {{if .Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{.Spec.Profile}}</div>{{end}}
   <div class="ag"><span class="muted">rules</span> <span class="good">{{len .Spec.Allow}} allow</span> · <span class="warnc">{{len .Spec.RequireApproval}} approval</span> · <span class="bad">{{len .Spec.Deny}} deny</span>{{if .Spec.RequireGrant}} · grant required{{end}}</div>
-  <p class="foot"><a href="/agents/{{.Name}}">Policy, quarantines and grants →</a></p>
+  <p class="foot small"><a href="/agents/{{.Name}}">Rules, quarantines and grants<span class="sr"> of {{.Name}}</span> →</a></p>
 </article>
 {{end}}
 </div>
 <div class="card"><h2>Security profiles</h2>
-<div class="tw"><table><caption class="sr">Security profiles</caption><thead><tr><th scope="col">Profile</th><th scope="col">Default action</th><th scope="col">Rules</th><th scope="col">Fail on</th><th scope="col">Exfiltration allowlist</th></tr></thead><tbody>
+<div class="tw" {{template "tw" "Security profiles"}}><table><caption class="sr">Security profiles</caption><thead><tr><th scope="col">Profile</th><th scope="col">Default action</th><th scope="col">Rules</th><th scope="col">Fail on</th><th scope="col">Exfiltration allowlist</th></tr></thead><tbody>
 {{range $v.Profiles}}<tr><td>{{.Name}}</td><td>{{if .Spec.DefaultAction}}{{.Spec.DefaultAction}}{{else}}block{{end}}</td><td>{{len .Spec.Detections}}</td><td>{{if .Spec.FailOn}}{{.Spec.FailOn}}{{else}}<span class="muted">–</span>{{end}}</td><td>{{range .Spec.AllowedRenderDomains}}<code>{{.}}</code> {{else}}<span class="muted">none</span>{{end}}</td></tr>
 {{else}}<tr><td colspan="5" class="muted">No profiles found.</td></tr>{{end}}
 </tbody></table></div></div>

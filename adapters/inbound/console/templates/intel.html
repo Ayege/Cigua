@@ -1,0 +1,40 @@
+{{define "lead"}}<p class="lead">Advisories for AI packages and MCP servers from OSV, including OpenSSF malicious packages, matched against your inventory. Packages your agents install at run time are checked by the guard against the same cache.</p>{{end}}
+{{define "content"}}{{$v := .Body}}
+{{if not $v.Configured}}{{template "setup" (list "Sync threat intel" "Advisories are cached locally by cigua intel sync. The console reads the same cache; in a cluster, mount it and pass --intel." "cigua intel sync && cigua ui --intel DIR")}}
+{{else}}
+{{if $v.Error}}<div class="warn" role="alert"><strong>Threat intel:</strong> {{$v.Error}}</div>{{end}}
+<section class="kpis small" aria-label="Threat intel summary">
+  <div class="kpi"><div class="k">Advisories cached</div><div class="v">{{len $v.Intel.Advisories}}</div><div class="s">{{if $v.Intel.Updated.IsZero}}<span class="warnc">never synced</span>{{else}}synced {{template "ago" $v.Intel.Updated}}{{end}}</div></div>
+  <div class="kpi"><div class="k">Malicious packages</div><div class="v {{if $v.Malicious}}warnc{{end}}">{{$v.Malicious}}</div><div class="s">known-malicious entries</div></div>
+  <a class="kpi link" href="#affected"><div class="k">Affecting inventory</div><div class="v {{if $v.Affected}}bad{{else}}good{{end}}">{{len $v.Affected}}</div><div class="s">inventoried packages</div></a>
+  <div class="kpi"><div class="k">Cache</div><div class="v small-v"><code class="small">{{short $v.Intel.Location 28}}</code></div><div class="s">refresh: <code>cigua intel sync</code></div></div>
+</section>
+
+<div class="card" id="affected"><h2>Affecting your inventory</h2>
+{{if $v.Affected}}<div class="tw" {{template "tw" "Advisories affecting inventory"}}><table><caption class="sr">Inventoried packages with advisories</caption>
+<thead><tr><th scope="col">Asset</th><th scope="col">Package</th><th scope="col">Advisories</th><th scope="col">Severity</th><th scope="col">Fixed in</th></tr></thead><tbody>
+{{range $v.Affected}}<tr><td><a href="/inventory/asset?ns={{.Asset.Namespace}}&amp;name={{.Asset.Spec.Name}}">{{.Asset.Spec.Name}}</a></td>
+<td><code>{{index .Asset.Spec.Properties "package"}}@{{index .Asset.Spec.Properties "version"}}</code></td>
+<td class="small">{{if .Malicious}}<span class="pill bad-pill">malicious</span> {{.Malicious}} {{end}}{{.Advisories}}</td>
+<td>{{if .Severity}}<span class="sev {{.Severity}}">{{.Severity}}</span>{{else}}<span class="muted">–</span>{{end}}</td><td>{{if .FixedIn}}<code>{{.FixedIn}}</code>{{else}}<span class="muted">no fix</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="empty">No inventoried package version is affected{{if not .Snap.Assets}} (no inventory loaded: start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}
+</div>
+
+<form class="filters" method="get" role="search" aria-label="Filter advisories">
+  <div class="grow"><label for="f-q">Search advisories</label><input id="f-q" type="search" name="q" value="{{$v.Query.Get "q"}}" autocomplete="off" placeholder="id, alias, package or summary"></div>
+  <div><label for="f-kind">Kind</label><select id="f-kind" name="kind"><option value="">All</option><option value="malicious"{{if eq ($v.Query.Get "kind") "malicious"}} selected{{end}}>Malicious</option><option value="vulnerable"{{if eq ($v.Query.Get "kind") "vulnerable"}} selected{{end}}>Vulnerable</option></select></div>
+  <div class="actions"><button type="submit" class="primary">Apply</button></div>
+</form>
+{{template "chips" (list (chips $v.Query "q" "kind") "/intel")}}
+<div class="card"><h2>All cached advisories <span class="muted small">malicious and most severe first</span></h2>
+{{if $v.Advisories}}<div class="tw" {{template "tw" "Advisories"}}><table><caption class="sr">Cached advisories</caption>
+<thead><tr><th scope="col">Advisory</th><th scope="col">Summary</th><th scope="col">Packages</th><th scope="col">Severity</th><th scope="col">Modified</th></tr></thead><tbody>
+{{range $v.Advisories}}<tr><td><code>{{.ID}}</code>{{if .Malicious}} <span class="pill bad-pill">malicious</span>{{end}}{{if .Aliases}}<div class="small muted">{{join .Aliases ", "}}</div>{{end}}</td>
+<td class="small">{{short .Summary 120}}</td><td class="small">{{range .Affected}}<div><span class="muted">{{.Ecosystem}}</span> {{.Name}}</div>{{end}}</td>
+<td>{{if .Malicious}}<span class="sev critical">critical</span>{{else}}<span class="sev {{lower .Severity.String}}">{{.Severity.String}}</span>{{end}}</td><td class="small nowrap">{{if not .Modified.IsZero}}{{template "ago" .Modified}}{{end}}</td></tr>{{end}}
+</tbody></table></div>{{template "pager" $v.Pager}}
+{{else}}<p class="empty">{{if $v.Intel.Advisories}}No advisory matches the filter.{{else}}The cache is empty. Run <code class="cmd">cigua intel sync</code>.{{end}}</p>{{end}}
+</div>
+{{end}}
+{{end}}

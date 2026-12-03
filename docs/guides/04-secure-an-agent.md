@@ -9,8 +9,7 @@ result, hold a refund for a human, and stop the agent with the kill switch.
 
 > **Time:** 20 minutes
 >
-> **You need:** a built repository (`make build`, see
-> [Get started](01-getting-started.md)), `curl` and `jq`. It helps to have
+> **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and `jq`. It helps to have
 > done [Protect an LLM app](03-protect-an-llm-app.md) first.
 >
 > **You'll learn:**
@@ -21,6 +20,8 @@ result, hold a refund for a human, and stop the agent with the kill switch.
 You will open three terminals. Run every command from the repository root.
 
 ![MCP tool calls through the guard: allowed, denied, argument constraint, goal hijack and approval](../assets/guides/04-agent.png)
+
+<sub>Real output. The images shorten verdicts with <code>jq -c</code>; the steps below show the full output.</sub>
 
 ## 1. Write an AgentPolicy
 

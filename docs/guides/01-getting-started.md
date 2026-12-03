@@ -8,10 +8,12 @@ asking Cigua which threats it covers and which it does not.
 Everything runs on your machine. You don't need Docker, Kubernetes or an
 LLM API key.
 
-> **Time:** 10 minutes
+> **Time:** 15 minutes
+>
 > **You need:** Go 1.21 or later, `make`, `git`, Python 3 (for the pickle scanner), and a clone of this repository
+>
 > **You'll learn:**
-> - how to scan a repository and read a finding
+> - how to scan a repository, read a finding and fix it
 > - how the pass/fail gate decides the exit code
 > - how to check what Cigua covers, and what it doesn't
 
@@ -205,6 +207,79 @@ no deterministic control behind it.
 > **Note:** "Measured on internal suites only" means Cigua tested the
 > detector on its own seed data, not on an external dataset. See
 > [Cigua Bench](../bench.md) for how detectors are measured.
+
+## 8. Scan your own project
+
+Now point Cigua at a repository of yours:
+
+```sh
+./bin/cigua scan /path/to/your/project
+```
+
+A common first finding is an MCP config that holds a token and launches a
+server without a version. To see what that looks like, create one:
+
+```sh
+mkdir -p /tmp/my-project
+cat > /tmp/my-project/.mcp.json <<'EOF'
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_1234567890abcdefghijklmnopqrstuvwxyzAB"}
+    }
+  }
+}
+EOF
+./bin/cigua scan /tmp/my-project
+```
+
+You should see:
+
+```text
+SEVERITY  DETECTION  LOCATION                     SOURCE        MESSAGE
+high      CG-SC-005  /tmp/my-project/.mcp.json:6  agent-config  plaintext GitHub token
+medium    CG-SC-010  /tmp/my-project/.mcp.json:3  agent-config  MCP server "github": package @modelcontextprotocol/server-github is not pinned to a version (supp...
+
+Gate FAILED (profile default, fail on high):
+  - high CG-SC-005 at /tmp/my-project/.mcp.json (agent-config)
+```
+
+Two problems:
+
+- `CG-SC-005`: anyone who can read the repository can use the token.
+- `CG-SC-010`: `npx -y` runs whatever version of the server is newest today.
+  If that package is hijacked, your assistant runs the hijacked code.
+
+Fix both: read the token from the environment, and pin the version:
+
+```sh
+cat > /tmp/my-project/.mcp.json <<'EOF'
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"}
+    }
+  }
+}
+EOF
+./bin/cigua scan /tmp/my-project
+```
+
+You should see:
+
+```text
+No findings.
+```
+
+Delete the example when you're done: `rm -rf /tmp/my-project`.
+
+> **Tip:** found something in your project that Cigua missed, or a finding
+> that is wrong? [Open an issue](https://github.com/Ayege/Cigua/issues).
+> Missed attacks and false positives become Bench test cases.
 
 ## Troubleshooting
 

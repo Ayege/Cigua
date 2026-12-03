@@ -156,8 +156,9 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
 - The cache is read again at most every 5 minutes. A cache that becomes
   unreadable keeps the last good index.
 - Install commands are never looked up in a registry on the request path.
-  Detecting hallucinated package names that don't exist at all needs an
-  offline registry-name cache. That is planned, not built.
+  Hallucinated names (`CG-CODE-004`) are checked against an offline
+  registry-name snapshot (`cigua intel sync --names`). How the cache is filled
+  and kept fresh: [How Cigua stays current](threat-intel.md).
 - Tool calls that send encoded query values to hosts outside
   `allowedRenderDomains` (base64 cursors, JWTs, signed URLs) now fire
   `CG-EXF-001`. Add the hosts your agents legitimately call to the allowlist.

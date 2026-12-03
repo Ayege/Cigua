@@ -39,6 +39,8 @@ type CoverageRow struct {
 	F1       float64 `json:"f1"`
 	Recall   float64 `json:"recall"`
 	FPR      float64 `json:"fpr"`
+	// Directions the id inspects (catalog); empty means every direction.
+	Directions []string `json:"directions,omitempty"`
 }
 
 // Coverage is the per-id coverage view. It is a preview of ADR-0018: it
@@ -64,6 +66,9 @@ func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
 	}
 	for _, e := range cat.All() {
 		row := CoverageRow{ID: string(e.ID), Title: e.Title, Category: string(e.Category), Severity: e.DefaultSeverity.String(), Status: StatusUnmeasured}
+		for _, d := range e.Directions {
+			row.Directions = append(row.Directions, string(d))
+		}
 		var best *domain.DetectionScore
 		for _, sc := range snap.Scorecards {
 			if d, ok := sc.Score(e.ID); ok && (d.TP+d.FN) > 0 && (best == nil || d.F1 > best.F1) {
@@ -174,6 +179,9 @@ type ProfileRule struct {
 
 // BuildDetectorDetail returns the detail of id, or false when the catalog
 // does not know it.
+// Heading is the page title: the detection id.
+func (d DetectorDetail) Heading() string { return string(d.Entry.ID) }
+
 func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Snapshot, id string) (DetectorDetail, bool) {
 	if cat == nil {
 		return DetectorDetail{}, false
@@ -224,6 +232,12 @@ type Overview struct {
 	Hourly       []Bar
 	Pending      int // -1: approvals not configured or unreachable
 	Quarantined  int // -1: unknown
+	Firing       int // alert rules firing; -1: unknown
+	Unpolicied   int // inventoried agents without an AgentPolicy
+	Attention    []Attention
+	Setup        []Source // sources still to connect (setup checklist)
+	Connected    int
+	SetupTotal   int
 }
 
 // Bar is one bar of a no-JavaScript chart: Level is a height step 0..10
@@ -236,7 +250,7 @@ type Bar struct {
 
 // BuildOverview summarizes the snapshot.
 func BuildOverview(cat *domain.Catalog, snap Snapshot) Overview {
-	o := Overview{Coverage: BuildCoverage(cat, snap), Pending: -1, Quarantined: -1}
+	o := Overview{Coverage: BuildCoverage(cat, snap), Pending: -1, Quarantined: -1, Firing: -1}
 	for _, f := range snap.Findings {
 		if f.Result == resultFail {
 			o.FailingTotal++
@@ -370,6 +384,14 @@ type AgentDetail struct {
 
 // BuildAgentDetail returns the policy named name with the quarantines and
 // grants of the agents it governs.
+// Heading is the page title: the policy name.
+func (d AgentDetail) Heading() string {
+	if d.Policy == nil {
+		return ""
+	}
+	return d.Policy.Name
+}
+
 func BuildAgentDetail(snap Snapshot, name string, qs []domain.Quarantine, gs []Grant) (AgentDetail, bool) {
 	var d AgentDetail
 	for _, p := range snap.AgentPolicies {
@@ -544,6 +566,14 @@ func campaignDetail(c *v1alpha1.RedTeamCampaign) CampaignDetail {
 }
 
 // BuildCampaignDetail returns the campaign named name.
+// Heading is the page title: the campaign name.
+func (d CampaignDetail) Heading() string {
+	if d.Campaign == nil {
+		return ""
+	}
+	return d.Campaign.Name
+}
+
 func BuildCampaignDetail(snap Snapshot, name string) (CampaignDetail, bool) {
 	for _, c := range snap.Campaigns {
 		if c.Name == name {

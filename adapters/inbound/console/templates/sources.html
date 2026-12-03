@@ -1,0 +1,19 @@
+{{define "lead"}}<p class="lead">Every page reads one or more of these sources. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown.</p>{{end}}
+{{define "content"}}{{$v := .Body}}
+<p class="muted small">{{$v.Configured}} of {{len $v.Sources}} sources connected.</p>
+<div class="cards sources">
+{{range $v.Sources}}
+<article class="card source {{if .Warnings}}src-bad{{else if .Configured}}src-ok{{else}}src-off{{end}}" aria-labelledby="src-{{.Key}}">
+  <h2 id="src-{{.Key}}">{{.Name}}
+    {{if .Warnings}}<span class="st fail">unavailable</span>{{else if .Configured}}<span class="st pass">connected</span>{{else}}<span class="st not-measured">not connected</span>{{end}}</h2>
+  <p class="small">{{.Shows}}</p>
+  {{if .Configured}}{{if .Location}}<div class="ag"><span class="muted">reads</span> <code>{{.Location}}</code></div>{{end}}
+  {{if .Detail}}<div class="ag"><span class="muted">detail</span> {{.Detail}}</div>{{end}}
+  {{else}}<div class="ag"><span class="muted">connect</span> <code class="cmd">{{.Enable}}</code></div>{{end}}
+  {{range .Warnings}}<div class="warn small" role="alert">{{.}}</div>{{end}}
+  <div class="ag"><span class="muted">used by</span> {{range $i, $p := .Pages}}{{if $i}} · {{end}}<a href="{{$p.Href}}">{{$p.Label}}</a>{{end}}</div>
+</article>
+{{end}}
+</div>
+<p class="muted small">Snapshot sources (policies, inventory, scorecards, Prometheus) are cached for 15 seconds. The Scan API, the store, compliance reports and the audit log are read on every page load. See <code>docs/console.md</code> for every flag.</p>
+{{end}}

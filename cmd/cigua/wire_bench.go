@@ -82,7 +82,18 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	spec := pluginrt.PluginSpec{Name: *name, Kind: "Detector", Endpoint: *endpoint, TLS: *useTLS}
 	if spec.Name == "" {
-		spec.Name = "detector"
+		// Label the scorecard with the plugin's own name, as --detector says.
+		dctx, cancel := context.WithTimeout(ctx, *timeout)
+		n, err := pluginrt.DescribeName(dctx, spec.Endpoint, spec.TLS)
+		cancel()
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		spec.Name = n
+	}
+	if spec.Name == "" {
+		spec.Name = "detector" // the plugin reports no name
 	}
 	var dets ports.DetectorRunner
 	if *builtin {

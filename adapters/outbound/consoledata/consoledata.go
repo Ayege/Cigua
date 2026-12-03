@@ -1,7 +1,8 @@
 // Package consoledata assembles the console's read model (ADR-0025) from
 // sources Cigua already has: the Kubernetes API (cluster mode) or a config
 // directory (local mode), Bench scorecards, Prometheus, the Scan API
-// (approvals, quarantines), the findings store (search, ADR-0028),
+// (approvals, quarantines), the findings store (search, ADR-0028; alert
+// rules and suppressions, ADR-0030),
 // compliance reports and the audit log (ADR-0021). A source that fails
 // becomes a warning; the console never fails because one source is down.
 package consoledata
@@ -45,12 +46,22 @@ type Source struct {
 	Cluster   client.Reader
 	ConfigDir string
 
-	Scorecards ports.ScorecardStore // optional (bench/scorecards)
-	ScanAPI    *scanapi.Client      // optional: approvals and quarantines (approver key)
-	Store      *scanapi.Client      // optional: findings and decisions search (query key)
-	Prometheus string               // optional Prometheus base URL
-	HTTP       *http.Client         // for Prometheus (default 5s timeout)
+	Scorecards    ports.ScorecardStore // optional (bench/scorecards)
+	ScorecardsDir string               // where Scorecards reads, for the sources page
+	ScanAPI       *scanapi.Client      // optional: approvals and quarantines (approver key)
+	Store         *scanapi.Client      // optional: findings and decisions search (query key)
+	Prometheus    string               // optional Prometheus base URL
+	HTTP          *http.Client         // for Prometheus (default 5s timeout)
 
+	// Discover inventories local paths in local mode (cigua ui --inventory);
+	// InventoryPaths names them for the sources page. Cluster mode reads
+	// AIAssets and PolicyReports instead.
+	Discover       Discoverer
+	InventoryPaths []string
+	InventoryTTL   time.Duration // default DefaultInventoryTTL
+
+	IntelDir      string              // optional: the threat-intel cache (cigua intel sync)
+	TrustFile     string              // optional: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust
 	ComplianceDir string              // optional: `cigua compliance report -o` output, or a directory of them
 	AuditDir      string              // optional: audit log location (directory or s3:// URL)
 	AuditKeys     []*ecdsa.PublicKey  // keys trusted for audit checkpoints
@@ -86,6 +97,11 @@ func (s *Source) get(key string, fetch func() (any, []string)) cached {
 	if ttl == 0 {
 		ttl = DefaultCacheTTL
 	}
+	return s.getTTL(key, ttl, fetch)
+}
+
+// getTTL is get with its own time to live.
+func (s *Source) getTTL(key string, ttl time.Duration, fetch func() (any, []string)) cached {
 	s.mu.Lock()
 	c, ok := s.cache[key]
 	s.mu.Unlock()
@@ -109,6 +125,9 @@ type configData struct {
 	profiles  []*v1alpha1.SecurityProfile
 	policies  []*v1alpha1.AgentPolicy
 	campaigns []*v1alpha1.RedTeamCampaign
+	routes    []*v1alpha1.GatewayPolicy
+	scans     []*v1alpha1.ScanPolicy
+	plugins   []*v1alpha1.CiguaPlugin
 }
 
 type inventoryData struct {
@@ -135,9 +154,17 @@ func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapsh
 		use(c)
 		d := c.v.(configData)
 		snap.Profiles, snap.AgentPolicies, snap.Campaigns = d.profiles, d.policies, d.campaigns
+		snap.Routes, snap.ScanPolicies, snap.Plugins = d.routes, d.scans, d.plugins
 	}
 	if need&console.NeedInventory != 0 && s.Cluster != nil {
 		c := s.get("inventory", func() (any, []string) { return s.inventory(ctx) })
+		use(c)
+		d := c.v.(inventoryData)
+		snap.Assets, snap.Findings = d.assets, d.findings
+	} else if need&console.NeedInventory != 0 && s.Discover != nil {
+		// Discovery is not bound by the page timeout: it is cached, and the
+		// first load of a large tree may take longer.
+		c := s.getTTL("inventory", s.inventoryTTL(), func() (any, []string) { return s.localInventory(context.WithoutCancel(ctx)) })
 		use(c)
 		d := c.v.(inventoryData)
 		snap.Assets, snap.Findings = d.assets, d.findings
@@ -182,6 +209,7 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 				}
 				sort.Slice(d.profiles, func(i, j int) bool { return d.profiles[i].Name < d.profiles[j].Name })
 				d.policies, d.campaigns = b.AgentPolicies, b.Campaigns
+				d.routes, d.scans, d.plugins = b.GatewayPolicies, b.ScanPolicies, b.Plugins
 			}
 		}
 		return d, warns
@@ -206,6 +234,27 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 	}
 	for i := range campaigns.Items {
 		d.campaigns = append(d.campaigns, &campaigns.Items[i])
+	}
+	var routes v1alpha1.GatewayPolicyList
+	if err := s.Cluster.List(ctx, &routes); err != nil {
+		warn("GatewayPolicies", err)
+	}
+	for i := range routes.Items {
+		d.routes = append(d.routes, &routes.Items[i])
+	}
+	var scans v1alpha1.ScanPolicyList
+	if err := s.Cluster.List(ctx, &scans); err != nil {
+		warn("ScanPolicies", err)
+	}
+	for i := range scans.Items {
+		d.scans = append(d.scans, &scans.Items[i])
+	}
+	var plugins v1alpha1.CiguaPluginList
+	if err := s.Cluster.List(ctx, &plugins); err != nil {
+		warn("CiguaPlugins", err)
+	}
+	for i := range plugins.Items {
+		d.plugins = append(d.plugins, &plugins.Items[i])
 	}
 	return d, warns
 }

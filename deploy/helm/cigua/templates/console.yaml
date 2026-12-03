@@ -15,7 +15,7 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 rules:
   - apiGroups: [cigua.dev]
-    resources: [securityprofiles, agentpolicies, redteamcampaigns, aiassets, agentquarantines, agentgrants]
+    resources: [securityprofiles, agentpolicies, redteamcampaigns, aiassets, agentquarantines, agentgrants, gatewaypolicies, scanpolicies, ciguaplugins, skilltrusts]
     verbs: [get, list]
   - apiGroups: [wgpolicyk8s.io]
     resources: [policyreports, clusterpolicyreports]
@@ -66,6 +66,9 @@ spec:
             {{- if .Values.store.enabled }}
             - --store-api=http://cigua-store.{{ .Release.Namespace }}.svc
             {{- end }}
+            {{- if .Values.intel.enabled }}
+            - --intel={{ .Values.intel.mountPath }}
+            {{- end }}
           {{- if or .Values.console.approverKeySecret .Values.console.queryKeySecret .Values.console.apiTokensSecret }}
           env:
             {{- with .Values.console.approverKeySecret }}
@@ -85,7 +88,15 @@ spec:
           readinessProbe: {httpGet: {path: /healthz, port: http}}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           resources: {{- toYaml .Values.console.resources | nindent 12 }}
+          {{- if .Values.intel.enabled }}
+          volumeMounts:
+            - {name: intel, mountPath: {{ .Values.intel.mountPath }}, readOnly: true}
+          {{- end }}
           {{- include "cigua.securityContext" . | nindent 10 }}
+      {{- if .Values.intel.enabled }}
+      volumes:
+        {{- include "cigua.intelVolume" . | nindent 8 }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

@@ -30,6 +30,10 @@ spec:
             {{- if .Values.intel.enabled }}
             - -intel-dir={{ .Values.intel.mountPath }}
             - -sync-names={{ .Values.intel.syncNames }}
+            - -sync-advisories={{ .Values.intel.syncAdvisories }}
+            {{- with .Values.intel.advisoryPackages }}
+            - -advisory-packages={{ join "," . }}
+            {{- end }}
             - -intel-interval={{ .Values.intel.interval }}
             {{- end }}
           {{- if .Values.worker.sink }}

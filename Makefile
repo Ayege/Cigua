@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test
+.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
 
 all: ci
 
@@ -102,9 +102,27 @@ bench-gate: build
 # Runs every user guide in docs/guides end to end and checks the output each
 # guide shows (hack/docs/guides).
 docs-test: build
+	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
 	$(GO) build -o bin/mockllm ./hack/mockllm
 	$(GO) build -o bin/mockmcp ./hack/mockmcp
+	cd plugins/coraza-detector && $(GO) build -o ../../bin/coraza-detector .
 	hack/docs/guides/run-all.sh
+
+# Documentation site (MkDocs, ADR-0034): the pages are the Markdown in docs/.
+# --strict fails on a broken link or anchor. Tools are pinned with hashes in
+# hack/docs/site/requirements.txt and run in a throwaway env by uv.
+DOCS_RUN = NO_MKDOCS_2_WARNING=1 uv run --no-project --with-requirements hack/docs/site/requirements.txt
+docs-site:
+	hack/docs/site/fetch-mermaid.sh
+	$(DOCS_RUN) mkdocs build --strict
+
+docs-serve:
+	hack/docs/site/fetch-mermaid.sh
+	$(DOCS_RUN) mkdocs serve --strict -a 127.0.0.1:8000
+
+# Re-pin the site tools after editing hack/docs/site/requirements.in.
+docs-deps:
+	uv pip compile hack/docs/site/requirements.in --generate-hashes --python-version 3.12 --universal -q -o hack/docs/site/requirements.txt --custom-compile-command "make docs-deps"
 
 clean:
 	rm -rf bin

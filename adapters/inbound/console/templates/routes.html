@@ -1,0 +1,17 @@
+{{define "lead"}}<p class="lead">Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Routes with risks come first.</p>{{end}}
+{{define "content"}}{{$v := .Body}}
+{{if not $v.Routes}}{{template "setup" (list "No routes yet" "A GatewayPolicy attaches the guard to a Gateway API HTTPRoute (Envoy Gateway, agentgateway) and names the SecurityProfile it runs. Without one, only traffic sent to the guard directly is inspected." "kubectl apply -f gatewaypolicy.yaml   # or add it to --config DIR")}}
+{{else}}
+<div class="card"><div class="tw" {{template "tw" "Routes"}}><table><caption class="sr">Routes, with risks first</caption>
+<thead><tr><th scope="col">Route</th><th scope="col">Profile</th><th scope="col">Protocols</th><th scope="col">Coverage of enabled ids</th><th scope="col">Risks</th></tr></thead><tbody>
+{{range $v.Routes}}{{$p := .Policy}}<tr>
+  <td><a href="/routes/{{$p.Name}}"><strong>{{$p.Name}}</strong></a>{{if ne $p.Spec.TargetRef $p.Name}}<div class="small muted">HTTPRoute <code>{{$p.Spec.TargetRef}}</code></div>{{end}}</td>
+  <td>{{if .Profile}}{{.Profile.Name}}{{else if .ProfileMissing}}<span class="bad">{{$p.Spec.Profile}} (not loaded)</span>{{else}}<span class="muted">default</span>{{end}}</td>
+  <td>{{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}<span class="pill">LLM_CHAT</span>{{end}}</td>
+  <td class="small"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="good">{{index .Counts "deterministic"}} deterministic</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</td>
+  <td class="small">{{range .Risks}}<div class="warnc">{{.}}</div>{{else}}<span class="good">none found</span>{{end}}</td>
+</tr>{{end}}
+</tbody></table></div></div>
+<p class="muted small">Coverage is the rating of each runtime id (Detectors &amp; coverage; posture and artifact-scan ids are on Inventory and Supply chain), limited to the ids the route's profile does not disable. An id measured on a plugin counts only when a ready CiguaPlugin serves it (<a href="/plugins">Plugins</a>){{if not (index $v.Routes 0).PluginsKnown}}; no CiguaPlugins are listed, so deployment is not checked{{end}}. Ids that inspect only directions the route's protocols do not carry are left out: MCP carries tool calls and results, A2A carries agent messages, and LLM_CHAT carries all four.</p>
+{{end}}
+{{end}}

@@ -1,5 +1,6 @@
+{{define "lead"}}<p class="lead">Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the <a href="/redteam/library">attack library</a>.</p>{{end}}
 {{define "content"}}
-{{if not .Body}}<div class="card empty">No RedTeamCampaigns. Run <code>cigua redteam run</code> locally or create a campaign in the cluster.</div>{{end}}
+{{if not .Body}}{{template "setup" (list "No red-team campaigns yet" "A RedTeamCampaign attacks a target with probe suites on a schedule and gates on a risk score. Run one locally or create one in the cluster." "cigua redteam run --target URL")}}{{end}}
 <div class="cards">
 {{range .Body}}{{$c := .Campaign}}
 <article class="card campaign">
@@ -9,7 +10,7 @@
   {{if .Delta}}<div class="ag"><span class="muted">vs baseline</span> <span class="{{if gt (deref .Delta) 0}}bad{{else}}good{{end}}">{{if gt (deref .Delta) 0}}+{{end}}{{deref .Delta}}</span> <span class="muted small">(baseline {{deref $c.Spec.Baseline}})</span></div>{{end}}
   <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code></div>
   <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}{{if $c.Spec.Schedule}} · <code>{{$c.Spec.Schedule}}</code>{{end}}</div>
-  <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{ago $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{else}}never{{end}}</div>
+  <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{template "ago" $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{else}}never{{end}}</div>
 </article>
 {{end}}
 </div>

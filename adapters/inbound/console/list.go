@@ -81,6 +81,32 @@ func sortLink(q url.Values, key string) string {
 	return qset(q, "sort", key, "dir", dir, "page", "")
 }
 
+// sortDir is "asc" or "desc" when the list is sorted by key, else "".
+func sortDir(q url.Values, key string) string {
+	if q.Get("sort") != key {
+		return ""
+	}
+	if q.Get("dir") == "desc" {
+		return "desc"
+	}
+	return "asc"
+}
+
+// Chip is an active filter and the link that removes it.
+type Chip struct{ Key, Value, Href string }
+
+// chips lists the filters among keys that are set, each with a link that
+// removes it (and resets paging).
+func chips(q url.Values, keys ...string) []Chip {
+	var out []Chip
+	for _, k := range keys {
+		if v := q.Get(k); v != "" {
+			out = append(out, Chip{Key: k, Value: v, Href: qset(q, k, "", "page", "", "fpage", "")})
+		}
+	}
+	return out
+}
+
 // sortRows sorts rows by the ?sort= key using less functions per key; an
 // unknown key keeps the default order.
 func sortRows[T any](rows []T, q url.Values, less map[string]func(a, b T) bool) {

@@ -9,8 +9,7 @@ new base URL.
 
 > **Time:** 15 minutes
 >
-> **You need:** a built repository (`make build`, see
-> [Get started](01-getting-started.md)), `curl` and `jq`. Step 9 also uses
+> **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and `jq`. Step 9 also uses
 > [`uv`](https://docs.astral.sh/uv/) to run a Python client; skip it if you
 > don't have `uv`.
 >
@@ -22,6 +21,8 @@ new base URL.
 You will open three terminals. Run every command from the repository root.
 
 ![The guard blocking a prompt injection and a command injection, redacting an e-mail address, and allowing a clean request](../assets/guides/03-guard.png)
+
+<sub>Real output. The images shorten verdicts with <code>jq -c</code>; the steps below show the full output.</sub>
 
 ## 1. Start the detector plugins
 

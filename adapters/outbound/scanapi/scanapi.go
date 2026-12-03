@@ -1,13 +1,15 @@
 // Package scanapi is a client for the cigua-guard Scan API: the approval and
 // quarantine endpoints (approver key) and the search endpoints of a guard or
-// the cigua-store worker (query key, ADR-0028). The `cigua approvals`
-// commands and the console use it.
+// the cigua-store worker (query key, ADR-0028), including its alert rules and
+// suppressions (ADR-0030). The `cigua approvals` commands and the console
+// use it.
 package scanapi
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -94,6 +96,63 @@ func (c *Client) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
 		qs = append(qs, domain.Quarantine{Agent: q.Agent, Reason: q.Reason, By: q.By, Since: q.Since, Until: q.Until, Source: q.Source})
 	}
 	return qs, nil
+}
+
+// ErrNotFound wraps a 404: the server does not serve the route (for
+// example a store without alert rules) or the object does not exist.
+var ErrNotFound = errors.New("not found")
+
+// AlertRule is an alert rule and when it last fired (GET /v1/alerts).
+type AlertRule struct {
+	Name      string    `json:"name"`
+	View      string    `json:"view"`
+	Query     string    `json:"query"`
+	Threshold int       `json:"threshold"`
+	Window    string    `json:"window"`
+	Cooldown  string    `json:"cooldown"`
+	Severity  string    `json:"severity"`
+	Channels  []string  `json:"channels"`
+	LastFired time.Time `json:"last_fired"`
+}
+
+// Alerts lists the store's alert rules (ADR-0030).
+func (c *Client) Alerts(ctx context.Context) ([]AlertRule, error) {
+	var out struct {
+		Rules []AlertRule `json:"rules"`
+	}
+	err := c.do(ctx, http.MethodGet, "/v1/alerts", nil, &out)
+	return out.Rules, err
+}
+
+// Suppression is one alert suppression (GET /v1/suppressions).
+type Suppression struct {
+	domain.Suppression
+	Active bool
+}
+
+// Suppressions lists every suppression, active or expired (ADR-0030).
+func (c *Client) Suppressions(ctx context.Context) ([]Suppression, error) {
+	var out struct {
+		Suppressions []struct {
+			ID         string    `json:"id"`
+			Collection string    `json:"collection"`
+			Query      string    `json:"query"`
+			Reason     string    `json:"reason"`
+			By         string    `json:"by"`
+			Created    time.Time `json:"created"`
+			Expires    time.Time `json:"expires"`
+			Active     bool      `json:"active"`
+		} `json:"suppressions"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/suppressions", nil, &out); err != nil {
+		return nil, err
+	}
+	ss := make([]Suppression, 0, len(out.Suppressions))
+	for _, x := range out.Suppressions {
+		ss = append(ss, Suppression{Suppression: domain.Suppression{ID: x.ID, Collection: x.Collection, Query: x.Query, Reason: x.Reason,
+			By: x.By, Created: x.Created, Expires: x.Expires}, Active: x.Active})
+	}
+	return ss, nil
 }
 
 // Search is one search request (GET /v1/export, /v1/facets).
@@ -207,6 +266,9 @@ func apiError(method, path string, code int, b []byte) error {
 	_ = json.Unmarshal(b, &e)
 	if e.Error == "" {
 		e.Error = http.StatusText(code)
+	}
+	if code == http.StatusNotFound {
+		return fmt.Errorf("scan api %s %s: %d %s: %w", method, path, code, e.Error, ErrNotFound)
 	}
 	return fmt.Errorf("scan api %s %s: %d %s", method, path, code, e.Error)
 }

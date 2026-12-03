@@ -1,19 +1,19 @@
+{{define "lead"}}<p class="lead">Every decision the guard made (inspections, tool calls, approvals, grants, plans, quarantines) and the control that decided it (ADR-0029). Enter an agent id for its timeline. No content is kept: tool arguments are a <code>sha256:</code> digest.</p>{{end}}
 {{define "content"}}{{$a := .Body}}
-<p class="muted">Every decision the guard made (inspections, tool calls, approvals, grants, plans, quarantines) with the control that decided it (ADR-0029). No content is kept: tool arguments are a <code>sha256:</code> digest.</p>
 <form class="filters" method="get" aria-label="Agent timeline">
-  <div class="grow"><label for="f-agent">Agent timeline</label><input id="f-agent" type="text" name="agent" value="{{$a.Agent}}" placeholder="spiffe://example.org/ns/support/sa/agent"></div>
+  <div class="grow"><label for="f-agent">Agent id</label><input id="f-agent" type="text" name="agent" autocomplete="off" spellcheck="false" value="{{$a.Agent}}" placeholder="spiffe://example.org/ns/support/sa/agent"></div>
   <div><label for="f-session">Session</label><input id="f-session" type="text" name="session" value="{{$a.Session}}" placeholder="optional"></div>
   <div><label for="f-since">Since</label><select id="f-since" name="since">{{range list "1h" "24h" "7d" "30d"}}<option{{if eq . $a.Since}} selected{{end}}>{{.}}</option>{{end}}</select></div>
-  <div class="actions"><button type="submit">Show timeline</button>{{if $a.Agent}} <a href="/activity">Decision log</a>{{end}}</div>
+  <div class="actions"><button type="submit" class="primary">Show timeline</button>{{if $a.Agent}} <a href="/activity">Back to the decision log</a>{{end}}</div>
 </form>
 {{if not $a.Configured}}{{template "search-unconfigured"}}
 {{else if $a.Agent}}
   {{if $a.Error}}<div class="warn" role="alert">Activity: {{$a.Error}}</div>{{end}}
   <div class="card">
     <h2><code>{{$a.Agent}}</code>{{if $a.Session}} <span class="muted small">session {{$a.Session}}</span>{{end}} <span class="muted small">last {{$a.Since}}, newest first</span></h2>
-    {{if $a.Items}}<ol class="timeline">
-    {{range $a.Items}}<li class="{{.Type}}">
-      <div class="when small muted nowrap">{{stamp .Time}}</div>
+    {{if $a.Items}}<ol class="timeline">{{$day := ""}}
+    {{range $a.Items}}{{$d := day .Time}}{{if ne $d $day}}<li class="day" role="presentation"><h3>{{$d}}</h3></li>{{$day = $d}}{{end}}<li class="{{.Type}}">
+      <div class="when small muted nowrap"><time datetime="{{iso .Time}}" title="{{stamp .Time}}">{{.Time.UTC.Format "15:04:05"}} UTC</time></div>
       <div class="what">
         {{if eq .Type "finding"}}<span class="pill">finding</span> <a href="/detectors/{{.Detection}}"><code>{{.Detection}}</code></a> <span class="sev {{.Severity}}">{{.Severity}}</span> <span class="act {{.Action}}">{{.Action}}</span>
           {{if .Message}}<div class="small">{{.Message}}</div>{{end}}
@@ -27,7 +27,7 @@
         {{if .Session}}<div class="small muted">session <a href="/activity?agent={{$a.Agent}}&amp;session={{.Session}}&amp;since={{$a.Since}}">{{.Session}}</a>{{if .Request}} · request {{.Request}}{{end}}</div>{{end}}
       </div>
     </li>{{end}}
-    </ol>{{else if not $a.Error}}<p class="empty">No decisions for this agent in the last {{$a.Since}}.</p>{{end}}
+    </ol>{{else if not $a.Error}}<div class="empty-state"><p><strong>No decisions for this agent in the last {{$a.Since}}.</strong></p><p class="muted small">Check the id (it is the agent's SPIFFE id), choose a longer range, or find the agent in the <a href="/activity">decision log</a>.</p></div>{{end}}
   </div>
 {{else}}
   <h2 class="section">Decision log</h2>

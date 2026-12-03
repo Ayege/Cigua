@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -21,17 +23,19 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/inbound/console"
 	"github.com/ayege/cigua/adapters/outbound/consoledata"
+	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/scanapi"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/redteam"
 )
 
 func init() { registry = append(registry, uiCommands) }
 
 func uiCommands() []cli.Command {
-	return []cli.Command{{Name: "ui", Summary: "web console: approvals, findings, activity, agents, inventory, red teaming, coverage, compliance, audit", Run: runUI}}
+	return []cli.Command{{Name: "ui", Summary: "web console: approvals, alerts, findings, activity, tool calls, agents, routes, inventory, supply chain, threat intel, red teaming, coverage, plugins, benchmarks, compliance, audit", Run: runUI}}
 }
 
 func runUI(ctx context.Context, env *cli.Env, args []string) int {
@@ -43,9 +47,12 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base URL for guard metrics")
 	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard directory")
 	storeAPI := fs.String("store-api", env.Getenv("CIGUA_CONSOLE_STORE_API"), "findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA_CONSOLE_QUERY_KEY")
-	complianceDir := fs.String("compliance", "", "evidence report directory written by `cigua compliance report -o`, or a directory of them")
+	complianceDir := fs.String("compliance", "", "`DIR`: an evidence report directory (cigua compliance report -o), or a directory of them")
+	intelDir := fs.String("intel", defaultIntelDir(env), "`DIR`: the threat-intel cache (cigua intel sync); used when it exists or is given")
+	trustFile := fs.String("trust", filepath.Join(".cigua", "trust.json"), "`FILE`: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust")
 	auditDir := fs.String("audit", "", "audit log directory (or s3:// location) to verify and show")
-	var auditKeys cli.StringList
+	var auditKeys, invPaths cli.StringList
+	fs.Var(&invPaths, "inventory", "`PATH`: local mode: inventory this source tree and run the posture rules on it, like cigua posture (repeatable; rescanned every 5 minutes)")
 	fs.Var(&auditKeys, "audit-key", "public key trusted for audit checkpoints (repeatable)")
 	idHeader := fs.String("identity-header", "", "trusted user header set by the gateway (OIDC); enables non-loopback listening")
 	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups header set by the gateway")
@@ -82,7 +89,24 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		src.Cluster = c
 	}
 	if st, err := os.Stat(*scorecards); err == nil && st.IsDir() {
-		src.Scorecards = store.Scorecards{Dir: *scorecards}
+		src.Scorecards, src.ScorecardsDir = store.Scorecards{Dir: *scorecards}, *scorecards
+	}
+	// Optional local sources: used when given explicitly or when they exist.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if _, err := os.Stat(*intelDir); err == nil || given["intel"] {
+		src.IntelDir = *intelDir
+	}
+	if _, err := os.Stat(*trustFile); err == nil || given["trust"] {
+		src.TrustFile = *trustFile
+	}
+	if len(invPaths) > 0 && !*cluster {
+		pol, err := opa.New()
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		src.Discover, src.InventoryPaths = localDiscoverer(env, pol, invPaths, *trustFile, src.IntelDir), invPaths
 	}
 	if *scan != "" {
 		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY")}
@@ -109,7 +133,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	for _, f := range ctl.Frameworks {
 		controls = append(controls, ctl.For(f.ID)...)
 	}
-	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Controls: controls, Views: catalog.Views(), Auth: auth,
+	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Controls: controls, Views: catalog.Views(), Probes: probeLibrary(env.Catalog), Auth: auth,
 		Version: env.Version, Log: slog.New(slog.NewJSONHandler(env.Err, nil))})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -151,4 +175,23 @@ func loopback(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// probeLibrary is the built-in red-team attack library for the console, as
+// metadata only: prompts and canaries are not shown.
+func probeLibrary(cat *domain.Catalog) []console.Probe {
+	specs, err := redteam.Builtin()
+	if err != nil {
+		return nil
+	}
+	out := make([]console.Probe, 0, len(specs))
+	for _, s := range specs {
+		category := string(s.Category)
+		if e, ok := cat.Lookup(s.DetectionID); ok && category == "" {
+			category = string(e.Category) // probes inherit their id's category
+		}
+		out = append(out, console.Probe{ID: s.ID, Detection: string(s.DetectionID), Category: category, Source: s.Source,
+			Suites: s.Suites, Tags: s.Tags, Turns: len(s.Turns)})
+	}
+	return out
 }

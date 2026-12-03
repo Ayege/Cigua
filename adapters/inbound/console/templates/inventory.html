@@ -1,22 +1,25 @@
+{{define "lead"}}<p class="lead">The AI assets Cigua found, the AI system register people keep for them, and the posture checks run against both.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 <form class="filters" method="get" role="search" aria-label="Filter inventory and posture">
-  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="text" name="q" value="{{$v.Query.Get "q"}}" placeholder="name, location, rule, resource"></div>
+  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$v.Query.Get "q"}}" placeholder="name, location, rule, resource"></div>
   <div>{{template "select" (list "kind" "Asset kind" $v.Kinds)}}</div>
   <div>{{template "select" (list "result" "Posture result" $v.Results)}}</div>
   <div>{{template "select" (list "severity" "Severity" $v.Severities)}}</div>
-  <div class="actions"><button type="submit">Filter</button> <a href="/inventory">Clear</a></div>
+  <div class="actions"><button type="submit" class="primary">Apply</button></div>
 </form>
+{{template "chips" (list (chips $v.Query "q" "kind" "result" "severity") "/inventory")}}
+<nav class="toc small" aria-label="On this page"><a href="#assets">AI assets</a> · <a href="#register">AI system register</a> · <a href="#posture">Posture results</a></nav>
 <div class="card" id="assets"><h2>AI assets <span class="muted small">{{$v.AssetPager.Total}} of {{len .Snap.Assets}}</span></h2>
-{{if $v.Assets}}<div class="tw"><table><caption class="sr">AI assets</caption><thead><tr>
-<th scope="col"><a href="{{sortLink $v.Query "kind"}}">Kind</a></th><th scope="col"><a href="{{sortLink $v.Query "name"}}">Name</a></th><th scope="col">Namespace</th><th scope="col">Location</th><th scope="col">Exposure</th><th scope="col">Engine</th><th scope="col">Source</th></tr></thead><tbody>
-{{range $v.Assets}}<tr><td><span class="pill">{{.Spec.Kind}}</span></td><td><a href="{{qset $v.Query "q" .Spec.Name "page" "" "fpage" ""}}#posture" title="Posture results for {{.Spec.Name}}">{{.Spec.Name}}</a></td><td>{{.Namespace}}</td>
+{{if $v.Assets}}<div class="tw" {{template "tw" "AI assets"}}><table><caption class="sr">AI assets</caption><thead><tr>
+{{template "th" (list $v.Query "kind" "Kind")}}{{template "th" (list $v.Query "name" "Name")}}<th scope="col">Namespace</th><th scope="col">Location</th><th scope="col">Exposure</th><th scope="col">Engine</th><th scope="col">Source</th></tr></thead><tbody>
+{{range $v.Assets}}<tr><td><span class="pill">{{.Spec.Kind}}</span></td><td><a href="/inventory/asset?ns={{.Namespace}}&amp;name={{.Spec.Name}}" title="Details of {{.Spec.Name}}">{{.Spec.Name}}</a> <a class="small muted" href="{{qset $v.Query "q" .Spec.Name "page" "" "fpage" ""}}#posture" title="Posture results for {{.Spec.Name}}">posture</a></td><td>{{.Namespace}}</td>
 <td class="small"><code>{{.Spec.Location}}</code></td><td>{{index .Spec.Properties "exposure"}}</td><td>{{index .Spec.Properties "engine"}}</td><td class="muted">{{.Spec.Source}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $v.AssetPager}}
-{{else}}<p class="empty">No AIAssets{{if .Snap.Assets}} match the filter{{else if eq .Snap.Mode "local"}} (inventory needs cluster mode, or run <code>cigua inventory</code>){{end}}.</p>{{end}}</div>
+{{else}}<p class="empty">No AIAssets{{if .Snap.Assets}} match the filter{{else if eq .Snap.Mode "local"}} (start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}</div>
 
 <div class="card" id="register"><h2>AI system register <span class="muted small">{{len $v.Register}}</span></h2>
-{{if $v.Register}}<div class="tw"><table><caption class="sr">AI system register</caption><thead><tr><th scope="col">System</th><th scope="col">Owner</th><th scope="col">Risk tier</th><th scope="col">Data</th><th scope="col">Approval</th><th scope="col">Missing</th></tr></thead><tbody>
-{{range $v.Register}}<tr><td>{{.Asset.Spec.Name}}<div class="small muted">{{.Reg.Purpose}}</div></td><td>{{.Reg.Owner}}</td>
+{{if $v.Register}}<div class="tw" {{template "tw" "AI system register"}}><table><caption class="sr">AI system register</caption><thead><tr><th scope="col">System</th><th scope="col">Owner</th><th scope="col">Risk tier</th><th scope="col">Data</th><th scope="col">Approval</th><th scope="col">Missing</th></tr></thead><tbody>
+{{range $v.Register}}<tr><td><a href="/inventory/asset?ns={{.Asset.Namespace}}&amp;name={{.Asset.Spec.Name}}">{{.Asset.Spec.Name}}</a><div class="small muted">{{.Reg.Purpose}}</div></td><td>{{.Reg.Owner}}</td>
 <td>{{if .Reg.RiskTier}}<span class="pill tier-{{.Reg.RiskTier}}">{{.Reg.RiskTier}}</span>{{end}}</td><td class="small">{{join .Reg.DataCategories ", "}}</td>
 <td class="small">{{if .Reg.Approval}}{{.Reg.Approval.ApprovedBy}}{{if .Expires}}<div class="{{if .Expired}}bad{{else}}muted{{end}}">{{if .Expired}}expired {{else}}until {{end}}{{.Expires}}</div>{{end}}{{end}}</td>
 <td>{{range .Missing}}<span class="pill warnc">{{.}}</span> {{else}}<span class="good small">complete</span>{{end}}</td></tr>{{end}}
@@ -24,7 +27,7 @@
 {{else}}<p class="empty">No AIAsset has a <code>spec.register</code> entry yet. The register drives EU AI Act tier checks (<code>CG-POS-017</code>) and compliance evidence.</p>{{end}}</div>
 
 <div class="card" id="posture"><h2>Posture results <span class="muted small">{{$v.FailTotal}} failing · {{$v.FindingPager.Total}} shown of {{len .Snap.Findings}}</span></h2>
-{{if $v.Findings}}<div class="tw"><table><caption class="sr">Posture results</caption><thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th><th scope="col">Message and remediation</th></tr></thead><tbody>
+{{if $v.Findings}}<div class="tw" {{template "tw" "Posture results"}}><table><caption class="sr">Posture results</caption><thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th><th scope="col">Message and remediation</th></tr></thead><tbody>
 {{range $v.Findings}}<tr><td><span class="st {{.Result}}">{{.Result}}</span></td><td>{{if .Policy}}<code>{{.Policy}}</code>{{end}}<div class="small">{{.Rule}}</div></td><td class="small">{{.Resource}}{{if .Namespace}}<div class="muted">{{.Namespace}}</div>{{end}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
 <td class="small">{{.Message}}{{if .Remediation}}<div class="muted">Fix: {{.Remediation}}</div>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $v.FindingPager}}

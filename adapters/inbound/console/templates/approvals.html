@@ -1,38 +1,39 @@
+{{define "lead"}}<p class="lead">Tool calls an AgentPolicy holds for a person. An approval is single use and bound to the exact arguments shown; their digest is what the decision log records. The agent cannot approve its own call, and the most urgent are listed first.</p>{{end}}
 {{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}
-{{if not $b.Configured}}<div class="card empty">Approvals need the guard's Scan API: start the console with <code>--scan-api URL</code> and an approver key in <code>CIGUA_CONSOLE_APPROVER_KEY</code>.</div>
+{{if not $b.Configured}}{{template "setup" (list "Connect the guard's Scan API" "Held tool calls are kept by the guard. Start the console with the guard's Scan API and an approver key (one of the guard's CIGUA_APPROVER_KEYS); the key stays on the server." "CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Scan API: {{$b.Error}}</div>{{end}}
-<h2 class="section">Waiting for a decision <span class="muted small">{{len $b.Pending}}</span></h2>
+<h2 class="section">Waiting for a decision <span class="count">{{len $b.Pending}}</span></h2>
 {{if $b.Pending}}
-<p class="muted">Each approval is single use and bound to the exact arguments shown (their digest is what the decision log records). The agent cannot approve its own call. The most urgent expire first.</p>
 {{range $b.Pending}}
-<article class="card approval" aria-labelledby="ap-{{.ID}}">
-  <div class="ah"><h3 id="ap-{{.ID}}"><span class="pill">{{.Server}}</span> {{.Tool}}</h3><div class="muted small">requested {{ago .Created}} · expires {{until .ExpiresAt}}</div></div>
+<article class="card approval{{if urgent .ExpiresAt}} urgent{{end}}" aria-labelledby="ap-{{.ID}}">
+  <div class="ah"><h3 id="ap-{{.ID}}"><span class="pill">{{.Server}}</span> {{.Tool}}</h3><div class="small"><span class="muted">requested {{template "ago" .Created}} ·</span> {{if urgent .ExpiresAt}}<span class="pill warnc">expires {{template "until" .ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" .ExpiresAt}}</span>{{end}}</div></div>
   <div class="ag"><span class="muted">agent</span> <a href="/activity?agent={{.Agent}}"><code>{{.Agent}}</code></a></div>
   <div class="ag"><span class="muted">why held</span> {{.Reason}}</div>
   <div class="ag"><span class="muted">approval</span> <code>{{.ID}}</code></div>
-  <div class="ag"><span class="muted">args digest</span> <code class="small">{{digest .Arguments}}</code></div>
-  <pre aria-label="Arguments">{{json .Arguments}}</pre>
+  <div class="ag"><span class="muted">args digest</span> <code class="small cmd">{{digest .Arguments}}</code></div>
+  <h4 class="args-h" id="args-{{.ID}}">Exact arguments</h4>
+  <pre aria-labelledby="args-{{.ID}}" tabindex="0">{{json .Arguments}}</pre>
   {{if $u.Approver}}
   <form method="post" class="decide">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <label class="sr" for="reason-{{.ID}}">Reason for {{.Tool}} (recorded with your name)</label>
-    <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" placeholder="Reason (recorded with your name)">
-    <button formaction="/approvals/{{.ID}}/approve" class="ok">Approve once</button>
+    <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" placeholder="Reason (recorded with your name)" autocomplete="off">
+    <button formaction="/approvals/{{.ID}}/approve" class="ok">Approve this call once</button>
     <button formaction="/approvals/{{.ID}}/deny" class="no">Deny</button>
   </form>
   {{else}}<p class="muted small">You can view but not decide (not in an approver group).</p>{{end}}
 </article>
 {{end}}
-{{else}}<div class="card empty">No tool calls are waiting for a human decision.</div>{{end}}
+{{else}}<div class="card empty-state"><p><span class="good" aria-hidden="true">✓</span> <strong>No tool calls are waiting for a decision.</strong></p><p class="muted small">Calls that an AgentPolicy marks <code>requireApproval</code> appear here and expire if nobody decides.</p></div>{{end}}
 
 <div class="card">
   <h2>Recent decisions <span class="muted small">newest first</span></h2>
-  {{if $b.Decided}}<div class="tw"><table><caption class="sr">Recently decided approvals</caption>
+  {{if $b.Decided}}<div class="tw" {{template "tw" "Recently decided approvals"}}><table><caption class="sr">Recently decided approvals</caption>
   <thead><tr><th scope="col">Status</th><th scope="col">Tool</th><th scope="col">Agent</th><th scope="col">Approver</th><th scope="col">Reason</th><th scope="col">When</th></tr></thead><tbody>
   {{range $b.Decided}}<tr><td><span class="st {{.Status}}">{{.Status}}</span></td><td><span class="pill">{{.Server}}</span> {{.Tool}}</td>
   <td><a href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{short .Agent 36}}</a></td><td>{{.Approver}}</td><td class="small">{{.Reason}}</td>
-  <td class="small nowrap">{{if not .Decided.IsZero}}{{ago .Decided}}{{else}}{{ago .Created}}{{end}}</td></tr>{{end}}
+  <td class="small nowrap">{{if not .Decided.IsZero}}{{template "ago" .Decided}}{{else}}{{template "ago" .Created}}{{end}}</td></tr>{{end}}
   </tbody></table></div>
   <p class="muted small foot"><code>used</code> means the approved call ran; an approval authorizes exactly one call. Full history: <a href="/activity?q=kind%3Aapproval_decided%2Capproval_used+since%3A7d">decision log</a>.</p>
   {{else}}<p class="empty">No decided approvals are kept by the guard.</p>{{end}}
