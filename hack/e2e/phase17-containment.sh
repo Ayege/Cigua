@@ -43,7 +43,7 @@ go build -o "$WORK/cigua" ./cmd/cigua
 log "start cigua-guard (no detector plugins: the decisions below are policy only)"
 mkdir -p "$WORK/config" "$WORK/audit"
 cat >"$WORK/config/policy.yaml" <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: support}
 spec:
@@ -58,7 +58,7 @@ spec:
   requireGrant: false
 EOF
 cat >"$WORK/config/grants.yaml" <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: billing}
 spec:
@@ -129,7 +129,7 @@ if [ -z "${SKIP_CLUSTER:-}" ]; then
   kubectl create namespace agents --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for enforce in false true; do
     cat >"$WORK/cont.yaml" <<EOF
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: support-$enforce}
 spec:
@@ -188,7 +188,7 @@ POD
   "$WORK/cigua-operator" -trust-domain acme.dev -inventory-interval 0 -metrics-bind-address 127.0.0.1:18280 \
     -health-probe-bind-address 127.0.0.1:18281 >"$WORK/operator.log" 2>&1 & PIDS+=($!)
   cat <<'Q' | kubectl apply -f - >/dev/null
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentQuarantine
 metadata: {name: bot, namespace: cigua-system}
 spec: {agent: "spiffe://acme.dev/ns/support/sa/bot", reason: "e2e kill switch"}

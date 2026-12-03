@@ -91,7 +91,7 @@ and above:
 ```sh
 mkdir -p /tmp/my-agent/.cigua
 cat > /tmp/my-agent/.cigua/profile.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: my-agent

@@ -61,7 +61,7 @@ request ─► guard parses parts ─► ExtractParts (core) ──► Extractor
 ## Profile
 
 ```yaml
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata: {name: default}
 spec:

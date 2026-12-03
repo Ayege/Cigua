@@ -1,0 +1,13 @@
+# Google Security Operations (SecOps). Records go to Cloud Logging, which
+# SecOps ingests through a log sink and feed (Google's documented path).
+exporters:
+  googlecloud:
+    project: "${env:GCP_PROJECT}"
+    log:
+      default_log_name: cigua-ocsf
+service:
+  pipelines:
+    logs/secops:
+      receivers: [webhookevent]
+      processors: [memory_limiter, batch]
+      exporters: [googlecloud]

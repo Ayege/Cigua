@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python crds all build test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
+.PHONY: generate proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
 
 all: ci
 
@@ -12,8 +12,26 @@ build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o bin/cigua-broker ./cmd/cigua-broker
 	$(GO) build -o bin/toy-detector ./plugins/toy-detector
 	$(GO) build -o bin/toy-extractor ./plugins/toy-extractor
+	$(GO) build -o bin/cloud-guardrails ./plugins/cloud-guardrails
 	$(GO) build -o bin/cigua-agent-config-scanner ./plugins/agent-config-scanner
 	install -m 0755 plugins/pickle-scanner/scanner.py bin/cigua-pickle-scanner
+
+# The plugin contract is v1-stable (docs/compatibility.md): no breaking
+# change against the base branch.
+BUF_AGAINST ?= .git\#branch=main
+proto-breaking:
+	@test -x bin/tools/buf || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/bufbuild/buf/cmd/buf@latest
+	bin/tools/buf breaking --against '$(BUF_AGAINST)'
+
+# FIPS 140-3 (docs/compatibility.md#fips-140-3): binaries linked against the
+# Go Cryptographic Module v1.0.0 (CMVP certified), fips140=on by default.
+FIPS_MODULE ?= v1.0.0
+build-fips:
+	@for c in cigua cigua-guard cigua-operator cigua-worker cigua-broker; do \
+	  GOFIPS140=$(FIPS_MODULE) $(GO) build -ldflags "$(LDFLAGS)" -o bin/fips/$$c ./cmd/$$c || exit 1; done
+
+test-fips:
+	GODEBUG=fips140=on $(GO) test -short ./...
 
 test:
 	$(GO) test -race ./...
@@ -63,6 +81,7 @@ crds:
 	@test -x bin/tools/controller-gen || GOBIN=$(CURDIR)/bin/tools $(GO) install sigs.k8s.io/controller-tools/cmd/controller-gen@latest
 	bin/tools/controller-gen object paths=./api/...
 	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/cigua/crds
+	$(GO) run ./hack/crdversions deploy/helm/cigua/crds
 
 # generate regenerates every derived file (Go stubs, deepcopy, CRDs).
 generate: proto crds
@@ -89,6 +108,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanary$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzEventStream$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectExfil$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzParseInstalls$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)

@@ -33,7 +33,7 @@ contains '"ruleId": "CG-SC-010",'
 step "3. tighten the gate with a SecurityProfile"
 mkdir -p "$D/.cigua"
 cat > "$D/.cigua/profile.yaml" <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: my-agent

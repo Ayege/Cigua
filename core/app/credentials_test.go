@@ -185,3 +185,25 @@ func TestAuditNeverCarriesSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestMintCacheNeverOutlivesTheRequestedTTL(t *testing.T) {
+	uc, b, _, _ := newMinter(t)
+	ctx := context.Background()
+	long, _ := uc.Mint(ctx, mintReq) // capped at MaxCredentialTTL
+	short := mintReq
+	short.TTL = 2 * time.Minute
+	c, err := uc.Mint(ctx, short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Value == long.Value || b.Calls != 2 {
+		t.Fatal("a cached credential living longer than the requested TTL was reused")
+	}
+	if left := c.ExpiresAt.Sub(uc.Clock.Now()); left > short.TTL {
+		t.Fatalf("credential lives %s, requested %s", left, short.TTL)
+	}
+	// The short credential is reused for the same short request.
+	if again, _ := uc.Mint(ctx, short); again.Value != c.Value || b.Calls != 2 {
+		t.Fatal("a fresh credential within the requested TTL must be reused")
+	}
+}

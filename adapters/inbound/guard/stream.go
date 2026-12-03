@@ -49,6 +49,22 @@ type StreamChunk struct {
 	Outcome *Outcome
 }
 
+// streamState is where a windowed stream is:
+//
+//	windowing -> holding   a tool call, a redaction or an oversize stream:
+//	                       nothing more is released until the final pass
+//	windowing -> done      a window blocked: the stream ended with an error
+//	windowing | holding -> done   the last chunk: the final pass ran
+//
+// done is final: later chunks are dropped.
+type streamState uint8
+
+const (
+	streamWindowing streamState = iota
+	streamHolding
+	streamDone
+)
+
 // Stream is the windowed inspector of one streamed response.
 type Stream struct {
 	e           *Engine
@@ -60,8 +76,7 @@ type Stream struct {
 	pending  []byte // received, not released
 	released []byte // tail of released bytes (look-back)
 	all      []byte // every received byte, for the final pass
-	hold     bool   // tool call, redaction or oversize: release only at the end
-	done     bool   // blocked: drop everything else
+	state    streamState
 }
 
 // StreamWindowed reports whether a response on route with this format,
@@ -91,7 +106,7 @@ func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 
 // Write takes the next chunk of the stream; end marks the last one.
 func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk {
-	if s.done {
+	if s.state == streamDone {
 		return StreamChunk{Done: true}
 	}
 	s.pending = append(s.pending, chunk...)
@@ -99,10 +114,10 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	if end {
 		return s.finish(ctx)
 	}
-	if !s.hold && int64(len(s.all)) > s.e.Decode.withDefaults().MaxBytes {
-		s.hold = true // the final pass refuses it, as buffered mode would
+	if s.state == streamWindowing && int64(len(s.all)) > s.e.Decode.withDefaults().MaxBytes {
+		s.state = streamHolding // the final pass refuses it, as buffered mode would
 	}
-	if s.hold {
+	if s.state == streamHolding {
 		return StreamChunk{}
 	}
 	// Inspect every complete event, but release only those followed by at
@@ -119,7 +134,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	ctxBytes := append(append([]byte(nil), s.released...), s.pending[:cut]...)
 	p := parseStream(s.format, sseEvents(ctxBytes))
 	if len(p.calls) > 0 {
-		s.hold = true // a tool call is decided whole, at the end
+		s.state = streamHolding // a tool call is decided whole, at the end
 		return StreamChunk{}
 	}
 	if out, ok := s.e.quarantined(s.m, domain.DirectionResponse); ok {
@@ -136,7 +151,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 		}
 		return s.block(p, out)
 	case domain.ActionRedact:
-		s.hold = true // redaction needs the whole stream: decided at the end
+		s.state = streamHolding // redaction needs the whole stream: decided at the end
 		return StreamChunk{}
 	}
 	body := append([]byte(nil), s.pending[:rel]...)
@@ -156,7 +171,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 // still pending, or ends the stream with an error event.
 func (s *Stream) finish(ctx context.Context) StreamChunk {
 	out := s.e.Response(ctx, s.m, s.format, s.contentType, s.all)
-	s.done = true
+	s.state = streamDone
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:
 		return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
@@ -165,7 +180,7 @@ func (s *Stream) finish(ctx context.Context) StreamChunk {
 }
 
 func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
-	s.done = true
+	s.state = streamDone
 	out.Action = domain.Stricter(out.Action, domain.ActionBlock)
 	out.Status, out.Body = blockReply(p, &out)
 	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}

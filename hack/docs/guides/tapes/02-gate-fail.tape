@@ -13,7 +13,7 @@ Type "export PATH=$PWD/bin:$PATH && rm -rf /tmp/my-agent && mkdir -p /tmp/my-age
 Enter
 Type `printf '{\n  "mcpServers": {\n    "filesystem": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./docs"]\n    }\n  }\n}\n' > /tmp/my-agent/.mcp.json`
 Enter
-Type `printf 'apiVersion: cigua.dev/v1alpha1\nkind: SecurityProfile\nmetadata:\n  name: my-agent\nspec:\n  failOn: medium\n' > /tmp/my-agent/.cigua/profile.yaml && clear`
+Type `printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: my-agent\nspec:\n  failOn: medium\n' > /tmp/my-agent/.cigua/profile.yaml && clear`
 Enter
 Show
 Type `./bin/cigua ci /tmp/my-agent --profile /tmp/my-agent/.cigua/profile.yaml --sarif /tmp/my-agent/cigua.sarif; echo "exit code: $?"`

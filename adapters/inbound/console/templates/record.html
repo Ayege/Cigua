@@ -12,6 +12,10 @@
 {{if $v.Related}}<div class="card"><h2>Related</h2><ul>{{range $v.Related}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></div>{{end}}
 {{if $v.JSON}}<details class="card"><summary><h2>Full record <span class="muted small">{{if eq $v.Collection "findings"}}OCSF Detection Finding{{else}}JSON{{end}}</span></h2></summary>
 <pre tabindex="0" aria-label="Full record">{{$v.JSON}}</pre></details>{{end}}
+{{if or $v.Agent (and $v.Detection (eq $v.Collection "findings"))}}<div class="card"><h2>Act on it <span class="muted small">audited commands; the console changes nothing</span></h2>
+{{if and $v.Detection (eq $v.Collection "findings")}}<div class="ag"><span class="muted">false positive</span> <code class="cmd">cigua feedback add --label false-positive --detection {{sharg $v.Detection "ID"}} --decision {{sharg $v.UID "UID"}} FILE</code> <span class="muted small">FILE holds the content; the console keeps none.</span></div>{{end}}
+{{if $v.Agent}}<div class="ag"><span class="muted">stop the agent</span> <code class="cmd">cigua agent quarantine --api URL --agent {{sharg $v.Agent "ID"}} --reason TEXT</code></div>{{end}}
+</div>{{end}}
 <p class="small muted">Records are redacted at write time: they never carry prompt or tool-argument content (ADR-0028).</p>
 {{end}}
 {{end}}

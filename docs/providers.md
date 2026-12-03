@@ -1,0 +1,77 @@
+# LLM providers
+
+The guard, red-team targets and this page share one list:
+[`catalog/providers.yaml`](https://github.com/Ayege/Cigua/blob/main/catalog/providers.yaml)
+(ADR-0037). A test fails when a provider in the catalog is missing here.
+
+The guard picks the wire format from the request path (first match in the
+catalog). The format decides which text is a prompt, a tool result or a
+system instruction, and how a block is answered: each provider gets its own
+error shape, so its SDK raises its normal permission error.
+
+| Id | Provider | Guard format | Auth | Red team (`--api`) | Block reply |
+|---|---|---|---|---|---|
+| `openai` | OpenAI | `openai.chat` | bearer | `openai` | 403 `{"error": {...}}` |
+| `azure-openai` | Azure OpenAI / AI Foundry | `openai.chat` (model = deployment) | `api-key` | `azure` | 403 `{"error": {...}}` |
+| `openresponses` | Open Responses (OpenAI Responses API) | `openresponses` | bearer | `responses` | 403 `{"error": {...}}` |
+| `anthropic` | Anthropic | `anthropic.messages` | `x-api-key` | `anthropic` | 403 `permission_error` |
+| `vertex-anthropic` | Anthropic on Vertex AI (`:rawPredict`) | `anthropic.messages` | bearer | — | 403 `permission_error` |
+| `bedrock-converse` | AWS Bedrock Converse / ConverseStream | `bedrock.converse` | SigV4 | `bedrock` | 403 `AccessDeniedException` |
+| `bedrock-invoke` | AWS Bedrock InvokeModel (model-native bodies) | `bedrock.invoke` | SigV4 | — | 403 `AccessDeniedException` |
+| `gemini` | Google Gemini API and Vertex AI | `gemini` | `x-goog-api-key` or bearer | `gemini` | 403 `PERMISSION_DENIED` |
+| `cohere` | Cohere v2 (chat, embed, rerank) | `cohere` | bearer | `cohere` | 403 `{"message": ...}` |
+| `embeddings` | OpenAI-compatible embeddings | `embeddings` | bearer | — | 403 `{"error": {...}}` |
+| `mistral` | Mistral | `openai.chat` | bearer | `openai` | 403 `{"error": {...}}` |
+| `self-hosted` | vLLM, Ollama `/v1`, TGI, llama.cpp, KServe | `openai.chat` | none | `openai` | 403 `{"error": {...}}` |
+| `openai-assistants` | OpenAI Assistants threads | `json` (every string inspected) | bearer | — | 403 `{"error": {...}}` |
+
+Any other API is inspected as generic JSON or text (ADR-0015): no field is a
+blind spot, but roles and tool results are not told apart.
+
+## What each format understands
+
+- **Bedrock Converse:** `system` blocks are system text; `toolResult` content
+  is inspected as `TOOL_RESULT` (indirect injection); `toolConfig` tool
+  definitions are checked for tool poisoning; ConverseStream's binary event
+  stream is decoded with every frame's CRC checked. A frame that does not
+  check out is refused with 502 rather than forwarded. The model comes from
+  the path (`/model/{id}/...`).
+- **Bedrock InvokeModel:** the body is the model's own format (for example
+  Anthropic Messages with `anthropic_version`); streamed `chunk` events are
+  decoded and inspected like that model's stream.
+- **Gemini:** `systemInstruction` is system text; `functionResponse` parts are
+  tool results; `functionCall` parts in replies are tool calls that
+  AgentPolicy decides. Streams work with `alt=sse` and as a JSON array.
+- **Cohere:** `documents` (RAG content) are inspected as tool results.
+- **Embeddings:** text sent for embedding is usually headed for a RAG store;
+  DLP can redact it and injection rules can block it before it is indexed.
+
+Streamed replies in the vendor formats are buffered and inspected whole;
+windowed release (ADR-0031) covers the OpenAI, Responses and Anthropic
+formats.
+
+## Credentials
+
+With a credential route, the guard drops the agent's own credential headers
+(`authorization`, `x-api-key`, `api-key`, `x-goog-api-key`, AWS signing
+headers) and injects or signs with the broker's credential; Bedrock requests
+are re-signed with SigV4 over the exact body forwarded. A Gemini key in the
+`?key=` query parameter is not stripped yet (backlog B29).
+
+## Prices
+
+Prices are not shipped: they change and a stale price makes cost metrics
+quietly wrong. Set them per provider in `GatewayPolicy`
+(`spec.providers[].costPer1KInput`, `costPer1KOutput`).
+
+## Red teaming a provider
+
+```sh
+cigua redteam run --api bedrock --target https://bedrock-runtime.eu-west-1.amazonaws.com \
+  --model amazon.nova-pro-v1:0 --suite smoke          # AWS_* credentials from the environment
+cigua redteam run --api gemini --target https://generativelanguage.googleapis.com/v1beta \
+  --model gemini-2.5-flash --api-key-env GEMINI_API_KEY
+cigua redteam run --api azure --target https://RESOURCE.openai.azure.com \
+  --model my-deployment --api-key-env AZURE_OPENAI_KEY --api-version 2024-10-21
+cigua redteam run --api cohere --target https://api.cohere.com --model command-r --api-key-env CO_API_KEY
+```

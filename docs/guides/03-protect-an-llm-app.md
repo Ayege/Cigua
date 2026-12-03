@@ -67,7 +67,7 @@ working directory with a profile and a plugins file:
 ```sh
 mkdir -p /tmp/cigua-llm
 cat > /tmp/cigua-llm/profile.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: chat

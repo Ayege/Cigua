@@ -1,0 +1,102 @@
+# LLM providers (maturity plan Phase 11, ADR-0037). Single source for:
+# - the guard: which wire format a request path is (first matching pattern
+#   wins, in file order), and so how it is parsed and how a block is replied;
+# - red-team targets: which `cigua redteam --api` speaks to the provider;
+# - docs/providers.md (a test checks that every id is documented).
+#
+# Patterns are matched against the lower-cased request path without its
+# query string; `*` matches any run of characters, including `/`.
+# Prices are not shipped here: they go stale and would make cost metrics
+# wrong without notice. Operators set them per provider in GatewayPolicy
+# (spec.providers[].costPer1KInput/Output).
+#
+# auth: bearer | x-api-key | api-key | x-goog-api-key | sigv4 | none
+# redteam: openai | responses | anthropic | azure | bedrock | gemini | cohere | "" (none)
+providers:
+  # Listed first: the OpenAI Assistants threads API also ends in /messages.
+  - id: openai-assistants
+    name: OpenAI Assistants (threads)
+    format: json
+    paths: ["*/threads/*/messages", "*/threads/*/runs"]
+    auth: bearer
+  - id: openai
+    name: OpenAI
+    format: openai.chat
+    paths: ["*/chat/completions"]
+    auth: bearer
+    redteam: openai
+    baseURL: https://api.openai.com/v1
+  - id: azure-openai
+    name: Azure OpenAI / AI Foundry
+    format: openai.chat
+    # Same wire format as OpenAI; the deployment name in the path is the model.
+    paths: ["*/openai/deployments/*/chat/completions"]
+    auth: api-key
+    redteam: azure
+    baseURL: https://RESOURCE.openai.azure.com
+  - id: openresponses
+    name: Open Responses (OpenAI Responses API, AAIF)
+    format: openresponses
+    paths: ["*/responses"]
+    auth: bearer
+    redteam: responses
+    baseURL: https://api.openai.com/v1
+  - id: vertex-anthropic
+    name: Anthropic on Google Vertex AI
+    format: anthropic.messages
+    paths: ["*/publishers/anthropic/models/*:rawpredict", "*/publishers/anthropic/models/*:streamrawpredict"]
+    auth: bearer
+  - id: anthropic
+    name: Anthropic
+    format: anthropic.messages
+    paths: ["*/messages"]
+    auth: x-api-key
+    redteam: anthropic
+    baseURL: https://api.anthropic.com/v1
+  - id: bedrock-converse
+    name: AWS Bedrock Converse
+    format: bedrock.converse
+    paths: ["*/model/*/converse", "*/model/*/converse-stream"]
+    auth: sigv4
+    redteam: bedrock
+    baseURL: https://bedrock-runtime.us-east-1.amazonaws.com
+  - id: bedrock-invoke
+    name: AWS Bedrock InvokeModel (model-native bodies)
+    format: bedrock.invoke
+    paths: ["*/model/*/invoke", "*/model/*/invoke-with-response-stream"]
+    auth: sigv4
+  - id: gemini
+    name: Google Gemini API and Vertex AI (generateContent)
+    format: gemini
+    paths: ["*:generatecontent", "*:streamgeneratecontent", "*:embedcontent", "*:batchembedcontents"]
+    auth: x-goog-api-key
+    redteam: gemini
+    baseURL: https://generativelanguage.googleapis.com/v1beta
+  - id: cohere
+    name: Cohere (v2)
+    format: cohere
+    paths: ["*/v2/chat", "*/v2/embed", "*/v2/rerank"]
+    auth: bearer
+    redteam: cohere
+    baseURL: https://api.cohere.com
+  - id: embeddings
+    name: OpenAI-compatible embeddings (OpenAI, Azure, Mistral, vLLM, Ollama)
+    format: embeddings
+    # Text sent for embedding is usually headed for a RAG store: DLP and
+    # injection checks run on it before it is indexed.
+    paths: ["*/embeddings"]
+    auth: bearer
+  - id: mistral
+    name: Mistral
+    format: openai.chat
+    paths: []
+    auth: bearer
+    redteam: openai
+    baseURL: https://api.mistral.ai/v1
+  - id: self-hosted
+    name: Self-hosted OpenAI-compatible (vLLM, Ollama /v1, TGI, llama.cpp, KServe)
+    format: openai.chat
+    paths: []
+    auth: none
+    redteam: openai
+    baseURL: http://localhost:8000/v1

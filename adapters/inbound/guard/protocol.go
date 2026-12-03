@@ -94,18 +94,9 @@ type parsed struct {
 
 // DetectFormat picks the protocol from the path and body.
 func DetectFormat(path string, body []byte) Format {
-	p := strings.ToLower(path)
-	if i := strings.IndexAny(p, "?#"); i >= 0 {
-		p = p[:i]
-	}
-	p = strings.TrimRight(p, "/")
-	switch {
-	case strings.HasSuffix(p, "/chat/completions"):
-		return FormatChatCompletions
-	case strings.HasSuffix(p, "/responses"):
-		return FormatResponses
-	case strings.HasSuffix(p, "/messages") && !strings.Contains(p, "/threads/"):
-		return FormatAnthropic
+	p := normPath(path)
+	if f, ok := routeFormat(p); ok && (f != FormatJSON || looksJSON(body)) {
+		return f // a provider path (catalog/providers.yaml)
 	}
 	if !looksJSON(body) {
 		return FormatText
@@ -238,6 +229,9 @@ var structuralKeys = map[string]bool{
 	"finish_reason": true, "stop_reason": true, "id": true, "tool_call_id": true, "tool_use_id": true,
 	"call_id": true, "item_id": true, "system_fingerprint": true, "status": true, "kind": true,
 	"media_type": true, "mime_type": true, "mimeType": true, "service_tier": true, "event": true,
+	// Gemini, Bedrock and Cohere constants.
+	"finishReason": true, "stopReason": true, "toolUseId": true, "modelVersion": true, "responseId": true,
+	"category": true, "probability": true, "anthropic_version": true,
 }
 
 const structuralMax = 64
@@ -266,6 +260,11 @@ var resultTypes = map[string]bool{
 	"mcp_tool_result": true, "web_search_tool_result": true, "code_execution_tool_result": true,
 	"web_fetch_tool_result": true, "computer_call_output": true, "local_shell_call_output": true,
 }
+
+// resultKeys hold what a tool returned, keyed by the field that wraps it:
+// Gemini parts {functionResponse: {name, response}}, Bedrock Converse
+// content blocks {toolResult: {toolUseId, content}}.
+var resultKeys = map[string]bool{"functionResponse": true, "function_response": true, "toolResult": true}
 
 // call block types: {type, name, arguments|input} tool invocations.
 var callTypes = map[string]bool{
@@ -460,6 +459,8 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		}
 		if o.request {
 			if ty, _ := str(t["type"]); resultTypes[ty] {
+				dir, role = domain.DirectionToolResult, ""
+			} else if resultKeys[parentKey] {
 				dir, role = domain.DirectionToolResult, ""
 			} else if r, ok := str(t["role"]); ok {
 				switch r {
@@ -704,7 +705,9 @@ func parseRequest(f Format, body []byte) (*parsed, error) {
 			}
 			// Tool definitions are model-visible instructions that often come
 			// from third-party MCP servers (tool poisoning).
-			for _, k := range []string{"tools", "functions"} {
+			// Bedrock puts them under toolConfig; Cohere's documents are
+			// retrieved content (RAG), untrusted like a tool result.
+			for _, k := range []string{"tools", "functions", "toolConfig", "documents"} {
 				if _, ok := root[k]; ok {
 					p.walkKey(root, k, domain.DirectionToolResult, "", walkOpts{strict: req.strict})
 				}
@@ -805,8 +808,14 @@ func (p *parsed) addUsage(u map[string]any) {
 	if u == nil {
 		return
 	}
-	p.usageIn += intOf(u["prompt_tokens"]) + intOf(u["input_tokens"]) + intOf(u["promptTokenCount"])
-	p.usageOut += intOf(u["completion_tokens"]) + intOf(u["output_tokens"]) + intOf(u["candidatesTokenCount"])
+	in := intOf(u["prompt_tokens"]) + intOf(u["input_tokens"]) + intOf(u["promptTokenCount"]) + intOf(u["inputTokens"])
+	out := intOf(u["completion_tokens"]) + intOf(u["output_tokens"]) + intOf(u["candidatesTokenCount"]) + intOf(u["outputTokens"])
+	if in == 0 && out == 0 {
+		p.addUsage(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
+		return
+	}
+	p.usageIn += in
+	p.usageOut += out
 }
 
 func intOf(v any) int {
@@ -1035,6 +1044,25 @@ func (s *stream) event(ev any) {
 			p.claimSlot(claim{ptrOf(d), "partial_json"})
 		}
 	}
+	// Bedrock ConverseStream: a tool use starts with its name in
+	// contentBlockStart; its input arrives as string fragments in
+	// contentBlockDelta, both keyed by contentBlockIndex.
+	if cbs := obj(m["contentBlockStart"]); cbs != nil {
+		if tu := obj(obj(cbs["start"])["toolUse"]); tu != nil {
+			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
+			sc.name, _ = str(tu["name"])
+			p.skipTree(cbs["start"])
+		}
+	}
+	if cbd := obj(m["contentBlockDelta"]); cbd != nil {
+		if tu := obj(obj(cbd["delta"])["toolUse"]); tu != nil {
+			if in, ok := str(tu["input"]); ok {
+				s.call("bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))).args.WriteString(in)
+				p.claimSlot(claim{ptrOf(tu), "input"})
+			}
+		}
+	}
+	p.addUsage(obj(obj(m["metadata"])["usage"]))
 	// Open Responses: call items by output index; arguments as deltas.
 	oi := "out/" + strconv.Itoa(intOf(m["output_index"]))
 	if item := obj(m["item"]); item != nil && callTypes[strOf(item["type"])] {

@@ -15,3 +15,8 @@ type Plan struct {
 	// ReplacedBy is the approver that replaced the plan, if any.
 	ReplacedBy string
 }
+
+// ActiveAt reports whether the plan binds the agent at now. A plan is
+// active from submission until ExpiresAt, then expired; an approver's
+// replacement starts a new active plan (ReplacedBy set).
+func (p Plan) ActiveAt(now time.Time) bool { return now.Before(p.ExpiresAt) }

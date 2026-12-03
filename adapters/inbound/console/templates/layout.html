@@ -7,11 +7,13 @@
 <title>{{.Title}} · Cigua</title>
 <link rel="stylesheet" href="/static/console.css">
 <link rel="icon" href="/static/logo-dark.svg">
+{{block "head" .}}{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <aside class="side">
   <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home"></picture></a>
+  <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">Menu</label>
   <nav aria-label="Console">
     {{template "nav" (list "overview" "/" .Active)}}
     <div class="nav-group" aria-hidden="true">Respond</div>

@@ -79,7 +79,7 @@ func (uc *MintCredential) Mint(ctx context.Context, r ports.MintRequest) (ports.
 	key := r.Agent + "\x00" + r.Audience + "\x00" + r.Tool + "\x00" + r.Task
 
 	uc.mu.Lock()
-	if c, ok := uc.cache[key]; ok && c.ExpiresAt.Sub(now) > uc.refresh(ttl) {
+	if c, ok := uc.cache[key]; ok && uc.reusable(c, now, ttl) {
 		uc.mu.Unlock()
 		if err := uc.audit(ctx, r, now, "credential.issue", c, true); err != nil {
 			return ports.Credential{}, err
@@ -131,6 +131,16 @@ func (uc *MintCredential) ttl(req time.Duration) time.Duration {
 		return ceiling
 	}
 	return req
+}
+
+// reusable reports whether a cached credential may answer a request for
+// lifetime ttl. A cache entry is fresh (reused), due for refresh (within the
+// refresh window of its expiry: replaced) or expired (evicted). A fresh entry
+// that would outlive the requested lifetime is not reused either: a caller
+// asking for a short-lived credential never gets a longer-lived one.
+func (uc *MintCredential) reusable(c ports.Credential, now time.Time, ttl time.Duration) bool {
+	left := c.ExpiresAt.Sub(now)
+	return left > uc.refresh(ttl) && left <= ttl
 }
 
 func (uc *MintCredential) refresh(ttl time.Duration) time.Duration {

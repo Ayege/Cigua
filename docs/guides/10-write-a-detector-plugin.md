@@ -260,7 +260,7 @@ plugins:
 EOF
 mkdir -p /tmp/cigua-plugin/config
 cat > /tmp/cigua-plugin/config/profile.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: secrets

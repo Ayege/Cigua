@@ -221,3 +221,18 @@ plugins:
     license: Apache-2.0
     scorecard: unscored
     status: candidate
+
+  # --- Tier D ecosystem adapters (ADR-0037): optional, off by default --------------------
+  - name: cloud-guardrails
+    kind: Detector
+    source: plugins/cloud-guardrails
+    upstream: cigua
+    license: Apache-2.0
+    detections: [CG-PI-001, CG-PI-002, CG-PI-003, CG-DLP-001, CG-URL-001, CG-TOX-001, CG-TOP-001, CG-GND-001]
+    note: >-
+      Calls AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and
+      OpenAI Moderation. Content leaves the cluster; the plugin refuses to start until
+      CIGUA_CLOUD_GUARDRAILS names backends. No scorecard yet (needs cloud accounts).
+    status: unpublished
+    tier: community
+    owner: cigua-maintainers

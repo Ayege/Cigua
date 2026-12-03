@@ -32,6 +32,7 @@
 | [operations.md](operations.md) | Running in production: HA, SLOs, runbooks, key rotation, backups, air-gapped installs |
 | [production-readiness.md](production-readiness.md) | Every production gap with its status and exit test, plus the load baseline |
 | [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |
+| [console-ux-spec.md](console-ux-spec.md) | Console UX specification: workflows, every screen with its layout, states, edge cases and on-screen text, component inventory, proposed changes |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
 | [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-01](sessions/2026-12-01.md): phases 0–14; [2026-12-02-expansion](sessions/2026-12-02-expansion.md): expansion phases; [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes |

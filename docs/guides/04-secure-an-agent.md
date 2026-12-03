@@ -32,7 +32,7 @@ file:
 ```sh
 mkdir -p /tmp/cigua-agent
 cat > /tmp/cigua-agent/policy.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: agents
@@ -40,7 +40,7 @@ spec:
   defaultAction: block
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata:
   name: support-agent

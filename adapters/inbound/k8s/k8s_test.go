@@ -260,3 +260,112 @@ func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 		t.Fatalf("posture did not see the register: %v", seen)
 	}
 }
+
+func TestRedTeamCampaignModeTransitions(t *testing.T) {
+	s := scheme(t)
+	ctx := context.Background()
+	key := types.NamespacedName{Namespace: "ai", Name: "nightly"}
+	argoName := types.NamespacedName{Namespace: "ai", Name: "cigua-rt-nightly"}
+	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u3", Generation: 1},
+		Spec: v1alpha1.RedTeamCampaignSpec{Target: "http://chat.ai.svc/v1", Model: "m", Schedule: "0 2 * * *"}}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c).WithStatusSubresource(c).Build()
+	r := &RedTeamCampaignReconciler{Client: cl}
+	reconcile := func() ctrl.Result {
+		t.Helper()
+		res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	get := func(gvk schema.GroupVersionKind) (*unstructured.Unstructured, bool) {
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(gvk)
+		err := cl.Get(ctx, argoName, u)
+		return u, err == nil
+	}
+	edit := func(f func(*v1alpha1.RedTeamCampaign)) {
+		t.Helper()
+		var cur v1alpha1.RedTeamCampaign
+		if err := cl.Get(ctx, key, &cur); err != nil {
+			t.Fatal(err)
+		}
+		f(&cur)
+		cur.Generation++ // the fake client does not bump generations
+		if err := cl.Update(ctx, &cur); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reconcile()
+	if _, ok := get(argo.CronWorkflowGVK); !ok {
+		t.Fatal("scheduled campaign: CronWorkflow not created")
+	}
+
+	// Scheduled -> one-shot: the schedule stops and a Workflow runs.
+	edit(func(c *v1alpha1.RedTeamCampaign) { c.Spec.Schedule = "" })
+	reconcile()
+	if _, ok := get(argo.CronWorkflowGVK); ok {
+		t.Fatal("one-shot campaign left its CronWorkflow running")
+	}
+	wf, ok := get(argo.WorkflowGVK)
+	if !ok || wf.GetAnnotations()[GenerationAnnotation] != "2" {
+		t.Fatalf("one-shot Workflow not created for generation 2: %v", wf.GetAnnotations())
+	}
+
+	// Unchanged spec: the run is left alone.
+	if res := reconcile(); res.RequeueAfter != 5*time.Minute {
+		t.Fatalf("unchanged campaign requeued after %s", res.RequeueAfter)
+	}
+	if again, _ := get(argo.WorkflowGVK); again.GetUID() != wf.GetUID() {
+		t.Fatal("unchanged one-shot campaign was re-run")
+	}
+
+	// One-shot spec change: the run is replaced.
+	edit(func(c *v1alpha1.RedTeamCampaign) { c.Spec.Model = "m2" })
+	if res := reconcile(); res.RequeueAfter >= time.Minute {
+		t.Fatalf("spec change must delete and requeue soon, got %s", res.RequeueAfter)
+	}
+	if _, ok := get(argo.WorkflowGVK); ok {
+		t.Fatal("stale one-shot Workflow not deleted")
+	}
+	reconcile()
+	wf, ok = get(argo.WorkflowGVK)
+	if b, _ := json.Marshal(wf.Object); !ok || wf.GetAnnotations()[GenerationAnnotation] != "3" || !strings.Contains(string(b), `"m2"`) {
+		t.Fatalf("one-shot Workflow not re-created from the new spec: %s", b)
+	}
+
+	// One-shot -> scheduled keeps the finished run (its report stays the latest).
+	edit(func(c *v1alpha1.RedTeamCampaign) { c.Spec.Schedule = "0 3 * * *" })
+	reconcile()
+	if _, ok := get(argo.CronWorkflowGVK); !ok {
+		t.Fatal("CronWorkflow not created")
+	}
+	if _, ok := get(argo.WorkflowGVK); !ok {
+		t.Fatal("switching to a schedule must not delete the finished run")
+	}
+}
+
+func TestRedTeamCampaignAdoptsUnannotatedWorkflow(t *testing.T) {
+	s := scheme(t)
+	ctx := context.Background()
+	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "once", Namespace: "ai", UID: "u4", Generation: 7},
+		Spec: v1alpha1.RedTeamCampaignSpec{Target: "http://chat.ai.svc/v1", Model: "m"}}
+	old := &unstructured.Unstructured{Object: argo.Workflow(c)}
+	old.SetGroupVersionKind(argo.WorkflowGVK)
+	old.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: v1alpha1.GroupVersion.String(), Kind: "RedTeamCampaign",
+		Name: c.Name, UID: c.UID, Controller: ptr(true)}})
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c, old).WithStatusSubresource(c).Build()
+	r := &RedTeamCampaignReconciler{Client: cl}
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ai", Name: "once"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := &unstructured.Unstructured{}
+	got.SetGroupVersionKind(argo.WorkflowGVK)
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ai", Name: "cigua-rt-once"}, got); err != nil {
+		t.Fatalf("a Workflow from before generations were recorded must not be re-run on upgrade: %v", err)
+	}
+	if got.GetAnnotations()[GenerationAnnotation] != "7" {
+		t.Fatalf("adopted Workflow not annotated: %v", got.GetAnnotations())
+	}
+}

@@ -34,7 +34,7 @@ helm --kube-context "$CTX" upgrade --install cigua deploy/helm/cigua -n "$NS" --
   --set guard.replicas=2 --set guard.state=kubernetes \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=guard-approvers >/dev/null
 cat <<'YAML' | k -n "$NS" apply -f - >/dev/null
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: billing-agents}
 spec:
@@ -43,7 +43,7 @@ spec:
   requireApproval: [{server: "*", tool: "refund"}]
   defaultAction: block
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: deploy-agents}
 spec:

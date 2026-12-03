@@ -7,7 +7,7 @@ mkdir -p /tmp/cigua-intel/config
 printf 'requests\nnumpy\nlangchain\nflask\n' > /tmp/cigua-intel/pypi-names.txt
 ./bin/cigua intel sync --no-watchlist --names-list pypi=/tmp/cigua-intel/pypi-names.txt --names-min 3 >/dev/null
 cat > /tmp/cigua-intel/config/profile.yaml <<'Y'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: packages

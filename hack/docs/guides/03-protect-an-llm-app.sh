@@ -24,7 +24,7 @@ wait_port 127.0.0.1:18701
 step "3. write a SecurityProfile and a plugins file"
 mkdir -p "$D"
 cat > "$D/profile.yaml" <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: chat

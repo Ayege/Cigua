@@ -4,10 +4,14 @@ name: e2e
 on:
   workflow_dispatch:
   schedule: [{cron: "30 3 * * *"}]
+  push:
+    branches: [main]
+    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh"]
 permissions: {contents: read}
 jobs:
   local:
     name: shift-left, runtime guard, agents, red team
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -22,6 +26,7 @@ jobs:
       - run: hack/e2e/phase6-redteam.sh
   cluster:
     name: admission, posture, Helm on kind
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -33,3 +38,10 @@ jobs:
       - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace --wait
       - run: hack/e2e/phase7-posture.sh
       - run: hack/e2e/phase8-helm.sh
+  siem:
+    name: findings reach Splunk, Elastic and Datadog intake (OTel Collector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: hack/e2e/siem.sh

@@ -1,0 +1,19 @@
+# AWS Security Lake. Cigua's events are already OCSF, but a Security Lake
+# custom source must be Parquet partitioned by region and date. This file
+# stages the OCSF JSON in S3 (one object per batch, body only); an AWS-side
+# conversion (Firehose record format conversion or a Glue job) writes the
+# Parquet into the custom source location. See docs/backlog.md (B30).
+exporters:
+  awss3:
+    s3uploader:
+      region: "${env:AWS_REGION}"
+      s3_bucket: "${env:CIGUA_OCSF_STAGING_BUCKET}"
+      s3_prefix: cigua/ocsf
+      s3_partition_format: "region=${env:AWS_REGION}/eventDay=%Y%m%d"
+    marshaler: body
+service:
+  pipelines:
+    logs/securitylake:
+      receivers: [webhookevent]
+      processors: [memory_limiter, batch]
+      exporters: [awss3]

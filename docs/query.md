@@ -139,6 +139,12 @@ channels:
   pager: {type: pagerduty, routingKeyEnv: PD_ROUTING_KEY}
   hook:  {type: webhook, urlEnv: HOOK_URL, headersEnv: {Authorization: HOOK_AUTH}}
   bus:   {type: cloudevents, url: http://broker-ingress.knative-eventing.svc/cigua/default}
+  # Chat, on-call and ticketing (ADR-0037); see integrations.md
+  teams: {type: teams, urlEnv: TEAMS_WORKFLOW_URL}
+  genie: {type: opsgenie, routingKeyEnv: OPSGENIE_KEY}
+  jira:  {type: jira, urlEnv: JIRA_BASE_URL, project: SEC, issueType: Task, headersEnv: {Authorization: JIRA_AUTH}}
+  gh:    {type: github, repo: acme/security, labels: [ai], headersEnv: {Authorization: GH_TOKEN_HEADER}}
+  snow:  {type: servicenow, urlEnv: SNOW_INSTANCE_URL, headersEnv: {Authorization: SNOW_AUTH}}
 ```
 
 - Secrets are named by environment variable, never written in the file.

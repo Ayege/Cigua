@@ -192,7 +192,7 @@ Write a `SecurityProfile` that blocks all three detections:
 ```sh
 mkdir -p /tmp/cigua-intel/config
 cat > /tmp/cigua-intel/config/profile.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: packages

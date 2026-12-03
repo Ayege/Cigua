@@ -18,7 +18,9 @@ code merely exists.
 | 10 | Responses buffered in full before the client sees them | **Open** | Design: hold-back window for SSE, tool calls released only when complete. Needs Envoy `ext_proc` STREAMED mode. Tracked in the expansion plan (Phase 18 / guard) |
 | 11 | Detection quality: PI recall 0.37 on deepset-pi; ROT13, translated and multi-turn injections | **Open, mitigated** | Information-flow control holds without detectors (`TestFlowControlHoldsWhenDetectionMisses`); coverage shows `below-target`. Next: stronger model, ensembles, multilingual (ADR-0017) |
 | 12 | Phase 15 and 17 end-to-end tests on kind | **Open** | `hack/e2e/phase15-multimodal.sh`, `hack/e2e/phase17-containment.sh` (owned by the other session) |
-| 13 | CRDs at `v1alpha1`, no conversion | **Open (pre-1.0 by design)** | Move to `v1beta1` with conversion webhooks before v1.0 (maturity plan Phase 14) |
+| 13 | CRDs at `v1alpha1`, no conversion | **Done in code; e2e not yet run** ([ADR-0038](adr/0038-api-versions-and-compatibility.md)) | CRDs serve `v1beta1` (stored) and deprecated `v1alpha1` with the same schema (conversion None; `TestChartCRDs`). `hack/e2e/upgrade.sh` upgrades N-1 → N, migrates storage and rolls back, on Kubernetes 1.35–1.37 in the `compat` workflow |
+| 16 | Failure modes under detector chaos | **Done** | `TestChaosDetectorFailureModesHold`: a real gRPC detector that is slow, failing, killed and restarted; tool calls block, chat does not, every call ends within 2 s, detection resumes |
+| 17 | FIPS 140-3 | **Done (`fips140=on`)** | `make build-fips test-fips` in CI; strict `fips140=only` not supported (B37). [compatibility](compatibility.md#fips-140-3) |
 | 14a | Expired state objects accumulate | **Done** | Every guard runs `kubestate.Collect` every 10 min: expired approvals and runtime grants, plus counters of runtime grants that are gone; policy-grant counters are kept so budgets never reset (`TestCollect`) |
 | 14b | Audit log per pod | **Open** | Ship audit logs to WORM storage (S3 Object Lock binding, Phase 20 leftover) |
 | 15 | Third-party audit, OSS-Fuzz, OpenSSF Scorecard ≥ 8 | **Open** | Needs a public repository (row 3) |

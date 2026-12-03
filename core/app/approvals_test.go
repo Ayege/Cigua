@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,46 @@ func TestApprovalLifecycle(t *testing.T) {
 	clock.T = t0.Add(2 * time.Hour)
 	if ok, _, _ := uc.Consume(ctx, other); ok {
 		t.Fatal("expired approval must not pass")
+	}
+}
+
+func TestApprovalExpiry(t *testing.T) {
+	clock := &fakes.Clock{T: t0}
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour}
+	ctx := context.Background()
+	call := domain.ToolCall{Agent: "spiffe://a/bot", Server: "payments", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
+	stale, _ := uc.Request(ctx, call, "refund needs approval")
+	clock.T = t0.Add(2 * time.Hour)
+
+	if _, err := uc.Decide(ctx, stale.ID, true, "alice", ""); !errors.Is(err, ErrApprovalExpired) {
+		t.Fatalf("deciding an expired approval = %v, want ErrApprovalExpired", err)
+	}
+	if got, _, _ := uc.Store.Get(ctx, stale.ID); got.Status != domain.ApprovalPending || got.Approver != "" {
+		t.Fatalf("a refused decision must not change the stored approval: %+v", got)
+	}
+	fresh, _ := uc.Request(ctx, call, "refund needs approval")
+	if fresh.ID == stale.ID {
+		t.Fatal("an expired request must not be reused")
+	}
+	for st, want := range map[domain.ApprovalStatus][]string{
+		domain.ApprovalPending: {fresh.ID},
+		domain.ApprovalExpired: {stale.ID},
+		"":                     {stale.ID, fresh.ID},
+	} {
+		as, err := uc.List(ctx, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, a := range as {
+			ids = append(ids, a.ID)
+			if st != "" && a.Status != st {
+				t.Errorf("List(%q) returned %s with status %s", st, a.ID, a.Status)
+			}
+		}
+		if strings.Join(ids, ",") != strings.Join(want, ",") {
+			t.Errorf("List(%q) = %v, want %v", st, ids, want)
+		}
 	}
 }
 

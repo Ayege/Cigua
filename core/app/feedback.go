@@ -108,8 +108,13 @@ func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer
 		if c.ID != id {
 			continue
 		}
-		if c.Status != domain.FeedbackPending {
-			return c, fmt.Errorf("case %s is already %s", id, c.Status)
+		to := domain.FeedbackRejected
+		if accept {
+			to = domain.FeedbackAccepted
+		}
+		next := c
+		if err := next.Transition(to); err != nil {
+			return c, fmt.Errorf("case %s: %w", id, err)
 		}
 		if c.Reporter != "" && c.Reporter == reviewer {
 			return c, fmt.Errorf("the reporter cannot review their own case")
@@ -117,10 +122,8 @@ func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer
 		if !accept && strings.TrimSpace(reason) == "" {
 			return c, fmt.Errorf("a rejection needs a reason")
 		}
-		c.Status, c.Reviewer, c.Reason, c.ReviewedAt = domain.FeedbackRejected, reviewer, reason, uc.Clock.Now()
-		if accept {
-			c.Status = domain.FeedbackAccepted
-		}
+		c = next
+		c.Reviewer, c.Reason, c.ReviewedAt = reviewer, reason, uc.Clock.Now()
 		return c, uc.Store.Put(ctx, c)
 	}
 	return domain.FeedbackCase{}, fmt.Errorf("no feedback case %q", id)

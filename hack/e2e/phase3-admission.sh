@@ -100,7 +100,7 @@ kubectl apply -f "$ROOT/deploy/helm/cigua/crds" >/dev/null
 "$BIN/cigua-operator" --metrics-bind-address=0 --health-probe-bind-address=0 >"$WORK/operator.log" 2>&1 &
 OP_PID=$!
 cat > scanpolicy.yaml <<SP
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: ScanPolicy
 metadata:
   name: modelcars

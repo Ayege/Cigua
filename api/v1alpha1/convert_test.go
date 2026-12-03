@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -84,5 +86,29 @@ func TestSecurityProfileSession(t *testing.T) {
 		if _, err := p.ToDomain(); err == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
+	}
+}
+
+// ADR-0038: files written for v1alpha1 still load; other versions do not.
+func TestLoadAcceptsDeprecatedVersion(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, version string) string {
+		p := filepath.Join(dir, name)
+		doc := "apiVersion: cigua.dev/" + version + "\nkind: SecurityProfile\nmetadata: {name: p}\nspec: {defaultAction: block}\n"
+		if err := os.WriteFile(p, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, v := range []string{"v1beta1", "v1alpha1"} {
+		if _, err := LoadProfile(write(v+".yaml", v)); err != nil {
+			t.Fatalf("%s: %v", v, err)
+		}
+	}
+	if _, err := LoadProfile(write("v2.yaml", "v2")); err == nil {
+		t.Fatal("unknown version accepted")
+	}
+	if GroupVersion.Version != "v1beta1" || !Accepted("cigua.dev/v1alpha1") || Accepted("cigua.dev/v1") {
+		t.Fatal("versions")
 	}
 }

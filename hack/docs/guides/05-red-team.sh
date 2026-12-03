@@ -65,7 +65,7 @@ contains '"passed": false,'
 
 step "7. gate and baseline"
 cat >"$WORK/redteam-gate.yaml" <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: redteam-gate

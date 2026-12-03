@@ -21,3 +21,9 @@ implemented by the guard's built-in detectors (`core/app/exfil.go`,
 `views.yaml` holds the saved views every surface renders (ADR-0028),
 including `shadow-disagreements` and `bench-regressions` for the detector
 lifecycle (ADR-0035).
+
+`providers.yaml` lists the LLM providers Cigua knows (ADR-0037): each one's
+guard wire format, the path patterns that select it (first match wins), its
+auth scheme, red-team API and default base URL. The guard's format detection
+and `cigua redteam --api` read it; `docs/providers.md` must name every id
+(`TestProvidersDocumented`). Prices are deliberately not listed.

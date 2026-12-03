@@ -79,7 +79,7 @@ func keepSetHeaders(out *Outcome) {
 
 // dropAgentCredentials removes whatever credential the agent sent.
 func dropAgentCredentials(out *Outcome) {
-	out.RemoveHeaders = append(out.RemoveHeaders, "authorization", "x-api-key", "api-key", "proxy-authorization",
+	out.RemoveHeaders = append(out.RemoveHeaders, "authorization", "x-api-key", "api-key", "x-goog-api-key", "proxy-authorization",
 		"x-amz-security-token", "x-amz-date", "x-amz-content-sha256")
 	if out.SetHeaders == nil {
 		out.SetHeaders = map[string]string{}

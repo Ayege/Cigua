@@ -96,7 +96,8 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
 
 - Agents hold no reusable secret: credentials are minted per call, capped at
   `MaxCredentialTTL`, bound to an audience and cached per
-  (agent, audience, tool, task) (SEC-06).
+  (agent, audience, tool, task) (SEC-06). A cached credential is reused only
+  when it expires within the requested TTL.
 - Whatever credential the agent sent is removed; the minted one lives only in
   the forwarded request's headers.
 - Minting fails closed: no credential, no request (SEC-01).

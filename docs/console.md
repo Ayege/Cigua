@@ -50,8 +50,8 @@ turns it on.
 | Page | Shows |
 |---|---|
 | Overview | **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). Then coverage, posture, red-team risk, guard verdicts and verdicts per hour, and gaps to close |
-| Approvals | Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. Recent decisions (approved, denied, used) and who made them |
-| Alerts & suppressions | Alert rules, firing first, with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
+| Approvals | Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. Recent decisions (approved, denied, used, expired) and who made them |
+| Alerts & suppressions | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in the decision log |
 | Findings | Search over stored findings with the [query language](query.md), saved views (`catalog/views.yaml`), facets that narrow the query, and CSV, OCSF or SARIF downloads. Each row opens the record's page: its fields, its full OCSF record, and the decisions and findings of the same request |
 | Activity | The decision log (same search, over decisions). With an agent id: the agent's timeline, which shows decisions, the control that decided, flow facts (tainted arguments, off-allowlist destinations, off-plan calls) and the findings of the same requests |
@@ -98,6 +98,27 @@ How the pages behave:
 - **Accessibility:** a skip link, landmarks, table captions, labelled
   fields, visible focus, wide tables that scroll by keyboard, color never
   the only signal, and reduced motion respected.
+- **A shared name is not guessed.** When an agent policy, a route or a
+  campaign have the same name, the search opens findings that mention it
+  and links each object above the results.
+- **A mistyped field gets a suggestion.** "unknown field" errors on
+  Findings and Activity offer the closest field ("Did you mean
+  `severity`?") as a link that runs the corrected query.
+- **Commands come filled in.** An agent's timeline and a record's page show
+  `cigua agent quarantine` with the agent id; a finding's page shows
+  `cigua feedback add` with its detection id and record id; each active
+  suppression shows its `cigua suppressions remove` command. Values that
+  are not plain printable ASCII are left as a placeholder, and anything
+  outside a small safe set is single-quoted (T174).
+- **Approvals:** denying needs a reason (approving does not). An expired or
+  already-decided approval says what happened to the call. The page can
+  reload itself every 30 seconds ("Reload it every 30 seconds while nothing
+  is waiting", `?watch=1`); the reload stops while a call is waiting, so a
+  half-typed reason is never lost.
+- **Threat intel warns when its cache is over 7 days old**, since an old
+  cache reads as "no advisories".
+- **Small screens** (under 1000 px): the navigation folds behind a "Menu"
+  toggle, which is a checkbox and needs no script.
 - Alert links (`-alert-link-base` set to the console's URL) open the
   matching records: `/findings?q=…` directly, `/decisions?q=…` through a
   redirect to the decision log.
@@ -208,6 +229,7 @@ sign-in.
 | CSRF | A per-user HMAC token on every POST, plus an Origin check |
 | XSS | `html/template` escaping; CSP `default-src 'none'` with no inline script or style |
 | Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL. Download links keep only known filter parameters |
+| Copied commands | Values put into a command (agent id, detection id, record or suppression id) are limited to printable ASCII, never start with `-`, and are single-quoted unless they are in a small safe set; otherwise the placeholder stays (T174) |
 | Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |
 | Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` |
 | Keys | The approver and query keys stay on the server. The query key is read-only |

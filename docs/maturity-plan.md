@@ -22,10 +22,10 @@ Snapshot: 2026-12-01. Status lives in [roadmap.md](roadmap.md).
 | Engine and phases | Phases 0–8 done with exit e2e scripts (`hack/e2e/phase3..8`) | Nothing pushed yet; CI has only run locally |
 | Detection quality | Detectors pass conformance, and the e2e demos show they fire | **No Bench**: no precision, recall, false-positive or latency numbers. Phase 4b from the design was never scheduled |
 | Ecosystem adapters | None | **Phase 5b** (Tier D: OpenShell, Agent Substrate, agentgateway, importers) was never scheduled |
-| LLM wire formats (M1/M2) | OpenAI chat, Open Responses, Anthropic Messages, MCP, A2A, text | Bedrock Converse/InvokeModel (binary event-stream), Gemini/Vertex `generateContent`, Cohere v2, embeddings |
-| Red-team targets (M5) | OpenAI, Open Responses, Anthropic, HTTP template | Bedrock, Gemini/Vertex, Azure OpenAI auth, agent frameworks, MCP servers as targets |
+| LLM wire formats (M1/M2) | OpenAI chat, Open Responses, Anthropic Messages, MCP, A2A, text; since ADR-0037 Bedrock Converse/InvokeModel (binary event stream), Gemini/Vertex, Cohere v2, embeddings | Windowed streaming release for the new formats; live-account validation |
+| Red-team targets (M5) | OpenAI, Open Responses, Anthropic, HTTP template; since ADR-0037 Azure OpenAI, Bedrock (SigV4), Gemini, Cohere | Agent frameworks and MCP servers as targets |
 | Cloud AI-SPM (M6) | Custodian: SageMaker, Bedrock agent/custom model, S3, Azure Cognitive Services/ML, Vertex endpoint | Bedrock Guardrails/KB, Azure AI Foundry/AI Search, Vertex Agent Engine, IAM depth, Databricks, HF Hub |
-| Findings and integrations (M7) | OCSF CloudEvents, PolicyReport, SARIF | **Still "Planned"**: no SIEM, alerting or ticketing integrations; no dashboards |
+| Findings and integrations (M7) | OCSF CloudEvents, PolicyReport, SARIF; since ADR-0030/0037: alert rules with Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub and ServiceNow channels, and OTel Collector pipelines for six SIEMs | SIEM pipelines not yet run end to end (B32) |
 | Plugins | 4 reference (agent-config, pickle, coraza-crs, ml-detectors) + garak | modelscan and picklescan unpublished; Fickling, Cisco MCP/Skill, Granite Guardian, NeMo, PyRIT, Cisco AIBOM still candidates |
 | Tests | 27 Go test files, 35+ Rego tests, kind e2e per phase | No fuzzing, no Go benchmarks, no load tests, no coverage gate, no upgrade or compatibility matrix |
 | Docs | Architecture, feature map, threat model, per-module pages, 7 ADRs | No docs site, no tutorials, no generated references (CLI, CRD, API, Helm, proto), no plugin-author guide, no vendor guides |
@@ -82,7 +82,7 @@ items and decisions"):
 | Shared approval store for multi-replica guards | Phase 14 (HA) |
 | agentgateway, Agent Router and Istio waypoint not exercised | Phase 13 |
 | Azure/GCP Custodian policies not validated | Phase 11.4 |
-| CI never run on GitHub; Scorecard, CLOMonitor and OSS-Fuzz need a public repo | **Blocked** on the GitHub org decision |
+| CI never run on GitHub; Scorecard, CLOMonitor and OSS-Fuzz need a public repo | Repo is `Ayege/Cigua` (private); Scorecard and Pages wait for it to go public |
 
 ### Phase 9: Cigua Bench and quality harness (was 4b)
 
@@ -234,6 +234,19 @@ baseline:
 
 ### Phase 11: Vendor integrations
 
+> **Status (2026-12-03): mostly done** (ADR-0037). Done: provider catalog
+> (`catalog/providers.yaml`, without prices: they go stale), guard formats for
+> Bedrock (with the binary event stream), Gemini/Vertex, Cohere and
+> embeddings, red-team targets for Azure OpenAI, Bedrock, Gemini and Cohere,
+> SIEM pipelines for six SIEMs, five new alert channels, the Python Scan API
+> client with framework hooks, CI wrappers for five systems, and the optional
+> cloud guardrail plugin (11.5, Tier D). Every vendor path is tested against
+> fakes shaped after documented replies, not live accounts. Open: the SIEM e2e
+> has not run yet (CI job wired, B32); registries, Azure/GCP Custodian and more
+> frameworks (B33); OpenAPI spec and generated SDKs (B31); a scorecard for the
+> cloud guardrails (B34). Pages: [providers](providers.md),
+> [integrations](integrations.md).
+
 Single sources: `catalog/providers.yaml` (formats, endpoints, auth, prices) and
 the existing ports. Each vendor ships with an adapter, a contract test against
 recorded fixtures, an example and a vendor guide page.
@@ -284,7 +297,7 @@ recorded fixtures, an example and a vendor guide page.
   excessive-permission rules per cloud. Databricks and Snowflake Cortex are
   candidates pending a mature collector.
 
-**11.5 Cloud guardrail APIs (decision needed, Tier D)**
+**11.5 Cloud guardrail APIs (Tier D; allowed 2026-12-03, done)**
 Optional detector adapters for Bedrock ApplyGuardrail, Azure AI Content
 Safety / Prompt Shields, Google Model Armor and OpenAI Moderation. They would
 let teams keep the tools they already pay for and let Bench compare them
@@ -363,6 +376,34 @@ sandbox (the original 5b criterion).
 
 ### Phase 14: v1.0 GA hardening
 
+> **Status (2026-12-03): started** ([ADR-0038](adr/0038-api-versions-and-compatibility.md)).
+> Done in the repo:
+> - CRDs at `v1beta1`, same schema as v1alpha1, which is still served
+>   (conversion None; a webhook comes with the first real schema change);
+> - compatibility and deprecation policy ([compatibility](compatibility.md));
+> - `buf breaking` in CI;
+> - Helm upgrade and rollback e2e on Kubernetes N-2..N (`compat` workflow,
+>   not yet run);
+> - detector chaos test;
+> - FIPS 140-3 builds;
+> - threat-model refresh.
+>
+> Earlier phases already delivered HA, the load baseline and the air-gapped
+> install docs.
+>
+> Needs the maintainer or a public repo:
+> - OSTIF audit, OSS-Fuzz, Scorecard, CLOMonitor and OpenSSF Best Practices;
+> - a second maintainer org and a monthly call;
+> - good-first-issue labels;
+> - the Sandbox application;
+> - the v1.0.0 tag.
+>
+> Open in code:
+> - B24 (shared session state);
+> - B35 (Go package rename);
+> - B36 (ecosystem version ranges);
+> - B37 (strict FIPS mode).
+
 - **APIs:** CRDs move to `v1beta1` and then `v1` with conversion webhooks.
   The proto contract becomes `v1`-stable. Publish deprecation and
   compatibility policies.
@@ -422,15 +463,16 @@ generated references drift.
 
 ## 5. Decisions needed
 
-1. **GitHub org and visibility.** This blocks Scorecard, OSS-Fuzz, CLOMonitor
-   and published scorecards.
-2. **Cloud guardrail APIs (§11.5).** Allow them as Tier D adapters (off by
-   default, with an egress warning), or exclude them.
-3. **Dataset licenses.** May non-commercial corpora (for example ToxicChat) be
-   used for internal Bench runs if their scores are never published?
+1. **GitHub org and visibility.** Partly resolved: the repo is `Ayege/Cigua`,
+   private. Making it public still blocks Scorecard, OSS-Fuzz, CLOMonitor and
+   published scorecards.
+2. ~~**Cloud guardrail APIs (§11.5).**~~ Resolved 2026-12-03: allowed as Tier D
+   adapters, off by default, with an egress warning (ADR-0037).
+3. ~~**Dataset licenses.**~~ Resolved 2026-12-03: non-commercial corpora may be
+   used for internal Bench runs; their scores are never published (ADR-0037).
 4. **Field-data learning.** Confirm opt-in, off by default, and the default
    retention (proposed: 30 days).
-5. **Vendor priority** for Phase 11 wave 1. Proposed: Bedrock, Azure OpenAI,
+5. ~~**Vendor priority**~~ Resolved: Phase 11 wave 1 shipped (ADR-0037). Was: Proposed: Bedrock, Azure OpenAI,
    Gemini/Vertex, LangChain/LangGraph, OpenAI Agents SDK, Splunk, Sentinel,
    Security Lake, GitLab CI.
 6. **Licensing exceptions.** Fickling (LGPL-3.0) and picklescan (single

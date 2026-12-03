@@ -43,6 +43,33 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B27 | Escalation needs sub-threshold scores | ml-detectors reports only scores ≥ 0.5 by default, so `CG-MT-001` sees nothing from it unless `CIGUA_REPORT_FLOOR` is lowered | Measure the cost of `CIGUA_REPORT_FLOOR=0.2`; consider making it the default when a profile turns sessions on |
 | B28 | Phase 18 WP 18.4–18.8 | Behavioral baselines (`CG-AG-007`), OCSF incident correlation, `ResponsePlaybook`, forensic replay and model abuse (`CG-ABU-001/002`) are not built | Next slice: playbooks (quarantine on `CG-MT-002`, ticket) with dry-run and rate limits (T113) |
 
+## Vendor integrations (ADR-0037, Phase 11)
+
+| # | Item | Why it matters | Next step |
+|---|---|---|---|
+| B29 | Gemini keys in the `?key=` query parameter are not stripped | The guard strips credential headers when it injects a credential, but a key in the query string reaches the upstream | Rewrite `:path` without `key` when a credential route is set; refuse `?key=` on credential routes |
+| B30 | Sentinel and Security Lake paths are indirect | Sentinel goes through workspace-based Application Insights (AppTraces), Security Lake needs an AWS-side JSON-to-Parquet step | A Logs Ingestion API (DCR) exporter path into a custom table; a documented Firehose/Glue recipe, or a Parquet writer behind the same pipeline |
+| B31 | No OpenAPI spec for the Scan API | The plan wants generated Python, TypeScript and Go clients; today there is a handwritten stdlib Python client | Write `api/openapi.yaml` from the httpapi handlers, drift-check it in `make ci`, generate clients |
+| B32 | Vendor paths are tested against fakes, not live services | Real Bedrock, Gemini, Azure, Cohere, guardrail and SIEM calls need accounts; the SIEM e2e has not run locally (no Docker, collector download not permitted in the session) | Run `hack/e2e/siem.sh` in CI (wired); a recorded-fixture run against each live service once accounts exist | 
+| B33 | More frameworks and registries | LlamaIndex, Google ADK, Semantic Kernel, goose hooks; HF Hub, MLflow and Kubeflow `ArtifactFetcher`s; Azure/GCP Custodian AI-SPM policies (11.4) | One adapter each behind the existing ports, with a fake-based contract test |
+| B34 | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
+
+## v1.0 hardening (ADR-0038, Phase 14)
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B35 | The Go package is still `api/v1alpha1` | It holds the `v1beta1` types; the name misleads and every importer would change in a rename | Rename to `api/v1beta1` in one mechanical change (`gofmt -r`/sed over imports), when no other session has open edits |
+| B36 | The compatibility matrix covers Kubernetes only | Envoy Gateway, Istio, Kyverno, OPA and Argo are pinned to one version in the cluster e2e | Add a version axis per component to the `compat` workflow (N-1 and N of each) |
+| B37 | Strict `fips140=only` is not supported | OSCAL UUIDv5 uses SHA-1 (non-security), and some test fixtures use HMAC keys under 112 bits | Generate OSCAL UUIDs another way that the OSCAL schema allows, lengthen the fixtures, and add a `fips140=only` CI run |
+| B38 | The upgrade e2e and compat workflow have not run | Docker did not respond in the session that wrote them (checked statically: `bash -n`, actionlint) | Run `hack/e2e/upgrade.sh` locally or on the first `compat` workflow run, and fix what it finds |
+
+## Console (ADR-0033, [UX specification](console-ux-spec.md))
+
+| # | Item | Why it matters | Next step |
+|---|---|---|---|
+| B39 | No confirm step before approving a destructive tool call | One click runs the held call. The console cannot tell a destructive call from a harmless one: AgentPolicy rules have no such marker, and a confirm step on every approval would slow the on-call approver | Decide the marker first (a rule field such as `destructive: true`, or reuse the tool class from the catalog), carry it on `domain.Approval`, then add a no-script confirm page for marked calls |
+| B40 | The new console behavior has no screenshot or browser check | The Menu toggle and watch mode were tested through the handlers and templates, not in a browser | Open `cigua ui` at under 1000 px and with `?watch=1`; refresh `docs/assets/console-approvals.png` |
+
 ## Runtime guard
 
 | # | Item | Why it matters | Next step |

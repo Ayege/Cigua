@@ -224,7 +224,7 @@ baseline.
 
 ```sh
 cat > /tmp/cigua-guide/redteam-gate.yaml <<'EOF'
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata:
   name: redteam-gate
@@ -362,6 +362,9 @@ spec:
 The API key comes from a Kubernetes Secret, never from the YAML. If you
 apply the `RedTeamCampaign` itself in a cluster, the Cigua operator does the
 rendering and writes each run's result back into the resource's status.
+A campaign without `schedule` runs once and runs again when you change
+its spec; removing `schedule` from a scheduled campaign stops its
+CronWorkflow.
 
 ## 11. Clean up
 

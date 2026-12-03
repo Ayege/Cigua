@@ -21,6 +21,8 @@ import (
 const xss = "<script>alert(1)</script>"
 
 type fakeData struct {
+	decideErr error
+	searchErr error
 	snap      Snapshot
 	needs     []Need
 	approvals []domain.Approval
@@ -36,7 +38,7 @@ func (f *fakeData) Snapshot(_ context.Context, n Need) Snapshot {
 func (f *fakeData) Approvals(context.Context) ([]domain.Approval, error) { return f.approvals, nil }
 func (f *fakeData) Decide(_ context.Context, id string, approve bool, user, reason string) (domain.Approval, error) {
 	f.decided = append(f.decided, id+"|"+map[bool]string{true: "approve", false: "deny"}[approve]+"|"+user+"|"+reason)
-	return domain.Approval{ID: id}, nil
+	return domain.Approval{ID: id}, f.decideErr
 }
 func (f *fakeData) Quarantines(context.Context) ([]domain.Quarantine, error) {
 	return []domain.Quarantine{{Agent: "spiffe://x/a", Reason: xss, By: "alice", Since: time.Now().Add(-time.Hour), Source: "api"}}, nil
@@ -49,6 +51,9 @@ func (f *fakeData) Search(_ context.Context, s Search) (Table, error) {
 	f.searches = append(f.searches, s)
 	if f.noStore {
 		return Table{}, ErrNotConfigured
+	}
+	if f.searchErr != nil {
+		return Table{}, f.searchErr
 	}
 	return Table{Header: []string{"time", "severity", "detection", "agent", "action"},
 		Rows: [][]string{{"2026-12-02 10:00:00Z", "high", "CG-PI-001", "spiffe://x/a", "block"}, {"2026-12-02 09:00:00Z", "low", xss, "", "flag"}}}, nil

@@ -1,0 +1,14 @@
+# Splunk Enterprise / Splunk Cloud through the HTTP Event Collector.
+exporters:
+  splunk_hec:
+    token: "${env:SPLUNK_HEC_TOKEN}"
+    endpoint: "${env:SPLUNK_HEC_URL}"   # https://splunk.example:8088/services/collector
+    source: cigua
+    sourcetype: "ocsf:cigua"
+    index: "${env:SPLUNK_INDEX}"
+service:
+  pipelines:
+    logs/splunk:
+      receivers: [webhookevent]
+      processors: [memory_limiter, batch]
+      exporters: [splunk_hec]

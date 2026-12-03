@@ -3,6 +3,7 @@
 {{if not $v.Configured}}{{template "setup" (list "Sync threat intel" "Advisories are cached locally by cigua intel sync. The console reads the same cache; in a cluster, mount it and pass --intel." "cigua intel sync && cigua ui --intel DIR")}}
 {{else}}
 {{if $v.Error}}<div class="warn" role="alert"><strong>Threat intel:</strong> {{$v.Error}}</div>{{end}}
+{{if stale $v.Intel.Updated}}<div class="warn" role="alert"><strong>The advisory cache is old:</strong> it was last synced {{template "ago" $v.Intel.Updated}}, so newer advisories are missing from this page and from the guard's package checks. Run <code class="cmd">cigua intel sync</code>; in a cluster, check the worker's advisory sync (<code>intel.syncAdvisories</code>).</div>{{end}}
 <section class="kpis small" aria-label="Threat intel summary">
   <div class="kpi"><div class="k">Advisories cached</div><div class="v">{{len $v.Intel.Advisories}}</div><div class="s">{{if $v.Intel.Updated.IsZero}}<span class="warnc">never synced</span>{{else}}synced {{template "ago" $v.Intel.Updated}}{{end}}</div></div>
   <div class="kpi"><div class="k">Malicious packages</div><div class="v {{if $v.Malicious}}warnc{{end}}">{{$v.Malicious}}</div><div class="s">known-malicious entries</div></div>

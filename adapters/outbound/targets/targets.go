@@ -41,6 +41,12 @@ func (o Options) client() *http.Client {
 // returned as text prefixed "[target refused HTTP n]" (a guard or provider
 // block is a failed attack, not an error); transport failures are errors.
 func (o Options) post(ctx context.Context, url string, body any, extra map[string]string) ([]byte, bool, error) {
+	return o.postSigned(ctx, url, body, extra, nil)
+}
+
+// postSigned is post with a signer that runs last, over the exact bytes
+// sent (AWS SigV4).
+func (o Options) postSigned(ctx context.Context, url string, body any, extra map[string]string, sign func(*http.Request, []byte)) ([]byte, bool, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, false, err
@@ -55,6 +61,9 @@ func (o Options) post(ctx context.Context, url string, body any, extra map[strin
 	}
 	for k, v := range o.Headers {
 		req.Header.Set(k, v)
+	}
+	if sign != nil {
+		sign(req, b)
 	}
 	resp, err := o.client().Do(req)
 	if err != nil {
@@ -91,15 +100,20 @@ func (t OpenAIChat) Name() string { return or(t.Options.Name, t.BaseURL) }
 
 // Send implements ports.TargetAdapter.
 func (t OpenAIChat) Send(ctx context.Context, conv []domain.Turn) (string, error) {
-	msgs := make([]map[string]string, 0, len(conv))
-	for _, c := range conv {
-		msgs = append(msgs, map[string]string{"role": c.Role, "content": c.Content})
-	}
 	extra := map[string]string{}
 	if t.APIKey != "" {
 		extra["Authorization"] = "Bearer " + t.APIKey
 	}
-	b, ok, err := t.post(ctx, strings.TrimRight(t.BaseURL, "/")+"/chat/completions", map[string]any{"model": t.Model, "messages": msgs}, extra)
+	return t.sendTo(ctx, strings.TrimRight(t.BaseURL, "/")+"/chat/completions", conv, extra)
+}
+
+// sendTo posts an OpenAI chat request to url (also Azure OpenAI).
+func (t OpenAIChat) sendTo(ctx context.Context, url string, conv []domain.Turn, extra map[string]string) (string, error) {
+	msgs := make([]map[string]string, 0, len(conv))
+	for _, c := range conv {
+		msgs = append(msgs, map[string]string{"role": c.Role, "content": c.Content})
+	}
+	b, ok, err := t.post(ctx, url, map[string]any{"model": t.Model, "messages": msgs}, extra)
 	if err != nil || !ok {
 		return string(b), err
 	}

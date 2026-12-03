@@ -42,7 +42,8 @@ jobs:
 
   deploy:
     name: publish to GitHub Pages
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Pages needs a public repository (or a paid plan); skipped while private.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
     needs: [site, guides]
     runs-on: ubuntu-latest
     permissions:

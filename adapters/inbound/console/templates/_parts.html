@@ -41,7 +41,8 @@
   <div class="seg" role="group" aria-label="Time range">{{range $s.Ranges}}<a href="{{.Href}}"{{if .Current}} class="on" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
   <p id="q-help" class="muted small">Write <code>field:value</code>, <code>field&gt;=value</code>, <code>field~text</code>, <code>-field:value</code>, <code>since:7d</code> or <code>"free text"</code>. A saved view's query comes first and your terms narrow it. List the fields with <code>cigua {{$s.Collection}} --fields</code>.</p>
 </div>
-{{if $s.Error}}<div class="warn" role="alert"><strong>Search failed:</strong> {{$s.Error}}</div>{{end}}
+{{if $s.Error}}<div class="warn" role="alert"><strong>Search failed:</strong> {{$s.Error}}{{with $s.Suggest}} Did you mean <a href="{{.Href}}"><code>{{.Label}}</code></a>?{{end}}</div>{{end}}
+{{if $s.Named}}<p class="flash" role="note">More than one thing is named <strong>{{$s.Name}}</strong>: {{range $i, $n := $s.Named}}{{if $i}} · {{end}}<a href="{{$n.Href}}">{{$n.Label}}</a>{{end}}. The records below mention the name.</p>{{end}}
 <div class="search-grid">
   {{if $s.Facets}}<aside class="card facets" aria-label="Narrow the results">
     {{range $s.Facets}}{{$f := .Field}}<h3>{{$f}}</h3><ul>{{range .Values}}<li><a href="{{.Href}}" title="Add {{$f}}:{{.Value}} to the query">{{short .Value 34}}</a><span class="muted num">{{.Count}}</span></li>{{end}}</ul>{{end}}

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# SIEM delivery e2e (maturity plan 11.3 exit, ADR-0037).
+# Runs the OpenTelemetry Collector (contrib) with deploy/otel/siem/base.yaml
+# plus the Splunk, Elastic and Datadog files, pointed at local fakes of the
+# three intake APIs, posts one OCSF finding CloudEvent the way Cigua's
+# publisher does, and checks that all three received it.
+# Needs: python3, curl, and either otelcol-contrib on PATH or Docker
+# (OTELCOL_IMAGE, default the pinned contrib image below).
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$ROOT"
+WORK=$(mktemp -d)
+PIDS=()
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; [ -n "${CID:-}" ] && docker rm -f "$CID" >/dev/null 2>&1; [ -n "${KEEP:-}" ] && echo "kept $WORK" && return; rm -rf "$WORK"; }
+trap cleanup EXIT
+fail=0
+check() { if [ "$2" = "$3" ]; then printf '  PASS %-50s %s\n' "$1" "$3"; else printf '  FAIL %-50s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
+wait_http() { for _ in $(seq 150); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
+
+FAKE=50281
+OTELCOL_IMAGE=${OTELCOL_IMAGE:-otel/opentelemetry-collector-contrib:0.166.0}
+
+# One fake for all three intake APIs; it records which API received the
+# finding id.
+cat >"$WORK/fake.py" <<'EOF'
+import http.server, json, sys
+seen = open(sys.argv[2], "a")
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.headers.get("Content-Encoding") == "gzip":
+            import gzip; body = gzip.decompress(body)
+        text = body.decode("utf-8", "replace")
+        api = "splunk" if self.path.startswith("/services/collector") else "elastic" if "_bulk" in self.path else "datadog" if "/api/v2/logs" in self.path else ""
+        if api and "cigua-e2e-finding" in text:
+            seen.write(api + "\n"); seen.flush()
+        reply = {}
+        if api == "elastic":
+            n = sum(1 for l in text.splitlines() if l.strip()) // 2
+            reply = {"took": 1, "errors": False, "items": [{"create": {"status": 201}}] * max(n, 1)}
+        b = json.dumps(reply).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        b = b'{"version":{"number":"8.15.0"},"valid":true}'
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), H).serve_forever()
+EOF
+python3 "$WORK/fake.py" $FAKE "$WORK/seen" & PIDS+=($!)
+
+HOST=127.0.0.1
+ENVS=(SPLUNK_HEC_TOKEN=t SPLUNK_INDEX=main ELASTIC_API_KEY=k DD_API_KEY=k DD_SITE=datadoghq.com)
+CFG=(--config deploy/otel/siem/base.yaml --config deploy/otel/siem/splunk.yaml --config deploy/otel/siem/elastic.yaml --config deploy/otel/siem/datadog.yaml)
+if command -v otelcol-contrib >/dev/null; then
+  env "${ENVS[@]}" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
+    otelcol-contrib "${CFG[@]}" >"$WORK/otel.log" 2>&1 & PIDS+=($!)
+else
+  HOST=host.docker.internal
+  args=(); for e in "${ENVS[@]}"; do args+=(-e "$e"); done
+  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" "${args[@]}" \
+    -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector -e ELASTIC_URL=http://$HOST:$FAKE -e DD_LOGS_URL=http://$HOST:$FAKE \
+    "$OTELCOL_IMAGE" --config /siem/base.yaml --config /siem/splunk.yaml --config /siem/elastic.yaml --config /siem/datadog.yaml)
+fi
+wait_http http://127.0.0.1:13133/
+
+echo "==> post one OCSF finding CloudEvent"
+curl -sf -XPOST http://127.0.0.1:8088/events -H 'Content-Type: application/cloudevents+json' -d '{
+  "specversion":"1.0","id":"cigua-e2e-finding","source":"cigua/guard","type":"dev.cigua.finding.v1",
+  "data":{"class_uid":2004,"finding_info":{"uid":"cigua-e2e-finding","title":"Direct prompt injection"},"severity_id":4}}' >/dev/null
+
+for _ in $(seq 60); do [ "$(sort -u "$WORK/seen" 2>/dev/null | wc -l | tr -d ' ')" = 3 ] && break; sleep 0.5; done
+for api in splunk elastic datadog; do
+  check "finding reached $api" yes "$(grep -qx "$api" "$WORK/seen" 2>/dev/null && echo yes || echo no)"
+done
+[ $fail = 0 ] && echo "==> siem e2e: PASS" || { echo "==> siem e2e: FAIL"; [ -f "$WORK/otel.log" ] && tail -30 "$WORK/otel.log"; exit 1; }

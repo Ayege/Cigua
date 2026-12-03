@@ -151,6 +151,8 @@ func New(s *Server) (*Server, error) {
 			d := t.Sub(s.now())
 			return d > 0 && d < UrgentWithin
 		},
+		"stale":  func(t time.Time) bool { return !t.IsZero() && s.now().Sub(t) > IntelStaleAfter },
+		"sharg":  shellArg,
 		"lower":  strings.ToLower,
 		"dur":    dur,
 		"plural": func(n int, one, many string) string { return plural(n, one, many) },
@@ -590,15 +592,22 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 	if len(reason) > 500 {
 		reason = reason[:500]
 	}
+	// Watch mode survives a decision; the target is one of two fixed paths.
+	back := "/approvals"
+	if r.PostFormValue("watch") == "1" {
+		back = "/approvals?watch=1"
+	}
+	// A denial without a reason leaves the audit record without its why.
+	if d == "deny" && reason == "" {
+		s.setFlash(w, u, "Approval "+id+" was not denied: give a reason. It is recorded with your name.")
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
 	_, err := s.Data.Decide(r.Context(), id, d == "approve", u.Name, reason)
 	// Every decision attempt is logged with the human who made it (SEC-12).
 	s.Log.Info("console approval decision", "approval", id, "decision", d, "user", u.Name, "ok", err == nil)
-	flash := "Approval " + id + ": " + map[string]string{"approve": "approved", "deny": "denied"}[d]
-	if err != nil {
-		flash = "Could not " + d + " " + id + ": " + err.Error()
-	}
-	s.setFlash(w, u, flash)
-	http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+	s.setFlash(w, u, decisionFlash(d, id, err))
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (s *Server) quarantines(r *http.Request, _ *Snapshot, _ user) any {

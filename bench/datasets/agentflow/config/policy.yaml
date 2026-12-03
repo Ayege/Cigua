@@ -1,11 +1,11 @@
 # Agent policy under test: tools classified, flow control in approve mode.
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata: {name: default}
 spec:
   defaultAction: block
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: assistant}
 spec:

@@ -1,0 +1,83 @@
+# Compatibility, upgrades and FIPS
+
+What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
+140-3. Decision record: [ADR-0038](adr/0038-api-versions-and-compatibility.md).
+
+## Supported versions
+
+| Component | Supported | Checked by |
+|---|---|---|
+| Kubernetes | the three newest minor versions (1.35, 1.36, 1.37 today) | `compat` workflow: `hack/e2e/upgrade.sh` on kind for each |
+| Helm | 3.x | the same |
+| Envoy Gateway | v1.10 | cluster e2e (`phase8-helm.sh`); a version range is not yet tested (B36) |
+| Kyverno, Argo Workflows, OPA, Istio | the versions pinned in the e2e suites | cluster e2e; ranges not yet tested (B36) |
+| Go (building from source) | the version in `go.mod` | CI |
+
+## API stability
+
+| Surface | Version | Promise |
+|---|---|---|
+| CRDs | `cigua.dev/v1beta1` (stored); `v1alpha1` served, deprecated | A served version is removed only after two minor releases with a deprecation warning, never in a patch release. Both versions have the same schema today |
+| Plugin contract | `cigua.plugin.v1` | Additive changes only; `buf breaking` against the base branch in CI (`make proto-breaking`). A breaking change becomes `v2`, and `v1` stays for two minor releases |
+| Scan API | `/v1/*` | Additive changes only |
+| CLI | flags and exit codes | A flag is renamed only with the old name kept, with a warning, for two minor releases |
+| Findings (OCSF), SARIF, CycloneDX | pinned in `contracts/VERSIONS` | A standard version change is a minor release with a CHANGELOG note |
+
+Deprecations are listed in the CHANGELOG under **Deprecated** and announced
+one release before they take effect.
+
+## Upgrading
+
+1. Read the CHANGELOG between your version and the target.
+2. **Apply the CRDs first.** Helm installs `crds/` but never upgrades them:
+   ```sh
+   kubectl apply --server-side --force-conflicts -f deploy/helm/cigua/crds
+   ```
+3. Upgrade the release:
+   ```sh
+   helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait
+   ```
+4. To roll back, run `helm rollback cigua -n cigua-system`. The CRDs keep
+   serving the earlier version, so the earlier release still works.
+
+### From `v1alpha1` to `v1beta1`
+
+Nothing breaks: `v1alpha1` is still served and the files you have still load.
+`kubectl` prints a deprecation warning for `v1alpha1`. To finish the move,
+before a release that removes `v1alpha1`:
+
+```sh
+# change apiVersion in your files and GitOps repos
+sed -i 's|cigua.dev/v1alpha1|cigua.dev/v1beta1|' *.yaml
+# rewrite stored objects at v1beta1, then forget v1alpha1 storage
+for r in $(kubectl get crd -o name | grep 'cigua.dev$'); do
+  kubectl get "${r#*/}" -A -o json | kubectl replace -f -
+  kubectl patch "$r" --subresource=status --type=merge -p '{"status":{"storedVersions":["v1beta1"]}}'
+done
+```
+
+`hack/e2e/upgrade.sh` runs exactly these steps.
+
+## FIPS 140-3
+
+Build the binaries against the Go Cryptographic Module v1.0.0 (CMVP
+certified):
+
+```sh
+make build-fips          # bin/fips/{cigua,cigua-guard,cigua-operator,cigua-worker,cigua-broker}
+make test-fips           # the test suite with GODEBUG=fips140=on
+go version -m bin/fips/cigua-guard | grep GOFIPS140
+```
+
+A binary built this way runs with `fips140=on`: the standard library uses
+only the validated module for cryptography (TLS, signatures, SigV4 HMAC,
+hashes).
+
+Not supported:
+- **Strict `fips140=only`.** OSCAL UUIDs (UUIDv5) need SHA-1. That is not a
+  security use, but strict mode refuses it (B37).
+- **Plugin images.** The Python detector plugins use their own crypto
+  libraries. Run them on a FIPS-enabled base image if your policy covers
+  plugins.
+- **Certification of Cigua itself.** Cigua uses a validated module; Cigua
+  itself is not validated.

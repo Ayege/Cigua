@@ -15,7 +15,7 @@ import (
 // cannot drive a privileged or egress call. Read calls stay allowed.
 func TestFlowControlHoldsWhenDetectionMisses(t *testing.T) {
 	dir := t.TempDir()
-	pol := `apiVersion: cigua.dev/v1alpha1
+	pol := `apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: support}
 spec:

@@ -91,7 +91,7 @@ spec:
       serviceAccountName: support
       containers: [{name: agent, image: "ghcr.io/acme/support-agent@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
 metadata: {name: support, namespace: $NS}
 spec:

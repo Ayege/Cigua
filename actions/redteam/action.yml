@@ -4,7 +4,7 @@ description: >-
   risk score exceeds the profile maximum or regresses past the baseline.
 inputs:
   target: {description: OpenAI-compatible (or responses/anthropic) base URL, required: true}
-  api: {description: "openai | responses | anthropic | http", default: openai}
+  api: {description: "openai | responses | anthropic | azure | bedrock | gemini | cohere | http", default: openai}
   model: {description: Model name, default: ""}
   suite: {description: "smoke | full | regression", default: smoke}
   baseline: {description: Baseline report.json from the main branch, default: ""}

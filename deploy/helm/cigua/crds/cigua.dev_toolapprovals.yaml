@@ -6,6 +6,8 @@ metadata:
     controller-gen.kubebuilder.io/version: v0.23.0
   name: toolapprovals.cigua.dev
 spec:
+  conversion:
+    strategy: None
   group: cigua.dev
   names:
     kind: ToolApproval
@@ -26,7 +28,7 @@ spec:
     - jsonPath: .spec.agent
       name: Agent
       type: string
-    name: v1alpha1
+    name: v1beta1
     schema:
       openAPIV3Schema:
         description: ToolApproval is a held tool call waiting for, or carrying, a
@@ -100,4 +102,92 @@ spec:
         type: object
     served: true
     storage: true
+    subresources: {}
+  - additionalPrinterColumns:
+    - jsonPath: .spec.tool
+      name: Tool
+      type: string
+    - jsonPath: .spec.status
+      name: Status
+      type: string
+    - jsonPath: .spec.agent
+      name: Agent
+      type: string
+    deprecated: true
+    deprecationWarning: cigua.dev/v1alpha1 is deprecated; use cigua.dev/v1beta1 (same
+      schema)
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: ToolApproval is a held tool call waiting for, or carrying, a
+          human decision.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: ToolApprovalSpec is one human-approval request for an exact
+              tool call.
+            properties:
+              agent:
+                type: string
+              approver:
+                type: string
+              arguments:
+                description: Arguments are the exact arguments, as JSON.
+                type: string
+              callHash:
+                description: CallHash binds the approval to agent + server + tool
+                  + canonical arguments.
+                type: string
+              created:
+                format: date-time
+                type: string
+              decided:
+                format: date-time
+                type: string
+              expiresAt:
+                format: date-time
+                type: string
+              reason:
+                type: string
+              server:
+                type: string
+              status:
+                enum:
+                - pending
+                - approved
+                - denied
+                - used
+                - expired
+                type: string
+              tool:
+                type: string
+            required:
+            - agent
+            - callHash
+            - created
+            - expiresAt
+            - status
+            - tool
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: false
     subresources: {}

@@ -48,7 +48,7 @@ func loadKind(path, kind string, into any) error {
 	if err := yaml.Unmarshal(b, &head); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if head.Kind != kind || head.APIVersion != GroupVersion.String() {
+	if head.Kind != kind || !Accepted(head.APIVersion) {
 		return fmt.Errorf("%s: want %s/%s, got %s/%s", path, GroupVersion, kind, head.APIVersion, head.Kind)
 	}
 	if err := yaml.UnmarshalStrict(b, into); err != nil {

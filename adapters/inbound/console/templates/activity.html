@@ -27,7 +27,9 @@
         {{if .Session}}<div class="small muted">session <a href="/activity?agent={{$a.Agent}}&amp;session={{.Session}}&amp;since={{$a.Since}}">{{.Session}}</a>{{if .Request}} · request {{.Request}}{{end}}</div>{{end}}
       </div>
     </li>{{end}}
-    </ol>{{else if not $a.Error}}<div class="empty-state"><p><strong>No decisions for this agent in the last {{$a.Since}}.</strong></p><p class="muted small">Check the id (it is the agent's SPIFFE id), choose a longer range, or find the agent in the <a href="/activity">decision log</a>.</p></div>{{end}}
+    </ol>
+    <p class="muted small foot">To stop this agent's tool calls on every guard: <code class="cmd">cigua agent quarantine --api URL --agent {{sharg $a.Agent "ID"}} --reason TEXT</code> The command is audited, and the agent then shows under <a href="/quarantines">Quarantines &amp; grants</a>.</p>
+    {{else if not $a.Error}}<div class="empty-state"><p><strong>No decisions for this agent in the last {{$a.Since}}.</strong></p><p class="muted small">Check the id (it is the agent's SPIFFE id), choose a longer range, or find the agent in the <a href="/activity">decision log</a>.</p></div>{{end}}
   </div>
 {{else}}
   <h2 class="section">Decision log</h2>

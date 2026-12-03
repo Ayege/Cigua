@@ -1,0 +1,174 @@
+# ADR-0037: Vendor integrations (Phase 11)
+
+Status: Accepted (2026-12-03)
+
+## Context
+
+Through Phase 10 the guard understood OpenAI chat, Open Responses, Anthropic
+Messages, MCP and A2A by name. Every other API was inspected as generic JSON:
+every string was checked, but the guard could not tell a tool result from a
+prompt, could not name the model, and answered a block in OpenAI's error shape.
+Red-team campaigns could only target the same three APIs. Findings reached a
+SIEM only through a CloudEvents receiver the operator built, and alerts had no
+ticketing or on-call channels beyond PagerDuty.
+
+The maturity plan (§11) asks for vendors as adapters and data, never as
+changes to `core/`. On 2026-12-03 the user decided three open questions:
+- Cloud guardrail APIs (§11.5) are **allowed as Tier D adapters**: optional and
+  off by default, with an egress warning.
+- **Non-commercial datasets** (for example ToxicChat) may be used for internal
+  Bench runs. Their scores are never published.
+- Phase 11 continues, then Phase 14.
+
+## Decision
+
+**One provider catalog.** `catalog/providers.yaml` lists each provider with:
+- its guard wire format and the path patterns that select it;
+- its auth scheme, red-team API and default base URL.
+
+The guard's format detection reads the path table from it, in file order. The
+red-team CLI accepts every API it names; a test builds a target for each one.
+`docs/providers.md` must name every id, and a test checks that.
+
+**Prices are not shipped.** The plan put prices in the catalog. They go stale
+without notice, and a wrong price makes cost metrics wrong while still looking
+precise. Operators keep setting them per provider in `GatewayPolicy`.
+
+**New guard formats**, parsed by the same inspect-by-default walk:
+- `bedrock.converse` (`/model/{id}/converse[-stream]`) and `bedrock.invoke`
+  (`/model/{id}/invoke[-with-response-stream]`, model-native bodies).
+- `gemini` (`:generateContent`, `:streamGenerateContent`, embeddings) for the
+  Gemini API and Vertex AI.
+- `cohere` (`/v2/chat`, `/v2/embed`, `/v2/rerank`).
+- `embeddings` (OpenAI-compatible `/embeddings`): text headed for a RAG store
+  is checked for personal data and injection before it is indexed.
+- Azure OpenAI deployments and Anthropic on Vertex AI (`:rawPredict`) map onto
+  the existing OpenAI and Anthropic formats.
+
+What each format adds:
+- **Tool results** are recognised by their wrapping field: Gemini
+  `functionResponse`, Bedrock `toolResult`, and Cohere `documents` (retrieved
+  content). They are inspected as `TOOL_RESULT`, so indirect-injection rules
+  apply.
+- **Tool definitions:** Bedrock `toolConfig` is inspected like `tools`.
+- **Model and usage:** the model is read from the path when the body does not
+  name it. Usage is read from `inputTokens`/`outputTokens` and Cohere's
+  `usage.tokens`.
+- **Block replies** use each provider's own error shape, so SDKs raise their
+  normal permission error:
+  - AWS: `AccessDeniedException`;
+  - Google: `PERMISSION_DENIED` with an `ErrorInfo`;
+  - Cohere: `{message}`;
+  - Anthropic: `permission_error`.
+- **Bedrock's binary event stream** (`application/vnd.amazon.eventstream`) is
+  decoded:
+  - every frame's prelude and message CRC is checked;
+  - ConverseStream events and InvokeModel `chunk` payloads become stream
+    events;
+  - tool-use input fragments are reassembled per content block.
+
+  A frame that does not check out is refused with 502. The guard never
+  forwards a stream it could not read (SEC-01). The decoder is fuzzed
+  (`FuzzEventStream`).
+- **Credentials:** the guard strips the agent's `x-goog-api-key` header with
+  the other credential headers when it injects a credential.
+
+**Red-team targets:**
+- Azure OpenAI (`api-key`, deployment path), reusing the OpenAI request and
+  reply handling;
+- Bedrock Converse, signed with the existing SigV4 signer, with credentials
+  from the standard AWS variables;
+- Gemini (`x-goog-api-key` header, never in the URL), where a
+  `promptFeedback.blockReason` is reported as the target refusing;
+- Cohere v2.
+
+**Cloud guardrail adapters (Tier D):** a separate detector plugin,
+`plugins/cloud-guardrails`, with its own image. It calls:
+- AWS Bedrock ApplyGuardrail;
+- Azure AI Content Safety (Prompt Shields, and text analysis);
+- Google Model Armor;
+- OpenAI Moderation.
+
+The services' results are mapped onto catalog ids. Profiles, Rego, Bench and
+coverage then treat them like any other detector, and Bench can compare them
+with open detectors. Safeguards:
+- The plugin refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its
+  backends, and a named backend must be fully configured.
+- It logs an egress warning at start.
+- It is listed as Tier D, `unpublished` and `community` in the plugin index.
+- When every backend fails, it returns an error, so the profile's failure mode
+  applies. When only some fail, the healthy backends still answer.
+
+**SIEM delivery is configuration, not code.** Cigua already emits OCSF
+CloudEvents. `deploy/otel/siem/` holds OpenTelemetry Collector (contrib)
+pipelines that take those events on a `webhookevent` receiver. There is one
+file per destination, merged with repeated `--config` flags:
+- Splunk HEC;
+- Elasticsearch;
+- Datadog;
+- Microsoft Sentinel, through a workspace-based Application Insights resource;
+- Google SecOps, through Cloud Logging;
+- AWS Security Lake: staging the OCSF JSON in S3 for AWS-side Parquet
+  conversion.
+
+`hack/e2e/siem.sh` runs the collector against fakes of the Splunk, Elastic and
+Datadog intake APIs. CI runs it on every change to those files.
+
+**Alert channels** (ADR-0030) add five types:
+- `teams` (Adaptive Card);
+- `opsgenie` (Alerts API, with the dedup key as alias);
+- `jira` (REST v2 issue);
+- `github` (issue);
+- `servicenow` (Table API incident, with the dedup key as `correlation_id`).
+
+Like the existing channels, they carry counts, the query and a link, never
+content.
+
+**Framework hooks (API intercept):**
+- `cigua_sdk.scan.CiguaScan` is a stdlib Scan API client. It fails closed by
+  default.
+- Thin hooks in `cigua_sdk.integrations` adapt one framework's extension point
+  each and hold no security logic:
+  - LangChain/LangGraph callbacks;
+  - OpenAI Agents SDK guardrails;
+  - a LiteLLM guardrail;
+  - Claude Agent SDK hooks (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+    registered with `on_failure="block"`);
+  - `guard_tool`, a decorator for any Python tool function.
+
+**CI systems:**
+- A GitLab CI component, an Azure DevOps template, a Jenkins shared-library
+  step and a Bitbucket step all run the same `cigua ci`. The release image is
+  distroless and has no shell, so they install a pinned release with
+  `actions/install-cigua.sh`. The script checks `checksums.txt`, and its
+  cosign signature when cosign is present.
+- A Tekton Task runs the signed image directly.
+
+## Consequences
+
+- `core/` is unchanged. Each vendor is an adapter, catalog data, or
+  configuration.
+- **Not validated against live services:** every vendor path is tested against
+  recorded or documented reply shapes (fakes), not live accounts.
+  - Real Bedrock, Gemini, Azure, Cohere and guardrail calls need cloud
+    accounts.
+  - The collector pipelines have not been run locally. That needs Docker or the
+    collector binary, and neither was available in this session. The CI job
+    runs them.
+- Streamed replies in the new formats are buffered (inspected whole). Windowed
+  release (ADR-0031) covers only the OpenAI, Responses and Anthropic formats.
+- Gemini also accepts its key in the `?key=` query parameter. The guard strips
+  credential headers but not query parameters (backlog B29).
+- Cloud guardrail adapters send content outside the cluster. Threat T168
+  covers the egress, a backend outage and quota exhaustion.
+
+## Alternatives considered
+
+- **A guard format per provider in Go code with hard-coded paths:** this
+  repeats the path list for docs and red teaming. The catalog keeps one source.
+- **Shipping provider prices:** rejected because they go stale (see above).
+- **A Cigua exporter per SIEM:** this duplicates what the OTel Collector
+  already maintains. Configuration keeps the vendor code upstream.
+- **Generated SDKs from an OpenAPI spec now:** there is no spec yet. The client
+  is small and stdlib only. Writing the spec, and generating clients for Python,
+  TypeScript and Go, is backlog B31.

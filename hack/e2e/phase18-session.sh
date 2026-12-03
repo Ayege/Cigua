@@ -39,7 +39,7 @@ wait_tcp "$TOY"
 
 mkdir -p "$WORK/config"
 cat >"$WORK/config/profiles.yaml" <<YAML
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: SecurityProfile
 metadata: {name: default}
 spec:
@@ -49,7 +49,7 @@ spec:
     - {id: CG-DLP-001, action: flag}
   session: {enabled: true, maxBlocks: 3, maxIdentityBlocks: 4, exfilCount: 3}
 ---
-apiVersion: cigua.dev/v1alpha1
+apiVersion: cigua.dev/v1beta1
 kind: GatewayPolicy
 metadata: {name: chat}
 spec: {targetRef: chat, profile: default, protocols: [LLM_CHAT]}
