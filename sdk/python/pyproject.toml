@@ -6,6 +6,21 @@ readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = ["grpcio>=1.71", "protobuf>=5.29"]
+authors = [{ name = "The Cigua authors" }]
+keywords = ["ai-security", "llm", "prompt-injection", "guardrails", "mcp", "agents", "cigua"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Topic :: Security",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+]
+
+[project.urls]
+Homepage = "https://ayege.github.io/Cigua/"
+Documentation = "https://ayege.github.io/Cigua/guides/10-write-a-detector-plugin/"
+Source = "https://github.com/Ayege/Cigua/tree/main/sdk/python"
+Issues = "https://github.com/Ayege/Cigua/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "grpcio-tools>=1.71"]

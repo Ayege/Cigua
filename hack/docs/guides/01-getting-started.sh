@@ -43,4 +43,37 @@ run_expect 0 ./bin/cigua coverage --config examples/guard/config --plugins examp
 contains "4 deterministic, 18 covered, 6 below target, 8 not covered."
 contains "deterministic  policy (AgentPolicy)"
 
+step "8. scan your own project"
+P="$WORK/my-project"; mkdir -p "$P"
+cat > "$P/.mcp.json" <<'EOF2'
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_1234567890abcdefghijklmnopqrstuvwxyzAB"}
+    }
+  }
+}
+EOF2
+run_expect 1 ./bin/cigua scan "$P"
+contains "high      CG-SC-005"
+contains "agent-config  plaintext GitHub token"
+contains "medium    CG-SC-010"
+contains "package @modelcontextprotocol/server-github is not pinned to a version"
+contains "Gate FAILED (profile default, fail on high):"
+cat > "$P/.mcp.json" <<'EOF2'
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"],
+      "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"}
+    }
+  }
+}
+EOF2
+run_expect 0 ./bin/cigua scan "$P"
+contains "No findings."
+
 pass

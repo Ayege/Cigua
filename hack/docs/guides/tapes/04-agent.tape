@@ -1,5 +1,5 @@
 Output "/tmp/cigua-guide-04-agent.gif"
-Set Height 400
+Set Height 300
 Set FontSize 15
 Set Width 1400
 Set Shell "bash"
@@ -7,7 +7,6 @@ Set Theme { "name": "Cigua", "background": "#0D1513", "foreground": "#E9EFEC", "
 Set Padding 24
 Set WindowBar Colorful
 Set TypingSpeed 15ms
-Hide
 Hide
 Type "source hack/demo/demo-env.sh && source hack/docs/guides/tapes/04-setup.sh && clear"
 Enter

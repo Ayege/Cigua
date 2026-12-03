@@ -1,0 +1,17 @@
+{{define "content"}}{{$v := .Body}}
+{{if $v.Error}}<div class="warn" role="alert"><strong>Findings store:</strong> {{$v.Error}}</div>
+{{else}}
+<div class="card"><h2>Fields</h2><table class="kv"><tbody>
+{{range $v.Fields}}{{$k := index . 0}}{{$val := index . 1}}<tr><th scope="row">{{$k}}</th><td>{{if eq $k "severity"}}<span class="sev {{$val}}">{{$val}}</span>
+{{else if eq $k "action"}}<span class="pill">{{$val}}</span>
+{{else if eq $k "detection"}}<a href="/detectors/{{$val}}"><code>{{$val}}</code></a>
+{{else if eq $k "agent"}}<a href="/activity?agent={{$val}}"><code>{{$val}}</code></a>
+{{else if eq $k "route"}}<a href="/routes/{{$val}}">{{$val}}</a>
+{{else}}<code class="small">{{$val}}</code>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{if $v.Related}}<div class="card"><h2>Related</h2><ul>{{range $v.Related}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></div>{{end}}
+{{if $v.JSON}}<details class="card"><summary><h2>Full record <span class="muted small">{{if eq $v.Collection "findings"}}OCSF Detection Finding{{else}}JSON{{end}}</span></h2></summary>
+<pre tabindex="0" aria-label="Full record">{{$v.JSON}}</pre></details>{{end}}
+<p class="small muted">Records are redacted at write time: they never carry prompt or tool-argument content (ADR-0028).</p>
+{{end}}
+{{end}}

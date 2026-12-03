@@ -81,6 +81,75 @@ Three more problems:
 9. **Backstage plugin 0.2.0.** The plugin has tabs that mirror the console.
    Approvals stay read-only there: deciding happens in the console or with
    `cigua approvals`.
+10. **Alerts and data sources** (added with ADR-0030):
+    - **Alerts & suppressions** reads the store's `GET /v1/alerts` and
+      `GET /v1/suppressions` with the same read-only query key. Like
+      quarantines, it is read-only and shows the audited
+      `cigua suppressions` commands. Backstage gets the same tab.
+    - **Data sources** lists each source, whether it is connected, where it
+      reads (user info and query strings removed from URLs; keys never
+      shown) and the flag that connects it.
+    - **The overview starts with "Needs attention"**: what a person should
+      act on, most severe first, each linked to the page that handles it.
+    - `/decisions?q=` redirects to `/activity?q=`, so alert links built
+      with the console as `-alert-link-base` open the decision log.
+11. **A page for every backend capability** (amendment, 2026-12). Each
+    capability the backend keeps now has a read-only page:
+    - **Tool calls** facets the decision log over `kind:tool_call` by tool,
+      server and agent (completion plan M3.3).
+    - **Routes** rates each GatewayPolicy: per-route coverage from its
+      profile and the scorecards, and the settings that weaken it (M3.4).
+    - **Supply chain** joins ScanPolicies, trust decisions (SkillTrust, or
+      the local trust store), inventoried artifacts, malicious-package
+      matches and supply-chain posture results (M3.5).
+    - **Threat intel** reads the `cigua intel sync` cache and matches it
+      against inventory with `app.MatchAdvisories`, the same function the
+      scanners use (M3.9).
+    - **Plugins**, **Benchmarks** and the red-team **Attack library** show
+      CiguaPlugins, every scorecard, and the built-in probes.
+    - **Record pages** (`/findings/{uid}`, `/decisions/{uid}`) show one
+      record's fields and its full OCSF or JSON record (M3.1). Record ids
+      must match `^[A-Za-z0-9._:-]{1,128}$` before they reach a query.
+    - **Asset pages** and **audit filters** (M3.7).
+    - **Global search** in the header redirects to the page that answers
+      it. Every target is a fixed path with the query in an escaped
+      parameter, so it cannot redirect off the console.
+    - The overview lists the sources still to connect.
+
+    The console still has one action (approvals). New reads are the trust
+    store, the intel cache and four more CRD kinds; RBAC stays `get` and
+    `list`. A page whose template fails now returns a 500 instead of a
+    half-drawn page.
+
+    Follow-ups that close the first version's limits:
+    - **Local inventory.** `cigua ui --inventory PATH` runs the same
+      discovery and posture rules as `cigua inventory` and `cigua posture`
+      in the console process (injected as a `Discoverer`, so consoledata
+      stays free of the scanners and the policy engine), cached for 5
+      minutes.
+    - **Route coverage knows what is deployed.** Only runtime ids count
+      (posture and artifact-scan ids are not route coverage). An id measured
+      on a plugin counts only when a ready CiguaPlugin reports it or carries
+      the scorecard's detector name; `cigua-*` detectors run in the guard.
+      Without a plugin list the check is skipped and the page says so.
+      Ids are filtered by protocol: the catalog's `directions` (now set on
+      the agent ids too) are matched against what the route's protocols
+      carry (MCP: tool calls and results; A2A: prompts and responses;
+      LLM_CHAT and unknown protocols: all four).
+    - **Threat intel in the cluster.** The worker syncs OSV advisories for
+      the AI package watchlist into the intel volume
+      (`-sync-advisories`, Helm `intel.syncAdvisories`), plus packages the
+      operator lists (`intel.advisoryPackages`); the console mounts the
+      volume read-only. The worker is not given Kubernetes access to read
+      inventoried packages: a store component with cluster read rights is a
+      larger target than a curated list is a burden.
+    - **Backstage 0.3.0** gets the new pages as tabs through read-only JSON
+      on the console (`/api/v1/routes`, `/supply-chain`, `/intel`,
+      `/tool-calls`, `/plugins`, `/benchmarks`, `/library`), built by the
+      page code. API tokens read more than coverage now (T154): trust
+      decisions, advisories and tool-call counts, never records. Records
+      and assets open in the console through links (`consoleUrl`), under
+      the console's own sign-in.
 
 ## Consequences
 

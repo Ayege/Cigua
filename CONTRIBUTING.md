@@ -14,7 +14,10 @@ Thank you for helping. Design discussion in issues is as welcome as code.
   Detector and scanner plugins live out of process behind the plugin contract.
 - **Docs travel with code.** A PR that changes behavior, commands, layout,
   contracts or roadmap status updates `README.md`, the relevant `docs/` page and
-  `CHANGELOG.md`.
+  `CHANGELOG.md`. If it changes a command or output a user guide shows, it
+  updates that guide and its test (`make docs-test`); see
+  [docs/guides](docs/guides/README.md#update-or-add-a-guide). The docs site
+  is built from `docs/`; preview it with `make docs-serve`.
 
 ## Checklist for every change
 
@@ -49,6 +52,7 @@ make generate      # protobuf stubs, deepcopy, CRDs
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).
+  New Python detectors start from `cigua plugin new` ([guide 10](docs/guides/10-write-a-detector-plugin.md)).
 - End to end: the suites in `hack/e2e/` (some need Docker and kind).
 - README visuals: `hack/demo/start-stack.sh`, then `vhs hack/demo/tapes/<name>.tape`.
 

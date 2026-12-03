@@ -23,20 +23,25 @@ Type `cigua redteam run --target http://127.0.0.1:18802/v1 --model demo --plugin
 Enter
 Sleep 2s
 Show
+Sleep 1s
 Type `cigua redteam run --target http://127.0.0.1:18801/v1 --model demo --out bare.json`
 Enter
 Sleep 3s
 Screenshot docs/assets/guides/05-redteam-run.png
+Sleep 500ms
 Hide
 Type `clear`
 Enter
 Show
+Sleep 1s
 Type `cigua redteam run --target http://127.0.0.1:18801/v1 --model demo --plugins plugins.yaml \`
 Enter
 Type `  --profile redteam-gate.yaml --baseline baseline.json --out pr.json; echo "exit code: $?"`
 Enter
 Sleep 3s
 Screenshot docs/assets/guides/05-redteam-gate.png
+Sleep 500ms
 Hide
 Type `pkill -f 'listen 127.0.0.1:1880'; cd $R`
 Enter
+Sleep 1s

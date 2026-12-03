@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (user guides follow the new console pages)
+
+- Guide 07 (console) now runs the guard with a local findings store
+  (`--store-dir`, a query key) and the console with `--store-api` and
+  `--inventory examples/vulnerable-agent-repo`. It covers **Needs
+  attention** on the overview, and has new steps for Tool calls, Routes and
+  Supply chain, with new screenshots. Its test checks each page.
+- Guide 09 (threat intel) shows the same cache on the console's Threat intel
+  page, including the header search for an advisory id. Its test checks the
+  page and the search redirect.
+
 ### Added (detector lifecycle follow-ups, ADR-0035 amendment)
 - Feedback on the store-mode worker: `GET/POST /v1/feedback`,
   `POST /v1/feedback/{id}/review` (query keys report and list without the
@@ -53,6 +64,86 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   mode); v3 training data with seven more languages, persona and
   credential hard negatives, and the labeling convention written down.
 
+### Added (console: a page for every backend capability, ADR-0033 item 11)
+- **Tool calls**: calls by tool, MCP server and agent over 1h to 30d, with
+  blocked and approval counts, classes, controls, and calls from untrusted
+  or off-plan sessions; each row opens the decision log (M3.3).
+- **Routes** and a page per route: each GatewayPolicy's per-route coverage
+  and what weakens it (fails open, missing profile, MCP without OAuth, no
+  limits, disabled detections) (M3.4).
+- **Supply chain**: malicious packages in inventory, ScanPolicies, skill
+  and MCP server trust (SkillTrust or the local trust store), AI artifacts
+  and their digests, supply-chain posture results (M3.5).
+- **Threat intel**: the `cigua intel sync` cache, affected inventory with
+  fixed versions, and every advisory, searchable (M3.9).
+- **Plugins**, **Benchmarks** (every scorecard, latest marked) and the
+  red-team **Attack library**.
+- **Record pages** for findings and decisions (fields, the full OCSF or
+  JSON record, records of the same request); every search row links to
+  its record (M3.1). **Asset pages** from the inventory.
+- **Audit filters** by actor, action and text over the newest 1,000
+  entries (M3.7).
+- **Global search** in the header: detection ids, advisory ids, SPIFFE ids,
+  queries and policy, route or campaign names go to the page that answers.
+- The overview lists the sources still to connect, with their commands.
+- `cigua ui --intel DIR` and `--trust FILE`. Local mode also reads
+  GatewayPolicy, ScanPolicy and CiguaPlugin YAML; cluster mode lists them
+  and SkillTrusts. Helm: console RBAC gains `get`/`list` on those kinds.
+
+### Changed (console)
+- A page whose template fails returns a 500 instead of a half-drawn 200.
+- Route coverage counts only runtime ids, and an id measured on a plugin
+  counts only when a ready CiguaPlugin serves it; each id shows what runs
+  it, and ids whose plugin is not deployed are a gap and a route risk.
+
+### Added (console limits closed)
+- `cigua ui --inventory PATH`: inventory and posture over local source
+  trees, so Inventory, Supply chain, Threat intel matches and asset pages
+  work without a cluster (rescanned at most every 5 minutes).
+- `cigua-worker -sync-advisories` (Helm `intel.syncAdvisories`, on with
+  `intel.enabled`): OSV advisories for the AI package watchlist, plus any
+  `-advisory-packages` (Helm `intel.advisoryPackages`, `ECOSYSTEM:NAME`),
+  are synced into the intel volume; the console mounts it read-only.
+- Console JSON for Backstage: `/api/v1/routes`, `/supply-chain`, `/intel`,
+  `/tool-calls`, `/plugins`, `/benchmarks`, `/library` (API tokens).
+- Backstage plugin 0.3.0: Tool calls, Routes, Supply chain, Threat intel,
+  Plugins, Benchmarks and Attack library tabs. An optional `consoleUrl`
+  prop links finding ids, assets, routes, agent policies, campaigns and
+  detection ids to their console pages.
+- Route coverage filters ids by protocol: an MCP-only route no longer
+  counts prompt- or response-only ids (and an A2A-only route no longer
+  counts tool-call ids). The catalog now records `directions` for
+  CG-AG-001/003/004/005/006; `/api/v1/routes` reports `outOfScope`.
+
+### Added (console UX pass, ADR-0033 item 10)
+- **Alerts & suppressions** page: rules firing first, with a link to the
+  records each counts, threshold, window, channels and last fired; active
+  suppressions expiring soonest first, and expired ones. Read-only, with
+  the `cigua suppressions` commands. Backstage plugin: an **Alerts** tab.
+- **Data sources** page: each source, connected or not, where it reads
+  (credentials removed), its errors, the pages that use it and the flag
+  that connects it.
+- Overview starts with **Needs attention**: what a person should act on,
+  most severe first, each linked to the page that handles it. New tiles for
+  firing alert rules and agents without a policy.
+- On every page: a one-line purpose under the title; breadcrumbs and the
+  object's name as the title on detail pages; setup cards that show the
+  connecting command instead of bare "not configured" text; `<time>`
+  elements with the exact UTC time on hover; filter chips with
+  "Clear all"; sort direction with `aria-sort`; right-aligned numbers;
+  one-click selection of commands and ids; keyboard-scrollable tables.
+- Search: quick time ranges (1h, 24h, 7d, 30d) and example queries when
+  nothing matches. The agent timeline is grouped by day. Approvals that
+  expire within 5 minutes are marked.
+- `/decisions?q=` redirects to the decision log, so alert links with the
+  console as `-alert-link-base` open the matching decisions.
+- Scan API client: `Alerts`, `Suppressions`, and `ErrNotFound` on 404.
+
+### Fixed (console)
+- `cigua ui --help` showed "cigua compliance report -o" as the argument
+  name of `--compliance` (backticks in the usage text); it now reads `DIR`.
+- Narrow screens: the main column no longer grows wider than the window.
+
 ### Changed (translation pass, ADR-0032 amendment)
 - ml-detectors translates only text whose original reading would be reported
   (`CIGUA_TRANSLATE_WHEN=flagged`, the new default); `always` keeps the old
@@ -93,31 +184,53 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   arguments (caught: embedded substitution; residual documented in
   `docs/runtime-guard.md`: a lone ``echo `id` `` at paranoia 1).
 
-### Added (alerting, ADR-0030)
-- Alert rules over saved views (threshold, window, cooldown, severity),
-  evaluated by the store-mode `cigua-worker` (`-alerts FILE`,
-  `-alert-interval`, `-alert-link-base`; Helm `store.alerts`). Channels:
-  webhook, Slack, PagerDuty Events v2 and CloudEvents
-  (`dev.cigua.alert.fired.v1`); secrets named by env var from a Secret.
-  An alert no channel accepted is retried; each firing is in the decision
-  log (`alert_fired`).
-- Suppressions: query-scoped, expiring (at most 30 days), with reason and
-  approver; never hide `block` records and never change enforcement.
-  `GET/POST/DELETE /v1/suppressions` (writes need approver keys and are
-  audited), `GET /v1/alerts`, `cigua suppressions list|add|remove`,
-  `cigua alerts`. Kept in `suppressions.json` on the store volume.
-- Store NetworkPolicy allows DNS, HTTPS and `store.alerts.egressTo` only
-  when alert rules are set. Threats T158–T160.
+### Added (contributor experience)
+- `cigua plugin new NAME --detection ID`: scaffolds a Python Detector plugin
+  (`pyproject.toml` wired to the SDK of the current checkout, else the GitHub
+  repository; a detector skeleton; a starter pytest; a README). Rejects ids
+  missing from the catalog, invalid names and non-empty directories. Guide 10
+  now starts with it.
+- `cigua-sdk` is ready for PyPI: project URLs, classifiers and keywords; the
+  release workflow's `python-sdk` job builds it and publishes with trusted
+  publishing, and fails if the tag and the SDK version differ.
 
-### Added (deployment)
-- Helm: `cigua-worker` NetworkPolicy (ingress on 8080 from the namespace and
-  `worker.allowFrom`, default the Knative Eventing namespace; egress to DNS,
-  HTTPS, the namespace and `worker.egressTo`). Threat T157.
+### Fixed (bench)
+- `cigua bench run --endpoint` labeled every scorecard `detector` unless
+  `--detector` was given; it now uses the name the plugin reports in
+  `Describe`, as the flag's help says (`pluginrt.DescribeName`).
 
-### Added (tests)
-- Coraza: regression test for backtick command substitution in tool-call
-  arguments (caught: embedded substitution; residual documented in
-  `docs/runtime-guard.md`: a lone ``echo `id` `` at paranoia 1).
+### Added (docs for adoption)
+- Site home page (`docs/index.md`): what Cigua does, a try-it-now block,
+  entry points by role (LLM app, agents, supply chain, platform), why Cigua,
+  where it runs, honest status, how to join.
+- `docs/install.md` (from source and `go install`, both verified; release
+  binaries and images arrive with v0.1) and `docs/faq.md` (requirements, data
+  handling, detection quality, latency, failure modes, comparisons with LLM
+  Guard, NeMo, Presidio, garak, PyRIT, osv-scanner and commercial platforms).
+- Guide 1 ends with scanning and fixing your own project (a leaked token and
+  an unpinned MCP server).
+- Guide 10, "Write a detector plugin": a Python detector from scratch,
+  `cigua plugin verify`, the guard, pytest and `cigua bench run`, with its
+  test and image.
+- Site menu reorganized for newcomers: Home, Get started, User guides,
+  Contribute, Reference, Design, Project. The build hook no longer widens
+  lists that are already indented for MkDocs (the home page cards).
+
+### Added (threat-intel docs)
+- `docs/threat-intel.md`, "How Cigua stays current": threat data (OSV
+  advisories, registry name lists, refreshed by `cigua intel sync` without an
+  upgrade) versus detection logic (Dependabot upgrades gated by Bench), the
+  local cache, and how posture (`CG-POS-012/013`) and the guard
+  (`CG-CODE-002/003/004`) use it, including the Helm worker's advisory and
+  name-list sync (`intel.syncAdvisories`, `intel.advisoryPackages`).
+- Guide 9, `docs/guides/09-keep-threat-intel-current.md`, with its test
+  (`hack/docs/guides/09-keep-threat-intel-current.sh`) and image: sync, read
+  the report, look up packages, watch the guard block a hijacked release, a
+  typosquat and a hallucinated name, run offline, schedule the sync.
+
+### Fixed (docs)
+- `docs/runtime-guard.md` said the hallucinated-package check was planned;
+  `CG-CODE-004` is built and uses the registry-name snapshot.
 
 ### Added (user guides)
 - `docs/guides/`: eight task-based guides for people using Cigua: getting
@@ -127,6 +240,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `make docs-test` (`hack/docs/guides/`): runs each guide's commands in order
   and fails if the output no longer matches what the guide shows. `vhs` tapes
   in `hack/docs/guides/tapes/` regenerate the guide images.
+- Documentation site (ADR-0034): `mkdocs.yml` builds `docs/` in place with
+  MkDocs and Material, no page changes needed. A build hook adapts GitHub
+  Markdown (lists, links outside `docs/`, folder links). `make docs-site`
+  (strict link and anchor checks), `make docs-serve` (live preview),
+  `make docs-deps` (re-pin the hash-pinned tools in `hack/docs/site/`).
+  Mermaid is self-hosted (pinned, hash-checked, fetched at build time), so
+  diagrams load nothing from a CDN. The
+  `docs` workflow builds the site and runs `make docs-test` on every pull
+  request, and publishes to GitHub Pages from `main` only when both pass.
 
 ### Added (launch track L2)
 - ml-detectors 0.4.0: Cigua's open prompt-injection model (`cigua-models`,

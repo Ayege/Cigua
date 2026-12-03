@@ -1,0 +1,28 @@
+{{define "content"}}{{$d := .Body}}{{$p := $d.Policy}}
+{{if $d.Risks}}<div class="warn" role="alert"><strong>Risks on this route</strong><ul>{{range $d.Risks}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<section class="kpis small" aria-label="Route coverage">
+  <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $d.Counts "meets target"}}</div><div class="s">+ {{index $d.Counts "deterministic"}} deterministic</div></div>
+  <div class="kpi"><div class="k">Below target</div><div class="v warnc">{{index $d.Counts "below target"}}</div></div>
+  <div class="kpi"><div class="k">Not measured</div><div class="v muted">{{index $d.Counts "not measured"}}</div></div>
+  <div class="kpi"><div class="k">Not deployed · disabled</div><div class="v {{if or (index $d.Counts "disabled") (index $d.Counts "not deployed")}}bad{{else}}good{{end}}">{{index $d.Counts "not deployed"}} · {{index $d.Counts "disabled"}}</div><div class="s">{{if $d.PluginsKnown}}no ready plugin · off in the profile{{else}}plugins not listed: deployment not checked{{end}}</div></div>
+</section>
+<div class="card"><h2>Configuration</h2>
+  <div class="ag"><span class="muted">HTTPRoute</span> <code>{{$p.Spec.TargetRef}}</code></div>
+  <div class="ag"><span class="muted">profile</span> {{if $d.Profile}}{{$d.Profile.Name}} <span class="muted small">default action {{if $d.Profile.Spec.DefaultAction}}{{$d.Profile.Spec.DefaultAction}}{{else}}block{{end}}</span>{{else if $d.ProfileMissing}}<span class="bad">{{$p.Spec.Profile}} is not loaded</span>{{else}}default{{end}}</div>
+  <div class="ag"><span class="muted">protocols</span> {{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}LLM_CHAT{{end}}</div>
+  <div class="ag"><span class="muted">failure mode</span> {{if eq $p.Spec.FailureMode "open"}}<span class="warnc">open</span>{{else}}closed{{end}}</div>
+  <div class="ag"><span class="muted">limits</span> {{if $p.Spec.RequestsPerMinute}}{{$p.Spec.RequestsPerMinute}} requests/min {{end}}{{if $p.Spec.TokensPerMinute}}{{$p.Spec.TokensPerMinute}} tokens/min{{end}}{{if not (or $p.Spec.RequestsPerMinute $p.Spec.TokensPerMinute)}}<span class="muted">none</span>{{end}}</div>
+  <div class="ag"><span class="muted">MCP OAuth</span> {{if $p.Spec.MCPAuth}}enforced{{else}}<span class="muted">not set</span>{{end}}</div>
+  {{if $p.Spec.CredentialAudience}}<div class="ag"><span class="muted">credential</span> broker-minted for <code>{{$p.Spec.CredentialAudience}}</code></div>{{end}}
+  {{if $p.Spec.Providers}}<div class="ag"><span class="muted">providers</span> {{range $p.Spec.Providers}}<span class="pill">{{.Name}}</span> <code class="small">{{.Host}}</code> {{end}}</div>{{end}}
+  <p class="foot small"><a href="/findings?q=route%3A{{$p.Spec.TargetRef}}+since%3A7d">Findings on this route →</a> · <a href="/activity?q=route%3A{{$p.Spec.TargetRef}}+since%3A24h">Decisions on this route →</a></p>
+</div>
+<div class="card"><h2>Detections on this route <span class="muted small">disabled and weakest first</span></h2>
+<div class="tw" {{template "tw" "Detections on this route"}}><table><caption class="sr">Detections on this route</caption>
+<thead><tr><th scope="col">Id</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">On this route</th><th scope="col">Rating</th><th scope="col">Run by</th><th scope="col" class="num">F1</th><th scope="col" class="num">FPR</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
+<td>{{if .Enabled}}{{if .Action}}{{.Action}}{{else}}<span class="muted">default action</span>{{end}}{{if .Threshold}} <span class="muted small">≥ {{.Threshold}}</span>{{end}}{{else}}<span class="st fail">disabled</span>{{end}}</td>
+<td><span class="st {{slug .Status}}">{{.Status}}</span></td><td class="small">{{if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{else if .ServedBy}}{{.ServedBy}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{if $d.OutOfScope}}<p class="foot small muted">{{$d.OutOfScope}} runtime {{if eq $d.OutOfScope 1}}id is{{else}}ids are{{end}} left out: {{if eq $d.OutOfScope 1}}it inspects{{else}}they inspect{{end}} only directions this route's protocols do not carry (MCP: tool calls and results; A2A: agent messages; LLM_CHAT: all).</p>{{end}}</div>
+{{end}}

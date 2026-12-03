@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -43,6 +44,10 @@ type SearchView struct {
 	More                    string
 	Facets                  []FacetGroup
 	Exports                 []Link
+	Ranges                  []Link // quick time ranges: the query with its since: term replaced
+	Examples                []Link // example queries for this collection
+	UIDCol                  int    // index of the uid column, -1 if none
+	RecordBase              string // path prefix of a record's page
 	Configured              bool
 	Error                   string
 }
@@ -60,8 +65,28 @@ type FacetValue struct {
 	Href  string
 }
 
-// Link is a labeled href.
-type Link struct{ Label, Href string }
+// Link is a labeled href; Current marks the selected one of a group.
+type Link struct {
+	Label, Href string
+	Current     bool
+}
+
+// sinceTerm matches a since: term of a query.
+var sinceTerm = regexp.MustCompile(`(^|\s)since:\S+`)
+
+// searchRanges are the quick time ranges of the search pages.
+var searchRanges = []string{"1h", "24h", "7d", "30d"}
+
+// searchExamples are example queries per collection (ADR-0028 grammar).
+var searchExamples = map[string][]string{
+	collFindings:  {"severity>=high since:24h", "action:block since:7d", "source:redteam since:30d"},
+	collDecisions: {"action:block since:24h", "action:require_approval since:7d", "kind:approval_decided,approval_used since:7d"},
+}
+
+// withSince returns query with its since: term set to d.
+func withSince(query, d string) string {
+	return strings.Join(append(strings.Fields(sinceTerm.ReplaceAllString(query, " ")), "since:"+d), " ")
+}
 
 // quoteTerm quotes a query value that contains spaces.
 func quoteTerm(v string) string {
@@ -85,7 +110,18 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 {
 		v.Limit = min(n, MaxRows)
 	}
-	req := Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV}
+	cur := ""
+	if m := sinceTerm.FindString(v.Query); m != "" {
+		cur = strings.TrimPrefix(strings.TrimSpace(m), "since:")
+	}
+	for _, d := range searchRanges {
+		v.Ranges = append(v.Ranges, Link{Label: d, Href: qset(q, "q", withSince(v.Query, d), "limit", ""), Current: d == cur})
+	}
+	for _, e := range searchExamples[collection] {
+		v.Examples = append(v.Examples, Link{Label: e, Href: qset(url.Values{}, "q", e)})
+	}
+	req := Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV, Columns: s.columnsFor(collection, v.View)}
+	v.UIDCol, v.RecordBase = -1, "/"+collection+"/"
 	t, err := s.Data.Search(r.Context(), req)
 	if errors.Is(err, ErrNotConfigured) {
 		v.Configured = false
@@ -96,6 +132,11 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 		return v
 	}
 	v.Table = t
+	for i, h := range t.Header {
+		if h == "uid" {
+			v.UIDCol = i
+		}
+	}
 	if len(t.Rows) >= v.Limit && v.Limit < MaxRows {
 		v.More = qset(q, "limit", strconv.Itoa(min(v.Limit*2, MaxRows)))
 	}

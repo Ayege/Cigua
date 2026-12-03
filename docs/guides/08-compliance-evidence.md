@@ -11,11 +11,14 @@ see tampering get caught.
 > certification, an audit opinion or a statement of conformity. A qualified
 > assessor reviews the evidence and its scope. Cigua never says "compliant".
 
-| | |
-|---|---|
-| **Time** | 15 minutes |
-| **You need** | A clone of the repository and `make build` run once. No network, Docker or cluster |
-| **You'll learn** | How to write and verify a signed OSCAL evidence report · How to close a gap and gate CI on gaps · How the audit log detects tampering |
+> **Time:** 15 minutes
+>
+> **You need:** A clone of the repository and `make build` run once. No network, Docker or cluster
+>
+> **You'll learn:**
+> - how to write and verify a signed OSCAL evidence report
+> - how to close a gap and gate CI on gaps
+> - how the audit log detects tampering
 
 All commands run from the repository root. They write to one scratch
 directory, so set it once in your shell:
@@ -349,6 +352,8 @@ rm -rf /tmp/cigua-evidence
 ## Next steps
 
 - See the same report and audit log in the web console: [Use the web console](07-console.md).
+- Keep the threat data behind your posture evidence fresh:
+  [Keep threat intel current](09-keep-threat-intel-current.md).
 - Reference: [Governance, risk and compliance](../compliance.md) covers every
   evidence kind, the register fields, the tier rules and audit log storage.
 - Design: [ADR-0021](../adr/0021-oscal-compliance-evidence.md).

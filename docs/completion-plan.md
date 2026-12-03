@@ -35,8 +35,9 @@ Each milestone ends in the same state: committed, green, no pending items.
 Console pages at the time of this baseline: overview, approvals, agents,
 inventory, red teaming, detectors. None had search, filters or saved views.
 Since ADR-0033 (2026-12-02) the console also has findings, activity,
-quarantines and grants, compliance and audit pages, detail pages, and
-filters on its lists (see M3 status).
+quarantines and grants, alerts and suppressions, compliance, audit and data
+sources pages, detail pages, a needs-attention overview, and filters on its
+lists (see M3 status).
 
 ## 1. Engineering rules for every work package
 
@@ -141,15 +142,15 @@ bar (the grammar), facets, saved views and export.
 
 | WP | View | Shows | Status |
 |---|---|---|---|
-| M3.1 | Findings explorer | Search, facets (severity, id, category, OWASP, ATLAS, agent, route, tool, control, coverage status), detail with OCSF JSON and linked decision | Partly (ADR-0033): search, saved views, facets on severity, id, action and agent, CSV/OCSF/SARIF export. Open: more facets, a finding detail with OCSF JSON |
+| M3.1 | Findings explorer | Search, facets (severity, id, category, OWASP, ATLAS, agent, route, tool, control, coverage status), detail with OCSF JSON and linked decision | Partly (ADR-0033): search, saved views, facets on severity, id, action and agent, CSV/OCSF/SARIF export, a record page per finding and decision with its OCSF or JSON record and the records of the same request. Open: more facets |
 | M3.2 | Agent activity | Per agent or session: timeline, decisions by control, plan, grants, quarantine state; kill switch and release for approver users only, audited | Partly: timeline per agent and session with controls and flow facts; quarantine state and grants on the agent policy page. Kill switch and release stay in the CLI (ADR-0033) |
-| M3.3 | Tool-call decisions | Blocked, approval and allowed calls by tool, server and agent; flow-control hits with their facts | Partly: decision log search and the `blocked-tool-calls` and `flow-control-hits` views. Open: grouped counts by tool and server |
-| M3.4 | Coverage | Per route, agent and profile (today global only); `CG-POS-020/021` gaps; what to deploy to close each | Open: global per-id coverage only, with filters and a page per id |
-| M3.5 | Supply chain | Scan results per artifact and repo, signatures and attestations, admission denials (PolicyReports), skill trust | Open |
+| M3.3 | Tool-call decisions | Blocked, approval and allowed calls by tool, server and agent; flow-control hits with their facts | **Done** (ADR-0033 item 11): the Tool calls page groups calls by tool, server and agent with blocked and approval counts, classes, controls, untrusted-session and off-plan counts, each linked to the decision log |
+| M3.4 | Coverage | Per route, agent and profile (today global only); `CG-POS-020/021` gaps; what to deploy to close each | Partly: per-id coverage, and per-route coverage on the Routes page (runtime ids the route's profile runs, rated from scorecards, counted only when the guard or a ready plugin serves them, with the settings that weaken the route; filtered by the directions the route's protocols carry). Open: per-agent coverage |
+| M3.5 | Supply chain | Scan results per artifact and repo, signatures and attestations, admission denials (PolicyReports), skill trust | Partly: the Supply chain page shows ScanPolicies, trust decisions, inventoried artifacts and their digests, malicious-package matches and supply-chain posture results. Open: scan results per repository, verified signature state per artifact |
 | M3.6 | Compliance | Framework, then controls, then evidence or named gap; link to the signed OSCAL report | **Done**: controls by status with named gaps, signature presence and the disclaimer |
-| M3.7 | Audit log | Entries with chain and checkpoint verification status; filter by actor, action and subject | Partly: chain and checkpoint verification, newest entries. Open: filters by actor, action and subject |
+| M3.7 | Audit log | Entries with chain and checkpoint verification status; filter by actor, action and subject | **Done**: chain and checkpoint verification; the newest 1,000 entries filtered by actor, action and text |
 | M3.8 | Grants and quarantines | Live state CRDs (ADR-0027) with expiry and who decided | **Done**: live quarantines and grants with expiry and who decided (read-only) |
-| M3.9 | Threat intel | Advisories affecting inventoried packages and MCP servers, with fix versions | Open |
+| M3.9 | Threat intel | Advisories affecting inventoried packages and MCP servers, with fix versions | **Done**: the Threat intel page reads the `cigua intel sync` cache, lists affected inventory with fixed versions, and searches every advisory |
 | M3.10 | Trends | Verdict and detection rates, red-team risk over time, posture drift, Bench history | Partly: verdicts per hour (24 h). Open: risk, posture and Bench history |
 | M3.11 | Saved views | Shipped defaults (`high-severity-24h`, `flow-control-hits`, `detection-only-critical`, `pending-approvals`) and user-defined ones in a ConfigMap | Partly: the shipped views are selectable on the search pages. Open: user-defined views in a ConfigMap |
 

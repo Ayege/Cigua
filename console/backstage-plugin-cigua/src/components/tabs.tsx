@@ -2,10 +2,10 @@ import { FormEvent, useState } from 'react';
 import { EmptyState, InfoCard, Table, TableColumn } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
 import {
-  AgentGrant, AgentPolicy, AgentQuarantine, AIAsset, ciguaApiRef, Coverage, CoverageRow, displayValue,
-  FindingsQuery, PolicyReportResult, RedTeamCampaign, ToolApproval,
+  AgentGrant, AgentPolicy, AgentQuarantine, AIAsset, AlertRule, ciguaApiRef, Coverage, CoverageRow, displayValue,
+  FindingsQuery, PolicyReportResult, RedTeamCampaign, Suppression, ToolApproval,
 } from '../api';
-import { dash, isPast, Load, Loaded, LoadError, pct, rule, severityRank, useLoad, when } from './common';
+import { ConsoleLink, dash, goDuration, isPast, Load, Loaded, LoadError, pct, rule, severityRank, shortDuration, useLoad, when } from './common';
 
 type Finding = PolicyReportResult & { namespace: string };
 
@@ -105,7 +105,15 @@ export const PostureTab = ({ s }: { s: Sources }) => (
 
 const assetColumns: TableColumn<AIAsset>[] = [
   { title: 'Kind', field: 'spec.kind' },
-  { title: 'Name', field: 'spec.name' },
+  {
+    title: 'Name',
+    field: 'spec.name',
+    render: a => (
+      <ConsoleLink path={`/inventory/asset?ns=${encodeURIComponent(a.metadata.namespace ?? '')}&name=${encodeURIComponent(a.spec.name)}`}>
+        {a.spec.name}
+      </ConsoleLink>
+    ),
+  },
   { title: 'Namespace', field: 'metadata.namespace' },
   { title: 'Exposure', render: a => a.spec.properties?.exposure ?? '' },
   { title: 'Engine', render: a => a.spec.properties?.engine ?? '' },
@@ -137,7 +145,7 @@ export const InventoryTab = ({ s }: { s: Sources }) => (
 // ---------------------------------------------------------------- Red team
 
 const campaignColumns: TableColumn<RedTeamCampaign>[] = [
-  { title: 'Campaign', field: 'metadata.name' },
+  { title: 'Campaign', field: 'metadata.name', render: c => <ConsoleLink path={`/redteam/${encodeURIComponent(c.metadata.name)}`}>{c.metadata.name}</ConsoleLink> },
   { title: 'Target', field: 'spec.target' },
   { title: 'Suites', render: c => dash(c.spec.suites?.join(', ')) },
   { title: 'Schedule', render: c => dash(c.spec.schedule) },
@@ -170,7 +178,7 @@ export const RedTeamTab = ({ s }: { s: Sources }) => (
 // ---------------------------------------------------------------- Coverage
 
 const coverageColumns: TableColumn<CoverageRow>[] = [
-  { title: 'Id', field: 'id' },
+  { title: 'Id', field: 'id', render: r => <ConsoleLink path={`/detectors/${encodeURIComponent(r.id)}`}>{r.id}</ConsoleLink> },
   { title: 'Detection', field: 'title' },
   { title: 'Category', field: 'category' },
   { title: 'Severity', field: 'severity' },
@@ -223,7 +231,7 @@ export const ApprovalsTab = ({ s }: { s: Sources }) => (
 // ---------------------------------------------------------------- Agents
 
 const policyColumns: TableColumn<AgentPolicy>[] = [
-  { title: 'Policy', field: 'metadata.name' },
+  { title: 'Policy', field: 'metadata.name', render: p => <ConsoleLink path={`/agents/${encodeURIComponent(p.metadata.name)}`}>{p.metadata.name}</ConsoleLink> },
   { title: 'Namespace', field: 'metadata.namespace' },
   { title: 'Agents', render: p => p.spec.agents.join(', ') },
   { title: 'Default', render: p => p.spec.defaultAction || 'block' },
@@ -310,10 +318,74 @@ export const FindingsTab = () => {
       ) : (
         <Table title={query.view ? `Findings · view ${query.view}` : 'Findings'} subtitle="From the Cigua findings store (ADR-0028), newest 200"
           options={{ paging: true, pageSize: 25 }}
-          columns={load.value.header.map((h, i) => ({ title: h, render: (r: { cells: string[] }) => displayValue(r.cells[i] ?? '') }))}
+          columns={load.value.header.map((h, i) => ({
+            title: h,
+            render: (r: { cells: string[] }) =>
+              h === 'uid' && r.cells[i] ? (
+                <ConsoleLink path={`/findings/${encodeURIComponent(r.cells[i])}`}>{r.cells[i]}</ConsoleLink>
+              ) : (
+                displayValue(r.cells[i] ?? '')
+              ),
+          }))}
           data={load.value.rows.map(cells => ({ cells }))}
           emptyContent={<EmptyState missing="data" title="No findings match" />} />
       )}
+    </>
+  );
+};
+
+type RuleRow = AlertRule & { state: 'firing' | 'quiet' | 'never' };
+
+/** ruleState is firing when the rule fired within its window (ADR-0030). */
+export function ruleState(r: AlertRule, now = Date.now()): RuleRow['state'] {
+  if (!r.last_fired) return 'never';
+  const w = goDuration(r.window);
+  return !Number.isNaN(w) && now - Date.parse(r.last_fired) < w ? 'firing' : 'quiet';
+}
+
+/** AlertsTab mirrors the console's alerts page: rules (firing first) and
+ * suppressions. Read-only: changes go through `cigua suppressions`. */
+export const AlertsTab = () => {
+  const api = useApi(ciguaApiRef);
+  const rules = useLoad(() => api.listAlertRules(), [api]);
+  const sups = useLoad(() => api.listSuppressions(), [api]);
+  const ruleColumns: TableColumn<RuleRow>[] = [
+    { title: 'State', field: 'state' },
+    { title: 'Rule', field: 'name' },
+    { title: 'Counts', render: r => `view ${r.view}${r.query ? ` · ${r.query}` : ''}` },
+    { title: 'Fires when', render: r => `≥ ${r.threshold} in ${shortDuration(r.window)}${r.cooldown ? `, then quiet for ${shortDuration(r.cooldown)}` : ''}` },
+    { title: 'Severity', render: r => dash(r.severity) },
+    { title: 'Channels', render: r => (r.channels ?? []).join(', ') || '–' },
+    { title: 'Last fired', render: r => when(r.last_fired) },
+  ];
+  const supColumns: TableColumn<Suppression>[] = [
+    { title: 'Hides', render: s => `${s.collection}: ${s.query}` },
+    { title: 'Reason', field: 'reason' },
+    { title: 'By', field: 'by' },
+    { title: 'Expires', render: s => when(s.expires) },
+    { title: 'Id', field: 'id' },
+  ];
+  const order = { firing: 0, quiet: 1, never: 2 };
+  return (
+    <>
+      <Loaded load={rules} title="alert rules (the store needs store.alerts)">
+        {rs => {
+          const rows = rs.map(r => ({ ...r, state: ruleState(r) })).sort((a, b) => order[a.state] - order[b.state]);
+          return (
+            <Table title="Alert rules" subtitle={`${rows.filter(r => r.state === 'firing').length} firing · from the Cigua findings store (ADR-0030)`}
+              options={{ paging: false, search: false }} columns={ruleColumns} data={rows}
+              emptyContent={<EmptyState missing="data" title="No alert rules" description="Give cigua-store a rules file (Helm store.alerts)." />} />
+          );
+        }}
+      </Loaded>
+      <Loaded load={sups} title="suppressions">
+        {ss => (
+          <Table title="Active suppressions" subtitle="Hidden from alerts, never from enforcement: a blocked request always counts. Change with cigua suppressions (approver key)."
+            options={{ paging: false, search: false }} columns={supColumns}
+            data={ss.filter(s => s.active).sort((a, b) => Date.parse(a.expires) - Date.parse(b.expires))}
+            emptyContent={<EmptyState missing="data" title="No active suppressions" />} />
+        )}
+      </Loaded>
     </>
   );
 };

@@ -11,6 +11,7 @@
 package console
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -20,6 +21,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -58,6 +60,7 @@ type Server struct {
 	Catalog  *domain.Catalog
 	Controls []domain.Control // catalog/controls.yaml, for the detector pages
 	Views    []domain.View    // catalog/views.yaml, for the search pages
+	Probes   []Probe          // the red-team attack library (metadata only)
 	Auth     Auth
 	Log      *slog.Logger
 	Version  string
@@ -82,18 +85,33 @@ const (
 // page names, their titles and nav groups.
 var pageTitles = map[string]string{
 	"overview": "Overview", "approvals": "Approvals", collFindings: "Findings", "activity": "Activity",
-	"quarantines": "Quarantines & grants", "agents": "Agents", "agent": "Agent policy",
-	"inventory": "Inventory & posture", "redteam": "Red teaming", "campaign": "Campaign",
-	"detectors": "Detectors & coverage", "detector": "Detection", "compliance": "Compliance evidence",
-	"audit": "Audit log",
+	"quarantines": "Quarantines & grants", pageAgents: "Agents", "agent": "Agent policy",
+	pageInventory: "Inventory & posture", pageRedteam: "Red teaming", "campaign": "Campaign",
+	pageDetectors: "Detectors & coverage", "detector": "Detection", pageCompliance: "Compliance evidence",
+	pageAudit: "Audit log", "alerts": "Alerts & suppressions", "sources": "Data sources",
+	"tool-calls": "Tool calls", pageRoutes: "Routes", "route": "Route", pageSupply: "Supply chain", pageIntel: "Threat intel",
+	"plugins": "Plugins", "benchmarks": "Benchmarks", "library": "Attack library", "asset": "AI asset",
+	"finding": "Finding", "decision": "Decision",
+}
+
+// pageTemplate maps pages that share a template.
+var pageTemplate = map[string]string{"finding": "record", "decision": "record"}
+
+// pageHref is the path of a list page.
+func pageHref(name string) string {
+	if name == "overview" {
+		return "/"
+	}
+	return "/" + name
 }
 
 // navParent highlights the list page of a detail page in the nav.
-var navParent = map[string]string{"agent": "agents", "campaign": "redteam", "detector": "detectors"}
+var navParent = map[string]string{"agent": pageAgents, "campaign": pageRedteam, "detector": pageDetectors, "route": pageRoutes,
+	"library": pageRedteam, "asset": pageInventory, "finding": collFindings, "decision": "activity"}
 
 // routes are the GET pages that may be token-exchange redirect targets.
-var routes = []string{"/", "/approvals", "/findings", "/activity", "/quarantines", "/agents", "/inventory",
-	"/redteam", "/detectors", "/compliance", "/audit"}
+var routes = []string{"/", "/approvals", "/alerts", "/findings", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
+	"/inventory", "/supply-chain", "/intel", "/redteam", "/detectors", "/plugins", "/benchmarks", "/compliance", "/audit", "/sources"}
 
 func (s *Server) now() time.Time {
 	if s.Now != nil {
@@ -127,9 +145,18 @@ func New(s *Server) (*Server, error) {
 		"ago":   func(t time.Time) string { return ago(s.now().Sub(t)) },
 		"until": func(t time.Time) string { return until(t.Sub(s.now())) },
 		"stamp": func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05 UTC") },
-		"lower": strings.ToLower,
-		"join":  strings.Join,
-		"slug":  func(s string) string { return strings.ReplaceAll(strings.ToLower(s), " ", "-") },
+		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"day":   func(t time.Time) string { return t.UTC().Format("Monday 2 January 2006") },
+		"urgent": func(t time.Time) bool {
+			d := t.Sub(s.now())
+			return d > 0 && d < UrgentWithin
+		},
+		"lower":  strings.ToLower,
+		"dur":    dur,
+		"plural": func(n int, one, many string) string { return plural(n, one, many) },
+		"join":   strings.Join,
+		"split":  strings.Split,
+		"slug":   func(s string) string { return strings.ReplaceAll(strings.ToLower(s), " ", "-") },
 		"deref": func(v any) any {
 			switch p := v.(type) {
 			case *int:
@@ -155,6 +182,8 @@ func New(s *Server) (*Server, error) {
 		"digest":   func(args map[string]any) string { return app.ArgsDigest(args) },
 		"qset":     qset,
 		"sortLink": sortLink,
+		"sortDir":  sortDir,
+		"chips":    chips,
 		"short":    short,
 		"title":    func(name string) string { return pageTitles[name] },
 		"list":     func(v ...any) []any { return v },
@@ -162,7 +191,11 @@ func New(s *Server) (*Server, error) {
 	}
 	s.pages = map[string]*template.Template{}
 	for name := range pageTitles {
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/_parts.html", "templates/"+name+".html")
+		file := name
+		if f, ok := pageTemplate[name]; ok {
+			file = f
+		}
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/_parts.html", "templates/"+file+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -174,6 +207,39 @@ func New(s *Server) (*Server, error) {
 	}
 	s.errorT = t
 	return s, nil
+}
+
+// dur shortens a Go duration string: "1h0m0s" -> "1h", "10m0s" -> "10m".
+func dur(v any) string {
+	var d time.Duration
+	switch x := v.(type) {
+	case time.Duration:
+		if x <= 0 {
+			return "–"
+		}
+		d = x
+		if d < time.Second {
+			return d.Round(10 * time.Microsecond).String()
+		}
+		if d < time.Minute {
+			return d.Round(10 * time.Millisecond).String()
+		}
+	case string:
+		p, err := time.ParseDuration(x)
+		if err != nil || p <= 0 {
+			return x
+		}
+		d = p
+	default:
+		return fmt.Sprint(v)
+	}
+	out := d.String()
+	for _, z := range []string{"m0s", "h0m"} {
+		if strings.HasSuffix(out, z) {
+			out = strings.TrimSuffix(out, z[1:])
+		}
+	}
+	return out
 }
 
 // short shortens long identifiers (SPIFFE ids, digests) for tables; the full
@@ -194,21 +260,47 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /{$}", s.page("overview", NeedAll, s.overview))
 	mux.HandleFunc("GET /approvals", s.page("approvals", 0, s.approvals))
+	mux.HandleFunc("GET /alerts", s.page("alerts", 0, s.alerts))
+	mux.HandleFunc("GET /search", s.authed(s.globalSearch))
+	mux.HandleFunc("GET /findings/{uid}", s.page("finding", 0, s.recordPage(collFindings)))
+	mux.HandleFunc("GET /decisions/{uid}", s.page("decision", 0, s.recordPage(collDecisions)))
+	mux.HandleFunc("GET /tool-calls", s.page("tool-calls", 0, s.toolCallsPage))
+	mux.HandleFunc("GET /routes", s.page(pageRoutes, NeedConfig|NeedScorecards, s.routesPage))
+	mux.HandleFunc("GET /routes/{name}", s.page("route", NeedConfig|NeedScorecards, s.routePage))
+	mux.HandleFunc("GET /supply-chain", s.page(pageSupply, NeedConfig|NeedInventory, s.supplyPage))
+	mux.HandleFunc("GET /intel", s.page(pageIntel, NeedInventory, s.intelPage))
+	mux.HandleFunc("GET /inventory/asset", s.page("asset", NeedConfig|NeedInventory, s.assetPage))
+	mux.HandleFunc("GET /plugins", s.page("plugins", NeedConfig|NeedScorecards, s.pluginsPage))
+	mux.HandleFunc("GET /benchmarks", s.page("benchmarks", NeedScorecards, s.benchPage))
+	mux.HandleFunc("GET /redteam/library", s.page("library", 0, s.libraryPage))
+	mux.HandleFunc("GET /sources", s.page("sources", NeedAll, s.sources))
 	mux.HandleFunc("POST /approvals/{id}/{decision}", s.authed(s.decide))
 	mux.HandleFunc("GET /findings", s.page(collFindings, 0, s.findings))
 	mux.HandleFunc("GET /findings/export", s.authed(s.export))
 	mux.HandleFunc("GET /activity", s.page("activity", 0, s.activity))
+	// Alert links are <link base>/<collection>?q=… (ADR-0030); the decision
+	// log lives at /activity. The target path is fixed: never an open redirect.
+	mux.HandleFunc("GET /decisions", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/activity?"+r.URL.Query().Encode(), http.StatusFound) // #nosec G710 -- fixed path; only the re-encoded query is copied
+	})
 	mux.HandleFunc("GET /quarantines", s.page("quarantines", 0, s.quarantines))
-	mux.HandleFunc("GET /agents", s.page("agents", NeedConfig|NeedInventory, s.agents))
+	mux.HandleFunc("GET /agents", s.page(pageAgents, NeedConfig|NeedInventory, s.agents))
 	mux.HandleFunc("GET /agents/{name}", s.page("agent", NeedConfig, s.agent))
-	mux.HandleFunc("GET /inventory", s.page("inventory", NeedInventory, s.inventory))
-	mux.HandleFunc("GET /redteam", s.page("redteam", NeedConfig, s.campaigns))
+	mux.HandleFunc("GET /inventory", s.page(pageInventory, NeedInventory, s.inventory))
+	mux.HandleFunc("GET /redteam", s.page(pageRedteam, NeedConfig, s.campaigns))
 	mux.HandleFunc("GET /redteam/{name}", s.page("campaign", NeedConfig, s.campaign))
-	mux.HandleFunc("GET /detectors", s.page("detectors", NeedConfig|NeedScorecards, s.detectors))
+	mux.HandleFunc("GET /detectors", s.page(pageDetectors, NeedConfig|NeedScorecards, s.detectors))
 	mux.HandleFunc("GET /detectors/{id}", s.page("detector", NeedConfig|NeedScorecards, s.detector))
-	mux.HandleFunc("GET /compliance", s.page("compliance", 0, s.compliance))
-	mux.HandleFunc("GET /audit", s.page("audit", 0, s.audit))
+	mux.HandleFunc("GET /compliance", s.page(pageCompliance, 0, s.compliance))
+	mux.HandleFunc("GET /audit", s.page(pageAudit, 0, s.auditPage))
 	mux.HandleFunc("GET /api/v1/coverage", s.api(s.coverageJSON))
+	mux.HandleFunc("GET /api/v1/routes", s.apiJSON(NeedConfig|NeedScorecards, s.routesJSON))
+	mux.HandleFunc("GET /api/v1/supply-chain", s.apiJSON(NeedConfig|NeedInventory, s.supplyJSON))
+	mux.HandleFunc("GET /api/v1/intel", s.apiJSON(NeedInventory, s.intelJSON))
+	mux.HandleFunc("GET /api/v1/tool-calls", s.apiJSON(0, s.toolCallsJSON))
+	mux.HandleFunc("GET /api/v1/plugins", s.apiJSON(NeedConfig|NeedScorecards, s.pluginsJSON))
+	mux.HandleFunc("GET /api/v1/benchmarks", s.apiJSON(NeedScorecards, s.benchJSON))
+	mux.HandleFunc("GET /api/v1/library", s.apiJSON(0, s.libraryJSON))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusNotFound, "Page not found", "There is no console page at "+r.URL.Path+".")
 	})
@@ -370,8 +462,12 @@ type view struct {
 	Snap                         Snapshot
 	Flash                        string
 	Query                        url.Values
+	Parent                       *Link // detail pages: the list page, for the breadcrumb
 	Body                         any
 }
+
+// heading is implemented by detail pages whose title is the object's name.
+type heading interface{ Heading() string }
 
 // notFound is returned by a page body to render a 404 instead.
 type notFound struct{ what string }
@@ -386,10 +482,22 @@ func (s *Server) page(name string, need Need, body func(*http.Request, *Snapshot
 			s.fail(w, http.StatusNotFound, "Not found", nf.what)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := s.pages[name].Execute(w, v); err != nil {
-			s.Log.Error("console render", "page", name, "err", err)
+		if p, ok := navParent[name]; ok {
+			v.Parent = &Link{Label: pageTitles[p], Href: pageHref(p)}
 		}
+		if h, ok := v.Body.(heading); ok && h.Heading() != "" {
+			v.Title = h.Heading()
+		}
+		// Render to a buffer so a template error is a clean 500, never a
+		// half-drawn page.
+		var buf bytes.Buffer
+		if err := s.pages[name].Execute(&buf, v); err != nil {
+			s.Log.Error("console render", "page", name, "err", err)
+			s.fail(w, http.StatusInternalServerError, "This page could not be drawn", "The error is in the console log.")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = buf.WriteTo(w)
 	})
 }
 
@@ -412,12 +520,19 @@ func errText(err error) string {
 
 func (s *Server) overview(r *http.Request, snap *Snapshot, _ user) any {
 	o := BuildOverview(s.Catalog, *snap)
-	if as, err := s.Data.Approvals(r.Context()); err == nil {
-		o.Pending = len(BuildApprovals(as).Pending)
+	l := s.readLive(r.Context())
+	if l.approvalsErr == nil {
+		o.Pending = len(BuildApprovals(l.approvals).Pending)
 	}
-	if qs, err := s.Data.Quarantines(r.Context()); err == nil {
-		o.Quarantined = len(qs)
+	if l.qErr == nil {
+		o.Quarantined = len(l.quarantines)
 	}
+	if l.rulesErr == nil {
+		o.Firing = BuildAlerts(l.rules, nil, nil, s.now()).Firing
+	}
+	o.Unpolicied = len(BuildAgents(*snap).Unpolicied)
+	o.Setup, o.Connected, o.SetupTotal = BuildSetup(s.Data.Sources())
+	o.Attention = BuildAttention(o, *snap, l, s.now())
 	return o
 }
 
@@ -532,11 +647,6 @@ func (s *Server) campaign(r *http.Request, snap *Snapshot, _ user) any {
 func (s *Server) compliance(r *http.Request, _ *Snapshot, _ user) any {
 	rs, err := s.Data.Compliance(r.Context())
 	return map[string]any{"Reports": rs, "Configured": !errors.Is(err, ErrNotConfigured), "Error": errText(err)}
-}
-
-func (s *Server) audit(r *http.Request, _ *Snapshot, _ user) any {
-	a, err := s.Data.Audit(r.Context(), 100)
-	return map[string]any{"Log": a, "Configured": !errors.Is(err, ErrNotConfigured), "Error": errText(err)}
 }
 
 func securityHeaders(h http.Handler) http.Handler {

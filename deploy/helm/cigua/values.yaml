@@ -131,13 +131,19 @@ extractors:
     image: {repository: ghcr.io/ayege/cigua-asr-extractor, tag: "", digest: ""}
     resources: {requests: {cpu: "1", memory: 1Gi}, limits: {memory: 3Gi}}
 
-# Threat-intel volume for the hallucinated-package check (CG-CODE-004): the
-# worker syncs the PyPI and npm name lists (about 35 MB compressed) into it
-# every `interval`; the guard reads it. The worker needs HTTPS egress to
+# Threat-intel volume for the hallucinated-package check (CG-CODE-004) and
+# the console's threat intel: the worker syncs the PyPI and npm name lists
+# (about 35 MB compressed) and OSV advisories into it every `interval`; the
+# guard and the console read it. The worker needs HTTPS egress to
 # pypi.org and registry.npmjs.org (or set mirrors with the CLI flags).
 intel:
   enabled: false
   syncNames: true
+  syncAdvisories: true   # OSV advisories for the AI package watchlist (console Threat intel, Supply chain); egress to api.osv.dev
+  # Packages to sync advisories for besides the watchlist, as ECOSYSTEM:NAME
+  # (PyPI or npm), e.g. the packages your MCP servers launch:
+  # [PyPI:mcp-server-fetch, "npm:@modelcontextprotocol/server-filesystem"]
+  advisoryPackages: []
   interval: 24h
   mountPath: /var/lib/cigua/intel
   persistence:

@@ -46,7 +46,7 @@ EOF
   --retain-blocked-prompts "$WORK/regression.yaml" >"$WORK/guard.log" 2>&1 &
 PIDS+=($!)
 wait_port 127.0.0.1:18802
-sleep 0.3
+wait_log "$WORK/guard.log" "cigua local guard on"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
 contains "cigua local guard on http://127.0.0.1:18802 -> http://127.0.0.1:18801 (5 detector(s))"
 run_expect 1 ./bin/cigua redteam run --target http://127.0.0.1:18802/v1 --model demo \

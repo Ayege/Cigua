@@ -14,6 +14,11 @@ import (
 // not started with. Pages show how to configure it instead of an error.
 var ErrNotConfigured = errors.New("not configured")
 
+// ErrNoAlerting is returned by Alerts and Suppressions when the findings
+// store is configured but does not serve alerting (no -alerts rules file,
+// or a guard's own store, ADR-0030).
+var ErrNoAlerting = errors.New("the findings store does not serve alerting")
+
 // Data is everything the console reads, plus its one action.
 type Data interface {
 	// Snapshot reads the sources in need. Missing sources leave their fields
@@ -40,6 +45,54 @@ type Data interface {
 	Compliance(ctx context.Context) ([]ComplianceReport, error)
 	// Audit verifies the audit log and returns its newest entries (ADR-0021).
 	Audit(ctx context.Context, limit int) (AuditLog, error)
+	// Alerts returns the store's alert rules and when each last fired (ADR-0030).
+	Alerts(ctx context.Context) ([]AlertRule, error)
+	// Suppressions returns every alert suppression, active or expired.
+	Suppressions(ctx context.Context) ([]Suppression, error)
+	// Sources describes each data source: whether it is configured and where
+	// it reads from (credentials removed).
+	Sources() []SourceInfo
+	// Trust returns skill and MCP server trust decisions (SkillTrust in
+	// cluster mode, the local trust store otherwise).
+	Trust(ctx context.Context) ([]domain.TrustDecision, error)
+	// Intel returns the cached threat-intel advisories (cigua intel sync).
+	Intel(ctx context.Context) (Intel, error)
+}
+
+// Intel is the threat-intel cache.
+type Intel struct {
+	Location   string
+	Updated    time.Time // zero: never synced
+	Advisories []domain.Advisory
+}
+
+// Probe is one attack of the red-team library, without its prompts.
+type Probe struct {
+	ID, Detection, Category, Source string
+	Suites, Tags                    []string
+	Turns                           int
+}
+
+// AlertRule is an alert rule over a saved view (ADR-0030).
+type AlertRule struct {
+	Name, View, Query, Window, Cooldown, Severity string
+	Threshold                                     int
+	Channels                                      []string
+	LastFired                                     time.Time // zero: never fired
+}
+
+// Suppression is an alert suppression and whether it applies now.
+type Suppression struct {
+	domain.Suppression
+	Active bool
+}
+
+// SourceInfo describes one data source of the console.
+type SourceInfo struct {
+	Key        string // config, inventory, scorecards, metrics, scanapi, store, compliance, audit
+	Configured bool
+	Location   string // URL, directory or mode; never a credential
+	Detail     string // e.g. "2 trusted keys", "approver key set"
 }
 
 // Need selects the snapshot sources a page reads, so a page does not wait
@@ -48,7 +101,7 @@ type Need uint8
 
 // Snapshot sources.
 const (
-	NeedConfig     Need = 1 << iota // SecurityProfiles, AgentPolicies, RedTeamCampaigns
+	NeedConfig     Need = 1 << iota // SecurityProfiles, AgentPolicies, RedTeamCampaigns, GatewayPolicies, ScanPolicies, CiguaPlugins
 	NeedInventory                   // AIAssets and PolicyReports (cluster mode)
 	NeedScorecards                  // Bench scorecards
 	NeedMetrics                     // Prometheus aggregates
@@ -62,6 +115,9 @@ type Snapshot struct {
 	Profiles      []*v1alpha1.SecurityProfile
 	AgentPolicies []*v1alpha1.AgentPolicy
 	Campaigns     []*v1alpha1.RedTeamCampaign
+	Routes        []*v1alpha1.GatewayPolicy
+	ScanPolicies  []*v1alpha1.ScanPolicy
+	Plugins       []*v1alpha1.CiguaPlugin
 	Assets        []v1alpha1.AIAsset
 	Findings      []ReportResult
 	Scorecards    []domain.Scorecard

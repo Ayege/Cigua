@@ -1,0 +1,58 @@
+{{define "lead"}}<p class="lead">What enters your AI systems: the models, MCP servers, skills and prompts in inventory, the admission policies that gate images and models, trust decisions for skills, and packages that match a malicious-package advisory.</p>{{end}}
+{{define "content"}}{{$v := .Body}}
+<section class="kpis small" aria-label="Supply chain summary">
+  <a class="kpi link" href="#artifacts"><div class="k">AI artifacts</div><div class="v">{{len $v.Artifacts}}</div><div class="s">{{$v.Unsigned}} without a digest</div></a>
+  <a class="kpi link" href="#malicious"><div class="k">Malicious packages</div><div class="v {{if $v.Malicious}}bad{{else}}good{{end}}">{{len $v.Malicious}}</div><div class="s">{{if $v.IntelOK}}{{if $v.IntelSynced.IsZero}}intel never synced{{else}}intel synced {{template "ago" $v.IntelSynced}}{{end}}{{else}}needs threat intel{{end}}</div></a>
+  <a class="kpi link" href="#trust"><div class="k">Revoked skills</div><div class="v {{if $v.Revoked}}bad{{else}}good{{end}}">{{$v.Revoked}}</div><div class="s">{{len $v.Trust}} trust decisions</div></a>
+  <a class="kpi link" href="#admission"><div class="k">Admission policies</div><div class="v">{{len $v.Policies}}</div><div class="s">ScanPolicies</div></a>
+</section>
+<nav class="toc small" aria-label="On this page"><a href="#malicious">Malicious packages</a> · <a href="#admission">Admission</a> · <a href="#trust">Skill trust</a> · <a href="#artifacts">Artifacts</a> · <a href="#rules">Supply-chain checks</a></nav>
+
+<div class="card" id="malicious"><h2>Malicious packages in inventory</h2>
+{{if $v.Malicious}}<div class="tw" {{template "tw" "Malicious packages"}}><table><caption class="sr">Inventoried packages matching a malicious-package advisory</caption>
+<thead><tr><th scope="col">Asset</th><th scope="col">Package</th><th scope="col">Advisory</th><th scope="col">Location</th></tr></thead><tbody>
+{{range $v.Malicious}}<tr><td><a href="/inventory/asset?ns={{.Namespace}}&amp;name={{.Spec.Name}}">{{.Spec.Name}}</a></td><td><code>{{index .Spec.Properties "ecosystem"}}/{{index .Spec.Properties "package"}}@{{index .Spec.Properties "version"}}</code></td>
+<td>{{index .Spec.Properties "malicious_advisories"}}</td><td class="small"><code>{{.Spec.Location}}</code></td></tr>{{end}}
+</tbody></table></div><p class="foot small">Remove them, then rotate any secret the package could read. Posture rule <code>CG-POS-013</code>.</p>
+{{else if $v.IntelOK}}<p class="empty">No inventoried package matches a malicious-package advisory.</p>
+{{else}}<p class="empty">Connect threat intel (<code class="cmd">cigua intel sync</code>, then <code>--intel DIR</code>) to check inventoried packages against OSV and OpenSSF malicious-packages.</p>{{end}}
+</div>
+
+<div class="card" id="admission"><h2>Admission policies <span class="muted small">ScanPolicy: what images and models must prove before they run</span></h2>
+{{if $v.Policies}}<div class="tw" {{template "tw" "Admission policies"}}><table><caption class="sr">ScanPolicies</caption>
+<thead><tr><th scope="col">Policy</th><th scope="col">Covers</th><th scope="col">Signature</th><th scope="col">Attestations</th><th scope="col">Mode</th></tr></thead><tbody>
+{{range $v.Policies}}<tr><td>{{.Name}}</td><td class="small">{{range .Spec.ImageReferences}}<code>{{.}}</code> {{end}}</td>
+<td>{{if .Spec.RequireSignature}}<span class="good">required</span> <span class="muted small">{{len .Spec.PublicKeys}} key(s), {{len .Spec.KeylessIdentities}} keyless</span>{{else}}<span class="warnc">not required</span>{{end}}</td>
+<td class="small">{{range .Spec.RequiredAttestations}}<code>{{.}}</code> {{else}}<span class="muted">none</span>{{end}}</td>
+<td>{{if eq .Spec.Mode "Audit"}}<span class="warnc">audit</span>{{else}}enforce{{end}}</td></tr>{{end}}
+</tbody></table></div><p class="foot small muted">Render a policy for Kyverno with <code class="cmd">cigua admission render</code>; check one artifact with <code class="cmd">cigua admit</code>.</p>
+{{else}}<p class="empty">No ScanPolicy: images and models are admitted without a signature or attestation check. Write one and render it with <code class="cmd">cigua admission render</code>.</p>{{end}}
+</div>
+
+<div class="card" id="trust"><h2>Skill and MCP server trust <span class="muted small">revoked first</span></h2>
+{{if not $v.TrustOK}}<p class="empty">Trust decisions come from <code class="cmd">cigua skill evaluate</code> (local trust store, <code>--trust FILE</code>) or SkillTrust resources (cluster mode).</p>
+{{else}}{{if $v.TrustError}}<div class="warn" role="alert">{{$v.TrustError}}</div>{{end}}
+{{if $v.Trust}}<div class="tw" {{template "tw" "Trust decisions"}}><table><caption class="sr">Trust decisions</caption>
+<thead><tr><th scope="col">State</th><th scope="col">Name</th><th scope="col">Digest</th><th scope="col">Reason</th><th scope="col">By</th></tr></thead><tbody>
+{{range $v.Trust}}<tr><td><span class="st tr-{{.State}}">{{.State}}</span></td><td>{{.Name}}</td><td><code class="cmd small" title="{{.Digest}}">{{short .Digest 20}}</code></td><td class="small">{{.Reason}}</td><td>{{.Actor}}</td></tr>{{end}}
+</tbody></table></div><p class="foot small muted">Revoke with <code class="cmd">cigua skill revoke --reason TEXT DIGEST</code>; a revoked skill is re-evaluated before it is trusted again.</p>
+{{else}}<p class="empty">No skill has been evaluated yet.</p>{{end}}{{end}}
+</div>
+
+<div class="card" id="artifacts"><h2>AI artifacts in inventory <span class="muted small">models, MCP servers, skills, AGENTS.md, prompts</span></h2>
+{{if $v.Artifacts}}<div class="tw" {{template "tw" "AI artifacts"}}><table><caption class="sr">AI artifacts</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Digest</th><th scope="col">Location</th><th scope="col">Source</th></tr></thead><tbody>
+{{range $v.Artifacts}}<tr><td><span class="pill">{{.Spec.Kind}}</span></td><td><a href="/inventory/asset?ns={{.Namespace}}&amp;name={{.Spec.Name}}">{{.Spec.Name}}</a></td>
+<td>{{if .Spec.Digest}}<code class="small" title="{{.Spec.Digest}}">{{short .Spec.Digest 20}}</code>{{else}}<span class="warnc small">none</span>{{end}}</td><td class="small"><code>{{.Spec.Location}}</code></td><td class="muted">{{.Spec.Source}}</td></tr>{{end}}
+</tbody></table></div><p class="foot small muted">Export them as a CycloneDX AI-BOM with <code class="cmd">cigua bom</code>; sign a model with <code class="cmd">cigua sign</code>.</p>
+{{else}}<p class="empty">No AI artifacts in inventory{{if eq .Snap.Mode "local"}} (start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}
+</div>
+
+<div class="card" id="rules"><h2>Supply-chain checks <span class="muted small">posture results of supply-chain rules (OWASP LLM03, ASI04)</span></h2>
+{{if $v.AdmissionRows}}<div class="tw" {{template "tw" "Supply-chain checks"}}><table><caption class="sr">Supply-chain posture results</caption>
+<thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th><th scope="col">Message</th></tr></thead><tbody>
+{{range $v.AdmissionRows}}<tr><td><span class="st {{.Result}}">{{.Result}}</span></td><td><a href="/detectors/{{.Policy}}"><code>{{.Policy}}</code></a><div class="small">{{.Rule}}</div></td><td class="small">{{.Resource}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td><td class="small">{{.Message}}{{if .Remediation}}<div class="muted">Fix: {{.Remediation}}</div>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="empty">No supply-chain posture results{{if and (eq .Snap.Mode "local") (not .Snap.Assets)}} (posture needs <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}. Scan findings (model files, MCP configs, skills) are in <a href="/findings?q=resource_kind%3Amodel%2Cmcp_server%2Cskill+since%3A30d">Findings</a>.</p>{{end}}
+</div>
+{{end}}

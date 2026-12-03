@@ -6,7 +6,9 @@ save a baseline and make a regression fail the build. This tells you, before
 release, whether a change made your app easier to attack.
 
 > **Time:** 15 minutes
-> **You need:** a built repo (`make build`), Go, `curl`, one terminal
+>
+> **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and one terminal
+>
 > **You'll learn:**
 > - how to run a campaign and read the risk score and report
 > - how a guard changes the score

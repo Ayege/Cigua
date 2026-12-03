@@ -9,11 +9,13 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,10 +27,12 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/intel"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/wiring"
 )
@@ -43,7 +47,9 @@ func main() {
 	plugins := flag.String("plugins", "", "plugins file (Scanner plugins)")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume)")
 	names := flag.Bool("sync-names", false, "sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004)")
-	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists")
+	advisories := flag.Bool("sync-advisories", false, "sync OSV advisories (vulnerable and malicious packages) for the built-in AI package watchlist into -intel-dir, for the console and posture rules")
+	extraPkgs := flag.String("advisory-packages", os.Getenv("CIGUA_ADVISORY_PACKAGES"), "comma-separated ECOSYSTEM:NAME (PyPI or npm) to sync advisories for besides the watchlist, e.g. packages your MCP servers launch")
+	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists and advisories")
 	maskEP := flag.String("feedback-mask-endpoint", os.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places in feedback cases (ADR-0035)")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "store findings and decisions from the bus here and serve search over them")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
@@ -131,10 +137,68 @@ func main() {
 	if *names && *intelDir != "" {
 		go syncNames(ctx, log, *intelDir, *interval)
 	}
+	if *advisories && *intelDir != "" {
+		extra, err := parsePackages(*extraPkgs)
+		if err != nil {
+			log.Error("advisory packages", "err", err)
+			os.Exit(2)
+		}
+		go syncAdvisories(ctx, log, *intelDir, append(catalog.AIPackages(), extra...), *interval)
+	}
 	log.Info("cigua-worker ready", "listen", *addr, "scanners", len(scanners.Scanners()))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("serve", "err", err)
 		os.Exit(1)
+	}
+}
+
+// parsePackages reads -advisory-packages: comma-separated ECOSYSTEM:NAME
+// (PyPI or npm; npm names may carry a @scope/).
+func parsePackages(s string) ([]domain.PackageRef, error) {
+	var out []domain.PackageRef
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		eco, name, ok := strings.Cut(f, ":")
+		name = strings.TrimSpace(name)
+		switch strings.ToLower(strings.TrimSpace(eco)) {
+		case "pypi":
+			eco = "PyPI"
+		case "npm":
+			eco = "npm"
+		default:
+			ok = false
+		}
+		if !ok || name == "" {
+			return nil, fmt.Errorf("%q: want PyPI:NAME or npm:NAME", f)
+		}
+		out = append(out, domain.PackageRef{Ecosystem: eco, Name: name})
+	}
+	return out, nil
+}
+
+// syncAdvisories refreshes the OSV advisory cache for the given packages
+// (the AI package watchlist plus -advisory-packages) now and then every
+// interval. Matching against inventoried versions happens where the cache
+// is read (console, posture).
+func syncAdvisories(ctx context.Context, log *slog.Logger, dir string, pkgs []domain.PackageRef, every time.Duration) {
+	cache := &store.Advisories{Dir: dir}
+	sync := &app.SyncIntel{Source: &intel.OSV{BaseURL: intel.DefaultOSVURL, Cache: cache, UserAgent: "cigua-worker/" + version}, Store: cache}
+	for {
+		sctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		rep, err := sync.Sync(sctx, pkgs)
+		cancel()
+		if err != nil {
+			log.Error("advisory sync", "err", err)
+		} else {
+			log.Info("advisories synced", "packages", rep.Packages, "advisories", rep.Total, "new", len(rep.New), "updated", len(rep.Updated))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
 	}
 }
 

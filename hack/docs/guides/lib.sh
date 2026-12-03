@@ -46,4 +46,10 @@ wait_port() {
   fail "nothing listening on $1"
 }
 
+# wait_log FILE TEXT: wait up to 10 s for TEXT to appear in FILE.
+wait_log() {
+  for _ in $(seq 1 100); do grep -qF -- "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done
+  fail "no '$2' in $1"
+}
+
 pass() { printf '\nPASS %s\n' "$GUIDE"; }

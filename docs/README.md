@@ -2,7 +2,9 @@
 
 | Page | What it covers |
 |---|---|
-| [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence |
+| [install.md](install.md) | Install Cigua: from source, with `go install`, on Kubernetes |
+| [faq.md](faq.md) | Frequently asked questions: what Cigua needs, what it sends, how good detection is, how it compares to other tools |
+| [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, write a detector plugin |
 | [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, C4 container view, repo layout |
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |
@@ -18,6 +20,7 @@
 | [runtime-guard.md](runtime-guard.md) | Runtime guard modes, inspect-by-default protocol handling, streams, large content, Content-Encoding, normalization, built-in detectors, Scan API authentication, actions, limits, gateways |
 | [agent-security.md](agent-security.md) | Agent identity, tool-call policy, approvals, goal-hijack, MCP/A2A, MCP server |
 | [red-teaming.md](red-teaming.md) | Attack library, targets, risk score, gates, scheduling, feedback loop, garak |
+| [threat-intel.md](threat-intel.md) | How Cigua stays current: threat data (OSV advisories, registry name lists) versus detection logic (gated upgrades), the local cache, and how posture and the guard detect vulnerable, malicious, typosquatted and hallucinated packages |
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [cncf-sandbox-application.md](cncf-sandbox-application.md) | CNCF Sandbox application (draft) |
@@ -35,3 +38,9 @@
 
 Docs are updated in the same change as the code they describe (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+The site home page is [index.md](index.md). These pages are also built into the documentation site with MkDocs
+([ADR-0034](adr/0034-documentation-site.md)). The Markdown here is the only
+source: edit a page, and the site follows when the change merges. Preview
+with `make docs-serve`. A new page appears in the site menu once it is added
+to `nav` in [`mkdocs.yml`](../mkdocs.yml).

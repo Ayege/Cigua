@@ -1,0 +1,303 @@
+package console
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// Operational pages: alerts and suppressions (ADR-0030), data sources, and
+// the overview's "needs attention" list.
+
+// UrgentWithin is how close to expiry an approval or suppression is marked
+// as urgent.
+const UrgentWithin = 5 * time.Minute
+
+// Page names used in several places, and the firing state of a rule.
+const (
+	pageAgents     = "agents"
+	pageDetectors  = "detectors"
+	pageInventory  = "inventory"
+	pageCompliance = "compliance"
+	pageAudit      = "audit"
+	pageIntel      = "intel"
+	pageRedteam    = "redteam"
+	pageRoutes     = "routes"
+	pageSupply     = "supply-chain"
+	stateFiring    = "firing"
+)
+
+// AlertRow is an alert rule as the alerts page shows it.
+type AlertRow struct {
+	AlertRule
+	State    string // firing (fired within its window), quiet, never
+	ViewHref string // the saved view's records
+}
+
+// AlertsView is the alerts and suppressions page.
+type AlertsView struct {
+	Rules           []AlertRow
+	Firing          int
+	Active, Expired []Suppression // Expired: newest first, at most 20
+	Configured      bool          // the findings store is configured
+	Alerting        bool          // and serves alerting
+	Error           string
+}
+
+// searchHref links to the records of a collection's query or saved view.
+func searchHref(collection, view, query string) string {
+	path := "/findings"
+	if collection == collDecisions {
+		path = "/activity"
+	}
+	return path + qset(url.Values{}, "view", view, "q", query)
+}
+
+// BuildAlerts builds the alerts page from the store's rules and suppressions.
+func BuildAlerts(rules []AlertRule, sups []Suppression, views []domain.View, now time.Time) AlertsView {
+	v := AlertsView{Configured: true, Alerting: true}
+	coll := map[string]string{}
+	for _, x := range views {
+		coll[x.Name] = x.Collection
+	}
+	for _, r := range rules {
+		row := AlertRow{AlertRule: r, State: "never", ViewHref: searchHref(coll[r.View], r.View, r.Query)}
+		if !r.LastFired.IsZero() {
+			row.State = "quiet"
+			if w, err := time.ParseDuration(r.Window); err == nil && now.Sub(r.LastFired) < w {
+				row.State = stateFiring
+				v.Firing++
+			}
+		}
+		v.Rules = append(v.Rules, row)
+	}
+	// Firing rules first, then by when they last fired.
+	sort.SliceStable(v.Rules, func(i, j int) bool {
+		a, b := v.Rules[i], v.Rules[j]
+		if (a.State == stateFiring) != (b.State == stateFiring) {
+			return a.State == stateFiring
+		}
+		return a.LastFired.After(b.LastFired)
+	})
+	for _, s := range sups {
+		if s.Active {
+			v.Active = append(v.Active, s)
+		} else {
+			v.Expired = append(v.Expired, s)
+		}
+	}
+	sort.SliceStable(v.Active, func(i, j int) bool { return v.Active[i].Expires.Before(v.Active[j].Expires) })
+	sort.SliceStable(v.Expired, func(i, j int) bool { return v.Expired[i].Expires.After(v.Expired[j].Expires) })
+	if len(v.Expired) > 20 {
+		v.Expired = v.Expired[:20]
+	}
+	return v
+}
+
+func (s *Server) alerts(r *http.Request, _ *Snapshot, _ user) any {
+	rules, rerr := s.Data.Alerts(r.Context())
+	sups, serr := s.Data.Suppressions(r.Context())
+	if errors.Is(rerr, ErrNotConfigured) {
+		return AlertsView{}
+	}
+	if errors.Is(rerr, ErrNoAlerting) && errors.Is(serr, ErrNoAlerting) {
+		return AlertsView{Configured: true}
+	}
+	v := BuildAlerts(rules, sups, s.Views, s.now())
+	for _, e := range []error{rerr, serr} {
+		if t := errText(e); t != "" && !errors.Is(e, ErrNoAlerting) {
+			v.Error = t
+		}
+	}
+	return v
+}
+
+// Source describes a data source on the sources page.
+type Source struct {
+	SourceInfo
+	Name, Shows, Enable string
+	Pages               []Link
+	Warnings            []string
+}
+
+// sourceMeta is what each source feeds and how to turn it on.
+var sourceMeta = map[string]struct {
+	name, shows, enable string
+	pages               []string
+	warn                []string // snapshot warnings that start with one of these belong to the source
+}{
+	"config":       {"Policies and campaigns", "SecurityProfiles, AgentPolicies, GatewayPolicies, ScanPolicies, CiguaPlugins, RedTeamCampaigns", "--config DIR (local) or --cluster", []string{pageAgents, pageRoutes, pageRedteam, pageDetectors, "plugins"}, []string{"config", "SecurityProfiles", "AgentPolicies", "RedTeamCampaigns", "GatewayPolicies", "ScanPolicies", "CiguaPlugins"}},
+	pageInventory:  {"Inventory and posture", "AIAssets and posture results", "--cluster, or --inventory PATH (local mode)", []string{pageInventory, pageSupply, pageAgents}, []string{"AIAssets", "PolicyReport", "ClusterPolicyReport"}},
+	"scorecards":   {"Bench scorecards", "measured F1 and false-positive rate per detection id", "--scorecards DIR", []string{pageDetectors, "benchmarks", pageRoutes}, []string{"scorecards"}},
+	"metrics":      {"Prometheus", "guard verdict and detection counts, verdicts per hour", "--prometheus URL", []string{"overview"}, []string{"prometheus"}},
+	"scanapi":      {"Guard Scan API", "approvals and the quarantine list", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{"approvals", "quarantines"}, nil},
+	"store":        {"Findings store", "findings, the decision log, agent timelines, alert rules and suppressions", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, "activity", "tool-calls", "alerts"}, nil},
+	pageIntel:      {"Threat intel", "OSV advisories for AI packages and MCP servers, including malicious packages", "cigua intel sync, then --intel DIR (default: the CLI cache)", []string{pageIntel, pageSupply}, nil},
+	"trust":        {"Skill trust", "trust decisions for Agent Skills and MCP servers", "cigua skill evaluate (local), or SkillTrust resources (--cluster)", []string{pageSupply}, []string{"SkillTrust"}},
+	pageCompliance: {"Compliance evidence", "OSCAL reports from cigua compliance report", "--compliance DIR", []string{pageCompliance}, nil},
+	pageAudit:      {"Audit log", "the hash chain and its signed checkpoints", "--audit DIR with --audit-key FILE", []string{pageAudit}, nil},
+}
+
+// SourcesView is the data sources page.
+type SourcesView struct {
+	Sources    []Source
+	Configured int
+}
+
+// BuildSources describes each source with the snapshot warnings it raised.
+func BuildSources(infos []SourceInfo, warnings []string) SourcesView {
+	var v SourcesView
+	for _, in := range infos {
+		m := sourceMeta[in.Key]
+		src := Source{SourceInfo: in, Name: m.name, Shows: m.shows, Enable: m.enable}
+		if src.Name == "" {
+			src.Name = in.Key
+		}
+		for _, p := range m.pages {
+			src.Pages = append(src.Pages, Link{Label: pageTitles[p], Href: pageHref(p)})
+		}
+		for _, w := range warnings {
+			for _, p := range m.warn {
+				if strings.HasPrefix(w, p) {
+					src.Warnings = append(src.Warnings, w)
+					break
+				}
+			}
+		}
+		if in.Configured {
+			v.Configured++
+		}
+		v.Sources = append(v.Sources, src)
+	}
+	return v
+}
+
+func (s *Server) sources(_ *http.Request, snap *Snapshot, _ user) any {
+	return BuildSources(s.Data.Sources(), snap.Warnings)
+}
+
+// Attention is one item of the overview's "needs attention" list.
+type Attention struct {
+	Level        string // bad, warn, info
+	Text, Detail string
+	Href, Action string
+}
+
+// live is what the overview reads beyond the snapshot, fetched in parallel.
+type live struct {
+	approvals    []domain.Approval
+	approvalsErr error
+	quarantines  []domain.Quarantine
+	qErr         error
+	rules        []AlertRule
+	rulesErr     error
+	sups         []Suppression
+	supsErr      error
+}
+
+func (s *Server) readLive(ctx context.Context) live {
+	var l live
+	var wg sync.WaitGroup
+	wg.Add(4)
+	go func() { defer wg.Done(); l.approvals, l.approvalsErr = s.Data.Approvals(ctx) }()
+	go func() { defer wg.Done(); l.quarantines, l.qErr = s.Data.Quarantines(ctx) }()
+	go func() { defer wg.Done(); l.rules, l.rulesErr = s.Data.Alerts(ctx) }()
+	go func() { defer wg.Done(); l.sups, l.supsErr = s.Data.Suppressions(ctx) }()
+	wg.Wait()
+	return l
+}
+
+// BuildAttention lists what needs a person, most severe first. Each item
+// links to the page where it is handled.
+func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attention {
+	var out []Attention
+	add := func(level, text, detail, href, action string) {
+		out = append(out, Attention{Level: level, Text: text, Detail: detail, Href: href, Action: action})
+	}
+	if l.approvalsErr == nil {
+		if p := BuildApprovals(l.approvals).Pending; len(p) > 0 {
+			level := "warn"
+			if p[0].ExpiresAt.Sub(now) < UrgentWithin {
+				level = "bad"
+			}
+			add(level, plural(len(p), "tool call waits", "tool calls wait")+" for a human decision",
+				"The next expires "+until(p[0].ExpiresAt.Sub(now))+".", "/approvals", "Decide")
+		}
+	}
+	if l.qErr == nil && len(l.quarantines) > 0 {
+		add("bad", plural(len(l.quarantines), "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
+	}
+	if n := len(BuildAgents(snap).Unpolicied); n > 0 {
+		add("bad", plural(n, "inventoried agent has", "inventoried agents have")+" no AgentPolicy", "Their tool calls have no authorization (CG-POS-010).", "/agents", "Review agents")
+	}
+	if o.LatestPassed != nil && !*o.LatestPassed {
+		detail := "The latest campaign failed its gate."
+		if o.LatestRisk != nil {
+			detail = "The latest campaign failed its gate with risk " + strconv.Itoa(*o.LatestRisk) + "/100."
+		}
+		add("bad", "Red-team gate failed", detail, "/redteam", "Open campaigns")
+	}
+	high := 0
+	for _, f := range snap.Findings {
+		if f.Result == resultFail && (f.Severity == "critical" || f.Severity == "high") {
+			high++
+		}
+	}
+	switch {
+	case high > 0:
+		add("bad", plural(high, "critical or high posture check fails", "critical or high posture checks fail"), plural(o.FailingTotal, "failure", "failures")+" in all.", "/inventory?result=fail", "Fix posture")
+	case o.FailingTotal > 0:
+		add("warn", plural(o.FailingTotal, "posture check fails", "posture checks fail"), "None is critical or high.", "/inventory?result=fail", "Fix posture")
+	}
+	if l.rulesErr == nil {
+		if v := BuildAlerts(l.rules, nil, nil, now); v.Firing > 0 {
+			add("warn", plural(v.Firing, "alert rule is", "alert rules are")+" firing", "Each fired within its window.", "/alerts", "Open alerts")
+		}
+	}
+	expired := 0
+	for _, a := range snap.Assets {
+		if a.Spec.Register != nil && registerRow(a, *a.Spec.Register, now).Expired {
+			expired++
+		}
+	}
+	if expired > 0 {
+		add("warn", plural(expired, "AI system's approval has", "AI systems' approvals have")+" expired", "Renew them in the AI system register (CG-POS-017).", "/inventory#register", "Open register")
+	}
+	if below := o.Coverage.Counts["below target"]; below > 0 {
+		add("warn", plural(below, "detection id is", "detection ids are")+" below target",
+			strconv.Itoa(o.Coverage.Counts["not measured"])+" more are not measured.", "/detectors?status=below+target", "Close gaps")
+	}
+	if l.supsErr == nil {
+		active := 0
+		for _, x := range l.sups {
+			if x.Active {
+				active++
+			}
+		}
+		if active > 0 {
+			add("info", plural(active, "suppression hides", "suppressions hide")+" records from alerts", "Blocked requests always count.", "/alerts#suppressions", "Review")
+		}
+	}
+	rank := map[string]int{"bad": 0, "warn": 1, "info": 2}
+	sort.SliceStable(out, func(i, j int) bool { return rank[out[i].Level] < rank[out[j].Level] })
+	return out
+}
+
+// plural formats "1 thing is" or "3 things are".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// isNotConfigured reports whether err says the source is not configured.
+func isNotConfigured(err error) bool { return errors.Is(err, ErrNotConfigured) }

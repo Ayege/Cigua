@@ -1,0 +1,15 @@
+# {{.Name}}
+
+A [Cigua](https://github.com/Ayege/Cigua) Detector plugin that reports
+`{{.ID}}` ({{.Title}}).
+
+```sh
+uv sync --extra dev
+uv run python detector.py                     # serves on {{.Listen}}
+cigua plugin verify --endpoint {{.Listen}}    # conformance kit
+uv run pytest                                 # unit tests
+cigua bench run --endpoint {{.Listen}}        # measure it (Cigua Bench)
+```
+
+Next: replace the rule in `detector.py`. The walkthrough is
+[Write a detector plugin](https://github.com/Ayege/Cigua/blob/main/docs/guides/10-write-a-detector-plugin.md).

@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/consoledata"
 	"github.com/ayege/cigua/adapters/outbound/inventory"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/store"
@@ -111,6 +112,20 @@ func discover(ctx context.Context, f *invFlags) (app.DiscoveryReport, error) {
 	}
 	rep.Assets = app.MatchAdvisories(rep.Assets, advs)
 	return rep, nil
+}
+
+// localDiscoverer is the console's local inventory: discovery over paths,
+// advisory matching, and the posture rules, as cigua posture runs them.
+func localDiscoverer(env *cli.Env, pol ports.PolicyDecider, paths []string, trust, intelDir string) consoledata.Discoverer {
+	return func(ctx context.Context) ([]domain.Asset, []domain.Finding, error) {
+		f := &invFlags{paths: paths, trust: trust, intelDir: intelDir, trustDomain: "cluster.local"}
+		rep, err := discover(ctx, f)
+		if err != nil {
+			return nil, nil, err
+		}
+		fs, err := (&app.EvaluatePosture{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}).Evaluate(ctx, rep.Assets)
+		return rep.Assets, fs, err
+	}
 }
 
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {

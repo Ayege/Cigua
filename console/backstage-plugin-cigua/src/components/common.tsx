@@ -1,5 +1,5 @@
-import { ReactNode, useEffect, useState } from 'react';
-import { CodeSnippet, EmptyState, Progress, WarningPanel } from '@backstage/core-components';
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { CodeSnippet, EmptyState, Link, Progress, WarningPanel } from '@backstage/core-components';
 import { ProxyNotConfiguredError } from '../api';
 
 /** Load is the state of one data source; each tab loads its own. */
@@ -77,3 +77,36 @@ export const isPast = (t?: string) => !!t && !Number.isNaN(Date.parse(t)) && Dat
 export const rule = (r: { server?: string; tool?: string }) => `${r.server || '*'}/${r.tool || '*'}`;
 
 export const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+
+/** goDuration parses a Go duration string such as "1h30m0s" into milliseconds (NaN if invalid). */
+export function goDuration(s: string): number {
+  const re = /(\d+(?:\.\d+)?)(h|m|s|ms)/g;
+  const unit: Record<string, number> = { h: 3600e3, m: 60e3, s: 1e3, ms: 1 };
+  let total = 0;
+  let matched = '';
+  for (const m of s.matchAll(re)) {
+    total += parseFloat(m[1]) * unit[m[2]];
+    matched += m[0];
+  }
+  return matched === s && s !== '' ? total : NaN;
+}
+
+/** shortDuration renders "1h0m0s" as "1h" and "10m0s" as "10m". */
+export const shortDuration = (s?: string) => (s ? s.replace(/(\d[hm])0s$/, '$1').replace(/h0m$/, 'h') : '–');
+
+/** ConsoleUrl is the browser-facing Cigua console URL (CiguaPage's
+ * consoleUrl prop); empty when not set. */
+export const ConsoleUrl = createContext('');
+
+/** ConsoleLink links to a console page (record, asset, route, agent,
+ * detector, campaign) when consoleUrl is set, and renders plain text
+ * otherwise. The console asks for its own sign-in (gateway OIDC). */
+export const ConsoleLink = ({ path, children }: { path: string; children: ReactNode }) => {
+  const base = useContext(ConsoleUrl);
+  if (!base) return <>{children}</>;
+  return (
+    <Link to={base.replace(/\/+$/, '') + path} target="_blank" rel="noopener noreferrer">
+      {children}
+    </Link>
+  );
+};
