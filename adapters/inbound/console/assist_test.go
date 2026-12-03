@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
@@ -148,5 +149,60 @@ func TestPrefilledCommands(t *testing.T) {
 		if !strings.Contains(b, want) {
 			t.Errorf("record page lacks %q", want)
 		}
+	}
+}
+
+func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
+	d := newFake()
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Server: "billing", Tool: "refund", Class: "privileged"}, {Tool: "*", Class: "read"}}
+	s, h, hdr := local(t, d)
+	csrf := s.csrf(user{Name: "local"})
+	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); !strings.Contains(b, "approving asks you to confirm") {
+		t.Fatal("the card must say a confirm step follows")
+	}
+	w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {csrf}, "reason": {"ticket 42"}}, hdr)
+	b := w.Body.String()
+	if w.Code != http.StatusOK || len(d.decided) != 0 {
+		t.Fatalf("the first click must approve nothing: %d %v", w.Code, d.decided)
+	}
+	for _, want := range []string{"Nothing has been approved yet", `name="confirm" value="1"`, `value="ticket 42"`, "480", "Back, approve nothing"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("confirm page lacks %q", want)
+		}
+	}
+	if strings.Contains(b, xss) {
+		t.Fatal("arguments must be escaped on the confirm page")
+	}
+	// The confirm step is still a POST under the CSRF check.
+	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"confirm": {"1"}}, hdr); w.Code != http.StatusForbidden || len(d.decided) != 0 {
+		t.Fatalf("confirm without CSRF: %d", w.Code)
+	}
+	if _, b := flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}, "confirm": {"1"}, "reason": {"ticket 42"}}); len(d.decided) != 1 || !strings.Contains(b, "ap-1: approved") {
+		t.Fatalf("the second click approves: %v", d.decided)
+	}
+	// Denying is never slowed down, and other classes need one click.
+	d.decided = nil
+	if flashOf(t, h, hdr, "/approvals/ap-1/deny", url.Values{"csrf": {csrf}, "reason": {"no"}}); len(d.decided) != 1 {
+		t.Fatal("deny takes one step")
+	}
+	d.snap.AgentPolicies[0].Spec.ToolClasses[0].Class = "write"
+	d.decided = nil
+	if flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}); len(d.decided) != 1 {
+		t.Fatal("a write tool takes one step")
+	}
+}
+
+func TestAlertCooldownAndQueryCap(t *testing.T) {
+	now := time.Now()
+	v := BuildAlerts([]AlertRule{{Name: "r", Window: "10m", Cooldown: "1h", Threshold: 1, LastFired: now.Add(-10 * time.Minute)},
+		{Name: "old", Window: "10m", Cooldown: "1h", Threshold: 1, LastFired: now.Add(-3 * time.Hour)}}, nil, nil, now)
+	if q := v.Rules[0].QuietUntil; v.Rules[0].Name != "r" || !q.Equal(now.Add(50*time.Minute)) || !v.Rules[1].QuietUntil.IsZero() {
+		t.Fatalf("a firing rule says when it can fire again: %+v", v.Rules)
+	}
+	d := newFake()
+	_, h, hdr := local(t, d)
+	b := do(h, "GET", "/findings?q="+strings.Repeat("a", MaxQuery+1), nil, hdr).Body.String()
+	if len(d.searches) != 0 || !strings.Contains(b, "longer than 2000 characters") {
+		t.Fatal("an over-long query must not reach the store")
 	}
 }

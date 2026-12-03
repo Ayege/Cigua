@@ -270,7 +270,7 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 func TestPagesReadOnlyTheSourcesTheyShow(t *testing.T) {
 	d := newFake()
 	_, h := newServer(t, d, Auth{LocalToken: "tok"})
-	for p, want := range map[string]Need{"/approvals": 0, "/findings": 0, "/inventory": NeedInventory, "/detectors": NeedConfig | NeedScorecards, "/": NeedAll} {
+	for p, want := range map[string]Need{"/approvals": NeedConfig, "/findings": 0, "/inventory": NeedInventory, "/detectors": NeedConfig | NeedScorecards, "/": NeedAll} {
 		d.needs = nil
 		do(h, "GET", p, nil, cookie)
 		if len(d.needs) != 1 || d.needs[0] != want {

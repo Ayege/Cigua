@@ -95,16 +95,17 @@ flowchart LR
 | Module | What you get | Status |
 |---|---|---|
 | **AI Gateway** | Envoy Gateway integration, authN, provider routing and failover (OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral, self-hosted: [providers](docs/providers.md)), rate limits, per-route token budgets, token and cost metrics, MCP OAuth 2.1 enforcement point | ✅ |
-| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded. Opt-in session assessment catches attacks that only show across turns: crescendo escalation, probing after blocks, slow exfiltration | ✅ |
+| **Runtime Guard** | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topic guardrails, system-prompt leakage, exfiltration through rendered URLs, malicious, typosquatted and hallucinated package installs. Three modes: network (Envoy `ext_proc`), API (Scan API), local proxy. Streamed replies can be inspected in windows so tokens reach the user as they are checked. k-of-n detector ensembles per detection. ROT13 and reversed text are decoded when the text reads as encoded. Opt-in session assessment catches attacks that only show across turns: crescendo escalation, probing after blocks, slow exfiltration. Traffic the guard cannot read one way is refused, not guessed: ambiguous JSON-RPC envelopes, duplicate keys in a stream event, bad Bedrock event-stream frames, streams over the size and event limits | ✅ |
+| **Cloud guardrails (optional)** | A Tier D plugin that calls Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation behind the same detector contract. Off by default, because it sends content out of the cluster; a failed backend is an error, not a clean result | ◐ tested against fakes, not live accounts |
 | **Multimodal** | Images (OCR), audio (speech-to-text) and documents (PDF and Office, including hidden text) turned into text once, by sandboxed extractor plugins, so every detector covers them. Remote URLs are never fetched | ◐ mostly done |
-| **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals, credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
+| **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals (single use even under concurrent identical calls, at most 100 undecided per agent, API keys see only the agents they are bound to), credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
-| **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak integration | ✅ |
+| **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets plus Azure OpenAI, Bedrock, Gemini and Cohere, 0–100 risk score, PR gate on regression that also fails when probes could not reach the target, nightly Argo campaigns, garak integration | ✅ |
 | **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
-| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) and expiring suppressions | ✅ |
-| **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals, alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources. Backstage plugin with the same tabs; SIEM pipelines for Splunk, Elastic, Datadog, Sentinel, SecOps and Security Lake ([integrations](docs/integrations.md)); OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
-| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton wrappers, Python Scan API client with LangChain, OpenAI Agents SDK, LiteLLM and Claude Agent SDK hooks, local guard for AI coding assistants, Cigua MCP server | ✅ |
+| **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) with delivery tracked per channel, retried with backoff and restored after a restart, and expiring suppressions | ✅ |
+| **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals (two-step for privileged tools, reason required to deny), alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources; for every change other than an approval, the audited CLI command with its values filled in ([UX specification](docs/console-ux-spec.md)). Backstage plugin with the same tabs; SIEM pipelines for Splunk, Elastic, Datadog, Sentinel, SecOps and Security Lake ([integrations](docs/integrations.md)); OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
+| **Developer surface** | CLI, pre-commit hooks, GitHub Actions (scan, red-team gate), GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton wrappers with an installer that verifies the release checksum and its signature, Python Scan API client with LangChain, OpenAI Agents SDK, LiteLLM and Claude Agent SDK hooks (a redact verdict is never read as allow; `fail_open` covers outages only), local guard for AI coding assistants, Cigua MCP server | ✅ |
 
 Full parity checklist with the engine behind each feature:
 [docs/feature-map.md](docs/feature-map.md).
@@ -127,7 +128,20 @@ actual binaries and detector plugins.
 Every list filters (search, selects, chips) and every table downloads as
 CSV or JSON with the rows the filters match.
 
-Approvers decide held tool calls there (a denial needs a reason), and pages show the audited CLI command for every other change with its values filled in. The screenshots are the console
+Approvers decide held tool calls there:
+- a denial needs a reason, and it is recorded with the approver's name;
+- a call to a tool its AgentPolicy classes `privileged` is approved in two
+  steps, so the approver reads the exact arguments once more;
+- the page can reload itself while nothing is waiting.
+
+Approving and denying are the console's only actions. For every other
+change (quarantine an agent, remove a suppression, report a false positive)
+the page shows the audited CLI command with its values filled in and quoted
+for the shell. A mistyped search field gets a "did you mean", and on a
+narrow screen the navigation folds behind a Menu toggle. All of it works
+without JavaScript.
+
+The screenshots are the console
 against `examples/guard/config`, the committed Bench scorecards, a
 compliance report and an audit log written by the CLI, and approvals from a
 stand-in Scan API.
@@ -221,7 +235,12 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + 
 # optional console behind your gateway's OIDC (only the gateway may reach it):
 #   --set console.enabled=true --set console.approverGroups=security-oncall
 #   search and timelines: --set store.enabled=true --set console.queryKeySecret=NAME
+# upgrading: apply the CRDs first, then helm upgrade (the chart refuses otherwise)
+#   kubectl apply -f deploy/helm/cigua/crds
 ```
+
+CRDs are `cigua.dev/v1beta1`; `v1alpha1` files still load, with a
+deprecation warning ([compatibility and upgrades](docs/compatibility.md)).
 
 **Protect a CI pipeline:**
 
@@ -230,6 +249,13 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + 
 - uses: ayege/cigua/actions/redteam@<sha>     # risk-regression gate on preview envs
   with: {target: "${{ env.PREVIEW_URL }}/v1", baseline: baseline/redteam-report.json}
 ```
+
+The red-team gate fails when probes could not reach the target (a wrong
+key, throttling, a 5xx), instead of scoring them as resisted attacks; allow
+some with `max-probe-errors`. Templates for GitLab, Azure DevOps, Jenkins,
+Bitbucket and Tekton are in [`actions/`](actions/); they install the CLI
+with `actions/install-cigua.sh`, which checks the archive against the signed
+release checksums.
 
 **Produce compliance evidence:**
 
@@ -249,6 +275,9 @@ make bench-gate    # Cigua Bench regression gate (Coraza + built-in scanners)
 make docs-test     # run every user guide end to end and check its output
 make docs-serve    # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
 make proto         # regenerate gRPC stubs (buf)
+make proto-breaking  # buf breaking against the base branch
+make vuln          # govulncheck on the shipped binaries
+make build-fips    # FIPS 140-3 build (make test-fips runs the tests against it)
 ```
 
 ## Architecture
@@ -323,7 +352,10 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 
 | Area | Supported |
 |---|---|
-| LLM APIs | OpenAI Chat Completions, Open Responses, Anthropic Messages, Gemini (multimodal parts), SSE streams, any OpenAI-compatible endpoint |
+| LLM APIs | OpenAI Chat Completions and embeddings, Open Responses, Azure OpenAI deployments, Anthropic Messages (also on Vertex), Bedrock Converse and InvokeModel (including the binary event stream), Gemini and Vertex `generateContent`, Cohere v2, SSE and NDJSON streams, any OpenAI-compatible endpoint ([providers](docs/providers.md)) |
+| Agent frameworks | LangChain and LangGraph, OpenAI Agents SDK, LiteLLM, Claude Agent SDK, any Python tool function (hooks in the Python SDK) |
+| CI systems | GitHub Actions, GitLab CI, Azure DevOps, Jenkins, Bitbucket Pipelines, Tekton |
+| SIEM, ticketing and on-call | Splunk, Elastic, Datadog, Microsoft Sentinel, Google SecOps, Amazon Security Lake (OTel Collector pipelines); Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow ([integrations](docs/integrations.md)) |
 | Agent protocols | Model Context Protocol (MCP, with OAuth 2.1), Agent2Agent (A2A), Agent Skills, AGENTS.md |
 | Gateways | Envoy Gateway (validated), standalone Envoy; agentgateway, Agent Router and Istio ambient via `ext_proc` |
 | Identity & policy | SPIFFE/SPIRE, JWT and OIDC (via gateway), OPA/Rego, Kyverno `ImageValidatingPolicy`, RFC 8693 token exchange |
@@ -340,6 +372,10 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
   - cosign keyless-signed images, SLSA build provenance and SBOMs;
   - digest-pinned release values (`values-digests.yaml`, `requireDigest`);
   - govulncheck on every shipped binary in CI;
+  - build tools pinned to versions, not `@latest`;
+  - an installer that refuses an archive whose checksum or signature does
+    not verify;
+  - FIPS 140-3 builds (`make build-fips`);
   - OpenSSF Scorecard.
 
   See the [security self-assessment](docs/security-self-assessment.md).
@@ -349,7 +385,11 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
   - hot-reloaded guard configuration;
   - least-privilege RBAC generated from code;
   - NetworkPolicies that cut detector egress;
-  - a read-only console.
+  - a console that reads everything and changes one thing: an approver's
+    decision on a held tool call;
+  - versioned APIs with a written
+    [compatibility, deprecation and upgrade policy](docs/compatibility.md),
+    and `buf breaking` on the plugin contract in CI.
 - **Highly available:**
   - guard replicas share approvals, grants, grant counters and the kill
     switch through Kubernetes resources, with compare-and-swap so nothing is
@@ -364,7 +404,8 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
   - verdict, detection, latency, token and cost metrics; alert rules;
     Grafana;
   - OCSF findings to your SIEM;
-  - a hash-chained audit log of approvals, grants and quarantines.
+  - a hash-chained audit log of approvals, grants and quarantines;
+  - alert delivery recorded per rule and channel in the decision log.
 - **Measured:** [Cigua Bench](docs/bench.md) publishes detector and scanner
   scorecards ([baseline](bench/reports/2026-12-02-baseline.md),
   [after fixes](bench/reports/2026-12-02-after-fixes.md)) and gates
@@ -390,6 +431,9 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/siem.sh` | One OCSF finding reaches the Splunk, Elastic and Datadog intake APIs through the OTel Collector pipelines (fakes; runs in CI, not yet run locally) |
 | `hack/e2e/upgrade.sh` | Helm upgrade from the previous release to the working tree on kind: objects from before read at `v1beta1` and `v1alpha1`, the operator renders them, storage migration, rollback (`compat` workflow on Kubernetes 1.35–1.37; not yet run) |
 | `go test ./internal/wiring -run TestChaos` | A real gRPC detector made slow, failing, killed and restarted: tool calls block, chat does not, every inspection ends within 2 s, detection resumes |
+| `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
+| `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
+| `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
@@ -431,6 +475,24 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   ([ADR-0036](docs/adr/0036-session-assessment.md), Phase 18 started):
   crescendo escalation (`CG-MT-001`), probing after blocks (`CG-MT-002`)
   and slow exfiltration (`CG-EXF-003`), opt-in per profile.
+
+- Console pages that say what to do next
+  ([ADR-0033](docs/adr/0033-console-pages-and-api-tokens.md) item 13, from
+  the [UX specification](docs/console-ux-spec.md)): a reason to deny, two
+  steps to approve a privileged tool call, prefilled CLI commands, search
+  hints, a navigation that folds on small screens.
+- A pre-production review of Phase 11 and the code around it. Its fixes
+  include:
+  - a tool call posted to a provider path no longer skips tool-call policy;
+  - text inside a tool result can no longer pass as system instructions;
+  - the red-team gate no longer passes when nothing was tested;
+  - a single-use approval can no longer be used by concurrent identical
+    calls;
+  - the Python SDK no longer reads an unknown reply, or a redact verdict,
+    as allow;
+  - the installer and CI templates verify what they download.
+
+  The full list is in the [changelog](CHANGELOG.md).
 
 **Mostly done:**
 - Phase 11, vendor integrations
@@ -501,15 +563,18 @@ Open decisions are in the
 | [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
 | [Runtime guard & gateway](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) | Modes, protocols, encodings, built-in detectors, extraction, actions, limits, gateways |
 | [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) | Identity, tool policy, approvals, information-flow control, grants, plans, kill switch, containment, credential broker |
+| [Providers](docs/providers.md) · [Integrations](docs/integrations.md) | LLM providers and wire formats; SIEM pipelines, alert channels, framework hooks, CI systems, cloud guardrails |
 | [Console](docs/console.md) | Built-in web console: local and Helm, every page, sources and flags, security model |
+| [Console UX specification](docs/console-ux-spec.md) | Workflows, every screen with its layout, states, edge cases and on-screen text, and a component inventory, for wireframes and front-end work |
 | [Compliance](docs/compliance.md) | Control frameworks, evidence, OSCAL reports, AI system register, system cards, audit log |
 | [Search](docs/query.md) | Query language, fields, saved views, CLI and Scan API, store and retention, alerts and suppressions |
+| [Operations](docs/operations.md) · [Compatibility](docs/compatibility.md) · [Production readiness](docs/production-readiness.md) | HA, SLOs, runbooks, key rotation, backups; API versions, deprecation and upgrades; every production gap with its exit test |
 | [Testing guide](docs/testing-guide.md) | Launch readiness and a hands-on test of every feature, with expected results |
 | [Security-critical code](docs/security-critical-code.md) and [review checklist](docs/review-checklist.md) | Invariants per security-critical area, owners and how to review changes to them |
 | [How Cigua stays current](docs/threat-intel.md) | Threat data versus detection logic, the threat-intel cache, and how vulnerable, malicious, typosquatted and hallucinated packages are detected |
 | [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Cigua Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
-| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) | Parity and plans |
+| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) | Parity, plans, deferred items and every change |
 | [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md), [black-box test and gap closure](docs/sessions/2026-12-02-gap-closure.md) | Security design, decisions, open items |
 
 <details>
@@ -520,6 +585,7 @@ contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter), OCSF pro
 catalog/     detection taxonomy, control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks), LLM provider catalog
 core/        domain, use cases, ports: standard library only
 adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web console), outbound, presenters
+actions/     GitHub Actions (scan, red-team gate), CI templates (GitLab, Azure DevOps, Jenkins, Bitbucket, Tekton), verified installer
 cmd/         cigua, cigua-guard, cigua-operator, cigua-worker, cigua-broker
 api/         CRD types (cigua.dev/v1beta1; v1alpha1 served, deprecated)
 policies/    Rego bundle

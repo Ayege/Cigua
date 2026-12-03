@@ -13,7 +13,7 @@
 <thead><tr><th scope="col">Plugin</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Runs</th><th scope="col">Detection ids</th></tr></thead><tbody>
 {{range $v.Plugins}}{{$p := .Plugin}}<tr>
   <td><strong>{{$p.Name}}</strong>{{if $p.Namespace}}<div class="small muted">{{$p.Namespace}}</div>{{end}}</td>
-  <td><span class="pill">{{$p.Spec.Kind}}</span></td>
+  <td><span class="pill">{{$p.Spec.Kind}}</span>{{if $p.Spec.Shadow}} <span class="pill warnc" title="Runs beside the live detector and never changes a verdict (ADR-0035)">shadow</span>{{if $p.Spec.Replaces}}<div class="small muted">candidate for {{$p.Spec.Replaces}}</div>{{end}}{{end}}</td>
   <td><div class="pills">{{if $p.Status.Ready}}<span class="st pass">ready</span>{{else}}<span class="st fail">not ready</span>{{end}}{{if $p.Status.Verified}}<span class="st pass">verified</span>{{else}}<span class="st warn">unverified</span>{{end}}</div></td>
   <td class="small">{{if $p.Spec.Image}}<code title="{{$p.Spec.Image}}">{{short $p.Spec.Image 48}}</code>{{if not .Pinned}} <span class="warnc">not pinned</span>{{end}}{{else if $p.Spec.Endpoint}}<code>{{$p.Spec.Endpoint}}</code>{{else}}<code>{{join $p.Spec.Command " "}}</code>{{end}}</td>
   <td class="small">{{if .IDs}}{{.Covered}} of {{len .IDs}} meet target<div>{{range .IDs}}<a href="/detectors/{{.}}"><code>{{.}}</code></a> {{end}}</div>{{else}}<span class="muted">none reported</span>{{end}}</td>

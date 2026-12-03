@@ -306,6 +306,7 @@ func level(f float64) int {
 // ApprovalsView splits approvals into pending and recently decided.
 type ApprovalsView struct {
 	Pending, Decided []domain.Approval
+	Privileged       map[string]bool // pending ids whose tool is classed privileged: approving asks to confirm
 	Configured       bool
 	Error            string
 	Filters          FilterBar

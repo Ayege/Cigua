@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Helpers that make a page say what to do next: commands filled in with the
@@ -17,6 +19,9 @@ import (
 // IntelStaleAfter is how old the advisory cache may be before the threat
 // intel page warns that advisories may be missing.
 const IntelStaleAfter = 7 * 24 * time.Hour
+
+// decisionApprove is the approve decision in the POST path.
+const decisionApprove = "approve"
 
 // WatchSeconds is how often the approvals page reloads in watch mode.
 const WatchSeconds = 30
@@ -50,7 +55,7 @@ func shellArg(v, placeholder string) string {
 // two common refusals get a sentence that says what happened to the call.
 func decisionFlash(decision, id string, err error) string {
 	if err == nil {
-		return "Approval " + id + ": " + map[string]string{"approve": "approved", "deny": "denied"}[decision]
+		return "Approval " + id + ": " + map[string]string{decisionApprove: "approved", "deny": "denied"}[decision]
 	}
 	msg := err.Error()
 	switch {
@@ -152,4 +157,59 @@ func (s *Server) named(ctx context.Context, name string) []Link {
 		}
 	}
 	return out
+}
+
+// ConfirmView is the confirm step before approving a privileged tool call.
+type ConfirmView struct {
+	Approval domain.Approval
+	Reason   string // what the approver typed on the first step
+	Watch    bool   // return to the approvals page in watch mode
+}
+
+// privilegedCall reports whether a policy that names the agent classes the
+// call's tool as privileged (ADR-0016), by the first class that matches, as
+// app.ClassOf does. A tool no class names is privileged to the guard (fail
+// closed), but not here: asking to confirm every call of a policy without
+// classes would teach approvers to click through.
+func privilegedCall(policies []*v1alpha1.AgentPolicy, a domain.Approval) bool {
+	star := func(s string) string {
+		if s == "" {
+			return "*"
+		}
+		return s
+	}
+	for _, p := range policies {
+		names := false
+		for _, g := range p.Spec.Agents {
+			if domain.GlobMatch(g, a.Agent) {
+				names = true
+				break
+			}
+		}
+		if !names {
+			continue
+		}
+		for _, c := range p.Spec.ToolClasses {
+			if domain.GlobMatch(star(c.Server), a.Server) && domain.GlobMatch(star(c.Tool), a.Tool) {
+				return domain.ToolClassName(c.Class) == domain.ClassPrivileged
+			}
+		}
+	}
+	return false
+}
+
+// pendingPrivileged returns the pending approval id when its tool is classed
+// privileged. Any failure to find out means no confirm step: the guard still
+// decides whether the approval is valid.
+func (s *Server) pendingPrivileged(ctx context.Context, id string) (domain.Approval, bool) {
+	as, err := s.Data.Approvals(ctx)
+	if err != nil {
+		return domain.Approval{}, false
+	}
+	for _, a := range BuildApprovals(as).Pending {
+		if a.ID == id {
+			return a, privilegedCall(s.Data.Snapshot(ctx, NeedConfig).AgentPolicies, a)
+		}
+	}
+	return domain.Approval{}, false
 }

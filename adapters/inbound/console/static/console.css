@@ -228,6 +228,8 @@ details>summary{cursor:pointer;color:var(--muted);margin:8px 0}
 /* the menu toggle exists only on small screens; it is a checkbox, so it needs no script */
 .navt,.navl{display:none}
 .watch{margin:-4px 0 12px}
+/* long tool arguments scroll inside the card; the digest above stays in view */
+.approval pre{max-height:22rem}
 @media (max-width:1000px){
   body{flex-direction:column}
   .side{width:auto;height:auto;position:static;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}

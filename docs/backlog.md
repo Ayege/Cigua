@@ -67,8 +67,8 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B39 | No confirm step before approving a destructive tool call | One click runs the held call. The console cannot tell a destructive call from a harmless one: AgentPolicy rules have no such marker, and a confirm step on every approval would slow the on-call approver | Decide the marker first (a rule field such as `destructive: true`, or reuse the tool class from the catalog), carry it on `domain.Approval`, then add a no-script confirm page for marked calls |
-| B40 | The new console behavior has no screenshot or browser check | The Menu toggle and watch mode were tested through the handlers and templates, not in a browser | Open `cigua ui` at under 1000 px and with `?watch=1`; refresh `docs/assets/console-approvals.png` |
+| B39 | The Menu toggle's open state and the confirm page have no browser check | Headless Chrome screenshots confirmed the layout at 700 px (menu closed) and 1300 px; the open menu, watch mode and the confirm page were tested through handlers and templates only | Open `cigua ui --scan-api URL` with a held privileged call at under 1000 px; refresh `docs/assets/console-approvals.png` |
+| B40 | The confirm step skips tools without a class | The guard treats an unclassified tool as privileged, the console does not ask to confirm it | Add a posture rule that reports AgentPolicies with `requireApproval` tools and no `toolClasses` entry for them |
 
 ## Runtime guard
 

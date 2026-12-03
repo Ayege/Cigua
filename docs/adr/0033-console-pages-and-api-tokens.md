@@ -183,9 +183,19 @@ Three more problems:
     - Threat intel warns when the cache is over 7 days old.
     - Under 1000 px the navigation folds behind a checkbox toggle.
 
-    Not done: a confirm step for destructive approvals. AgentPolicy has no
-    field that marks a tool call as destructive, and confirming every
-    approval would slow the on-call approver (backlog B39).
+    - Approving a call to a tool classed `privileged` takes two steps. The
+      marker is the policy's own `toolClasses` (ADR-0016), so there is no
+      new field. The first POST renders the call alone and decides nothing;
+      the second carries `confirm=1`. Both pass the CSRF and approver
+      checks. Only an explicit class counts: an unclassified tool is
+      privileged to the guard (fail closed), but a confirm step on every
+      call would be clicked through. The approvals page now reads
+      AgentPolicies (`NeedConfig`). The step is a guard against a slip, not
+      a control: the guard, not the console, decides what an approval
+      allows.
+    - A firing alert rule shows when its cooldown ends; shadow plugins are
+      marked; search queries over 2,000 characters are refused before the
+      store is called.
 
 ## Consequences
 

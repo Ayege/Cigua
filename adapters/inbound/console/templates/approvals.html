@@ -15,6 +15,7 @@
   <div class="ah"><h3 id="ap-{{.ID}}"><span class="pill">{{.Server}}</span> {{.Tool}}</h3><div class="small"><span class="muted">requested {{template "ago" .Created}} ·</span> {{if urgent .ExpiresAt}}<span class="pill warnc">expires {{template "until" .ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" .ExpiresAt}}</span>{{end}}</div></div>
   <div class="ag"><span class="muted">agent</span> <a href="/activity?agent={{.Agent}}"><code>{{.Agent}}</code></a></div>
   <div class="ag"><span class="muted">why held</span> {{.Reason}}</div>
+  {{if index $b.Privileged .ID}}<div class="ag"><span class="muted">tool class</span> <span class="pill warnc">privileged</span> <span class="muted small">approving asks you to confirm</span></div>{{end}}
   <div class="ag"><span class="muted">approval</span> <code>{{.ID}}</code></div>
   <div class="ag"><span class="muted">args digest</span> <code class="small cmd">{{digest .Arguments}}</code></div>
   <h4 class="args-h" id="args-{{.ID}}">Exact arguments</h4>
