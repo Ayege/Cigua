@@ -69,3 +69,15 @@
 {{end}}
 
 {{define "flags"}}{{range .}}<span class="pill warnc">{{.}}</span> {{end}}{{end}}
+
+{{/* A page's filter bar (FilterBar): search, selects, active filters and how many rows match. */}}
+{{define "filterbar"}}{{$f := .}}<form class="filters" method="get" role="search" aria-label="Filter {{$f.Label}}">
+  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$f.Query.Get "q"}}" placeholder="{{$f.Placeholder}}"></div>
+  {{range $f.Selects}}<div>{{template "select" (list .Key .Label .Options)}}</div>{{end}}
+  <div class="actions"><button type="submit" class="primary">Apply</button></div>
+</form>
+{{template "chips" (list $f.Chips $f.Path)}}{{if $f.Active}}<p class="muted small" role="status">{{$f.Shown}} of {{$f.Total}} match</p>{{end}}{{end}}
+
+{{/* Download links for one table: (list query table label). The download has every filtered row, not just this page. */}}
+{{define "export"}}{{$q := index . 0}}{{$t := index . 1}}<p class="export small"><span class="muted">Download {{index . 2}}, every matching row:</span>
+<a href="{{exportHref $q $t "csv"}}" download>CSV</a> · <a href="{{exportHref $q $t "json"}}" download>JSON</a></p>{{end}}

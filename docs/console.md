@@ -102,6 +102,35 @@ How the pages behave:
   matching records: `/findings?q=…` directly, `/decisions?q=…` through a
   redirect to the decision log.
 
+### Filters and downloads
+
+Every list page filters with the same bar: a search box, selects for the
+fields worth narrowing (status, severity, kind, protocol, gate, trust
+state, decision, rule state), the active filters as removable chips and
+"N of M match". Filters live in the URL, so a filtered page can be
+bookmarked or shared.
+
+| Page | Filters |
+|---|---|
+| Routes | search, protocol, risks (with / none) |
+| Plugins | search (name, image, detection id), kind, state (ready, not ready, unverified, not pinned) |
+| Agents | search (policy, agent id, profile, tool), default action |
+| Red team | search (name, target, suite), gate (passed, failed, not run) |
+| Approvals | search (agent, server, tool, approver), decision (decided calls only) |
+| Alerts | search (rule, view, query, reason), rule state |
+| Quarantines | search (agent, reason, tool, who) over quarantines and grants |
+| Supply chain | search over every section, trust state |
+| Detectors, inventory, threat intel, benchmarks, attack library, audit | as before (search, selects, sort, paging) |
+
+Every table can be downloaded as CSV or JSON from the link under it
+(`?format=csv|json&table=NAME`). A download holds every row that matches
+the page's filters, not only the page shown, up to 10,000 rows, and is
+built by the same code as the page. Findings and decisions still download
+through the findings store (CSV, OCSF, SARIF). What a download never
+holds: tool-call arguments of approvals, probe prompts and canaries,
+credentials. CSV cells that start with `=`, `+`, `-` or `@` are prefixed
+with `'` so a spreadsheet does not run them as formulas.
+
 ![Approvals](assets/console-approvals.png)
 
 ![Alerts and suppressions](assets/console-alerts.png)
@@ -178,7 +207,8 @@ sign-in.
 | API tokens | Read-only and accepted on `/api/v1/` only (coverage, routes, supply chain, threat intel, tool calls, plugins, benchmarks, attack library). They cannot open pages, search records or decide |
 | CSRF | A per-user HMAC token on every POST, plus an Origin check |
 | XSS | `html/template` escaping; CSP `default-src 'none'` with no inline script or style |
-| Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL |
+| Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL. Download links keep only known filter parameters |
+| Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |
 | Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` |
 | Keys | The approver and query keys stay on the server. The query key is read-only |
 | Audit | Every decision is logged with the console user. The Scan API records the console's approver key, with the user in the reason (`[console:<user>]`) |

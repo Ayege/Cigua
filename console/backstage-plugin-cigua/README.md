@@ -3,7 +3,10 @@
 Cigua's second front end (ADR-0008, ADR-0025), for teams that already run
 Backstage. It reads the same data as the built-in console. Each tab loads its
 own source, so one failing source shows a warning in its tab and never blanks
-the page.
+the page. Every table has search, select filters on the columns worth
+narrowing, and an export menu (CSV or JSON of the rows that match, every
+page; cells starting with `=`, `+`, `-` or `@` are neutralized for
+spreadsheets).
 
 | Tab | Shows | Source |
 |---|---|---|

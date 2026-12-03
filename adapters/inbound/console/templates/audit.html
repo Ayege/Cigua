@@ -21,7 +21,7 @@
 {{if $b.Entries}}<div class="tw" {{template "tw" "Audit log entries, newest first"}}><table><caption class="sr">Audit log entries, newest first</caption><thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Subject</th><th scope="col">Detail</th><th scope="col">Hash</th></tr></thead><tbody>
 {{range $b.Entries}}<tr><td>{{.Seq}}{{if le .Seq $l.Covered}} <span class="good small" title="committed by a signed checkpoint">✓</span>{{end}}</td><td class="small nowrap">{{stamp .Record.Time}}</td><td>{{.Record.Actor}}</td><td><code>{{.Record.Action}}</code></td><td class="small">{{.Record.Subject}}</td>
 <td class="small">{{range $k, $v := .Record.Detail}}<div><span class="muted">{{$k}}</span> {{$v}}</div>{{end}}</td><td class="small"><code class="cmd" title="{{.Hash}}">{{short .Hash 12}}</code></td></tr>{{end}}
-</tbody></table></div>{{template "pager" $b.Pager}}{{else}}<p class="empty">{{if $l.Entries}}No entry matches the filter.{{else}}The audit log is empty.{{end}}</p>{{end}}
+</tbody></table></div>{{template "pager" $b.Pager}}{{template "export" (list $.Query "audit" "audit entries (with chain hashes)")}}{{else}}<p class="empty">{{if $l.Entries}}No entry matches the filter.{{else}}The audit log is empty.{{end}}</p>{{end}}
 <p class="muted small foot">Verify offline with <code>cigua audit verify</code>. A ✓ marks entries a signed checkpoint commits to.</p></div>
 {{end}}{{end}}
 {{end}}

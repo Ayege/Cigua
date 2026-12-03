@@ -308,6 +308,7 @@ type ApprovalsView struct {
 	Pending, Decided []domain.Approval
 	Configured       bool
 	Error            string
+	Filters          FilterBar
 }
 
 // BuildApprovals sorts pending approvals oldest first (the most urgent) and
@@ -340,6 +341,7 @@ type AgentsView struct {
 	Policies   []*v1alpha1.AgentPolicy
 	Profiles   []*v1alpha1.SecurityProfile
 	Unpolicied []v1alpha1.AIAsset // agent assets no AgentPolicy covers (CG-POS-010)
+	Filters    FilterBar
 }
 
 // governs reports whether policy p names agent id.
