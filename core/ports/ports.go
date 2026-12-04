@@ -341,6 +341,47 @@ type FeedbackStore interface {
 	Put(ctx context.Context, c domain.FeedbackCase) error
 }
 
+// Errors of bounded stores.
+var (
+	// ErrCapacity: the store is full of live entries and refuses a new one;
+	// it never evicts a live entry to make room.
+	ErrCapacity = errors.New("the store is full of live entries")
+	// ErrLimit: the owner (an agent) holds as many live entries as allowed.
+	ErrLimit = errors.New("the owner has reached its limit of live entries")
+	// ErrExists: a live entry already exists under the key.
+	ErrExists = errors.New("a live entry already exists")
+)
+
+// ProvenanceStore keeps, per agent session, keyed hashes of the values seen
+// in content and the label each was seen under (information-flow control,
+// ADR-0016, ADR-0040). Value extraction and hashing stay in the core.
+//
+// Record adds values under one label and renews that label until now+ttl.
+// A label that expired starts empty. A full value set keeps what it has and
+// reports the label as Saturated; a store full of live sessions refuses a
+// new session with ErrCapacity and never evicts a live one. Lookup reports
+// the session's live labels, the saturated ones, and the live labels each of
+// hashes was seen under.
+type ProvenanceStore interface {
+	Record(ctx context.Context, key domain.ProvenanceKey, rec domain.ProvenanceRecord, now time.Time, ttl time.Duration) error
+	Lookup(ctx context.Context, key domain.ProvenanceKey, hashes []domain.ValueHash, now time.Time) (domain.ProvenanceView, error)
+}
+
+// PlanLimits bound a PlanStore: live plans in all (Max) and per agent.
+type PlanLimits struct{ Max, PerAgent int }
+
+// PlanStore keeps task plans (Phase 17.6, ADR-0040). Create stores a plan
+// unless a live one exists for its agent and session (ErrExists, with the
+// live plan). Replace stores it whether or not one exists. A plan under a
+// new key is refused with ErrCapacity when the store holds lim.Max live
+// plans, or ErrLimit when its agent holds lim.PerAgent; a live plan is never
+// evicted. A plan is live until its ExpiresAt. Get returns the live plan.
+type PlanStore interface {
+	Create(ctx context.Context, p domain.Plan, now time.Time, lim PlanLimits) (domain.Plan, error)
+	Replace(ctx context.Context, p domain.Plan, now time.Time, lim PlanLimits) (domain.Plan, error)
+	Get(ctx context.Context, agent, session string, now time.Time) (domain.Plan, bool, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

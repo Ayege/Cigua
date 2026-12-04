@@ -17,6 +17,11 @@ type ToolCall struct {
 	Protocol  Protocol
 	// Session is the task or session the call belongs to (plan conformance).
 	Session string
+	// ParentAgent and ParentSession name the task that started this one (a
+	// sub-agent): the parent's flow state counts for this call too. Inbound
+	// adapters set them only after checking that the caller may act for
+	// ParentAgent.
+	ParentAgent, ParentSession string
 	// ArgsInspected is set when the adapter already ran the detectors on the
 	// arguments (the guard inspects every TOOL_CALL segment), so the use
 	// case does not inspect them a second time.
@@ -112,6 +117,9 @@ type ArgConstraint struct {
 	Enum      []string // allowed values
 	MaxLength int      // max length of the string form; 0 = unlimited
 	Deny      []string // substrings that must not appear
+	// Explain is ArgExplainExempt for prose that explained mode does not
+	// require to be explained (taint matching still applies); "" otherwise.
+	Explain string
 }
 
 // ToolRule matches tool calls. Server and Tool accept "*" globs.
@@ -134,7 +142,11 @@ type AgentPolicy struct {
 	// Information-flow control (ADR-0016).
 	ToolClasses        []ToolClass
 	FlowMode           string   // approve (default), strict, monitor
+	FlowMatch          string   // taint (default), explained
 	EgressDestinations []string // hosts egress tools may reach after untrusted content
+	// TrustedValues are policy constants that explain an argument in
+	// explained mode (account numbers, fixed recipients).
+	TrustedValues []string
 	// Task grants (Phase 17.5).
 	RequireGrant bool
 	Grants       []Grant

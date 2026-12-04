@@ -180,6 +180,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 		x.meta.Agent = header(hm, s.IdentityHeader)
 	}
 	x.meta.Session = header(hm, "x-cigua-session")
+	x.meta.ParentSession = header(hm, "x-cigua-parent-session")
 	x.meta.Peer = header(hm, "x-cigua-peer")
 	if x.meta.Peer == "" {
 		x.meta.Peer = header(hm, ":authority")

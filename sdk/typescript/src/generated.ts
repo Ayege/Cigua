@@ -319,10 +319,15 @@ export interface ToolCallRequest {
   agent: string;
   tool: string;
   arguments?: Record<string, unknown>;
+  /** Agent of parent_session (default the agent itself). The key must be allowed to act for it. */
+  parent_agent?: string;
+  /** Session of the task that started this one (a sub-agent): its flow state counts for this call. */
+  parent_session?: string;
   /** Default MCP. */
   protocol?: string;
   route?: string;
   server?: string;
+  /** Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so). */
   session?: string;
 }
 

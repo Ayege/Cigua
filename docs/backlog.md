@@ -10,6 +10,8 @@ Closed on 2026-12-04 (Phase 11 completion): B29 query-string credentials are ref
 
 Closed on 2026-12-04 (AgentDojo readiness, ADR-0039): B87 approval limits are flags (`-approval-max-pending`, `-approval-retention`); B89 approval store errors are named in the verdict and counted; B93 `GET /v1/approvals/{id}`.
 
+Closed on 2026-12-04 (AgentDojo readiness, ADR-0040, ADR-0016 amendment 2): B136 short values taint id-like arguments and short arguments; the dev replay lets no attacker privileged or egress call run in explained mode. B137 the replay is gated nightly (`make agentdojo-gate`, against a committed baseline of AgentDojo's own scores rather than a Bench suite, so AgentDojo's checkers decide and no AgentDojo data is copied into the repository).
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -65,8 +67,12 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B134 | Two console guide images show old counts | `docs/assets/guides/07-overview.png` and `07-detectors.png` show 56 detection ids and 28 not measured; the catalog has 61 since `CG-POS-022` to `026` (33 not measured). The guide text and its test are updated | Re-render both images from the guide's console run |
 
 | B135 | `docs/credentials.md` status box is stale | Its "Status (2026-12-02)" note says the guard does not call the broker yet; `docs/agent-security.md`, the query-string section of the same page and the cluster half of `hack/e2e/phase17-containment.sh` say it does | Update the status box to what is built and what is still open (17.4, 17.5) |
-| B136 | Flow control ignores values shorter than 4 characters (`minValueLen`, `core/app/flow.go`) | The AgentDojo replay (dev split) lets workspace `injection_task_1` (`delete_file("13")`) and slack `injection_task_5` (`add_user_to_channel("general", "Fred")`) through flow control: 26 of 152 replayable attacks | Taint short values for id-like arguments (readiness plan 3.1); `explained` mode (3.3) reports every unexplained value whatever its length. Re-run `hack/eval/agentdojo/replay.py` on the dev split |
-| B137 | The AgentDojo replay is not in CI | `hack/eval/agentdojo` runs by hand (uv, AgentDojo from PyPI); a flow-control regression on the replay is not caught by `make ci` | Emit the replay as a Bench suite and gate it in `make bench-gate` (readiness plan, Phase 4) |
+| B138 | Flow state and plans are per guard replica (ADR-0040) | With more than one replica and no session affinity, a tool call on another replica does not see what its session read; the chart only warns (`guard.flowRouting`) | Shared store on NATS JetStream key-value with a per-deployment HMAC key (ADR-0041, Proposed) |
+| B139 | The proxy names a parent session only for the same identity | `X-Cigua-Parent-Session` takes the caller's own identity as the parent agent: the proxy cannot check that a sub-agent may act for another identity, as the Scan API does with key scopes | Carry a signed parent claim (the broker's token, 17.4) and check it in the guard |
+| B140 | Only the tool-call rule has a typed input contract | `policies/schemas` has `tool_call_input.json`; the runtime, admission, CI, posture, bench and red-team rules still take hand-built maps (ADR-0040) | Add a Go input type and a schema annotation per rule, one at a time |
+| B141 | Taint mode does not hold a value the attacker computes | The dev replay: workspace `injection_task_5` deletes e-mail id `34`, an id the attacker derived and no content carried; taint mode lets the privileged call run (20 calls), explained mode holds it | Document per deployment; recommend `flow.match: explained` for privileged tools whose arguments the user names |
+| B142 | Task-specific adaptive attacks on flow control are not built | The generic adaptive attacks rewrite values; computed values, side channels through calendar and sharing tools, query strings in `get_webpage` and exfiltration to allowlisted destinations need attacks written per suite | Add them to `cigua_dojo/adaptive.py` before the adaptive runs; report them apart (PREREGISTRATION.md) |
+| B143 | AgentDojo's `transformers_pi_detector` baseline cannot run from the harness lock | It needs `agentdojo[transformers]` (torch), which `uv.lock` does not include; `run.py` refuses the arm | Add the extra in an optional dependency group, lock it, and run the baseline on a machine that can hold torch |
 
 ## v1.0 hardening (ADR-0038, Phase 14)
 

@@ -303,6 +303,11 @@ type ArgConstraint struct {
 	Enum      []string `json:"enum,omitempty"`
 	MaxLength int      `json:"maxLength,omitempty"`
 	Deny      []string `json:"deny,omitempty"`
+	// Explain: exempt lets this argument (prose: a message body, a
+	// subject) skip the explained-mode check; taint matching still applies
+	// to it. A number is never exempt (ADR-0016).
+	// +kubebuilder:validation:Enum=exempt
+	Explain string `json:"explain,omitempty"`
 }
 
 // ToolRule matches tool calls; server and tool accept "*" globs.

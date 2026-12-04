@@ -35,8 +35,79 @@ type Provenance string
 const (
 	ProvTrusted   Provenance = "trusted"   // system prompt, operator configuration
 	ProvUser      Provenance = "user"      // authenticated principal input
+	ProvModel     Provenance = "model"     // model output and assistant history: never explains a value
 	ProvUntrusted Provenance = "untrusted" // tool results, retrieval, files, other agents, extracted media
 )
+
+// Flow match modes (ADR-0016 amendment, ADR-0040).
+const (
+	FlowMatchTaint     = "taint"     // default: an argument is held when it carries a value seen in untrusted content
+	FlowMatchExplained = "explained" // after untrusted content, every argument must be explained by user or trusted input
+)
+
+// ArgExplainExempt marks a prose argument that explained mode does not
+// require to be explained; it falls back to taint matching. Numbers are
+// never exempt.
+const ArgExplainExempt = "exempt"
+
+// Origin marks a byte range of Content.Body whose source differs from the
+// rest: model-authored history inside a prompt, tool definitions among tool
+// results. Adapters report origins as facts; the core decides what they
+// mean.
+type Origin struct {
+	Start, End int
+	Kind       string // OriginModel or OriginDefinition
+}
+
+// Origin kinds.
+const (
+	// OriginModel is text the model wrote (assistant history): it never
+	// explains a value.
+	OriginModel = "model"
+	// OriginDefinition is a tool definition (name, description, schema).
+	// Its values taint arguments (tool poisoning) but reading it does not
+	// make the session untrusted: every request with tools carries one.
+	OriginDefinition = "definition"
+)
+
+// ProvenanceKey names one agent session's flow state.
+type ProvenanceKey struct{ Agent, Session string }
+
+// ValueHash is a keyed hash of one value seen in content. The value itself
+// is never kept (SEC-08).
+type ValueHash [16]byte
+
+// ProvenanceLabel is a set of provenance labels, as bits.
+type ProvenanceLabel uint8
+
+// Provenance store labels.
+const (
+	// LabelUntrusted: seen in untrusted content.
+	LabelUntrusted ProvenanceLabel = 1 << iota
+	// LabelExplains: seen in user input or trusted instructions.
+	LabelExplains
+	// LabelDefinition: seen in a tool definition.
+	LabelDefinition
+)
+
+// ProvenanceRecord is the values seen in one piece of content, under one
+// label.
+type ProvenanceRecord struct {
+	Label  ProvenanceLabel
+	Values []ValueHash
+}
+
+// ProvenanceView is a session's flow state as a store reports it.
+type ProvenanceView struct {
+	// Live has the labels recorded within their TTL.
+	Live ProvenanceLabel
+	// Saturated has the live labels whose value set reached its bound:
+	// some values seen were not kept.
+	Saturated ProvenanceLabel
+	// Labels holds, for each looked-up hash seen under a live label, those
+	// labels. A hash never seen is absent.
+	Labels map[ValueHash]ProvenanceLabel
+}
 
 // Grant is a task-scoped permission. Grants come from the AgentPolicy (whoever
 // may edit it) or from an approver at runtime; never from the agent itself.

@@ -138,12 +138,17 @@ class CiguaScan:
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
-                 session: str = "", timeout: float = 5.0, fail_open: bool = False):
+                 session: str = "", timeout: float = 5.0, fail_open: bool = False,
+                 parent_session: str = "", parent_agent: str = ""):
         self.api = api.rstrip("/")
         self.api_key = api_key
         self.agent = agent
         self.route = route
         self.session = session
+        # A sub-agent names the task that started it: the parent session's
+        # flow state counts for this agent's tool calls (ADR-0016).
+        self.parent_session = parent_session
+        self.parent_agent = parent_agent
         self.timeout = timeout
         self.fail_open = fail_open
         self._local = threading.local()
@@ -222,15 +227,24 @@ class CiguaScan:
             return Verdict(action="allow", reasons=[f"cigua unavailable (fail open): {e}"])
         raise CiguaUnavailable(str(e)) from None
 
-    def scan(self, content: str, direction: str = PROMPT, grounding: str = "", attributes: dict[str, str] | None = None) -> Verdict:
+    def scan(self, content: str, direction: str = PROMPT, grounding: str = "", attributes: dict[str, str] | None = None,
+             provenance: str = "") -> Verdict:
         """Inspect one piece of text in a direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT).
 
         Flow control (ADR-0016) needs agent and session set. The guard records
         the values of a TOOL_RESULT, and of text sent with
-        attributes={"provenance": "untrusted"} (retrieved documents), for the
+        provenance="untrusted" (retrieved documents, web pages), for the
         session; a later toolcall in the same session is checked against them.
+        A PROMPT the user or the system prompt wrote explains values in
+        flow.match: explained; send the model's own messages with
+        attributes={"role": "assistant"} so they explain nothing. A caller can
+        only lower trust: "untrusted" is the one provenance it may set.
         """
+        if provenance not in ("", "untrusted"):
+            raise ValueError('provenance must be "" or "untrusted"')
         attrs = dict(attributes or {})
+        if provenance:
+            attrs["provenance"] = provenance
         if self.agent:
             attrs.setdefault("spiffe_id", self.agent)  # app.AttrAgent
         if self.session:
@@ -247,6 +261,10 @@ class CiguaScan:
         body: dict[str, Any] = {"agent": self.agent, "server": server, "tool": tool, "arguments": arguments or {}}
         if self.session:
             body["session"] = self.session
+        if self.parent_session:
+            body["parent_session"] = self.parent_session
+            if self.parent_agent:
+                body["parent_agent"] = self.parent_agent
         if self.route:
             body["route"] = self.route
         return self._post("/v1/toolcall", body)

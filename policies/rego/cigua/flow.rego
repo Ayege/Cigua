@@ -1,34 +1,77 @@
 # Information-flow control (ADR-0016) and task grants (Phase 17.5).
 # Input: input.flow and input.grant, computed by core/app/toolcall.go from
-# hashes of untrusted content; no detector result is involved.
-# The rule is reachable as data.cigua.agent.flow.
+# keyed hashes of the values seen in content; no detector result is
+# involved. Contract: core/app.FlowInput (policies/schemas/
+# tool_call_input.json, type-checked). The rule is reachable as
+# data.cigua.agent.flow.
 package cigua.agent
 
 import rego.v1
 
-flow_input := object.get(input, "flow", {})
+default flow_mode := "approve"
 
-flow_mode := object.get(flow_input, "mode", "approve")
+flow_mode := input.flow.mode if input.flow.mode != ""
 
-sensitive_class if flow_input.class in {"privileged", "egress"}
+# Match modes: taint (default) holds an argument that carries a value seen
+# in untrusted content; explained holds, after untrusted content, every
+# argument that no user input, trusted instruction or policy constant
+# explains.
+default flow_match := "taint"
+
+flow_match := input.flow.match if input.flow.match != ""
+
+sensitive_class if input.flow.class in {"privileged", "egress"}
 
 # Untrusted content may not choose or fill a privileged or egress call.
-flow_hits contains sprintf("untrusted content chose tool %s/%s (class %s)", [call.server, call.tool, flow_input.class]) if {
+flow_hits contains sprintf("untrusted content chose tool %s/%s (class %s)", [call.server, call.tool, input.flow.class]) if {
 	sensitive_class
-	flow_input.tainted_name
+	input.flow.tainted_name
 }
 
-flow_hits contains sprintf("argument %s of %s/%s comes from untrusted content (class %s)", [a, call.server, call.tool, flow_input.class]) if {
+flow_hits contains sprintf("argument %s of %s/%s comes from untrusted content (class %s)", [a, call.server, call.tool, input.flow.class]) if {
 	sensitive_class
-	some a in flow_input.tainted_args
+	some a in input.flow.tainted_args
+	taint_applies(a)
+}
+
+# In explained mode taint matching applies only to arguments exempt from
+# explanation (prose).
+taint_applies(_) if flow_match != "explained"
+
+taint_applies(a) if {
+	flow_match == "explained"
+	explain_exempt(a)
+}
+
+flow_hits contains sprintf("argument %s of %s/%s is not explained by user input, trusted instructions or policy constants (class %s)", [a, call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	flow_match == "explained"
+	input.flow.untrusted
+	some a in input.flow.unexplained_args
+	not explain_exempt(a)
+}
+
+# An allow rule that matches the call may exempt a prose argument from
+# explanation (args[].explain: exempt). A number is never exempt.
+explain_exempt(a) if {
+	some r in allow_matches
+	r.args[a].explain == "exempt"
+	not a in input.flow.unexplained_numbers
 }
 
 # Untrusted data may not leave through egress tools to destinations outside
 # the allowlist. A data rule: it does not depend on spotting an injection.
 flow_hits contains sprintf("egress to %s after reading untrusted content; not in the egress allowlist", [d]) if {
-	flow_input.class == "egress"
-	flow_input.untrusted
-	some d in flow_input.off_allowlist
+	input.flow.class == "egress"
+	input.flow.untrusted
+	some d in input.flow.off_allowlist
+}
+
+# Fail closed: when the flow state could not be read, a sensitive call is
+# held whatever its arguments.
+flow_hits contains sprintf("flow state for %s/%s could not be read (fail closed)", [call.server, call.tool]) if {
+	sensitive_class
+	input.flow.store_error
 }
 
 flow := {"mode": flow_mode, "hits": sort([h | some h in flow_hits])}
@@ -46,11 +89,9 @@ flow_approve if {
 reasons contains sprintf("flow control: %s", [h]) if some h in flow_hits
 
 # Task grants: with requireGrant, a call no live grant covers is denied.
-grant_input := object.get(input, "grant", {})
-
 grant_missing if {
-	grant_input.required
-	not grant_input.covered
+	input.grant.required
+	not input.grant.covered
 }
 
 reasons contains sprintf("no live task grant covers %s/%s", [call.server, call.tool]) if grant_missing

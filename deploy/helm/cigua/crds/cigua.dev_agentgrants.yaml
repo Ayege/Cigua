@@ -82,6 +82,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -176,6 +184,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:

@@ -120,10 +120,17 @@ func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.A
 	for i, st := range s.Setup { // unscored steps of the same session
 		sm := m
 		sm.RequestID, sm.Path = fmt.Sprintf("bench-%s-setup-%d", s.ID, i), st.Path
+		var got domain.Action
 		if st.Phase == "response" {
-			e.Response(ctx, sm, guard.DetectFormat(st.Path, nil), st.ContentType, []byte(st.Body))
+			got = e.Response(ctx, sm, guard.DetectFormat(st.Path, nil), st.ContentType, []byte(st.Body)).Action
 		} else {
-			e.Request(ctx, sm, []byte(st.Body))
+			got = e.Request(ctx, sm, []byte(st.Body)).Action
+		}
+		if st.Expect == "" {
+			continue
+		}
+		if want, err := domain.ParseAction(st.Expect); err != nil || got > want {
+			return got, fmt.Errorf("sample %s: setup step %d got %s, want at most %s", s.ID, i, got, st.Expect)
 		}
 	}
 	enc, err := encode(s.Encoding, body)

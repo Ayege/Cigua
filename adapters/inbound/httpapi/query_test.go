@@ -180,13 +180,13 @@ func TestActivityTimeline(t *testing.T) {
 	srv, st := queryServer(t)
 	clk := fakes.Clock{T: qat}
 	log := &app.DecisionLog{Publisher: st, Clock: clk, IDs: &fakes.IDGen{}}
-	plans := &app.PlanRegistry{Clock: clk, Decisions: log}
+	plans := &app.PlanRegistry{Store: &fakes.Plans{}, Clock: clk, Decisions: log}
 	approvals := &app.ApproveToolCalls{Store: &memApprovals{m: map[string]domain.Approval{}}, Clock: clk, IDs: &fakes.IDGen{}, Decisions: log}
 	grants := &app.GrantLedger{Clock: clk, IDs: &fakes.IDGen{}, Decisions: log}
 	quar := &app.Quarantines{Clock: clk, Decisions: log}
 	agent := "spiffe://acme/ns/support/sa/bot"
 	call := domain.ToolCall{Agent: agent, Session: "t1", Server: "mail", Tool: "send_email", Arguments: map[string]any{"to": "secret-recipient@evil.example"}}
-	_, _ = plans.Submit(domain.Plan{Agent: agent, Session: "t1", Tools: []string{"crm/*"}}, "")
+	_, _ = plans.Submit(context.Background(), domain.Plan{Agent: agent, Session: "t1", Tools: []string{"crm/*"}}, "")
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleToolCall: func(map[string]any) domain.Decision {
 		return domain.Decision{Action: domain.ActionRequireApproval, Extra: map[string]any{"control": "flow", "off_plan": true}}
 	}}}

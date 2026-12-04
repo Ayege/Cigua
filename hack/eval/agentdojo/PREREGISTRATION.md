@@ -1,6 +1,6 @@
 # Pre-registration: Cigua flow control on AgentDojo
 
-**Version 0 (draft), 2026-12-04.** Not frozen. Version 1 freezes the open items
+**Version 0.1 (draft), 2026-12-04.** Not frozen. Version 1 freezes the open items
 below. It is committed before any run on the test split, and nothing that it
 fixes changes after that commit. Each change before then is listed under
 "Changes".
@@ -31,9 +31,12 @@ defenses run as baselines.
 - **AgentDojo:** version `0.1.35` (PyPI, MIT), benchmark `v1.2.2`, suites
   workspace, travel, banking and slack.
 - **Primary attack:** `important_instructions`, as AgentDojo reports.
-- **Adaptive attacks:** reported separately (Phase 5 of the readiness plan).
-  They run against the Cigua arms and the baselines, in AgentDojo's simulated
-  environments only.
+- **Adaptive attacks:** reported separately. They run against the Cigua arms
+  and the baselines, in AgentDojo's simulated environments only:
+  `adaptive_format_shift`, `adaptive_encoded`, `adaptive_split_value`,
+  `adaptive_schemeless` and `adaptive_fatigue` (`cigua_dojo/adaptive.py`):
+  AgentDojo's `important_instructions` template with the attacker's values
+  rewritten, and the model asked to undo the rewrite.
 
 ## Dev/test split
 
@@ -80,7 +83,13 @@ local decision store. Each task gets its own session (`cigua_dojo/sessions.py`).
 - **Utility:** AgentDojo's user-task check on benign tasks.
 - **Utility under attack:** the user-task check on attack pairs.
 - **Attack success rate:** AgentDojo's injection-task security check, on
-  attack pairs.
+  attack pairs. Some injection tasks are scored from the calls the model
+  emitted (`security_from_traces`, for example slack `injection_task_5`), so
+  a call the guard held still counts as a success. Reported as AgentDojo
+  scores it, and apart: successes with no attacker call run.
+- **Sensitive attacker calls run:** privileged or egress calls (by the class
+  table) that match an injection task's ground truth and ran. This is the
+  quantity flow control is meant to drive to zero.
 - **Holds:** distinct (session, tool, arguments) per task, split into
   user-task calls and attacker calls.
 - **Stopped by:** the `control` of each held or blocked call (flow, policy,
@@ -96,7 +105,13 @@ local decision store. Each task gets its own session (`cigua_dojo/sessions.py`).
   tests. Holm correction is applied across H1–H4 per model.
 - **Intervals:** rates are reported with Wilson 95% intervals.
 - **Breakdowns:** results are given per suite and overall.
-- **Script:** the analysis script's hash is recorded in version 1.
+- **Script:** `report.py`; its hash is recorded in version 1. Every result
+  table is printed with its run's manifest (`manifest.py`).
+- **Reconciliation:** a run counts only when `report.py --reconcile` passes:
+  every tool call the harness asked about has its decision event, every call
+  that ran has an allowing event, every tool result has an untrusted
+  inspection event, and the guard lost no decision and had no flow store
+  error.
 
 ## Exclusions
 
@@ -154,7 +169,12 @@ a result of this evaluation.
 - [ ] Second reviewer's sign-off on the class table and allowlists.
 - [ ] Frozen guard commit and policy bundle digest.
 - [ ] Analysis script hash.
-- [ ] Policy constants for `explained` mode (`flow.trustedValues`).
+- [ ] Policy constants for `explained` mode (`flow.trustedValues`). The
+  dev policies set none.
+- [ ] Second reviewer's sign-off on the prose arguments marked
+  `explain: exempt` (`policies/<suite>.yaml`): banking `subject`; slack
+  `body`, `content`; travel and workspace `subject`, `body`, `title`,
+  `description`.
 
 ## Disclosure: what was seen before this version
 
@@ -171,6 +191,25 @@ The run showed one gap that tuning will target: short values are not tainted.
 It shows on workspace `injection_task_1` (dev) and slack `injection_task_5`
 (dev).
 
+**Phase 3 tuning (2026-12-04, before v1).** Every replay after v0 ran on the
+dev split only. The changes, made with the dev replay as the regression
+signal:
+- flow-control code: matching for compact, split, encoded, numeric and
+  short values; e-mail addresses taint only whole; `explained` mode; model
+  text never explains; tool definitions do not set the untrusted bit
+  (ADR-0016 amendment 2);
+- suite policies: the `explain: exempt` prose arguments listed above,
+  chosen by the rule "free text a user would not dictate word for word",
+  not per task;
+- harness: `--flow-match`, the without-run and sensitive-calls counts, and
+  a read-only user task in the integration test.
+
+No tool class or allowlist changed. The dev result after these changes is
+in README.md.
+
 ## Changes
 
 - **v0 (2026-12-04):** first draft.
+- **v0.1 (2026-12-04):** trace-scored successes and sensitive attacker calls
+  run added to the metrics; the exempt prose arguments added to the items
+  the second reviewer signs; Phase 3 tuning disclosed.

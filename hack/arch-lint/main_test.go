@@ -1,8 +1,14 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -62,6 +68,96 @@ func TestCheck(t *testing.T) {
 	}
 	if !strings.Contains(got[0], "core/app/bad.go") || !strings.Contains(got[1], "core/ports/bad.go") {
 		t.Errorf("unexpected violations: %v", got)
+	}
+}
+
+func TestCheckLabels(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app, domain := strconv.Quote(modulePath+"/core/app"), strconv.Quote(modulePath+"/core/domain")
+	// Reports facts and mentions app.ProvenanceOf in a comment only: clean.
+	write("adapters/inbound/guard/ok.go", "package guard\nimport "+domain+"\n// app.ProvenanceOf decides.\nvar _ = domain.OriginModel\n")
+	write("adapters/inbound/httpapi/bad.go", "package httpapi\nimport "+app+"\nvar _ = app.ProvenanceOf\n")
+	write("adapters/present/x/alias.go", "package x\nimport d "+domain+"\nvar _ d.Provenance = d.ProvUntrusted\n")
+	write("adapters/inbound/proxy/store.go", "package proxy\nimport _ \""+modulePath+"/adapters/outbound/flowstore\"\n")
+	write("adapters/inbound/dot/dot.go", "package dot\nimport . "+domain+"\nvar _ = ProvUntrusted\n")
+	write("adapters/inbound/guard/guard_test.go", "package guard\nimport "+domain+"\nvar _ = domain.ProvUntrusted\n")
+	write("adapters/outbound/flowstore/ok.go", "package flowstore\nimport "+domain+"\nvar _ = domain.LabelUntrusted\n")
+
+	got, err := checkLabels(root, token.NewFileSet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"adapters/inbound/dot/dot.go: dot-imports",
+		"adapters/inbound/httpapi/bad.go:3: names app.ProvenanceOf",
+		"adapters/inbound/proxy/store.go: imports",
+		"adapters/present/x/alias.go:3: names d.ProvUntrusted", // "U" sorts before "e"
+		"adapters/present/x/alias.go:3: names d.Provenance",
+	}
+	sort.Strings(got)
+	if len(got) != len(want) {
+		t.Fatalf("got %d violations, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("violation %d = %q, want prefix %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestLabelRuleNamesExist fails when a watched identifier is renamed in the
+// core, so the labeling rule cannot silently stop matching.
+func TestLabelRuleNamesExist(t *testing.T) {
+	for pkg, names := range labelRule.names {
+		dir := filepath.Join("..", "..", filepath.FromSlash(pkg))
+		declared := map[string]bool{}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fset := token.NewFileSet()
+		for _, e := range entries {
+			if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range f.Decls {
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					if d.Recv == nil {
+						declared[d.Name.Name] = true
+					}
+				case *ast.GenDecl:
+					for _, s := range d.Specs {
+						switch s := s.(type) {
+						case *ast.TypeSpec:
+							declared[s.Name.Name] = true
+						case *ast.ValueSpec:
+							for _, n := range s.Names {
+								declared[n.Name] = true
+							}
+						}
+					}
+				}
+			}
+		}
+		for _, n := range names {
+			if !declared[n] {
+				t.Errorf("labelRule names %s.%s, which %s no longer declares", path.Base(pkg), n, pkg)
+			}
+		}
 	}
 }
 

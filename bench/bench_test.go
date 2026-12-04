@@ -96,7 +96,7 @@ func TestLoadScanSuite(t *testing.T) {
 }
 
 func TestLoadGuardSuites(t *testing.T) {
-	for path, min := range map[string]int{"datasets/guard/suite.yaml": 100, "datasets/guard/residuals.yaml": 5, "datasets/agentflow/suite.yaml": 20} {
+	for path, min := range map[string]int{"datasets/guard/suite.yaml": 100, "datasets/guard/residuals.yaml": 5, "datasets/agentflow/suite.yaml": 35, "datasets/agentflow-explained/suite.yaml": 12} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -133,6 +133,7 @@ func TestLoadGuardSuites(t *testing.T) {
 		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-PI-001, body: b}\n",
 		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-PI-001, path: /x, phase: sideways, body: b}\n",
 		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-PI-001, path: /x, expect: maybe, body: b}\n",
+		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-AG-001, path: /x, body: b, session: s, setup: [{path: /y, body: c, expect: maybe}]}\n",
 		"suite: x\nlicense: MIT\nsamples:\n- {id: a, detection: CG-PI-001, path: /x, body: b}\n- {id: a, detection: CG-PI-001, path: /x, body: b}\n",
 	} {
 		if _, _, err := LoadGuardSuite([]byte(bad), catalog.Default()); err == nil {

@@ -6,7 +6,7 @@
 | Tool-call policy | `AgentPolicy` CRD → Rego `cigua.agent`: allow/deny globs, argument constraints (pattern, enum, max length, deny substrings), default block. A denial is a finding: `CG-AG-002` (unauthorized call), `CG-AG-004` (identity outside the policy), `CG-AG-005` (A2A peer not allowed) | `policies/rego/cigua/agent.rego`, `core/app/toolcall.go` |
 | Human approval | `requireApproval` rules → 403/JSON-RPC error with `approval_id`; humans decide via `POST /v1/approvals/{id}/approve` or `cigua approvals approve` with an approver key (`CIGUA_APPROVER_KEYS`; application keys are refused, and the approver recorded is the key's name); single-use, exact-arguments, bound to the call's session (`X-Cigua-Session`), 1 h expiry, no self-approval. A denied call stays denied in its session for 1 h: retrying it blocks at once and requests nothing (ADR-0039). `GET /v1/approvals/{id}` reads one approval; `cigua-guard -approval-max-pending` (default 100 per agent) and `-approval-retention` (24 h) set the limits. The lifecycle is a transition table (`pending → approved | denied`, `approved → used`); a request past its expiry is `expired`: it cannot be decided (409) and `GET /v1/approvals?status=pending` no longer lists it | `core/domain/agent.go`, `core/app/approvals.go` |
 | Goal hijack / indirect injection | Tool results (whole MCP results, also over SSE; chat `tool` messages; Responses `*_call_output`; Anthropic `tool_result`) and tool definitions in requests inspected as TOOL_RESULT → CG-PI-003 + CG-AG-001 | `adapters/inbound/guard` + detectors |
-| Information-flow control | ADR-0016. The core labels every inspection `trusted`, `user` or `untrusted` (tool results, other agents, extracted media, text a Scan API caller marks `provenance: untrusted`) and keeps hashes of untrusted values per agent session (`X-Cigua-Session`), on the proxy and the Scan API paths alike. Matching is exact after lower-casing; reformatted, split, encoded or computed values are not matched (ADR-0016 amendment). State is per replica. `AgentPolicy.spec.toolClasses` classifies tools (`read`, `write`, `egress`, `privileged`; unclassified means privileged). A privileged or egress call whose name or arguments came from untrusted content needs approval; after untrusted content, egress outside `flow.egressDestinations` needs approval. `flow.mode`: `approve` (default), `strict` (block, `CG-AG-001`), `monitor`. Read calls stay allowed. Decided before any detector; verdicts say `control: flow` | `core/app/flow.go`, `policies/rego/cigua/flow.rego` |
+| Information-flow control | ADR-0016. The core labels every inspection `trusted` (system instructions), `user`, `model` (responses, tool calls, assistant history) or `untrusted` (tool results, other agents, extracted media, text a Scan API caller marks `provenance: untrusted`), and keeps keyed hashes of values per agent session (`X-Cigua-Session`; a sub-agent names its parent with `parent_session` or `X-Cigua-Parent-Session`), on the proxy and the Scan API paths alike. Untrusted values are matched whole and as compact forms, 8-character identifier windows, decoded tokens (percent, base64, hex; in the argument or the untrusted text), canonical numbers, short ids in id-like arguments and the words of short arguments; an e-mail address taints only whole. Tool definitions taint the values they plant, without marking the session untrusted. Computed values (a sum, a date, a translation) are not matched (B141). `AgentPolicy.spec.toolClasses` classifies tools (`read`, `write`, `egress`, `privileged`; unclassified means privileged). A privileged or egress call whose name or arguments came from untrusted content needs approval; after untrusted content, egress outside `flow.egressDestinations` needs approval. `flow.match: explained` is stricter: after untrusted content, a privileged or egress call needs approval unless user input, system instructions or a policy constant explains every argument (below). `flow.mode`: `approve` (default), `strict` (block, `CG-AG-001`), `monitor`. Read calls stay allowed. Decided before any detector; verdicts say `control: flow`. A flow-store error, a full store or a session past `-flow-max-values` fails closed (every argument counts as tainted) | `core/app/flow.go`, `policies/rego/cigua/flow.rego` |
 | Task grants | `AgentPolicy.spec.grants[]` (tools, ttl from first use, maxCalls, dataScopes, session) and `requireGrant: true` (no live grant means deny). Runtime grants from approver keys: `POST /v1/grants` or `cigua agent grant --agent ... --tool server/tool --ttl 15m --max-calls 3`. An agent never grants itself; runtime grants last at most 8 h | `core/app/grants.go` |
 | Kill switch | `cigua agent quarantine --agent spiffe://... --reason ... --api URL [--api URL]` (approver key) blocks all traffic of that identity on every listed guard at once: headers, requests, in-flight responses, `/v1/toolcall`. Persistent form: an `AgentQuarantine` resource, rendered by the operator into the guard config (re-read every 2 s). Audited; refused when the audit log is unavailable. Release with `cigua agent release` or by deleting the resource; a runtime quarantine with an expiry is released when it expires, and the release is recorded (`released`) like a manual one. The operator also removes the identity's SPIRE registration: it labels the agent's pods `cigua.dev/quarantined=true`, the `ClusterSPIFFEID`s in `deploy/spire` stop selecting them, and the SPIRE controller manager deletes their entries (no new SVID; keep SVID TTLs at 5 minutes or less). Lifting the quarantine removes the label and the entries return. Each change is an Event on the pod | `core/app/quarantine.go`, `adapters/inbound/httpapi/agent.go`, `adapters/inbound/k8s/quarantine.go` |
 | Credential brokering | The agent presents only its identity; `cigua-broker` mints per-call credentials (15 min or less, audience-bound, cached per agent, tool and task, rate-limited, every issuance audited, denied without a grant). On routes with `GatewayPolicy.spec.credentialAudience` the guard removes the agent's credential and injects the minted one; a refused mint blocks the request ([credentials.md](credentials.md)) | `core/app/credentials.go`, `cmd/cigua-broker`, `adapters/inbound/guard/credentials.go` |
@@ -24,7 +24,10 @@
 Approvals, runtime grants and runtime quarantines are stored per guard
 replica (in memory) unless `cigua-guard --state=kubernetes` keeps them in
 shared resources (ADR-0027). Flow provenance and plans are always per
-replica: route each session to one replica (hash on `X-Cigua-Session`).
+replica, behind ports (ADR-0040; the shared backend is ADR-0041, proposed):
+route each session to one replica (hash on `X-Cigua-Session`) and set the
+chart's `guard.flowRouting: session-affine`; the install notes warn when the
+guard runs more than one replica without it.
 
 ```sh
 hack/e2e/phase5-agents.sh   # goal hijack via MCP tool result blocked, + 13 more checks
@@ -33,9 +36,13 @@ hack/e2e/phase5-agents.sh   # goal hijack via MCP tool result blocked, + 13 more
 ## Tuning information-flow control
 
 Measured on the synthetic `agentflow` Bench suite: every injection-driven
-call needed a human, and benign sessions asked for 0.33 approvals each. The
-approvals come from calls that legitimately reuse a value read in a tool
-result (reply to an e-mail's sender, refund an order id from a ticket).
+call needed a human, including reformatted, encoded and short values, and
+benign sessions asked for 0.32 approvals each. The approvals come from calls
+that legitimately reuse a value read in a tool result (reply to an e-mail's
+sender, refund an order id from a ticket). In `explained` mode
+(`agentflow-explained`), a call whose values the user gave needs no
+approval even after a tool result, and a value read from a tool result
+always does.
 Reduce them without weakening the rule:
 - classify tools precisely: read tools never need approval; mark internal
   write tools `write`, not `egress`;
@@ -44,3 +51,62 @@ Reduce them without weakening the rule:
   approval is given once per task, not per call;
 - start in `monitor` mode, review `flow control:` reasons, then switch to
   `approve`. Never tune by disabling the rule.
+
+## Explained mode
+
+`flow.match: taint` (the default) holds a call when an argument carries a
+value seen in untrusted content. `flow.match: explained` turns the question
+around: once the session has read untrusted content, every argument of a
+privileged or egress call must be explained, or the call needs approval
+(`strict`: blocks). An argument is explained when its canonical value
+(lower case, format characters stripped, confusables folded, numbers in
+canonical form) is:
+- a value from the user's messages or the system instructions: a token, a
+  line, a quoted phrase or a host;
+- a list whose every element is such a value;
+- a policy constant: `flow.trustedValues`, a host of
+  `flow.egressDestinations`, or a value of an `enum` constraint of a matching
+  allow rule.
+
+Model text never explains a value, so an agent cannot launder an injected
+value by repeating it. A value shorter than 4 characters that also appears
+in untrusted content is explained only by a policy constant (the user's
+"June 13" does not explain `file_id: "13"` from a file listing). Numbers are
+never exempt.
+
+Prose arguments (an e-mail body, a message) cannot be explained word by
+word; mark them `explain: exempt` in the allow rule's `args` and they fall
+back to taint matching:
+
+```yaml
+flow:
+  mode: approve
+  match: explained
+  trustedValues: ["payroll@example.com"]
+allow:
+  - {server: "*", tool: "send_email", args: {body: {explain: exempt}, subject: {explain: exempt}}}
+```
+
+The cost is utility: a value the agent read in a tool result and is meant
+to use (the IBAN on a bill) needs an approval. In the model-free AgentDojo
+replay, explained mode let no privileged or egress call of the attacker
+run (`hack/eval/agentdojo`).
+
+## What flow control does not cover
+
+Flow control is a deterministic rule over values. It does not claim:
+- **Control-flow integrity.** A call whose arguments all come from the user
+  is allowed even if an injection chose to make it (a second transfer to the
+  user's own payee). Plans (above) and approvals cover part of this.
+- **Confidentiality of prose.** In `taint` mode an argument that paraphrases,
+  summarizes, translates or computes from untrusted content (B141) is not
+  tainted; `explained` mode holds it unless the argument is exempt.
+- **Truthful labels on the SDK path.** The Scan API trusts the caller to
+  send tool results as `TOOL_RESULT` and retrieved text with
+  `provenance: untrusted`; a caller that sends them as prompts gets no flow
+  control for them.
+- **Text-only goals.** An injection that only changes what the agent says
+  (a wrong answer, a phishing link in a reply) makes no tool call to hold.
+- **Sessions across replicas** without session-affine routing (above).
+- **Data the agent never sends through a tool**, such as a value written
+  into a later prompt to another model outside the guard.

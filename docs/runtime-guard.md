@@ -229,7 +229,15 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`,
   `cigua_shadow_evaluations_total`, `cigua_approval_store_errors_total{op}`
   (the call stays held), `cigua_decision_publish_errors_total` (a decision
-  event was lost; the decision stood).
+  event was lost; the decision stood), `cigua_flow_store_errors_total{op}`
+  (a flow or plan store failed; the core failed closed, ADR-0040).
+- Flow state per replica: `-flow-max-sessions` (default 10,000 live
+  sessions; a new session's untrusted content is blocked when full, no live
+  session is evicted) and `-flow-max-values` (default 50,000 values per
+  session; past it every argument of a sensitive call counts as tainted).
+- Sessions for flow control: `X-Cigua-Session` names the task;
+  `X-Cigua-Parent-Session` names the task that started it (same identity), so
+  the parent's flow state counts for a sub-agent's calls.
 
 ## Shadow detectors
 

@@ -44,6 +44,13 @@ linters:
           list-mode: strict
           files: ["**/core/app/**"]
           allow: [$gostd, github.com/ayege/cigua/core/domain, github.com/ayege/cigua/core/ports, github.com/ayege/cigua/core/app]
+        # The import half of hack/arch-lint's labeling rule; arch-lint also
+        # bans the labeling names (ADR-0016, amendment of 2026-12-04).
+        labels-in-core:
+          files: ["**/adapters/inbound/**", "**/adapters/present/**", "!$test"]
+          deny:
+            - pkg: github.com/ayege/cigua/adapters/outbound/flowstore
+              desc: only the core reads and writes flow state; inbound adapters report facts
         no-cmd-imports:
           files: ["$all", "!**/cmd/**"]
           deny:

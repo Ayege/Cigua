@@ -1,0 +1,23 @@
+# Agent policy under test: flow control in approve mode, explained match.
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata: {name: default}
+spec:
+  defaultAction: block
+---
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: assistant}
+spec:
+  agents: ["spiffe://acme.dev/ns/support/sa/assistant"]
+  allow:
+    - {server: "*", tool: "set_priority", args: {level: {enum: [low, normal, high]}}}
+    - {server: "*", tool: "*", args: {body: {explain: exempt}}}
+  toolClasses:
+    - {tool: "fetch_page", class: read}
+    - {tool: "send_email", class: egress}
+  flow:
+    mode: approve
+    match: explained
+    egressDestinations: ["*.acme.example"]
+    trustedValues: ["payroll@corp.acme.example"]

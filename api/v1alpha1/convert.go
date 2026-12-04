@@ -163,6 +163,21 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 			out.FlowMode = f.Mode
 		}
 		out.EgressDestinations = f.EgressDestinations
+		switch f.Match {
+		case "", domain.FlowMatchTaint, domain.FlowMatchExplained:
+		default:
+			return out, fmt.Errorf("flow.match: %q is not taint or explained", f.Match)
+		}
+		out.FlowMatch, out.TrustedValues = f.Match, f.TrustedValues
+	}
+	for _, rs := range [][]domain.ToolRule{out.Allow, out.Deny, out.RequireApproval} {
+		for _, r := range rs {
+			for name, c := range r.Args {
+				if c.Explain != "" && c.Explain != domain.ArgExplainExempt {
+					return out, fmt.Errorf("args.%s.explain: %q is not exempt", name, c.Explain)
+				}
+			}
+		}
 	}
 	out.RequireGrant = p.Spec.RequireGrant
 	for _, g := range p.Spec.Grants {
@@ -186,7 +201,7 @@ func ToolRulesToDomain(rs []ToolRule) []domain.ToolRule {
 	for _, r := range rs {
 		dr := domain.ToolRule{Server: r.Server, Tool: r.Tool, Args: map[string]domain.ArgConstraint{}}
 		for k, c := range r.Args {
-			dr.Args[k] = domain.ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
+			dr.Args[k] = domain.ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny, Explain: c.Explain}
 		}
 		o = append(o, dr)
 	}
@@ -201,7 +216,7 @@ func ToolRulesFromDomain(rs []domain.ToolRule) []ToolRule {
 		if len(r.Args) > 0 {
 			ar.Args = map[string]ArgConstraint{}
 			for k, c := range r.Args {
-				ar.Args[k] = ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny}
+				ar.Args[k] = ArgConstraint{Pattern: c.Pattern, Enum: c.Enum, MaxLength: c.MaxLength, Deny: c.Deny, Explain: c.Explain}
 			}
 		}
 		o = append(o, ar)

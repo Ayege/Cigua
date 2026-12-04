@@ -20,7 +20,7 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 |---|---|---|---|
 | Entities | `core/domain` | `Finding`, `Verdict`, `Asset`, `Detection`, `Campaign`, `TrustDecision`, `RiskScore`; value objects `Severity`, `Action`, `Category` | stdlib only |
 | Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `DecideToolCall`, `ScoreRisk`, `TrustSkill`, `RunBench`, `RunScanBench`, `GateBench`, `Normalize` (pre-pass), `AssessSession` (ADR-0036) | `core/domain`, `core/ports` |
-| Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `SessionStore`, `Clock`, `IDGen` | `core/domain` |
+| Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `SessionStore`, `ProvenanceStore`, `PlanStore` ([ADR-0040](adr/0040-flow-state-behind-ports.md)), `Clock`, `IDGen` | `core/domain` |
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF, CycloneDX, PolicyReport, CLI table/JSON | domain |
 | Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker` | everything (wiring only) |
@@ -30,6 +30,14 @@ Enforcement:
 - `hack/arch-lint` (stdlib-only Go tool, part of `make ci`) and golangci-lint
   `depguard` rules in `.golangci.yml` reject outward or third-party imports in
   `core/`, and any import of `cmd/`.
+- Provenance labels are decided in the core only. `hack/arch-lint` rejects a
+  non-test file under `adapters/inbound` or `adapters/present` that names
+  `app.ProvenanceOf`, `app.ProvenanceTracker`, `app.FlowFacts`,
+  `app.ClassOf` or a provenance label or flow-state type of `core/domain`,
+  and both tools reject an import of `adapters/outbound/flowstore` there.
+  Inbound adapters report facts (direction, role, `domain.Origin` kinds,
+  attributes) instead ([ADR-0016](adr/0016-agent-information-flow-control.md),
+  amendment of 2026-12-04).
 - Use cases receive ports through constructors; wiring is manual in
   `cmd/*/wire.go` (no DI framework).
 - Entities are serialization-agnostic; OCSF mapping lives only in
@@ -47,7 +55,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Contracts | `contracts/proto/*.proto` + `contracts/ocsf-profile/` | Go + Python stubs (buf), JSON Schemas, docs |
 | Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
 | Security profile | CRD `SecurityProfile` | Gateway routes, Scan API, CLI `--profile`, CI action. Same file locally and in-cluster |
-| Policy logic | Rego bundle in `policies/rego/` | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
+| Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app` (`ToolCallInput`, `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
@@ -138,6 +146,23 @@ flowchart LR
   `dev.cigua.verdict.v1`, `dev.cigua.asset.discovered.v1`,
   `dev.cigua.scan.requested.v1`, `dev.cigua.campaign.completed.v1`,
   `dev.cigua.trust.changed.v1`.
+- **Typed rule contract:** the tool-call rule's input is `app.ToolCallInput`
+  and its output `app.ToolCallOutput`. `adapters/outbound/opa.GenerateSchema`
+  turns the input type into a closed JSON Schema
+  (`policies/schemas/tool_call_input.json`, regenerated with
+  `CIGUA_UPDATE_SCHEMAS=1 go test ./adapters/outbound/opa -run
+  TestSchemasMatchTypes`); a package-scope METADATA annotation makes OPA
+  type-check every rule of `cigua.agent` against it at load, so a rule that
+  reads a field the type lacks fails to load. A test decodes the rule's
+  output with unknown fields refused. The bundle is compiled once, and the
+  use-case rules are prepared at load.
+- **Flow state:** `app.ProvenanceTracker` hashes, extracts and matches
+  values; the `ProvenanceStore` port only keeps keyed hashes with label bits
+  per session and reports saturation; `PlanStore` keeps declared plans. The
+  memory adapter (`adapters/outbound/flowstore`) refuses a new session when
+  full of live ones and never evicts; the contract suite
+  (`flowstoretest`) is what a shared backend must pass (ADR-0041,
+  proposed). Every store error fails closed in the core.
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`. Posture output is `PolicyReport`.

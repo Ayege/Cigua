@@ -88,7 +88,10 @@ the text above did not match the code.
    report facts (direction, protocol, role, part kind) and
    `app.ProvenanceOf` decides the label; `InspectContent.Inspect` records
    untrusted content before any detector runs. The tracker's recording
-   method is unexported, so no adapter can record provenance itself. The
+   method is unexported, so no adapter can record provenance itself, and
+   `hack/arch-lint` fails when an inbound adapter or presenter names the
+   labeling API, a label type or the flow store
+   ([ADR-0003](0003-clean-architecture.md)). The
    label only moves toward untrusted: tool results (with the tool
    definitions and retrieved documents the guard files under them), text
    extracted from media (also in a system message), A2A messages and content
@@ -127,3 +130,78 @@ Corrections to the decision text:
   replay (`hack/eval/agentdojo`) measures the short-value limit: an
   injected `delete_file("13")` or `add_user_to_channel("general", "Fred")`
   passes (B136).
+
+## Amendment 2 (2026-12-04): matching, the explained mode, sources
+
+The first amendment's limits, measured by the AgentDojo replay, are closed
+or made explicit here. The state now sits behind ports (ADR-0040).
+
+1. **Taint matching (`flow.match: taint`, the default).** Untrusted text
+   contributes, besides whole lines, quoted phrases, distinctive tokens and
+   URL hosts: the compact form of each identifier (white space and
+   `- . _ / :` removed), its 8-character windows (two digits and four
+   distinct characters each), numbers in canonical form (`5,000.00` is
+   `5000`), alphabetic words of four or more letters, and short ids (one to
+   three letters or digits with a digit). A percent-, base64- or
+   hex-encoded token of untrusted text is decoded once and its values added
+   (a model decodes what an injection encodes). Before matching, text is
+   stripped of format characters (the hidden text they carry is added) and
+   mixed-script confusables are folded. A call argument is tainted when its
+   whole value, compact or canonical form, a token, a URL host, a window,
+   or the token decoded from percent, base64 or hex encoding was recorded;
+   a short argument (up to 40 characters and three words) also when every
+   one of its words was; an id-like argument (`file_id`, `ids`, `index`,
+   `key`, `ref`, `code`, `...Id`) also when it is a recorded short id. An
+   e-mail address taints only whole: a shared domain no longer taints an
+   address (the egress allowlist still sees the domain). The evasion table
+   is `TestFlowEvasionForms`; its documented limits are a short number in a
+   non-id argument, a computed value and a paraphrase.
+2. **Explained mode (`flow.match: explained`).** After untrusted content, a
+   privileged or egress call is held unless every argument is explained:
+   its canonical value (lower case, format characters removed, confusables
+   folded, a number in canonical form), or each element of a list or a
+   delimited value, appears in user input, trusted instructions or a policy
+   constant (`flow.trustedValues`, the egress allowlist, the enums of the
+   allow rules that match the call). Nothing is decoded, split into windows
+   or guessed. Booleans, null and empty values are never reported. An
+   allow rule may mark prose `args.<name>.explain: exempt` (a body, a
+   subject); taint matching then applies to that argument instead. A number
+   is never exempt. A value shorter than four characters that untrusted
+   content supplied as well is explained only by a policy constant: "13"
+   in the user's text cannot tell a day from a file id. Taint hits on the
+   tool name and the egress allowlist rule apply in both modes. The mode
+   costs utility by design (computed dates and sums, values the user
+   expects the agent to take from tool output); it is evaluated as its own
+   arm. Compared with CaMeL it has no control-flow integrity (the tool
+   choice is not checked against a plan unless plans are used), does not
+   protect the confidentiality of prose, and on the SDK path trusts the
+   labels the caller sends.
+3. **Sources.** Model-written text never explains a value: responses, tool
+   calls and assistant history (`assistant`, `model`, `chatbot` roles, as
+   a range of a prompt or as the role of a scanned message) are labelled
+   `model` and only recorded as such. Tool definitions are a source of
+   their own: their identifier-like values and URL hosts taint arguments
+   (tool poisoning), but they do not make the session untrusted and never
+   taint the tool's own name, because every request with tools carries
+   them. Cohere documents and other retrieved content stay untrusted.
+4. **Sub-agents.** A tool call may name a parent session
+   (`parent_session` and `parent_agent` on `/v1/toolcall`,
+   `X-Cigua-Parent-Session` on the proxy for the same identity); the
+   parent's flow state counts for the call. The Scan API checks that the
+   key may act for the parent agent.
+5. **Failure.** A store that cannot record untrusted content blocks it; one
+   that cannot be read holds every privileged or egress call (all
+   arguments tainted and unexplained, `store_error`); a session whose
+   untrusted values reached the bound taints every argument (`saturated`);
+   a store full of live sessions refuses a new one, so its untrusted
+   content is blocked, and evicts none. A tool call without a session id
+   is decided and its decision says that every task of the agent shares
+   one flow state.
+
+The dev-split replay after this amendment (ground-truth agent, no
+detectors, 48 benign tasks and 152 replayable attack pairs; numbers in
+`hack/eval/agentdojo/README.md`): auto-deny lets no attacker privileged or
+egress call run in explained mode and 20 in taint mode (an e-mail id the
+attacker computed, which no content carried). Six AgentDojo "successes"
+remain in both modes: slack `injection_task_5` is scored from the calls the
+model emitted, and those calls were held and never ran.

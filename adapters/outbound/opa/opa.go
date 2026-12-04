@@ -13,27 +13,50 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/open-policy-agent/opa/v1/ast"
 	"github.com/open-policy-agent/opa/v1/rego"
 	"github.com/open-policy-agent/opa/v1/tester"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/policies"
 )
 
 // Decider evaluates rules like "cigua/runtime/decision".
 type Decider struct {
-	modules map[string]string
-	mu      sync.Mutex
-	queries map[string]rego.PreparedEvalQuery
+	compiler *ast.Compiler
+	mu       sync.Mutex
+	queries  map[string]rego.PreparedEvalQuery
 }
 
-// New loads the embedded bundle and any extra directories of .rego files.
+// UseCaseRules are the rules the use cases query. New prepares each one, so
+// a missing or broken rule fails at load, not on the first request.
+var UseCaseRules = []string{app.RuleRuntimeDecision, app.RuleToolCall, app.RuleCIGate, app.RuleAdmission,
+	app.RuleRedTeamGate, app.RulePosture, app.RuleBenchGate}
+
+// New loads the embedded bundle and any extra directories of .rego files,
+// compiles them once, type-checking every rule annotated with an input
+// schema (policies/schemas), and prepares the use-case rules.
 func New(extraDirs ...string) (*Decider, error) {
-	mods, err := loadModules(false, extraDirs...)
+	src, err := loadModules(false, extraDirs...)
 	if err != nil {
 		return nil, err
 	}
-	return &Decider{modules: mods, queries: map[string]rego.PreparedEvalQuery{}}, nil
+	ss, err := loadSchemas()
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := compileModules(src, ss)
+	if err != nil {
+		return nil, fmt.Errorf("compile policies: %w", err)
+	}
+	d := &Decider{compiler: c, queries: map[string]rego.PreparedEvalQuery{}}
+	for _, r := range UseCaseRules {
+		if _, err := d.prepared(context.Background(), r); err != nil {
+			return nil, err
+		}
+	}
+	return d, nil
 }
 
 func loadModules(withTests bool, extraDirs ...string) (map[string]string, error) {
@@ -93,11 +116,7 @@ func (d *Decider) prepared(ctx context.Context, rule string) (rego.PreparedEvalQ
 	if q, ok := d.queries[rule]; ok {
 		return q, nil
 	}
-	opts := []func(*rego.Rego){rego.Query("data." + strings.ReplaceAll(rule, "/", "."))}
-	for name, src := range d.modules {
-		opts = append(opts, rego.Module(name, src))
-	}
-	q, err := rego.New(opts...).PrepareForEval(ctx)
+	q, err := rego.New(rego.Query("data."+strings.ReplaceAll(rule, "/", ".")), rego.Compiler(d.compiler)).PrepareForEval(ctx)
 	if err != nil {
 		return q, fmt.Errorf("prepare %s: %w", rule, err)
 	}
@@ -161,15 +180,19 @@ type TestResult struct {
 // Test runs the Rego unit tests of the embedded bundle plus extra directories
 // (the engine behind `cigua policy test`).
 func Test(ctx context.Context, extraDirs ...string) ([]TestResult, error) {
-	mods, err := loadModules(true, extraDirs...)
+	src, err := loadModules(true, extraDirs...)
 	if err != nil {
 		return nil, err
 	}
-	compiled, err := compileModules(mods)
+	ss, err := loadSchemas()
 	if err != nil {
 		return nil, err
 	}
-	ch, err := tester.NewRunner().SetModules(compiled).RunTests(ctx, nil)
+	mods, err := parseModules(src)
+	if err != nil {
+		return nil, err
+	}
+	ch, err := tester.NewRunner().SetCompiler(newCompiler(ss)).SetModules(mods).RunTests(ctx, nil)
 	if err != nil {
 		return nil, err
 	}

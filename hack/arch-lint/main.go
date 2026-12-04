@@ -5,6 +5,10 @@
 //	core/ports  -> stdlib, core/domain
 //	core/app    -> stdlib, core/domain, core/ports
 //
+// It also keeps provenance labeling in the core (ADR-0016, amendment of
+// 2026-12-04): inbound adapters and presenters report facts and never name
+// the labeling API, the label types or the flow store.
+//
 // It complements the golangci-lint depguard rules so the check also runs
 // without golangci-lint installed. Usage: go run ./hack/arch-lint [-root .]
 package main
@@ -12,11 +16,14 @@ package main
 import (
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +43,28 @@ var layers = []layer{
 	{dir: "core/app", allow: []string{"core/domain", "core/ports", "core/app"}},
 }
 
+// labelRule keeps provenance labeling in the core (ADR-0016, amendment of
+// 2026-12-04). Inbound adapters and presenters report facts (direction,
+// role, domain.Origin kinds, attributes); app.ProvenanceOf decides the
+// label and only the core reads or writes flow state. A non-test file under
+// dirs that imports one of imports, or names one of names, is a violation.
+// Before, the proxy adapter labelled content itself and the Scan API did
+// not, so flow control never fired for SDK users.
+var labelRule = struct {
+	dirs    []string
+	imports []string
+	names   map[string][]string // module-relative package -> identifiers
+}{
+	dirs:    []string{"adapters/inbound", "adapters/present"},
+	imports: []string{"adapters/outbound/flowstore"},
+	names: map[string][]string{
+		"core/app": {"ClassOf", "FlowFacts", "ProvenanceOf", "ProvenanceTracker"},
+		"core/domain": {"LabelDefinition", "LabelExplains", "LabelUntrusted", "Provenance", "ProvenanceKey",
+			"ProvenanceLabel", "ProvenanceRecord", "ProvenanceView", "ProvModel", "ProvTrusted", "ProvUntrusted",
+			"ProvUser", "ValueHash"},
+	},
+}
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
@@ -49,13 +78,14 @@ func main() {
 		fmt.Println(v)
 	}
 	if len(violations) > 0 {
-		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
+		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency or labeling rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
 		os.Exit(1)
 	}
 	fmt.Println("arch-lint: ok")
 }
 
-// check returns one message per forbidden import, sorted.
+// check returns one message per forbidden import or labeling violation,
+// sorted.
 func check(root string) ([]string, error) {
 	var out []string
 	fset := token.NewFileSet()
@@ -98,7 +128,90 @@ func check(root string) ([]string, error) {
 			return nil, err
 		}
 	}
+	labels, err := checkLabels(root, fset)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, labels...)
 	sort.Strings(out)
+	return out, nil
+}
+
+// checkLabels returns one message per violation of labelRule.
+func checkLabels(root string, fset *token.FileSet) ([]string, error) {
+	var out []string
+	for _, d := range labelRule.dirs {
+		dir := filepath.Join(root, filepath.FromSlash(d))
+		if _, err := os.Stat(dir); os.IsNotExist(err) {
+			continue
+		}
+		err := filepath.WalkDir(dir, func(file string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if e.IsDir() {
+				if name := e.Name(); name == "testdata" || name == "vendor" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				return nil
+			}
+			f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, file)
+			rel = filepath.ToSlash(rel)
+			const why = "only the core assigns provenance labels and reads flow state (ADR-0016, amendment of 2026-12-04)"
+			local := map[string]string{} // name the file uses -> watched package
+			for _, imp := range f.Imports {
+				p, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					return err
+				}
+				r, ok := strings.CutPrefix(p, modulePath+"/")
+				if !ok {
+					continue
+				}
+				for _, banned := range labelRule.imports {
+					if r == banned || strings.HasPrefix(r, banned+"/") {
+						out = append(out, fmt.Sprintf("%s: imports %q: %s", rel, p, why))
+					}
+				}
+				if _, watched := labelRule.names[r]; !watched {
+					continue
+				}
+				name := path.Base(r)
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				if name == "." {
+					out = append(out, fmt.Sprintf("%s: dot-imports %q: arch-lint cannot check the names it uses", rel, p))
+				}
+				local[name] = r
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				x, ok := sel.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if pkg, ok := local[x.Name]; ok && slices.Contains(labelRule.names[pkg], sel.Sel.Name) {
+					out = append(out, fmt.Sprintf("%s:%d: names %s.%s: %s", rel, fset.Position(sel.Pos()).Line, x.Name, sel.Sel.Name, why))
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 

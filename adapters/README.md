@@ -21,7 +21,11 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   compliance reports, audit log, threat-intel cache, skill trust),
   scanapi (Scan API and store client), feedbackfile (reported misses and
   false positives awaiting review, JSON Lines, ADR-0035), sessionstore
-  (per-session features for session assessment, in memory, ADR-0036).
+  (per-session features for session assessment, in memory, ADR-0036),
+  flowstore (flow provenance and declared plans in memory, behind
+  `ports.ProvenanceStore` and `ports.PlanStore`, with a contract suite in
+  `flowstoretest`; ADR-0040). `opa` type-checks the Rego bundle against
+  the JSON Schemas generated from the use cases' input types.
 - `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
   CLI table/JSON.
 

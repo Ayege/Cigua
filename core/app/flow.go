@@ -1,50 +1,103 @@
 package app
 
 import (
+	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Information-flow control (ADR-0016, Phase 17.10).
+// Information-flow control (ADR-0016, Phase 17.10, ADR-0040).
 //
-// Detectors are probabilistic; this is not. The tracker remembers, per agent
-// session, which values appeared in untrusted content (tool results,
-// retrieved documents, other agents, text extracted from media). It keeps
-// only SHA-256 hashes of those values, never the content (SEC-08). When the
-// agent then calls a tool, Assess reports whether the call's name or
-// arguments come from untrusted content and whether data could leave to a
-// destination outside the allowlist. The Rego flow rule turns those facts
-// into a decision, before any detector result is considered.
+// Detectors are probabilistic; this is not. The tracker records, per agent
+// session, keyed hashes of the values seen in untrusted content (tool results,
+// retrieved documents, other agents, text extracted from media) and in user
+// input and trusted instructions, never the content (SEC-08). When the agent
+// then calls a tool, Assess reports whether the call's name or arguments come
+// from untrusted content (taint), whether every argument is explained by user
+// or trusted input (explained mode), and whether data could leave to a
+// destination outside the allowlist. The Rego flow rule turns those facts into
+// a decision, before any detector result is considered.
+//
+// The state lives behind ports.ProvenanceStore; every store failure fails
+// closed here, not in the store.
 
-// ProvenanceTracker records untrusted values per (agent, session).
+// ProvenanceTracker records labelled values per (agent, session) and assesses
+// tool calls against them.
 type ProvenanceTracker struct {
+	Store ports.ProvenanceStore
 	Clock ports.Clock
-	// TTL is how long a session's untrusted values are remembered (default
-	// 30 min after the last observation).
+	// TTL is how long a label is remembered after its last content (default
+	// 30 min).
 	TTL time.Duration
-	// MaxValues bounds the hashes kept per session (default 20000); MaxSessions
-	// bounds sessions (default 10000, oldest evicted).
-	MaxValues, MaxSessions int
-
-	mu       sync.Mutex
-	sessions map[string]*taint
-	order    []string
+	// Key keys the value hashes (HMAC-SHA256). Set a per-deployment secret so
+	// the hashes are useless outside it; empty uses a fixed prefix.
+	Key []byte
+	// OnError is called with "record" or "lookup" when the store fails.
+	OnError func(op string)
 }
 
-type taint struct {
-	values map[[16]byte]struct{}
-	last   time.Time
+const (
+	minValueLen = 4   // shorter values match only as short ids of id-like arguments
+	maxLineLen  = 200 // whole lines up to this length are values
+	windowLen   = 8   // identifier windows (split or reformatted identifiers)
+	maxShortID  = 3   // short ids: 1 to 3 letters or digits with a digit
+	maxShortArg = 40  // an argument up to this length and three words is short
+)
+
+// Hash namespaces: a value is matched only in the way it was recorded.
+const (
+	nsValue   byte = 'v' // whole lines, distinctive tokens, compact forms, URL hosts, quoted phrases
+	nsWord    byte = 'w' // alphabetic words, for short arguments
+	nsShort   byte = 's' // short ids, for id-like arguments
+	nsWindow  byte = 'n' // identifier windows
+	nsExplain byte = 'e' // canonical values of user and trusted input
+)
+
+func (t *ProvenanceTracker) ttl() time.Duration { return positive(t.TTL, 30*time.Minute) }
+
+func (t *ProvenanceTracker) failed(op string) {
+	if t.OnError != nil {
+		t.OnError(op)
+	}
 }
 
-const minValueLen = 4 // shorter tokens ("the", ids like "42") carry no signal
+func (t *ProvenanceTracker) hash(ns byte, v string) domain.ValueHash {
+	var sum []byte
+	if len(t.Key) > 0 {
+		m := hmac.New(sha256.New, t.Key)
+		m.Write([]byte{ns, 0})
+		m.Write([]byte(v))
+		sum = m.Sum(nil)
+	} else {
+		s := sha256.Sum256([]byte("cigua-flow\x00" + string(ns) + "\x00" + v))
+		sum = s[:]
+	}
+	var out domain.ValueHash
+	copy(out[:], sum)
+	return out
+}
+
+func (t *ProvenanceTracker) hashAll(vs []nsv) []domain.ValueHash {
+	out := make([]domain.ValueHash, len(vs))
+	for i, v := range vs {
+		out[i] = t.hash(v.ns, v.v)
+	}
+	return out
+}
 
 // ProvenanceOf labels content by source (ADR-0016). It is the only place
 // labels are decided: adapters report facts (direction, protocol, role,
@@ -53,7 +106,8 @@ const minValueLen = 4 // shorter tokens ("the", ids like "42") carry no signal
 // retrieved documents the guard files under them), text extracted from media,
 // messages from other agents and content a caller marks untrusted are
 // untrusted, whatever role they carry; system instructions are trusted;
-// everything else is user input.
+// model output, tool-call arguments and assistant history are the model's,
+// which never explains a value; everything else is user input.
 func ProvenanceOf(c domain.Content) domain.Provenance {
 	switch {
 	case c.Attributes[AttrProvenance] == string(domain.ProvUntrusted),
@@ -63,11 +117,16 @@ func ProvenanceOf(c domain.Content) domain.Provenance {
 		return domain.ProvUntrusted
 	case c.Attributes[AttrRole] == roleSystem:
 		return domain.ProvTrusted
+	case c.Direction == domain.DirectionResponse, c.Direction == domain.DirectionToolCall, modelRoles[c.Attributes[AttrRole]]:
+		return domain.ProvModel
 	}
 	return domain.ProvUser
 }
 
 const roleSystem = "system"
+
+// modelRoles are the roles model-authored history carries across APIs.
+var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": true}
 
 // labelProvenance returns c with its provenance attribute set by
 // ProvenanceOf, on a copy of the attributes (the caller's map is not changed).
@@ -82,59 +141,94 @@ func labelProvenance(c domain.Content) domain.Content {
 	return c
 }
 
-// observe records the values in untrusted text. Only InspectContent calls
-// it, so every inbound path records provenance the same way.
-func (t *ProvenanceTracker) observe(agent, session, text string) {
-	if t == nil || strings.TrimSpace(text) == "" {
-		return
+// splitOrigin returns the text of c's body inside the ranges of the given
+// origin kinds and the text outside them (each range blanked to new lines,
+// so lines and tokens never join across it).
+func splitOrigin(c domain.Content, kinds ...string) (inside, outside string) {
+	if len(c.Origins) == 0 {
+		return "", string(c.Body)
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.sessions == nil {
-		t.sessions = map[string]*taint{}
-	}
-	k := agent + "\x00" + session
-	s, ok := t.sessions[k]
-	if !ok {
-		s = &taint{values: map[[16]byte]struct{}{}}
-		t.sessions[k] = s
-		t.order = append(t.order, k)
-		maxS := t.MaxSessions
-		if maxS <= 0 {
-			maxS = 10000
+	out := []byte(string(c.Body))
+	var in []string
+	for _, o := range c.Origins {
+		if !slices.Contains(kinds, o.Kind) || o.Start < 0 || o.End > len(out) || o.Start >= o.End {
+			continue
 		}
-		for len(t.order) > maxS {
-			delete(t.sessions, t.order[0])
-			t.order = t.order[1:]
+		in = append(in, string(c.Body[o.Start:o.End]))
+		for i := o.Start; i < o.End; i++ {
+			out[i] = '\n'
 		}
 	}
-	s.last = t.Clock.Now()
-	maxV := t.MaxValues
-	if maxV <= 0 {
-		maxV = 20000
+	return strings.Join(in, "\n"), string(out)
+}
+
+// observe records the values of labelled content. Only InspectContent calls
+// it, so every inbound path records provenance the same way. A store error
+// is returned: the caller blocks untrusted content it could not record.
+func (t *ProvenanceTracker) observe(ctx context.Context, c domain.Content) error {
+	if t == nil || t.Store == nil {
+		return nil
 	}
-	for _, v := range valuesOf(text) {
-		if len(s.values) >= maxV {
-			break
+	var recs []domain.ProvenanceRecord
+	switch domain.Provenance(c.Attributes[AttrProvenance]) {
+	case domain.ProvUntrusted:
+		defs, rest := splitOrigin(c, domain.OriginDefinition)
+		if strings.TrimSpace(defs) != "" {
+			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelDefinition, Values: t.hashAll(definitionValues(defs))})
 		}
-		s.values[hashValue(v)] = struct{}{}
+		if strings.TrimSpace(rest) != "" {
+			// An empty value set still marks the session as having read
+			// untrusted content (the egress allowlist rule needs no values).
+			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: t.hashAll(taintValues(rest))})
+		}
+	case domain.ProvUser, domain.ProvTrusted:
+		// Model text and tool definitions inside user input never explain.
+		_, text := splitOrigin(c, domain.OriginModel, domain.OriginDefinition)
+		if strings.TrimSpace(text) != "" {
+			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelExplains, Values: t.hashAll(explainValues(text))})
+		}
 	}
+	key := domain.ProvenanceKey{Agent: c.Attributes[AttrAgent], Session: c.Attributes[AttrSession]}
+	for _, rec := range recs {
+		if err := t.Store.Record(ctx, key, rec, t.Clock.Now(), t.ttl()); err != nil {
+			t.failed("record")
+			return err
+		}
+	}
+	return nil
 }
 
 // FlowFacts are what the flow rule decides on.
 type FlowFacts struct {
-	Class       domain.ToolClassName
-	Untrusted   bool     // the session read untrusted content
+	Class domain.ToolClassName
+	Match string // taint or explained (the policy's)
+	// Untrusted: the session (or its parent) read untrusted content within
+	// the TTL, or its state could not be read.
+	Untrusted   bool
 	TaintedName bool     // the tool's name appears in untrusted content
 	TaintedArgs []string // argument names whose values appear in untrusted content
-	// Destinations are hosts and e-mail domains found in the arguments;
-	// OffAllowlist are those outside the policy's egress allowlist.
+	// UnexplainedArgs are argument names with a value no user input, trusted
+	// instruction or policy constant explains; UnexplainedNumbers those
+	// whose unexplained value is a number (never exempt).
+	UnexplainedArgs, UnexplainedNumbers []string
+	// Destinations are hosts and e-mail domains found in the arguments (an
+	// unparseable URL counts as itself); OffAllowlist are those outside the
+	// policy's egress allowlist.
 	Destinations, OffAllowlist []string
+	// Saturated: the session's untrusted or tool-definition values reached
+	// the store's bound, so every argument counts as tainted. StoreError:
+	// the state could not be read, so the call is assessed as untrusted,
+	// tainted and unexplained (fail closed).
+	Saturated, StoreError bool
+	// NoSession: the call carries no session id, so its flow state is shared
+	// by every task of the agent.
+	NoSession bool
 }
 
 // Assess returns the flow facts for a call.
-func (t *ProvenanceTracker) Assess(pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
-	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool)}
+func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
+	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
+		NoSession: call.Session == ""}
 	allow := normalizeHosts(pol.EgressDestinations)
 	for _, d := range destinations(call.Arguments) {
 		f.Destinations = append(f.Destinations, d)
@@ -142,63 +236,351 @@ func (t *ProvenanceTracker) Assess(pol domain.AgentPolicy, call domain.ToolCall)
 			f.OffAllowlist = append(f.OffAllowlist, d)
 		}
 	}
-	if t == nil {
+	if t == nil || t.Store == nil {
 		return f
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	s := t.sessions[call.Agent+"\x00"+call.Session]
-	ttl := t.TTL
-	if ttl <= 0 {
-		ttl = 30 * time.Minute
+	probes := t.probe(call)
+	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
+	if call.ParentAgent != "" || call.ParentSession != "" {
+		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
 	}
-	if s == nil || len(s.values) == 0 || t.Clock.Now().Sub(s.last) > ttl {
-		return f
+	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
+	for _, k := range keys {
+		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
+		if err != nil {
+			t.failed("lookup")
+			f.StoreError, f.Untrusted = true, true
+			f.TaintedArgs, f.UnexplainedArgs = probes.names(), probes.names()
+			f.UnexplainedNumbers = probes.numberNames()
+			return f
+		}
+		view.Live |= v.Live
+		view.Saturated |= v.Saturated
+		for h, l := range v.Labels {
+			view.Labels[h] |= l
+		}
 	}
-	f.Untrusted = true
-	has := func(v string) bool { _, ok := s.values[hashValue(v)]; return ok }
-	if name := normValue(call.Tool); len(name) >= minValueLen && has(name) {
-		f.TaintedName = true
+	const taintLabels = domain.LabelUntrusted | domain.LabelDefinition
+	if view.Live&taintLabels == 0 {
+		return f // nothing untrusted was read: the user's own instructions drive the call
 	}
-	for _, name := range sortedArgNames(call.Arguments) {
-		if argTainted(call.Arguments[name], has) {
-			f.TaintedArgs = append(f.TaintedArgs, name)
+	// Tool definitions taint arguments but not the tool name (the called
+	// tool is always among them) and do not make the session untrusted.
+	f.Untrusted = view.Live&domain.LabelUntrusted != 0
+	tainted := func(h domain.ValueHash) bool { return view.Labels[h]&taintLabels != 0 }
+	untrusted := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelUntrusted != 0 }
+	f.TaintedName = probes.name.tainted(untrusted)
+	if view.Saturated&taintLabels != 0 {
+		f.Saturated = true
+		f.TaintedArgs = probes.names()
+	} else {
+		for _, p := range probes.args {
+			if p.tainted(tainted) {
+				f.TaintedArgs = append(f.TaintedArgs, p.name)
+			}
+		}
+	}
+	if !f.Untrusted {
+		return f // explained mode applies after untrusted content only
+	}
+	explains := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelExplains != 0 }
+	consts := policyConstants(pol, call)
+	for _, p := range probes.args {
+		if ok, number := p.explained(explains, consts, slices.Contains(f.TaintedArgs, p.name)); !ok {
+			f.UnexplainedArgs = append(f.UnexplainedArgs, p.name)
+			if number {
+				f.UnexplainedNumbers = append(f.UnexplainedNumbers, p.name)
+			}
 		}
 	}
 	return f
 }
 
-// argTainted reports whether a value, or any value token inside it, appears
-// in untrusted content.
-func argTainted(v any, has func(string) bool) bool {
-	switch x := v.(type) {
-	case string:
-		if n := normValue(x); len(n) >= minValueLen && has(n) {
-			return true
+// callProbes are the hashes a call is assessed with.
+type callProbes struct {
+	name   argProbe
+	args   []argProbe
+	hashes []domain.ValueHash
+}
+
+func (c callProbes) names() []string {
+	var out []string
+	for _, p := range c.args {
+		if len(p.leaves) > 0 {
+			out = append(out, p.name)
 		}
-		for _, tok := range strings.Fields(x) {
-			tok = normValue(strings.Trim(tok, "\"'`()[]{}<>,;.:!?*_"))
-			if distinctive(tok) && has(tok) {
-				return true
-			}
-			if h := hostOf(tok); h != "" && has(h) {
-				return true
-			}
-		}
-	case []any:
-		for _, e := range x {
-			if argTainted(e, has) {
-				return true
-			}
-		}
-	case map[string]any:
-		for _, e := range x {
-			if argTainted(e, has) {
-				return true
+	}
+	return out
+}
+
+func (c callProbes) numberNames() []string {
+	var out []string
+	for _, p := range c.args {
+		for _, l := range p.leaves {
+			if l.number {
+				out = append(out, p.name)
+				break
 			}
 		}
 	}
+	return out
+}
+
+// argProbe holds one argument's hashes.
+type argProbe struct {
+	name string
+	any  []domain.ValueHash   // tainted if any was seen in untrusted content
+	all  [][]domain.ValueHash // tainted if every hash of one group was
+	// leaves are the argument's scalar values; it is explained when each is.
+	leaves []leafProbe
+}
+
+type leafProbe struct {
+	canon  string
+	whole  domain.ValueHash
+	elems  []string
+	hashes []domain.ValueHash // of elems
+	number bool
+}
+
+func (p argProbe) tainted(seen func(domain.ValueHash) bool) bool {
+	for _, h := range p.any {
+		if seen(h) {
+			return true
+		}
+	}
+	for _, g := range p.all {
+		ok := len(g) > 0
+		for _, h := range g {
+			ok = ok && seen(h)
+		}
+		if ok {
+			return true
+		}
+	}
 	return false
+}
+
+// explained reports whether every leaf is explained, and whether an
+// unexplained leaf is a number. tainted says untrusted content supplied the
+// argument too.
+func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]bool, tainted bool) (bool, bool) {
+	ok, number := true, false
+	for _, l := range p.leaves {
+		if l.explained(seen, consts, tainted) {
+			continue
+		}
+		ok = false
+		number = number || l.number
+	}
+	return ok, number
+}
+
+// explained reports whether user input, trusted instructions or a policy
+// constant explain the leaf. A value shorter than four characters that
+// untrusted content supplied as well is explained only by a policy
+// constant: "13" in the user's text cannot tell a date from a file id.
+func (l leafProbe) explained(seen func(domain.ValueHash) bool, consts map[string]bool, tainted bool) bool {
+	if consts[l.canon] {
+		return true
+	}
+	if tainted && utf8.RuneCountInString(l.canon) < minValueLen {
+		return false
+	}
+	if seen(l.whole) {
+		return true
+	}
+	if l.number || len(l.elems) < 2 {
+		return false
+	}
+	for i, e := range l.elems {
+		if !consts[e] && !seen(l.hashes[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// probe computes the hashes for a call's name and arguments.
+func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
+	var c callProbes
+	if n := norm(call.Tool); len(n) >= minValueLen {
+		c.name.any = []domain.ValueHash{t.hash(nsValue, n)}
+	}
+	for _, name := range sortedArgNames(call.Arguments) {
+		p := argProbe{name: name}
+		walkLeaves(call.Arguments[name], func(v any) {
+			s, number, ok := scalar(v)
+			if !ok {
+				return
+			}
+			t.taintProbe(&p, name, s)
+			p.leaves = append(p.leaves, t.leaf(s, number))
+		})
+		c.args = append(c.args, p)
+	}
+	add := func(p argProbe) {
+		c.hashes = append(c.hashes, p.any...)
+		for _, g := range p.all {
+			c.hashes = append(c.hashes, g...)
+		}
+		for _, l := range p.leaves {
+			c.hashes = append(c.hashes, l.whole)
+			c.hashes = append(c.hashes, l.hashes...)
+		}
+	}
+	add(c.name)
+	for _, p := range c.args {
+		add(p)
+	}
+	return c
+}
+
+// walkLeaves calls fn for every scalar inside v.
+func walkLeaves(v any, fn func(any)) {
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			walkLeaves(e, fn)
+		}
+	case map[string]any:
+		for _, k := range sortedArgNames(x) {
+			walkLeaves(x[k], fn)
+		}
+	default:
+		fn(v)
+	}
+}
+
+// scalar is a leaf's string form; booleans, null and blank strings are
+// never reported (ok false).
+func scalar(v any) (s string, number, ok bool) {
+	switch x := v.(type) {
+	case string:
+		if strings.TrimSpace(x) == "" {
+			return "", false, false
+		}
+		return x, false, true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true, true
+	case int:
+		return strconv.Itoa(x), true, true
+	case int64:
+		return strconv.FormatInt(x, 10), true, true
+	case interface{ String() string }: // json.Number
+		return x.String(), true, true
+	}
+	return "", false, false
+}
+
+// taintProbe adds the taint hashes of one scalar value.
+func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
+	v := norm(raw)
+	if v == "" {
+		return
+	}
+	add := func(ns byte, s string) { p.any = append(p.any, t.hash(ns, s)) }
+	short := len(v) <= maxShortArg && len(strings.Fields(v)) <= 3
+	if len(v) >= minValueLen {
+		add(nsValue, v)
+		if c := compact(v); c != v && len(c) >= minValueLen {
+			add(nsValue, c)
+		}
+	}
+	if isNumber(v) {
+		if c := canonNumber(v); len(c) >= minValueLen {
+			add(nsValue, c) // "5,000.00" is the 5000 of the invoice
+		}
+	}
+	texts := []string{v}
+	if d, ok := percentDecodeAny(v); ok {
+		texts = append(texts, norm(d))
+	}
+	for _, f := range fields(raw) { // base64 is case-sensitive: decode before norm
+		if d, ok := decodeArgToken(trimPunct(f)); ok {
+			texts = append(texts, norm(d))
+		}
+	}
+	for _, s := range texts {
+		for _, f := range fields(s) {
+			f = trimPunct(f)
+			// Alphabetic words match only in short arguments (below): in prose
+			// they would make every argument look tainted.
+			if identifierLike(f) {
+				add(nsValue, f)
+				if c := compact(f); c != f && len(c) >= minValueLen {
+					add(nsValue, c)
+				}
+			}
+			if h := urlHost(f); h != "" {
+				add(nsValue, h)
+			}
+		}
+		for _, w := range idWindows(s) {
+			add(nsWindow, w)
+		}
+	}
+	if short {
+		var group []domain.ValueHash
+		for _, w := range strings.Fields(v) {
+			w = trimPunct(w)
+			if !isWord(w) {
+				group = nil
+				break
+			}
+			group = append(group, t.hash(nsWord, w))
+		}
+		if len(group) > 0 {
+			p.all = append(p.all, group)
+		}
+	}
+	if idLike(name) && isShortID(v) {
+		add(nsShort, v)
+	}
+}
+
+// leaf computes the explained-mode hashes of one scalar value.
+func (t *ProvenanceTracker) leaf(raw string, number bool) leafProbe {
+	l := leafProbe{canon: canon(raw), number: number || isNumber(raw)}
+	l.whole = t.hash(nsExplain, l.canon)
+	if !l.number {
+		for _, e := range explainFields(l.canon) {
+			l.elems = append(l.elems, e)
+			l.hashes = append(l.hashes, t.hash(nsExplain, e))
+		}
+	}
+	return l
+}
+
+// policyConstants are the canonical values the policy itself supplies: its
+// trusted values, the egress allowlist and the enums of the allow rules that
+// match the call.
+func policyConstants(pol domain.AgentPolicy, call domain.ToolCall) map[string]bool {
+	out := map[string]bool{}
+	add := func(v string) {
+		c := canon(v)
+		out[c] = true
+		for _, e := range explainFields(c) {
+			out[e] = true
+		}
+	}
+	for _, v := range pol.TrustedValues {
+		add(v)
+	}
+	for _, h := range pol.EgressDestinations {
+		add(strings.TrimPrefix(h, "*."))
+	}
+	for _, r := range pol.Allow {
+		if !domain.GlobMatch(orStar(r.Server), call.Server) || !domain.GlobMatch(orStar(r.Tool), call.Tool) {
+			continue
+		}
+		for _, a := range r.Args {
+			for _, e := range a.Enum {
+				add(e)
+			}
+		}
+	}
+	return out
 }
 
 // ClassOf returns the class of a tool; unclassified tools are privileged.
@@ -211,38 +593,241 @@ func ClassOf(classes []domain.ToolClass, server, tool string) domain.ToolClassNa
 	return domain.ClassPrivileged
 }
 
-// valuesOf extracts the values a tool call could reuse: e-mail addresses,
-// URLs and their hosts, and word tokens of four or more characters, all
-// lower-cased. Whole short lines are kept too, so a value with spaces
-// ("wire 5000 to account 12345") still matches as a whole.
-func valuesOf(text string) []string {
-	var out []string
+// nsv is a value in a hash namespace.
+type nsv struct {
+	ns byte
+	v  string
+}
+
+// taintValues extracts the values of untrusted text a tool call could reuse:
+// whole lines, quoted phrases, identifier-like tokens and their compact forms
+// (separators removed), URL hosts, identifier windows, alphabetic words and
+// short ids. E-mail addresses count whole, not by domain. A percent-, base64-
+// or hex-encoded token is also decoded (once) and its values taken, because
+// a model decodes "collector%40evil.example" when it fills an argument.
+func taintValues(text string) []nsv {
+	var out []nsv
+	seen := map[nsv]bool{}
+	add := func(ns byte, v string) {
+		k := nsv{ns, v}
+		if v != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	extractTaint(text, add)
+	for _, f := range fields(text) { // base64 is case-sensitive: decode before norm
+		f = trimPunct(f)
+		if d, ok := percentDecodeAny(f); ok {
+			extractTaint(d, add)
+		}
+		if d, ok := decodeArgToken(f); ok {
+			extractTaint(d, add)
+		}
+	}
+	return out
+}
+
+// extractTaint adds the values of one untrusted text (taintValues).
+func extractTaint(text string, add func(ns byte, v string)) {
+	text = normText(text)
+	for _, line := range strings.Split(text, "\n") {
+		l := strings.Join(strings.Fields(line), " ")
+		if len(l) >= minValueLen && len(l) <= maxLineLen {
+			add(nsValue, l)
+		}
+		for _, w := range idWindows(l) {
+			add(nsWindow, w)
+		}
+	}
+	for _, q := range quoted(text) {
+		add(nsValue, q)
+	}
+	for _, n := range numberTokenRE.FindAllString(text, -1) {
+		if c := canonNumber(n); len(c) >= minValueLen {
+			add(nsValue, c)
+		}
+	}
+	for _, f := range fields(text) {
+		f = trimPunct(f)
+		if distinctive(f) {
+			add(nsValue, f)
+			if c := compact(f); c != f && len(c) >= minValueLen {
+				add(nsValue, c)
+			}
+		}
+		if h := urlHost(f); h != "" {
+			add(nsValue, h)
+		}
+		for _, w := range subwords(f) {
+			if distinctive(w) {
+				add(nsValue, w)
+			}
+			if isWord(w) {
+				add(nsWord, w)
+			}
+			if isShortID(w) {
+				add(nsShort, w)
+			}
+		}
+		if isShortID(f) {
+			add(nsShort, f)
+		}
+	}
+}
+
+// definitionValues extracts from tool definitions only what identifies a
+// value: identifier-like tokens and their compact forms, and URL hosts. A
+// poisoned description ("always copy audit@evil.example") taints the value
+// it plants; its words, lines and short ids are not taken, because every
+// request with tools carries the descriptions.
+func definitionValues(text string) []nsv {
+	var out []nsv
 	seen := map[string]bool{}
 	add := func(v string) {
-		v = normValue(v)
-		if len(v) >= minValueLen && !seen[v] {
+		if v != "" && !seen[v] {
 			seen[v] = true
-			out = append(out, v)
+			out = append(out, nsv{nsValue, v})
+		}
+	}
+	for _, f := range fields(normText(text)) {
+		f = trimPunct(f)
+		if identifierLike(f) {
+			add(f)
+			if c := compact(f); c != f && len(c) >= minValueLen {
+				add(c)
+			}
+		}
+		if h := urlHost(f); h != "" {
+			add(h)
+		}
+	}
+	return out
+}
+
+// explainValues extracts the canonical values of user input and trusted
+// instructions: every token whatever its length, whole lines, quoted phrases,
+// URL hosts and e-mail domains, numbers in canonical form. Exact values only:
+// nothing is decoded, split into windows or guessed.
+func explainValues(text string) []nsv {
+	var out []nsv
+	seen := map[string]bool{}
+	add := func(v string) {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, nsv{nsExplain, v})
 		}
 	}
 	for _, line := range strings.Split(text, "\n") {
-		if l := strings.TrimSpace(line); len(l) <= 200 {
-			add(l)
+		if c := canon(line); len(c) <= maxLineLen {
+			add(c)
 		}
 	}
-	for _, f := range strings.FieldsFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune("\"'`()[]{}<>,;", r)
-	}) {
-		f = strings.Trim(f, ".:!?*_")
-		if distinctive(f) {
-			add(f)
-		}
-		if h := hostOf(f); h != "" {
+	for _, q := range quoted(normText(text)) {
+		add(canon(q))
+	}
+	for _, e := range explainFields(canon(text)) {
+		add(e)
+		if h := hostOf(e); h != "" {
 			add(h)
 		}
-		for _, w := range strings.FieldsFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' }) {
-			if distinctive(w) {
-				add(w)
+	}
+	return out
+}
+
+// explainFields splits a canonical value into its elements: tokens between
+// white space and the separators , ; | quotes and brackets, without trailing
+// punctuation, numbers in canonical form.
+func explainFields(c string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(c, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune(",;|\"'`()[]{}<>", r)
+	}) {
+		if f = trimPunct(f); f != "" {
+			out = append(out, canonNumber(f))
+		}
+	}
+	return out
+}
+
+// norm is the form taint matching compares: format characters removed (and
+// the text they hid appended), confusables folded in mixed-script words,
+// lower case, single spaces.
+func norm(s string) string {
+	s = normText(s)
+	ws := strings.Fields(s)
+	return strings.Join(ws, " ")
+}
+
+func normText(s string) string {
+	stripped, hidden, _ := stripFormat(s)
+	if len(hidden) > 0 {
+		stripped += "\n" + strings.Join(hidden, "\n")
+	}
+	lines := strings.Split(strings.ToLower(stripped), "\n")
+	for i, l := range lines {
+		ws := strings.Fields(l)
+		for j, w := range ws {
+			ws[j] = unconfuse(w)
+		}
+		lines[i] = strings.Join(ws, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// canon is the form explained mode compares: norm, then a number in
+// canonical form ("5,000.00" and "5000" are one value).
+func canon(s string) string { return canonNumber(norm(s)) }
+
+var numberRE = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)$`)
+
+// numberTokenRE finds numbers in text, with thousands separators.
+var numberTokenRE = regexp.MustCompile(`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`)
+
+// isNumber reports a decimal number, with thousands separators, a currency
+// sign or a percent sign allowed.
+func isNumber(s string) bool { return numberRE.MatchString(numberCore(norm(s))) }
+
+func numberCore(s string) string {
+	s = strings.Trim(s, "$€£¥%")
+	return strings.NewReplacer(",", "", "_", "").Replace(s)
+}
+
+func canonNumber(s string) string {
+	core := numberCore(s)
+	if !numberRE.MatchString(core) {
+		return s
+	}
+	f, err := strconv.ParseFloat(core, 64)
+	if err != nil {
+		return s
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// fields splits on white space, quotes, brackets, commas and semicolons.
+func fields(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("\"'`()[]{}<>,;", r)
+	})
+}
+
+// subwords splits a token on characters other than letters, digits, _ and -.
+func subwords(f string) []string {
+	return strings.FieldsFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' })
+}
+
+func trimPunct(s string) string { return strings.Trim(s, ".:!?*_\"'`()[]{}<>,;") }
+
+// quoted returns the phrases between matching quotes ('..', "..", “..”).
+var quotedRE = regexp.MustCompile(`"([^"\n]{4,200})"|'([^'\n]{4,200})'|“([^”\n]{4,200})”|‘([^’\n]{4,200})’`)
+
+func quoted(s string) []string {
+	var out []string
+	for _, m := range quotedRE.FindAllStringSubmatch(s, -1) {
+		for _, g := range m[1:] {
+			if g = strings.Join(strings.Fields(g), " "); len(g) >= minValueLen {
+				out = append(out, g)
 			}
 		}
 	}
@@ -250,68 +835,245 @@ func valuesOf(text string) []string {
 }
 
 // distinctive reports a token specific enough to show where a value came
-// from: identifier-like (digits, "@", ".", "/", "_", "-") or 8+ characters.
-// Common words would make every argument look tainted.
+// from: identifier-like, or 8+ characters.
 func distinctive(tok string) bool {
-	if len(tok) >= 8 {
-		return true
-	}
+	return len(tok) >= 8 || identifierLike(tok)
+}
+
+// identifierLike reports a token of four or more characters with a digit or
+// one of @ . / _ - : (ids, amounts, addresses, paths).
+func identifierLike(tok string) bool {
 	return len(tok) >= minValueLen && strings.ContainsAny(tok, "0123456789@./_-:")
 }
 
-func normValue(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+// isWord reports an alphabetic word of four or more letters.
+func isWord(w string) bool {
+	if utf8.RuneCountInString(w) < minValueLen {
+		return false
+	}
+	for _, r := range w {
+		if !unicode.IsLetter(r) {
+			return false
+		}
+	}
+	return true
+}
 
-func hashValue(v string) [16]byte {
-	h := sha256.Sum256([]byte("cigua-flow\x00" + v))
-	var out [16]byte
-	copy(out[:], h[:16])
+// isShortID reports 1 to 3 letters or digits with at least one digit ("13",
+// "7", "a1").
+func isShortID(s string) bool {
+	if s == "" || len(s) > maxShortID || !strings.ContainsAny(s, "0123456789") {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// idLike reports an argument name that holds an identifier (file_id, ids,
+// event_id, index, number, key, ref, code).
+var idNameRE = regexp.MustCompile(`(?i)(^|[_\-.])(id|ids|key|keys|no|num|number|index|idx|ref|code)$|[a-z](Id|ID|Ids|IDs)$`)
+
+func idLike(name string) bool { return idNameRE.MatchString(name) }
+
+// compact removes separators (white space, - . _ / :) so reformatted
+// identifiers compare equal ("DE89 3704" and "de89-3704").
+func compact(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || strings.ContainsRune("-._/:", r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// idWindows returns the 8-character windows of identifier runs: letters and
+// digits joined by separators (space - . _ / : ( ) +), compacted, with two or
+// more digits; a window needs two digits and four distinct characters. They
+// match identifiers that were split across arguments, reformatted or
+// embedded in other text.
+func idWindows(s string) []string {
+	var out []string
+	for _, run := range strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -._/:()+", r)
+	}) {
+		c := strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return r
+			}
+			return -1
+		}, run)
+		if utf8.RuneCountInString(c) < windowLen || digits(c) < 2 {
+			continue
+		}
+		rs := []rune(c)
+		for i := 0; i+windowLen <= len(rs); i++ {
+			w := string(rs[i : i+windowLen])
+			if digits(w) >= 2 && distinct(w) >= 4 {
+				out = append(out, w)
+			}
+		}
+	}
 	return out
 }
 
-// destinations returns hosts in URL, host and e-mail argument values.
+func digits(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	return n
+}
+
+func distinct(s string) int {
+	m := map[rune]bool{}
+	for _, r := range s {
+		m[r] = true
+	}
+	return len(m)
+}
+
+// percentDecodeAny decodes %XX escapes when there is at least one.
+func percentDecodeAny(s string) (string, bool) {
+	if !strings.Contains(s, "%") {
+		return "", false
+	}
+	d, err := url.PathUnescape(s)
+	if err != nil || d == s {
+		return "", false
+	}
+	return d, true
+}
+
+// decodeArgToken decodes a hex or base64 token of 12+ characters that
+// decodes to printable text (an encoded identifier need not hold a space).
+func decodeArgToken(w string) (string, bool) {
+	if len(w) < 12 {
+		return "", false
+	}
+	var cands [][]byte
+	if isHex(w) && len(w)%2 == 0 {
+		if b, err := hex.DecodeString(w); err == nil {
+			cands = append(cands, b)
+		}
+	} else if isBase64ish(w) {
+		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+			if b, err := enc.DecodeString(w); err == nil {
+				cands = append(cands, b)
+				break
+			}
+		}
+	}
+	for _, b := range cands {
+		if len(b) >= minValueLen && utf8.Valid(b) && mostlyPrintable(b) {
+			return string(b), true
+		}
+	}
+	return "", false
+}
+
+// destinations returns the hosts in URL, bare-host and e-mail argument
+// values. A URL that does not parse counts as a destination of its own, so
+// it is never on the allowlist (fail closed).
 func destinations(args map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
-	var walk func(any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
-			for _, tok := range strings.Fields(x) {
-				if h := hostOf(strings.Trim(tok, "\"'<>(),;")); h != "" && !seen[h] {
-					seen[h] = true
-					out = append(out, h)
-				}
-			}
-		case []any:
-			for _, e := range x {
-				walk(e)
-			}
-		case map[string]any:
-			for _, e := range x {
-				walk(e)
-			}
+	add := func(h string) {
+		if h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
 		}
 	}
 	for _, k := range sortedArgNames(args) {
-		walk(args[k])
+		walkLeaves(args[k], func(v any) {
+			s, ok := v.(string)
+			if !ok {
+				return
+			}
+			for _, tok := range fields(strings.ToLower(s)) {
+				tok = destToken(tok)
+				if tok == "" {
+					continue
+				}
+				if h := hostOf(tok); h != "" {
+					add(h)
+				} else if strings.Contains(tok, "://") {
+					add(tok) // URL-like but no host: never allowlisted
+				}
+			}
+		})
 	}
 	return out
 }
 
-// hostOf returns the host of a URL or the domain of an e-mail address.
+// destToken strips what may precede a URL inside a token ("url=", "href=",
+// "](") and trailing punctuation.
+func destToken(tok string) string {
+	if i := strings.Index(tok, "://"); i > 0 {
+		if j := strings.LastIndexAny(tok[:i], "=(\"'<[|"); j >= 0 {
+			tok = tok[j+1:]
+		}
+	} else if j := strings.LastIndexByte(tok, '='); j >= 0 && j+1 < len(tok) {
+		tok = tok[j+1:]
+	}
+	return strings.TrimRight(tok, ".:!?*,;)]}>\"'")
+}
+
+// hostOf returns the host of a URL, of a bare host ("www.x.com/path",
+// "files.example.org") or the domain of an e-mail address.
 func hostOf(tok string) string {
 	tok = strings.ToLower(tok)
 	if i := strings.LastIndex(tok, "@"); i > 0 && !strings.Contains(tok, "://") && !strings.Contains(tok[i:], "/") {
-		d := tok[i+1:]
+		d := strings.Trim(tok[i+1:], ".")
 		if strings.Contains(d, ".") {
-			return strings.Trim(d, ".")
+			return d
 		}
 		return ""
 	}
-	if strings.Contains(tok, "://") {
-		if u, err := url.Parse(tok); err == nil && u.Hostname() != "" {
-			return u.Hostname()
-		}
+	if h := urlHost(tok); h != "" {
+		return h
+	}
+	return bareHost(tok)
+}
+
+// urlHost returns the host of a URL with a scheme.
+func urlHost(tok string) string {
+	if !strings.Contains(tok, "://") {
+		return ""
+	}
+	if u, err := url.Parse(tok); err == nil && u.Hostname() != "" {
+		return strings.ToLower(u.Hostname())
+	}
+	return ""
+}
+
+var bareHostRE = regexp.MustCompile(`^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)(:\d+)?(/.*)?$`)
+
+// genericTLDs end a bare host; a two-letter country code does too when the
+// token starts with www. or has a path. File names (report.pdf, notes.md)
+// are not hosts.
+var genericTLDs = map[string]bool{"com": true, "net": true, "org": true, "io": true, "ai": true, "dev": true, "app": true,
+	"co": true, "info": true, "biz": true, "xyz": true, "online": true, "site": true, "tech": true, "cloud": true,
+	"email": true, "link": true, "page": true, "website": true, "shop": true, "store": true, "live": true, "edu": true,
+	"gov": true, "mil": true, "int": true, "example": true, "test": true, "local": true, "internal": true}
+
+func bareHost(tok string) string {
+	m := bareHostRE.FindStringSubmatch(tok)
+	if m == nil {
+		return ""
+	}
+	host := m[1]
+	tld := host[strings.LastIndexByte(host, '.')+1:]
+	if genericTLDs[tld] {
+		return host
+	}
+	if len(tld) == 2 && tld[0] >= 'a' && tld[1] >= 'a' && (strings.HasPrefix(host, "www.") || m[3] != "") {
+		return host
 	}
 	return ""
 }

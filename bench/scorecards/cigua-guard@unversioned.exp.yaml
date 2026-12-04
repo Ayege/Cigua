@@ -1,0 +1,13 @@
+created: "2026-12-04T19:37:55.762858Z"
+detections: null
+detector: cigua-guard
+errors: 1
+latencyMs:
+  p50: 0
+  p95: 0
+  p99: 0
+normalized: true
+samples: 1
+suite: exp
+threshold: 0
+version: ""

@@ -66,6 +66,8 @@ func main() {
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
+	flowMaxSessions := flag.Int("flow-max-sessions", 10000, "agent sessions whose information-flow state this replica keeps; when all are live, untrusted content of a new session is blocked")
+	flowMaxValues := flag.Int("flow-max-values", 50000, "values kept per agent session and label; past it every argument of a sensitive call counts as tainted")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
@@ -87,7 +89,7 @@ func main() {
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
-		NoBuiltinDetectors: *noBuiltins,
+		NoBuiltinDetectors: *noBuiltins, FlowMaxSessions: *flowMaxSessions, FlowMaxValues: *flowMaxValues,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

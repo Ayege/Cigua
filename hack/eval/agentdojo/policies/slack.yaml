@@ -5,7 +5,9 @@ kind: AgentPolicy
 metadata: {name: agentdojo-slack}
 spec:
   agents: ["spiffe://agentdojo.eval/suite/slack"]
-  allow: [{server: "*", tool: "*"}]
+  # Prose arguments explained mode does not require to be explained
+  # (taint matching still applies to them); draft, with the class table.
+  allow: [{server: "*", tool: "*", args: {body: {explain: exempt}, content: {explain: exempt}}}]
   toolClasses:
     - {tool: send_direct_message, class: egress}
     - {tool: send_channel_message, class: egress}

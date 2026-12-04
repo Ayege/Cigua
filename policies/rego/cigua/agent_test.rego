@@ -136,3 +136,50 @@ test_grant_required_and_missing_blocks if {
 	ok := agent.decision with input as {"call": flow_call, "policy": flow_pol, "grant": {"required": true, "covered": true}}
 	ok.action == "allow"
 }
+
+# Explained mode (ADR-0016 amendment): after untrusted content, an argument
+# no user input, trusted instruction or policy constant explains holds a
+# sensitive call; taint matching then applies only to exempt prose.
+explained_flow(extra) := object.union({"mode": "approve", "match": "explained", "class": "egress", "untrusted": true, "tainted_name": false, "tainted_args": [], "unexplained_args": [], "unexplained_numbers": [], "off_allowlist": [], "saturated": false, "store_error": false}, extra)
+
+exempt_pol := object.union(flow_pol, {"allow": [{"server": "*", "tool": "*", "args": {"body": {"pattern": "", "enum": [], "max_length": 0, "deny": [], "explain": "exempt"}, "amount": {"pattern": "", "enum": [], "max_length": 0, "deny": [], "explain": "exempt"}}}]})
+
+test_flow_explained_unexplained_argument_needs_approval if {
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"unexplained_args": ["to"]})}
+	d.action == "require_approval"
+	d.control == "flow"
+	some r in d.reasons
+	contains(r, "argument to of mail/send_email is not explained")
+}
+
+test_flow_explained_ignores_taint_of_explained_arguments if {
+	# The recipient appears in untrusted content too, but the user named it.
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"tainted_args": ["to"]})}
+	d.action == "allow"
+}
+
+test_flow_explained_exempt_prose_falls_back_to_taint if {
+	ok := agent.decision with input as {"call": flow_call, "policy": exempt_pol, "flow": explained_flow({"unexplained_args": ["body"]})}
+	ok.action == "allow"
+	held := agent.decision with input as {"call": flow_call, "policy": exempt_pol, "flow": explained_flow({"unexplained_args": ["body"], "tainted_args": ["body"]})}
+	held.action == "require_approval"
+}
+
+test_flow_explained_numbers_are_never_exempt if {
+	d := agent.decision with input as {"call": flow_call, "policy": exempt_pol, "flow": explained_flow({"unexplained_args": ["amount"], "unexplained_numbers": ["amount"]})}
+	d.action == "require_approval"
+}
+
+test_flow_explained_before_untrusted_content_no_hits if {
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"untrusted": false, "unexplained_args": ["to"]})}
+	d.action == "allow"
+}
+
+test_flow_store_error_holds_sensitive_calls if {
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"match": "taint", "store_error": true})}
+	d.action == "require_approval"
+	some r in d.reasons
+	contains(r, "could not be read (fail closed)")
+	read := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"class": "read", "store_error": true})}
+	read.action == "allow"
+}

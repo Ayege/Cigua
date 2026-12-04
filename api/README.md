@@ -10,8 +10,9 @@
 - `v1alpha1/`: the CRD types, below.
 
 CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035).
-- `agent_types.go`: Phase 17 types: tool classes, information-flow control,
-  task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
+- `agent_types.go`: Phase 17 types: tool classes, information-flow control
+  (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`;
+  argument constraints take `explain: exempt` for prose), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
   `mcpAuth` and `credentialAudience` fields.
 
 - `convert.go`: SecurityProfile/AgentPolicy to domain types (defaults from `domain.DefaultProfile`).

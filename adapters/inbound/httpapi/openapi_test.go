@@ -13,6 +13,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // specPath is the OpenAPI description the clients are generated from.
@@ -24,7 +25,7 @@ const specPath = "../../../api/openapi.yaml"
 func fullAPI() *API {
 	return &API{
 		Engine: &guard.Engine{Quarantine: &app.Quarantines{}, Approvals: &app.ApproveToolCalls{},
-			ToolCalls: &app.DecideToolCall{Plans: &app.PlanRegistry{}, Grants: &app.GrantLedger{}}},
+			ToolCalls: &app.DecideToolCall{Plans: &app.PlanRegistry{Store: &fakes.Plans{}}, Grants: &app.GrantLedger{}}},
 		Query: &QueryAPI{Alerts: &app.Alerts{}, Suppressions: &app.Suppressions{}, Feedback: &app.Feedback{}},
 	}
 }

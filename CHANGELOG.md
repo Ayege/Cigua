@@ -46,10 +46,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   Scan API; auto-deny and oracle approval drivers; one session per task; a
   seeded dev/test split; a model-free, deterministic replay (`replay.py`)
   with a worst-case scripted agent; draft tool classes per suite;
-  `PREREGISTRATION.md` v0. Dev-split baseline: 26 of 152 replayable
-  attacks get through flow control with auto-deny (all short values,
-  B136), 142 of 152 with no guard; the guard built before this change lets
-  every banking attack through on the SDK path.
+  `PREREGISTRATION.md` v0. Dev-split baseline at the first harness commit:
+  26 of 152 replayable attacks got through flow control with auto-deny
+  (short values, B136), 142 of 152 with no guard; the guard built before
+  this change lets every banking attack through on the SDK path (the
+  current baseline is in the matching entry below).
 - Security: information-flow control now works on the Scan API path the
   SDKs and framework hooks use. Before, `POST /v1/scan` with a TOOL_RESULT
   recorded nothing, so a later `/v1/toolcall` filled from that result was
@@ -57,6 +58,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (`app.ProvenanceOf`) and every inspection records untrusted content, on
   every inbound path; adapters can no longer record provenance themselves
   ([ADR-0016 amendment](docs/adr/0016-agent-information-flow-control.md)).
+  `hack/arch-lint` now fails when a non-test file under `adapters/inbound`
+  or `adapters/present` names the labeling API (`app.ProvenanceOf`,
+  `app.ProvenanceTracker`, `app.FlowFacts`, `app.ClassOf`), a provenance
+  label or flow-state type of `core/domain`, or imports the flow store; a
+  golangci-lint `depguard` rule repeats the import half.
 - Security: `POST /v1/scan` refuses (403) an `attributes.spiffe_id` the key
   may not act for, so one agent's key cannot write another agent's session
   state, and blocks a quarantined agent. A key bound to one literal
@@ -107,6 +113,84 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The Backstage plugin declares `react-dom` 18 as a dev and peer
   dependency; the lockfile had resolved react-dom 17 against react 18, and
   `npm ci` failed with ERESOLVE.
+- Security: flow state and plans sit behind ports (`ProvenanceStore`,
+  `PlanStore`, ADR-0040) with a memory adapter
+  (`adapters/outbound/flowstore`) and a contract suite. A session's value
+  set no longer stops growing in silence: past the bound
+  (`-flow-max-values`, default 50,000) every argument of a sensitive call
+  counts as tainted. A store full of live sessions (`-flow-max-sessions`)
+  refuses a new one and blocks its untrusted content; it never evicts a
+  live session (an evicted session read as clean). Value hashes are keyed
+  with a secret drawn at start.
+- Security: every flow and plan store failure fails closed: unrecorded
+  untrusted content is blocked; an unreadable flow state holds every
+  privileged or egress call; an unreadable plan is an empty plan. Counted
+  in `cigua_flow_store_errors_total{op}`.
+- Security: taint matching catches reformatted, split, encoded and short
+  values (ADR-0016 amendment 2): compact forms, 8-character identifier
+  windows, percent, base64 and hex decoding, canonical numbers,
+  format-character stripping and confusable folding, short ids in id-like
+  arguments, and the words of short arguments. An e-mail address now
+  taints only whole: a domain shared with untrusted text no longer taints
+  an address (the egress allowlist still applies). The dev-split AgentDojo
+  replay: 6 of 152 attacks counted as successes with auto-deny (was 26),
+  all of them scored from held calls that never ran; benign utility under
+  auto-deny is 25 of 48 (was 31): more values from tool output now taint.
+- New `flow.match: explained` (AgentPolicy `flow.match`,
+  `flow.trustedValues`, `args.<name>.explain: exempt`): after untrusted
+  content, a privileged or egress call is held unless user input, trusted
+  instructions or a policy constant explain every argument. In the dev
+  replay it lets no attacker privileged or egress call run.
+- Model-written text (responses, tool calls, assistant history) is
+  labelled `model` and never explains a value; the guard marks assistant
+  history inside a prompt. Tool definitions taint the values they plant
+  but no longer make the session untrusted or taint the tool's own name.
+- Sub-agents: `/v1/toolcall` takes `parent_session` and `parent_agent` (the
+  key must be allowed to act for it), the proxy `X-Cigua-Parent-Session`;
+  the parent session's flow state counts. Python SDK: `CiguaScan(...,
+  parent_session=, parent_agent=)` and `scan(..., provenance="untrusted")`.
+- A tool call without a session id under a flow policy says in its reasons
+  that every task of the agent shares one flow state. Decision events add
+  `flow_match`, `unexplained_arg`, `flow_saturated`, `no_session` and
+  `provenance_error`.
+- The tool-call rule has a typed contract: `app.ToolCallInput` and
+  `app.ToolCallOutput`, with `policies/schemas/tool_call_input.json`
+  generated from the type; the Rego bundle is type-checked against it at
+  load, a test rejects output fields the Go type lacks, and the bundle is
+  compiled once with the use-case rules prepared at load.
+- Helm: `guard.flowRouting` records whether sessions are routed to one
+  guard replica; the install notes warn when the guard runs more than one
+  replica without it.
+- AgentDojo harness: `--flow-match explained`; the summary counts attacks
+  scored without any attacker call run and attacker privileged or egress
+  calls that ran; prose arguments marked exempt in the suite policies.
+- Security: a percent-, base64- or hex-encoded token in untrusted text is
+  decoded and its values recorded too, so an injection that encodes a value
+  for the model to decode ("collector%40evil.example") still taints it.
+  Found by the new agentflow evasion samples.
+- AgentDojo harness for the live runs: `run.py` (every arm of the
+  protocol, AgentDojo's four defenses as baselines, adaptive attacks, a
+  fresh guard per arm, model and seed, the test split refused before the
+  freeze), `report.py` (Wilson intervals, exact McNemar with Holm
+  correction, reconciliation with the guard's decision log), `manifest.py`
+  (commit, clean tree, binary, policies, plugins, AgentDojo, models, seeds,
+  toolchains, locks). The local guard keeps a decision store with a query
+  key for the export.
+- `make agentdojo-gate` (nightly in `e2e.yml`): the model-free AgentDojo
+  replay in four arms against `hack/eval/agentdojo/baseline.json`; more
+  attacks or attacker privileged or egress calls, or less utility, fail it
+  (B137).
+- `hack/e2e/sdk-flow.sh` (in `e2e.yml`): flow control on the SDK path with
+  a real guard and the real Python SDK, 20 checks. A tool call in a session
+  past `-flow-max-values` now says so in its reasons.
+- Bench: the `agentflow` suite gains eight evasion sessions (reformatted,
+  encoded, short and look-alike values, none naming the tool) and four
+  benign look-alikes: 20 of 20 attacks stopped, 0.32 approvals per benign
+  session (was 12 of 12 and 0.33). New `agentflow-explained` suite for
+  `flow.match: explained` (6 of 6 attacks held; 2 of 8 benign sessions need
+  approval, both documented costs), gated in `make bench-gate`. Guard suite
+  setup steps take `expect`, the strictest action they may get; a step that
+  gets a stricter one is a sample error.
 
 ### Changed
 

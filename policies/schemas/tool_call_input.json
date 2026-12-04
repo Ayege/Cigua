@@ -1,0 +1,353 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Generated from app.ToolCallInput by adapters/outbound/opa.GenerateSchema; do not edit.",
+  "properties": {
+    "call": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "object"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "arguments",
+        "protocol",
+        "server",
+        "tool"
+      ],
+      "type": "object"
+    },
+    "flow": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "type": "string"
+        },
+        "destinations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "match": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "off_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "saturated": {
+          "type": "boolean"
+        },
+        "store_error": {
+          "type": "boolean"
+        },
+        "tainted_args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tainted_name": {
+          "type": "boolean"
+        },
+        "unexplained_args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unexplained_numbers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "untrusted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "class",
+        "destinations",
+        "match",
+        "mode",
+        "off_allowlist",
+        "saturated",
+        "store_error",
+        "tainted_args",
+        "tainted_name",
+        "unexplained_args",
+        "unexplained_numbers",
+        "untrusted"
+      ],
+      "type": "object"
+    },
+    "grant": {
+      "additionalProperties": false,
+      "properties": {
+        "covered": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "covered",
+        "id",
+        "required"
+      ],
+      "type": "object"
+    },
+    "plan": {
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allow": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deny": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "enum": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "explain": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "pattern": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "deny",
+                    "enum",
+                    "explain",
+                    "max_length",
+                    "pattern"
+                  ],
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "args",
+              "server",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "allowed_peers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default_action": {
+          "type": "string"
+        },
+        "deny": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deny": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "enum": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "explain": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "pattern": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "deny",
+                    "enum",
+                    "explain",
+                    "max_length",
+                    "pattern"
+                  ],
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "args",
+              "server",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "require_approval": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deny": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "enum": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "explain": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "pattern": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "deny",
+                    "enum",
+                    "explain",
+                    "max_length",
+                    "pattern"
+                  ],
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "args",
+              "server",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "agents",
+        "allow",
+        "allowed_peers",
+        "default_action",
+        "deny",
+        "name",
+        "require_approval"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "call",
+    "flow",
+    "grant",
+    "policy"
+  ],
+  "title": "tool_call_input",
+  "type": "object"
+}

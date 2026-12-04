@@ -100,32 +100,49 @@ func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolC
 
 func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domain.AgentPolicy, call domain.ToolCall, cf *callFacts) (domain.Verdict, error) {
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name}
-	in := map[string]any{
-		"call":   toolCallInput(call),
-		"policy": agentPolicyInput(ap),
+	in := ToolCallInput{Call: newCallInput(call), Policy: newAgentPolicyInput(ap)}
+	plan, ok, planErr := uc.Plans.Get(ctx, call.Agent, call.Session)
+	switch {
+	case planErr != nil:
+		// Fail closed: an unreadable plan is an empty one, so the call is
+		// outside it and needs a human.
+		in.Plan = &PlanInput{Tools: []string{}}
+	case ok:
+		in.Plan = &PlanInput{Tools: list(plan.Tools)}
 	}
-	if plan, ok := uc.Plans.Get(call.Agent, call.Session); ok {
-		in["plan"] = map[string]any{"tools": stringsToAny(plan.Tools)}
-	}
-	facts := uc.Flow.Assess(ap, call)
+	facts := uc.Flow.Assess(ctx, ap, call)
 	cf.flow, cf.mode = facts, orDefault(ap.FlowMode, domain.FlowApprove)
-	in["flow"] = map[string]any{
-		"mode": cf.mode, "class": string(facts.Class), "untrusted": facts.Untrusted,
-		"tainted_name": facts.TaintedName, "tainted_args": stringsToAny(facts.TaintedArgs),
-		"destinations": stringsToAny(facts.Destinations), "off_allowlist": stringsToAny(facts.OffAllowlist),
-	}
+	in.Flow = newFlowInput(cf.mode, facts)
 	grant, covered := uc.Grants.Find(ap, call)
 	if covered {
 		cf.grantID = grant.ID
 	}
-	in["grant"] = map[string]any{"required": ap.RequireGrant, "covered": covered, "id": grant.ID}
-	dec, err := uc.Policy.Decide(ctx, RuleToolCall, in)
+	in.Grant = GrantInput{Required: ap.RequireGrant, Covered: covered, ID: grant.ID}
+	input, err := inputMap(in)
+	if err != nil {
+		v.Action = domain.ActionBlock
+		v.Reasons = []string{"policy input error (fail closed): " + err.Error()}
+		return v, nil
+	}
+	dec, err := uc.Policy.Decide(ctx, RuleToolCall, input)
 	if err != nil {
 		v.Action = domain.ActionBlock
 		v.Reasons = []string{"policy error (fail closed): " + err.Error()}
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
+	if planErr != nil {
+		v.Reasons = append(v.Reasons, "plan store error, the call is treated as outside the plan: "+planErr.Error())
+	}
+	if facts.StoreError {
+		v.Reasons = append(v.Reasons, "flow state could not be read; every argument counts as untrusted (fail closed)")
+	}
+	if facts.Saturated && (facts.Class == domain.ClassPrivileged || facts.Class == domain.ClassEgress) {
+		v.Reasons = append(v.Reasons, "this session's flow state is full (-flow-max-values); every argument counts as untrusted (fail closed)")
+	}
+	if facts.NoSession && flowConfigured(ap) {
+		v.Reasons = append(v.Reasons, "the call carries no session id: its flow state is shared by every task of this agent")
+	}
 	if c, _ := dec.Extra["control"].(string); c != "" {
 		v.Control = c
 	}
@@ -231,30 +248,9 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 	}
 }
 
-func toolCallInput(c domain.ToolCall) map[string]any {
-	args := map[string]any{}
-	for k, val := range c.Arguments {
-		args[k] = val
-	}
-	return map[string]any{
-		"agent": c.Agent, "server": c.Server, "tool": c.Tool,
-		"arguments": args, "protocol": string(c.Protocol),
-	}
-}
-
-func toolRulesInput(rs []domain.ToolRule) []any {
-	out := make([]any, 0, len(rs))
-	for _, r := range rs {
-		args := map[string]any{}
-		for name, c := range r.Args {
-			args[name] = map[string]any{
-				"pattern": c.Pattern, "enum": stringsToAny(c.Enum),
-				"max_length": c.MaxLength, "deny": stringsToAny(c.Deny),
-			}
-		}
-		out = append(out, map[string]any{"server": orStar(r.Server), "tool": orStar(r.Tool), "args": args})
-	}
-	return out
+// flowConfigured reports a policy that uses information-flow control.
+func flowConfigured(ap domain.AgentPolicy) bool {
+	return len(ap.ToolClasses) > 0 || ap.FlowMode != "" || ap.FlowMatch != "" || len(ap.EgressDestinations) > 0
 }
 
 func orDefault(s, d string) string {
@@ -269,18 +265,6 @@ func orStar(s string) string {
 		return "*"
 	}
 	return s
-}
-
-func agentPolicyInput(ap domain.AgentPolicy) map[string]any {
-	return map[string]any{
-		"name":             ap.Name,
-		"agents":           stringsToAny(ap.Agents),
-		"allow":            toolRulesInput(ap.Allow),
-		"deny":             toolRulesInput(ap.Deny),
-		"require_approval": toolRulesInput(ap.RequireApproval),
-		"default_action":   ap.DefaultAction.String(),
-		"allowed_peers":    stringsToAny(ap.AllowedPeers),
-	}
 }
 
 // toolCallContent is the content for findings and argument inspection of a

@@ -173,6 +173,9 @@ subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Name
 {{- else if gt (int .Values.guard.replicas) 1 }}
 {{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
 {{- end }}
+{{- if not (has .Values.guard.flowRouting (list "" "session-affine" "accept-split")) }}
+{{- fail (printf "guard.flowRouting=%q: use \"\", session-affine or accept-split" .Values.guard.flowRouting) }}
+{{- end }}
 {{- if .Values.guard.autoscaling.enabled }}
 ---
 apiVersion: autoscaling/v2

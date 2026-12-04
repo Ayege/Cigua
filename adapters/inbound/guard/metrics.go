@@ -31,6 +31,9 @@ type Metrics struct {
 	// DecisionPublishErrors counts decision events (ADR-0029) that could
 	// not be published: the decision stood, its record was lost.
 	DecisionPublishErrors prometheus.Counter
+	// FlowStoreErrors counts information-flow and plan store failures (op:
+	// record, lookup, plan_submit, plan_get). Every one fails closed.
+	FlowStoreErrors *prometheus.CounterVec
 
 	modelMu sync.Mutex
 	models  map[string]bool // model label values handed out, at most MaxModelLabels
@@ -89,10 +92,12 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Approval store failures on the tool-call path; the call stays held."}, []string{"op"}),
 		DecisionPublishErrors: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_decision_publish_errors_total",
 			Help: "Decision events that could not be published (the decision stood; its record was lost)."}),
+		FlowStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_store_errors_total",
+			Help: "Information-flow and plan store failures; each fails closed."}, []string{"op"}),
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
-			m.DecisionPublishErrors)
+			m.DecisionPublishErrors, m.FlowStoreErrors)
 	}
 	return m
 }
