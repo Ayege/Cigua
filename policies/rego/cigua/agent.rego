@@ -1,6 +1,13 @@
-# Agent tool-call authorization (M3). Input contract: core/app/toolcall.go.
+# Agent tool-call authorization (M3). Input contract: core/app.ToolCallInput,
+# type-checked against policies/schemas/tool_call_input.json; output:
+# core/app.ToolCallOutput (adapters/outbound/opa/schema_test.go).
 # Zero trust: a call is allowed only when an allow rule matches and every
 # argument constraint holds. Deny > argument violation > approval > allow > default.
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.tool_call_input
 package cigua.agent
 
 import rego.v1

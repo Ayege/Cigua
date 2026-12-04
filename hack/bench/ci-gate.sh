@@ -78,6 +78,14 @@ printf 'plugins: []\n' >"$tmp/no-plugins.yaml"
 base=$(ls "$root"/bench/scorecards/cigua-guard@*.agentflow.yaml | sort -V | tail -1)
 echo "== gate agentflow vs $(basename "$base")"
 "$cigua" bench gate --candidate "$(ls "$tmp"/agentflow/*.yaml)" --baseline "$base" --p95-budget 10s --target CG-AG-001:min_recall=1
+#    The same under flow.match: explained (ADR-0016 amendment 2). Each session
+#    starts with the user's request, which must pass (setup expect: allow; a
+#    held or blocked request is an error and fails the gate).
+"$cigua" bench guard --suite "$root/bench/datasets/agentflow-explained/suite.yaml" --config "$root/bench/datasets/agentflow-explained/config" \
+  --plugins "$tmp/no-plugins.yaml" --out "$tmp/agentflow-explained"
+base=$(ls "$root"/bench/scorecards/cigua-guard@*.agentflow-explained.yaml | sort -V | tail -1)
+echo "== gate agentflow-explained vs $(basename "$base")"
+"$cigua" bench gate --candidate "$(ls "$tmp"/agentflow-explained/*.yaml)" --baseline "$base" --p95-budget 10s --target CG-AG-001:min_recall=1
 
 # 7. Multimodal (Phase 15.11, completion plan G5): media through the guard
 #    with the doc and OCR extractor plugins. Runs only where the extractors

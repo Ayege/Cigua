@@ -285,6 +285,11 @@ type toolReq struct {
 	Route     string         `json:"route"`
 	Protocol  string         `json:"protocol"`
 	Session   string         `json:"session"`
+	// ParentSession (and ParentAgent, default the agent itself) name the
+	// task that started this one: its flow state counts for this call. The
+	// key must be allowed to act for the parent agent too.
+	ParentAgent   string `json:"parent_agent"`
+	ParentSession string `json:"parent_session"`
 }
 
 func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
@@ -298,6 +303,15 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if refuseActingFor(w, r, in.Agent) {
+		return
+	}
+	if in.ParentSession != "" && in.ParentAgent == "" {
+		in.ParentAgent = in.Agent
+	}
+	if in.ParentAgent != "" && (in.ParentSession == "" || refuseActingFor(w, r, in.ParentAgent)) {
+		if in.ParentSession == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "parent_agent needs parent_session"})
+		}
 		return
 	}
 	if q, ok := a.Engine.Quarantine.Get(in.Agent); ok {
@@ -320,6 +334,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
 		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: in.Session,
+		ParentAgent: in.ParentAgent, ParentSession: in.ParentSession,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -524,10 +539,13 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 		}
 		replacedBy = by
 	}
-	plan, err := a.Engine.ToolCalls.Plans.Submit(domain.Plan{Agent: in.Agent, Session: in.Session, Tools: in.Tools}, replacedBy)
+	plan, err := a.Engine.ToolCalls.Plans.Submit(r.Context(), domain.Plan{Agent: in.Agent, Session: in.Session, Tools: in.Tools}, replacedBy)
 	switch {
 	case errors.Is(err, app.ErrPlanExists):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	case errors.Is(err, app.ErrPlanStore), errors.Is(err, app.ErrPlansFull):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})

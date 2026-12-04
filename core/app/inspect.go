@@ -66,20 +66,42 @@ type detectorOutcome struct {
 var errLateAnswer = errors.New("answered at or after the detector deadline")
 
 // Inspect returns the verdict for c under profile p. Every inspection is
-// labelled with ProvenanceOf, and untrusted content is recorded for
+// labelled with ProvenanceOf, and its values are recorded for
 // information-flow control before any detector runs, whatever the verdict:
-// the agent may see the content even when a detector misses it.
+// the agent may see the content even when a detector misses it. Untrusted
+// content whose values could not be recorded is blocked (fail closed): a
+// later tool call could not be traced back to it.
 func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
 	c = labelProvenance(c)
-	if c.Attributes[AttrProvenance] == string(domain.ProvUntrusted) {
-		uc.Flow.observe(c.Attributes[AttrAgent], c.Attributes[AttrSession], string(c.Body))
-	}
+	obsErr := uc.Flow.observe(ctx, c)
 	v, err := uc.inspect(ctx, p, c)
 	if err == nil {
-		uc.Decisions.Record(ctx, inspectionEvent(c, v))
+		e := inspectionEvent(c, v)
+		if obsErr != nil {
+			v = provenanceFailed(c, v, obsErr)
+			e = inspectionEvent(c, v)
+			e.ProvenanceError = "record"
+		}
+		uc.Decisions.Record(ctx, e)
 		uc.shadow(ctx, p, c, v)
 	}
 	return v, err
+}
+
+// provenanceFailed applies the fail-closed rule for content whose values
+// could not be recorded: untrusted content is blocked; user and trusted
+// content keeps its verdict with a reason (explained mode will not see its
+// values, so it can only hold more calls).
+func provenanceFailed(c domain.Content, v domain.Verdict, err error) domain.Verdict {
+	if c.Attributes[AttrProvenance] != string(domain.ProvUntrusted) {
+		v.Reasons = append(v.Reasons, "flow state could not be recorded for this input: "+err.Error())
+		return v
+	}
+	if v.Action < domain.ActionBlock {
+		v.Action, v.Control = domain.ActionBlock, domain.ControlFlow
+	}
+	v.Reasons = append(v.Reasons, "flow state could not be recorded for untrusted content; blocked (fail closed): "+err.Error())
+	return v
 }
 
 func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {

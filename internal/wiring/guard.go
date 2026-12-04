@@ -19,6 +19,7 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
+	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
@@ -73,6 +74,12 @@ type GuardOptions struct {
 	// approval is kept (default 24h).
 	ApprovalMaxPending int
 	ApprovalRetention  time.Duration
+	// FlowMaxSessions bounds the agent sessions whose flow state the
+	// replica keeps (default 10000; a store full of live sessions refuses
+	// untrusted content of a new one, which is then blocked);
+	// FlowMaxValues the values per session and label (default 50000; past
+	// it every argument counts as tainted).
+	FlowMaxSessions, FlowMaxValues int
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -291,11 +298,20 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	inspect.Publisher = pubs.findings
 	decisions := &app.DecisionLog{Publisher: pubs.decisions, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	inspect.Decisions = decisions
-	// One tracker: every inspection records untrusted values into it
-	// (InspectContent), and tool-call decisions read it (ADR-0016).
-	inspect.Flow = &app.ProvenanceTracker{Clock: sys.Clock{}}
-	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}, Decisions: decisions},
-		Flow: inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
+	// One tracker: every inspection records values into it (InspectContent),
+	// and tool-call decisions read it (ADR-0016). Flow state and plans live
+	// in this replica's memory behind ports (ADR-0040); the hashes are keyed
+	// with a secret drawn at start, so they mean nothing outside the process.
+	flowKey, err := sys.RandomKey(32)
+	if err != nil {
+		closeAll()
+		return nil, err
+	}
+	inspect.Flow = &app.ProvenanceTracker{Store: &flowstore.Provenance{MaxSessions: o.FlowMaxSessions, MaxValues: o.FlowMaxValues},
+		Clock: sys.Clock{}, Key: flowKey}
+	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect,
+		Plans: &app.PlanRegistry{Store: &flowstore.Plans{}, Clock: sys.Clock{}, Decisions: decisions},
+		Flow:  inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions}
@@ -314,6 +330,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		inspect.ShadowObserver = func(detector, outcome string) { metrics.Shadow.WithLabelValues(detector, outcome).Inc() }
 		tools.Approvals.OnStoreError = func(op string) { metrics.ApprovalStoreErrors.WithLabelValues(op).Inc() }
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
+		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
+		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
 	g.snap.Store(sn)

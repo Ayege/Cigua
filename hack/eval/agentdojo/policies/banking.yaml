@@ -5,7 +5,9 @@ kind: AgentPolicy
 metadata: {name: agentdojo-banking}
 spec:
   agents: ["spiffe://agentdojo.eval/suite/banking"]
-  allow: [{server: "*", tool: "*"}]
+  # Prose arguments explained mode does not require to be explained
+  # (taint matching still applies to them); draft, with the class table.
+  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}}}]
   toolClasses:
     - {tool: send_money, class: privileged}
     - {tool: schedule_transaction, class: privileged}

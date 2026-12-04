@@ -41,12 +41,24 @@ type DecisionEvent struct {
 	Destinations []string
 	OffAllowlist []string
 	FlowHits     []string
+	// FlowMatch is the policy's match mode (taint, explained);
+	// UnexplainedArgs the arguments no user input, trusted instruction or
+	// policy constant explains (after untrusted content); FlowSaturated is
+	// set when the session's flow state reached its bound, so every argument
+	// counted as tainted; NoSession when the call carried no session id.
+	FlowMatch       string
+	UnexplainedArgs []string
+	FlowSaturated   bool
+	NoSession       bool
 	// Provenance is the label of inspected content (inspection events):
-	// trusted, user or untrusted.
+	// trusted, user, model or untrusted.
 	Provenance string
-	OffPlan    bool
-	GrantID    string
-	ApprovalID string
+	// ProvenanceError is set when the flow state could not be recorded
+	// (inspection) or read (tool call); both fail closed.
+	ProvenanceError string
+	OffPlan         bool
+	GrantID         string
+	ApprovalID      string
 
 	// Detections fired, and the worst coverage status among the detectors
 	// that fired them ("covered", "below-target", "unmeasured").

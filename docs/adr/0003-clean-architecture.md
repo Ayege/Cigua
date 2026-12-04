@@ -37,3 +37,22 @@ Enforced twice, so the rule holds even without golangci-lint installed:
 - **DI framework (wire, fx)**: hides wiring and adds a dependency; manual wiring
   is short enough.
 - **Convention without enforcement**: erodes under deadline pressure.
+
+## Amendment (2026-12-04): typed policy contracts and stores behind ports
+
+- A Rego rule the core calls may have a typed contract: input and output
+  structs in `core/app` with standard-library JSON tags only. The JSON
+  Schema the type checker uses is generated from them in
+  `adapters/outbound/opa` and committed under `policies/schemas/`; the core
+  never imports OPA or a schema library ([ADR-0040](0040-flow-state-behind-ports.md)).
+- State a security decision reads (flow provenance, declared plans) sits
+  behind a port with a memory adapter and a shared contract suite in the
+  adapter package (`<adapter>test`). The core owns hashing, extraction and
+  every fail-closed rule; an adapter stores and reports, nothing more.
+- Provenance labels are decided in the core
+  ([ADR-0016](0016-agent-information-flow-control.md), amendment of
+  2026-12-04). `hack/arch-lint` rejects a non-test file under
+  `adapters/inbound` or `adapters/present` that names the labeling API or a
+  label or flow-state type, and both enforcers reject an import of the flow
+  store there. depguard checks imports only, so the name check is in
+  arch-lint alone.

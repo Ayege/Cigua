@@ -83,3 +83,15 @@ take a minute or more. That misses the 5-second target.
   write conflicts and a 1 MiB limit.
 - **Sticky sessions to one replica:** breaks on rollouts and doesn't share
   the kill switch.
+
+## Amendment (2026-12-04): flow state and plans
+
+Flow provenance and declared plans are not in the Kubernetes store: they
+change on every tool result, which would cost an API-server write per
+inspection. They now sit behind `ports.ProvenanceStore` and
+`ports.PlanStore` with a memory adapter
+([ADR-0040](0040-flow-state-behind-ports.md)); until the shared backend
+([ADR-0041](0041-shared-flow-state.md), proposed, B138) lands, a guard with
+more than one replica needs session-affine routing (`guard.flowRouting` in
+the chart).
+

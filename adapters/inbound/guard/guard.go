@@ -72,6 +72,10 @@ type Meta struct {
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
 	Session   string // task or session id (x-cigua-session), for plan conformance
+	// ParentSession is the session of the task that started this one, for
+	// the same agent identity (x-cigua-parent-session): its flow state
+	// counts for this session's tool calls (ADR-0016).
+	ParentSession string
 	// Conversation is the fingerprint of a chat conversation without a
 	// session id (Outcome.Conversation of the request), for session
 	// assessment of the response (ADR-0036).
@@ -311,8 +315,18 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		d := domain.Direction(ds)
 		idx := groups[key]
 		texts := make([]string, len(idx))
+		var origins []domain.Origin
+		off := 0
 		for i, j := range idx {
-			texts[i] = p.segments[j].text
+			seg := p.segments[j]
+			texts[i] = seg.text
+			if i > 0 {
+				off += len(sep)
+			}
+			if seg.origin != "" {
+				origins = append(origins, domain.Origin{Start: off, End: off + len(seg.text), Kind: seg.origin})
+			}
+			off += len(seg.text)
 		}
 		joined := strings.Join(texts, sep)
 		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, app.AttrSession: m.Session, "format": string(p.format)}
@@ -333,7 +347,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System = m.Grounding, m.System
 		}
@@ -441,6 +455,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		}
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
+			ParentAgent: parentAgent(m), ParentSession: m.ParentSession,
 			ArgsInspected: true,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
@@ -603,4 +618,13 @@ func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	}
 	b, _ := json.Marshal(reply)
 	return http.StatusForbidden, b
+}
+
+// parentAgent is the agent of the parent session: the same identity (the
+// proxy cannot vouch for another one).
+func parentAgent(m Meta) string {
+	if m.ParentSession == "" {
+		return ""
+	}
+	return m.Agent
 }

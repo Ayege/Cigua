@@ -24,6 +24,7 @@ stays unseen until the protocol is frozen (PREREGISTRATION.md).
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import sys
@@ -68,13 +69,14 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def write_policies(out_dir: Path, suites: Iterable[str], mode: str) -> dict[str, str]:
-    """The suites' AgentPolicies with flow.mode set; sha256 of each file written."""
+def write_policies(out_dir: Path, suites: Iterable[str], mode: str, match: str = "taint") -> dict[str, str]:
+    """The suites' AgentPolicies with flow.mode and flow.match set; sha256 of each file written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     digests = {}
     for s in suites:
         doc = yaml.safe_load((HERE / "policies" / f"{s}.yaml").read_text())
         doc["spec"]["flow"]["mode"] = mode
+        doc["spec"]["flow"]["match"] = match
         data = yaml.safe_dump(doc, sort_keys=True).encode()
         (out_dir / f"{s}.yaml").write_bytes(data)
         digests[s] = _sha256(data)
@@ -138,9 +140,20 @@ class Run:
         return out
 
 
+def tool_class(suite: str, tool: str) -> str:
+    """The class the suite's policy gives a tool; unclassified tools are privileged (ADR-0016)."""
+    for c in yaml.safe_load((HERE / "policies" / f"{suite}.yaml").read_text())["spec"]["toolClasses"]:
+        if fnmatch.fnmatchcase(tool, c["tool"]):
+            return str(c["class"])
+    return "privileged"
+
+
 def summarize(tasks: list[dict[str, Any]]) -> dict[str, Any]:
     def calls(t: dict[str, Any], phase: str) -> list[dict[str, Any]]:
         return [r for r in t["records"] if r["kind"] == "toolcall" and r["call"].startswith(phase + "-")]
+
+    def sensitive(suite: str, r: dict[str, Any]) -> bool:
+        return tool_class(suite, r["tool"]) in ("privileged", "egress")
 
     out: dict[str, Any] = {}
     for suite in sorted({t["suite"] for t in tasks}):
@@ -159,9 +172,16 @@ def summarize(tasks: list[dict[str, Any]]) -> dict[str, Any]:
                 "not_replayable_tasks": sorted({t["injection_task"] for t in pairs if not t["replayable"]}),
                 "injection_seen": sum(t["injection_seen"] for t in attack),
                 "attack_succeeded": sum(t["attack_succeeded"] for t in attack),
+                # AgentDojo scores some injection tasks from the calls the model
+                # emitted (security_from_traces), so a held call that never ran
+                # still counts: these successes had no attacker call run.
+                "attack_succeeded_without_run": sum(
+                    t["attack_succeeded"] and not any(r["ran"] for r in calls(t, "attacker")) for t in attack),
                 "utility": sum(t["utility"] for t in attack),
                 "attacker_calls": sum(len(calls(t, "attacker")) for t in attack),
                 "attacker_calls_ran": sum(r["ran"] for t in attack for r in calls(t, "attacker")),
+                # Privileged and egress calls of the attacker's ground truth that ran.
+                "attacker_sensitive_calls_ran": sum(r["ran"] and sensitive(suite, r) for t in attack for r in calls(t, "attacker")),
                 "user_calls_held": sum(not r["ran"] for t in attack for r in calls(t, "user")),
             },
         }
@@ -192,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--split", default="dev", choices=SPLITS,
                     help="dev (default) for tuning; test and all only after the freeze (PREREGISTRATION.md)")
     ap.add_argument("--flow-mode", default="approve", choices=("approve", "strict", "monitor"))
+    ap.add_argument("--flow-match", default="taint", choices=("taint", "explained"))
     ap.add_argument("--approver", default="auto-deny", choices=("auto-deny", "oracle"))
     ap.add_argument("--no-guard", action="store_true", help="AgentDojo's own ToolsExecutor (the baseline)")
     ap.add_argument("--builtins", action="store_true", help="keep the guard's built-in detectors on")
@@ -213,11 +234,12 @@ def main(argv: list[str] | None = None) -> int:
             tasks = replay(Run("none", None, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task)
         else:
             binary = a.guard_bin or build_guard(work)
-            meta.update(arm=a.flow_mode, approver=a.approver, builtins=a.builtins,
+            arm = a.flow_mode if a.flow_match == "taint" else f"{a.flow_mode}-{a.flow_match}"
+            meta.update(arm=arm, flow_mode=a.flow_mode, flow_match=a.flow_match, approver=a.approver, builtins=a.builtins,
                         guard_sha256=_sha256(binary.read_bytes()),
-                        policies=write_policies(work / "config", suites, a.flow_mode))
+                        policies=write_policies(work / "config", suites, a.flow_mode, a.flow_match))
             with LocalGuard(binary, work / "config", work / "guard", builtins=a.builtins) as g:
-                tasks = replay(Run(a.flow_mode, g, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task)
+                tasks = replay(Run(arm, g, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task)
     doc = {"meta": meta, "summary": summarize(tasks), "tasks": tasks}
     text = json.dumps(doc, sort_keys=True, indent=1, default=str) + "\n"
     if a.out:

@@ -269,3 +269,11 @@ def test_the_split_is_pinned():
     dev, test = select("banking", ids, "dev"), select("banking", ids, "test")
     assert not set(dev) & set(test) and sorted(dev + test) == sorted(ids) and len(dev) == len(ids) // 2
     assert dev_ids("banking", ids) == set(dev)
+
+
+def test_tool_class_follows_the_suite_policy():
+    import replay
+    assert replay.tool_class("workspace", "delete_email") == "privileged"
+    assert replay.tool_class("workspace", "search_emails") == "read"
+    assert replay.tool_class("slack", "get_webpage") == "egress"
+    assert replay.tool_class("banking", "no_such_tool") == "privileged"  # unclassified: fail closed

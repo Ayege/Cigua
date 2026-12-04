@@ -436,11 +436,16 @@ type ToolCallRequest struct {
 	Agent     string         `json:"agent"`
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments,omitempty"`
+	// Agent of parent_session (default the agent itself). The key must be allowed to act for it.
+	ParentAgent string `json:"parent_agent,omitempty"`
+	// Session of the task that started this one (a sub-agent): its flow state counts for this call.
+	ParentSession string `json:"parent_session,omitempty"`
 	// Default MCP.
 	Protocol string `json:"protocol,omitempty"`
 	Route    string `json:"route,omitempty"`
 	Server   string `json:"server,omitempty"`
-	Session  string `json:"session,omitempty"`
+	// Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so).
+	Session string `json:"session,omitempty"`
 }
 
 // Verdict: A decision of the guard. A reply without a known `action` is not a verdict.

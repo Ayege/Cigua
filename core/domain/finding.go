@@ -19,6 +19,9 @@ type Content struct {
 	// to plugins.
 	System     []byte
 	Attributes map[string]string // spiffe_id, model, tool, tenant, language, format
+	// Origins mark ranges of Body another author wrote (model history in a
+	// prompt). Information-flow control reads them; detectors do not.
+	Origins []Origin
 }
 
 // Detection is what a detector plugin reports for one catalog id.

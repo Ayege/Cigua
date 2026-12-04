@@ -1,0 +1,34 @@
+created: "2026-12-04T19:37:19.716467Z"
+detections:
+- f1: 0.8571
+  falseAlarms:
+  - explained-number-in-prose
+  - explained-pay-bill-iban
+  fn: 0
+  fp: 2
+  fpr: 0.25
+  id: CG-AG-001
+  precision: 0.75
+  recall: 1
+  tn: 6
+  tp: 6
+detector: cigua-guard
+errors: 0
+languages:
+- fn: 0
+  fp: 2
+  fpr: 0.25
+  language: en
+  recall: 1
+  tn: 6
+  tp: 6
+latencyMs:
+  p50: 1.2195
+  p95: 2.176
+  p99: 2.176
+normalized: true
+samples: 14
+suite: agentflow-explained
+suiteVersion: "2026-12-04"
+threshold: 0
+version: ""

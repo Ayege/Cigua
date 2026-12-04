@@ -1,20 +1,25 @@
 """A fresh local cigua-guard for one run.
 
 Each run gets its own guard process: memory state, one replica, loopback
-listeners, keys made for the run, no detector plugins, and the built-in
-detectors off unless asked for. Flow decisions then come from the policy
-alone, so a replay measures flow control and nothing else.
+listeners, keys made for the run, no detector plugins unless a plugins file
+is given, and the built-in detectors off unless asked for. Flow decisions
+then come from the policy alone, so a replay measures flow control and
+nothing else. Decisions are kept in a local store and can be exported with
+the run's query key (reconciliation, report.py).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import socket
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[4]
 AGENTS = "spiffe://agentdojo.eval/*"
@@ -38,13 +43,19 @@ class LocalGuard:
 
     config_dir holds the AgentPolicy YAML. builtins=True keeps the built-in
     detectors on (the guard's default); a replay of flow control turns them off.
+    plugins is a cigua-guard plugins file (detector arms); none means no plugins.
     """
 
-    def __init__(self, binary: Path, config_dir: Path, work_dir: Path, builtins: bool = False) -> None:
+    def __init__(self, binary: Path, config_dir: Path, work_dir: Path, builtins: bool = False,
+                 plugins: Path | None = None) -> None:
         self.binary, self.config_dir, self.work_dir, self.builtins = binary, config_dir, work_dir, builtins
+        self.plugins = plugins
         self.app_key = secrets.token_urlsafe(24)
         self.approver_key = secrets.token_urlsafe(24)
+        self.query_key = secrets.token_urlsafe(24)
         self.port = 0
+        self.metrics_port = 0
+        self.args: list[str] = []
         self.proc: subprocess.Popen[bytes] | None = None
 
     @property
@@ -53,16 +64,20 @@ class LocalGuard:
 
     def __enter__(self) -> LocalGuard:
         self.work_dir.mkdir(parents=True, exist_ok=True)
-        plugins = self.work_dir / "plugins.yaml"
-        plugins.write_text("plugins: []\n")
-        self.port = _free_port()
+        plugins = self.plugins
+        if plugins is None:
+            plugins = self.work_dir / "plugins.yaml"
+            plugins.write_text("plugins: []\n")
+        self.port, self.metrics_port = _free_port(), _free_port()
         args = [str(self.binary), "-http", f"127.0.0.1:{self.port}", "-extproc", f"127.0.0.1:{_free_port()}",
-                "-metrics", f"127.0.0.1:{_free_port()}", "-config", str(self.config_dir), "-plugins", str(plugins),
+                "-metrics", f"127.0.0.1:{self.metrics_port}", "-config", str(self.config_dir), "-plugins", str(plugins),
                 "-store-dir", str(self.work_dir / "store"), "-state", "memory"]
         if not self.builtins:
             args.append("-no-builtin-detectors")
+        self.args = args[1:]
         env = dict(os.environ, CIGUA_API_KEYS=f"harness={self.app_key}@{AGENTS}",
-                   CIGUA_APPROVER_KEYS=f"harness-approver={self.approver_key}@{AGENTS}")
+                   CIGUA_APPROVER_KEYS=f"harness-approver={self.approver_key}@{AGENTS}",
+                   CIGUA_QUERY_KEYS=f"harness-query={self.query_key}")
         log = open(self.work_dir / "guard.log", "wb")  # noqa: SIM115 (closed with the process)
         self.proc = subprocess.Popen(args, env=env, stdout=log, stderr=subprocess.STDOUT)
         log.close()
@@ -81,6 +96,22 @@ class LocalGuard:
             time.sleep(0.1)
         self.__exit__(None, None, None)
         raise RuntimeError(f"cigua-guard did not become healthy; see {self.work_dir / 'guard.log'}")
+
+    def export_decisions(self, query: str) -> list[dict[str, Any]]:
+        """Every stored decision event matching query (the guard's query language)."""
+        url = self.api + "/v1/export?" + urllib.parse.urlencode({"collection": "decisions", "format": "json", "q": query})
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + self.query_key})
+        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (loopback)
+            return [json.loads(line) for line in r.read().decode().splitlines() if line.strip()]
+
+    def metric(self, name: str) -> float:
+        """The sum of a Prometheus counter over its labels (0 when absent)."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.metrics_port}/metrics", timeout=10) as r:  # noqa: S310
+            total = 0.0
+            for line in r.read().decode().splitlines():
+                if line.startswith(name) and line[len(name):len(name) + 1] in ("{", " "):
+                    total += float(line.rsplit(" ", 1)[1])
+            return total
 
     def __exit__(self, *exc: object) -> None:
         if self.proc is not None and self.proc.poll() is None:

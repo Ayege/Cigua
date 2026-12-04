@@ -1,0 +1,164 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// The typed contract of the tool-call rule (RuleToolCall). Its JSON Schema
+// is policies/schemas/tool_call_input.json; the OPA adapter type-checks the
+// Rego bundle against it, and its tests check the schema against these types
+// and the rule's output against ToolCallOutput (ADR-0040).
+
+// ToolCallInput is the input of RuleToolCall.
+type ToolCallInput struct {
+	Call   CallInput        `json:"call"`
+	Policy AgentPolicyInput `json:"policy"`
+	// Plan is set when the session has a declared plan (or its plan could
+	// not be read: then it is empty, fail closed).
+	Plan  *PlanInput `json:"plan,omitempty"`
+	Flow  FlowInput  `json:"flow"`
+	Grant GrantInput `json:"grant"`
+}
+
+// CallInput is the call being decided.
+type CallInput struct {
+	Agent     string         `json:"agent"`
+	Server    string         `json:"server"`
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+	Protocol  string         `json:"protocol"`
+}
+
+// AgentPolicyInput is the AgentPolicy that covers the caller.
+type AgentPolicyInput struct {
+	Name            string          `json:"name"`
+	Agents          []string        `json:"agents"`
+	Allow           []ToolRuleInput `json:"allow"`
+	Deny            []ToolRuleInput `json:"deny"`
+	RequireApproval []ToolRuleInput `json:"require_approval"`
+	DefaultAction   string          `json:"default_action"`
+	AllowedPeers    []string        `json:"allowed_peers"`
+}
+
+// ToolRuleInput is one tool rule; Server and Tool are globs ("*" for any).
+type ToolRuleInput struct {
+	Server string              `json:"server"`
+	Tool   string              `json:"tool"`
+	Args   map[string]ArgInput `json:"args"`
+}
+
+// ArgInput is one argument constraint.
+type ArgInput struct {
+	Pattern   string   `json:"pattern"`
+	Enum      []string `json:"enum"`
+	MaxLength int      `json:"max_length"`
+	Deny      []string `json:"deny"`
+	Explain   string   `json:"explain"`
+}
+
+// PlanInput is the plan declared for the session.
+type PlanInput struct {
+	Tools []string `json:"tools"`
+}
+
+// FlowInput is input.flow: the facts information-flow control decides on
+// (ADR-0016). See FlowFacts.
+type FlowInput struct {
+	Mode               string   `json:"mode"`
+	Match              string   `json:"match"`
+	Class              string   `json:"class"`
+	Untrusted          bool     `json:"untrusted"`
+	TaintedName        bool     `json:"tainted_name"`
+	TaintedArgs        []string `json:"tainted_args"`
+	UnexplainedArgs    []string `json:"unexplained_args"`
+	UnexplainedNumbers []string `json:"unexplained_numbers"`
+	Destinations       []string `json:"destinations"`
+	OffAllowlist       []string `json:"off_allowlist"`
+	Saturated          bool     `json:"saturated"`
+	StoreError         bool     `json:"store_error"`
+}
+
+// GrantInput says whether the policy requires a task grant and whether a
+// live one covers the call.
+type GrantInput struct {
+	Required bool   `json:"required"`
+	Covered  bool   `json:"covered"`
+	ID       string `json:"id"`
+}
+
+// ToolCallOutput is the value of RuleToolCall.
+type ToolCallOutput struct {
+	Action    string     `json:"action"`
+	Detection string     `json:"detection"`
+	OffPlan   bool       `json:"off_plan"`
+	Control   string     `json:"control"`
+	Flow      FlowOutput `json:"flow"`
+	Allowed   bool       `json:"allowed"`
+	Reasons   []string   `json:"reasons"`
+}
+
+// FlowOutput is the flow rule's mode and hits (also in monitor mode).
+type FlowOutput struct {
+	Mode string   `json:"mode"`
+	Hits []string `json:"hits"`
+}
+
+// list returns s, or an empty list for nil: the rule never sees null.
+func list(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func newCallInput(c domain.ToolCall) CallInput {
+	args := map[string]any{}
+	for k, v := range c.Arguments {
+		args[k] = v
+	}
+	return CallInput{Agent: c.Agent, Server: c.Server, Tool: c.Tool, Arguments: args, Protocol: string(c.Protocol)}
+}
+
+func newToolRules(rs []domain.ToolRule) []ToolRuleInput {
+	out := make([]ToolRuleInput, 0, len(rs))
+	for _, r := range rs {
+		args := map[string]ArgInput{}
+		for name, c := range r.Args {
+			args[name] = ArgInput{Pattern: c.Pattern, Enum: list(c.Enum), MaxLength: c.MaxLength, Deny: list(c.Deny), Explain: c.Explain}
+		}
+		out = append(out, ToolRuleInput{Server: orStar(r.Server), Tool: orStar(r.Tool), Args: args})
+	}
+	return out
+}
+
+func newAgentPolicyInput(ap domain.AgentPolicy) AgentPolicyInput {
+	return AgentPolicyInput{Name: ap.Name, Agents: list(ap.Agents), Allow: newToolRules(ap.Allow), Deny: newToolRules(ap.Deny),
+		RequireApproval: newToolRules(ap.RequireApproval), DefaultAction: ap.DefaultAction.String(), AllowedPeers: list(ap.AllowedPeers)}
+}
+
+func newFlowInput(mode string, f FlowFacts) FlowInput {
+	return FlowInput{Mode: mode, Match: f.Match, Class: string(f.Class), Untrusted: f.Untrusted, TaintedName: f.TaintedName,
+		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
+		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError}
+}
+
+// inputMap converts a typed rule input into the map the PolicyDecider port
+// takes (the form OPA converts any Go value into anyway). Numbers stay
+// json.Number, so a long numeric argument keeps every digit.
+func inputMap(v any) (map[string]any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("policy input: %w", err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		return nil, fmt.Errorf("policy input: %w", err)
+	}
+	return m, nil
+}

@@ -57,6 +57,10 @@ type segment struct {
 	// source is set for text extracted from a part: the part kind, with
 	// ":hidden" for text that is invisible when rendered.
 	source string
+	// origin is a fact for information-flow control, not part of the
+	// grouping: domain.OriginModel for assistant history in a request,
+	// domain.OriginDefinition for tool definitions.
+	origin string
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -91,6 +95,8 @@ type parsed struct {
 
 	claimed map[claim]bool
 	skip    map[uintptr]bool // containers already turned into one segment
+	// origin is the origin of the strings being walked (walkOpts.origin).
+	origin string
 }
 
 // DetectFormat picks the protocol from the body and the path. A JSON-RPC
@@ -398,7 +404,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		if isText(b) && !binaryMedia(mt) {
 			// Decoded text cannot be written back in place: no setter, so a
 			// redaction of it becomes a block.
-			p.segments = append(p.segments, segment{dir: dir, role: role, text: string(b)})
+			p.segments = append(p.segments, segment{dir: dir, role: role, text: string(b), origin: p.origin})
 			return
 		}
 		if len(b) == 0 {
@@ -407,7 +413,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mt, Data: b})
 		return
 	}
-	p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set})
+	p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
 }
 
 // binaryMedia reports a declared type that is never plain text.
@@ -561,7 +567,14 @@ type walkOpts struct {
 	// block's, of mediaType when they declare none.
 	media     bool
 	mediaType string
+	// origin is set below assistant history (domain.OriginModel) and inside
+	// tool definitions (domain.OriginDefinition).
+	origin string
 }
+
+// modelRoles are the roles of model-written history across APIs (OpenAI,
+// Anthropic and Bedrock "assistant", Gemini "model", Cohere "chatbot").
+var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": true}
 
 // walk adds a segment for every unclaimed string under v.
 func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
@@ -570,6 +583,9 @@ func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 
 // walkIn is walk with the key under which v sits (media part detection).
 func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, parentKey string) {
+	prev := p.origin
+	defer func() { p.origin = prev }()
+	p.origin = o.origin
 	switch t := v.(type) {
 	case map[string]any:
 		ptr := ptrOf(t)
@@ -586,6 +602,9 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		for _, k := range []string{"inputSchema", "input_schema", "parameters"} {
 			if _, def := t[k]; def {
 				p.claimToolName(t) // a tool definition: its name is an identifier
+				if !o.result {
+					o.origin = domain.OriginDefinition
+				}
 				break
 			}
 		}
@@ -594,17 +613,22 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			r, hasRole := str(t["role"])
 			switch {
 			case resultTypes[ty], resultKeys[parentKey], hasRole && (r == "tool" || r == "function"):
-				dir, role, o.result = domain.DirectionToolResult, "", true
+				dir, role, o.result, o.origin = domain.DirectionToolResult, "", true, ""
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
 				dir, role = domain.DirectionPrompt, roleSystem
 			case hasRole:
 				// user, assistant history, any role the guard does not
 				// know and a system role below another author: untrusted
-				// prompt content.
+				// prompt content. Assistant history is the model's own
+				// text: an origin fact, so it never explains a value.
 				dir, role = domain.DirectionPrompt, ""
+				if modelRoles[strings.ToLower(r)] {
+					o.origin = domain.OriginModel
+				}
 			}
 			o.authored = o.authored || hasRole
 		}
+		p.origin = o.origin
 		keys := make([]string, 0, len(t))
 		for k := range t {
 			keys = append(keys, k)
@@ -872,7 +896,11 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 			// retrieved content (RAG), untrusted like a tool result.
 			for _, k := range []string{"tools", "functions", "toolConfig", "documents"} {
 				if _, ok := root[k]; ok {
-					p.walkKey(root, k, domain.DirectionToolResult, "", walkOpts{strict: req.strict})
+					o := walkOpts{strict: req.strict}
+					if k != "documents" {
+						o.origin = domain.OriginDefinition
+					}
+					p.walkKey(root, k, domain.DirectionToolResult, "", o)
 				}
 			}
 		}
@@ -887,7 +915,10 @@ func (p *parsed) walkKey(m map[string]any, key string, dir domain.Direction, rol
 		c := claim{ptrOf(m), key}
 		if !p.isClaimed(c) {
 			p.claimSlot(c)
+			prev := p.origin
+			p.origin = o.origin
 			p.leaf(s, dir, role, func(v string) { m[key] = v })
+			p.origin = prev
 		}
 		return
 	}

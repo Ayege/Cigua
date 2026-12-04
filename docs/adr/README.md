@@ -8,7 +8,7 @@ new ADR that supersedes it and update the old one's status.
 | [0000](0000-template.md) | Template | — |
 | [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
 | [0002](0002-standards.md) | Pinned external standards | Accepted |
-| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted |
+| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04) |
 | [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |
 | [0005](0005-kyverno-imagevalidatingpolicy.md) | Kyverno ImageValidatingPolicy; attestations need Rekor | Accepted |
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
@@ -21,7 +21,7 @@ new ADR that supersedes it and update the old one's status.
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
 | [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
-| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted |
+| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice) |
 | [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
 | [0019](0019-plugin-lifecycle.md) | Plugin lifecycle: support tiers, deprecation, quarantine | Accepted |
@@ -29,7 +29,7 @@ new ADR that supersedes it and update the old one's status.
 | [0021](0021-oscal-compliance-evidence.md) | Compliance evidence as OSCAL, never a conformity claim | Accepted |
 | [0025](0025-built-in-console.md) | A built-in web console | Accepted |
 | [0026](0026-rename-to-cigua.md) | Rename the project to Cigua | Accepted |
-| [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted |
+| [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted (amended 2026-12-04) |
 | [0028](0028-findings-store-and-query.md) | Findings and decisions store with one query language | Accepted |
 | [0029](0029-activity-log.md) | Activity and decision log | Accepted |
 | [0030](0030-alerting-and-suppression.md) | Alerting and suppression | Accepted |
@@ -42,3 +42,5 @@ new ADR that supersedes it and update the old one's status.
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
+| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
+| [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Proposed |

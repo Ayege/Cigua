@@ -53,14 +53,19 @@ from disk. Indexed fields are answered from in-memory postings.
 **Decisions:**
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
-  `actor`, `detector`, `direction`, `flow_mode`, `provenance`.
+  `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
+  `provenance`, `provenance_error`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
-  `tainted_arg`, `destination`, `off_allowlist`, `flow_hit`, `grant`,
-  `approval`, `args_digest`, `request`, `uid`.
+  `tainted_arg`, `unexplained_arg`, `destination`, `off_allowlist`,
+  `flow_hit`, `flow_saturated`, `no_session`, `grant`, `approval`, `args_digest`,
+  `request`, `uid`.
 - Tool-call events record the flow facts in every flow mode: in `monitor`
   mode `flow_hit` lists what the rule would have held while `control` stays
-  `policy`. Inspection events carry `provenance` (`trusted`, `user`,
-  `untrusted`).
+  `policy`. `flow_saturated` marks a session past its value bound,
+  `no_session` a call under a flow policy without a session id, and
+  `provenance_error` (`record`, `lookup`) a flow store failure the core
+  failed closed on. Inspection events carry `provenance` (`trusted`, `user`,
+  `model`, `untrusted`).
 
 **Decision kinds:**
 - `inspection`, `tool_call`;

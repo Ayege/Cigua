@@ -64,6 +64,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -139,6 +147,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -162,6 +178,16 @@ spec:
                     items:
                       type: string
                     type: array
+                  match:
+                    description: |-
+                      Match: taint (default) holds a privileged or egress call whose
+                      arguments carry values seen in untrusted content; explained holds,
+                      after untrusted content, every such call with an argument that no
+                      user input, trusted instruction or policy constant explains.
+                    enum:
+                    - taint
+                    - explained
+                    type: string
                   mode:
                     description: |-
                       Mode: approve (default) asks a human; strict blocks; monitor only
@@ -171,6 +197,13 @@ spec:
                     - strict
                     - monitor
                     type: string
+                  trustedValues:
+                    description: |-
+                      TrustedValues are constants that explain an argument in explained
+                      mode (the company's own account, a fixed recipient).
+                    items:
+                      type: string
+                    type: array
                 type: object
               grants:
                 items:
@@ -212,6 +245,14 @@ spec:
                                   items:
                                     type: string
                                   type: array
+                                explain:
+                                  description: |-
+                                    Explain: exempt lets this argument (prose: a message body, a
+                                    subject) skip the explained-mode check; taint matching still applies
+                                    to it. A number is never exempt (ADR-0016).
+                                  enum:
+                                  - exempt
+                                  type: string
                                 maxLength:
                                   type: integer
                                 pattern:
@@ -252,6 +293,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -351,6 +400,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -426,6 +483,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:
@@ -449,6 +514,16 @@ spec:
                     items:
                       type: string
                     type: array
+                  match:
+                    description: |-
+                      Match: taint (default) holds a privileged or egress call whose
+                      arguments carry values seen in untrusted content; explained holds,
+                      after untrusted content, every such call with an argument that no
+                      user input, trusted instruction or policy constant explains.
+                    enum:
+                    - taint
+                    - explained
+                    type: string
                   mode:
                     description: |-
                       Mode: approve (default) asks a human; strict blocks; monitor only
@@ -458,6 +533,13 @@ spec:
                     - strict
                     - monitor
                     type: string
+                  trustedValues:
+                    description: |-
+                      TrustedValues are constants that explain an argument in explained
+                      mode (the company's own account, a fixed recipient).
+                    items:
+                      type: string
+                    type: array
                 type: object
               grants:
                 items:
@@ -499,6 +581,14 @@ spec:
                                   items:
                                     type: string
                                   type: array
+                                explain:
+                                  description: |-
+                                    Explain: exempt lets this argument (prose: a message body, a
+                                    subject) skip the explained-mode check; taint matching still applies
+                                    to it. A number is never exempt (ADR-0016).
+                                  enum:
+                                  - exempt
+                                  type: string
                                 maxLength:
                                   type: integer
                                 pattern:
@@ -539,6 +629,14 @@ spec:
                             items:
                               type: string
                             type: array
+                          explain:
+                            description: |-
+                              Explain: exempt lets this argument (prose: a message body, a
+                              subject) skip the explained-mode check; taint matching still applies
+                              to it. A number is never exempt (ADR-0016).
+                            enum:
+                            - exempt
+                            type: string
                           maxLength:
                             type: integer
                           pattern:

@@ -178,7 +178,7 @@ func TestKeyBoundToAgents(t *testing.T) {
 func TestPlanConformance(t *testing.T) {
 	a := &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok")}
 	srv, _ := approvalAPI(t, a)
-	a.Engine.ToolCalls.Plans = &app.PlanRegistry{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	a.Engine.ToolCalls.Plans = &app.PlanRegistry{Store: &fakes.Plans{}, Clock: fakes.Clock{T: time.Unix(0, 0)}}
 	plan := `{"agent":"spiffe://acme/bot","session":"t1","tools":["*/lookup_*"]}`
 	if code, _ := do(t, srv, "POST", "/v1/plans", "apptok", plan); code != http.StatusCreated {
 		t.Fatalf("first plan: %d", code)

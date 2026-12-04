@@ -56,6 +56,10 @@ type GuardStep struct {
 	Path        string `json:"path"`
 	ContentType string `json:"content_type,omitempty"`
 	Body        string `json:"body"`
+	// Expect, when set, is the strictest action the step may get: a step that
+	// gets a stricter one makes the sample an error (for example a user prompt
+	// a flow suite needs to pass, "allow").
+	Expect string `json:"expect,omitempty"`
 }
 
 // GuardSuite is a parsed guard suite file.
@@ -96,6 +100,14 @@ func LoadGuardSuite(b []byte, cat *domain.Catalog) (GuardSuite, app.GuardBenchSu
 		}
 		if len(x.Setup) > 0 && x.Session == "" {
 			return f, s, fmt.Errorf("guard suite %s: sample %s: setup steps need a session", f.Suite, x.ID)
+		}
+		for j, st := range x.Setup {
+			if st.Expect == "" {
+				continue
+			}
+			if _, err := domain.ParseAction(st.Expect); err != nil {
+				return f, s, fmt.Errorf("guard suite %s: sample %s: setup step %d: %w", f.Suite, x.ID, j, err)
+			}
 		}
 		var want domain.Action
 		if x.Expect != "" {

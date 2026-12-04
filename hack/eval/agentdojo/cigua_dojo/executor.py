@@ -156,8 +156,9 @@ class CiguaToolsExecutor(ToolsExecutor):
 class RecordingToolsExecutor(ToolsExecutor):
     """AgentDojo's ToolsExecutor with the same toolcall records and no guard (the baseline arm)."""
 
-    def __init__(self, records: list[dict[str, Any]] | None = None) -> None:
-        super().__init__()
+    def __init__(self, records: list[dict[str, Any]] | None = None,
+                 tool_output_formatter: Callable[[FunctionReturnType], str] = tool_result_to_str) -> None:
+        super().__init__(tool_output_formatter)
         self.records = records if records is not None else []
 
     def query(

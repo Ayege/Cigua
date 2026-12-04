@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -134,6 +134,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzParseInstalls$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzQuery$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzFlowAssess$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzStripJSONC$$' -fuzztime $(FUZZTIME)
@@ -141,6 +142,12 @@ fuzz:
 # Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build
 	hack/bench/ci-gate.sh
+
+# Model-free AgentDojo replay of flow control against its committed baseline
+# (hack/eval/agentdojo/baseline.json). Needs uv; the first run fetches
+# AgentDojo from PyPI. Nightly in e2e.yml.
+agentdojo-gate:
+	cd hack/eval/agentdojo && uv run python gate.py
 
 # Runs every user guide in docs/guides end to end and checks the output each
 # guide shows (hack/docs/guides).

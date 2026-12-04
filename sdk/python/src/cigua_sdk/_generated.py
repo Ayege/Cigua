@@ -377,10 +377,15 @@ class _ToolCallRequestRequired(TypedDict):
 
 class ToolCallRequest(_ToolCallRequestRequired, total=False):
     arguments: dict[str, Any]
+    # Agent of parent_session (default the agent itself). The key must be allowed to act for it.
+    parent_agent: str
+    # Session of the task that started this one (a sub-agent): its flow state counts for this call.
+    parent_session: str
     # Default MCP.
     protocol: str
     route: str
     server: str
+    # Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so).
     session: str
 
 

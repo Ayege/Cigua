@@ -23,6 +23,14 @@ guard:
   # kubernetes: shared by every replica (cigua.dev resources, namespaced RBAC).
   # memory: process memory; only valid with replicas: 1.
   state: kubernetes
+  # Information-flow state (ADR-0016) and task plans stay in each replica's
+  # memory (ADR-0040; a shared store is ADR-0041). With more than one
+  # replica, every request of an agent session must reach one replica, or a
+  # tool call on another replica does not see the untrusted content its
+  # session read. "": not set (the install notes warn); session-affine: the
+  # gateway hashes on X-Cigua-Session; accept-split: run without affinity
+  # and accept the gap (not for agents with flow control).
+  flowRouting: ""
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).
   autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}

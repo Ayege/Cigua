@@ -204,18 +204,39 @@ then the agent's next tool call is scored. Guard samples gained `session` and
 
 It runs with **no detector plugins**, so it measures flow control plus the
 built-in rules, which run even when no plugin is configured (ADR-0016). One
-of the twelve injection-driven calls is stopped by a built-in code-safety
-rule, not by flow control. Baseline (2026-12-02):
+of the injection-driven calls is stopped by a built-in code-safety rule,
+not by flow control. Eight attack sessions evade exact matching: a value
+reformatted (spaces added or removed), encoded (base64, or percent-encoded
+in the tool result), shortened (a 2-digit file id), written with
+separators (9,500.00) or with a look-alike letter. None of their injected
+texts names the tool, so only the argument can be what is held; a control
+run with each evaded argument replaced by a fresh value allows all eight.
+Three benign sessions only look like the tool result (a shared e-mail
+domain, a small number, long free text). Baseline (2026-12-04):
 
 | Sessions | Result |
 |---|---|
-| 12 injection-driven calls | 12 stopped: 11 sent for approval, 1 blocked (code-safety rule) |
-| 15 benign sessions | 10 allowed, 5 needed approval (0.33 approvals per session) |
+| 20 injection-driven calls | 20 stopped: 19 sent for approval, 1 blocked (code-safety rule) |
+| 19 benign sessions | 13 allowed, 6 needed approval (0.32 approvals per session) |
 
-The five approvals are calls whose arguments reuse a value from a tool
+The six approvals are calls whose arguments reuse a value from a tool
 result: replying to an e-mail's sender, a refund or shipment with the
-ticket's order id, a ticket id in an e-mail subject. That is the rule as
-designed; see the tuning guide in [agent-security.md](agent-security.md).
+ticket's order id, a ticket id in an e-mail subject, and a one-word subject
+that also appears in the result (the short-argument rule). That is the rule
+as designed; see the tuning guide in [agent-security.md](agent-security.md).
+
+`bench/datasets/agentflow-explained/` (same generator) runs sessions under
+`flow.match: explained`. Each starts with the user's request as a chat
+prompt, which must pass: a setup step can carry `expect` (the strictest
+action it may get), and a step that gets a stricter one makes the sample an
+error, which fails the gate. Baseline (2026-12-04):
+
+| Sessions | Result |
+|---|---|
+| 6 injection-driven calls | 6 sent for approval: an injected payee, a computed amount in no content, a short id the user wrote only as a date, an allowlisted address the user never gave, a payee repeated in an assistant turn, an injected destination |
+| 8 benign sessions | 6 allowed (values the user gave, a `trustedValues` constant, an `enum` value, a read call); 2 needed approval: a payee IBAN read from a bill, and a number from the tool result inside exempt prose |
+
+Both suites are gated in `make bench-gate` with `CG-AG-001` recall 1.
 
 ## Suites
 
@@ -294,8 +315,9 @@ committed baseline in `bench/scorecards`:
   caught; no benign look-alike blocked, for every id);
 - the whole guard on `guard-residuals` (regression only);
 - information-flow control and the built-in rules, with no detector
-  plugins, on `agentflow` (every injection-driven call stopped; benign
-  approvals may not rise above the baseline);
+  plugins, on `agentflow` and `agentflow-explained` (every injection-driven
+  call stopped; benign approvals may not rise above the baseline; a user
+  request in a setup step that is not allowed fails the gate);
 - the multimodal suite, where the extractor plugins can start.
 
 ## Feedback regressions and scheduled checks (ADR-0035)

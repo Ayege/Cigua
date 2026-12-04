@@ -935,7 +935,22 @@ components:
         protocol:
           description: Default MCP.
           type: string
-        session: {type: string}
+        session:
+          description: >-
+            Task or session id. Information-flow control and plans are per
+            (agent, session); without one, every task of the agent shares
+            one flow state (the decision says so).
+          type: string
+        parent_session:
+          description: >-
+            Session of the task that started this one (a sub-agent): its
+            flow state counts for this call.
+          type: string
+        parent_agent:
+          description: >-
+            Agent of parent_session (default the agent itself). The key must
+            be allowed to act for it.
+          type: string
 
     Detection:
       type: object

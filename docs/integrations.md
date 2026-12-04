@@ -92,9 +92,12 @@ works on this path too. Give the client the agent identity and one session id
 per task: `scan(text, TOOL_RESULT)` records the result's values in that
 session (the tool hooks below do this for every tool result), and `toolcall`
 is decided with them. Mark retrieved text that is not a tool result with
-`attributes={"provenance": "untrusted"}`. The API key must be allowed to act
-for the agent, or the scan is refused (403). On this path the labels are
-what the app reports: a tool result sent as a plain PROMPT is not recorded.
+`scan(text, PROMPT, provenance="untrusted")`. A sub-agent passes
+`parent_session=` (and `parent_agent=` when its identity differs) to
+`CiguaScan`, so its calls count the parent task's flow state. The API key
+must be allowed to act for the agent and the parent agent, or the request
+is refused (403). On this path the labels are what the app reports: a tool
+result sent as a plain PROMPT is not recorded.
 
 | Framework | Hook | Notes |
 |---|---|---|

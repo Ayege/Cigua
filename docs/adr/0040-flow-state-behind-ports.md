@@ -1,0 +1,74 @@
+# ADR-0040: Flow state and plans behind ports; a typed policy contract
+
+- Status: Accepted
+- Date: 2026-12-04
+
+## Context
+
+Information-flow control (ADR-0016) and plan conformance (Phase 17.6) kept
+their state in maps inside the use cases. The AgentDojo readiness review
+found four problems with that:
+
+- a session's value set stopped growing at 20,000 values without saying so,
+  so padding a tool result hid the payload behind it (F25);
+- sessions were evicted by insertion order, and an evicted session read as
+  clean (F26);
+- nothing could fail: there was no error to fail closed on, and no way to
+  move the state to a shared store later;
+- the Rego input was a hand-built map. A renamed field on either side turned
+  a rule off without an error, and the bundle was compiled on the first
+  request, so a broken rule surfaced only then.
+
+## Decision
+
+1. **Ports.** `ports.ProvenanceStore` keeps, per (agent, session), keyed
+   hashes of values under three labels (untrusted, explains, definition)
+   with a TTL per label. `ports.PlanStore` keeps plans with limits in all
+   and per agent. Extraction, canonicalization and hashing stay in the
+   core; a store only keeps hashes (SEC-08).
+2. **Bounded, never silent, never evicting.** A full value set keeps what it
+   has and reports the label as saturated; the core then taints every
+   argument. A store full of live sessions or plans refuses a new one
+   (`ports.ErrCapacity`); it never evicts a live entry. Expired entries make
+   room.
+3. **Fail closed in the core.** A record error on untrusted content blocks
+   the content; on user input it adds a reason. A lookup error marks the
+   call untrusted, tainted and unexplained (`store_error`). A plan that
+   cannot be read is an empty plan. Every store error is counted
+   (`cigua_flow_store_errors_total{op}`) and named in the decision event
+   (`provenance_error`).
+4. **Keyed hashes.** Value hashes are HMAC-SHA256 under a key drawn when
+   the guard starts, so they mean nothing outside the process. A shared
+   store needs a per-deployment key (ADR-0041).
+5. **Memory adapters first.** `adapters/outbound/flowstore` implements both
+   ports in process memory (`-flow-max-sessions`, `-flow-max-values`, a
+   store-wide value bound). `flowstoretest` is the contract every
+   implementation must pass. State stays per replica: the Helm value
+   `guard.flowRouting` records whether sessions are routed to one replica,
+   and the install notes warn when it is not set with more than one.
+6. **A typed policy contract.** The tool-call rule's input is
+   `app.ToolCallInput` and its output `app.ToolCallOutput`. The JSON Schema
+   `policies/schemas/tool_call_input.json` is generated from the type
+   (drift test); `agent.rego` names it in a package METADATA annotation and
+   the OPA adapter compiles the bundle with it, so a rule that reads a field
+   the schema lacks fails to compile. A test decodes the rule's output with
+   unknown fields disallowed. The bundle is compiled once at load and the
+   use-case rules are prepared there.
+
+## Consequences
+
+- Padding past the bound holds calls instead of hiding values; a flood of
+  sessions blocks the new session's untrusted content instead of clearing
+  another session.
+- A shared backend is an adapter behind the same contract, not a rewrite.
+- The other rules (runtime, admission, CI, posture, bench, red team) keep
+  untyped inputs for now (B140).
+- Policy load is slower once (one compile with type checking) and the first
+  request is faster.
+
+## Alternatives considered
+
+- **Keep the maps and fix the bounds in place:** fixes F25 and F26, but
+  leaves no failure path and no way to share state.
+- **A Rego-side input check (`object.get` with defaults):** the previous
+  state; it hides drift instead of failing on it.

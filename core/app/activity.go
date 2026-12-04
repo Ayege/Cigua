@@ -98,6 +98,10 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	e.ToolClass, e.Untrusted, e.FlowMode = cf.flow.Class, cf.flow.Untrusted, cf.mode
 	e.TaintedName, e.TaintedArgs = cf.flow.TaintedName, cf.flow.TaintedArgs
 	e.Destinations, e.OffAllowlist, e.FlowHits = cf.flow.Destinations, cf.flow.OffAllowlist, cf.hits
+	e.FlowMatch, e.UnexplainedArgs, e.FlowSaturated, e.NoSession = cf.flow.Match, cf.flow.UnexplainedArgs, cf.flow.Saturated, cf.flow.NoSession
+	if cf.flow.StoreError {
+		e.ProvenanceError = "lookup"
+	}
 	e.OffPlan, e.GrantID, e.ApprovalID = cf.offPlan, cf.grantID, v.ApprovalID
 	return e
 }

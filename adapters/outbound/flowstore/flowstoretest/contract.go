@@ -1,0 +1,208 @@
+// Package flowstoretest is the contract every ports.ProvenanceStore and
+// ports.PlanStore implementation must pass (ADR-0040). Import it only from
+// tests.
+package flowstoretest
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+)
+
+var t0 = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+
+func h(b byte) domain.ValueHash { return domain.ValueHash{b} }
+
+// Provenance runs the ProvenanceStore contract. mk returns an empty store
+// bounded to maxSessions sessions and maxValues values per session and label.
+func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.ProvenanceStore) {
+	ctx := context.Background()
+	ttl := 30 * time.Minute
+	a := domain.ProvenanceKey{Agent: "spiffe://x/a", Session: "s1"}
+	rec := func(t *testing.T, s ports.ProvenanceStore, k domain.ProvenanceKey, l domain.ProvenanceLabel, at time.Time, hs ...domain.ValueHash) {
+		t.Helper()
+		if err := s.Record(ctx, k, domain.ProvenanceRecord{Label: l, Values: hs}, at, ttl); err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+	}
+	look := func(t *testing.T, s ports.ProvenanceStore, k domain.ProvenanceKey, at time.Time, hs ...domain.ValueHash) domain.ProvenanceView {
+		t.Helper()
+		v, err := s.Lookup(ctx, k, hs, at)
+		if err != nil {
+			t.Fatalf("Lookup: %v", err)
+		}
+		return v
+	}
+
+	t.Run("an unknown session is empty", func(t *testing.T) {
+		v := look(t, mk(10, 10), a, t0, h(1))
+		if v.Live != 0 || v.Saturated != 0 || len(v.Labels) != 0 {
+			t.Fatalf("got %+v", v)
+		}
+	})
+	t.Run("labels are kept apart and combine per hash", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0, h(1), h(2))
+		rec(t, s, a, domain.LabelExplains, t0, h(2), h(3))
+		rec(t, s, a, domain.LabelDefinition, t0, h(3), h(5))
+		v := look(t, s, a, t0, h(1), h(2), h(3), h(4), h(5))
+		if v.Live != domain.LabelUntrusted|domain.LabelExplains|domain.LabelDefinition {
+			t.Fatalf("live %b", v.Live)
+		}
+		want := map[domain.ValueHash]domain.ProvenanceLabel{h(1): domain.LabelUntrusted, h(2): domain.LabelUntrusted | domain.LabelExplains,
+			h(3): domain.LabelExplains | domain.LabelDefinition, h(5): domain.LabelDefinition}
+		if len(v.Labels) != len(want) {
+			t.Fatalf("labels %v", v.Labels)
+		}
+		for k, l := range want {
+			if v.Labels[k] != l {
+				t.Fatalf("hash %v: %b, want %b", k, v.Labels[k], l)
+			}
+		}
+	})
+	t.Run("sessions and agents are separate", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0, h(1))
+		for _, k := range []domain.ProvenanceKey{{Agent: a.Agent, Session: "s2"}, {Agent: "spiffe://x/b", Session: a.Session}} {
+			if v := look(t, s, k, t0, h(1)); v.Live != 0 || len(v.Labels) != 0 {
+				t.Fatalf("%v sees %+v", k, v)
+			}
+		}
+	})
+	t.Run("a label expires ttl after its last record and then starts empty", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0, h(1))
+		rec(t, s, a, domain.LabelExplains, t0.Add(20*time.Minute), h(9))
+		rec(t, s, a, domain.LabelUntrusted, t0.Add(20*time.Minute), h(2)) // renews the label
+		if v := look(t, s, a, t0.Add(45*time.Minute), h(1), h(2)); v.Live&domain.LabelUntrusted == 0 || len(v.Labels) != 2 {
+			t.Fatalf("renewed label lost: %+v", v)
+		}
+		v := look(t, s, a, t0.Add(51*time.Minute), h(1), h(2), h(9))
+		if v.Live != 0 || len(v.Labels) != 0 {
+			t.Fatalf("expired labels still live: %+v", v)
+		}
+		rec(t, s, a, domain.LabelUntrusted, t0.Add(52*time.Minute), h(3))
+		if v := look(t, s, a, t0.Add(52*time.Minute), h(1), h(3)); v.Labels[h(1)] != 0 || v.Labels[h(3)] != domain.LabelUntrusted {
+			t.Fatalf("an expired value came back: %+v", v)
+		}
+	})
+	t.Run("a full value set is reported saturated and keeps its values", func(t *testing.T) {
+		s := mk(10, 3)
+		rec(t, s, a, domain.LabelUntrusted, t0, h(1), h(2))
+		if v := look(t, s, a, t0); v.Saturated != 0 {
+			t.Fatalf("saturated too early: %+v", v)
+		}
+		rec(t, s, a, domain.LabelUntrusted, t0, h(2), h(3), h(4), h(5))
+		v := look(t, s, a, t0, h(1), h(2), h(3))
+		if v.Saturated != domain.LabelUntrusted {
+			t.Fatalf("saturation not reported: %+v", v)
+		}
+		if len(v.Labels) != 3 {
+			t.Fatalf("kept values lost: %+v", v)
+		}
+		if v := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "other"}, t0); v.Saturated != 0 {
+			t.Fatalf("saturation leaked to another session")
+		}
+	})
+	t.Run("a store full of live sessions refuses a new one and evicts none", func(t *testing.T) {
+		s := mk(2, 10)
+		k := func(n string) domain.ProvenanceKey { return domain.ProvenanceKey{Agent: a.Agent, Session: n} }
+		rec(t, s, k("1"), domain.LabelUntrusted, t0, h(1))
+		rec(t, s, k("2"), domain.LabelUntrusted, t0.Add(20*time.Minute), h(2))
+		err := s.Record(ctx, k("3"), domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(3)}}, t0.Add(10*time.Minute), ttl)
+		if !errors.Is(err, ports.ErrCapacity) {
+			t.Fatalf("want ErrCapacity, got %v", err)
+		}
+		if v := look(t, s, k("1"), t0.Add(10*time.Minute), h(1)); v.Labels[h(1)] == 0 {
+			t.Fatal("a live session was evicted")
+		}
+		rec(t, s, k("1"), domain.LabelUntrusted, t0.Add(10*time.Minute), h(7)) // an existing session still records
+		// After session 1 expires (renewed at 10 min, so at 40 min), its place
+		// is free; session 2 (live until 50 min) stays.
+		rec(t, s, k("3"), domain.LabelUntrusted, t0.Add(41*time.Minute), h(3))
+		if v := look(t, s, k("2"), t0.Add(41*time.Minute), h(2)); v.Labels[h(2)] == 0 {
+			t.Fatal("session 2 lost")
+		}
+		if v := look(t, s, k("1"), t0.Add(41*time.Minute), h(1)); v.Live != 0 {
+			t.Fatal("session 1 outlived its TTL")
+		}
+	})
+	t.Run("an unknown label is an error", func(t *testing.T) {
+		if err := mk(10, 10).Record(ctx, a, domain.ProvenanceRecord{Label: 0x80}, t0, ttl); err == nil {
+			t.Fatal("want an error")
+		}
+	})
+}
+
+// Plans runs the PlanStore contract on stores mk returns empty.
+func Plans(t *testing.T, mk func() ports.PlanStore) {
+	ctx := context.Background()
+	plan := func(agent, session string, at time.Time, tools ...string) domain.Plan {
+		return domain.Plan{Agent: agent, Session: session, Tools: tools, Submitted: at, ExpiresAt: at.Add(time.Hour)}
+	}
+	lim := ports.PlanLimits{Max: 3, PerAgent: 2}
+
+	t.Run("first plan wins until it expires", func(t *testing.T) {
+		s := mk()
+		if _, err := s.Create(ctx, plan("a", "s", t0, "x/y"), t0, lim); err != nil {
+			t.Fatal(err)
+		}
+		old, err := s.Create(ctx, plan("a", "s", t0, "*"), t0.Add(time.Minute), lim)
+		if !errors.Is(err, ports.ErrExists) || len(old.Tools) != 1 || old.Tools[0] != "x/y" {
+			t.Fatalf("want ErrExists with the live plan, got %v %v", old, err)
+		}
+		if p, ok, err := s.Get(ctx, "a", "s", t0.Add(time.Minute)); err != nil || !ok || p.Tools[0] != "x/y" {
+			t.Fatalf("Get: %v %v %v", p, ok, err)
+		}
+		if _, ok, _ := s.Get(ctx, "a", "s", t0.Add(time.Hour)); ok {
+			t.Fatal("an expired plan is live")
+		}
+		if _, err := s.Create(ctx, plan("a", "s", t0.Add(2*time.Hour), "z/z"), t0.Add(2*time.Hour), lim); err != nil {
+			t.Fatalf("an expired plan blocks a new one: %v", err)
+		}
+	})
+	t.Run("replace overwrites a live plan without using a slot", func(t *testing.T) {
+		s := mk()
+		_, _ = s.Create(ctx, plan("a", "s1", t0, "x/y"), t0, lim)
+		_, _ = s.Create(ctx, plan("a", "s2", t0, "x/y"), t0, lim)
+		r := plan("a", "s1", t0, "*")
+		r.ReplacedBy = "alice"
+		if _, err := s.Replace(ctx, r, t0, lim); err != nil {
+			t.Fatalf("replace of a live key: %v", err)
+		}
+		if p, _, _ := s.Get(ctx, "a", "s1", t0); p.ReplacedBy != "alice" || p.Tools[0] != "*" {
+			t.Fatalf("not replaced: %+v", p)
+		}
+		if _, err := s.Replace(ctx, plan("a", "s3", t0, "*"), t0, lim); !errors.Is(err, ports.ErrLimit) {
+			t.Fatalf("replace under a new key must respect the agent limit, got %v", err)
+		}
+	})
+	t.Run("limits refuse new keys and never evict a live plan", func(t *testing.T) {
+		s := mk()
+		_, _ = s.Create(ctx, plan("a", "1", t0, "x"), t0, lim)
+		_, _ = s.Create(ctx, plan("a", "2", t0, "x"), t0, lim)
+		if _, err := s.Create(ctx, plan("a", "3", t0, "x"), t0, lim); !errors.Is(err, ports.ErrLimit) {
+			t.Fatalf("want ErrLimit, got %v", err)
+		}
+		_, _ = s.Create(ctx, plan("b", "1", t0.Add(30*time.Minute), "x"), t0.Add(30*time.Minute), lim)
+		if _, err := s.Create(ctx, plan("c", "1", t0.Add(30*time.Minute), "x"), t0.Add(30*time.Minute), lim); !errors.Is(err, ports.ErrCapacity) {
+			t.Fatalf("want ErrCapacity, got %v", err)
+		}
+		for _, k := range [][2]string{{"a", "1"}, {"a", "2"}, {"b", "1"}} {
+			if _, ok, _ := s.Get(ctx, k[0], k[1], t0.Add(30*time.Minute)); !ok {
+				t.Fatalf("live plan %v evicted", k)
+			}
+		}
+		// Agent a's plans expire at t0+1h: they make room.
+		if _, err := s.Create(ctx, plan("c", "1", t0.Add(61*time.Minute), "x"), t0.Add(61*time.Minute), lim); err != nil {
+			t.Fatalf("expired plans did not make room: %v", err)
+		}
+		if _, err := s.Create(ctx, plan("a", "3", t0.Add(61*time.Minute), "x"), t0.Add(61*time.Minute), lim); err != nil {
+			t.Fatalf("expired plans still count against the agent: %v", err)
+		}
+	})
+}

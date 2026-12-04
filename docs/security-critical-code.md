@@ -41,15 +41,27 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 
 ## 2. Tool-call authorization and human approval
 
-`core/app/toolcall.go`, `flow.go`, `plan.go`, `grants.go`, `approvals.go`,
-`quarantine.go`; `policies/rego/cigua/agent.rego`, `flow.rego`.
+`core/app/toolcall.go`, `flow.go`, `contract.go`, `plan.go`, `grants.go`,
+`approvals.go`, `quarantine.go`; `adapters/outbound/flowstore/`;
+`policies/rego/cigua/agent.rego`, `flow.rego`.
 
 - Zero trust: an identity with no AgentPolicy is blocked (CG-AG-004).
 - Policy errors fail closed (`decide` returns block).
 - Information-flow control decides before detectors: values from untrusted
   content that reach a privileged tool, or data sent to a destination off the
   egress allowlist, need approval or are blocked (ADR-0016). The tracker
-  keeps SHA-256 hashes only, never content (SEC-08).
+  keeps HMAC-SHA256 hashes keyed with a secret drawn at start, never content
+  (SEC-08).
+- Labels are decided in the core (`ProvenanceOf`) and only `InspectContent`
+  records them; model text never explains a value; tool definitions never
+  set the untrusted bit. More untrusted content never removes a taint, and
+  the match mode never changes which arguments are tainted
+  (`FuzzFlowAssess`).
+- Flow and plan stores fail closed (ADR-0040): unrecorded untrusted content
+  is blocked; a lookup error marks the call untrusted with every argument
+  tainted and unexplained; a saturated session taints every argument; a full
+  store refuses a new session and never evicts a live one; an unreadable plan
+  is an empty plan. A store adapter must pass `flowstoretest`.
 - An approval authorizes exactly one identical call (agent, server, tool,
   canonical arguments, and the session when the call has one) before it
   expires. A denied call stays denied for the approval TTL. A call without a
@@ -61,8 +73,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 - Tool-call arguments are never redacted (that would change semantics):
   a redact verdict becomes block.
 
-Tests: `core/app/approvals_test.go`, `flow_test.go`, `plan_test.go`,
-`quarantine_test.go`, `policies/rego/cigua/*_test.rego`,
+Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
+`plan_test.go`, `quarantine_test.go`, `adapters/outbound/flowstore/`,
+`internal/wiring/flow_test.go`, `policies/rego/cigua/*_test.rego`,
 `hack/e2e/phase5-agents.sh`, `hack/e2e/phase17-containment.sh`.
 
 ## 3. Scan API authentication
@@ -117,8 +130,14 @@ Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`
   never relaxes a block without human review (SEC-10).
 - Severity and action ordering come from the catalog and profile, not from
   constants in Rego.
+- Typed rules read only fields of their input type: the bundle is
+  type-checked at load against `policies/schemas/` (generated from
+  `core/app.ToolCallInput`; never hand-edited), and a rule's output must
+  decode into `app.ToolCallOutput` with unknown fields refused. A parse or
+  type error stops the binary at start (`opa.New`); it never runs a
+  partial bundle.
 
-Tests: `make policy-test`.
+Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 
 ## 7. Audit log and attestation
 

@@ -421,6 +421,8 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
 | `go test ./internal/wiring -run TestFlowControlHoldsWhenDetectionMisses` | With no detectors at all, an injection in an MCP tool result still cannot drive an egress call (information-flow control) |
 | `go test ./internal/wiring -run TestFlowControlHoldsOnTheScanAPI` | The same on the SDK path: a tool result sent to `POST /v1/scan` taints the session, and a key cannot record content for another agent |
+| `hack/e2e/sdk-flow.sh` | Real guard with no detectors, driven by the Python SDK: a tool result or retrieved text taints the session and the call it drives is held by flow control, also when the value is reformatted or encoded; sub-agents inherit the parent's taint; approvals are per session and a denial stands; explained mode; a padded session fails closed (20 checks) |
+| `go test ./internal/wiring -run 'TestProvenanceEveryEntryPath\|TestFlowExplainedModeEndToEnd'` · `make fuzz` (`FuzzFlowAssess`) | Tool output in every wire format (OpenAI, Anthropic, Responses, Gemini, Bedrock, Cohere documents, MCP) taints the session; user text and assistant history do not; in `explained` mode a value the user never gave is held; a flow store error or a full session fails closed for any input |
 | `hack/e2e/phase17-containment.sh` | Real guard binary: flow control with no detectors, task grants, the kill switch stops an agent in well under 5 s, every change audited; Tetragon on kind accepts the rendered containment policies |
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
@@ -435,7 +437,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
 | `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
 | `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
-| `hack/eval/agentdojo` (`uv run python replay.py`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny lets 26 of 152 replayable attacks through (all short values, see B136), against 142 of 152 with no guard; two replays write the same bytes |
+| `hack/eval/agentdojo` (`uv run python replay.py`, `make agentdojo-gate`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny leaves 6 of 152 replayable attacks scored as successes (all from calls held but never run), against 142 of 152 with no guard; `--flow-match explained` lets no attacker privileged or egress call run; two replays write the same bytes; the gate fails on any regression against the committed baseline |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
@@ -512,7 +514,14 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   test through Envoy.
 - Phase 17, agent credentials and containment, including information-flow
   control. Open: the end-to-end test on kind with SPIRE, Tetragon and the
-  broker.
+  broker; flow state shared across guard replicas
+  ([ADR-0041](docs/adr/0041-shared-flow-state.md), proposed).
+- The AgentDojo readiness plan: information-flow control works on the SDK
+  path; approvals are bound to the session; flow state and plans sit behind
+  ports and fail closed ([ADR-0040](docs/adr/0040-flow-state-behind-ports.md));
+  a strict `flow.match: explained` mode; a typed Rego contract; a
+  model-free AgentDojo replay. Open: the live model runs, which wait on
+  pre-registered models and a second review of the tool classes.
 
 **Started:**
 - Phase 14, v1.0 hardening
@@ -594,7 +603,7 @@ adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web cons
 actions/     GitHub Actions (scan, red-team gate), CI templates (GitLab, Azure DevOps, Jenkins, Bitbucket, Tekton), verified installer
 cmd/         cigua, cigua-guard, cigua-operator, cigua-worker, cigua-broker
 api/         CRD types (cigua.dev/v1beta1; v1alpha1 served, deprecated)
-policies/    Rego bundle
+policies/    Rego bundle; JSON Schemas of typed rule inputs (generated from Go types)
 plugins/     reference detector, extractor and scanner plugins (+ optional cloud-guardrails, Tier D)
 redteam/     attack library
 bench/       Cigua Bench: suites, scorecards, baseline reports

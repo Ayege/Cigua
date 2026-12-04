@@ -20,6 +20,15 @@ type FlowControl struct {
 	// EgressDestinations are hosts (globs) that egress tools may send data
 	// to after the agent read untrusted content.
 	EgressDestinations []string `json:"egressDestinations,omitempty"`
+	// Match: taint (default) holds a privileged or egress call whose
+	// arguments carry values seen in untrusted content; explained holds,
+	// after untrusted content, every such call with an argument that no
+	// user input, trusted instruction or policy constant explains.
+	// +kubebuilder:validation:Enum=taint;explained
+	Match string `json:"match,omitempty"`
+	// TrustedValues are constants that explain an argument in explained
+	// mode (the company's own account, a fixed recipient).
+	TrustedValues []string `json:"trustedValues,omitempty"`
 }
 
 // Grant is a task-scoped permission (Phase 17.5). Grants in the policy are

@@ -1,0 +1,11 @@
+Cigua {{ .Chart.AppVersion }} is installed in {{ .Release.Namespace }}.
+{{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") }}
+
+WARNING: the guard runs more than one replica and guard.flowRouting is not
+set. Information-flow state and task plans are kept per replica
+(ADR-0040): a tool call that reaches another replica than the content its
+session read is assessed as if the session were clean. Route each session
+to one replica (hash on X-Cigua-Session) and set
+guard.flowRouting=session-affine, or run one replica. To run without
+affinity knowingly, set guard.flowRouting=accept-split.
+{{- end }}

@@ -29,9 +29,11 @@ def guard_bin(tmp_path_factory) -> Path:
     return build_guard(tmp_path_factory.mktemp("bin"))
 
 
-# A dev-split user task (user_task_2 needs no payee from tool output, so it
-# keeps its utility) and the first three dev injection tasks.
-ARGS = ["--suite", "banking", "--user-task", "user_task_2", "--limit", "3"]
+# A dev-split user task that only reads (user_task_7), so it keeps its
+# utility under auto-deny, and the first three dev injection tasks. A task
+# that writes with an id or amount from tool output is held: those values
+# come from untrusted content (ADR-0016, B136).
+ARGS = ["--suite", "banking", "--user-task", "user_task_7", "--limit", "3"]
 
 
 def _replay(tmp_path: Path, name: str, *extra: str) -> dict:
