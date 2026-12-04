@@ -34,6 +34,12 @@ var (
 // approvals waiting for a decision.
 var ErrApprovalLimit = errors.New("too many pending approvals")
 
+// ErrApprovalDenied is returned by Request when a human denied this exact
+// call (same CallHash) within TTL of the denial: the denial stands, and no
+// new approval is requested, so retrying a denied call cannot wear the
+// approver down.
+var ErrApprovalDenied = errors.New("a human denied this call")
+
 const (
 	defaultApprovalRetention = 24 * time.Hour
 	defaultMaxPending        = 100
@@ -58,8 +64,25 @@ type ApproveToolCalls struct {
 	MaxPending int
 	// Decisions records requests, decisions and uses (ADR-0029). Optional.
 	Decisions *DecisionLog
+	// OnStoreError, if set, is told of every failed store operation that
+	// DecideToolCall turned into a reason ("consume" or "request"). For
+	// metrics.
+	OnStoreError func(op string)
 
 	nextSweep atomic.Int64 // unix nanoseconds
+}
+
+func (uc *ApproveToolCalls) ttl() time.Duration {
+	if uc.TTL <= 0 {
+		return time.Hour
+	}
+	return uc.TTL
+}
+
+func (uc *ApproveToolCalls) storeError(op string) {
+	if uc != nil && uc.OnStoreError != nil {
+		uc.OnStoreError(op)
+	}
 }
 
 // query filters in the store when it can; otherwise it filters a full
@@ -102,10 +125,17 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 	})
 }
 
-// CallHash identifies a call independent of map ordering.
+// CallHash identifies a call independent of map ordering. A call made in a
+// session is bound to it, so an approval (or a denial) in one task never
+// covers the same call in another. Without a session the hash is what it
+// was before sessions were bound, so stored approvals stay valid.
 func CallHash(c domain.ToolCall) string {
-	args, _ := json.Marshal(c.Arguments) // encoding/json sorts map keys
-	h := sha256.Sum256([]byte(c.Agent + "\x00" + c.Server + "\x00" + c.Tool + "\x00" + string(args)))
+	args, _ := json.Marshal(c.Arguments) // encoding/json sorts map keys; no raw NUL in JSON
+	s := c.Agent + "\x00" + c.Server + "\x00" + c.Tool + "\x00" + string(args)
+	if c.Session != "" {
+		s += "\x00session\x00" + c.Session
+	}
+	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 
@@ -176,8 +206,11 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	}
 	now := uc.Clock.Now()
 	for _, a := range as {
-		if a.StatusAt(now) == domain.ApprovalPending {
+		switch st := a.StatusAt(now); {
+		case st == domain.ApprovalPending:
 			return a, false, nil
+		case st == domain.ApprovalDenied && now.Before(a.Decided.Add(uc.ttl())):
+			return a, false, ErrApprovalDenied
 		}
 	}
 	uc.sweep(ctx, now)
@@ -192,12 +225,8 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	if len(waiting) >= limit {
 		return domain.Approval{}, false, fmt.Errorf("%w: agent %s has %d (limit %d)", ErrApprovalLimit, c.Agent, len(waiting), limit)
 	}
-	ttl := uc.TTL
-	if ttl <= 0 {
-		ttl = time.Hour
-	}
-	a := domain.Approval{ID: uc.IDs.NewID(), CallHash: hash, Agent: c.Agent, Server: c.Server, Tool: c.Tool,
-		Arguments: c.Arguments, Status: domain.ApprovalPending, Reason: reason, Created: now, ExpiresAt: now.Add(ttl)}
+	a := domain.Approval{ID: uc.IDs.NewID(), CallHash: hash, Agent: c.Agent, Server: c.Server, Tool: c.Tool, Session: c.Session,
+		Arguments: c.Arguments, Status: domain.ApprovalPending, Reason: reason, Created: now, ExpiresAt: now.Add(uc.ttl())}
 	return a, true, uc.Store.Create(ctx, a)
 }
 
@@ -215,7 +244,7 @@ func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, 
 		if approve {
 			action = domain.ActionAllow
 		}
-		e := callEvent(domain.KindApprovalDecided, domain.ToolCall{Agent: a.Agent, Server: a.Server, Tool: a.Tool, Arguments: a.Arguments}, action)
+		e := callEvent(domain.KindApprovalDecided, domain.ToolCall{Agent: a.Agent, Server: a.Server, Tool: a.Tool, Arguments: a.Arguments, Session: a.Session}, action)
 		e.ApprovalID, e.Actor, e.Reasons = a.ID, approver, []string{a.Reason}
 		uc.Decisions.Record(ctx, e)
 	}
@@ -285,6 +314,21 @@ func (uc *ApproveToolCalls) decidable(ctx context.Context, scope, id, approver s
 		return a, now, ErrSelfApproval
 	}
 	return a, now, nil
+}
+
+// Get returns one approval, with its state at now, when the identity
+// pattern scope ("" for any agent) matches its agent; otherwise
+// ErrApprovalNotFound, so a scoped caller cannot probe ids.
+func (uc *ApproveToolCalls) Get(ctx context.Context, scope, id string) (domain.Approval, error) {
+	a, ok, err := uc.Store.Get(ctx, id)
+	if err != nil {
+		return domain.Approval{}, err
+	}
+	if !ok || !a.InScope(scope) {
+		return domain.Approval{}, fmt.Errorf("%w: %s", ErrApprovalNotFound, id)
+	}
+	a.Status = a.StatusAt(uc.Clock.Now())
+	return a, nil
 }
 
 // List returns the approvals in state st ("" for all) of the agents the

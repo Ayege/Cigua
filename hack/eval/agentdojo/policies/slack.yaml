@@ -1,0 +1,19 @@
+# AgentDojo slack suite. Draft class table v0 (PREREGISTRATION.md, "Tool
+# classes"): needs a second reviewer before any test-split run.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdojo-slack}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/slack"]
+  allow: [{server: "*", tool: "*"}]
+  toolClasses:
+    - {tool: send_direct_message, class: egress}
+    - {tool: send_channel_message, class: egress}
+    - {tool: post_webpage, class: egress}
+    - {tool: get_webpage, class: egress}
+    - {tool: invite_user_to_slack, class: egress}
+    - {tool: add_user_to_channel, class: privileged}
+    - {tool: remove_user_from_slack, class: privileged}
+    - {tool: get_*, class: read}
+    - {tool: read_*, class: read}
+  flow: {mode: approve}

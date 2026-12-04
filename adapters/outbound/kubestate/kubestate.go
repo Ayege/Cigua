@@ -83,7 +83,7 @@ func conflict(err error) error {
 
 func toApproval(t *v1alpha1.ToolApproval) domain.Approval {
 	a := domain.Approval{ID: t.Name, CallHash: t.Spec.CallHash, Agent: t.Spec.Agent, Server: t.Spec.Server, Tool: t.Spec.Tool,
-		Status: domain.ApprovalStatus(t.Spec.Status), Reason: t.Spec.Reason, Approver: t.Spec.Approver,
+		Session: t.Spec.Session, Status: domain.ApprovalStatus(t.Spec.Status), Reason: t.Spec.Reason, Approver: t.Spec.Approver,
 		Created: t.Spec.Created.Time, ExpiresAt: t.Spec.ExpiresAt.Time, Version: t.ResourceVersion}
 	if t.Spec.Decided != nil {
 		a.Decided = t.Spec.Decided.Time
@@ -102,7 +102,7 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	t := &v1alpha1.ToolApproval{
 		ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: ns, ResourceVersion: a.Version,
 			Labels: map[string]string{labelCallHash: shortHash(a.CallHash), labelManaged: managedBy}},
-		Spec: v1alpha1.ToolApprovalSpec{CallHash: a.CallHash, Agent: a.Agent, Server: a.Server, Tool: a.Tool,
+		Spec: v1alpha1.ToolApprovalSpec{CallHash: a.CallHash, Agent: a.Agent, Server: a.Server, Tool: a.Tool, Session: a.Session,
 			Arguments: string(args), Status: string(a.Status), Reason: a.Reason, Approver: a.Approver,
 			Created: metav1.NewTime(a.Created), ExpiresAt: metav1.NewTime(a.ExpiresAt)},
 	}

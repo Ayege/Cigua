@@ -64,6 +64,9 @@ func main() {
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
+	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
+	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
+	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
 
@@ -83,7 +86,8 @@ func main() {
 		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
-		Shared: shared,
+		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
+		NoBuiltinDetectors: *noBuiltins,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

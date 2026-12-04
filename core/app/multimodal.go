@@ -10,6 +10,10 @@ const (
 	AttrProtocol  = "protocol"
 	AttrPartKind  = "part_kind" // image | audio | document | file
 	AttrHidden    = "hidden"    // "true" for text invisible when rendered
+	AttrRole      = "role"      // "system" for trusted developer instructions
+	// AttrProvenance is set by InspectContent (ProvenanceOf). A caller may
+	// send "untrusted" to mark retrieved text; any other value is replaced.
+	AttrProvenance = "provenance"
 )
 
 // Multimodal catalog ids (Phase 15).

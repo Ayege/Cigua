@@ -124,7 +124,9 @@ flowchart LR
 - **Inline decision:** the guard fans out to detectors in parallel with
   per-detector deadlines; OPA (`data.cigua.runtime.decision`) combines
   detections with the `SecurityProfile` into ALLOW | BLOCK | REDACT | FLAG.
-  `failureMode` defaults to closed for tool calls, open for chat. Budget:
+  `failureMode` defaults to closed for tool calls, open for chat. A detector
+  answer received at or after its deadline counts as a failure, so the
+  failure mode applies; any detections it carries still count. Budget:
   p95 ≤ 50 ms per detector. A rule's `minDetectors` makes Rego require that
   many distinct detectors to agree (k-of-n).
 - **Streamed replies:** buffered by default. With `streaming.mode: windowed`

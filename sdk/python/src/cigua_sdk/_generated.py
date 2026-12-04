@@ -74,6 +74,8 @@ class _ApprovalRequired(TypedDict):
 
 class Approval(_ApprovalRequired, total=False):
     decided: str
+    # The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
+    session: str
 
 
 class ApprovalList(TypedDict):
@@ -322,7 +324,7 @@ class _ScanRequestRequired(TypedDict):
 
 
 class ScanRequest(_ScanRequestRequired, total=False):
-    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile.
+    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control.
     attributes: dict[str, str]
     # Default PROMPT.
     direction: Direction
@@ -456,6 +458,13 @@ class Client(Transport):
         GET /v1/approvals
         """
         return self._request("GET", "/v1/approvals", query={"status": status})
+
+    def get_approval(self, id: str) -> Approval:
+        """One approval with its state now, to wait for a decision.
+
+        GET /v1/approvals/{id}
+        """
+        return self._request("GET", f"/v1/approvals/{segment(id)}")
 
     def decide_approval(self, id: str, decision: Literal["approve", "deny"], body: DecisionRequest | None = None) -> Approval:
         """Approve or deny a pending tool call.

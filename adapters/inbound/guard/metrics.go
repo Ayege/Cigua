@@ -25,6 +25,12 @@ type Metrics struct {
 	// Shadow counts shadow-detector evaluations (ADR-0035) by outcome:
 	// agree, disagree or error. The agreement rate is the promotion signal.
 	Shadow *prometheus.CounterVec
+	// ApprovalStoreErrors counts approval store failures on the tool-call
+	// path (op: consume or request). The call stays held; the verdict says why.
+	ApprovalStoreErrors *prometheus.CounterVec
+	// DecisionPublishErrors counts decision events (ADR-0029) that could
+	// not be published: the decision stood, its record was lost.
+	DecisionPublishErrors prometheus.Counter
 
 	modelMu sync.Mutex
 	models  map[string]bool // model label values handed out, at most MaxModelLabels
@@ -79,9 +85,14 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Detector failures and timeouts."}, []string{"detector"}),
 		Shadow: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_shadow_evaluations_total",
 			Help: "Shadow detector evaluations by outcome (agree, disagree, error)."}, []string{"detector", "outcome"}),
+		ApprovalStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_approval_store_errors_total",
+			Help: "Approval store failures on the tool-call path; the call stays held."}, []string{"op"}),
+		DecisionPublishErrors: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_decision_publish_errors_total",
+			Help: "Decision events that could not be published (the decision stood; its record was lost)."}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow)
+		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
+			m.DecisionPublishErrors)
 	}
 	return m
 }

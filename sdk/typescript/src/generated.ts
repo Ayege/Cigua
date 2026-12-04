@@ -41,6 +41,8 @@ export interface Approval {
   created: string;
   expires_at: string;
   decided?: string;
+  /** The session the call was made in; the approval covers the call in that session only. Absent for a call without a session. */
+  session?: string;
 }
 
 export interface ApprovalList {
@@ -270,7 +272,7 @@ export interface Removed {
 export interface ScanRequest {
   /** The text to inspect. */
   content: string;
-  /** Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. */
+  /** Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. */
   attributes?: Record<string, string>;
   /** Default PROMPT. */
   direction?: Direction;
@@ -388,6 +390,12 @@ export class CiguaClient extends Transport {
   listApprovals(params: { status?: ApprovalStatus } = {}): Promise<ApprovalList> {
     const call: Call = { method: "GET", path: `/v1/approvals`, query: params };
     return this.request<ApprovalList>(call);
+  }
+
+  /** One approval with its state now, to wait for a decision. `GET /v1/approvals/{id}` */
+  getApproval(id: string): Promise<Approval> {
+    const call: Call = { method: "GET", path: `/v1/approvals/${segment(id)}` };
+    return this.request<Approval>(call);
   }
 
   /** Approve or deny a pending tool call. `POST /v1/approvals/{id}/{decision}` */

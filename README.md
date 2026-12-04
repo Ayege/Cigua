@@ -47,7 +47,7 @@ three commitments instead:
 
 | | |
 |---|---|
-| **Enforcement that holds when detection misses** | The controls that matter most are rules, not guesses. **Information-flow control** stops content from tool results, documents and web pages from driving privileged or data-sending tool calls. Further rules: `AgentPolicy` allowlists, task-scoped grants, a credential broker so agents never hold secrets, kernel-level containment, a kill switch, and admission of signed, scanned models. With every detector switched off, an injected tool result still cannot exfiltrate data ([ADR-0016](docs/adr/0016-agent-information-flow-control.md)). |
+| **Enforcement that holds when detection misses** | The controls that matter most are rules, not guesses. **Information-flow control** stops content from tool results, documents and web pages from driving privileged or data-sending tool calls. Further rules: `AgentPolicy` allowlists, task-scoped grants, a credential broker so agents never hold secrets, kernel-level containment, a kill switch, and admission of signed, scanned models. With every detector switched off, an injected tool result still cannot fill a privileged or data-sending call with a value it supplied, in the same agent session, on the proxy and the SDK paths; [ADR-0016](docs/adr/0016-agent-information-flow-control.md) lists what this does not cover. |
 | **Detection measured in public** | Every detector is a swappable, conformance-tested plugin, scored by [Cigua Bench](docs/bench.md) on seed and external suites. Scorecards are published, including the bad numbers ([ADR-0017](docs/adr/0017-detector-strategy.md)). |
 | **No silent gaps** | `cigua coverage` and the console show, per detection, whether a deterministic control or a measured detector covers it, or nothing does. Nothing shows green without evidence ([ADR-0018](docs/adr/0018-coverage-honesty.md)). |
 
@@ -420,6 +420,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors; no compressed-body bypass; exfiltration and typosquat blocking (16 checks) |
 | `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
 | `go test ./internal/wiring -run TestFlowControlHoldsWhenDetectionMisses` | With no detectors at all, an injection in an MCP tool result still cannot drive an egress call (information-flow control) |
+| `go test ./internal/wiring -run TestFlowControlHoldsOnTheScanAPI` | The same on the SDK path: a tool result sent to `POST /v1/scan` taints the session, and a key cannot record content for another agent |
 | `hack/e2e/phase17-containment.sh` | Real guard binary: flow control with no detectors, task grants, the kill switch stops an agent in well under 5 s, every change audited; Tetragon on kind accepts the rendered containment policies |
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
@@ -434,6 +435,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
 | `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
 | `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
+| `hack/eval/agentdojo` (`uv run python replay.py`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny lets 26 of 152 replayable attacks through (all short values, see B136), against 142 of 152 with no guard; two replays write the same bytes |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
 
 ## Status
@@ -600,7 +602,7 @@ sdk/         Python plugin SDK and framework hooks; generated Scan API clients (
 conformance/ plugin conformance kit (detectors, extractors)
 console/     Backstage plugin, tabbed (the built-in console lives in adapters/inbound/console)
 deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)
-hack/        CI gates, e2e suites, demo
+hack/        CI gates, e2e suites, demo, AgentDojo harness (hack/eval/agentdojo)
 docs/        guides, ADRs, strategy, threat model, roadmap, session records
 ```
 

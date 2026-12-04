@@ -171,11 +171,14 @@ var approvalTransitions = map[ApprovalStatus][]ApprovalStatus{
 // Approval is a human decision on one specific tool call (matched by CallHash).
 type Approval struct {
 	ID        string
-	CallHash  string // hash of agent + server + tool + canonical arguments
+	CallHash  string // hash of agent + server + tool + canonical arguments (+ session when set)
 	Agent     string
 	Server    string
 	Tool      string
 	Arguments map[string]any
+	// Session is the session the call was made in ("" for none). A sessioned
+	// approval covers the call in that session only.
+	Session   string
 	Status    ApprovalStatus
 	Reason    string
 	Approver  string

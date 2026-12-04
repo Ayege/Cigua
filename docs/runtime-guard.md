@@ -168,8 +168,8 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
 - The system prompt is never sent to plugins and never appears in a finding.
 - `allowedRenderDomains` is taken from the profile only. The Scan API drops a
   caller-supplied value, so a caller can't allowlist its own exfiltration host.
-- Disable the built-in rules with `wiring.GuardOptions.NoBuiltinDetectors`, or
-  per id in the profile.
+- Disable the built-in rules with `-no-builtin-detectors` (`cigua-guard`,
+  `cigua guard --local`, `cigua bench guard`), or per id in the profile.
 
 ## Streaming
 
@@ -227,7 +227,9 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
 - Prometheus: `cigua_verdicts_total`, `cigua_detections_total`,
   `cigua_inspection_seconds`, `cigua_llm_tokens_total`,
   `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`,
-  `cigua_shadow_evaluations_total`.
+  `cigua_shadow_evaluations_total`, `cigua_approval_store_errors_total{op}`
+  (the call stays held), `cigua_decision_publish_errors_total` (a decision
+  event was lost; the decision stood).
 
 ## Shadow detectors
 

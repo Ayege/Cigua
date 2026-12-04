@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -43,6 +44,10 @@ type InspectContent struct {
 	// Sessions assesses turns across a session (ADR-0036) for profiles
 	// that turn it on. Optional.
 	Sessions *AssessSession
+	// Flow records the values of untrusted content per agent session for
+	// information-flow control (ADR-0016). It must be the tracker that
+	// DecideToolCall assesses with. Optional.
+	Flow *ProvenanceTracker
 
 	shadowWG sync.WaitGroup
 }
@@ -53,8 +58,22 @@ type detectorOutcome struct {
 	err    error
 }
 
-// Inspect returns the verdict for c under profile p.
+// errLateAnswer marks a detector answer received at or after its deadline.
+// A plugin that gives up at its own deadline may answer "nothing found", and
+// that answer can win the race against the guard's timer, so a late answer
+// is a failure (the failure mode applies), never a clean result. What it did
+// find still counts: it can only make the verdict stricter.
+var errLateAnswer = errors.New("answered at or after the detector deadline")
+
+// Inspect returns the verdict for c under profile p. Every inspection is
+// labelled with ProvenanceOf, and untrusted content is recorded for
+// information-flow control before any detector runs, whatever the verdict:
+// the agent may see the content even when a detector misses it.
 func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
+	c = labelProvenance(c)
+	if c.Attributes[AttrProvenance] == string(domain.ProvUntrusted) {
+		uc.Flow.observe(c.Attributes[AttrAgent], c.Attributes[AttrSession], string(c.Body))
+	}
 	v, err := uc.inspect(ctx, p, c)
 	if err == nil {
 		uc.Decisions.Record(ctx, inspectionEvent(c, v))
@@ -74,9 +93,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
-			continue
+			if !errors.Is(o.err, errLateAnswer) {
+				continue
+			}
+		} else {
+			byDetector[o.name] = o.result
 		}
-		byDetector[o.name] = o.result
 		for _, d := range o.result.Detections {
 			if d.Detector == "" {
 				d.Detector = o.name
@@ -202,14 +224,16 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 	if timeout <= 0 {
 		timeout = 200 * time.Millisecond
 	}
+	// Windowed content gets proportionally more time, up to a cap.
+	budget := timeout * time.Duration(deadlineFactor(len(c.Body)))
 	out := make([]detectorOutcome, len(selected))
 	var wg sync.WaitGroup
 	for i, ref := range selected {
 		wg.Add(1)
 		go func(i int, name string) {
 			defer wg.Done()
-			// Windowed content gets proportionally more time, up to a cap.
-			dctx, cancel := context.WithTimeout(ctx, timeout*time.Duration(deadlineFactor(len(c.Body))))
+			deadline := uc.Clock.Now().Add(budget)
+			dctx, cancel := context.WithTimeout(ctx, budget)
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
@@ -218,6 +242,9 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 			}()
 			select {
 			case o := <-done:
+				if o.err == nil && !uc.Clock.Now().Before(deadline) {
+					o.err = fmt.Errorf("detector %s: %w", name, errLateAnswer)
+				}
 				out[i] = o
 			case <-dctx.Done():
 				out[i] = detectorOutcome{name: name, err: fmt.Errorf("detector %s: %w", name, dctx.Err())}

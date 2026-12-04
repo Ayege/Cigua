@@ -29,14 +29,24 @@ type DecisionEvent struct {
 	Server, Tool string
 	ToolClass    ToolClassName
 	ArgsDigest   string // sha256 of the canonical arguments, never the values
-	// Flow facts (ADR-0016): names of arguments that came from untrusted
-	// content and destinations outside the egress allowlist.
+	// Flow facts (ADR-0016): the flow mode of the policy, whether the
+	// session had read untrusted content, whether the tool's name and which
+	// arguments came from it, the destinations found in the arguments and
+	// those outside the egress allowlist, and the flow rule's hits (also in
+	// monitor mode, where they do not decide).
+	FlowMode     string
 	Untrusted    bool
+	TaintedName  bool
 	TaintedArgs  []string
+	Destinations []string
 	OffAllowlist []string
-	OffPlan      bool
-	GrantID      string
-	ApprovalID   string
+	FlowHits     []string
+	// Provenance is the label of inspected content (inspection events):
+	// trusted, user or untrusted.
+	Provenance string
+	OffPlan    bool
+	GrantID    string
+	ApprovalID string
 
 	// Detections fired, and the worst coverage status among the detectors
 	// that fired them ("covered", "below-target", "unmeasured").

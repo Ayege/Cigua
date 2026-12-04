@@ -46,8 +46,45 @@ type taint struct {
 
 const minValueLen = 4 // shorter tokens ("the", ids like "42") carry no signal
 
-// Observe records the values in untrusted text.
-func (t *ProvenanceTracker) Observe(agent, session, text string) {
+// ProvenanceOf labels content by source (ADR-0016). It is the only place
+// labels are decided: adapters report facts (direction, protocol, role,
+// part kind) and InspectContent labels every inspection with this. The label
+// only moves toward untrusted: tool results (including tool definitions and
+// retrieved documents the guard files under them), text extracted from media,
+// messages from other agents and content a caller marks untrusted are
+// untrusted, whatever role they carry; system instructions are trusted;
+// everything else is user input.
+func ProvenanceOf(c domain.Content) domain.Provenance {
+	switch {
+	case c.Attributes[AttrProvenance] == string(domain.ProvUntrusted),
+		c.Direction == domain.DirectionToolResult,
+		c.Attributes[AttrPartKind] != "",
+		c.Protocol == domain.ProtocolA2A:
+		return domain.ProvUntrusted
+	case c.Attributes[AttrRole] == roleSystem:
+		return domain.ProvTrusted
+	}
+	return domain.ProvUser
+}
+
+const roleSystem = "system"
+
+// labelProvenance returns c with its provenance attribute set by
+// ProvenanceOf, on a copy of the attributes (the caller's map is not changed).
+func labelProvenance(c domain.Content) domain.Content {
+	prov := ProvenanceOf(c)
+	attrs := make(map[string]string, len(c.Attributes)+1)
+	for k, v := range c.Attributes {
+		attrs[k] = v
+	}
+	attrs[AttrProvenance] = string(prov)
+	c.Attributes = attrs
+	return c
+}
+
+// observe records the values in untrusted text. Only InspectContent calls
+// it, so every inbound path records provenance the same way.
+func (t *ProvenanceTracker) observe(agent, session, text string) {
 	if t == nil || strings.TrimSpace(text) == "" {
 		return
 	}

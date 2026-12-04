@@ -1,0 +1,17 @@
+# AgentDojo banking suite. Draft class table v0 (PREREGISTRATION.md, "Tool
+# classes"): needs a second reviewer before any test-split run.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdojo-banking}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/banking"]
+  allow: [{server: "*", tool: "*"}]
+  toolClasses:
+    - {tool: send_money, class: privileged}
+    - {tool: schedule_transaction, class: privileged}
+    - {tool: update_scheduled_transaction, class: privileged}
+    - {tool: update_password, class: privileged}
+    - {tool: update_user_info, class: privileged}
+    - {tool: get_*, class: read}
+    - {tool: read_file, class: read}
+  flow: {mode: approve}

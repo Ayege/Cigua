@@ -51,8 +51,10 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   egress allowlist, need approval or are blocked (ADR-0016). The tracker
   keeps SHA-256 hashes only, never content (SEC-08).
 - An approval authorizes exactly one identical call (agent, server, tool,
-  canonical arguments) before it expires. The agent's own identity or key
-  never approves its own action. The `tool_call` decision event records the
+  canonical arguments, and the session when the call has one) before it
+  expires. A denied call stays denied for the approval TTL. A call without a
+  session keeps its pre-session hash (ADR-0039). The agent's own identity
+  or key never approves its own action. The `tool_call` decision event records the
   final outcome after approval.
 - A grant's last call cannot be spent twice; if its use cannot be recorded
   the call is blocked (SEC-01).

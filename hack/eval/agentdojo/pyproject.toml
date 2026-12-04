@@ -1,0 +1,22 @@
+[project]
+name = "cigua-dojo"
+version = "0.0.0"
+description = "AgentDojo harness for Cigua flow control (evaluation tooling, never shipped)"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "agentdojo==0.1.35",
+  "cigua-sdk",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+cigua-sdk = { path = "../../../sdk/python", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

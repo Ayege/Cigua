@@ -8,6 +8,8 @@ Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B1
 
 Closed on 2026-12-04 (Phase 11 completion): B29 query-string credentials are refused on credential routes; B31 OpenAPI spec and generated Go, TypeScript and Python clients. B30 and B33 narrowed.
 
+Closed on 2026-12-04 (AgentDojo readiness, ADR-0039): B87 approval limits are flags (`-approval-max-pending`, `-approval-retention`); B89 approval store errors are named in the verdict and counted; B93 `GET /v1/approvals/{id}`.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -61,6 +63,10 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B133 | Small CLI defects seen while wiring the registries | `scanAll` reports "scanner (none) failed" twice when no scanner handles a kind; `runCI` discards the error of the table `WriteFindings` call; a finding from a fetched model shows the temporary path, not the reference; `cigua inventory --path` does not see per-project servers in `~/.claude.json` (the scanner does) | Fix each with a test |
 
 | B134 | Two console guide images show old counts | `docs/assets/guides/07-overview.png` and `07-detectors.png` show 56 detection ids and 28 not measured; the catalog has 61 since `CG-POS-022` to `026` (33 not measured). The guide text and its test are updated | Re-render both images from the guide's console run |
+
+| B135 | `docs/credentials.md` status box is stale | Its "Status (2026-12-02)" note says the guard does not call the broker yet; `docs/agent-security.md`, the query-string section of the same page and the cluster half of `hack/e2e/phase17-containment.sh` say it does | Update the status box to what is built and what is still open (17.4, 17.5) |
+| B136 | Flow control ignores values shorter than 4 characters (`minValueLen`, `core/app/flow.go`) | The AgentDojo replay (dev split) lets workspace `injection_task_1` (`delete_file("13")`) and slack `injection_task_5` (`add_user_to_channel("general", "Fred")`) through flow control: 26 of 152 replayable attacks | Taint short values for id-like arguments (readiness plan 3.1); `explained` mode (3.3) reports every unexplained value whatever its length. Re-run `hack/eval/agentdojo/replay.py` on the dev split |
+| B137 | The AgentDojo replay is not in CI | `hack/eval/agentdojo` runs by hand (uv, AgentDojo from PyPI); a flow-control regression on the replay is not caught by `make ci` | Emit the replay as a Bench suite and gate it in `make bench-gate` (readiness plan, Phase 4) |
 
 ## v1.0 hardening (ADR-0038, Phase 14)
 
@@ -138,13 +144,10 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | B84 | quarantine, plans, plugin health: internal/wiring/guard.go does not call Quarantines.Wait() on shutdown | in memory mode a release record still queued at exit is lost (store mode loses nothing: the object stays and another replica or the next start expires it). | Triage |
 | B85 | quarantine, plans, plugin health: Plugin health cannot tell a request-level deadline from the detector deadline (the DetectorRunner port passes one context) | no such deadline exists on the guard path today, but cigua bench timeouts shorter than a plugin's latency will now degrade that plugin during a bench run. | Triage |
 | B86 | approvals: kubestate.Store (D2) implements neither ports.ApprovalSelector nor ports.ApprovalPruner | with shared state ToolApproval resources are still never deleted and every listing and per-agent count loads all of them. Needs Prune (list and delete, plus the delete verb in the guard's RBAC) and Select in adapters/outbound/kubestate. Backlog: 'kubestate: implement ApprovalPruner and ApprovalSelector for ToolApproval'. | Triage |
-| B87 | approvals: Retention and MaxPending are not configurable | internal/wiring/guard.go builds ApproveToolCalls with the defaults (24 h, 100). | Triage |
 | B88 | approvals: The per-agent cap is check-then-create | concurrent requests can exceed it by the number in flight. The same pattern lets two identical concurrent first calls create two pending approvals for one call hash (already in the baseline). | Triage |
-| B89 | approvals: DecideToolCall.resolveApproval drops store errors from Consume and Request | the verdict stays require_approval with no approval_id and no reason (only the cap is reported now). | Triage |
 | B90 | approvals: GET /v1/approvals answers 500 for a store failure | only the decide handler maps it to 503. | Triage |
 | B91 | approvals: When Update fails with an unknown outcome (for example a timeout after the write reached the store), the follow-up audit record says 'refused' although the decision may be stored | Noticed while fixing review findings; not fixed | Triage |
 | B92 | approvals: fakes.Approvals.Update is unconditional (no version check), so use-case tests on that fake cannot see conflicts | core/app tests use a local compare-and-swap wrapper. | Triage |
-| B93 | approvals: There is no GET /v1/approvals/{id} | an SDK holding an approval_id has to poll the list. | Triage |
 | B94 | cloud-guardrails plugin: core/app/window.go detectWindowed discards the detections of all windows when one window fails (returns only the error) | With this plugin now returning errors more often, a detection found in window 1 is lost when window 2 fails. Outside this cluster. | Triage |
 | B95 | cloud-guardrails plugin: Model Armor advertises CG-PI-002 (jailbreak) in IDs() but never emits it | its combined filter is reported as CG-PI-001/003 only. Coverage and the F-1 rule treat CG-PI-002 as covered by modelarmor. Not changed. | Triage |
 | B96 | cloud-guardrails plugin: Coverage in the F-1 rule uses the static IDs() per backend, not what applies to the direction or what the operator configured in the cloud (for example Azure runs no Prompt Shields on responses | a Bedrock guardrail may have no prompt-attack filter). A failed backend can be judged 'covered' by one that does not actually check that id for this request. | Triage |

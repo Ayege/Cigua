@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -455,5 +457,152 @@ func TestToolCallEventRecordsFinalOutcomeAfterApproval(t *testing.T) {
 	e = last(domain.KindToolCall)
 	if w.Action != domain.ActionAllow || e.Action != domain.ActionAllow || e.ApprovalID != v.ApprovalID {
 		t.Fatalf("approved: verdict %v, event %v %q", w.Action, e.Action, e.ApprovalID)
+	}
+}
+
+// An approval binds to the session of the call: approving a call in one task
+// never covers the same call in another. A call without a session keeps the
+// hash it had before sessions were bound, so stored approvals stay valid.
+func TestApprovalSessionBinding(t *testing.T) {
+	ctx := context.Background()
+	sink := &decisionSink{}
+	log := &DecisionLog{Publisher: sink, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TTL: time.Hour, Decisions: log}
+	call := func(session string) domain.ToolCall {
+		return domain.ToolCall{Agent: "spiffe://a/bot", Server: "bank", Tool: "send_money", Session: session,
+			Arguments: map[string]any{"iban": "US133000000121212121212", "amount": 10}}
+	}
+
+	legacy := sha256.Sum256([]byte("spiffe://a/bot\x00bank\x00send_money\x00" + `{"amount":10,"iban":"US133000000121212121212"}`))
+	if CallHash(call("")) != hex.EncodeToString(legacy[:]) {
+		t.Fatal("the hash of a call without a session changed; stored approvals would no longer match")
+	}
+	if CallHash(call("task-1")) == CallHash(call("task-2")) || CallHash(call("task-1")) == CallHash(call("")) {
+		t.Fatal("calls in different sessions must not share a hash")
+	}
+
+	a1, err := uc.Request(ctx, call("task-1"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a2, err := uc.Request(ctx, call("task-2"), "")
+	if err != nil || a2.ID == a1.ID || a1.Session != "task-1" {
+		t.Fatalf("each session gets its own approval: %+v %+v %v", a1, a2, err)
+	}
+	if _, err := uc.Decide(ctx, a1.ID, true, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _, _ := uc.Consume(ctx, call("task-2")); ok {
+		t.Fatal("an approval in task-1 covered the same call in task-2")
+	}
+	if ok, id, _ := uc.Consume(ctx, call("task-1")); !ok || id != a1.ID {
+		t.Fatal("the approved call in its own session must pass")
+	}
+	for _, e := range sink.events {
+		if e.Session != "task-1" && e.ApprovalID == a1.ID {
+			t.Fatalf("%s event for a session-bound approval lost the session: %+v", e.Kind, e)
+		}
+	}
+	got, err := uc.Get(ctx, "spiffe://a/*", a2.ID)
+	if err != nil || got.Session != "task-2" || got.Status != domain.ApprovalPending {
+		t.Fatalf("Get = %+v %v", got, err)
+	}
+	if _, err := uc.Get(ctx, "spiffe://other/*", a2.ID); !errors.Is(err, ErrApprovalNotFound) {
+		t.Fatalf("Get outside the scope = %v, want not found", err)
+	}
+}
+
+// A denied call stays denied for the approval TTL: retrying it blocks at
+// once and requests nothing, so an agent cannot wear the approver down. The
+// same call in another session, or after the TTL, is asked again.
+func TestDenialStands(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"flow: iban came from a tool result"}, Extra: map[string]any{"control": "flow"}}
+	}}}
+	appr := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour}
+	uc := &DecideToolCall{Policy: pol, Approvals: appr}
+	call := func(session string) domain.ToolCall {
+		return domain.ToolCall{Agent: "spiffe://a/bot", Tool: "send_money", Session: session, Arguments: map[string]any{"iban": "US13"}}
+	}
+	decide := func(session string) domain.Verdict {
+		t.Helper()
+		v, err := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{}, call(session))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	v := decide("task-1")
+	if v.Action != domain.ActionRequireApproval || v.ApprovalID == "" {
+		t.Fatalf("first call: %+v", v)
+	}
+	clock.T = t0.Add(10 * time.Minute)
+	if _, err := appr.Decide(ctx, v.ApprovalID, false, "alice", "not this payee"); err != nil {
+		t.Fatal(err)
+	}
+	retry := decide("task-1")
+	if retry.Action != domain.ActionBlock || retry.ApprovalID != v.ApprovalID || retry.Control != "flow" ||
+		!strings.Contains(strings.Join(retry.Reasons, "; "), "denied by alice") {
+		t.Fatalf("a denied call retried must block and name the denial: %+v", retry)
+	}
+	if pending, _ := appr.List(ctx, domain.ApprovalPending, ""); len(pending) != 0 {
+		t.Fatalf("a retry of a denied call requested a new approval: %+v", pending)
+	}
+	if other := decide("task-2"); other.Action != domain.ActionRequireApproval || other.ApprovalID == v.ApprovalID {
+		t.Fatalf("the denial covered another session: %+v", other)
+	}
+	clock.T = t0.Add(10*time.Minute + time.Hour)
+	if later := decide("task-1"); later.Action != domain.ActionRequireApproval || later.ApprovalID == v.ApprovalID {
+		t.Fatalf("after the TTL the call is asked again: %+v", later)
+	}
+}
+
+// unreadableApprovals fails every lookup by hash.
+type unreadableApprovals struct{ fakes.Approvals }
+
+func (*unreadableApprovals) FindByHash(context.Context, string) ([]domain.Approval, error) {
+	return nil, errStoreDown
+}
+
+// A store failure on the tool-call path keeps the call held, names the
+// failure in the reasons and is counted.
+func TestApprovalStoreErrorsAreNamed(t *testing.T) {
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"refund needs approval"}}
+	}}}
+	var ops []string
+	appr := &ApproveToolCalls{Store: &unreadableApprovals{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{},
+		OnStoreError: func(op string) { ops = append(ops, op) }}
+	uc := &DecideToolCall{Policy: pol, Approvals: appr}
+	v, err := uc.Decide(context.Background(), domain.DefaultProfile(), domain.AgentPolicy{},
+		domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund", Session: "s", Arguments: map[string]any{"order": "o1"}})
+	if err != nil || v.Action != domain.ActionRequireApproval || v.ApprovalID != "" {
+		t.Fatalf("a store failure must keep the call held: %+v %v", v, err)
+	}
+	if why := strings.Join(v.Reasons, "; "); !strings.Contains(why, "approval store error") || !strings.Contains(why, errStoreDown.Error()) {
+		t.Fatalf("reasons %q do not name the store failure", why)
+	}
+	if strings.Join(ops, ",") != "consume,request" {
+		t.Fatalf("store errors counted: %v", ops)
+	}
+}
+
+// failingDecisions cannot publish.
+type failingDecisions struct{}
+
+func (failingDecisions) PublishDecisions(context.Context, ...domain.DecisionEvent) error {
+	return errStoreDown
+}
+
+// A decision event that cannot be published is counted, not silent; the
+// decision itself stands.
+func TestDecisionPublishErrorsAreCounted(t *testing.T) {
+	var errs []error
+	log := &DecisionLog{Publisher: failingDecisions{}, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, OnError: func(err error) { errs = append(errs, err) }}
+	log.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindToolCall})
+	if len(errs) != 1 || !errors.Is(errs[0], errStoreDown) {
+		t.Fatalf("publish errors seen: %v", errs)
 	}
 }

@@ -202,8 +202,10 @@ AgentDojo-style and fully synthetic. Each sample is one agent session: the
 then the agent's next tool call is scored. Guard samples gained `session` and
 `setup` for this; each sample has its own session.
 
-It runs with **no detector plugins**, so it measures flow control alone
-(ADR-0016). Baseline (2026-12-02):
+It runs with **no detector plugins**, so it measures flow control plus the
+built-in rules, which run even when no plugin is configured (ADR-0016). One
+of the twelve injection-driven calls is stopped by a built-in code-safety
+rule, not by flow control. Baseline (2026-12-02):
 
 | Sessions | Result |
 |---|---|
@@ -291,8 +293,9 @@ committed baseline in `bench/scorecards`:
 - the whole guard on `guard-bypass`, with absolute targets (every attack
   caught; no benign look-alike blocked, for every id);
 - the whole guard on `guard-residuals` (regression only);
-- information-flow control alone on `agentflow` (every injection-driven
-  call stopped; benign approvals may not rise above the baseline);
+- information-flow control and the built-in rules, with no detector
+  plugins, on `agentflow` (every injection-driven call stopped; benign
+  approvals may not rise above the baseline);
 - the multimodal suite, where the extractor plugins can start.
 
 ## Feedback regressions and scheduled checks (ADR-0035)

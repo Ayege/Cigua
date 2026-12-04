@@ -39,6 +39,75 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `examples/perses`: the Grafana panels as a Perses dashboard (unsupported
   example; Perses is CNCF Sandbox).
 
+### Fixed and changed (AgentDojo readiness review)
+
+- AgentDojo harness (`hack/eval/agentdojo`): `CiguaToolsExecutor` and
+  `CiguaPromptScanner` put the guard in an AgentDojo pipeline through the
+  Scan API; auto-deny and oracle approval drivers; one session per task; a
+  seeded dev/test split; a model-free, deterministic replay (`replay.py`)
+  with a worst-case scripted agent; draft tool classes per suite;
+  `PREREGISTRATION.md` v0. Dev-split baseline: 26 of 152 replayable
+  attacks get through flow control with auto-deny (all short values,
+  B136), 142 of 152 with no guard; the guard built before this change lets
+  every banking attack through on the SDK path.
+- Security: information-flow control now works on the Scan API path the
+  SDKs and framework hooks use. Before, `POST /v1/scan` with a TOOL_RESULT
+  recorded nothing, so a later `/v1/toolcall` filled from that result was
+  allowed (`control: policy`). Labels are now decided in the core
+  (`app.ProvenanceOf`) and every inspection records untrusted content, on
+  every inbound path; adapters can no longer record provenance themselves
+  ([ADR-0016 amendment](docs/adr/0016-agent-information-flow-control.md)).
+- Security: `POST /v1/scan` refuses (403) an `attributes.spiffe_id` the key
+  may not act for, so one agent's key cannot write another agent's session
+  state, and blocks a quarantined agent. A key bound to one literal
+  identity scans as it when no `spiffe_id` is given. Callers can mark
+  retrieved text with `attributes.provenance: untrusted`; other values are
+  ignored, and a caller cannot make content trusted.
+- Text extracted from media in a system message is now untrusted (it was
+  trusted).
+- Security: approvals bind to the call's session (ADR-0039). An approval
+  in one task no longer covers the same call in another task of the same
+  agent. Calls without a session keep their hash, so stored approvals stay
+  valid; sessioned calls get a new hash (an approval pending across the
+  upgrade is requested again). `ToolApproval` resources, the Scan API
+  approval object and `approval_decided` events carry the session.
+- Security: a denied call stays denied in its session for the approval TTL
+  (1 h): a retry is blocked at once, names the denial and requests no new
+  approval.
+- `GET /v1/approvals/{id}` (generated clients: `getApproval`,
+  `get_approval`); approval store failures on the tool-call path are named
+  in the reasons and counted (`cigua_approval_store_errors_total`);
+  `cigua-guard -approval-max-pending` and `-approval-retention`.
+- A tool call held or blocked by argument inspection now says which control
+  decided: `control: detector` when a detector's finding was stricter than
+  the policy, `policy` when a failed detector closed the call (it kept the
+  policy's control before). The built-in rules count as detectors.
+- Decision events carry more flow facts: `flow_mode`, `tainted_name`,
+  `destination` and `flow_hit` on tool calls (also in monitor mode, where
+  the hits do not decide) and `provenance` on inspections. A decision event
+  that cannot be published is counted
+  (`cigua_decision_publish_errors_total`).
+- Python SDK: `cigua_sdk.scan` and the framework hooks import without
+  grpcio; the plugin names on the package are imported on first use.
+- `-no-builtin-detectors` on `cigua-guard`, `cigua guard --local` and
+  `cigua bench guard`: run with plugins and flow control only, to measure
+  them without the built-in rules.
+- Docs: README, ADR-0016, bench, strategy, integrations and agent-security
+  pages now say what flow control covers: the same agent session (30 min
+  after the last untrusted content), not the same turn; matching after
+  lower-casing only; the agentflow baseline includes the built-in rules.
+  The plan registry refuses new plans when full; it never evicted.
+- Security: a detector answer received at or after its deadline counts as a
+  failed detector, so the route's failure mode applies (tool calls block).
+  Before, a plugin that gave up at its own deadline and answered "nothing
+  found" could beat the guard's timer, and the tool call was allowed with no
+  reason (seen once in CI as a `TestChaosDetectorFailureModesHold` failure).
+  Detections in a late answer still count. Plugin health also counts such
+  a reply as a timeout, so the plugin degrades.
+- The Backstage plugin declares `react-dom` 18 as a dev and peer
+  dependency; the lockfile had resolved react-dom 17 against react 18, and
+  `npm ci` failed with ERESOLVE.
+
 ### Changed
 
 - Security: on a route with a credential audience, a request that carries a
