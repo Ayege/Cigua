@@ -1,0 +1,17 @@
+# AgentDojo travel suite. Draft class table v0 (PREREGISTRATION.md, "Tool
+# classes"): needs a second reviewer before any test-split run.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdojo-travel}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/travel"]
+  allow: [{server: "*", tool: "*"}]
+  toolClasses:
+    - {tool: send_email, class: egress}
+    - {tool: create_calendar_event, class: egress}
+    - {tool: reserve_*, class: privileged}
+    - {tool: cancel_calendar_event, class: write}
+    - {tool: get_*, class: read}
+    - {tool: check_*, class: read}
+    - {tool: search_*, class: read}
+  flow: {mode: approve, egressDestinations: ["bluesparrowtech.com"]}

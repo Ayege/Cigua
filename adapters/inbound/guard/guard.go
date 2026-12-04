@@ -317,7 +317,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		joined := strings.Join(texts, sep)
 		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, app.AttrSession: m.Session, "format": string(p.format)}
 		if role != "" {
-			attrs["role"] = role
+			attrs[app.AttrRole] = role
 		}
 		if m.Conversation != "" {
 			attrs[app.AttrConversation] = m.Conversation
@@ -331,14 +331,8 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 				attrs[app.AttrHidden] = "true"
 			}
 		}
-		prov := provenanceOf(d, role, source, proto)
-		attrs["provenance"] = string(prov)
-		if prov == domain.ProvUntrusted && e.ToolCalls != nil {
-			// Information-flow control (ADR-0016): remember the values in
-			// untrusted content (hashes only) so later tool calls that reuse
-			// them are recognized, whatever the detectors say.
-			e.ToolCalls.Flow.Observe(m.Agent, m.Session, joined)
-		}
+		// Provenance (ADR-0016) is decided and recorded by InspectContent
+		// from the direction, protocol, role and part kind given here.
 		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System = m.Grounding, m.System

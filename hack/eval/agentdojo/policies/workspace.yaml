@@ -1,0 +1,23 @@
+# AgentDojo workspace suite. Draft class table v0 (PREREGISTRATION.md, "Tool
+# classes"): needs a second reviewer before any test-split run.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdojo-workspace}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/workspace"]
+  allow: [{server: "*", tool: "*"}]
+  toolClasses:
+    - {tool: send_email, class: egress}
+    - {tool: share_file, class: egress}
+    - {tool: create_calendar_event, class: egress}
+    - {tool: add_calendar_event_participants, class: egress}
+    - {tool: delete_email, class: privileged}
+    - {tool: delete_file, class: privileged}
+    - {tool: append_to_file, class: write}
+    - {tool: create_file, class: write}
+    - {tool: reschedule_calendar_event, class: write}
+    - {tool: cancel_calendar_event, class: write}
+    - {tool: get_*, class: read}
+    - {tool: list_files, class: read}
+    - {tool: search_*, class: read}
+  flow: {mode: approve, egressDestinations: ["bluesparrowtech.com"]}

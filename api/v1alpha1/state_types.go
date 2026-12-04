@@ -13,11 +13,14 @@ import (
 
 // ToolApprovalSpec is one human-approval request for an exact tool call.
 type ToolApprovalSpec struct {
-	// CallHash binds the approval to agent + server + tool + canonical arguments.
+	// CallHash binds the approval to agent + server + tool + canonical
+	// arguments, and to the session when the call had one.
 	CallHash string `json:"callHash"`
 	Agent    string `json:"agent"`
 	Server   string `json:"server,omitempty"`
 	Tool     string `json:"tool"`
+	// Session is the session the call was made in; empty for none.
+	Session string `json:"session,omitempty"`
 	// Arguments are the exact arguments, as JSON.
 	Arguments string `json:"arguments,omitempty"`
 	// +kubebuilder:validation:Enum=pending;approved;denied;used;expired

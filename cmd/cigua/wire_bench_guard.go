@@ -31,6 +31,7 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	plugins := fs.String("plugins", "", "plugins file with Detector endpoints (required)")
 	profile := fs.String("profile", "default", "profile name from --config")
 	intelDir := fs.String("intel-dir", "", "threat-intel cache for CG-CODE-002 (optional)")
+	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; measure the plugins and flow control only")
 	name := fs.String("name", "cigua-guard", "name of the configuration under test (scorecard detector field)")
 	concurrency := fs.Int("concurrency", 4, "parallel exchanges")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-exchange timeout")
@@ -51,7 +52,7 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
-		RequireAgentPolicy: true, IntelDir: *intelDir})
+		RequireAgentPolicy: true, IntelDir: *intelDir, NoBuiltinDetectors: *noBuiltins})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

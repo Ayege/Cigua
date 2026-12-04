@@ -87,6 +87,15 @@ cigua = CiguaScan("http://cigua-guard:8080", api_key=os.environ["CIGUA_API_KEY"]
 The client fails closed by default (`fail_open=False`): if the guard is
 unreachable the hook blocks. Match the profile's failure mode.
 
+Information-flow control ([ADR-0016](adr/0016-agent-information-flow-control.md))
+works on this path too. Give the client the agent identity and one session id
+per task: `scan(text, TOOL_RESULT)` records the result's values in that
+session (the tool hooks below do this for every tool result), and `toolcall`
+is decided with them. Mark retrieved text that is not a tool result with
+`attributes={"provenance": "untrusted"}`. The API key must be allowed to act
+for the agent, or the scan is refused (403). On this path the labels are
+what the app reports: a tool result sent as a plain PROMPT is not recorded.
+
 | Framework | Hook | Notes |
 |---|---|---|
 | Any Python tool | `@guard_tool(cigua)` (`cigua_sdk.integrations.generic`) | AgentPolicy decides before the call; the result is inspected as TOOL_RESULT. CrewAI, AutoGen/AG2, Semantic Kernel or plain code |

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -127,6 +128,75 @@ func TestInspectContent(t *testing.T) {
 			}
 			if string(v.Redacted) != tt.wantBody {
 				t.Errorf("redacted = %q, want %q", v.Redacted, tt.wantBody)
+			}
+		})
+	}
+}
+
+// steppingClock is a clock that a fake detector moves forward.
+type steppingClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *steppingClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *steppingClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+// A plugin that gives up at its own deadline answers "nothing found", and
+// that answer can reach the guard before the guard's own timer fires (CI saw
+// a tool call pass this way). An answer received at or after the deadline is
+// a failure; what it found still counts.
+func TestLateDetectorAnswerIsAFailure(t *testing.T) {
+	const timeout = time.Hour // the real timer never fires; the clock decides
+	tests := []struct {
+		name       string
+		after      time.Duration // clock time the detector takes
+		dir        domain.Direction
+		ids        []domain.DetectionID
+		want       domain.Action
+		wantFailed int
+		wantFind   int
+	}{
+		{"empty answer at the deadline, tool call fails closed", timeout, domain.DirectionToolCall, nil, domain.ActionBlock, 1, 0},
+		{"empty answer after the deadline, tool call fails closed", timeout + time.Second, domain.DirectionToolCall, nil, domain.ActionBlock, 1, 0},
+		{"empty answer at the deadline, chat fails open", timeout, domain.DirectionPrompt, nil, domain.ActionFlag, 1, 0},
+		{"late answer that found an injection still blocks chat", timeout, domain.DirectionPrompt, []domain.DetectionID{"CG-PI-001"}, domain.ActionBlock, 1, 1},
+		{"answer just before the deadline is clean", timeout - time.Nanosecond, domain.DirectionToolCall, nil, domain.ActionAllow, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clock := &steppingClock{t: t0}
+			late := func(context.Context, domain.Content) (ports.DetectResult, error) {
+				clock.advance(tt.after)
+				var ds []domain.Detection
+				for _, id := range tt.ids {
+					ds = append(ds, domain.Detection{ID: id, Score: 0.9})
+				}
+				return ports.DetectResult{Detections: ds}, nil
+			}
+			det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "late"}}, Funcs: map[string]fakes.DetectorFunc{"late": late}}
+			pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+			uc, _ := newInspect(t, det, pol)
+			uc.Clock = clock
+			uc.NoNormalize = true // one detector call per inspection
+			p := domain.DefaultProfile()
+			p.DetectorTimeout = timeout
+			v, err := uc.Inspect(context.Background(), p, domain.Content{Direction: tt.dir, Body: []byte(`{"name":"shell"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.Action != tt.want || len(v.FailedDetectors) != tt.wantFailed || len(v.Findings) != tt.wantFind {
+				t.Fatalf("action %v failed %v findings %d, want %v, %d failed, %d findings (reasons %v)",
+					v.Action, v.FailedDetectors, len(v.Findings), tt.want, tt.wantFailed, tt.wantFind, v.Reasons)
 			}
 		})
 	}

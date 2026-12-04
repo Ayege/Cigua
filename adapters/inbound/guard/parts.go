@@ -88,19 +88,6 @@ func contentFor(m Meta) domain.Content {
 		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}}
 }
 
-// provenanceOf labels a segment group by source (ADR-0016): system text is
-// trusted; tool results, text extracted from media and messages from other
-// agents are untrusted; everything else is user input.
-func provenanceOf(d domain.Direction, role, source string, proto domain.Protocol) domain.Provenance {
-	switch {
-	case role == roleSystem:
-		return domain.ProvTrusted
-	case d == domain.DirectionToolResult, source != "", proto == domain.ProtocolA2A:
-		return domain.ProvUntrusted
-	}
-	return domain.ProvUser
-}
-
 // quarantined returns the refusal for a quarantined identity.
 func (e *Engine) quarantined(m Meta, d domain.Direction) (Outcome, bool) {
 	q, ok := e.Quarantine.Get(m.Agent)

@@ -63,8 +63,9 @@ spec:
                 description: Arguments are the exact arguments, as JSON.
                 type: string
               callHash:
-                description: CallHash binds the approval to agent + server + tool
-                  + canonical arguments.
+                description: |-
+                  CallHash binds the approval to agent + server + tool + canonical
+                  arguments, and to the session when the call had one.
                 type: string
               created:
                 format: date-time
@@ -78,6 +79,10 @@ spec:
               reason:
                 type: string
               server:
+                type: string
+              session:
+                description: Session is the session the call was made in; empty for
+                  none.
                 type: string
               status:
                 enum:
@@ -151,8 +156,9 @@ spec:
                 description: Arguments are the exact arguments, as JSON.
                 type: string
               callHash:
-                description: CallHash binds the approval to agent + server + tool
-                  + canonical arguments.
+                description: |-
+                  CallHash binds the approval to agent + server + tool + canonical
+                  arguments, and to the session when the call had one.
                 type: string
               created:
                 format: date-time
@@ -166,6 +172,10 @@ spec:
               reason:
                 type: string
               server:
+                type: string
+              session:
+                description: Session is the session the call was made in; empty for
+                  none.
                 type: string
               status:
                 enum:

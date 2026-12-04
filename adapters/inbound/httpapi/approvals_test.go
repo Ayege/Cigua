@@ -212,3 +212,27 @@ func TestApprovedToolCallPassesOnceUnderConcurrentRequests(t *testing.T) {
 		}
 	}
 }
+
+// GET /v1/approvals/{id} answers one approval, with its session, to the keys
+// that may see it; another agent's approval is not found, as an unknown id.
+func TestGetApprovalByID(t *testing.T) {
+	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("acme=acmetok@spiffe://acme/*,other=othertok@spiffe://other/*", "alice=atok")})
+	code, out := do(t, srv, "POST", "/v1/toolcall", "acmetok",
+		`{"agent":"spiffe://acme/bot","session":"task-7","server":"payments","tool":"refund","arguments":{"order":"A-1"}}`)
+	id, _ := out["approval_id"].(string)
+	if code != http.StatusOK || id == "" {
+		t.Fatalf("tool call: %d %v", code, out)
+	}
+	for token, want := range map[string]int{"acmetok": 200, "atok": 200, "othertok": 404} {
+		code, out := do(t, srv, "GET", "/v1/approvals/"+id, token, "")
+		if code != want {
+			t.Errorf("GET with %s = %d %v, want %d", token, code, out, want)
+		}
+		if want == 200 && (out["id"] != id || out["session"] != "task-7" || out["status"] != "pending") {
+			t.Errorf("GET with %s = %v", token, out)
+		}
+	}
+	if code, _ := do(t, srv, "GET", "/v1/approvals/no-such-id", "atok", ""); code != http.StatusNotFound {
+		t.Fatalf("unknown id = %d, want 404", code)
+	}
+}

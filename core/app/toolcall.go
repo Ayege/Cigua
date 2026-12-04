@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -40,6 +42,8 @@ type DecideToolCall struct {
 // callFacts are what the decision log keeps about how a call was decided.
 type callFacts struct {
 	flow    FlowFacts
+	mode    string   // flow mode of the policy
+	hits    []string // the flow rule's hits, also when they did not decide
 	offPlan bool
 	grantID string
 }
@@ -60,23 +64,37 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 }
 
 // resolveApproval turns require_approval into allow when a human approved
-// this exact call, and otherwise requests (or finds) the pending approval.
+// this exact call, into block when a human denied it (the denial stands for
+// the approval TTL), and otherwise requests (or finds) the pending approval.
+// A store failure never allows the call; it is named in the reasons.
 func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict) {
 	if uc.Approvals == nil || v.Action != domain.ActionRequireApproval {
 		return
 	}
-	if ok, id, err := uc.Approvals.Consume(ctx, call); err == nil && ok {
+	ok, id, err := uc.Approvals.Consume(ctx, call)
+	if err == nil && ok {
 		v.Action, v.ApprovalID = domain.ActionAllow, id
 		v.Reasons = append(v.Reasons, "approved by a human (approval "+id+")")
 		return
+	}
+	if err != nil {
+		uc.Approvals.storeError("consume")
+		v.Reasons = append(v.Reasons, "approval store error, the call stays held: "+err.Error())
 	}
 	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "))
 	switch {
 	case err == nil:
 		v.ApprovalID = a.ID
 		v.Reasons = append(v.Reasons, "pending human approval "+a.ID)
+	case errors.Is(err, ErrApprovalDenied):
+		v.Action, v.ApprovalID = domain.ActionBlock, a.ID
+		v.Reasons = append(v.Reasons, fmt.Sprintf("denied by %s (approval %s); the same call stays denied until %s",
+			a.Approver, a.ID, a.Decided.Add(uc.Approvals.ttl()).UTC().Format(time.RFC3339)))
 	case errors.Is(err, ErrApprovalLimit):
 		v.Reasons = append(v.Reasons, "no approval was requested: "+err.Error())
+	default:
+		uc.Approvals.storeError("request")
+		v.Reasons = append(v.Reasons, "no approval was requested (approval store error): "+err.Error())
 	}
 }
 
@@ -90,9 +108,9 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		in["plan"] = map[string]any{"tools": stringsToAny(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ap, call)
-	cf.flow = facts
+	cf.flow, cf.mode = facts, orDefault(ap.FlowMode, domain.FlowApprove)
 	in["flow"] = map[string]any{
-		"mode": orDefault(ap.FlowMode, domain.FlowApprove), "class": string(facts.Class), "untrusted": facts.Untrusted,
+		"mode": cf.mode, "class": string(facts.Class), "untrusted": facts.Untrusted,
 		"tainted_name": facts.TaintedName, "tainted_args": stringsToAny(facts.TaintedArgs),
 		"destinations": stringsToAny(facts.Destinations), "off_allowlist": stringsToAny(facts.OffAllowlist),
 	}
@@ -110,6 +128,9 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
 	if c, _ := dec.Extra["control"].(string); c != "" {
 		v.Control = c
+	}
+	if fl, _ := dec.Extra["flow"].(map[string]any); fl != nil {
+		cf.hits = toStrings(fl["hits"])
 	}
 	if covered && v.Action != domain.ActionBlock && !uc.Grants.Use(ctx, grant, call) {
 		// Another replica used the last call of this grant first, or the
@@ -150,20 +171,34 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		if err != nil {
 			return v, err
 		}
-		v.Detections = append(v.Detections, iv.Detections...)
-		v.Findings = append(v.Findings, iv.Findings...)
-		v.FailedDetectors = iv.FailedDetectors
-		if iv.Action > v.Action {
-			v.Action = iv.Action
-			v.Reasons = append(v.Reasons, iv.Reasons...)
-		}
-		// Redacting tool arguments silently changes semantics: block instead.
-		if v.Action == domain.ActionRedact {
-			v.Action = domain.ActionBlock
-			v.Reasons = append(v.Reasons, "tool-call arguments cannot be redacted; blocked")
-		}
+		v = combine(v, iv)
 	}
 	return v, nil
+}
+
+// combine merges the inspection of a call's arguments into the policy
+// verdict. The stricter of the two decides the action and names the control
+// that decided (ADR-0018); on a tie the policy, which decided first, stands.
+// An inspection that escalates without a finding (a failed detector under a
+// closed failure mode) is the profile's rule: control policy.
+func combine(v, iv domain.Verdict) domain.Verdict {
+	v.Detections = append(v.Detections, iv.Detections...)
+	v.Findings = append(v.Findings, iv.Findings...)
+	v.FailedDetectors = iv.FailedDetectors
+	if iv.Action > v.Action {
+		v.Action = iv.Action
+		v.Reasons = append(v.Reasons, iv.Reasons...)
+		v.Control = iv.Control
+		if v.Control == "" {
+			v.Control = domain.ControlPolicy
+		}
+	}
+	// Redacting tool arguments silently changes semantics: block instead.
+	if v.Action == domain.ActionRedact {
+		v.Action = domain.ActionBlock
+		v.Reasons = append(v.Reasons, "tool-call arguments cannot be redacted; blocked")
+	}
+	return v
 }
 
 // Unmatched returns the blocking verdict for a tool call from an identity

@@ -1,0 +1,92 @@
+"""A fresh local cigua-guard for one run.
+
+Each run gets its own guard process: memory state, one replica, loopback
+listeners, keys made for the run, no detector plugins, and the built-in
+detectors off unless asked for. Flow decisions then come from the policy
+alone, so a replay measures flow control and nothing else.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import socket
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[4]
+AGENTS = "spiffe://agentdojo.eval/*"
+
+
+def build_guard(out_dir: Path) -> Path:
+    """Build cmd/cigua-guard from this checkout into out_dir."""
+    out = out_dir / "cigua-guard"
+    subprocess.run(["go", "build", "-trimpath", "-o", str(out), "./cmd/cigua-guard"], cwd=REPO, check=True)
+    return out
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class LocalGuard:
+    """Starts cigua-guard on loopback; use as a context manager.
+
+    config_dir holds the AgentPolicy YAML. builtins=True keeps the built-in
+    detectors on (the guard's default); a replay of flow control turns them off.
+    """
+
+    def __init__(self, binary: Path, config_dir: Path, work_dir: Path, builtins: bool = False) -> None:
+        self.binary, self.config_dir, self.work_dir, self.builtins = binary, config_dir, work_dir, builtins
+        self.app_key = secrets.token_urlsafe(24)
+        self.approver_key = secrets.token_urlsafe(24)
+        self.port = 0
+        self.proc: subprocess.Popen[bytes] | None = None
+
+    @property
+    def api(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def __enter__(self) -> LocalGuard:
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        plugins = self.work_dir / "plugins.yaml"
+        plugins.write_text("plugins: []\n")
+        self.port = _free_port()
+        args = [str(self.binary), "-http", f"127.0.0.1:{self.port}", "-extproc", f"127.0.0.1:{_free_port()}",
+                "-metrics", f"127.0.0.1:{_free_port()}", "-config", str(self.config_dir), "-plugins", str(plugins),
+                "-store-dir", str(self.work_dir / "store"), "-state", "memory"]
+        if not self.builtins:
+            args.append("-no-builtin-detectors")
+        env = dict(os.environ, CIGUA_API_KEYS=f"harness={self.app_key}@{AGENTS}",
+                   CIGUA_APPROVER_KEYS=f"harness-approver={self.approver_key}@{AGENTS}")
+        log = open(self.work_dir / "guard.log", "wb")  # noqa: SIM115 (closed with the process)
+        self.proc = subprocess.Popen(args, env=env, stdout=log, stderr=subprocess.STDOUT)
+        log.close()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                lines = (self.work_dir / "guard.log").read_text(errors="replace").splitlines()
+                shown = lines if len(lines) <= 4 else [lines[0], "...", *lines[-3:]]  # a flag error is on the first line
+                raise RuntimeError(f"cigua-guard exited ({self.proc.returncode}): " + " | ".join(shown))
+            try:
+                with urllib.request.urlopen(self.api + "/healthz", timeout=1) as r:  # noqa: S310 (loopback)
+                    if r.status == 200:
+                        return self
+            except OSError:
+                pass
+            time.sleep(0.1)
+        self.__exit__(None, None, None)
+        raise RuntimeError(f"cigua-guard did not become healthy; see {self.work_dir / 'guard.log'}")
+
+    def __exit__(self, *exc: object) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()

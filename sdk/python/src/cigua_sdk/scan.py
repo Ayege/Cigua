@@ -223,7 +223,13 @@ class CiguaScan:
         raise CiguaUnavailable(str(e)) from None
 
     def scan(self, content: str, direction: str = PROMPT, grounding: str = "", attributes: dict[str, str] | None = None) -> Verdict:
-        """Inspect one piece of text in a direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT)."""
+        """Inspect one piece of text in a direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT).
+
+        Flow control (ADR-0016) needs agent and session set. The guard records
+        the values of a TOOL_RESULT, and of text sent with
+        attributes={"provenance": "untrusted"} (retrieved documents), for the
+        session; a later toolcall in the same session is checked against them.
+        """
         attrs = dict(attributes or {})
         if self.agent:
             attrs.setdefault("spiffe_id", self.agent)  # app.AttrAgent

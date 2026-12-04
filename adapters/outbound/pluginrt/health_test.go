@@ -12,6 +12,7 @@ import (
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func TestPluginHealth(t *testing.T) {
@@ -95,6 +96,38 @@ func TestHungPluginDegradesOnItsDeadline(t *testing.T) {
 	}
 	if n := len(srv.entered); n != 2 {
 		t.Fatalf("%d calls reached the plugin, want 2", n)
+	}
+}
+
+// lateClient answers "nothing found" only once the call's deadline has
+// passed, the way a plugin that gives up at its own deadline does when its
+// reply wins the race against the caller's timer.
+type lateClient struct{ pluginv1.DetectorClient }
+
+func (lateClient) Detect(ctx context.Context, _ *pluginv1.DetectRequest, _ ...grpc.CallOption) (*pluginv1.DetectResponse, error) {
+	dl, _ := ctx.Deadline()
+	time.Sleep(time.Until(dl))
+	return &pluginv1.DetectResponse{}, nil
+}
+
+// A reply that raced the deadline is a timeout, not a clean result, and
+// counts against the plugin's health.
+func TestReplyAfterDeadlineIsATimeout(t *testing.T) {
+	g := &GRPCDetectors{
+		set:    &pluginSet[pluginv1.DetectorClient, ports.DetectorRef]{clients: map[string]pluginv1.DetectorClient{"late": lateClient{}}, stop: make(chan struct{})},
+		health: health{DegradeAfter: 2},
+	}
+	c := domain.Content{Direction: domain.DirectionToolCall, Body: []byte("x")}
+	for i := 0; i < 2; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		_, err := g.Detect(ctx, "late", c)
+		cancel()
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("call %d: a reply after the deadline must be a deadline error, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 1 || d[0] != "late" {
+		t.Fatalf("late replies left the plugin healthy: degraded=%v", d)
 	}
 }
 

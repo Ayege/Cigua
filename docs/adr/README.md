@@ -41,3 +41,4 @@ new ADR that supersedes it and update the old one's status.
 | [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted |
+| [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |

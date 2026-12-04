@@ -53,9 +53,14 @@ from disk. Indexed fields are answered from in-memory postings.
 **Decisions:**
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
-  `actor`, `direction`.
-- Not indexed: `protocol`, `profile`, `tainted_arg`, `off_allowlist`,
-  `grant`, `approval`, `args_digest`, `request`, `uid`.
+  `actor`, `detector`, `direction`, `flow_mode`, `provenance`.
+- Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
+  `tainted_arg`, `destination`, `off_allowlist`, `flow_hit`, `grant`,
+  `approval`, `args_digest`, `request`, `uid`.
+- Tool-call events record the flow facts in every flow mode: in `monitor`
+  mode `flow_hit` lists what the rule would have held while `control` stays
+  `policy`. Inspection events carry `provenance` (`trusted`, `user`,
+  `untrusted`).
 
 **Decision kinds:**
 - `inspection`, `tool_call`;

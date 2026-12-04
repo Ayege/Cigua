@@ -18,6 +18,9 @@ type DecisionLog struct {
 	Publisher ports.DecisionPublisher
 	Clock     ports.Clock
 	IDs       ports.IDGen
+	// OnError, if set, is told of every event that could not be published,
+	// so a lost event is counted instead of silent. For metrics.
+	OnError func(error)
 }
 
 // Record fills the id and time and publishes the event.
@@ -31,7 +34,9 @@ func (l *DecisionLog) Record(ctx context.Context, e domain.DecisionEvent) {
 	if e.Time.IsZero() && l.Clock != nil {
 		e.Time = l.Clock.Now()
 	}
-	_ = l.Publisher.PublishDecisions(ctx, e)
+	if err := l.Publisher.PublishDecisions(ctx, e); err != nil && l.OnError != nil {
+		l.OnError(err)
+	}
 }
 
 // ArgsDigest is the sha256 of a call's canonical arguments (encoding/json
@@ -81,6 +86,7 @@ func inspectionEvent(c domain.Content, v domain.Verdict) domain.DecisionEvent {
 	e.Agent, e.Route, e.Session = c.Attributes[AttrAgent], c.Attributes["route"], c.Attributes[AttrSession]
 	e.Protocol, e.Direction = c.Protocol, c.Direction
 	e.Tool, e.Server = c.Attributes["tool"], c.Attributes["server"]
+	e.Provenance = c.Attributes[AttrProvenance]
 	return e
 }
 
@@ -89,8 +95,9 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	e.Agent, e.Session, e.Server, e.Tool = call.Agent, call.Session, call.Server, call.Tool
 	e.Protocol, e.Direction = call.Protocol, domain.DirectionToolCall
 	e.ArgsDigest = ArgsDigest(call.Arguments)
-	e.ToolClass, e.Untrusted = cf.flow.Class, cf.flow.Untrusted
-	e.TaintedArgs, e.OffAllowlist = cf.flow.TaintedArgs, cf.flow.OffAllowlist
+	e.ToolClass, e.Untrusted, e.FlowMode = cf.flow.Class, cf.flow.Untrusted, cf.mode
+	e.TaintedName, e.TaintedArgs = cf.flow.TaintedName, cf.flow.TaintedArgs
+	e.Destinations, e.OffAllowlist, e.FlowHits = cf.flow.Destinations, cf.flow.OffAllowlist, cf.hits
 	e.OffPlan, e.GrantID, e.ApprovalID = cf.offPlan, cf.grantID, v.ApprovalID
 	return e
 }

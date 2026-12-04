@@ -14,6 +14,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -79,6 +80,7 @@ func (a *API) routes() routes {
 	rs.add("DELETE /v1/quarantine", a.auth(a.release))
 	rs.add("GET /v1/quarantine", a.auth(a.listQuarantines))
 	rs.add("GET /v1/approvals", a.auth(a.listApprovals))
+	rs.add("GET /v1/approvals/{id}", a.auth(a.getApproval))
 	rs.add("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	return rs
 }
@@ -190,11 +192,26 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Profile != nil {
 		prof = a.Engine.Profile(in.Route)
 	}
-	// Profile-owned attributes (topics, exfiltration allowlist) are applied
-	// by InspectContent.
+	// Profile-owned attributes (topics, exfiltration allowlist) and the
+	// provenance label are applied by InspectContent.
 	attrs := make(map[string]string, len(in.Attributes)+1)
 	for k, v := range in.Attributes {
 		attrs[k] = v
+	}
+	// The scan records untrusted values in the agent's session (ADR-0016),
+	// so a key may only scan as an agent it may act for. A key bound to one
+	// literal identity scans as that identity when the caller names none.
+	if scope := agentScope(r); attrs[app.AttrAgent] == "" && scope != "" && !strings.Contains(scope, "*") {
+		attrs[app.AttrAgent] = scope
+	}
+	if agent := attrs[app.AttrAgent]; agent != "" {
+		if refuseActingFor(w, r, agent) {
+			return
+		}
+		if q, ok := a.Engine.Quarantine.Get(agent); ok {
+			writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"agent " + q.Agent + " is quarantined: " + q.Reason}})
+			return
+		}
 	}
 	if in.Route != "" {
 		// The route chose the profile; decision events and findings carry it
@@ -337,6 +354,26 @@ func (a *API) listApprovals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"approvals": out})
 }
 
+// getApproval answers one approval with its state now, so a caller can wait
+// for a decision without listing every approval. A key bound to an identity
+// pattern gets 404 for another agent's approval.
+func (a *API) getApproval(w http.ResponseWriter, r *http.Request) {
+	if a.Engine.Approvals == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "approvals are not enabled"})
+		return
+	}
+	x, err := a.Engine.Approvals.Get(r.Context(), agentScope(r), r.PathValue("id"))
+	switch {
+	case errors.Is(err, app.ErrApprovalNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	case err != nil:
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, approvalJSON(x))
+	}
+}
+
 func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Approvals == nil {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "approvals are not enabled"})
@@ -405,6 +442,9 @@ func approvalJSON(x domain.Approval) map[string]any {
 		"arguments": x.Arguments, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
+	}
+	if x.Session != "" {
+		m["session"] = x.Session
 	}
 	return m
 }

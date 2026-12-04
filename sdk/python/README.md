@@ -8,6 +8,8 @@ cigua plugin new my-detector --detection CG-PI-001   # pyproject wired to this S
 
 Step by step: [Write a detector plugin](../../docs/guides/10-write-a-detector-plugin.md).
 The package is built for PyPI by the release workflow (`python-sdk` job).
+The plugin names (`Detector`, `serve`, ...) are imported on first use, so the
+Scan API client (`cigua_sdk.scan`) and the framework hooks import without gRPC.
 
  Detectors subclass `cigua_sdk.Detector` and call `serve()`; scanners call `run_scanner(name, fn)`.
 

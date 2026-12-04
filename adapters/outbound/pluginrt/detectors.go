@@ -5,10 +5,13 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
@@ -124,6 +127,11 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 		GroundingContext: c.Grounding,
 		Attributes:       c.Attributes,
 	})
+	// A reply that raced the deadline (a plugin that gave up at its own
+	// deadline and answered empty) is a timeout, not a clean result.
+	if dl, ok := ctx.Deadline(); err == nil && ok && !time.Now().Before(dl) {
+		err = status.Error(codes.DeadlineExceeded, "detector answered at or after its deadline")
+	}
 	// A call the caller cancelled (the client went away) says nothing about
 	// plugin health. One that ran into the detector deadline does: a hung
 	// plugin must degrade, or every request waits the full deadline for it.

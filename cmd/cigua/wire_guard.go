@@ -34,6 +34,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	noResp := fs.Bool("no-response-inspection", false, "inspect requests only")
 	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache for the malicious-package detector (CG-CODE-002)")
+	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; detection comes from plugins only")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -47,7 +48,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
-		RequireAgentPolicy: true})
+		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

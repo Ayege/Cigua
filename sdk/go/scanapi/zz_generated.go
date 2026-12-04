@@ -69,6 +69,8 @@ type Approval struct {
 	Created   time.Time      `json:"created"`
 	ExpiresAt time.Time      `json:"expires_at"`
 	Decided   *time.Time     `json:"decided,omitempty"`
+	// The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
+	Session string `json:"session,omitempty"`
 }
 
 type ApprovalList struct {
@@ -387,7 +389,7 @@ type Removed struct {
 type ScanRequest struct {
 	// The text to inspect.
 	Content string `json:"content"`
-	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile.
+	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control.
 	Attributes map[string]string `json:"attributes,omitempty"`
 	// Default PROMPT.
 	Direction Direction `json:"direction,omitempty"`
@@ -559,6 +561,18 @@ func (c *Client) ListApprovals(ctx context.Context, params ListApprovalsParams) 
 		in.query.Set("status", string(params.Status))
 	}
 	var out ApprovalList
+	if err := c.do(ctx, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetApproval: One approval with its state now, to wait for a decision
+//
+//	GET /v1/approvals/{id}
+func (c *Client) GetApproval(ctx context.Context, id string) (*Approval, error) {
+	in := call{method: "GET", path: "/v1/approvals/" + url.PathEscape(id)}
+	var out Approval
 	if err := c.do(ctx, in, &out); err != nil {
 		return nil, err
 	}

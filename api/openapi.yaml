@@ -298,6 +298,35 @@ paths:
         "500": {$ref: "#/components/responses/ServerError"}
         "501": {$ref: "#/components/responses/NotImplemented"}
 
+  /v1/approvals/{id}:
+    get:
+      operationId: getApproval
+      tags: [agents]
+      summary: One approval with its state now, to wait for a decision.
+      description: |
+        An approval of an agent outside the key's agents answers 404, as an
+        unknown id does.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: The approval.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Approval"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+        "503":
+          description: The approval store is unavailable; retry.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
   /v1/approvals/{id}/{decision}:
     post:
       operationId: decideApproval
@@ -852,7 +881,13 @@ components:
         attributes:
           description: |
             Request attributes, such as `spiffe_id` (the agent) and `session`.
-            Attributes a profile owns are overwritten by the profile.
+            Attributes a profile owns are overwritten by the profile. A key
+            bound to agents may only name an agent it may act for (403
+            otherwise); a key bound to one literal identity scans as it when
+            `spiffe_id` is empty. `provenance: untrusted` marks retrieved text;
+            the guard sets `provenance` itself and ignores other values.
+            Untrusted content (a TOOL_RESULT, or text marked untrusted) is
+            recorded in the agent's session for information-flow control.
           type: object
           additionalProperties: {type: string}
         route:
@@ -1103,6 +1138,9 @@ components:
         created: {type: string, format: date-time}
         decided: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+        session:
+          description: The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
+          type: string
 
     ApprovalList:
       type: object

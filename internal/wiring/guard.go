@@ -68,6 +68,11 @@ type GuardOptions struct {
 	StoreDir string
 	// Retention bounds the local store (default 30 days).
 	Retention time.Duration
+	// ApprovalMaxPending caps the approvals of one agent that wait for a
+	// decision (default 100); ApprovalRetention is how long a finished
+	// approval is kept (default 24h).
+	ApprovalMaxPending int
+	ApprovalRetention  time.Duration
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -286,8 +291,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	inspect.Publisher = pubs.findings
 	decisions := &app.DecisionLog{Publisher: pubs.decisions, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	inspect.Decisions = decisions
+	// One tracker: every inspection records untrusted values into it
+	// (InspectContent), and tool-call decisions read it (ADR-0016).
+	inspect.Flow = &app.ProvenanceTracker{Clock: sys.Clock{}}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect, Plans: &app.PlanRegistry{Clock: sys.Clock{}, Decisions: decisions},
-		Flow: &app.ProvenanceTracker{Clock: sys.Clock{}}, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
+		Flow: inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions}
@@ -298,11 +306,14 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		quarantines.Store = sh.Quarantines
 		tools.Grants.Store = sh.Grants
 	}
-	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions}
+	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions,
+		MaxPending: o.ApprovalMaxPending, Retention: o.ApprovalRetention}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
 		inspect.ShadowObserver = func(detector, outcome string) { metrics.Shadow.WithLabelValues(detector, outcome).Inc() }
+		tools.Approvals.OnStoreError = func(op string) { metrics.ApprovalStoreErrors.WithLabelValues(op).Inc() }
+		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
 	g.snap.Store(sn)

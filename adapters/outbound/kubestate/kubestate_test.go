@@ -393,3 +393,17 @@ func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 		t.Fatalf("only one replica expires an entry: %v %v", ok, err)
 	}
 }
+
+// The session of a session-bound approval survives the shared store.
+func TestApprovalSessionRoundTrip(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	in := domain.Approval{ID: "a1", CallHash: "h", Agent: "spiffe://a/bot", Tool: "send_money", Session: "task-7",
+		Status: domain.ApprovalPending, Created: now, ExpiresAt: now.Add(time.Hour)}
+	tr, err := fromApproval(in, "ns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := toApproval(tr); out.Session != "task-7" || tr.Spec.Session != "task-7" {
+		t.Fatalf("session lost: spec %q, back %q", tr.Spec.Session, out.Session)
+	}
+}
