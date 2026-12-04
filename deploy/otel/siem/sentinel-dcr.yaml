@@ -1,0 +1,52 @@
+# Microsoft Sentinel through a Data Collection Rule, without Application
+# Insights (backlog B30). The contrib distribution has no exporter for the
+# Logs Ingestion API (custom JSON rows into a custom table); what it does have,
+# and what Microsoft documents, is OTLP ingestion into a DCR: the core
+# `otlphttp` exporter with the contrib `azure_auth` extension
+# (https://learn.microsoft.com/azure/azure-monitor/fundamentals/opentelemetry-protocol-ingestion).
+#
+# What is direct: collector -> Data Collection Endpoint -> DCR -> the Log
+# Analytics workspace Sentinel reads. What is not: the records land in the
+# built-in OTelLogs table (Body = the CloudEvent JSON), not in a custom table.
+# azure/cigua-ocsf.kql is the function analytics rules query instead. For a
+# real custom table (CiguaOcsf_CL) see sentinel-eventhub.yaml.
+#
+# Azure side: deploy azure/sentinel-otlp-dcr.json, grant the collector's
+# identity "Monitoring Metrics Publisher" on the DCR, and set
+#   AZURE_MONITOR_OTLP_LOGS_ENDPOINT=https://<dce logsIngestion host>/datacollectionRules/<dcr immutable id>/streams/Microsoft-OTLP-Logs/otlp/v1/logs
+# (the template's outputs give both parts). Needs collector >= 0.148.0 for the
+# `azure_auth` name.
+#
+# service.extensions is a list, and lists replace each other when --config
+# files merge: this file restates base.yaml's list and adds azure_auth. Load it
+# after base.yaml, and do not combine it with sentinel-eventhub.yaml (same
+# list, same extension name).
+extensions:
+  azure_auth:
+    # A service principal works anywhere. On AKS use `workload_identity`
+    # (client_id, tenant_id, federated_token_file); on an Azure VM use
+    # `managed_identity: {}`. See the azureauth extension README.
+    service_principal:
+      tenant_id: "${env:AZURE_TENANT_ID}"
+      client_id: "${env:AZURE_CLIENT_ID}"
+      client_secret: "${env:AZURE_CLIENT_SECRET}"
+    scopes: ["https://monitor.azure.com/.default"]
+exporters:
+  otlphttp/sentinel:
+    logs_endpoint: "${env:AZURE_MONITOR_OTLP_LOGS_ENDPOINT}"
+    auth: {authenticator: azure_auth}
+    # Azure Monitor accepts OTLP over HTTP with protobuf only (the default).
+    # On disk until Azure Monitor has taken them; retried without a time limit.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+      batch: {flush_timeout: 5s, min_size: 512, sizer: items}
+    retry_on_failure: {enabled: true, initial_interval: 5s, max_interval: 60s, max_elapsed_time: 0s}
+service:
+  extensions: [health_check, file_storage, azure_auth]
+  pipelines:
+    logs/sentinel_dcr:
+      receivers: [webhookevent]
+      processors: [memory_limiter]
+      exporters: [otlphttp/sentinel]

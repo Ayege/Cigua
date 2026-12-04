@@ -1,0 +1,32 @@
+// CiguaOcsf: Cigua's OCSF findings as columns, for the sentinel-dcr.yaml path
+// (records in OTelLogs, Body = the CloudEvent JSON). Save it as a workspace
+// function named CiguaOcsf (Logs > Save > Save as function) and write
+// analytics rules against CiguaOcsf instead of a table. The columns match the
+// custom table CiguaOcsf_CL of the Event Hubs path, so a rule works on either.
+// Fields are the ones Cigua emits (adapters/present/ocsf).
+OTelLogs
+| where Body startswith "{"
+| extend ce = parse_json(Body)
+| where tostring(ce.type) == "dev.cigua.finding.v1"
+| extend f = ce.data
+| project
+    TimeGenerated,
+    EventTimeMs = tolong(f["time"]),
+    EventSource = tostring(ce.source),
+    ClassUid = toint(f.class_uid),
+    ClassName = tostring(f.class_name),
+    SeverityId = toint(f.severity_id),
+    Severity = tostring(f.severity),
+    FindingUid = tostring(f.finding_info.uid),
+    FindingTitle = tostring(f.finding_info.title),
+    DetectionId = tostring(f.finding_info.analytic.uid),
+    FindingMessage = tostring(f.message),
+    ActionId = toint(f.action_id),
+    ActionName = tostring(f.action),
+    DispositionId = toint(f.disposition_id),
+    Disposition = tostring(f.disposition),
+    ConfidenceScore = toint(f.confidence_score),
+    Resources = f.resources,
+    Ocsf = f
+// Example rule: blocked prompt injections in the last hour.
+// CiguaOcsf | where TimeGenerated > ago(1h) and DetectionId startswith "CG-PI" and Disposition == "Blocked"

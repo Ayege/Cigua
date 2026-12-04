@@ -134,3 +134,46 @@ func TestAWSSigningRefusesUnknownService(t *testing.T) {
 		t.Fatalf("a host whose AWS region cannot be told must fail closed, got %v", out.Action)
 	}
 }
+
+func TestQueryCredentialIsRefusedOnACredentialRoute(t *testing.T) {
+	const secret = "AIzaSECRETSECRET"
+	for _, path := range []string{
+		"/mcp?key=" + secret,                  // the Gemini API key parameter
+		"/mcp?alt=sse&KEY=" + secret,          // names are compared without case
+		"/mcp?a=1;api%5Fkey=" + secret,        // ";" separates too, names are percent-decoded
+		"/mcp?access_token=" + secret + "#f",  // bearer token in the query
+		"/model/x/invoke?X-Amz-Signature=abc", // a presigned URL
+		"/mcp?%zz=1",                          // unreadable: not forwarded with a credential
+	} {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		e := brokerEngine(t, b)
+		out := e.Request(context.Background(), Meta{Route: "crm", Path: path, Agent: "spiffe://a/b", Session: "t1"}, []byte(lookupCall))
+		if out.Action != domain.ActionBlock || b.Calls != 0 || len(out.SetHeaders) != 0 {
+			t.Fatalf("%s: action %v status %d minted %d set %v reasons %v", path, out.Action, out.Status, b.Calls, out.SetHeaders, out.Reasons)
+		}
+		if strings.Contains(strings.Join(out.Reasons, " "), secret) {
+			t.Fatalf("%s: the reason must name the parameter, never its value", path)
+		}
+	}
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	e := brokerEngine(t, b)
+	// Ordinary parameters pass, and routes without a credential are untouched.
+	if out := e.Request(context.Background(), Meta{Route: "crm", Path: "/mcp?alt=sse&keys=1&monkey=2", Agent: "spiffe://a/b", Session: "t1"}, []byte(lookupCall)); out.Action != domain.ActionAllow || b.Calls != 1 {
+		t.Fatalf("ordinary query: %v %v", out.Action, out.Reasons)
+	}
+	if out := e.Request(context.Background(), Meta{Route: "chat", Path: "/mcp?key=" + secret}, []byte(lookupCall)); out.Action == domain.ActionBlock && strings.Contains(strings.Join(out.Reasons, " "), "query string") {
+		t.Fatal("a route without a credential audience keeps the caller's own key")
+	}
+}
+
+func FuzzQueryCredential(f *testing.F) {
+	for _, s := range []string{"/a?key=1", "/a?%zz", "/a?a=1;b=2&c", "", "?", "/a?#key=1"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, path string) {
+		name, found := queryCredential(path)
+		if name != "" && (!found || !queryCredentials[name]) {
+			t.Fatalf("%q: reported %q", path, name)
+		}
+	})
+}

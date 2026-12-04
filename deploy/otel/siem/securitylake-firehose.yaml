@@ -1,0 +1,64 @@
+# AWS Security Lake, complete path (backlog B30). A Security Lake custom
+# source takes Parquet objects under
+#   ext/<source>/region=<region>/accountId=<account>/eventDay=<YYYYMMDD>/
+# The contrib `awss3` exporter cannot write Parquet (its marshalers are
+# otlp_json, otlp_proto, sumo_ic and body, and no encoding extension produces
+# Parquet), and `awskinesis` only sends OTLP, Zipkin or Jaeger encodings. So
+# the conversion is AWS's: Amazon Data Firehose record format conversion,
+# with a Glue table as the schema.
+#
+#   collector --awscloudwatchlogs (raw_log)--> CloudWatch Logs group
+#     --subscription filter--> Firehose (decompress, extract message,
+#       JSON -> Parquet by the Glue table, partitioned prefix)
+#     --> the Security Lake bucket, custom source prefix
+#
+# CloudWatch Logs is the hop because it is the one AWS intake a contrib
+# exporter can feed with the bare OCSF JSON and that Firehose reads without a
+# Lambda. aws/securitylake-firehose.cfn.yaml creates the log group, the
+# Firehose stream, the Glue table and the roles; README.md has the custom
+# source registration.
+#
+# Only OCSF Detection Finding (class_uid 2004) events are sent: Security Lake
+# wants one event class per custom source. Vulnerability and Compliance
+# findings need their own source, stream and Glue table.
+#   AWS_REGION, CIGUA_OCSF_LOG_GROUP (the template's LogGroupName),
+#   credentials from the default chain (IRSA / instance role).
+processors:
+  # Unwrap the CloudEvent: the log body becomes the OCSF event in `data`.
+  # ParseJSON reads every number as a float; whole numbers are written back
+  # without a fraction, so class_uid and time stay integers in the JSON.
+  transform/ocsf_finding:
+    error_mode: ignore
+    log_statements:
+      - statements:
+          - merge_maps(log.cache, ParseJSON(log.body), "upsert") where IsString(log.body) and IsMatch(log.body, "^\\s*\\{")
+          - set(log.attributes["cigua.event_type"], log.cache["type"])
+          - set(log.attributes["cigua.ocsf_class"], log.cache["data"]["class_name"])
+          - set(log.body, log.cache["data"]) where log.cache["type"] == "dev.cigua.finding.v1"
+  # Drop everything that is not a Detection Finding (verdicts, decisions,
+  # alerts, other finding classes, bodies that were not JSON).
+  filter/detection_finding:
+    error_mode: ignore
+    log_conditions:
+      - log.attributes["cigua.event_type"] != "dev.cigua.finding.v1"
+      - log.attributes["cigua.ocsf_class"] != "Detection Finding"
+exporters:
+  awscloudwatchlogs/securitylake:
+    region: "${env:AWS_REGION}"
+    log_group_name: "${env:CIGUA_OCSF_LOG_GROUP}"
+    log_stream_name: cigua-collector
+    raw_log: true                      # the message is the OCSF JSON, nothing else
+    max_event_payload_bytes: 1048576   # CloudWatch Logs' per-event limit
+    # On disk until CloudWatch Logs has taken them; retried without a time limit.
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 10000   # requests; beyond it the receiver refuses new events
+      batch: {flush_timeout: 5s, min_size: 512, sizer: items}
+    retry_on_failure: {enabled: true, initial_interval: 5s, max_interval: 60s, max_elapsed_time: 0s}
+service:
+  pipelines:
+    logs/securitylake_firehose:
+      receivers: [webhookevent]
+      processors: [memory_limiter, transform/ocsf_finding, filter/detection_finding]
+      exporters: [awscloudwatchlogs/securitylake]

@@ -10,6 +10,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   ADR-0033).
 - `outbound/`: plugin runtime, opa, knative, otel, cosign, k8s, oci,
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
+  registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
+  OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037),
   store (file stores, including the advisory cache and alert suppressions),
   events (CloudEvents and alert channels: webhook, Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow), targets (red-team targets: OpenAI, Open Responses, Anthropic, Azure OpenAI, Bedrock, Gemini, Cohere, HTTP template; ADR-0037), credentials (credential
   broker sources, Phase 17), containment (Tetragon, Falco and NetworkPolicy

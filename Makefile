@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate vuln docs-test docs-site docs-serve docs-deps
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -63,7 +63,7 @@ maturity-gate:
 fmt:
 	gofmt -w .
 
-ci: vet arch-lint maturity-gate build test
+ci: vet arch-lint maturity-gate sdk-check build test
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
@@ -94,8 +94,18 @@ crds:
 	bin/tools/controller-gen crd paths=./api/... output:crd:dir=deploy/helm/cigua/crds
 	$(GO) run ./hack/crdversions deploy/helm/cigua/crds
 
-# generate regenerates every derived file (Go stubs, deepcopy, CRDs).
-generate: proto crds
+# Scan API clients (Go, TypeScript, Python), generated from api/openapi.yaml
+# by hack/sdkgen (standard library and sigs.k8s.io/yaml: nothing to install).
+sdk:
+	$(GO) run ./hack/sdkgen
+
+# Fails when a generated client does not match api/openapi.yaml. It compares
+# the generator's output with the files on disk, so it works on a dirty tree.
+sdk-check:
+	$(GO) run ./hack/sdkgen -check
+
+# generate regenerates every derived file (Go stubs, deepcopy, CRDs, Scan API clients).
+generate: proto crds sdk
 
 policy-test:
 	$(GO) test ./adapters/outbound/opa/ -run TestBundleUnitTests -v
@@ -125,6 +135,8 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzQuery$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzStripJSONC$$' -fuzztime $(FUZZTIME)
 
 # Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build

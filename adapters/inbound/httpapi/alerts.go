@@ -23,17 +23,17 @@ import (
 // maxSuppressionBody bounds a suppression request.
 const maxSuppressionBody = 64 << 10
 
-func (a *API) registerAlerts(mux *http.ServeMux) {
+func (a *API) registerAlerts(rs *routes) {
 	q := a.Query
 	if q.Alerts != nil {
-		mux.HandleFunc("GET /v1/alerts", a.queryAuth(q.alerts))
+		rs.add("GET /v1/alerts", a.queryAuth(q.alerts))
 	}
 	if q.Suppressions == nil {
 		return
 	}
-	mux.HandleFunc("GET /v1/suppressions", a.queryAuth(q.listSuppressions))
-	mux.HandleFunc("POST /v1/suppressions", a.queryAuth(a.createSuppression))
-	mux.HandleFunc("DELETE /v1/suppressions/{id}", a.queryAuth(a.removeSuppression))
+	rs.add("GET /v1/suppressions", a.queryAuth(q.listSuppressions))
+	rs.add("POST /v1/suppressions", a.queryAuth(a.createSuppression))
+	rs.add("DELETE /v1/suppressions/{id}", a.queryAuth(a.removeSuppression))
 }
 
 func (q *QueryAPI) alerts(w http.ResponseWriter, _ *http.Request) {

@@ -62,6 +62,14 @@ violations contains v if {
 	v := {"asset_id": a.id, "detection_id": "CG-POS-006", "message": sprintf("%s %s has cluster-admin-level permissions", [a.kind, a.name]), "remediation": "Bind a least-privilege Role instead."}
 }
 
+# Cloud identities (Cloud Custodian iam-policy matches, ADR-0007): a service
+# account an AI workload can run as holds a broad role.
+violations contains v if {
+	some a in input.assets
+	prop(a, "excessive_permissions") == "true"
+	v := {"asset_id": a.id, "detection_id": "CG-POS-006", "message": sprintf("%s %s holds broad roles in %s %s: %s", [object.get({"": "identity"}, prop(a, "identity_type"), prop(a, "identity_type")), a.name, prop(a, "provider"), prop(a, "account"), prop(a, "roles")]), "remediation": "Give AI workloads a dedicated service account with only the roles they use (for Vertex AI: roles/aiplatform.user and narrower), and remove owner, editor and admin bindings."}
+}
+
 violations contains v if {
 	some a in input.assets
 	a.kind == "skill"
@@ -124,6 +132,42 @@ violations contains v if {
 	some a in input.assets
 	prop(a, "malicious") == "true"
 	v := {"asset_id": a.id, "detection_id": "CG-POS-013", "message": sprintf("%s package %s is reported malicious (%s)", [prop(a, "ecosystem"), prop(a, "package"), prop(a, "malicious_advisories")]), "remediation": "Remove it now, rotate any credentials it could read, and review what it ran."}
+}
+
+# Cloud AI-SPM (maturity plan 11.4). Facts come from Cloud Custodian output
+# (adapters/outbound/inventory/custodian.go) and are the same for AWS, Azure
+# and Google Cloud: network_access, local_auth, cmk, logging, guardrails.
+cloud_name(a) := sprintf("%s %s (%s %s)", [object.get({"": a.kind}, prop(a, "ai_kind"), prop(a, "ai_kind")), a.name, prop(a, "provider"), prop(a, "account")])
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "network_access") == "public"
+	pe := object.get({"false": " and has no private endpoint"}, prop(a, "private_endpoint"), "")
+	v := {"asset_id": a.id, "detection_id": "CG-POS-022", "message": sprintf("%s accepts connections from public networks%s", [cloud_name(a), pe]), "remediation": "Disable public network access and reach the service through a private endpoint (Azure Private Link, Private Service Connect) or restrict it to known networks."}
+}
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "local_auth") == "enabled"
+	v := {"asset_id": a.id, "detection_id": "CG-POS-023", "message": sprintf("%s accepts API keys (local authentication)", [cloud_name(a)]), "remediation": "Disable local authentication (disableLocalAuth, or authMode AADToken) and use workload identities with role assignments."}
+}
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "cmk") == "false"
+	v := {"asset_id": a.id, "detection_id": "CG-POS-024", "message": sprintf("%s is not encrypted with a customer-managed key", [cloud_name(a)]), "remediation": "Configure a customer-managed key (Key Vault key, Cloud KMS encryptionSpec) where your data classification requires one; for Vertex AI this is set at creation."}
+}
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "logging") == "off"
+	v := {"asset_id": a.id, "detection_id": "CG-POS-025", "message": sprintf("%s has no audit or invocation logging", [cloud_name(a)]), "remediation": "Turn on diagnostic settings (Azure), model invocation logging (Bedrock) or request-response logging (Vertex AI) to a destination your SIEM reads."}
+}
+
+violations contains v if {
+	some a in input.assets
+	prop(a, "guardrails") == "none"
+	v := {"asset_id": a.id, "detection_id": "CG-POS-026", "message": sprintf("%s has no guardrail configured", [cloud_name(a)]), "remediation": "Attach a guardrail (Bedrock Guardrails) to the agent or account, or route the traffic through the Cigua guard."}
 }
 
 # AI system register (Phase 20.4). An AIAsset with spec.register is an AI

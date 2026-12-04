@@ -44,28 +44,51 @@ type API struct {
 	Query *QueryAPI
 }
 
+// route is one registered pattern ("METHOD /path") and its handler.
+type route struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// routes collects what Handler registers, so the OpenAPI drift test
+// (TestOpenAPIMatchesRoutes) reads the same table the mux is built from.
+type routes []route
+
+func (rs *routes) add(pattern string, h http.HandlerFunc) {
+	*rs = append(*rs, route{pattern, h})
+}
+
+// routes returns the routes this API serves with its configuration.
+func (a *API) routes() routes {
+	var rs routes
+	rs.add("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	if a.Query != nil {
+		a.Query.register(&rs, a.queryAuth)
+		a.registerAlerts(&rs)
+		a.registerFeedback(&rs)
+	}
+	if a.Engine == nil {
+		return rs
+	}
+	rs.add("POST /v1/scan", a.auth(a.scan))
+	rs.add("POST /v1/scan/message", a.auth(a.message))
+	rs.add("POST /v1/toolcall", a.auth(a.toolcall))
+	rs.add("POST /v1/plans", a.auth(a.submitPlan))
+	rs.add("POST /v1/grants", a.auth(a.createGrant))
+	rs.add("POST /v1/quarantine", a.auth(a.quarantine))
+	rs.add("DELETE /v1/quarantine", a.auth(a.release))
+	rs.add("GET /v1/quarantine", a.auth(a.listQuarantines))
+	rs.add("GET /v1/approvals", a.auth(a.listApprovals))
+	rs.add("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
+	return rs
+}
+
 // Handler returns the HTTP handler.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	if a.Query != nil {
-		a.Query.register(mux, a.queryAuth)
-		a.registerAlerts(mux)
-		a.registerFeedback(mux)
+	for _, r := range a.routes() {
+		mux.HandleFunc(r.pattern, r.handler)
 	}
-	if a.Engine == nil {
-		return mux
-	}
-	mux.HandleFunc("POST /v1/scan", a.auth(a.scan))
-	mux.HandleFunc("POST /v1/scan/message", a.auth(a.message))
-	mux.HandleFunc("POST /v1/toolcall", a.auth(a.toolcall))
-	mux.HandleFunc("POST /v1/plans", a.auth(a.submitPlan))
-	mux.HandleFunc("POST /v1/grants", a.auth(a.createGrant))
-	mux.HandleFunc("POST /v1/quarantine", a.auth(a.quarantine))
-	mux.HandleFunc("DELETE /v1/quarantine", a.auth(a.release))
-	mux.HandleFunc("GET /v1/quarantine", a.auth(a.listQuarantines))
-	mux.HandleFunc("GET /v1/approvals", a.auth(a.listApprovals))
-	mux.HandleFunc("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	return mux
 }
 

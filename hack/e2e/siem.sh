@@ -8,6 +8,7 @@
 # the exporters queue on disk.
 # Needs: python3, curl, and either otelcol-contrib on PATH or Docker
 # (OTELCOL_IMAGE, default the pinned contrib image below).
+# SIEM_STATIC_ONLY=1 stops after the configuration checks (no collector).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
@@ -26,13 +27,37 @@ has() { grep -qE -- "$2" "$1" && echo yes || echo no; }
 echo "==> configuration"
 check "receiver requires a header from the environment" yes "$(has $SIEM/base.yaml '^[^#]*required_header:.*\$\{env:CIGUA_SIEM_AUTHORIZATION\}')"
 check "file_storage extension is enabled" yes "$(has $SIEM/base.yaml '^  extensions: \[.*file_storage')"
-for f in splunk elastic datadog sentinel secops securitylake; do
+for f in splunk elastic datadog sentinel sentinel-dcr sentinel-eventhub secops securitylake securitylake-firehose; do
   check "$f: sending queue on disk" yes "$(has $SIEM/$f.yaml '^[^#]*storage: file_storage')"
   check "$f: no in-memory batch processor before the queue" no "$(has $SIEM/$f.yaml '^[^#]*processors: \[.*batch')"
 done
-for f in splunk datadog securitylake; do check "$f: retries a failed export" yes "$(has $SIEM/$f.yaml '^    retry_on_failure:.*enabled: true')"; done
+for f in splunk datadog securitylake sentinel-dcr sentinel-eventhub securitylake-firehose; do check "$f: retries a failed export" yes "$(has $SIEM/$f.yaml '^    retry_on_failure:.*enabled: true')"; done
 check "elastic: retries a failed export" yes "$(has $SIEM/elastic.yaml '^    retry:.*enabled: true')"
+# Files that add an extension restate the list (lists replace each other on
+# merge): they must keep the disk queue and the health check.
+for f in sentinel-dcr sentinel-eventhub; do
+  check "$f: keeps base.yaml's extensions" yes "$(has $SIEM/$f.yaml '^  extensions: \[health_check, file_storage, azure_auth\]')"
+  check "$f: Entra credentials come from the environment" yes "$(has $SIEM/$f.yaml '^[^#]*client_secret: "\$\{env:AZURE_CLIENT_SECRET\}"')"
+done
+# Security Lake takes one OCSF class per source: the pipeline must unwrap the
+# CloudEvent and drop everything but Detection Findings before the exporter.
+check "securitylake-firehose: unwraps and filters before export" yes "$(has $SIEM/securitylake-firehose.yaml '^      processors: \[memory_limiter, transform/ocsf_finding, filter/detection_finding\]')"
+check "securitylake-firehose: sends the bare OCSF JSON" yes "$(has $SIEM/securitylake-firehose.yaml '^    raw_log: true')"
+# Cloud-side templates: well-formed, and the Glue schema names only fields the
+# OCSF presenter emits.
+if command -v python3 >/dev/null; then
+  check "azure templates are valid JSON" yes "$(python3 -c 'import json,sys; [json.load(open(f)) for f in sys.argv[1:]]; print("yes")' $SIEM/azure/*.json 2>/dev/null || echo no)"
+  check "glue columns are fields the presenter emits" yes "$(python3 - "$SIEM/aws/securitylake-firehose.cfn.yaml" adapters/present/ocsf/ocsf.go <<'PY' 2>/dev/null || echo no
+import re, sys
+cols = re.findall(r"^\s+- (?:\{)?Name: ([a-z_]+)", open(sys.argv[1]).read(), re.M)
+src = open(sys.argv[2]).read()
+missing = [c for c in cols if '"%s"' % c not in src]
+print("yes" if cols and not missing else "no: %s" % missing)
+PY
+)"
+fi
 [ $fail = 0 ] || { echo "==> siem e2e: FAIL (configuration)"; exit 1; }
+[ -n "${SIEM_STATIC_ONLY:-}" ] && { echo "==> siem e2e: PASS (configuration only)"; exit 0; }
 
 FAKE=50281
 OTELCOL_IMAGE=${OTELCOL_IMAGE:-otel/opentelemetry-collector-contrib:0.166.0}

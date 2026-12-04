@@ -55,8 +55,9 @@ formats.
 With a credential route, the guard drops the agent's own credential headers
 (`authorization`, `x-api-key`, `api-key`, `x-goog-api-key`, AWS signing
 headers) and injects or signs with the broker's credential; Bedrock requests
-are re-signed with SigV4 over the exact body forwarded. A Gemini key in the
-`?key=` query parameter is not stripped yet (backlog B29).
+are re-signed with SigV4 over the exact body forwarded. A request that
+carries a credential in the query string, such as a Gemini `?key=`, is
+refused on these routes ([credentials](credentials.md#credentials-in-the-query-string)).
 
 ## Prices
 

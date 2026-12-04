@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -31,6 +32,20 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 	}
 	cr, ok := e.CredentialRoute(m.Route)
 	if !ok || cr.Audience == "" {
+		return
+	}
+	// The agent's headers are replaced below, but a credential in the query
+	// string would still reach the upstream beside the minted one (Gemini's
+	// ?key=, a presigned AWS URL). On a credential route the agent holds no
+	// credential, so such a request is refused before anything is minted.
+	if name, found := queryCredential(m.Path); found {
+		reason := "the request carries a credential in the query string (" + name + "); this route injects the upstream credential"
+		if name == "" {
+			reason = "the request's query string cannot be read; this route injects the upstream credential"
+		}
+		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
+		out.Reasons = append(out.Reasons, reason)
+		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}})
 		return
 	}
 	tool := ""
@@ -84,4 +99,40 @@ func dropAgentCredentials(out *Outcome) {
 	if out.SetHeaders == nil {
 		out.SetHeaders = map[string]string{}
 	}
+}
+
+// queryCredentials are the query parameters that carry a credential on the
+// provider APIs the guard knows (lower case): API keys, bearer tokens and the
+// parts of a presigned AWS, Azure or Google URL.
+var queryCredentials = map[string]bool{
+	"key": true, "api_key": true, "apikey": true, "api-key": true, "x-api-key": true, "x-goog-api-key": true,
+	"access_token": true, "token": true, "id_token": true, "authorization": true,
+	"x-amz-signature": true, "x-amz-credential": true, "x-amz-security-token": true,
+	"x-goog-signature": true, "x-goog-credential": true, "sig": true, "signature": true,
+}
+
+// queryCredential reports the first credential parameter in the query string
+// of path, by name only (never its value). A query string that does not
+// parse is reported with an empty name: what the upstream would read from it
+// is unknown, so it is not forwarded with an injected credential. Names are
+// compared after percent-decoding and without case, and both "&" and ";"
+// separate parameters, since upstreams differ on ";".
+func queryCredential(path string) (name string, found bool) {
+	_, raw, ok := strings.Cut(path, "?")
+	if !ok || raw == "" {
+		return "", false
+	}
+	raw, _, _ = strings.Cut(raw, "#")
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == '&' || r == ';' }) {
+		k, _, _ := strings.Cut(part, "=")
+		k, err := url.QueryUnescape(k)
+		if err != nil {
+			return "", true
+		}
+		k = strings.ToLower(strings.TrimSpace(k))
+		if queryCredentials[k] {
+			return k, true
+		}
+	}
+	return "", false
 }

@@ -1,8 +1,9 @@
-# Microsoft Sentinel. The azuremonitor exporter writes to a workspace-based
-# Application Insights resource; its records land in the Log Analytics
-# workspace (AppTraces) that Sentinel reads, where analytics rules can parse
-# the OCSF JSON. A Logs Ingestion API (DCR) path into a custom table is in
-# docs/backlog.md (B30).
+# Microsoft Sentinel through Application Insights. The azuremonitor exporter
+# writes to a workspace-based Application Insights resource; its records land
+# in the Log Analytics workspace (AppTraces) that Sentinel reads, where
+# analytics rules can parse the OCSF JSON. This is the indirect path; prefer
+# sentinel-dcr.yaml (a Data Collection Rule, no Application Insights) or
+# sentinel-eventhub.yaml (the custom table CiguaOcsf_CL).
 exporters:
   azuremonitor:
     connection_string: "${env:APPLICATIONINSIGHTS_CONNECTION_STRING}"

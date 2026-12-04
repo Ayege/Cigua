@@ -1,11 +1,20 @@
-"""Concurrent scans for hooks that inspect several texts in one call."""
+"""Scans shared by the hooks: several texts in one call, tool outputs in their own shape, tool calls.
+
+The decision is always the guard's. What is here is how a verdict is put in
+place: a redacted text replaces the original, anything else that does not
+pass is withheld, and no verdict is never read as allow.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import copy
+import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Sequence
 
-from ..scan import CiguaScan, Verdict
+from ..scan import TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable, Verdict
+from ._text import slots
 
 
 async def scan_all(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: int = 8) -> list[Verdict]:
@@ -17,3 +26,165 @@ async def scan_all(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: i
             return await asyncio.to_thread(client.scan, *args)
 
     return list(await asyncio.gather(*(one(a) for a in items)))
+
+
+def scan_each(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: int = 8) -> list[Verdict]:
+    """scan_all for code that is not async: threads, at most limit at a time."""
+    if len(items) < 2:
+        return [client.scan(*a) for a in items]
+    with ThreadPoolExecutor(max_workers=max(1, min(limit, len(items)))) as pool:
+        return list(pool.map(lambda a: client.scan(*a), items))
+
+
+class Attr:
+    """An object's attributes as a container, so (Attr(obj), "text") is a slot like those of _text.slots."""
+
+    def __init__(self, obj: Any):
+        self.obj = obj
+
+    def __getitem__(self, name: str) -> Any:
+        return getattr(self.obj, name, None)
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        setattr(self.obj, name, value)
+
+
+def redact(client: CiguaScan, items: Sequence[tuple[Any, Any, str, dict[str, str] | None]], limit: int = 8) -> None:
+    """Scan every (container, key, direction, attributes) text; put each redacted text in place.
+
+    Raises CiguaBlocked when the guard blocks one, or redacts it without a replacement.
+    """
+    items = [i for i in items if isinstance(i[0][i[1]], str) and i[0][i[1]].strip()]
+    verdicts = scan_each(client, [(box[key], direction, "", attrs) for box, key, direction, attrs in items], limit)
+    for v in verdicts:  # nothing is replaced when one of them blocks
+        if not v.passes and (v.action != "redact" or v.redacted is None):
+            raise CiguaBlocked(v)
+    for (box, key, _, _), v in zip(items, verdicts):
+        if not v.passes:
+            box[key] = v.redacted
+
+
+def reason(v: Verdict) -> str:
+    return "Blocked by Cigua security policy (" + (", ".join(v.fired) or "; ".join(v.reasons) or "policy") + ")"
+
+
+def no_verdict(e: Exception) -> str:
+    return f"Blocked: Cigua gave no verdict ({e})"
+
+
+def replaced(v: Verdict) -> str:
+    return v.redacted if v.action == "redact" and v.redacted is not None else reason(v) + ": tool output withheld"
+
+
+def withheld(out: Any, why: str) -> Any:
+    """out with every string replaced by why."""
+    if not isinstance(out, (dict, list)) or _opaque(out):
+        return why
+    new = copy.deepcopy(out)
+    for box, key in slots(new, every=True):
+        box[key] = why
+    return new
+
+
+def _opaque(out: Any) -> bool:
+    """out holds something other than JSON values, so its strings cannot all be replaced in place."""
+    if isinstance(out, dict):
+        return any(not isinstance(k, str) or _opaque(x) for k, x in out.items())
+    if isinstance(out, list):
+        return any(_opaque(x) for x in out)
+    return not (out is None or isinstance(out, (str, int, float, bool)))
+
+
+def _dump(obj: Any) -> Any:
+    dump = getattr(obj, "model_dump", None)  # pydantic
+    if callable(dump):
+        return dump()
+    if isinstance(obj, (tuple, set, frozenset)):
+        return list(obj)
+    return vars(obj) if hasattr(obj, "__dict__") and not isinstance(obj, type) else repr(obj)
+
+
+def as_text(out: Any) -> str:
+    """Every value under out as one text, for an object that can only be inspected whole."""
+    try:
+        return json.dumps(out, default=_dump, ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError):
+        return repr(out)
+
+
+def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT, limit: int = 8) -> tuple[Any, Verdict | None]:
+    """What may be read of a tool output, in the output's own shape; out itself when the guard passes it.
+
+    Every string is inspected. One the guard redacts is replaced by the
+    redacted text, one it blocks by a notice, and the fields the shape
+    depends on stay as they are. When no string can be singled out, every
+    string is withheld and the verdict is returned as well (None otherwise).
+    An output that is not made of JSON values cannot be changed in place: it
+    is inspected whole and CiguaBlocked is raised unless it passes.
+    """
+    if isinstance(out, str):
+        v = client.scan(out, direction) if out.strip() else None
+        return (out if v is None or v.passes else replaced(v)), None
+    if _opaque(out):
+        v = client.scan(as_text(out), direction)
+        if not v.passes:
+            raise CiguaBlocked(v)
+        return out, None
+    new = copy.deepcopy(out)
+    found = slots(new, every=True)
+    if not found:
+        return out, None
+    whole = "\n\n".join(box[key] for box, key in found)
+    v = client.scan(whole, direction)
+    if v.passes:
+        return out, None
+    # The guard decides string by string, so fields the output's shape depends on (type, mode) stay as they are.
+    each = [v] if len(found) == 1 else scan_each(client, [(box[key], direction) for box, key in found], limit)
+    for (box, key), one in zip(found, each):
+        if not one.passes:
+            box[key] = replaced(one)
+    after = "\n\n".join(box[key] for box, key in found)
+    if after != whole and client.scan(after, direction).passes:
+        return new, None
+    return withheld(out, reason(v) + ": tool output withheld"), v
+
+
+def safe_output(client: CiguaScan, out: Any, limit: int = 8) -> Any:
+    """inspected() for a hook that answers with the output: what cannot be inspected or passed is withheld, never raised."""
+    try:
+        return inspected(client, out, TOOL_RESULT, limit)[0]
+    except CiguaBlocked as e:
+        return reason(e.verdict) + ": tool output withheld"
+    except CiguaUnavailable as e:
+        return withheld(out, no_verdict(e))
+
+
+def arguments(args: Any) -> dict[str, Any]:
+    """Tool arguments as the JSON object /v1/toolcall takes."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            pass
+    if not isinstance(args, dict):
+        args = {"input": args}
+    try:
+        return json.loads(json.dumps(args, default=_dump, skipkeys=True))
+    except (TypeError, ValueError, RecursionError):
+        return {str(k): repr(v) for k, v in args.items()}
+
+
+def denied(client: CiguaScan, tool: str, args: Any, server: str = "") -> str:
+    """Why the tool call may not run, "" when it may. No verdict denies it."""
+    try:
+        v = client.toolcall(tool, arguments(args), server)
+    except CiguaUnavailable as e:
+        return no_verdict(e)
+    return "" if v.passes else reason(v)
+
+
+def subclassed(obj: Any, **methods: Any) -> Any:
+    """A shallow copy of obj with methods overridden: still an instance of obj's class, for frameworks that check."""
+    new = copy.copy(obj)
+    object.__setattr__(new, "__class__", type(type(obj).__name__, (type(obj),), methods))
+    return new

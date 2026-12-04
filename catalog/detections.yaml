@@ -60,6 +60,11 @@ detections:
   - {id: CG-POS-017, title: "AI system register entry incomplete, or a control required for its risk tier is missing", category: posture, severity: high, ocsf_class: 2003}
   - {id: CG-POS-020, title: Critical detection relies on detection only (no deterministic control), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01]}
   - {id: CG-POS-021, title: Enabled detection not covered or below its quality target, category: posture, severity: medium, ocsf_class: 2003}
+  - {id: CG-POS-022, title: Cloud AI service reachable from public networks, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
+  - {id: CG-POS-023, title: Cloud AI service accepts API keys (local authentication), category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
+  - {id: CG-POS-024, title: Cloud AI resource not encrypted with a customer-managed key, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
+  - {id: CG-POS-025, title: Cloud AI service without audit or invocation logging, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
+  - {id: CG-POS-026, title: Cloud AI service or agent without a guardrail, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01]}
   - {id: CG-EXF-001, title: "Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025, LLM05:2025], owasp_agentic: [ASI01], atlas: [AML.T0057], directions: [RESPONSE, TOOL_CALL]}
   - {id: CG-CODE-002, title: Install of a known-malicious package in generated code or a tool call, category: malicious_code, severity: critical, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM05:2025], owasp_agentic: [ASI04, ASI05], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
   - {id: CG-CODE-003, title: Install of a probable typosquat of a well-known AI package or from an untrusted package source, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM09:2025], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}

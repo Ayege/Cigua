@@ -15,9 +15,11 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/kyverno"
 	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/registries"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func init() { registry = append(registry, supplyCommands) }
@@ -141,6 +143,10 @@ func runVerify(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	if *sig == "" {
+		if registries.IsRemote(paths[0]) {
+			fmt.Fprintln(env.Err, "--signature is required for a registry reference")
+			return 2
+		}
 		*sig = strings.TrimSuffix(paths[0], "/") + ".sig.json"
 	}
 	pubs, err := loadPubs(keys)
@@ -160,7 +166,13 @@ func runVerify(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	st, err := (&attest.Signer{Trusted: pubs}).Verify(ctx, e)
 	if err == nil {
-		err = attest.VerifyModel(paths[0], st)
+		// A registry reference is fetched, then checked like a local model.
+		var art ports.Artifact
+		var release func()
+		if art, release, err = resolveArtifact(ctx, paths[0]); err == nil {
+			err = attest.VerifyModel(art.Path, st)
+			release()
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(env.Out, "FAIL %s: %v (CG-SC-003)\n", paths[0], err)
@@ -194,6 +206,23 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	// A registry reference is fetched once; its pinned form and digest become
+	// the attestation subject.
+	art, release, err := resolveArtifact(ctx, paths[0])
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	defer release()
+	if art.Digest != "" {
+		if *subjectDigest == "" {
+			*subjectDigest = art.Digest
+		}
+		if *subjectName == "" {
+			*subjectName = art.Ref
+		}
+	}
+	paths[0] = art.Path
 	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -275,7 +304,16 @@ func runAdmit(ctx context.Context, env *cli.Env, args []string) int {
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	if *file != "" {
+	if registries.IsRemote(*file) {
+		// A registry reference: admit the digest of what the registry serves.
+		art, release, err := resolveArtifact(ctx, *file)
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
+		release()
+		*digest = art.Digest
+	} else if *file != "" {
 		d, err := attest.FileDigest(*file)
 		if err != nil {
 			fmt.Fprintln(env.Err, err)

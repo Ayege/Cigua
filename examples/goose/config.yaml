@@ -1,0 +1,41 @@
+# goose behind Cigua: merge these keys into ~/.config/goose/config.yaml
+# (Windows: %APPDATA%\Block\goose\config\config.yaml), then restart goose.
+# Written against goose v1.61.1 (https://goose-docs.ai/docs/guides/config-files/).
+# The provider host is set in goose.env, not here: see the README.
+
+active_provider: openai
+providers:
+  openai:
+    enabled: true
+    model: gpt-4o
+    configured: true
+
+# Ask before each tool call, so a tool the model was talked into is seen.
+GOOSE_MODE: "smart_approve"
+
+extensions:
+  # A remote MCP server, reached through a second local guard (port 18730)
+  # in place of its own URL. The guard checks every tools/call against the
+  # AgentPolicy and inspects every tool result before goose reads it.
+  crm:
+    type: streamable_http
+    name: crm
+    enabled: true
+    uri: "http://127.0.0.1:18730/mcp"
+    headers: {}
+    env_keys: []
+    envs: {}
+    timeout: 300
+
+  # Cigua's own tools (cigua_scan_path, cigua_inspect_text,
+  # cigua_check_tool_call, cigua_catalog) for goose to call. Advisory: the
+  # model decides when to call them. The two guards above do the enforcing.
+  cigua:
+    type: stdio
+    name: cigua
+    enabled: true
+    cmd: cigua
+    args: ["mcp", "--config", "/path/to/Cigua/examples/guard/config", "--profile", "default"]
+    env_keys: []
+    envs: {}
+    timeout: 300

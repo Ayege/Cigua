@@ -1,5 +1,14 @@
 # api
 
+- `openapi.yaml`: the OpenAPI 3.1 description of the Scan API
+  (`adapters/inbound/httpapi`): every route, its request and reply, the key
+  kinds it admits (`application`, `approver`, `query`) and its status codes.
+  The Go, TypeScript and Python clients are generated from it (`make sdk`,
+  [`hack/sdkgen`](../hack/sdkgen/README.md)). `TestOpenAPIMatchesRoutes` fails
+  when it and the registered routes differ; `make sdk-check` (in `make ci`)
+  fails when a generated client is stale.
+- `v1alpha1/`: the CRD types, below.
+
 CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035).
 - `agent_types.go`: Phase 17 types: tool classes, information-flow control,
   task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`

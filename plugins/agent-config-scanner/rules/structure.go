@@ -38,8 +38,8 @@ var (
 func ClassifyContent(path string, b []byte) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json", ".jsonc":
-		var doc map[string]any
-		if json.Unmarshal(b, &doc) != nil {
+		doc, err := decodeJSONC(b)
+		if err != nil {
 			return ""
 		}
 		if len(jsonServers(doc)) > 0 {
@@ -164,6 +164,8 @@ func tomlServers(b []byte) map[string]mcpServer {
 			s.Command = tomlUnquote(val)
 		case key == "url":
 			s.URL = tomlUnquote(val)
+		case key == "http_headers_helper":
+			s.Helper = tomlUnquote(val)
 		case key == "args":
 			s.Args = tomlArray(val)
 		case key == "env" || key == "headers" || key == "http_headers":

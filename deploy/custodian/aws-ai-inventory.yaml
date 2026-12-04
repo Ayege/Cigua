@@ -2,7 +2,7 @@
 # resources for Cigua. Run in your account, then ingest:
 #   custodian run -s out deploy/custodian/aws-ai-inventory.yaml
 #   cigua posture --custodian out --policyreport cloud-posture.yaml
-# Validated with `custodian validate`.
+# The first seven policies were validated with `custodian validate` (ADR-0007).
 policies:
   - name: sagemaker-endpoints
     resource: aws.sagemaker-endpoint
@@ -25,3 +25,31 @@ policies:
     resource: aws.bedrock-custom-model
   - name: bedrock-knowledge-bases
     resource: aws.bedrock-knowledge-base
+  # Account-level Bedrock facts (maturity plan 11.4). The account is the
+  # resource; each policy declares its fact under metadata.cigua and Cigua
+  # reports it on the account's Bedrock service in the region that ran.
+  # Checked against c7n 0.9.53.0 (c7n/resources/bedrock.py, account.py,
+  # filters/missing.py); not re-validated with `custodian validate`.
+  - name: bedrock-without-guardrails
+    resource: aws.account
+    metadata:
+      cigua: {guardrails: none}
+    filters:
+      - type: missing
+        policy:
+          resource: aws.bedrock-guardrail
+  - name: bedrock-without-invocation-logging
+    resource: aws.account
+    metadata:
+      cigua: {logging: "off"}
+    filters:
+      - not:
+          - type: bedrock-model-invocation-logging
+            attrs:
+              - or:
+                  - type: value
+                    key: s3Config.bucketName
+                    value: present
+                  - type: value
+                    key: cloudWatchConfig.logGroupName
+                    value: present

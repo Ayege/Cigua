@@ -63,12 +63,17 @@ func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths 
 		k = kind[0]
 	}
 	for _, path := range paths {
+		target, release := path, func() {}
 		if k == "path" {
-			if _, err := os.Stat(path); err != nil {
+			// A registry reference (hf://, oci://, ...) is fetched first.
+			art, done, err := resolveArtifact(ctx, path)
+			if err != nil {
 				return nil, false, nil, err
 			}
+			target, release = art.Path, done
 		}
-		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: k, Ref: path})
+		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: k, Ref: target})
+		release()
 		if err != nil {
 			return nil, false, nil, err
 		}

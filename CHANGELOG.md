@@ -5,6 +5,51 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (Phase 11 completion: registries, cloud AI-SPM, generated clients, more frameworks)
+
+- Model registries: `cigua scan`, `ci`, `attest scan`, `verify` and
+  `admit --file` accept `hf://`, `mlflow://` (or `models:/`), `kfmr://`,
+  `oci://` and `https://` references. The model is fetched to a temporary
+  directory, scanned and removed; the pinned commit or digest is the
+  attestation subject. https only, with an address check after DNS
+  resolution, credentials dropped on a cross-host redirect, and limits on
+  bytes, files and time (`CIGUA_FETCH_*`). Tested against fakes
+  ([integrations](docs/integrations.md#model-registries)).
+- Scan API: an OpenAPI 3.1 description (`api/openapi.yaml`) and generated
+  Go (`sdk/go/scanapi`), TypeScript (`sdk/typescript`) and Python
+  (`cigua_sdk.scanapi`) clients without runtime dependencies. `make sdk`
+  generates them; `make ci` fails when one is stale or when the spec and the
+  registered routes differ. The clients fail closed.
+- Cloud AI-SPM: Cloud Custodian policies for Azure and Google Cloud and more
+  AWS resources (Bedrock agents, knowledge bases, guardrails, invocation
+  logging). New posture rules `CG-POS-022` to `CG-POS-026`: public network
+  access, API-key authentication, no customer-managed key, no logging, no
+  guardrail. The Azure and GCP policies were not run through
+  `custodian validate`.
+- Framework hooks in the Python SDK: LlamaIndex, Google ADK, Semantic
+  Kernel, CrewAI, AutoGen/AG2 (classic) and autogen-agentchat; a goose
+  example (`examples/goose`).
+- SIEM: Sentinel through a Data Collection Rule (`sentinel-dcr.yaml`) or
+  Event Hubs (`sentinel-eventhub.yaml`), Security Lake through Firehose
+  (`securitylake-firehose.yaml`), with ARM and CloudFormation templates.
+  Checked statically, not run.
+- The agent-config scanner reads MCP configuration for Cursor, VS Code,
+  Windsurf, goose, Codex CLI and Gemini CLI, and the per-project servers in
+  `~/.claude.json`.
+- `examples/perses`: the Grafana panels as a Perses dashboard (unsupported
+  example; Perses is CNCF Sandbox).
+
+### Changed
+
+- Security: on a route with a credential audience, a request that carries a
+  credential in the query string (`?key=`, `access_token`, presigned-URL
+  signatures, ...) is refused before a credential is minted
+  ([credentials](docs/credentials.md#credentials-in-the-query-string)).
+- Azure OpenAI with public network access is reported as `CG-POS-022` and
+  `CG-POS-023`, no longer as `CG-POS-001`.
+- The Scan API mux is built from one route table, which the OpenAPI test
+  reads.
+
 ### Fixed and changed (guard, request formats; pre-production review)
 
 - Security: a JSON-RPC body is read as MCP or A2A on every path, so a
