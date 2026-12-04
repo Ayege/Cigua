@@ -1,0 +1,267 @@
+# AWS side of deploy/otel/siem/securitylake-firehose.yaml (backlog B30):
+#   CloudWatch Logs group  <- the collector's awscloudwatchlogs exporter
+#   subscription filter    -> Amazon Data Firehose
+#   Firehose               decompress, extract the message (the OCSF JSON),
+#                          convert JSON to Parquet with the Glue table below,
+#                          write under the Security Lake custom source prefix
+#                          ext/<source>/region=/accountId=/eventDay=YYYYMMDD/
+#
+# Deploy in the account and Region of the Security Lake bucket, after
+# registering the custom source (README.md). The Glue table here is only the
+# schema Firehose converts with; Security Lake's own crawler creates the table
+# you query. Its columns are the fields Cigua emits for an OCSF Detection
+# Finding (adapters/present/ocsf/ocsf.go), nothing more.
+#
+# Not deployed or linted by the Cigua project (no AWS account, no cfn-lint in
+# this repository's CI): review it, and check the first delivery (README.md).
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Cigua OCSF Detection Findings to an Amazon Security Lake custom source (CloudWatch Logs, Firehose, Parquet).
+
+Parameters:
+  SecurityLakeBucket:
+    Type: String
+    Description: Security Lake bucket of this Region (aws-security-data-lake-<region>-<id>).
+  SourceName:
+    Type: String
+    Default: cigua
+    Description: Custom source name given to create-custom-log-source; the prefix is ext/<SourceName>/.
+  FindingsAccountId:
+    Type: String
+    Default: external
+    Description: Value of the accountId= partition. The AWS account the findings are about, or "external" (Security Lake's convention) when they are not about an AWS account.
+  LogGroupName:
+    Type: String
+    Default: /cigua/ocsf/detection-finding
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    Description: The log group is a hop, not the archive.
+  SecurityLakeKmsKeyArn:
+    Type: String
+    Default: ""
+    Description: Customer managed KMS key of the Security Lake bucket, if it has one.
+
+Conditions:
+  HasKmsKey: !Not [!Equals [!Ref SecurityLakeKmsKeyArn, ""]]
+
+Resources:
+  SchemaDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "cigua_firehose_schema_${SourceName}"
+        Description: Schema Firehose uses to convert Cigua OCSF JSON to Parquet. Not a query table.
+
+  DetectionFindingSchema:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref SchemaDatabase
+      TableInput:
+        Name: detection_finding
+        TableType: EXTERNAL_TABLE
+        Parameters: {classification: parquet}
+        StorageDescriptor:
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            # OCSF 2004 Detection Finding, as Cigua emits it.
+            - {Name: class_uid, Type: int}
+            - {Name: class_name, Type: string}
+            - {Name: category_uid, Type: int}
+            - {Name: category_name, Type: string}
+            - {Name: activity_id, Type: int}
+            - {Name: activity_name, Type: string}
+            - {Name: type_uid, Type: bigint}
+            - {Name: severity_id, Type: int}
+            - {Name: severity, Type: string}
+            - {Name: status_id, Type: int}
+            - {Name: status, Type: string}
+            - {Name: time, Type: bigint, Comment: milliseconds since the Unix epoch}
+            - {Name: message, Type: string}
+            - Name: metadata
+              Type: "struct<version:string,uid:string,product:struct<name:string,vendor_name:string,version:string>>"
+            - Name: finding_info
+              Type: "struct<uid:string,title:string,desc:string,types:array<string>,analytic:struct<uid:string,name:string,type_id:int,type:string>,product:struct<name:string,vendor_name:string,version:string>>"
+            - Name: resources
+              Type: "array<struct<name:string,type:string,uid:string>>"
+            - {Name: action_id, Type: int}
+            - {Name: action, Type: string}
+            - {Name: disposition_id, Type: int}
+            - {Name: disposition, Type: string}
+            - {Name: confidence_score, Type: int}
+            - Name: evidences
+              Type: "array<struct<data:struct<excerpt:string>>>"
+            # unmapped is free-form (Cigua's source, action, OWASP and ATLAS
+            # mappings, finding attributes; ADR-0020), so it has no fixed
+            # struct: it is kept as its JSON text.
+            - {Name: unmapped, Type: string, Comment: JSON text}
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Ref LogGroupName
+      RetentionInDays: !Ref LogRetentionDays
+
+  FirehoseLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/kinesisfirehose/cigua-ocsf-${SourceName}"
+      RetentionInDays: 30
+
+  FirehoseLogStream:
+    Type: AWS::Logs::LogStream
+    Properties:
+      LogGroupName: !Ref FirehoseLogGroup
+      LogStreamName: delivery
+
+  FirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: firehose.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {"sts:ExternalId": !Ref AWS::AccountId}
+      Policies:
+        - PolicyName: deliver
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteCustomSourcePrefix
+                Effect: Allow
+                Action: [s3:PutObject, s3:AbortMultipartUpload]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${SecurityLakeBucket}/ext/${SourceName}/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${SecurityLakeBucket}/cigua-firehose-errors/${SourceName}/*"
+              - Sid: BucketMetadata
+                Effect: Allow
+                Action: [s3:GetBucketLocation, s3:ListBucket, s3:ListBucketMultipartUploads]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${SecurityLakeBucket}"
+              - Sid: ReadSchema
+                Effect: Allow
+                Action: [glue:GetTable, glue:GetTableVersion, glue:GetTableVersions]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${SchemaDatabase}"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${SchemaDatabase}/detection_finding"
+              - Sid: DeliveryLogs
+                Effect: Allow
+                Action: logs:PutLogEvents
+                Resource: !Sub "${FirehoseLogGroup.Arn}:*"
+        - !If
+          - HasKmsKey
+          - PolicyName: lake-key
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: [kms:GenerateDataKey, kms:Decrypt]
+                  Resource: !Ref SecurityLakeKmsKeyArn
+          - !Ref AWS::NoValue
+
+  DeliveryStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    DependsOn: DetectionFindingSchema
+    Properties:
+      DeliveryStreamName: !Sub "cigua-ocsf-${SourceName}"
+      DeliveryStreamType: DirectPut
+      DeliveryStreamEncryptionConfigurationInput: {KeyType: AWS_OWNED_CMK}
+      ExtendedS3DestinationConfiguration:
+        BucketARN: !Sub "arn:${AWS::Partition}:s3:::${SecurityLakeBucket}"
+        RoleARN: !GetAtt FirehoseRole.Arn
+        # Security Lake's partition layout. eventDay is the UTC day Firehose
+        # received the record (within minutes of the finding's own time).
+        Prefix: !Sub "ext/${SourceName}/region=${AWS::Region}/accountId=${FindingsAccountId}/eventDay=!{timestamp:yyyyMMdd}/"
+        # Records that fail conversion go outside the source prefix, so the
+        # crawler never sees them.
+        ErrorOutputPrefix: !Sub "cigua-firehose-errors/${SourceName}/!{firehose:error-output-type}/!{timestamp:yyyyMMdd}/"
+        # Security Lake asks for objects no more often than every 5 minutes.
+        BufferingHints: {IntervalInSeconds: 300, SizeInMBs: 128}
+        CompressionFormat: UNCOMPRESSED   # Parquet is compressed by the serializer below
+        ProcessingConfiguration:
+          Enabled: true
+          Processors:
+            - Type: Decompression
+              Parameters:
+                - {ParameterName: CompressionFormat, ParameterValue: GZIP}
+            - Type: CloudWatchLogProcessing
+              Parameters:
+                - {ParameterName: DataMessageExtraction, ParameterValue: "true"}
+        DataFormatConversionConfiguration:
+          Enabled: true
+          InputFormatConfiguration:
+            Deserializer: {OpenXJsonSerDe: {}}
+          OutputFormatConfiguration:
+            # Security Lake prefers zstandard; Firehose's Parquet serializer
+            # offers SNAPPY, GZIP or none.
+            Serializer: {ParquetSerDe: {Compression: SNAPPY}}
+          SchemaConfiguration:
+            CatalogId: !Ref AWS::AccountId
+            DatabaseName: !Ref SchemaDatabase
+            TableName: detection_finding
+            Region: !Ref AWS::Region
+            RoleARN: !GetAtt FirehoseRole.Arn
+            VersionId: LATEST
+        CloudWatchLoggingOptions:
+          Enabled: true
+          LogGroupName: !Ref FirehoseLogGroup
+          LogStreamName: !Ref FirehoseLogStream
+
+  SubscriptionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: logs.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringLike: {"aws:SourceArn": !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*"}
+      Policies:
+        - PolicyName: to-firehose
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [firehose:PutRecord, firehose:PutRecordBatch]
+                Resource: !GetAtt DeliveryStream.Arn
+
+  Subscription:
+    Type: AWS::Logs::SubscriptionFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: ""   # every event: the collector already sends only Detection Findings
+      DestinationArn: !GetAtt DeliveryStream.Arn
+      RoleArn: !GetAtt SubscriptionRole.Arn
+
+  # Attach to the collector's role (IRSA or instance role).
+  CollectorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Lets the Cigua SIEM collector write OCSF findings to the log group.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+            Resource: !Sub "${LogGroup.Arn}:*"
+          - Effect: Allow
+            Action: logs:DescribeLogGroups
+            Resource: "*"
+
+Outputs:
+  LogGroupName:
+    Description: Set CIGUA_OCSF_LOG_GROUP to this.
+    Value: !Ref LogGroup
+  CollectorPolicyArn:
+    Value: !Ref CollectorPolicy
+  DeliveryStreamArn:
+    Value: !GetAtt DeliveryStream.Arn

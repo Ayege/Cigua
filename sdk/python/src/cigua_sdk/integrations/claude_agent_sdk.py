@@ -29,60 +29,18 @@ No import of the SDK is needed: hooks are plain async callables.
 from __future__ import annotations
 
 import asyncio
-import copy
 from typing import Any, Awaitable, Callable
 
-from ..scan import PROMPT, TOOL_RESULT, CiguaScan, CiguaUnavailable, Verdict
-from ._scan import scan_all
-from ._text import slots
+from ..scan import PROMPT, CiguaScan, CiguaUnavailable
+from ._scan import inspected, no_verdict as _no_verdict, reason as _reason, withheld as _withheld
 
 Hook = Callable[[dict, Any, Any], Awaitable[dict]]
 
 
-def _reason(v: Any) -> str:
-    return "Blocked by Cigua security policy (" + (", ".join(v.fired) or "; ".join(v.reasons) or "policy") + ")"
-
-
-def _no_verdict(e: Exception) -> str:
-    return f"Blocked: Cigua gave no verdict ({e})"
-
-
-def _replaced(v: Verdict) -> str:
-    return v.redacted if v.action == "redact" and v.redacted is not None else _reason(v) + ": tool output withheld"
-
-
 async def _inspected(client: CiguaScan, out: Any) -> tuple[Any, str]:
     """The tool output the model may read, and why the run must stop ("" to go on). out itself when the guard passes it."""
-    if isinstance(out, str):
-        v = await asyncio.to_thread(client.scan, out, TOOL_RESULT) if out.strip() else None
-        return (out if v is None or v.passes else _replaced(v)), ""
-    new = copy.deepcopy(out)
-    found = slots(new, every=True)
-    if not found:
-        return out, ""
-    whole = "\n\n".join(box[key] for box, key in found)
-    v = await asyncio.to_thread(client.scan, whole, TOOL_RESULT)
-    if v.passes:
-        return out, ""
-    # The guard decides string by string, so fields the tool's shape depends on (type, mode) stay as they are.
-    each = [v] if len(found) == 1 else await scan_all(client, [(box[key], TOOL_RESULT) for box, key in found])
-    for (box, key), one in zip(found, each):
-        if not one.passes:
-            box[key] = _replaced(one)
-    after = "\n\n".join(box[key] for box, key in found)
-    if after != whole and (await asyncio.to_thread(client.scan, after, TOOL_RESULT)).passes:
-        return new, ""
-    return _withheld(out, _reason(v) + ": tool output withheld"), _reason(v)
-
-
-def _withheld(out: Any, why: str) -> Any:
-    """out with every string replaced by why."""
-    if not isinstance(out, (dict, list)):
-        return why
-    new = copy.deepcopy(out)
-    for box, key in slots(new, every=True):
-        box[key] = why
-    return new
+    new, v = await asyncio.to_thread(inspected, client, out)
+    return new, (_reason(v) if v else "")
 
 
 def cigua_hooks(client: CiguaScan) -> dict[str, Hook]:

@@ -22,13 +22,13 @@ import (
 // reporter's own case. Reports and reviews are audited (refused when the
 // audit log is set and unavailable).
 
-func (a *API) registerFeedback(mux *http.ServeMux) {
+func (a *API) registerFeedback(rs *routes) {
 	if a.Query.Feedback == nil {
 		return
 	}
-	mux.HandleFunc("GET /v1/feedback", a.queryAuth(a.listFeedback))
-	mux.HandleFunc("POST /v1/feedback", a.queryAuth(a.addFeedback))
-	mux.HandleFunc("POST /v1/feedback/{id}/review", a.queryAuth(a.reviewFeedback))
+	rs.add("GET /v1/feedback", a.queryAuth(a.listFeedback))
+	rs.add("POST /v1/feedback", a.queryAuth(a.addFeedback))
+	rs.add("POST /v1/feedback/{id}/review", a.queryAuth(a.reviewFeedback))
 }
 
 // caller names who makes a request: the key's principal, or on a keyless

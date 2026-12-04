@@ -7,7 +7,7 @@
 | Kubernetes | Model servers (vLLM, TGI, Ollama, Triton, SGLang, llama.cpp, KServe), LLM gateways, MCP servers, agents (image patterns or `cigua.dev/*` labels); exposure, auth, privileged, literal secrets, cluster-admin, SPIFFE id, AgentPolicy coverage, modelcar signing enforcement | `cigua inventory --cluster` |
 | Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs, Agent Skills (trust state), AGENTS.md, prompts | `cigua inventory --path DIR` |
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
-| Cloud | SageMaker, Bedrock (agents, custom models, knowledge bases), S3 training data, Azure OpenAI, Vertex AI via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
+| Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
 
 ## Posture rules (Rego `cigua.posture`)
 
@@ -17,6 +17,32 @@ admission-enforced passes) · 006 cluster-admin · 007 untrusted skill · 008
 public dataset · 009 unpinned image · 010 agent without AgentPolicy · 011 LLM
 calls bypassing the gateway · 012 known-vulnerable AI package or MCP server ·
 013 known-malicious AI package or MCP server.
+
+### Cloud AI services (CG-POS-022 to 026)
+
+Run the policy file for your cloud from `deploy/custodian/` with Cloud
+Custodian, then `cigua posture --custodian out`. Each cloud asset carries
+its provider, account (subscription or project), region and resource id.
+The same five facts are read for all three clouds:
+
+| Rule | Severity | Finding |
+|---|---|---|
+| `CG-POS-022` | medium | A cloud AI service is reachable from public networks (the message says when a private endpoint is missing) |
+| `CG-POS-023` | medium | It accepts API keys (local authentication) |
+| `CG-POS-024` | low | It is not encrypted with a customer-managed key |
+| `CG-POS-025` | medium | It has no audit or invocation logging |
+| `CG-POS-026` | medium | A service or agent has no guardrail |
+
+Service accounts that hold owner, editor or admin roles are reported as
+`CG-POS-006`. Azure OpenAI with public network access is reported as 022 and
+023, no longer as `CG-POS-001`: it is authenticated, so "public, no auth"
+was wrong.
+
+The Azure and Google Cloud policies were checked against the Custodian
+0.9.53.0 source, not run: run `custodian validate` on them before first
+use. Not covered, because Custodian has no resource type: Vertex AI Agent
+Engine and Vector Search index endpoints. The Custodian output directory is
+read as untrusted input (size bounds, regular files only, sanitized values).
 
 ## Threat intel (CG-POS-012 / 013)
 

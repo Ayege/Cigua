@@ -6,6 +6,8 @@ the roadmap, when it is done. Started 2026-12-03.
 
 Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B15 route on `/v1/scan`, B16 Presidio masking, B18 `bench check --store`; B12, B17 and B20 narrowed. B23: the lifecycle follow-ups were committed.
 
+Closed on 2026-12-04 (Phase 11 completion): B29 query-string credentials are refused on credential routes; B31 OpenAPI spec and generated Go, TypeScript and Python clients. B30 and B33 narrowed.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -47,12 +49,18 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B29 | Gemini keys in the `?key=` query parameter are not stripped | The guard strips credential headers when it injects a credential, but a key in the query string reaches the upstream | Rewrite `:path` without `key` when a credential route is set; refuse `?key=` on credential routes |
-| B30 | Sentinel and Security Lake paths are indirect | Sentinel goes through workspace-based Application Insights (AppTraces), Security Lake needs an AWS-side JSON-to-Parquet step | A Logs Ingestion API (DCR) exporter path into a custom table; a documented Firehose/Glue recipe, or a Parquet writer behind the same pipeline |
-| B31 | No OpenAPI spec for the Scan API | The plan wants generated Python, TypeScript and Go clients; today there is a handwritten stdlib Python client | Write `api/openapi.yaml` from the httpapi handlers, drift-check it in `make ci`, generate clients |
+| B30 | The Sentinel and Security Lake paths have not run | `sentinel-dcr.yaml`, `sentinel-eventhub.yaml` and `securitylake-firehose.yaml` with their ARM and CloudFormation templates are checked statically only. The collector still has no Logs Ingestion API exporter and cannot write Parquet. Security Lake documents OCSF 1.3 and earlier for custom sources; Cigua emits 1.8.0 | Run each once against a real account; confirm the OTLP stream name (`Microsoft-OTLP-Logs` or `Microsoft-OTel-Logs`), the Firehose handling of `unmapped`, and the bucket policy; decide the OCSF version for Security Lake |
 | B32 | Vendor paths are tested against fakes, not live services | Real Bedrock, Gemini, Azure, Cohere, guardrail and SIEM calls need accounts; the SIEM e2e has not run locally (no Docker, collector download not permitted in the session) | Run `hack/e2e/siem.sh` in CI (wired); a recorded-fixture run against each live service once accounts exist | 
-| B33 | More frameworks and registries | LlamaIndex, Google ADK, Semantic Kernel, goose hooks; HF Hub, MLflow and Kubeflow `ArtifactFetcher`s; Azure/GCP Custodian AI-SPM policies (11.4) | One adapter each behind the existing ports, with a fake-based contract test |
+| B33 | Framework, registry and cloud gaps left after Phase 11 | AG2 1.x (`Agent`, `Middleware`) has no hook; Semantic Kernel streamed results are not inspected; goose was not run. OCI layers are not unpacked (KitOps ModelKits, modelcar images), docker credential helpers and HTTP proxies are not supported, MLflow aliases and artifact stores outside the tracking-server proxy are refused. `custodian validate` was not run on the Azure, GCP and two new AWS policies; Vertex AI Agent Engine and Vector Search have no Custodian resource type; IAM excessive-permission checks exist for GCP only | An AG2 1.x middleware hook; tar extraction behind the fetch limits; a credential-helper adapter; run `custodian validate` in CI when the tool is available; AWS and Azure IAM checks |
 | B34 | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
+
+| B129 | Scan API handlers write the audit record before they validate | `quarantine`, `release`, `createGrant`, `removeSuppression`, `addFeedback` and `reviewFeedback` audit first and may then answer 400, 403, 404 or 409, so the audit log names a change that was refused. Approvals were fixed for this in the pre-production review | Validate first, as `decideApproval` now does; add a `.refused` record where a write fails after its record |
+| B130 | `GET /v1/quarantine` is not limited to the key's agents | Any application key lists every agent's quarantine and reason; approvals are limited to the agents the key is bound to | Apply the same scope as `GET /v1/approvals` |
+| B131 | Scan API reply shapes found while writing the OpenAPI spec | `/v1/facets` keys are `Value` and `Count` (no JSON tags); several lists answer `null` instead of `[]`; an oversized uncompressed body answers 400, not 413; `decideApproval` ignores a malformed body; early tool-call blocks carry no `request_id` or `decision_id` | Fix each with a spec change in the same commit; the spec documents today's behaviour |
+| B132 | The generated clients are not tested in CI beyond Go | `make ci` checks that the clients are not stale and runs the Go client's tests; the TypeScript and Python client tests ran locally only (Node 26, Python 3.13; the package minimum is 3.10) | Add both to the CI workflow |
+| B133 | Small CLI defects seen while wiring the registries | `scanAll` reports "scanner (none) failed" twice when no scanner handles a kind; `runCI` discards the error of the table `WriteFindings` call; a finding from a fetched model shows the temporary path, not the reference; `cigua inventory --path` does not see per-project servers in `~/.claude.json` (the scanner does) | Fix each with a test |
+
+| B134 | Two console guide images show old counts | `docs/assets/guides/07-overview.png` and `07-detectors.png` show 56 detection ids and 28 not measured; the catalog has 61 since `CG-POS-022` to `026` (33 not measured). The guide text and its test are updated | Re-render both images from the guide's console run |
 
 ## v1.0 hardening (ADR-0038, Phase 14)
 

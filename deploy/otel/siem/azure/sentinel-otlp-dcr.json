@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Data Collection Endpoint and Rule that take OTLP logs from the OpenTelemetry Collector (deploy/otel/siem/sentinel-dcr.yaml) into the OTelLogs table of the Log Analytics workspace Sentinel reads. Logs only, trimmed from Microsoft's template (AzureMonitorCommunity: Azure Services/Azure Monitor/OpenTelemetry/OTLP_DCE_DCR_ARM_Template.txt): the metrics and traces streams and the Application Insights reference are removed. Not deployed by the Cigua project: review before use."
+  },
+  "parameters": {
+    "dataCollectionRuleName": {"type": "string", "defaultValue": "cigua-ocsf-otlp"},
+    "dataCollectionEndpointName": {"type": "string", "defaultValue": "cigua-ocsf-otlp"},
+    "location": {"type": "string", "defaultValue": "[resourceGroup().location]", "metadata": {"description": "Must be the workspace's region."}},
+    "logAnalyticsWorkspaceResourceId": {"type": "string", "metadata": {"description": "Resource ID of the Log Analytics workspace Sentinel is enabled on."}}
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/dataCollectionEndpoints",
+      "apiVersion": "2024-03-11",
+      "name": "[parameters('dataCollectionEndpointName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "description": "Cigua OCSF findings over OTLP",
+        "networkAcls": {"publicNetworkAccess": "Enabled"}
+      }
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2024-03-11",
+      "name": "[parameters('dataCollectionRuleName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": ["[resourceId('Microsoft.Insights/dataCollectionEndpoints', parameters('dataCollectionEndpointName'))]"],
+      "properties": {
+        "description": "OTLP logs sent directly by the OpenTelemetry Collector (directDataSources)",
+        "dataCollectionEndpointId": "[resourceId('Microsoft.Insights/dataCollectionEndpoints', parameters('dataCollectionEndpointName'))]",
+        "directDataSources": {
+          "otelLogs": [
+            {
+              "streams": ["Microsoft-OTel-Logs"],
+              "enrichWithResourceAttributes": ["*"],
+              "name": "ciguaOtelLogsDirect"
+            }
+          ]
+        },
+        "destinations": {
+          "logAnalytics": [
+            {"workspaceResourceId": "[parameters('logAnalyticsWorkspaceResourceId')]", "name": "sentinelWorkspace"}
+          ]
+        },
+        "dataFlows": [
+          {"streams": ["Microsoft-OTel-Logs"], "destinations": ["sentinelWorkspace"]}
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "dataCollectionRuleId": {"type": "string", "value": "[resourceId('Microsoft.Insights/dataCollectionRules', parameters('dataCollectionRuleName'))]"},
+    "dataCollectionRuleImmutableId": {"type": "string", "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dataCollectionRuleName')), '2024-03-11', 'full').properties.immutableId]"},
+    "logsIngestionEndpoint": {"type": "string", "value": "[reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', parameters('dataCollectionEndpointName')), '2024-03-11', 'full').properties.logsIngestion.endpoint]"}
+  }
+}

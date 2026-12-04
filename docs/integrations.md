@@ -24,19 +24,41 @@ helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/eve
 | Splunk Enterprise / Cloud | `splunk.yaml` | HTTP Event Collector, sourcetype `ocsf:cigua` |
 | Elastic Security | `elastic.yaml` | Elasticsearch index `cigua-ocsf` |
 | Datadog Cloud SIEM | `datadog.yaml` | Datadog Logs |
-| Microsoft Sentinel | `sentinel.yaml` | workspace-based Application Insights (AppTraces in the Sentinel workspace) |
+| Microsoft Sentinel | `sentinel-dcr.yaml` | OTLP into a Data Collection Rule; table `OTelLogs`, queried through the `CiguaOcsf` function |
+| Microsoft Sentinel | `sentinel-eventhub.yaml` | Event Hubs into a Data Collection Rule; custom table `CiguaOcsf_CL` (Azure preview) |
+| Microsoft Sentinel | `sentinel.yaml` | workspace-based Application Insights (`AppTraces`); the older path |
 | Google SecOps | `secops.yaml` | Cloud Logging, ingested by a SecOps feed |
-| AWS Security Lake | `securitylake.yaml` | OCSF JSON staged in S3; an AWS-side step writes Parquet into the custom source |
+| AWS Security Lake | `securitylake-firehose.yaml` | CloudWatch Logs, then Firehose writes partitioned Parquet into the custom source |
+| AWS Security Lake | `securitylake.yaml` | OCSF JSON staged in S3 for a conversion job of your own |
 
 Each log record's body is the CloudEvent JSON with the OCSF finding in
 `data`, so SIEM parsers read OCSF fields directly. `hack/e2e/siem.sh` checks
 that one finding reaches the Splunk, Elastic and Datadog intake APIs (fakes);
-CI runs it whenever these files change. Sentinel and Security Lake are
-indirect paths today (backlog B30).
+CI runs it whenever these files change.
+
+The collector has no exporter for the Azure Logs Ingestion API and cannot
+write Parquet, so the Sentinel and Security Lake paths use what it does
+have:
+- **Sentinel.** `sentinel-dcr.yaml` goes straight to a Data Collection Rule
+  but lands in the built-in `OTelLogs` table. `sentinel-eventhub.yaml`
+  reaches a custom table through an event hub.
+- **Security Lake.** Amazon Data Firehose converts to Parquet with a Glue
+  table that lists the OCSF Detection Finding fields Cigua emits. Security
+  Lake documents OCSF 1.3 and earlier for custom sources, and Cigua emits
+  1.8.0: validate a sample first.
+
+The Azure and AWS templates are in `deploy/otel/siem/azure/` and `aws/`.
+They and these pipelines have been checked statically
+(`SIEM_STATIC_ONLY=1 hack/e2e/siem.sh`), not run (backlog B30, B32).
+
+The supported dashboard is Grafana (`deploy/grafana/cigua-dashboard.json`).
+`examples/perses/` has the same panels as a Perses dashboard. It is an
+unsupported example: Perses is a CNCF Sandbox project, so it is not part of
+the chart.
 
 ## Alerts, on-call and tickets
 
-Alert rules (ADR-0030, [search](query.md#alerts)) deliver to these channel
+Alert rules (ADR-0030, [search](query.md#alerts-and-suppressions)) deliver to these channel
 types: `webhook`, `slack`, `pagerduty`, `cloudevents`, and since ADR-0037:
 
 | Type | Sends | Settings |
@@ -73,8 +95,95 @@ unreachable the hook blocks. Match the profile's failure mode.
 | LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | `pre_call` redacts messages, `post_call` inspects the reply |
 | Claude Agent SDK | `cigua_hooks(cigua)` | `UserPromptSubmit`, `PreToolUse` (deny), `PostToolUse` (withholds a poisoned tool output); register with `on_failure="block"` so a failing hook blocks |
 
-The hooks hold no logic of their own. They are tested against the frameworks'
-documented interfaces with stand-ins, not against installed frameworks.
+| LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
+| Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; redacts in place and answers in place of what it blocks |
+| Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts, function results, model-chosen function calls; streamed results are not inspected |
+| CrewAI | `register(cigua)`, `cigua_guardrail(cigua)`, `guard_tool(cigua, tool)` (`crewai`) | every LLM call, tool call and result, and task output. The hooks answer and never raise, because CrewAI discards what a hook raises and carries on |
+| AutoGen / AG2 (classic `ConversableAgent`) | `register(agent, cigua)`, `cigua_reply(cigua)` (`autogen`) | messages before a reply and when sent; tool calls and results on the synchronous path only, so guard the tool functions too. AG2 1.x has a different API and is not covered |
+| autogen-agentchat / autogen-core | `guard_model_client(cigua, client)`, `guard_tool(cigua, tool)` (`autogen`) | model messages and replies (a stream is held until inspected), tool calls and results |
+| goose (AAIF) | configuration, no code: [`examples/goose`](https://github.com/Ayege/Cigua/tree/main/examples/goose) | LLM and remote MCP traffic through `cigua guard --local`; `cigua mcp` tools are advisory. Not run against goose |
+
+The hooks hold no logic of their own, import no framework, and are tested in
+the repository with stand-ins. The five newest (LlamaIndex, ADK, Semantic
+Kernel, CrewAI, AutoGen) were also run once against the installed frameworks
+with a fake guard; none was run end to end against a live model.
+
+The agent-config scanner reads MCP server configuration for Claude Code
+(`.mcp.json`, `managed-mcp.json`, plugin manifests, and the per-project
+servers in `~/.claude.json`), Cursor, VS Code, Windsurf, goose, Codex CLI and
+Gemini CLI. JSON files may contain comments and trailing commas. Besides
+launch commands, URLs, pins and secrets, it checks headers-helper commands
+and reports Gemini servers marked `trust: true`, which run every tool call
+without confirmation.
+
+### Scan API clients (generated)
+
+The Scan API is described in
+[`api/openapi.yaml`](https://github.com/Ayege/Cigua/blob/main/api/openapi.yaml)
+(OpenAPI 3.1): every route, its request and reply, the kind of key it admits
+(`application`, `approver`, `query`) and its status codes. Three clients are
+generated from it by `make sdk` (`hack/sdkgen`), each without runtime
+dependencies:
+
+| Language | Package | Entry point |
+|---|---|---|
+| Go | `github.com/ayege/cigua/sdk/go/scanapi` | `scanapi.New(url, scanapi.WithAPIKey(key))` |
+| TypeScript | `@cigua/scan-api` (`sdk/typescript`) | `new CiguaClient(url, { apiKey })` |
+| Python | `cigua-sdk` (`cigua_sdk.scanapi`) | `Client(url, api_key=key)` |
+
+All three fail closed. A reply without a known `action` is never read as
+allow. Fail-open is opt-in and covers outages of scan, message scan and tool
+call only (network error, timeout, 408, 429, 5xx); a refused request (401,
+403, another 4xx, a redirect, 501) is always an error. Redirects are not
+followed and the API key never appears in an error. The URL must be https
+except to loopback; plain http to another host, such as the in-cluster
+`http://cigua-guard:8080`, is an explicit option (`WithInsecureHTTP`,
+`allowInsecureHttp`, `allow_insecure_http`). The framework hooks keep using
+`cigua_sdk.scan.CiguaScan`. A test fails when the spec and the registered
+routes differ, and `make ci` fails when a client is stale.
+
+## Model registries
+
+A model reference can replace a path in `cigua scan`, `cigua ci`,
+`cigua attest scan`, `cigua verify` and `cigua admit --file`. The model is
+downloaded to a temporary directory, scanned, and removed. The pinned
+reference (commit or manifest digest) is printed on stderr and used as the
+attestation subject.
+
+| Registry | Reference | Environment |
+|---|---|---|
+| Hugging Face Hub | `hf://ORG/REPO[@REVISION][/PATH]` | `HF_TOKEN`, `HF_ENDPOINT` |
+| MLflow Model Registry | `mlflow://MODEL/VERSION` or `models:/MODEL/VERSION` | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN` (or `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`) |
+| Kubeflow Model Registry | `kfmr://REGISTERED_MODEL/VERSION` | `CIGUA_KFMR_URL`, `CIGUA_KFMR_TOKEN` |
+| OCI (ECR, Artifact Registry, ACR, Harbor, GHCR) | `oci://HOST/REPO[:TAG][@sha256:HEX]` | `CIGUA_REGISTRY_USERNAME`, `CIGUA_REGISTRY_PASSWORD`, or `CIGUA_REGISTRY_AUTH_FILE` (`auths` entries only), `CIGUA_REGISTRY_PLATFORM` |
+| HTTPS file | `https://HOST/PATH` | none |
+
+```sh
+cigua scan hf://acme/fraud-model@v1.2
+cigua scan oci://harbor.example.com/models/fraud:v1
+```
+
+- A token is never part of a reference.
+- MLflow needs the tracking server to serve artifacts
+  (`mlflow server --serve-artifacts`); a model stored elsewhere is refused.
+- Kubeflow stores only a URI. Cigua follows it when it is `oci://`, `hf://`
+  or `https://`, and refuses any other scheme.
+- OCI credentials: ECR uses user `AWS` and the output of
+  `aws ecr get-login-password`; Artifact Registry uses `oauth2accesstoken`
+  and `gcloud auth print-access-token`; ACR a service principal or
+  repository token; Harbor a robot account. Credential helpers are not read.
+- OCI layers are stored as files and are not unpacked.
+- Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
+  (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
+- Only https. Credentials are dropped when a redirect changes host. A
+  redirect or a registry-supplied URI may not point to a private, link-local
+  or metadata address unless `CIGUA_FETCH_ALLOW_PRIVATE=true`. HTTP proxies
+  are not used, because the destination address could not be checked.
+- Verified by digest: OCI manifests and blobs, Hugging Face LFS files. Not
+  verified, because no sha256 is advertised: Hugging Face non-LFS files and
+  MLflow artifacts.
+
+Every registry was tested against fakes; none was contacted.
 
 ## CI systems
 

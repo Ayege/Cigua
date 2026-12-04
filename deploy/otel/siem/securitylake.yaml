@@ -1,8 +1,9 @@
-# AWS Security Lake. Cigua's events are already OCSF, but a Security Lake
-# custom source must be Parquet partitioned by region and date. This file
-# stages the OCSF JSON in S3 (one object per batch, body only); an AWS-side
-# conversion (Firehose record format conversion or a Glue job) writes the
-# Parquet into the custom source location. See docs/backlog.md (B30).
+# AWS Security Lake, staging only. Cigua's events are already OCSF, but a
+# Security Lake custom source must be Parquet partitioned by region, account
+# and day, which the awss3 exporter cannot write. This file stages the
+# CloudEvent JSON in S3 (one object per batch, body only) for a conversion job
+# of your own (Glue or Athena). For a complete path that needs no job, use
+# securitylake-firehose.yaml.
 exporters:
   awss3:
     s3uploader:

@@ -1,0 +1,79 @@
+# Cloud Custodian (CNCF Incubating, ADR-0007) policies that inventory Azure AI
+# resources for Cigua. Needs the c7n-azure plugin. Run in your subscription,
+# then ingest:
+#   custodian run -s out deploy/custodian/azure-ai-inventory.yaml
+#   cigua posture --custodian out --policyreport cloud-posture.yaml
+#
+# How the facts are found. The inventory policies below return every resource
+# of a type, unfiltered, and Cigua reads the misconfiguration from the fields
+# Azure returns (adapters/outbound/inventory/custodian.go):
+#   properties.publicNetworkAccess, properties.networkAcls.defaultAction
+#                                           -> network_access=public (CG-POS-022)
+#   properties.privateEndpointConnections   -> private_endpoint=false (reported
+#                                              with CG-POS-022)
+#   properties.disableLocalAuth (accounts, Search), properties.authMode (online
+#   endpoints)                              -> local_auth=enabled (CG-POS-023)
+#   properties.encryption                   -> cmk=false (CG-POS-024)
+# A fact that only a Custodian filter can establish (diagnostic settings) has
+# its own policy, which declares the fact under metadata.cigua. Cigua merges
+# the policies' results per resource id.
+#
+# Resource types and filters were checked against the c7n-azure source at
+# release 0.9.53.0 (tools/c7n_azure/c7n_azure/resources/resource_map.py,
+# ai_foundry.py, search.py, machine_learning.py, filters.py). NOT validated
+# with `custodian validate`: run it once c7n-azure is installed.
+policies:
+  # Azure OpenAI, Azure AI Foundry (AIServices) and Content Safety are all
+  # Microsoft.CognitiveServices/accounts; `kind` tells them apart.
+  - name: azure-ai-accounts
+    resource: azure.cognitiveservice
+    filters:
+      - type: value
+        key: kind
+        op: in
+        value: [OpenAI, AIServices, ContentSafety]
+
+  - name: azure-ai-accounts-without-diagnostic-logs
+    resource: azure.cognitiveservice
+    metadata:
+      cigua: {logging: "off"}
+    filters:
+      - type: value
+        key: kind
+        op: in
+        value: [OpenAI, AIServices, ContentSafety]
+      - not:
+          - type: diagnostic-settings
+            key: "logs[?enabled]"
+            value: not-null
+
+  # Model deployments. properties.raiPolicyName is the content filter (RAI
+  # policy) of the deployment; Cigua records it as rai_policy. A deployment
+  # that names none uses Azure's default filter, so absence is not a finding.
+  - name: azure-ai-deployments
+    resource: azure.cognitiveservice-deployment
+
+  # Foundry agents (preview API in c7n-azure: 2025-10-01-preview).
+  - name: azure-ai-foundry-agents
+    resource: azure.ai-foundry-agent
+
+  # Azure AI Search: public network access and API-key (local) authentication.
+  - name: azure-ai-search
+    resource: azure.search
+
+  - name: azure-ai-search-without-diagnostic-logs
+    resource: azure.search
+    metadata:
+      cigua: {logging: "off"}
+    filters:
+      - not:
+          - type: diagnostic-settings
+            key: "logs[?enabled]"
+            value: not-null
+
+  # Azure Machine Learning workspaces and their online endpoints.
+  - name: azure-ml-workspaces
+    resource: azure.machine-learning-workspace
+
+  - name: azure-ml-online-endpoints
+    resource: azure.machine-learning-online-endpoint

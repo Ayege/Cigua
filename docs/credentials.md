@@ -138,3 +138,18 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
 | Grants come from broker configuration | AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
 | Audit is a JSON-lines stream per replica | Implement `MintAuditor` with the hash-chained audit log (Phase 20) |
 | MCP OAuth 2.1 enforcement point | 17.4 |
+
+## Credentials in the query string
+
+On a route with a credential audience the guard replaces the credential
+headers the agent sent. A credential in the query string would still reach
+the upstream beside the minted one, so such a request is refused (403 for
+chat, a JSON-RPC error for MCP) before anything is minted. The parameters
+refused are API keys (`key`, `api_key`, `apikey`, `api-key`, `x-api-key`,
+`x-goog-api-key`), tokens (`access_token`, `token`, `id_token`,
+`authorization`) and presigned-URL parts (`X-Amz-Signature`,
+`X-Amz-Credential`, `X-Amz-Security-Token`, `X-Goog-Signature`,
+`X-Goog-Credential`, `sig`, `signature`). Names are compared without case
+and after percent-decoding; a query string that cannot be decoded is
+refused too. The reason names the parameter, never its value. Routes
+without a credential audience are not affected.

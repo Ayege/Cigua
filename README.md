@@ -101,7 +101,7 @@ flowchart LR
 | **Agent Security** | SPIFFE identities, `AgentPolicy` allowlists and argument constraints, information-flow control, task-scoped grants, plan conformance, human approvals (single use even under concurrent identical calls, at most 100 undecided per agent, API keys see only the agents they are bound to), credential broker, containment rendering (Tetragon, Falco, NetworkPolicy), kill switch, goal-hijack and memory-poisoning detection, MCP and A2A inspection | ◐ mostly done |
 | **AI Supply Chain** | Pickle/model, MCP config, MCP tool-poisoning, Agent Skill and AGENTS.md scanning; model signing (OpenSSF layout); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
 | **Red Teaming** | Attack library (multi-turn, encoded, multilingual, agentic, multi-agent), per-run canaries, custom targets plus Azure OpenAI, Bedrock, Gemini and Cohere, 0–100 risk score, PR gate on regression that also fails when probes could not reach the target, nightly Argo campaigns, garak integration | ✅ |
-| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud (Cloud Custodian); posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
+| **AI-SPM** | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and cloud AI services on AWS, Azure and Google Cloud (Cloud Custodian); model registries as scan sources; posture rules, including known-vulnerable and malicious AI packages and MCP servers from an OSV feed; AI-BOM; PolicyReports; Falco runtime rules | ✅ |
 | **Governance & compliance** | Control mapping (OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act, SOC 2), signed OSCAL evidence reports, AI system register with risk tiers, system cards, tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
 | **Search & activity** | Query language over every finding and decision, saved views, facets, OCSF/SARIF/CSV export, per-agent activity timeline, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) with delivery tracked per channel, retried with backoff and restored after a restart, and expiring suppressions | ✅ |
 | **Console & integrations** | Built-in web console (`cigua ui`, Helm): a needs-attention overview with a setup checklist, global search, approvals (two-step for privileged tools, reason required to deny), alerts and suppressions, findings search with record pages, activity timelines, tool calls, kill switch, agents, routes with per-route coverage, inventory and asset pages, supply chain, threat intel, red teaming and the attack library, coverage, benchmarks, plugins, compliance evidence, filterable audit log, data sources; for every change other than an approval, the audited CLI command with its values filled in ([UX specification](docs/console-ux-spec.md)). Backstage plugin with the same tabs; SIEM pipelines for Splunk, Elastic, Datadog, Sentinel, SecOps and Security Lake ([integrations](docs/integrations.md)); OCSF CloudEvents, Prometheus metrics and alerts, Grafana, SARIF, PolicyReports | ✅ |
@@ -353,7 +353,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | Area | Supported |
 |---|---|
 | LLM APIs | OpenAI Chat Completions and embeddings, Open Responses, Azure OpenAI deployments, Anthropic Messages (also on Vertex), Bedrock Converse and InvokeModel (including the binary event stream), Gemini and Vertex `generateContent`, Cohere v2, SSE and NDJSON streams, any OpenAI-compatible endpoint ([providers](docs/providers.md)) |
-| Agent frameworks | LangChain and LangGraph, OpenAI Agents SDK, LiteLLM, Claude Agent SDK, any Python tool function (hooks in the Python SDK) |
+| Agent frameworks | LangChain and LangGraph, OpenAI Agents SDK, LiteLLM, Claude Agent SDK, LlamaIndex, Google ADK, Semantic Kernel, CrewAI, AutoGen/AG2, goose (configuration), any Python tool function (hooks in the Python SDK) |
 | CI systems | GitHub Actions, GitLab CI, Azure DevOps, Jenkins, Bitbucket Pipelines, Tekton |
 | SIEM, ticketing and on-call | Splunk, Elastic, Datadog, Microsoft Sentinel, Google SecOps, Amazon Security Lake (OTel Collector pipelines); Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow ([integrations](docs/integrations.md)) |
 | Agent protocols | Model Context Protocol (MCP, with OAuth 2.1), Agent2Agent (A2A), Agent Skills, AGENTS.md |
@@ -496,12 +496,16 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
 
 **Mostly done:**
 - Phase 11, vendor integrations
-  ([ADR-0037](docs/adr/0037-vendor-integrations.md)): Bedrock, Gemini/Vertex,
-  Cohere and embeddings formats; Azure OpenAI, Bedrock, Gemini and Cohere
-  red-team targets; SIEM pipelines; ticketing and on-call channels;
-  framework hooks; CI wrappers; an optional cloud guardrail plugin. Tested
-  against fakes, not live accounts. Open: the SIEM e2e run, registries,
-  Azure/GCP Custodian, generated SDKs.
+  ([ADR-0037](docs/adr/0037-vendor-integrations.md)). Everything planned is
+  built: provider formats and red-team targets; SIEM pipelines; ticketing
+  and on-call channels; hooks for nine agent frameworks; CI wrappers; model
+  registries (Hugging Face, MLflow, Kubeflow, OCI); Cloud Custodian policies
+  for AWS, Azure and Google Cloud; an OpenAPI description of the Scan API
+  with generated Go, TypeScript and Python clients; an optional cloud
+  guardrail plugin. It is tested against fakes: nothing has run against a
+  live vendor account, and the Sentinel, Security Lake and Azure/GCP
+  Custodian files were checked statically only
+  ([backlog](docs/backlog.md) B30, B32, B33).
 - Phase 15, multimodal. Open: the VLM captioner, C2PA, and the end-to-end
   test through Envoy.
 - Phase 17, agent credentials and containment, including information-flow
@@ -563,7 +567,7 @@ Open decisions are in the
 | [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
 | [Runtime guard & gateway](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) | Modes, protocols, encodings, built-in detectors, extraction, actions, limits, gateways |
 | [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) | Identity, tool policy, approvals, information-flow control, grants, plans, kill switch, containment, credential broker |
-| [Providers](docs/providers.md) · [Integrations](docs/integrations.md) | LLM providers and wire formats; SIEM pipelines, alert channels, framework hooks, CI systems, cloud guardrails |
+| [Providers](docs/providers.md) · [Integrations](docs/integrations.md) | LLM providers and wire formats; SIEM pipelines, alert channels, framework hooks, generated Scan API clients, model registries, CI systems, cloud guardrails |
 | [Console](docs/console.md) | Built-in web console: local and Helm, every page, sources and flags, security model |
 | [Console UX specification](docs/console-ux-spec.md) | Workflows, every screen with its layout, states, edge cases and on-screen text, and a component inventory, for wireframes and front-end work |
 | [Compliance](docs/compliance.md) | Control frameworks, evidence, OSCAL reports, AI system register, system cards, audit log |
@@ -592,7 +596,7 @@ policies/    Rego bundle
 plugins/     reference detector, extractor and scanner plugins (+ optional cloud-guardrails, Tier D)
 redteam/     attack library
 bench/       Cigua Bench: suites, scorecards, baseline reports
-sdk/         Python plugin SDK, Scan API client and framework hooks
+sdk/         Python plugin SDK and framework hooks; generated Scan API clients (Go, TypeScript, Python)
 conformance/ plugin conformance kit (detectors, extractors)
 console/     Backstage plugin, tabbed (the built-in console lives in adapters/inbound/console)
 deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)

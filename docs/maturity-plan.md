@@ -81,7 +81,7 @@ items and decisions"):
 | Operator-launched scanner Jobs (worker scans in-process today) | Phase 10 |
 | Shared approval store for multi-replica guards | Phase 14 (HA) |
 | agentgateway, Agent Router and Istio waypoint not exercised | Phase 13 |
-| Azure/GCP Custodian policies not validated | Phase 11.4 |
+| Azure/GCP Custodian policies written, not run through `custodian validate` | Backlog B33 |
 | CI never run on GitHub; Scorecard, CLOMonitor and OSS-Fuzz need a public repo | Repo is `Ayege/Cigua` (private); Scorecard and Pages wait for it to go public |
 
 ### Phase 9: Cigua Bench and quality harness (was 4b)
@@ -234,17 +234,16 @@ baseline:
 
 ### Phase 11: Vendor integrations
 
-> **Status (2026-12-03): mostly done** (ADR-0037). Done: provider catalog
+> **Status (2026-12-04): built, live verification open** (ADR-0037). Done: provider catalog
 > (`catalog/providers.yaml`, without prices: they go stale), guard formats for
 > Bedrock (with the binary event stream), Gemini/Vertex, Cohere and
 > embeddings, red-team targets for Azure OpenAI, Bedrock, Gemini and Cohere,
 > SIEM pipelines for six SIEMs, five new alert channels, the Python Scan API
 > client with framework hooks, CI wrappers for five systems, and the optional
 > cloud guardrail plugin (11.5, Tier D). Every vendor path is tested against
-> fakes shaped after documented replies, not live accounts. Open: the SIEM e2e
-> has not run yet (CI job wired, B32); registries, Azure/GCP Custodian and more
-> frameworks (B33); OpenAPI spec and generated SDKs (B31); a scorecard for the
-> cloud guardrails (B34). Pages: [providers](providers.md),
+> fakes shaped after documented replies, not live accounts. Added on
+> 2026-12-04: model registries (Hugging Face, MLflow, Kubeflow, OCI, https); Cloud Custodian policies for AWS, Azure and Google Cloud with posture rules CG-POS-022 to 026; an OpenAPI description of the Scan API with generated Go, TypeScript and Python clients; hooks for LlamaIndex, Google ADK, Semantic Kernel, CrewAI and AutoGen.
+> Built and tested against fakes; nothing was run against a live vendor account. Open: live SIEM runs (B30, B32), remaining framework, registry and cloud gaps (B33), a scorecard for the cloud guardrails (B34). Pages: [providers](providers.md),
 > [integrations](integrations.md).
 
 Single sources: `catalog/providers.yaml` (formats, endpoints, auth, prices) and

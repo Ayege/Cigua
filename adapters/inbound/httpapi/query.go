@@ -63,19 +63,19 @@ func (q *QueryAPI) now() time.Time {
 	return time.Now()
 }
 
-func (q *QueryAPI) register(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
+func (q *QueryAPI) register(rs *routes, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	q.ff, q.df = app.FindingFields(q.Catalog), app.DecisionFields()
-	mux.HandleFunc("GET /v1/fields", wrap(q.fields))
-	mux.HandleFunc("GET /v1/views", wrap(q.views))
-	mux.HandleFunc("GET /v1/findings", wrap(func(w http.ResponseWriter, r *http.Request) {
+	rs.add("GET /v1/fields", wrap(q.fields))
+	rs.add("GET /v1/views", wrap(q.views))
+	rs.add("GET /v1/findings", wrap(func(w http.ResponseWriter, r *http.Request) {
 		serveQuery(w, r, q, q.ff, q.Findings, func(f domain.Finding) any { return ocsf.Event(f, q.Catalog, q.Product) })
 	}))
-	mux.HandleFunc("GET /v1/decisions", wrap(func(w http.ResponseWriter, r *http.Request) {
+	rs.add("GET /v1/decisions", wrap(func(w http.ResponseWriter, r *http.Request) {
 		serveQuery(w, r, q, q.df, q.Decisions, func(e domain.DecisionEvent) any { return activity.Decision(e) })
 	}))
-	mux.HandleFunc("GET /v1/facets", wrap(q.facets))
-	mux.HandleFunc("GET /v1/export", wrap(q.export))
-	mux.HandleFunc("GET /v1/activity", wrap(q.activity))
+	rs.add("GET /v1/facets", wrap(q.facets))
+	rs.add("GET /v1/export", wrap(q.export))
+	rs.add("GET /v1/activity", wrap(q.activity))
 }
 
 func fieldList[T any](fs *app.FieldSet[T]) []any {

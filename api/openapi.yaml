@@ -1,0 +1,1345 @@
+# The Scan API of the Cigua guard and store-mode worker (adapters/inbound/httpapi).
+#
+# This file is the one description the Go, TypeScript and Python clients are
+# generated from (`make sdk`, hack/sdkgen). TestOpenAPIMatchesRoutes fails
+# when a route is registered that is not here, or the other way round.
+#
+# hack/sdkgen reads a subset of OpenAPI: named schemas in components.schemas
+# (objects with properties, maps, string enums), one JSON request body and one
+# 2xx response per operation. Keep to it, or extend the generator.
+openapi: 3.1.0
+info:
+  title: Cigua Scan API
+  version: "1"
+  summary: API intercept for applications, agents and operators.
+  description: |
+    The Scan API is the API-intercept mode of the runtime guard: an application
+    or agent framework asks the guard for a verdict instead of routing its
+    traffic through the gateway. The decision is the guard's (the same
+    SecurityProfile, Rego and detectors as the gateway).
+
+    Which routes a process serves depends on how it runs. A guard serves the
+    scan, tool-call, plan, grant, quarantine and approval routes. A process
+    with a record store (a store-mode worker) serves search, export, alerts,
+    suppressions and feedback. A route that is served without its feature
+    answers 501.
+
+    Keys. Three kinds of bearer key exist, and each is named as a role in the
+    `security` of an operation:
+
+    - `application` (CIGUA_API_KEYS): what an application or agent holds. It
+      scans and asks for tool-call decisions. A key written as
+      `name=token@spiffe://trust.domain/agents/*` may only act for the agents
+      the pattern matches (403 otherwise) and only sees their approvals.
+    - `approver` (CIGUA_APPROVER_KEYS): a person or system that changes what
+      agents may do: approvals, grants, quarantine, suppressions, feedback
+      review. It may also search.
+    - `query` (CIGUA_QUERY_KEYS): read-only search. It is refused (403) on
+      every scan and control route; application keys are refused (403) on
+      every search route.
+
+    With no key configured the API is anonymous when it listens on loopback
+    and locked (401 on every route but /healthz) when it listens beyond
+    loopback. On an anonymous API the approver names itself in the
+    `X-Cigua-Approver` header.
+
+    Clients. A reply without a known `action` is not a verdict and must never
+    be read as allow. An outage is a network error, a timeout, 408, 429 or
+    5xx (501 excepted); a client that is configured to fail open may allow on
+    an outage only, never on 401, 403 or another refusal.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://127.0.0.1:8080
+    description: A local guard (loopback). Use https for any other host.
+tags:
+  - name: health
+  - name: scan
+    description: Verdicts for content, protocol messages and tool calls.
+  - name: agents
+    description: Plans, task grants, quarantine and human approvals.
+  - name: search
+    description: Search and export of stored findings and decisions (ADR-0028, ADR-0029).
+  - name: alerts
+    description: Alert rules and suppressions (ADR-0030).
+  - name: feedback
+    description: Reported misses and false positives (ADR-0035).
+security:
+  - bearerAuth: [application]
+  - bearerAuth: [approver]
+  - {}
+paths:
+  /healthz:
+    get:
+      operationId: health
+      tags: [health]
+      summary: Liveness. Never needs a key.
+      security: []
+      responses:
+        "200":
+          description: The text `ok`.
+          content:
+            text/plain:
+              schema: {type: string}
+
+  /v1/scan:
+    post:
+      operationId: scan
+      tags: [scan]
+      summary: Inspect one piece of text in a direction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ScanRequest"}
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Verdict"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /v1/scan/message:
+    post:
+      operationId: scanMessage
+      tags: [scan]
+      summary: Inspect a whole protocol message (an LLM, MCP or A2A request or response body).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MessageRequest"}
+      responses:
+        "200":
+          description: The outcome, with the replacement body when the guard changed or blocked the message.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MessageOutcome"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+
+  /v1/toolcall:
+    post:
+      operationId: toolCall
+      tags: [scan]
+      summary: Ask the agent's AgentPolicy whether a tool call may run.
+      description: |
+        A quarantined agent, or one without an AgentPolicy, gets a `block`
+        verdict that carries only `action` and `reasons`. A call that needs a
+        human answers `require_approval` with `approval_id`; repeat the same
+        call after the approval is decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ToolCallRequest"}
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Verdict"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/plans:
+    post:
+      operationId: submitPlan
+      tags: [agents]
+      summary: Declare the tools an agent will use in a session, before it starts.
+      description: The first plan wins (409 after that). Replacing a plan (`replace`) needs an approver.
+      security:
+        - bearerAuth: [application]
+        - bearerAuth: [approver]
+        - localApprover: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlanRequest"}
+      responses:
+        "201":
+          description: The recorded plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Plan"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/grants:
+    post:
+      operationId: createGrant
+      tags: [agents]
+      summary: Grant an agent extra tools for a limited time (task grant).
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/GrantRequest"}
+      responses:
+        "201":
+          description: The grant.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Grant"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/quarantine:
+    get:
+      operationId: listQuarantines
+      tags: [agents]
+      summary: The agents that are quarantined now.
+      responses:
+        "200":
+          description: The quarantines.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/QuarantineList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      operationId: quarantineAgent
+      tags: [agents]
+      summary: Quarantine an agent (kill switch).
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/QuarantineRequest"}
+      responses:
+        "201":
+          description: The quarantine.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Quarantine"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+    delete:
+      operationId: releaseAgent
+      tags: [agents]
+      summary: Lift a quarantine that was set through this API.
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      parameters:
+        - name: agent
+          in: query
+          required: true
+          description: The agent identity to release.
+          schema: {type: string}
+      responses:
+        "200":
+          description: Released.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Released"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/approvals:
+    get:
+      operationId: listApprovals
+      tags: [agents]
+      summary: Human approvals, limited to the agents the key is bound to.
+      parameters:
+        - name: status
+          in: query
+          description: Only approvals in this status.
+          schema: {$ref: "#/components/schemas/ApprovalStatus"}
+      responses:
+        "200":
+          description: The approvals.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ApprovalList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/approvals/{id}/{decision}:
+    post:
+      operationId: decideApproval
+      tags: [agents]
+      summary: Approve or deny a pending tool call.
+      description: |
+        The approver is the authenticated key, never a value the caller
+        writes. An approval of an agent outside the key's agents answers 404,
+        as an unknown id does.
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+        - name: decision
+          in: path
+          required: true
+          schema: {type: string, enum: [approve, deny]}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DecisionRequest"}
+      responses:
+        "200":
+          description: The decided approval.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Approval"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an approver key, no approver identity, or the agent deciding its own call.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: Unknown id, or an approval outside the key's agents.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: Already decided, or changed by another writer at the same time.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "410":
+          description: The approval expired.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+        "503":
+          description: The approval store or the audit log failed. Retry (`Retry-After` is set for a store failure).
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /v1/fields:
+    get:
+      operationId: listFields
+      tags: [search]
+      summary: The fields a query may name, per collection.
+      security: &searchKeys
+        - bearerAuth: [query]
+        - bearerAuth: [approver]
+        - {}
+      responses:
+        "200":
+          description: The field registries.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FieldRegistry"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /v1/views:
+    get:
+      operationId: listViews
+      tags: [search]
+      summary: The saved views.
+      security: *searchKeys
+      responses:
+        "200":
+          description: The views.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ViewList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /v1/findings:
+    get:
+      operationId: searchFindings
+      tags: [search]
+      summary: Search stored findings. Items are OCSF events.
+      security: *searchKeys
+      parameters:
+        - {$ref: "#/components/parameters/Query"}
+        - {$ref: "#/components/parameters/View"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Page"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/TooBroad"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/decisions:
+    get:
+      operationId: searchDecisions
+      tags: [search]
+      summary: Search the decision log.
+      security: *searchKeys
+      parameters:
+        - {$ref: "#/components/parameters/Query"}
+        - {$ref: "#/components/parameters/View"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Page"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/TooBroad"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/facets:
+    get:
+      operationId: facets
+      tags: [search]
+      summary: The most frequent values of fields among the records a query matches.
+      security: *searchKeys
+      parameters:
+        - {$ref: "#/components/parameters/Collection"}
+        - {$ref: "#/components/parameters/Query"}
+        - {$ref: "#/components/parameters/View"}
+        - name: fields
+          in: query
+          description: Field names, comma separated.
+          schema: {type: string}
+        - name: top
+          in: query
+          description: Values per field (default 10).
+          schema: {type: integer}
+      responses:
+        "200":
+          description: The counts per field.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Facets"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/TooBroad"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /v1/export:
+    get:
+      operationId: export
+      tags: [search]
+      summary: Export every match (up to `limit`, at most 100000 records) in one document.
+      security: *searchKeys
+      parameters:
+        - {$ref: "#/components/parameters/Collection"}
+        - {$ref: "#/components/parameters/Query"}
+        - {$ref: "#/components/parameters/View"}
+        - {$ref: "#/components/parameters/Limit"}
+        - name: format
+          in: query
+          description: |
+            `ocsf` (default) and `json` are JSON lines; `sarif` is for findings
+            only; `csv` and `table` use `columns`.
+          schema: {type: string}
+        - name: columns
+          in: query
+          description: Field names, comma separated (default, the view's columns).
+          schema: {type: string}
+      responses:
+        "200":
+          description: The export, in the content type of the format.
+          content:
+            application/x-ndjson:
+              schema: {type: string}
+            application/sarif+json:
+              schema: {type: string}
+            text/csv:
+              schema: {type: string}
+            text/plain:
+              schema: {type: string}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/TooBroad"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "501": {$ref: "#/components/responses/NotImplemented"}
+
+  /v1/activity:
+    get:
+      operationId: agentActivity
+      tags: [search]
+      summary: One agent's timeline, its decisions joined with the findings of the same requests, newest first.
+      security: *searchKeys
+      parameters:
+        - name: agent
+          in: query
+          required: true
+          schema: {type: string}
+        - name: session
+          in: query
+          schema: {type: string}
+        - name: since
+          in: query
+          description: How far back, as a duration or time the query language reads (default 24h).
+          schema: {type: string}
+      responses:
+        "200":
+          description: The timeline.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Activity"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/TooBroad"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /v1/alerts:
+    get:
+      operationId: listAlerts
+      tags: [alerts]
+      summary: The alert rules and when each last fired.
+      security: *searchKeys
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertRuleList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /v1/suppressions:
+    get:
+      operationId: listSuppressions
+      tags: [alerts]
+      summary: All suppressions, each with whether it is active now.
+      security: *searchKeys
+      responses:
+        "200":
+          description: The suppressions.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuppressionList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    post:
+      operationId: createSuppression
+      tags: [alerts]
+      summary: Hide the records a query matches from alerts until a time.
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SuppressionRequest"}
+      responses:
+        "201":
+          description: The suppression.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Suppression"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/suppressions/{id}:
+    delete:
+      operationId: removeSuppression
+      tags: [alerts]
+      summary: Remove a suppression.
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Removed"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/feedback:
+    get:
+      operationId: listFeedback
+      tags: [feedback]
+      summary: Feedback cases. Only an approver sees their (masked) content.
+      security: *searchKeys
+      parameters:
+        - name: status
+          in: query
+          schema: {$ref: "#/components/schemas/FeedbackStatus"}
+      responses:
+        "200":
+          description: The cases.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FeedbackList"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    post:
+      operationId: addFeedback
+      tags: [feedback]
+      summary: Report a miss or a false positive. The content is masked before it is stored.
+      security:
+        - bearerAuth: [query]
+        - bearerAuth: [approver]
+        - localApprover: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FeedbackRequest"}
+      responses:
+        "201":
+          description: The stored case, without its content.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FeedbackCase"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/feedback/{id}/review:
+    post:
+      operationId: reviewFeedback
+      tags: [feedback]
+      summary: Accept or reject a case. Never the reporter's own case.
+      security:
+        - bearerAuth: [approver]
+        - localApprover: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FeedbackReview"}
+      responses:
+        "200":
+          description: The reviewed case, without its content.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FeedbackCase"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        `Authorization: Bearer <key>`. The role an operation names is the
+        kind of key it needs: `application`, `approver` or `query`.
+    localApprover:
+      type: apiKey
+      in: header
+      name: X-Cigua-Approver
+      description: |
+        The approver's name, on an API with no key configured (loopback
+        only). It is ignored when keys are configured: the approver is then
+        the key's name.
+
+  parameters:
+    Query:
+      name: q
+      in: query
+      description: Query text (`field:value` terms, `since:`); it narrows the view when both are given.
+      schema: {type: string}
+    View:
+      name: view
+      in: query
+      description: A saved view of the collection.
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      description: Records to return, 1 to 1000 a page.
+      schema: {type: integer}
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next` of the previous page.
+      schema: {type: string}
+    Collection:
+      name: collection
+      in: query
+      description: The collection (default findings).
+      schema: {$ref: "#/components/schemas/Collection"}
+
+  responses:
+    BadRequest:
+      description: The request is not valid (body, parameter, query text, or a compressed body that does not decode).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Unauthorized:
+      description: The key is missing or unknown, or the API is locked because no key is configured.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Forbidden:
+      description: The key is of the wrong kind for the route, may not act for the agent, or is not an approver key.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    NotFound:
+      description: No such record.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Conflict:
+      description: The record is already in a state that refuses the change.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    TooLarge:
+      description: A compressed request body is unreadable or decodes beyond the guard's limits.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    UnsupportedEncoding:
+      description: The Content-Encoding is not supported.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    TooBroad:
+      description: The query is too broad; add indexed filters or a narrower time range.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    ServerError:
+      description: The guard or its store failed.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    NotImplemented:
+      description: The feature is not configured in this process.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Unavailable:
+      description: The audit log is unavailable, so the change was not made.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+
+    Action:
+      description: The guard's decision, least to most restrictive.
+      type: string
+      enum: [allow, flag, redact, require_approval, block]
+
+    Direction:
+      type: string
+      enum: [PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT]
+
+    Collection:
+      type: string
+      enum: [findings, decisions]
+
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, denied, used, expired]
+
+    FeedbackLabel:
+      type: string
+      enum: [missed, false-positive]
+
+    FeedbackStatus:
+      type: string
+      enum: [pending, accepted, rejected]
+
+    ScanRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          description: The text to inspect.
+          type: string
+        direction:
+          description: Default PROMPT.
+          $ref: "#/components/schemas/Direction"
+        protocol:
+          description: LLM_CHAT (default), MCP or A2A.
+          type: string
+        grounding_context:
+          description: Source text a response is checked against.
+          type: string
+        attributes:
+          description: |
+            Request attributes, such as `spiffe_id` (the agent) and `session`.
+            Attributes a profile owns are overwritten by the profile.
+          type: object
+          additionalProperties: {type: string}
+        route:
+          description: Selects the SecurityProfile.
+          type: string
+        request_id:
+          description: Generated when empty.
+          type: string
+
+    MessageRequest:
+      type: object
+      required: [body]
+      properties:
+        path:
+          description: The request path of the message, used to detect its format.
+          type: string
+        body:
+          description: The message, as JSON or as a JSON string that holds the raw body.
+        direction:
+          description: Default request.
+          type: string
+          enum: [request, response]
+        content_type:
+          description: The Content-Type of a response.
+          type: string
+        route: {type: string}
+        agent: {type: string}
+        peer: {type: string}
+        session: {type: string}
+        system:
+          description: The request's system prompt, for the prompt-leak rule when a response is scanned on its own.
+          type: string
+
+    ToolCallRequest:
+      type: object
+      required: [agent, tool]
+      properties:
+        agent: {type: string}
+        server: {type: string}
+        tool: {type: string}
+        arguments:
+          type: object
+          additionalProperties: true
+        route: {type: string}
+        protocol:
+          description: Default MCP.
+          type: string
+        session: {type: string}
+
+    Detection:
+      type: object
+      required: [id, score, detector, message]
+      properties:
+        id: {type: string}
+        score:
+          description: Confidence, 0 to 1.
+          type: number
+        detector: {type: string}
+        message: {type: string}
+
+    DetectorQuality:
+      description: The measured quality of the detector that fired (ADR-0018).
+      type: object
+      required: [detector, version, recall, fpr, status]
+      properties:
+        detector: {type: string}
+        version: {type: string}
+        recall: {type: number}
+        fpr: {type: number}
+        status:
+          description: covered, below-target or unmeasured.
+          type: string
+
+    Verdict:
+      description: A decision of the guard. A reply without a known `action` is not a verdict.
+      x-cigua-verdict: true
+      type: object
+      required: [action]
+      properties:
+        request_id: {type: string}
+        action: {$ref: "#/components/schemas/Action"}
+        fired:
+          description: The detection ids that decided.
+          type: array
+          items: {type: string}
+        detections:
+          type: array
+          items: {$ref: "#/components/schemas/Detection"}
+        reasons:
+          type: array
+          items: {type: string}
+        failed_detectors:
+          type: array
+          items: {type: string}
+        decision_id: {type: string}
+        profile: {type: string}
+        latency_ms: {type: number}
+        redacted:
+          description: The text to use instead, on a redact verdict.
+          type: string
+        control:
+          description: The kind of control that decided (flow, policy, approval, detector).
+          type: string
+        approval_id:
+          description: The approval a tool call used (allow) or waits for (require_approval).
+          type: string
+        coverage:
+          description: Detector quality by detection id.
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/DetectorQuality"}
+
+    MessageOutcome:
+      description: The decision for a whole message. A reply without a known `action` is not a verdict.
+      x-cigua-verdict: true
+      type: object
+      required: [action]
+      properties:
+        action: {$ref: "#/components/schemas/Action"}
+        reasons:
+          type: array
+          items: {type: string}
+        format:
+          description: The message format the guard detected.
+          type: string
+        request_id: {type: string}
+        verdicts:
+          description: One verdict per inspected part; null when nothing was inspected.
+          type: [array, "null"]
+          items: {$ref: "#/components/schemas/Verdict"}
+        body:
+          description: The body to use instead, when the guard changed or blocked the message.
+          type: string
+
+    PlanRequest:
+      type: object
+      required: [agent, session, tools]
+      properties:
+        agent: {type: string}
+        session: {type: string}
+        tools:
+          description: "`server/tool` globs."
+          type: array
+          items: {type: string}
+        replace:
+          description: Replace the session's plan. Needs an approver.
+          type: boolean
+
+    Plan:
+      type: object
+      required: [agent, session, tools, expires_at, replaced_by]
+      properties:
+        agent: {type: string}
+        session: {type: string}
+        tools:
+          type: [array, "null"]
+          items: {type: string}
+        expires_at: {type: string, format: date-time}
+        replaced_by:
+          description: The approver that replaced the plan; empty otherwise.
+          type: string
+
+    GrantRequest:
+      type: object
+      required: [agent, tools, ttl]
+      properties:
+        agent: {type: string}
+        tools:
+          description: "`server/tool` globs; a name without `/` matches the tool on any server."
+          type: array
+          items: {type: string}
+        ttl:
+          description: A duration such as 15m.
+          type: string
+        max_calls: {type: integer}
+        session: {type: string}
+        data_scopes:
+          type: array
+          items: {type: string}
+
+    Grant:
+      type: object
+      required: [id, agent, expires_at, max_calls, session, granted_by]
+      properties:
+        id: {type: string}
+        agent: {type: string}
+        expires_at: {type: string, format: date-time}
+        max_calls: {type: integer}
+        session: {type: string}
+        granted_by: {type: string}
+
+    QuarantineRequest:
+      type: object
+      required: [agent]
+      properties:
+        agent: {type: string}
+        reason: {type: string}
+        until:
+          description: RFC 3339; empty, until released.
+          type: string
+
+    Quarantine:
+      type: object
+      required: [agent, reason, by, since, source]
+      properties:
+        agent: {type: string}
+        reason: {type: string}
+        by: {type: string}
+        since: {type: string, format: date-time}
+        source:
+          description: crd or api.
+          type: string
+        until: {type: string, format: date-time}
+
+    QuarantineList:
+      type: object
+      required: [quarantines]
+      properties:
+        quarantines:
+          type: array
+          items: {$ref: "#/components/schemas/Quarantine"}
+
+    Released:
+      type: object
+      required: [agent, released_by]
+      properties:
+        agent: {type: string}
+        released_by: {type: string}
+
+    DecisionRequest:
+      type: object
+      properties:
+        reason: {type: string}
+
+    Approval:
+      type: object
+      required: [id, status, agent, server, tool, arguments, reason, approver, created, expires_at]
+      properties:
+        id: {type: string}
+        status: {$ref: "#/components/schemas/ApprovalStatus"}
+        agent: {type: string}
+        server: {type: string}
+        tool: {type: string}
+        arguments:
+          type: [object, "null"]
+          additionalProperties: true
+        reason: {type: string}
+        approver: {type: string}
+        created: {type: string, format: date-time}
+        decided: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+
+    ApprovalList:
+      type: object
+      required: [approvals]
+      properties:
+        approvals:
+          type: array
+          items: {$ref: "#/components/schemas/Approval"}
+
+    Field:
+      type: object
+      required: [name, description, kind, indexed]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        kind:
+          description: text, severity, action, number or bool.
+          type: string
+        indexed: {type: boolean}
+
+    FieldRegistry:
+      type: object
+      required: [findings, decisions]
+      properties:
+        findings:
+          type: array
+          items: {$ref: "#/components/schemas/Field"}
+        decisions:
+          type: array
+          items: {$ref: "#/components/schemas/Field"}
+
+    View:
+      type: object
+      required: [name, collection, query, columns, description]
+      properties:
+        name: {type: string}
+        collection: {type: string}
+        query: {type: string}
+        columns:
+          type: [array, "null"]
+          items: {type: string}
+        description: {type: string}
+
+    ViewList:
+      type: object
+      required: [views]
+      properties:
+        views:
+          type: array
+          items: {$ref: "#/components/schemas/View"}
+
+    StoredRecord:
+      description: |
+        A stored record. A finding is an OCSF event; a decision has `id`,
+        `time`, `kind`, `action` and the fields of the decision log that are
+        set; an activity item also has `type` (decision or finding).
+      type: object
+      additionalProperties: true
+
+    Page:
+      type: object
+      required: [items, next, scanned]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/StoredRecord"}
+        next:
+          description: The cursor of the next page; empty on the last one.
+          type: string
+        scanned:
+          description: Records read to build the page.
+          type: integer
+
+    FacetCount:
+      description: A value and how many records have it. The keys are capitalised on the wire.
+      type: object
+      required: [Value, Count]
+      properties:
+        Value: {type: string}
+        Count: {type: integer}
+
+    Facets:
+      type: object
+      required: [facets]
+      properties:
+        facets:
+          type: [object, "null"]
+          additionalProperties:
+            type: [array, "null"]
+            items: {$ref: "#/components/schemas/FacetCount"}
+
+    Activity:
+      type: object
+      required: [agent, session, items]
+      properties:
+        agent: {type: string}
+        session: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/StoredRecord"}
+
+    AlertRule:
+      type: object
+      required: [name, view, query, threshold, window, channels]
+      properties:
+        name: {type: string}
+        view: {type: string}
+        query: {type: string}
+        threshold: {type: integer}
+        window:
+          description: A duration, such as 10m0s.
+          type: string
+        channels:
+          type: [array, "null"]
+          items: {type: string}
+        cooldown: {type: string}
+        severity: {type: string}
+        last_fired: {type: string, format: date-time}
+
+    AlertRuleList:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: {$ref: "#/components/schemas/AlertRule"}
+
+    SuppressionRequest:
+      type: object
+      required: [collection, query, reason]
+      properties:
+        collection: {$ref: "#/components/schemas/Collection"}
+        query: {type: string}
+        reason: {type: string}
+        expires:
+          description: Give this or `ttl`, not both.
+          type: string
+          format: date-time
+        ttl:
+          description: A duration such as 24h, instead of `expires`.
+          type: string
+
+    Suppression:
+      type: object
+      required: [id, collection, query, reason, by, created, expires]
+      properties:
+        id: {type: string}
+        collection: {type: string}
+        query: {type: string}
+        reason: {type: string}
+        by: {type: string}
+        created: {type: string, format: date-time}
+        expires: {type: string, format: date-time}
+        active:
+          description: Set in listings.
+          type: boolean
+
+    SuppressionList:
+      type: object
+      required: [suppressions]
+      properties:
+        suppressions:
+          type: array
+          items: {$ref: "#/components/schemas/Suppression"}
+
+    Removed:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          description: The id that was removed.
+          type: string
+
+    FeedbackRequest:
+      type: object
+      required: [label, detection, content]
+      properties:
+        label: {$ref: "#/components/schemas/FeedbackLabel"}
+        detection:
+          description: A detection id of the catalog.
+          type: string
+        direction:
+          description: Upper-cased by the server.
+          type: string
+        content:
+          description: The text that reproduces the case; masked before it is stored.
+          type: string
+        language: {type: string}
+        note: {type: string}
+        decision:
+          description: The decision the case is about.
+          type: string
+
+    FeedbackReview:
+      type: object
+      required: [accept]
+      properties:
+        accept: {type: boolean}
+        reason:
+          description: Required to reject.
+          type: string
+
+    FeedbackCase:
+      description: The field names are those of the feedback file.
+      type: object
+      required: [id, time, label, detection, direction, status, reporter, masked, bytes]
+      properties:
+        id: {type: string}
+        time: {type: string, format: date-time}
+        label: {$ref: "#/components/schemas/FeedbackLabel"}
+        detection: {type: string}
+        direction: {type: string}
+        status: {$ref: "#/components/schemas/FeedbackStatus"}
+        reporter: {type: string}
+        masked:
+          description: Spans masked when the case was added.
+          type: integer
+        bytes:
+          description: Size of the stored content.
+          type: integer
+        language: {type: string}
+        note: {type: string}
+        decision: {type: string}
+        reviewer: {type: string}
+        reason: {type: string}
+        reviewedAt: {type: string, format: date-time}
+        content:
+          description: The masked content; only in listings, for an approver.
+          type: string
+
+    FeedbackList:
+      type: object
+      required: [cases, content]
+      properties:
+        cases:
+          type: array
+          items: {$ref: "#/components/schemas/FeedbackCase"}
+        content:
+          description: Whether the cases carry their content (the caller is an approver).
+          type: boolean

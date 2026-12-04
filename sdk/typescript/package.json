@@ -1,0 +1,34 @@
+{
+  "name": "@cigua/scan-api",
+  "version": "0.1.0",
+  "description": "Client of the Cigua Scan API, generated from its OpenAPI description. Zero runtime dependencies.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "src", "README.md"],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && node --test test/"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ayege/Cigua.git",
+    "directory": "sdk/typescript"
+  },
+  "keywords": ["ai-security", "llm", "guardrails", "mcp", "agents", "cigua"]
+}

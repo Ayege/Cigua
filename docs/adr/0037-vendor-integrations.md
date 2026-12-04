@@ -158,7 +158,9 @@ content.
 - Streamed replies in the new formats are buffered (inspected whole). Windowed
   release (ADR-0031) covers only the OpenAI, Responses and Anthropic formats.
 - Gemini also accepts its key in the `?key=` query parameter. The guard strips
-  credential headers but not query parameters (backlog B29).
+  credential headers but not query parameters, so since 2026-12-04 a request
+  on a credential route that carries a credential query parameter is refused
+  (threat T175).
 - Cloud guardrail adapters send content outside the cluster. Threat T168
   covers the egress, a backend outage and quota exhaustion.
 
@@ -171,4 +173,22 @@ content.
   already maintains. Configuration keeps the vendor code upstream.
 - **Generated SDKs from an OpenAPI spec now:** there is no spec yet. The client
   is small and stdlib only. Writing the spec, and generating clients for Python,
-  TypeScript and Go, is backlog B31.
+  TypeScript and Go, was backlog B31 (done, see the amendment below).
+
+## Amendment (2026-12-04): Phase 11 completion
+
+- **Generated clients.** `api/openapi.yaml` (OpenAPI 3.1) now describes the
+  Scan API. `hack/sdkgen`, an in-repo stdlib generator, writes the Go,
+  TypeScript and Python clients; no generator dependency was added. The
+  hand-written `cigua_sdk.scan` client stays for the framework hooks.
+- **Model registries** are one outbound adapter (`adapters/outbound/registries`)
+  behind `ports.ArtifactFetcher`, stdlib only. No registry SDK was added: the
+  Hugging Face, MLflow, Kubeflow and OCI distribution APIs are plain HTTPS.
+- **Cloud AI-SPM** stays on Cloud Custodian (ADR-0007) for all three clouds.
+  Posture rules read five provider-neutral facts, so a new cloud is a policy
+  file and a mapping, not a new rule.
+- **Sentinel and Security Lake** stay collector configuration; the cloud-side
+  conversion (Data Collection Rule, Firehose) is shipped as templates.
+- **Perses** is a CNCF Sandbox project, so its dashboard is an example
+  outside the chart.
+- All of this was tested against fakes. Live runs are backlog B30, B32, B33.

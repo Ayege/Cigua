@@ -68,6 +68,17 @@ replace the content forwards the redacted text; one that cannot blocks:
 | OpenAI Agents guardrails | trips the guardrail (guardrails cannot rewrite text) |
 | LiteLLM guardrail | messages (`pre_call`) and the reply (`post_call`) are redacted |
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts |
+| LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
+| Google ADK callbacks | request parts, the reply and tool results are redacted in place |
+| Semantic Kernel filters | the rendered prompt, a prompt function's reply and tool results are redacted in place |
+| CrewAI | hooks redact messages, replies and tool results; the task guardrail returns the redacted output |
+| AutoGen / AG2 | hooks return the messages redacted; `guard_tool` and `guard_model_client` put the redacted text in place |
+
+The hooks added for these five frameworks handle tool outputs alike: every
+string is inspected and the output keeps its own shape, with the redacted text
+where the guard redacts and a notice where it blocks or gives no verdict. An
+output that is not made of JSON values (an object) cannot be changed in place:
+it is inspected whole and withheld unless it passes.
 
 ```python
 from cigua_sdk.scan import CiguaScan
@@ -97,5 +108,57 @@ If no string can be singled out, every string is withheld and the run stops.
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
 `openai_agents.cigua_input_guardrail` / `cigua_output_guardrail`,
 `litellm_guardrail.CiguaGuardrail`, `claude_agent_sdk.cigua_hooks` (register
-with `on_failure="block"`). They import their framework only when used and
-hold no security logic. Details: [integrations](../../docs/integrations.md#agent-frameworks-api-intercept).
+with `on_failure="block"`), and:
+
+| Framework | Module | Use |
+|---|---|---|
+| LlamaIndex | `llamaindex` | `CallbackManager([CiguaCallbackHandler(cigua)])`, `guard_tools(cigua, tools)`, `CiguaQueryEngine(cigua, engine)` |
+| Google ADK | `google_adk` | `LlmAgent(..., **cigua_callbacks(cigua))` |
+| Semantic Kernel | `semantic_kernel` | `add_cigua_filters(kernel, cigua)` |
+| CrewAI | `crewai` | `register(cigua)`, `Task(..., guardrail=cigua_guardrail(cigua))`, `guard_tool(cigua, tool)` |
+| AutoGen / AG2 | `autogen` | `register(agent, cigua)`, `cigua_reply(cigua)`, `guard_tool(cigua, tool)`, `guard_model_client(cigua, model_client)` |
+
+What a framework lets a hook do differs, and each module's docstring says it:
+
+- LlamaIndex's instrumentation dispatcher discards what a handler raises, so
+  it cannot block and has no hook; the `CallbackManager` handler can. Agents
+  do not report tool calls to it: guard the tools.
+- CrewAI discards what an execution hook raises and goes on. The CrewAI hooks
+  therefore never raise: they return `False` (the call does not happen) or the
+  text to use.
+- ADK callbacks and the Semantic Kernel auto function filter answer in place
+  of what they stop, so the run goes on with the guard's notice.
+- Streams: `guard_model_client` holds an autogen-core stream back until the
+  whole reply is inspected. A Semantic Kernel streamed result and a LlamaIndex
+  streaming response are not inspected by these hooks (the query engine
+  wrapper blocks one); use the gateway for streamed replies.
+
+goose needs no code: see [examples/goose](../../examples/goose/README.md).
+All of them import no framework when imported, and none of them is a
+dependency: the hooks work by the attributes and methods the framework uses.
+They hold no security logic. Details: [integrations](../../docs/integrations.md#agent-frameworks-api-intercept).
+
+## The whole Scan API (generated client)
+
+`cigua_sdk.scanapi.Client` has one method per operation of the Scan API
+(approvals, grants, quarantine, search, alerts, feedback as well as scan and
+tool call). Its types and methods (`cigua_sdk._generated`) are generated from
+[`api/openapi.yaml`](../../api/openapi.yaml) by `make sdk`; do not edit that
+file. Requests and replies are plain dicts typed as `TypedDict`s. It is stdlib
+only and raises the same errors as `CiguaScan`, with the same rules:
+`fail_open` covers outages of `scan`, `scan_message` and `tool_call` only, a
+reply without a known `action` is never allow, and a refused request raises
+`CiguaConfigError` whatever `fail_open` is.
+
+```python
+from cigua_sdk.scanapi import Client
+
+cigua = Client("https://cigua-guard.example", api_key=os.environ["CIGUA_APPROVER_KEY"])
+for a in cigua.list_approvals(status="pending")["approvals"]:
+    cigua.decide_approval(a["id"], "deny", {"reason": "not during the freeze"})
+```
+
+The URL must be https, or http to loopback (`allow_insecure_http=True` lifts
+that for a network that encrypts for you). Redirects are not followed, proxy
+settings of the environment are not used, and the API key is removed from
+error text. `CiguaScan` stays the client of the framework hooks.

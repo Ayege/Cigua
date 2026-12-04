@@ -1,0 +1,60 @@
+# Cloud Custodian (CNCF Incubating, ADR-0007) policies that inventory Google
+# Cloud AI resources for Cigua. Needs the c7n-gcp plugin. Run in your project,
+# then ingest:
+#   custodian run -s out deploy/custodian/gcp-ai-inventory.yaml
+#   cigua posture --custodian out --policyreport cloud-posture.yaml
+#
+# How the facts are found. The inventory policies return every resource of a
+# type, unfiltered, and Cigua reads the misconfiguration from the fields the
+# API returns (adapters/outbound/inventory/custodian.go):
+#   endpoint without network / privateServiceConnectConfig, notebook with a
+#   public IP                               -> network_access=public (CG-POS-022)
+#   no encryptionSpec.kmsKeyName (Vertex AI), bootDisk.diskEncryption != CMEK
+#   (Workbench)                             -> cmk=false (CG-POS-024)
+#   predictRequestResponseLoggingConfig.enabled != true (endpoints)
+#                                           -> logging=off (CG-POS-025)
+# The IAM policy at the end is the one fact a filter establishes; it declares
+# it under metadata.cigua.
+#
+# Resource types and filters were checked against the c7n-gcp source at
+# release 0.9.53.0 (tools/c7n_gcp/c7n_gcp/resources/resource_map.py,
+# vertexai.py, notebook.py, resourcemanager.py, filters/iampolicy.py). NOT
+# validated with `custodian validate`: run it once c7n-gcp is installed.
+#
+# Not covered, because c7n-gcp has no resource type for them: Vertex AI Agent
+# Engine (reasoning engines) and Vector Search index endpoints. Model Garden
+# is a publisher catalog (gcp.vertex-ai-publisher-model), not project
+# configuration, so it is not inventoried.
+policies:
+  - name: gcp-vertex-ai-endpoints
+    resource: gcp.vertex-ai-endpoint
+
+  - name: gcp-vertex-ai-models
+    resource: gcp.vertex-ai-model
+
+  - name: gcp-vertex-ai-datasets
+    resource: gcp.vertex-ai-dataset
+
+  # Vertex AI Workbench instances (notebooks API v2). gcp.notebook (v1,
+  # user-managed notebooks) is also understood by Cigua if you still run it.
+  - name: gcp-vertex-ai-workbench
+    resource: gcp.notebook-v2
+
+  # Service accounts that hold a broad role on the project. Vertex AI custom
+  # jobs, pipelines, Workbench instances and Agent Engine run as a service
+  # account (by default the Compute Engine default account, which has
+  # roles/editor unless the org policy removes it), so a broad binding is what
+  # a prompt-injected or compromised AI workload inherits. Custodian annotates
+  # the project with c7n:matched-iam-bindings; Cigua reports one identity per
+  # matched member (CG-POS-006).
+  - name: gcp-ai-service-accounts-with-broad-roles
+    resource: gcp.project
+    metadata:
+      cigua: {excessive_permissions: "true"}
+    filters:
+      - type: iam-policy
+        user-role:
+          user: {op: regex, value: "^serviceAccount:.*"}
+          role:
+            op: in
+            value: [roles/owner, roles/editor, roles/aiplatform.admin]

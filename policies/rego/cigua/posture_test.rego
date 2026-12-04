@@ -118,3 +118,36 @@ test_pos016_code_agent_without_sandbox if {
 	n := object.union(a, {"properties": {"executes_code": "false", "runtime_class": ""}})
 	count([x | some x in posture.violations with input as {"assets": [n]}; x.detection_id == "CG-POS-016"]) == 0
 }
+
+# Cloud AI-SPM facts from Cloud Custodian (CG-POS-022..026, and 006 for IAM).
+cloud_ids(props) := {v.detection_id | some v in posture.violations with input as {"assets": [{"id": "c", "kind": "endpoint", "name": "acme-openai", "source": "cloud-custodian", "properties": props}]}}
+
+test_cloud_public_network if {
+	vs := posture.violations with input as {"assets": [{"id": "c", "kind": "endpoint", "name": "acme-openai", "properties": {"provider": "azure", "account": "sub-1", "ai_kind": "openai", "network_access": "public", "exposure": "public", "auth": "key", "private_endpoint": "false"}}]}
+	some v in vs
+	v.detection_id == "CG-POS-022"
+	v.message == "openai acme-openai (azure sub-1) accepts connections from public networks and has no private endpoint"
+
+	# Authenticated, so it is not an unauthenticated endpoint (CG-POS-001).
+	count([x | some x in vs; x.detection_id == "CG-POS-001"]) == 0
+}
+
+test_cloud_facts_map_to_rules if {
+	cloud_ids({"local_auth": "enabled"}) == {"CG-POS-023"}
+	cloud_ids({"cmk": "false"}) == {"CG-POS-024"}
+	cloud_ids({"logging": "off"}) == {"CG-POS-025"}
+	cloud_ids({"guardrails": "none"}) == {"CG-POS-026"}
+	cloud_ids({"network_access": "public", "auth": "iam", "exposure": "public", "local_auth": "enabled", "cmk": "false", "logging": "off", "guardrails": "none"}) == {"CG-POS-022", "CG-POS-023", "CG-POS-024", "CG-POS-025", "CG-POS-026"}
+}
+
+test_cloud_hardened_resource_is_clean if {
+	cloud_ids({"provider": "azure", "account": "s", "region": "eastus", "cmk": "true", "private_endpoint": "true", "ai_kind": "aiservices", "rai_policy": "default"}) == set()
+}
+
+test_cloud_identity_with_broad_roles if {
+	vs := posture.violations with input as {"assets": [{"id": "i", "kind": "agent", "name": "1-compute@developer.gserviceaccount.com", "properties": {"provider": "gcp", "account": "acme-ml", "identity_type": "serviceAccount", "roles": "roles/aiplatform.admin,roles/editor", "excessive_permissions": "true"}}]}
+	some v in vs
+	v.detection_id == "CG-POS-006"
+	v.message == "serviceAccount 1-compute@developer.gserviceaccount.com holds broad roles in gcp acme-ml: roles/aiplatform.admin,roles/editor"
+	count(vs) == 1
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Custom table CiguaOcsf_CL, and the Data Collection Rule that fills it from an event hub (deploy/otel/siem/sentinel-eventhub.yaml). The DCR follows Microsoft's tutorial 'Ingest events from Azure Event Hubs into Azure Monitor Logs' (Preview): the incoming stream is fixed (TimeGenerated, RawData, Properties) and transformKql maps the CloudEvent in RawData to the table's columns. Columns are the OCSF fields Cigua emits (adapters/present/ocsf); the whole event is kept in Ocsf. Not deployed by the Cigua project: review before use. After deploying: grant the DCR's managed identity 'Azure Event Hubs Data Receiver' on the event hub, then deploy the association (README.md)."
+  },
+  "parameters": {
+    "workspaceName": {"type": "string", "metadata": {"description": "Log Analytics workspace Sentinel is enabled on (in this resource group)."}},
+    "endpointResourceId": {"type": "string", "metadata": {"description": "Resource ID of a data collection endpoint in the workspace's region."}},
+    "dataCollectionRuleName": {"type": "string", "defaultValue": "cigua-ocsf-eventhub"},
+    "consumerGroup": {"type": "string", "defaultValue": "$Default"}
+  },
+  "variables": {
+    "tableName": "CiguaOcsf_CL"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/tables",
+      "apiVersion": "2022-10-01",
+      "name": "[concat(parameters('workspaceName'), '/', variables('tableName'))]",
+      "properties": {
+        "schema": {
+          "name": "[variables('tableName')]",
+          "columns": [
+            {"name": "TimeGenerated", "type": "datetime", "description": "When Azure Monitor ingested the event."},
+            {"name": "EventTimeMs", "type": "long", "description": "OCSF time: when the finding was made, in milliseconds since the Unix epoch."},
+            {"name": "EventSource", "type": "string", "description": "CloudEvent source (cigua/guard, cigua/worker, ...)."},
+            {"name": "ClassUid", "type": "int", "description": "OCSF class_uid (2004 Detection, 2003 Compliance, 2002 Vulnerability Finding)."},
+            {"name": "ClassName", "type": "string", "description": "OCSF class_name."},
+            {"name": "SeverityId", "type": "int", "description": "OCSF severity_id (1 Informational .. 5 Critical)."},
+            {"name": "Severity", "type": "string", "description": "OCSF severity."},
+            {"name": "FindingUid", "type": "string", "description": "OCSF finding_info.uid."},
+            {"name": "FindingTitle", "type": "string", "description": "OCSF finding_info.title."},
+            {"name": "DetectionId", "type": "string", "description": "OCSF finding_info.analytic.uid: the Cigua detection id (CG-...)."},
+            {"name": "FindingMessage", "type": "string", "description": "OCSF message."},
+            {"name": "ActionId", "type": "int", "description": "OCSF action_id (Detection Finding only)."},
+            {"name": "ActionName", "type": "string", "description": "OCSF action (Detection Finding only)."},
+            {"name": "DispositionId", "type": "int", "description": "OCSF disposition_id (Detection Finding only)."},
+            {"name": "Disposition", "type": "string", "description": "OCSF disposition (Detection Finding only)."},
+            {"name": "ConfidenceScore", "type": "int", "description": "OCSF confidence_score, 0-100 (Detection Finding only)."},
+            {"name": "Resources", "type": "dynamic", "description": "OCSF resources: name, type, uid."},
+            {"name": "Ocsf", "type": "dynamic", "description": "The whole OCSF event, including metadata, evidences and unmapped."}
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2022-06-01",
+      "name": "[parameters('dataCollectionRuleName')]",
+      "location": "[resourceGroup().location]",
+      "dependsOn": ["[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('workspaceName'), variables('tableName'))]"],
+      "identity": {"type": "systemAssigned"},
+      "properties": {
+        "dataCollectionEndpointId": "[parameters('endpointResourceId')]",
+        "streamDeclarations": {
+          "Custom-CiguaEventHubStream": {
+            "columns": [
+              {"name": "TimeGenerated", "type": "datetime"},
+              {"name": "RawData", "type": "string"},
+              {"name": "Properties", "type": "dynamic"}
+            ]
+          }
+        },
+        "dataSources": {
+          "dataImports": {
+            "eventHub": {
+              "consumerGroup": "[parameters('consumerGroup')]",
+              "stream": "Custom-CiguaEventHubStream",
+              "name": "ciguaEventHub"
+            }
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {"workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspaceName'))]", "name": "sentinelWorkspace"}
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": ["Custom-CiguaEventHubStream"],
+            "destinations": ["sentinelWorkspace"],
+            "transformKql": "source | extend ce = parse_json(RawData) | where tostring(ce.type) == 'dev.cigua.finding.v1' | extend f = ce.data | project TimeGenerated, EventTimeMs = tolong(f['time']), EventSource = tostring(ce.source), ClassUid = toint(f.class_uid), ClassName = tostring(f.class_name), SeverityId = toint(f.severity_id), Severity = tostring(f.severity), FindingUid = tostring(f.finding_info.uid), FindingTitle = tostring(f.finding_info.title), DetectionId = tostring(f.finding_info.analytic.uid), FindingMessage = tostring(f.message), ActionId = toint(f.action_id), ActionName = tostring(f.action), DispositionId = toint(f.disposition_id), Disposition = tostring(f.disposition), ConfidenceScore = toint(f.confidence_score), Resources = f.resources, Ocsf = f",
+            "outputStream": "[concat('Custom-', variables('tableName'))]"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "dataCollectionRuleId": {"type": "string", "value": "[resourceId('Microsoft.Insights/dataCollectionRules', parameters('dataCollectionRuleName'))]"},
+    "dataCollectionRulePrincipalId": {"type": "string", "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dataCollectionRuleName')), '2022-06-01', 'full').identity.principalId]"}
+  }
+}
