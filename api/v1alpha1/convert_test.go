@@ -164,3 +164,31 @@ func TestBundleKnowsEveryKind(t *testing.T) {
 		}
 	}
 }
+
+// B171: a mistyped flow mode is refused at load, not run as "hold nothing".
+func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
+	p := &AgentPolicy{Spec: AgentPolicySpec{Flow: &FlowControl{Mode: "block"}}}
+	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "flow.mode") {
+		t.Fatalf("mode block: want a flow.mode error, got %v", err)
+	}
+	for mode, want := range map[string]string{"": domain.FlowApprove, "approve": domain.FlowApprove, "strict": domain.FlowStrict, "monitor": domain.FlowMonitor} {
+		p.Spec.Flow.Mode = mode
+		d, err := p.ToDomain()
+		if err != nil || d.FlowMode != want {
+			t.Fatalf("mode %q: got %q, %v; want %q", mode, d.FlowMode, err, want)
+		}
+	}
+}
+
+// B172: an argument pattern that does not compile on its own is refused at
+// load; Rego anchors it, and wrapping an invalid pattern could change it.
+func TestAgentPolicyArgPatternMustCompile(t *testing.T) {
+	p := &AgentPolicy{Spec: AgentPolicySpec{Allow: []ToolRule{{Server: "*", Tool: "lookup", Args: map[string]ArgConstraint{"id": {Pattern: "a)|(?:.*"}}}}}}
+	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "args.id.pattern") {
+		t.Fatalf("want an args.id.pattern error, got %v", err)
+	}
+	p.Spec.Allow[0].Args["id"] = ArgConstraint{Pattern: "[0-9]+"}
+	if _, err := p.ToDomain(); err != nil {
+		t.Fatal(err)
+	}
+}

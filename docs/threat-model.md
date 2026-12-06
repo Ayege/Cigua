@@ -34,16 +34,16 @@ after Phases 1–8 (2026-12-01). Method: STRIDE per trust boundary. Each mitigat
 | T3 | 2 | I | Malicious plugin exfiltrates content | Tier C bar, digest pinning (maturity gate), sandboxed scanners (`--network none --read-only --cap-drop ALL`), NetworkPolicy: detectors get no egress (Helm), content only via gRPC | maturity-gate tests; chart |
 | T4 | 2 | D | Slow/crashing detector stalls traffic | Per-detector deadlines; failure modes per direction; detectors may start late (background Describe); Envoy `failOpen: false` | core tests; pluginrt test; phase4 (fail-closed 500 observed) |
 | T5 | 3 | T | Policy bundle tampered or weakened | Bundle embedded in signed binaries; Rego unit tests in CI; operator renders CRDs; invalid reloads rejected (last good config kept) | opa tests; reload race test |
-| T6 | 5 | S | Unsigned or re-signed model admitted | Kyverno ImageValidatingPolicy generated from ScanPolicy; cosign/OMS verification; `cigua admit` | phase3 kind e2e (unsigned/unscanned denied) |
+| T6 | 5 | S | Unsigned or re-signed model admitted | Kyverno ImageValidatingPolicy generated from ScanPolicy, keyless subjects pinned exactly (T199); cosign/OMS verification; `cigua admit` | phase3 kind e2e (unsigned/unscanned denied) |
 | T7 | 5 | T | Pickle payload in model file | Pickle opcode scanner (never loads), ModelScan/picklescan wrappers, Falco runtime rules | unit tests; phase2 e2e; falco -V |
 | T8 | 6 | E | Operator RBAC abused | RBAC generated from markers (least privilege per reconciler), generated policies owned by CRs | chart |
-| T9 | 1 | S | Agent impersonation | SPIFFE identities (SPIRE), mTLS/XFCC; **`--identity-header` only when the gateway overwrites it** (Envoy Gateway JWT `claimToHeaders`) | extproc tests; documented |
+| T9 | 1 | S | Agent impersonation | SPIFFE identities (SPIRE), mTLS/XFCC; **`--identity-header` only when the gateway overwrites it** (Envoy Gateway JWT `claimToHeaders`); the chart's guard NetworkPolicy admits ext_proc only from `guard.networkPolicy.extprocFrom` (the gateway's namespace) | extproc tests; `hack/chart-netpol-test.sh`; documented |
 | T10 | 7 | I | Findings leak the content they describe | Evidence excerpts truncated; sensitive-data evidence never echoed | core test `TestSensitiveEvidenceIsNeverEchoed` |
 | T11 | all | R | No record of who allowed what | Every verdict carries request id, profile and Rego decision id; approvals record approver; trust lifecycle history | approvals/trust tests |
 | T12 | build | T | Supply-chain attack on Cigua | Maturity gate, SHA-pinned actions, Dependabot, gosec, cosign keyless signing + SLSA provenance + SBOMs on release, Scorecard | CI |
 | T13 | 1 | D | Token flooding / runaway agents | Per-route token budgets (guard), request rate limits (Envoy Gateway) | guard test |
 | T14 | 1 | T | Detector false positives cause denial of service to legitimate users | Thresholds per profile; role-aware inspection; documented known FPs (ADR-0006); flag actions for noisy detections | phase4 e2e |
-| T15 | 1 | E | Self-approval or approval replay of risky tool calls, also in another task of the same agent | Approvals single-use, exact-arguments hash bound to the call's session (ADR-0039), expiry, agent cannot approve itself; only approver keys (`CIGUA_APPROVER_KEYS`) decide, and the approver recorded is the key's name, not a caller-written header | approvals test; `TestApprovalTransitions`, `TestApprovalExpiry`, `TestApprovalSessionBinding`; `TestOnlyApproverKeysDecideApprovals` |
+| T15 | 1 | E | Self-approval or approval replay of risky tool calls, also in another task of the same agent | Approvals single-use, exact-arguments hash bound to the call's session (ADR-0039), expiry, agent cannot approve itself (approver keys cannot act for an agent, and one token cannot be both an application and an approver key); only approver keys (`CIGUA_APPROVER_KEYS`) decide, and the approver recorded is the key's name, not a caller-written header | approvals test; `TestApprovalTransitions`, `TestApprovalExpiry`, `TestApprovalSessionBinding`; `TestOnlyApproverKeysDecideApprovals`, `TestApproverKeysCannotActAsAgents`, `TestCheckPrincipalsRefusesSharedTokens` |
 | T16 | 5 | S | Offline key-only attestations are not admitted by Kyverno 1.20 | Use keyless signing (Rekor) or a self-hosted Rekor (ADR-0005) | phase3 notes |
 | T17 | build | T | Detector plugin upgrade silently degrades detection or over-blocks | Cigua Bench scorecards and Rego regression gate in CI (ADR-0009) | `make bench-gate`, bench Rego tests |
 | T19 | 1 | E | Pickle payload uses a callable outside the denylist (e.g. under a safe-listed package) | Denylist checked before safe prefixes; code-executing stdlib modules denied; unknown imports reported; scanner corpus with published bypasses | scanner Bench suite, pickle tests |
@@ -114,10 +114,11 @@ after Phases 1–8 (2026-12-01). Method: STRIDE per trust boundary. Each mitigat
 | T187 | 1 | T | A sub-agent receives the parent's tainted data and makes the sensitive call in its own clean session | `parent_session` (`/v1/toolcall`) and `X-Cigua-Parent-Session` (proxy) make the parent session's flow state count; the key must be allowed to act for the parent agent. Residual: the proxy takes the parent from the same identity only (B139) | `TestFlowParentSession`, `TestFlowControlHoldsOnTheScanAPI` (parent rows) |
 | T188 | 1 | T | Flow state is kept per guard replica, and a session's untrusted content and its sensitive call reach different replicas | Helm `guard.flowRouting` records session-affine routing; the install notes warn when the guard runs more than one replica without it; the shared backend is ADR-0041 (Proposed, B138) | `helm lint`, chart validation of `guard.flowRouting` |
 | T157 | 7 | E | A compromised worker (it parses scanner output and fetches artifacts) is used to reach the guard, the store, the broker or arbitrary hosts | Worker NetworkPolicy: ingress only on 8080 from the namespace and the event broker; egress only DNS, HTTPS, the namespace and the configured sink; non-root, read-only root filesystem, all capabilities dropped | `helm template` renders the `cigua-worker` NetworkPolicy (CI chart step); residual: HTTPS egress is open to any host, because registry mirrors and artifact sources vary; restrict with an egress gateway |
+| T199 | 5 | E | An attestation without `passed`, an empty requirement list, a reported verification problem or a regex-matched keyless subject admits an artifact | `admission.rego` uses `not x == true` and denies an empty requirement list and any problem; `cigua admit` needs `--require`; a keyless `subject` is matched exactly and a `subjectRegExp` must match the whole subject; an empty issuer, or both or neither subject field, is refused (B169, B172) | Rego `test_scan_without_passed_denies`, `test_redteam_without_passed_denies`, `test_nothing_required_denies`, `test_problem_denies`; `TestRenderKeylessIdentities`; `hack/e2e/crd-rules.sh` |
 
 ## Planned threats (expansion phases, ADR-0012)
 
-Rows become live (moved to the table above with their verifying test) when the phase ships. Live so far: T100, T101, T102, T104, T110–T112, T114, T120, T121, T140–T143 (Phase 10 additions). Numbered from T100 so they never collide with live rows.
+Rows become live (moved to the table above with their verifying test) when the phase ships. Live so far: T100, T101, T102, T104, T110–T112, T114, T120, T121, T140–T143 (Phase 10 additions), T199 (2026-12-06). Numbered from T100 so they never collide with live rows.
 
 | ID | Boundary | STRIDE | Threat | Planned mitigation | Phase |
 |---|---|---|---|---|---|
@@ -140,7 +141,7 @@ Rows become live (moved to the table above with their verifying test) when the p
 | T126 | 7 | I | Cross-tenant exposure in fleet or console | Tenant from identity only; isolation e2e | 22 |
 | T127 | 6 | E | Privilege escalation through the console | Rego authZ; approvals for policy changes; optional two-person rule | 22 |
 | T144 | build | T | Cigua fine-tuned model poisoned through training data or field labels | Openly licensed data with data cards, reproducible CI training, signed modelcars, Bench gate, labels never weaken BLOCK without review (ADR-0017) | cigua-models |
-| T189 | 1 | S/E | A pod in the cluster opens an ext_proc stream to the guard, names any agent through XFCC, and gets a credential minted, approvals spent and decisions recorded in that agent's name | NetworkPolicy and mTLS on the ext_proc port; identity headers only from the authenticated gateway ([ADR-0042](adr/0042-authenticated-guard-edge.md), SEC-21; B188, B189) | 14 |
+| T189 | 1 | S/E | A pod in the cluster opens an ext_proc stream to the guard, names any agent through XFCC, and gets a credential minted, approvals spent and decisions recorded in that agent's name | NetworkPolicy on the ext_proc port (in the chart since 2026-12-06: only the gateway's namespace); mTLS on the port, and identity headers only from the authenticated gateway ([ADR-0042](adr/0042-authenticated-guard-edge.md), SEC-21; B188, B189) | 14 |
 | T190 | 1 | T/E | A client sets `x-cigua-peer`, `x-cigua-route` or `x-cigua-session` to pick a lenient AgentPolicy server, a profile, or a clean flow session | Server and route from Envoy attributes; client copies removed before ext_proc; session from a source the agent cannot pick ([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md), [ADR-0044](adr/0044-session-identity.md); B158, B162, B191) | 14 |
 | T191 | 4 | T | A hostile upstream or MCP server sends a reply its client reads (BOM, UTF-16, `NaN`, trailing bytes, a wrong Content-Type, bare-CR SSE) but the guard reads as raw text or not at all, so tool calls and untrusted content escape authorization and taint | Strict reply parsing, never a raw-text fallback for a body that claims JSON or a stream (SEC-22; B144–B146) | 14 |
 | T192 | 4 | E | A tool call in a shape the guard does not know (Chat `custom`, `local_shell_call`, `shell_call`, `computer_call`, `apply_patch_call`) is executed by the client without authorization | Every shape in the call walkers; a table test per provider reference (B147) | 14 |
@@ -150,7 +151,6 @@ Rows become live (moved to the table above with their verifying test) when the p
 | T196 | 2 | T/I | A compromised or impersonated plugin forges detections, scores or a "redacted" body that rewrites the reply, or a span-unit mismatch leaves PII unmasked | Plugin output validated; redaction rebuilt by the guard; byte spans; mTLS to plugins ([ADR-0046](adr/0046-plugin-output-is-untrusted.md), SEC-25; B178–B180) | 14 |
 | T197 | 1 | T | Padding pushes an injection outside the windows a detector samples, or past its token limit, and the detector reports clean | Detectors cover all input or report it as uninspected; the failure mode applies (SEC-26; B185, B187) | 14 |
 | T198 | 5 | T/E | A model file hides a dangerous global from the pickle scanner (a stack decoy, a memo shift) or in a member the scanner skips silently, and is admitted | Stack-accurate opcode walk; "not scanned" findings; strict upstream scanners (B196–B198) | 14 |
-| T199 | 5 | E | An attestation without `passed`, an empty requirement list or a regex-matched keyless subject admits an artifact | `not x == true` in Rego; a non-empty requirement list; exact keyless `subject` (B169, B172) | 14 |
 | T200 | 6 | E | A tenant-namespace AgentPolicy, SecurityProfile, GatewayPolicy or AgentQuarantine changes decisions or pod labels in other namespaces | Policies read from the policy namespace only, or matching scoped to the object's namespace, depending on the tenancy model (B193) | 14 |
 
 ## Residual risks and open items
@@ -175,20 +175,21 @@ The [hardening review](sessions/2026-12-04-hardening-review.md) checked the
 mitigations above against the code and this year's research. Where a
 mitigation does not yet hold as written, it is listed here with its backlog
 item ([backlog](backlog.md#hardening-review-2026-12-04)). The new threats it
-found are T189 to T200 in the planned table.
+found are T189 to T200 in the planned table; T199 is live since 2026-12-06.
+Gaps closed by the small fixes of 2026-12-06 are removed from this table.
 
 | Threat | What the row claims | Gap | Backlog |
 |---|---|---|---|
 | T3 | Detectors are reached only through gRPC behind a NetworkPolicy | gRPC to plugins is plaintext by default, and plugin replies (ids, scores, redacted text) are trusted | B178, B179 |
 | T5 | Bundles are signed | Only the bundle embedded in the binary is. Policy directories and ConfigMap bundles are loaded unsigned | B170 |
 | T7, T19, T133 | Opcode scanning, and selection by content and structure | A STACK_GLOBAL decoy hides a global. Oversize, encrypted or unreadable members and files are skipped without a finding. Upstream wrapper signals are dropped | B196–B198 |
-| T9 | `--identity-header` only when the gateway overwrites it | The chart turns it on by default. XFCC is trusted whenever present, including from direct callers | B188–B190 |
+| T9 | `--identity-header` only when the gateway overwrites it | The chart turns it on by default. XFCC is trusted whenever present, including from direct callers. The chart's NetworkPolicy keeps out pods outside the gateway's namespace, where policies are enforced, but the port has no credentials | B188–B190 |
 | T100 | Undecodable bodies are blocked | Only the first `Content-Encoding` header line is read | B152 |
-| T110 | The broker is reachable only by the guard | Whoever reaches the guard's ext_proc port can have credentials minted through it | B188 |
+| T110 | The broker is reachable only by the guard | Whoever reaches the guard's ext_proc port can have credentials minted through it. The chart's NetworkPolicy narrows that to the gateway's namespace; without mTLS, any pod there still can | B188 |
 | T129 | Padding cannot disable detection | The guard side holds. The ml-detectors plugin samples at most 12 windows of 2,000 characters and truncates at 512 tokens, and reports clean | B185 |
 | T141 | A URL-like token that does not parse counts as off the allowlist | True only for tokens with `://`. Other forms yield no destination, and comma userinfo yields the wrong host | B156 |
 | T2 | Tool results are inspected and, for flow control, untrusted | Provider-run tool results in responses are labelled `model`, and an MCP reply on the raw-text fallback is RESPONSE content | B144, B154 |
-| T15 | An approval authorizes exactly one identical call | Hashes collide for integers above 2^53 and for duplicate keys inside `arguments`. The self-approval check never fires when keys are used | B159, B161 |
+| T15 | An approval authorizes exactly one identical call | Hashes collide for integers above 2^53 and for duplicate keys inside `arguments` | B159 |
 | T111 | `maxCalls` bounds a grant | It is counted per session, and the client chooses the session | B158 |
 
 ## Hardening from the pre-production review of Phase 11 (2026-12-03)

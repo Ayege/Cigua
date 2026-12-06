@@ -42,7 +42,15 @@ violations(rule) := pattern_v(rule) | enum_v(rule) | length_v(rule) | deny_v(rul
 pattern_v(rule) := {sprintf("argument %s does not match %s", [name, c.pattern]) |
 	some name, c in rule.args
 	c.pattern != ""
-	not regex.match(c.pattern, argval(name))
+	not pattern_matches(c.pattern, argval(name))
+}
+
+# The whole value must match, not a part of it (B172). The pattern must be
+# valid on its own, so the anchors cannot change its grouping; the loader
+# refuses an invalid one too.
+pattern_matches(pattern, v) if {
+	regex.is_valid(pattern)
+	regex.match(sprintf("^(?:%s)$", [pattern]), v)
 }
 
 enum_v(rule) := {sprintf("argument %s not in allowed values", [name]) |

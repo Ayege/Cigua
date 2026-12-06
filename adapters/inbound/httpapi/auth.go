@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
@@ -90,13 +92,32 @@ func principalOf(r *http.Request) (Principal, bool) {
 	return p, ok
 }
 
+// CheckPrincipals refuses key lists that make a caller ambiguous: a token
+// listed twice (as an application and an approver key, say) would resolve to
+// one of its principals by list order, so an agent's own key could approve.
+// Binaries call it at start and exit on error.
+func CheckPrincipals(ps []Principal) error {
+	seen := make(map[[sha256.Size]byte]string, len(ps))
+	for _, p := range ps {
+		d := sha256.Sum256([]byte(p.Token))
+		if prev, dup := seen[d]; dup {
+			return fmt.Errorf("API keys %q and %q have the same token: give each principal its own key", prev, p.Name)
+		}
+		seen[d] = p.Name
+	}
+	return nil
+}
+
 // authenticate resolves the bearer token to a principal in constant time.
+// Tokens are compared as SHA-256 digests, so the comparison does not reveal
+// a token's length either.
 func (a *API) authenticate(r *http.Request) (Principal, bool) {
-	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	tok := sha256.Sum256([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
 	var found Principal
 	ok := false
 	for _, p := range a.principals() {
-		if subtle.ConstantTimeCompare([]byte(tok), []byte(p.Token)) == 1 {
+		d := sha256.Sum256([]byte(p.Token))
+		if subtle.ConstantTimeCompare(tok[:], d[:]) == 1 {
 			found, ok = p, true
 		}
 	}

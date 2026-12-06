@@ -51,13 +51,25 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
 
 Found by the [hardening review](../sessions/2026-12-04-hardening-review.md):
 
-- Keyless identities are rendered as `subjectRegExp` with the configured
-  subject as the pattern. That is an unanchored match, so a subject that
-  merely contains the configured one also verifies (B172). Planned: render
-  the exact `subject`, and add a separate field for wildcards.
 - The e2e suites install the Kyverno and SPIRE charts unpinned. The Kyverno
   version decides which cosign it vendors, and cosign had an advisory on
   2026-12-03 (GHSA-m887) (B176). Planned: pin both, with a floor.
-- The Rego admission rule admits a scan attestation that has no `passed`
-  field, and ignores reported problems and an empty requirement list (B169).
-  The generated Kyverno policy does not have this gap.
+
+Closed on 2026-12-06:
+
+- **Keyless subjects (B172).** They were rendered as an unanchored
+  `subjectRegExp`, so a subject that merely contained the configured one also
+  verified. Now `subject` is rendered as Kyverno's exact `subject`, and a new
+  `subjectRegExp` field covers several workflows or branches. The renderer
+  anchors it as `^(?:<pattern>)$`, so it must match the whole certificate
+  subject. Set exactly one of the two. The CRD refuses empty values
+  (`minLength: 1`) and both fields or neither (a CEL rule), checked against
+  a real API server by `hack/e2e/crd-rules.sh`, which `phase3-admission.sh`
+  runs. The renderer refuses the same, plus a pattern that does not compile
+  on its own, and the operator reports it on the ScanPolicy (`InvalidSpec`).
+  A ScanPolicy that put a pattern in `subject` must move it to
+  `subjectRegExp`.
+- **Rego admission (B169).** `admission.rego` denies a scan or red-team
+  attestation without `passed: true` (`not x == true`), an empty requirement
+  list, and any reported problem. `cigua admit` without `--require` now gets
+  a DENY that names the flag.

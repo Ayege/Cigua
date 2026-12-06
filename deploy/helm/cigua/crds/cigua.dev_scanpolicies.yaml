@@ -55,19 +55,37 @@ spec:
                   type: string
                 type: array
               keylessIdentities:
-                description: KeylessIdentities are Sigstore keyless identities (issuer
-                  + subject regexp).
+                description: |-
+                  KeylessIdentities are Sigstore keyless identities: an exact issuer and
+                  either an exact subject or a subjectRegExp that must match the whole
+                  certificate subject.
                 items:
                   description: KeylessIdentity is a Sigstore keyless signer identity.
                   properties:
                     issuer:
+                      description: Issuer is the OIDC issuer, matched exactly.
+                      minLength: 1
                       type: string
                     subject:
+                      description: |-
+                        Subject is the certificate subject, matched exactly (for example
+                        https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
+                        Set Subject or SubjectRegExp, not both.
+                      minLength: 1
+                      type: string
+                    subjectRegExp:
+                      description: |-
+                        SubjectRegExp is an RE2 regexp that must match the whole certificate
+                        subject (it is anchored when rendered), for several workflows or
+                        branches. Escape dots.
+                      minLength: 1
                       type: string
                   required:
                   - issuer
-                  - subject
                   type: object
+                  x-kubernetes-validations:
+                  - message: set exactly one of subject (exact) or subjectRegExp
+                    rule: has(self.subject) != has(self.subjectRegExp)
                 type: array
               mode:
                 default: Enforce
@@ -219,19 +237,37 @@ spec:
                   type: string
                 type: array
               keylessIdentities:
-                description: KeylessIdentities are Sigstore keyless identities (issuer
-                  + subject regexp).
+                description: |-
+                  KeylessIdentities are Sigstore keyless identities: an exact issuer and
+                  either an exact subject or a subjectRegExp that must match the whole
+                  certificate subject.
                 items:
                   description: KeylessIdentity is a Sigstore keyless signer identity.
                   properties:
                     issuer:
+                      description: Issuer is the OIDC issuer, matched exactly.
+                      minLength: 1
                       type: string
                     subject:
+                      description: |-
+                        Subject is the certificate subject, matched exactly (for example
+                        https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
+                        Set Subject or SubjectRegExp, not both.
+                      minLength: 1
+                      type: string
+                    subjectRegExp:
+                      description: |-
+                        SubjectRegExp is an RE2 regexp that must match the whole certificate
+                        subject (it is anchored when rendered), for several workflows or
+                        branches. Escape dots.
+                      minLength: 1
                       type: string
                   required:
                   - issuer
-                  - subject
                   type: object
+                  x-kubernetes-validations:
+                  - message: set exactly one of subject (exact) or subjectRegExp
+                    rule: has(self.subject) != has(self.subjectRegExp)
                 type: array
               mode:
                 default: Enforce

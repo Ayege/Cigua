@@ -106,6 +106,10 @@ func main() {
 	}
 
 	principals := httpapi.ParsePrincipals(os.Getenv("CIGUA_API_KEYS"), os.Getenv("CIGUA_APPROVER_KEYS"), os.Getenv("CIGUA_QUERY_KEYS"))
+	if err := httpapi.CheckPrincipals(principals); err != nil {
+		log.Error("Scan API keys", "err", err)
+		os.Exit(1)
+	}
 	locked := len(principals) == 0 && !httpapi.IsLoopback(*httpAddr) && !*allowAnon
 	switch {
 	case locked:

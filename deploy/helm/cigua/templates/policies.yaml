@@ -8,6 +8,38 @@ metadata:
 spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
 {{- end }}
 {{- if .Values.networkPolicies.enabled }}
+{{- if .Values.guard.enabled }}
+{{- $np := .Values.guard.networkPolicy }}
+{{- if not $np.extprocFrom }}
+{{- fail "guard.networkPolicy.extprocFrom is empty: name the gateway proxies that call ext_proc (or set networkPolicies.enabled=false)" }}
+{{- end }}
+---
+# Guard: ext_proc decides every request and trusts the identity headers the
+# gateway sets, so only the gateway may reach it (B188). The Scan API needs a
+# key; scanAPIFrom narrows who may try one. Ingress only: plugin egress is
+# ADR-0046.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-guard
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{- toYaml $np.extprocFrom | nindent 8 }}
+      ports: [{port: 9002, protocol: TCP}]
+    {{- with $np.scanAPIFrom }}
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-console}}
+        {{- toYaml . | nindent 8 }}
+      ports: [{port: 8080, protocol: TCP}]
+    {{- else }}
+    - ports: [{port: 8080, protocol: TCP}]
+    {{- end }}
+    - ports: [{port: 9090, protocol: TCP}]
+{{- end }}
 ---
 # Detector and extractor plugins see all inspected content (extractors parse
 # hostile files): no egress at all, ingress only from the guard.

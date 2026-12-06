@@ -56,6 +56,17 @@ guard:
   credentialRoutes: []
   sink: ""           # CloudEvents sink for findings (Knative Broker URL)
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+  # NetworkPolicy (with networkPolicies.enabled). ext_proc (9002) carries and
+  # decides every request, so only the gateway's proxies may open it; any
+  # other pod could send its own identity headers (T9). Envoy Gateway runs its
+  # proxies in envoy-gateway-system unless its Gateway namespace mode is on:
+  # then name the Gateway's namespace. The Scan API (8080) stays open to the
+  # cluster and needs a key; list peers in scanAPIFrom to narrow it (the
+  # console is always allowed). Metrics (9090) stay open for scraping.
+  networkPolicy:
+    extprocFrom:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+    scanAPIFrom: []
   # Detector plugins reachable from the guard.
   detectors:
     - name: coraza-crs

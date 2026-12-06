@@ -5,6 +5,72 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (hardening review fixes, 2026-12-06)
+
+Each fix has a test that fails without it ([backlog](docs/backlog.md),
+closed list of 2026-12-06).
+
+- Scan API: approver keys get 403 on `/v1/scan`, `/v1/scan/message` and
+  `/v1/toolcall`, so a key that decides approvals cannot also make the call
+  it approves (B163, B161). The OpenAPI spec declares these operations
+  application-only. A token listed twice, in one key list or across lists,
+  stops the guard and the worker at start. Tokens are compared as SHA-256
+  digests, so the comparison does not reveal their length (B164).
+- Credentials: `cookie` and `ocp-apim-subscription-key` are removed from
+  agent requests with the other credential headers (B166).
+- Grants: the in-memory ledger rechecks the budget under the lock that
+  spends it, so concurrent callers cannot spend a grant's last call twice
+  (B160).
+- Admission: `admission.rego` denies a scan or red-team attestation without
+  `passed: true`, an empty requirement list and any reported verification
+  problem (B169).
+- Kyverno: a ScanPolicy keyless `subject` is pinned exactly. The new
+  `subjectRegExp` field takes a pattern, rendered as `^(?:<pattern>)$` so it
+  must match the whole certificate subject. An empty issuer, both fields or
+  neither, or a pattern that does not compile is refused: the first three by
+  the CRD as well (a CEL rule, checked by `hack/e2e/crd-rules.sh`), all four
+  by the renderer (B172).
+- AgentPolicy: an argument `pattern` must match the whole value; Rego
+  anchors it, so `[0-9]+` no longer admits `1; DROP TABLE users`. A pattern
+  that does not compile is refused at load (B172).
+- Flow control: an AgentPolicy `flow.mode` other than approve, strict or
+  monitor is refused at load, and Rego treats one that gets through as
+  strict (B171).
+- Helm: a `cigua-guard` NetworkPolicy admits ext_proc only from
+  `guard.networkPolicy.extprocFrom` (default: the `envoy-gateway-system`
+  namespace). The Scan API stays open to the cluster unless
+  `guard.networkPolicy.scanAPIFrom` is set; metrics stay open (B188, first
+  part; [ADR-0042](docs/adr/0042-authenticated-guard-edge.md) amendment).
+- Tests: `make fuzz` runs `FuzzQueryCredential`, `FuzzDecodeReplies`,
+  `FuzzSafeRelPath` and `FuzzParseRef`. `make fuzz-gate`, part of `make ci`,
+  fails when a fuzz target is not run (B204). The bypass tests' `esc()`
+  now escapes, and `TestEscEscapes` checks that it does (B203). CI runs
+  `hack/chart-netpol-test.sh`.
+
+### Changed (may need action on upgrade)
+
+- An application that called the Scan API with an approver key must use an
+  application key.
+- A key list that repeats a token no longer starts: give each principal its
+  own key.
+- Upstreams that relied on the agent's `Cookie` or
+  `Ocp-Apim-Subscription-Key` header no longer receive it; inject the
+  credential through a credential route.
+- `cigua admit` without `--require` now returns DENY. Name at least one
+  attestation, for example `--require scan`.
+- A ScanPolicy keyless `subject` is now matched exactly. If it held a
+  pattern, move it to `subjectRegExp` (which must match the whole subject;
+  escape dots).
+- An AgentPolicy argument `pattern` that relied on matching part of the
+  value must say so, for example `.*@corp\.example`. Patterns already
+  written `^…$` keep working.
+- An AgentPolicy in a config directory with a mistyped `flow.mode` now fails
+  to load, rather than running with flow control holding nothing.
+- Helm: if your gateway's proxies are not in `envoy-gateway-system` (Envoy
+  Gateway's Gateway namespace mode, or another gateway), set
+  `guard.networkPolicy.extprocFrom`, or ext_proc calls are dropped. The
+  chart fails when that list is empty.
+
 ### Documentation (hardening review, 2026-12-04)
 
 - A hardening review mapped research from December 2025 to December 2026

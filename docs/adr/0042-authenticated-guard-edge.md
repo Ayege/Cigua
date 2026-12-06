@@ -1,6 +1,6 @@
 # ADR-0042: Authenticated guard edge
 
-- Status: Proposed
+- Status: Proposed (decision 1 implemented on 2026-12-06, see the amendment)
 - Date: 2026-12-04
 
 ## Context
@@ -69,3 +69,28 @@ may be trusted.
   agent's.
 - **Sign identity headers at the gateway.** It would need a custom Envoy
   filter, which is more code to maintain than mTLS on one port.
+
+## Amendment (2026-12-06): decision 1 shipped, with changes
+
+The chart now renders the `cigua-guard` NetworkPolicy (B188, first part). It
+differs from decision 1 in three ways:
+
+- The values are `guard.networkPolicy.extprocFrom` and
+  `guard.networkPolicy.scanAPIFrom` (NetworkPolicy peers), next to the
+  existing `console.allowFrom`, `store.allowFrom` and `worker.allowFrom`.
+- `extprocFrom` defaults to the `envoy-gateway-system` namespace, where Envoy
+  Gateway runs its proxies, so a default install keeps working. With Envoy
+  Gateway's Gateway namespace mode, or another gateway, it must name that
+  gateway. The chart fails when the list is empty.
+- The Scan API port (8080) stays open to the cluster when `scanAPIFrom` is
+  empty. Its callers are applications in other namespaces and every `/v1`
+  call needs a key, so a closed default would break installs for little
+  gain. When the list is set, the port admits it and the console.
+
+The metrics port stays open for scraping. The policy is ingress only; guard
+egress to plugins is [ADR-0046](0046-plugin-output-is-untrusted.md). The
+policy narrows the attack in T189 to pods in the gateway's namespace, on CNIs
+that enforce NetworkPolicy. Decisions 2 to 5 (mTLS, identity headers only
+from the authenticated gateway, XFCC grammar, `SANITIZE_SET`) remain
+proposed, and T189 stays in the planned table until they ship. Test:
+`hack/chart-netpol-test.sh`.

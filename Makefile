@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -63,7 +63,7 @@ maturity-gate:
 fmt:
 	gofmt -w .
 
-ci: vet arch-lint maturity-gate sdk-check build test
+ci: vet arch-lint maturity-gate fuzz-gate sdk-check build test
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
@@ -138,6 +138,14 @@ fuzz:
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzStripJSONC$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzQueryCredential$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzDecodeReplies$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzSafeRelPath$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzParseRef$$' -fuzztime $(FUZZTIME)
+
+# Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.
+fuzz-gate:
+	hack/fuzz-gate.sh
 
 # Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build

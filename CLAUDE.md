@@ -19,7 +19,7 @@ A change without the doc update is not finished.
 
 ## Commands
 
-- `make ci`: vet, arch-lint, maturity-gate, tests, build (same as CI)
+- `make ci`: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests (same as CI)
 - `make lint`: golangci-lint with depguard layer rules
 - New dependency: add it to `hack/maturity-gate/allowlist.txt` (with an ADR if
   it is CNCF Incubating) before adding it to `go.mod`.

@@ -98,6 +98,10 @@ func main() {
 		rc.Findings, rc.Decisions = st, st
 		scanPub = findingstore.TeeFindings{st, pub} // the worker's own scan findings are stored too
 		principals := httpapi.ParsePrincipals("", os.Getenv("CIGUA_APPROVER_KEYS"), os.Getenv("CIGUA_QUERY_KEYS"))
+		if err := httpapi.CheckPrincipals(principals); err != nil {
+			log.Error("Scan API keys", "err", err)
+			os.Exit(1)
+		}
 		locked := len(principals) == 0 && !httpapi.IsLoopback(*addr) && !*allowAnon
 		if locked {
 			log.Warn("search is locked: set CIGUA_QUERY_KEYS (or CIGUA_APPROVER_KEYS)")
