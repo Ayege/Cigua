@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -429,6 +431,41 @@ func TestInspectRecordsUntrustedContent(t *testing.T) {
 	inspect(domain.DirectionPrompt, "s2")
 	if f := call("s2"); f.Untrusted {
 		t.Fatalf("a user prompt must not make the session untrusted: %+v", f)
+	}
+}
+
+// TestGrantLastCallIsSpentOnce: concurrent calls that all found the grant
+// before any used it cannot overspend maxCalls (B160).
+func TestGrantLastCallIsSpentOnce(t *testing.T) {
+	l := &GrantLedger{Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	call := domain.ToolCall{Agent: "spiffe://a/bot", Session: "s1", Server: "crm", Tool: "refund"}
+	g, err := l.Create(domain.Grant{Agent: call.Agent, Tools: []domain.ToolRule{{Tool: "refund"}}, TTL: time.Hour, MaxCalls: 3}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const callers = 64
+	found := make([]domain.Grant, callers)
+	for i := range found { // every caller finds the grant before any uses it
+		got, ok := l.Find(domain.AgentPolicy{}, call)
+		if !ok {
+			t.Fatal("grant must cover")
+		}
+		found[i] = got
+	}
+	var used atomic.Int32
+	var wg sync.WaitGroup
+	for i := range found {
+		wg.Add(1)
+		go func(g domain.Grant) {
+			defer wg.Done()
+			if l.Use(context.Background(), g, call) {
+				used.Add(1)
+			}
+		}(found[i])
+	}
+	wg.Wait()
+	if n := used.Load(); n != int32(g.MaxCalls) {
+		t.Fatalf("%d calls used a grant with maxCalls %d", n, g.MaxCalls)
 	}
 }
 

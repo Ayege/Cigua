@@ -154,6 +154,45 @@ func TestOnlyApproverKeysDecideApprovals(t *testing.T) {
 	}
 }
 
+// Security-critical code §3: the principal kinds have disjoint rights. An
+// approver key decides approvals; it cannot scan or make a tool call as an
+// agent, bound or not (B163).
+func TestApproverKeysCannotActAsAgents(t *testing.T) {
+	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok,team=ttok@spiffe://acme/*")})
+	call := `{"agent":"spiffe://acme/bot","server":"s","tool":"lookup","arguments":{}}`
+	for _, tok := range []string{"atok", "ttok"} {
+		if code, _ := do(t, srv, "POST", "/v1/toolcall", tok, call); code != http.StatusForbidden {
+			t.Errorf("approver key %s made a tool call: %d", tok, code)
+		}
+		if code, _ := do(t, srv, "POST", "/v1/scan", tok, `{"content":"x","attributes":{"spiffe_id":"spiffe://acme/bot"}}`); code != http.StatusForbidden {
+			t.Errorf("approver key %s scanned as an agent: %d", tok, code)
+		}
+		if code, _ := do(t, srv, "POST", "/v1/scan/message", tok, `{"path":"/x","agent":"spiffe://acme/bot","body":"hi"}`); code != http.StatusForbidden {
+			t.Errorf("approver key %s sent a message as an agent: %d", tok, code)
+		}
+		if code, _ := do(t, srv, "GET", "/v1/approvals", tok, ""); code != http.StatusOK {
+			t.Errorf("approver key %s must still list approvals: %d", tok, code)
+		}
+	}
+	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call); code != http.StatusOK {
+		t.Fatalf("the application key keeps its rights: %d", code)
+	}
+}
+
+// A token in two lists would resolve by list order, so an agent's key could
+// also be an approver key (B164, and with it self-approval, B161).
+func TestCheckPrincipalsRefusesSharedTokens(t *testing.T) {
+	if err := CheckPrincipals(ParsePrincipals("bot=same@spiffe://acme/*", "alice=atok")); err != nil {
+		t.Fatalf("distinct tokens: %v", err)
+	}
+	if err := CheckPrincipals(ParsePrincipals("bot=same@spiffe://acme/*", "alice=same")); err == nil {
+		t.Fatal("a token that is both an application and an approver key must be refused")
+	}
+	if err := CheckPrincipals(ParsePrincipals("a=t1,b=t1", "")); err == nil {
+		t.Fatal("two application keys with one token must be refused")
+	}
+}
+
 func TestKeyBoundToAgents(t *testing.T) {
 	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*,any=anytok", "")})
 	call := func(agent string) string {

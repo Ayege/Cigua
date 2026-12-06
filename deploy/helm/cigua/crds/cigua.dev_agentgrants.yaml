@@ -93,6 +93,10 @@ spec:
                           maxLength:
                             type: integer
                           pattern:
+                            description: |-
+                              Pattern is an RE2 regexp that the whole value must match (it is
+                              anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
+                              string is matched as its JSON text.
                             type: string
                         type: object
                       type: object
@@ -195,6 +199,10 @@ spec:
                           maxLength:
                             type: integer
                           pattern:
+                            description: |-
+                              Pattern is an RE2 regexp that the whole value must match (it is
+                              anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
+                              string is matched as its JSON text.
                             type: string
                         type: object
                       type: object

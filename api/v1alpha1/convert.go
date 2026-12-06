@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -159,8 +160,14 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	}
 	out.FlowMode = domain.FlowApprove
 	if f := p.Spec.Flow; f != nil {
-		if f.Mode != "" {
+		switch f.Mode {
+		case "":
+		case domain.FlowApprove, domain.FlowStrict, domain.FlowMonitor:
 			out.FlowMode = f.Mode
+		default:
+			// The CRD enum refuses it too; config files and the CLI come here
+			// without the API server, and Rego would hold nothing.
+			return out, fmt.Errorf("flow.mode: %q is not approve, strict or monitor", f.Mode)
 		}
 		out.EgressDestinations = f.EgressDestinations
 		switch f.Match {
@@ -175,6 +182,9 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 			for name, c := range r.Args {
 				if c.Explain != "" && c.Explain != domain.ArgExplainExempt {
 					return out, fmt.Errorf("args.%s.explain: %q is not exempt", name, c.Explain)
+				}
+				if _, err := regexp.Compile(c.Pattern); err != nil {
+					return out, fmt.Errorf("args.%s.pattern: %w", name, err)
 				}
 			}
 		}

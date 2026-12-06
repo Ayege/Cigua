@@ -92,10 +92,20 @@ func keepSetHeaders(out *Outcome) {
 	out.RemoveHeaders = kept
 }
 
+// agentCredentialHeaders carry a credential on the APIs the guard knows: bearer
+// tokens, provider API keys (OpenAI, Anthropic, Azure OpenAI, Gemini), Azure
+// API Management subscription keys, cookies and AWS signing headers. On a
+// credential route none of them reaches the upstream beside the minted one,
+// so an agent cannot use its own key (or an attacker's) on an allowlisted API.
+var agentCredentialHeaders = []string{
+	"authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key",
+	"ocp-apim-subscription-key", "cookie",
+	"x-amz-security-token", "x-amz-date", "x-amz-content-sha256",
+}
+
 // dropAgentCredentials removes whatever credential the agent sent.
 func dropAgentCredentials(out *Outcome) {
-	out.RemoveHeaders = append(out.RemoveHeaders, "authorization", "x-api-key", "api-key", "x-goog-api-key", "proxy-authorization",
-		"x-amz-security-token", "x-amz-date", "x-amz-content-sha256")
+	out.RemoveHeaders = append(out.RemoveHeaders, agentCredentialHeaders...)
 	if out.SetHeaders == nil {
 		out.SetHeaders = map[string]string{}
 	}

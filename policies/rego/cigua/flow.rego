@@ -10,7 +10,16 @@ import rego.v1
 
 default flow_mode := "approve"
 
-flow_mode := input.flow.mode if input.flow.mode != ""
+flow_modes := {"approve", "strict", "monitor"}
+
+flow_mode := input.flow.mode if input.flow.mode in flow_modes
+
+# A mode no loader should let through fails closed: it blocks, rather than
+# holding nothing as a typo ("block") once did.
+flow_mode := "strict" if {
+	input.flow.mode != ""
+	not input.flow.mode in flow_modes
+}
 
 # Match modes: taint (default) holds an argument that carries a value seen
 # in untrusted content; explained holds, after untrusted content, every

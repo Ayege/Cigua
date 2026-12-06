@@ -113,7 +113,7 @@ type RiskScore struct {
 
 // ArgConstraint restricts one tool-call argument.
 type ArgConstraint struct {
-	Pattern   string   // RE2 regular expression the string form must match
+	Pattern   string   // RE2 regular expression the whole string form must match (anchored)
 	Enum      []string // allowed values
 	MaxLength int      // max length of the string form; 0 = unlimited
 	Deny      []string // substrings that must not appear

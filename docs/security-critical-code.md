@@ -11,13 +11,15 @@ Requirement ids (SEC-01 … SEC-20) are defined in
 [expansion-plan.md](expansion-plan.md#2-strict-security-baseline-sec-01sec-20); threat ids (T…)
 in [threat-model.md](threat-model.md).
 
-## Open gaps against these invariants (2026-12-04)
+## Open gaps against these invariants (2026-12-04, updated 2026-12-06)
 
 The [hardening review](sessions/2026-12-04-hardening-review.md) applied a
 143-item checklist to the areas below. These invariants do not yet hold as
 written. Each gap has a backlog item
 ([backlog](backlog.md#hardening-review-2026-12-04)) with file and line, and
-the area's invariant stays the target.
+the area's invariant stays the target. On 2026-12-06 the small fixes were
+applied (B160, B161, B163, B164, B166, B169, B171, B172, B204, and parts of
+B188 and B203), so their gaps are gone from the table.
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
@@ -25,24 +27,25 @@ the area's invariant stays the target.
 | 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
 | 2 | Labels are decided in the core, and untrusted content taints | Provider-run tool results in responses are labelled `model`. Role-less Responses history items are labelled user | B154, B155 |
 | 2 | Egress after untrusted content goes only to allowlisted destinations | The destination parser disagrees with URL parsers (comma userinfo, backslash, `//host`, bare IP, IDN, unlisted TLDs) | B156 |
-| 2 | An approval authorizes exactly one identical call; an agent's own key never approves | Hash collisions (integers above 2^53, duplicate keys in `arguments`). The self-approval check compares a key name with a SPIFFE id | B159, B161 |
-| 2 | A grant's last call cannot be spent twice | The in-memory ledger checks and increments separately. Budgets are per client-chosen session | B160, B158 |
+| 2 | An approval authorizes exactly one identical call | Hash collisions (integers above 2^53, duplicate keys in `arguments`) | B159 |
+| 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
-| 3 | Three principal kinds with disjoint rights | Approver keys reach agent routes. Query keys reach feedback. A token in two lists resolves by order | B163, B164 |
 | 4 | Bearer token only in the `Authorization` header | Query and body tokens are not refused | B165 |
-| 5 | Whatever credential the agent sent is removed | `cookie` and `ocp-apim-subscription-key` are kept. Body-less requests are not handled. The broker error text reaches the agent | B166–B168 |
-| 5 | Minted credentials reach only the forwarded request | Any caller of the unauthenticated ext_proc port receives them | B188 |
-| 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed. An unknown `flow.mode` in a file config disables flow control | B170, B171 |
+| 5 | Whatever credential the agent sent is removed | Body-less requests are not handled. The broker error text reaches the agent | B167, B168 |
+| 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
+| 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
-| 9 | Artifacts are admitted only with verified signatures and attestations | A missing `passed` field admits. An empty requirement list admits. Keyless subjects are unanchored regexes. Kyverno and SPIRE charts are unpinned | B169, B172, B176 |
+| 9 | Artifacts are admitted only with verified signatures and attestations | Kyverno and SPIRE charts are unpinned | B176 |
 | 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
 | 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Replies are not validated. Redacted text is forwarded verbatim. Span units differ. A sampling plugin reports clean | B178–B181, B185, B43 |
 | 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
-| Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `esc()` in `bypass_test.go` is a no-op. Four fuzz targets are not in `make fuzz` | B203, B204 |
+| Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
 
 The guard's own edge is not one of the areas above, but every area depends
-on it. The ext_proc port has no credentials and no NetworkPolicy, and
-identity headers are trusted from any caller (B188–B191, [ADR-0042](adr/0042-authenticated-guard-edge.md)).
+on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
+ext_proc port, but the port has no credentials, and identity headers are
+trusted from any caller that reaches it (B188–B191,
+[ADR-0042](adr/0042-authenticated-guard-edge.md)).
 
 ## 1. Runtime guard (inline path)
 
@@ -99,10 +102,19 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   canonical arguments, and the session when the call has one) before it
   expires. A denied call stays denied for the approval TTL. A call without a
   session keeps its pre-session hash (ADR-0039). The agent's own identity
-  or key never approves its own action. The `tool_call` decision event records the
+  or key never approves its own action: approver keys cannot act for an
+  agent (§3), a token cannot be both an application and an approver key,
+  and in keyless header mode an approver named like the agent is refused. The `tool_call` decision event records the
   final outcome after approval.
-- A grant's last call cannot be spent twice; if its use cannot be recorded
-  the call is blocked (SEC-01).
+- A grant's last call cannot be spent twice: the in-memory ledger rechecks
+  the budget under the lock that spends it (`TestGrantLastCallIsSpentOnce`),
+  and kubestate uses compare-and-swap. If its use cannot be recorded the call
+  is blocked (SEC-01).
+- An AgentPolicy `flow.mode` other than approve, strict or monitor is refused
+  at load, and Rego treats one that gets through as strict.
+- An argument `pattern` must match the whole value (`pattern_matches` in
+  `agent.rego` anchors it). A pattern that does not compile on its own is
+  refused at load and blocks in Rego, so the anchors cannot regroup it.
 - Tool-call arguments are never redacted (that would change semantics):
   a redact verdict becomes block.
 
@@ -115,10 +127,17 @@ Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
 
 `adapters/inbound/httpapi/auth.go`, `agent.go`, `api.go`.
 
-- Bearer tokens are compared in constant time.
-- Three principal kinds with disjoint rights: application keys scan and act
-  only for the identities they are bound to; approver keys decide approvals
-  and quarantine; query keys read search results only.
+- Bearer tokens are compared in constant time, as SHA-256 digests so the
+  comparison does not reveal the token length.
+- A token listed twice, in one list or across lists, stops the guard and the
+  worker at start (`CheckPrincipals`).
+- Three principal kinds with separate rights: application keys scan and act
+  only for the identities they are bound to; approver keys decide approvals,
+  grants and quarantines, and cannot scan or act for an agent (403 on
+  `/v1/scan`, `/v1/scan/message` and `/v1/toolcall`); query keys read search
+  results, and with approver keys may report and list feedback cases
+  (`feedback.go`: a query key sees case metadata, not content, and never
+  reviews).
 - The approver's name comes from the key, never from a header or body.
 - A non-loopback listen address without keys is refused unless the operator
   passes `-allow-unauthenticated-scan-api`.
@@ -146,13 +165,16 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
   `MaxCredentialTTL`, bound to an audience and cached per
   (agent, audience, tool, task) (SEC-06). A cached credential is reused only
   when it expires within the requested TTL.
-- Whatever credential the agent sent is removed; the minted one lives only in
-  the forwarded request's headers.
+- Whatever credential the agent sent is removed (`agentCredentialHeaders`:
+  `authorization`, `proxy-authorization`, `x-api-key`, `api-key`,
+  `x-goog-api-key`, `ocp-apim-subscription-key`, `cookie` and the SigV4
+  headers); the minted one lives only in the forwarded request's headers.
 - Minting fails closed: no credential, no request (SEC-01).
 - Credential values, subject tokens and SVIDs are never logged, put in errors
   or written to the audit log.
 
-Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`.
+Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`,
+`adapters/inbound/guard/credentials_test.go`.
 
 ## 6. Policy bundle
 
@@ -169,6 +191,8 @@ Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`
   decode into `app.ToolCallOutput` with unknown fields refused. A parse or
   type error stops the binary at start (`opa.New`); it never runs a
   partial bundle.
+- Rules fail closed on missing fields: a negated comparison is written
+  `not x == true`, never `x != true`, which is undefined when `x` is absent.
 
 Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 
@@ -202,9 +226,24 @@ Tests: `core/app/audit_test.go`, `adapters/outbound/audit/*_test.go`,
 
 - Artifacts are admitted only with verified signatures and attestations; the
   generated Kyverno policies enforce the same rule in the cluster.
+  `admission.rego` denies when no attestation is required, when any is
+  missing, when a verification problem is reported, and when a scan or
+  red-team attestation lacks `passed: true`.
+- Keyless signers are pinned by an exact issuer and an exact `subject`, or
+  a `subjectRegExp` that the renderer anchors so it must match the whole
+  certificate subject. An empty issuer, or both or neither subject field, is
+  refused by the CRD (a CEL rule) and the renderer.
 - Parsers of hostile bytes run out of process with no network, read-only
   root, non-root, `seccomp: RuntimeDefault`, all capabilities dropped and
   resource limits (SEC-02). Detectors and extractors get no egress (SEC-07).
+- The chart's guard NetworkPolicy admits ext_proc only from
+  `guard.networkPolicy.extprocFrom` (default: the `envoy-gateway-system`
+  namespace) and refuses to render with an empty list. The Scan API port is
+  open to the cluster unless `scanAPIFrom` narrows it; metrics stay open.
+
+Tests: `make policy-test` (`admission_test.rego`),
+`adapters/outbound/kyverno/render_test.go`, `hack/chart-netpol-test.sh`,
+`hack/e2e/phase3-admission.sh` (with `hack/e2e/crd-rules.sh`).
 
 ## 10. Plugin runtime
 

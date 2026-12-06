@@ -322,7 +322,7 @@ func runAdmit(ctx context.Context, env *cli.Env, args []string) int {
 		*digest = d
 	}
 	if *digest == "" || len(keys) == 0 {
-		fmt.Fprintln(env.Err, "usage: cigua admit (--digest sha256:... | --file F) --key signer.pub --attestation a.json [--require scan]")
+		fmt.Fprintln(env.Err, "usage: cigua admit (--digest sha256:... | --file F) --key signer.pub --attestation a.json --require scan [--require ...]")
 		return 2
 	}
 	pubs, err := loadPubs(keys)

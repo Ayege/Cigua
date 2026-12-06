@@ -199,7 +199,9 @@ type ScanPolicySpec struct {
 	RequireSignature bool `json:"requireSignature,omitempty"`
 	// PublicKeys are PEM public keys (keyed signing).
 	PublicKeys []string `json:"publicKeys,omitempty"`
-	// KeylessIdentities are Sigstore keyless identities (issuer + subject regexp).
+	// KeylessIdentities are Sigstore keyless identities: an exact issuer and
+	// either an exact subject or a subjectRegExp that must match the whole
+	// certificate subject.
 	KeylessIdentities []KeylessIdentity `json:"keylessIdentities,omitempty"`
 	// RequiredAttestations are in-toto predicate types that must be present and pass.
 	RequiredAttestations []string `json:"requiredAttestations,omitempty"`
@@ -218,9 +220,21 @@ type ScanPolicySpec struct {
 }
 
 // KeylessIdentity is a Sigstore keyless signer identity.
+// +kubebuilder:validation:XValidation:rule="has(self.subject) != has(self.subjectRegExp)",message="set exactly one of subject (exact) or subjectRegExp"
 type KeylessIdentity struct {
-	Issuer  string `json:"issuer"`
-	Subject string `json:"subject"`
+	// Issuer is the OIDC issuer, matched exactly.
+	// +kubebuilder:validation:MinLength=1
+	Issuer string `json:"issuer"`
+	// Subject is the certificate subject, matched exactly (for example
+	// https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
+	// Set Subject or SubjectRegExp, not both.
+	// +kubebuilder:validation:MinLength=1
+	Subject string `json:"subject,omitempty"`
+	// SubjectRegExp is an RE2 regexp that must match the whole certificate
+	// subject (it is anchored when rendered), for several workflows or
+	// branches. Escape dots.
+	// +kubebuilder:validation:MinLength=1
+	SubjectRegExp string `json:"subjectRegExp,omitempty"`
 }
 
 // ScanPolicyStatus reports the generated Kyverno policy.
@@ -299,6 +313,9 @@ type GatewayPolicyList struct {
 
 // ArgConstraint restricts a tool argument.
 type ArgConstraint struct {
+	// Pattern is an RE2 regexp that the whole value must match (it is
+	// anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
+	// string is matched as its JSON text.
 	Pattern   string   `json:"pattern,omitempty"`
 	Enum      []string `json:"enum,omitempty"`
 	MaxLength int      `json:"maxLength,omitempty"`

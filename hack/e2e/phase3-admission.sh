@@ -97,6 +97,7 @@ done
 
 log "install CRDs, run the operator, apply a ScanPolicy"
 kubectl apply -f "$ROOT/deploy/helm/cigua/crds" >/dev/null
+"$ROOT/hack/e2e/crd-rules.sh"
 "$BIN/cigua-operator" --metrics-bind-address=0 --health-probe-bind-address=0 >"$WORK/operator.log" 2>&1 &
 OP_PID=$!
 cat > scanpolicy.yaml <<SP

@@ -364,8 +364,11 @@ findings `CG-POS-020` (critical id with detection only) and `CG-POS-021`.
 | Variable | Meaning |
 |---|---|
 | `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for |
-| `CIGUA_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls. The key's name is recorded as the approver |
+| `CIGUA_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls, and grant or quarantine. The key's name is recorded as the approver. They cannot scan or act for an agent: `/v1/scan`, `/v1/scan/message` and `/v1/toolcall` answer 403 |
 
+- A token may appear only once across `CIGUA_API_KEYS`,
+  `CIGUA_APPROVER_KEYS` and `CIGUA_QUERY_KEYS`; otherwise the guard (and the
+  worker) refuses to start.
 - With no key configured, the Scan API refuses every `/v1` call unless it
   listens on a loopback address or the guard runs with
   `-allow-unauthenticated-scan-api`. `/healthz` always answers.

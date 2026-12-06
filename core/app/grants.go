@@ -186,10 +186,17 @@ func (l *GrantLedger) use(ctx context.Context, g domain.Grant, call domain.ToolC
 		l.uses = map[string]*grantUse{}
 	}
 	k := l.useKey(g, call)
+	now := l.Clock.Now()
 	u, ok := l.uses[k]
 	if !ok {
-		u = &grantUse{first: l.Clock.Now()}
+		u = &grantUse{first: now}
 		l.uses[k] = u
+	}
+	// Find and Use run under separate locks: concurrent calls can all have
+	// found the grant before any used it. Check again under this lock, so the
+	// last call cannot be spent twice (SEC-01, as the shared store's claim).
+	if (g.MaxCalls > 0 && u.calls >= g.MaxCalls) || (g.TTL > 0 && now.Sub(u.first) > g.TTL) {
+		return false
 	}
 	u.calls++
 	return true

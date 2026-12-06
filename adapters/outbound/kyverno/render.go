@@ -8,6 +8,7 @@ package kyverno
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -135,7 +136,11 @@ func cosignAttestor(s v1alpha1.ScanPolicySpec) (map[string]any, error) {
 	case len(s.KeylessIdentities) > 0:
 		var ids []any
 		for _, id := range s.KeylessIdentities {
-			ids = append(ids, map[string]any{"issuer": id.Issuer, "subjectRegExp": id.Subject})
+			rendered, err := keylessIdentity(id)
+			if err != nil {
+				return nil, err
+			}
+			ids = append(ids, rendered)
 		}
 		cosign["keyless"] = map[string]any{"identities": ids}
 		cosign["ctlog"] = map[string]any{"url": "https://rekor.sigstore.dev"}
@@ -143,6 +148,27 @@ func cosignAttestor(s v1alpha1.ScanPolicySpec) (map[string]any, error) {
 		return nil, fmt.Errorf("publicKeys or keylessIdentities required")
 	}
 	return map[string]any{"name": attestorName, "cosign": cosign}, nil
+}
+
+// keylessIdentity pins a signer by its exact issuer and either its exact
+// subject or a regexp over the whole subject (B172).
+func keylessIdentity(id v1alpha1.KeylessIdentity) (map[string]any, error) {
+	switch {
+	case id.Issuer == "":
+		return nil, fmt.Errorf("keyless identity: issuer is required")
+	case (id.Subject == "") == (id.SubjectRegExp == ""):
+		return nil, fmt.Errorf("keyless identity: set exactly one of subject (exact) or subjectRegExp")
+	case id.Subject != "":
+		return map[string]any{"issuer": id.Issuer, "subject": id.Subject}, nil
+	}
+	// The pattern must compile on its own, so wrapping it cannot change its
+	// grouping. cosign matches subjectRegExp unanchored: without the anchors,
+	// a pattern for org/repo would also admit org/repo-evil or a branch
+	// named main-x.
+	if _, err := regexp.Compile(id.SubjectRegExp); err != nil {
+		return nil, fmt.Errorf("keyless identity subjectRegExp %q: %w", id.SubjectRegExp, err)
+	}
+	return map[string]any{"issuer": id.Issuer, "subjectRegExp": "^(?:" + id.SubjectRegExp + ")$"}, nil
 }
 
 func toAny(ss []string) []any {

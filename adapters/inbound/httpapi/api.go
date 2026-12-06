@@ -71,9 +71,9 @@ func (a *API) routes() routes {
 	if a.Engine == nil {
 		return rs
 	}
-	rs.add("POST /v1/scan", a.auth(a.scan))
-	rs.add("POST /v1/scan/message", a.auth(a.message))
-	rs.add("POST /v1/toolcall", a.auth(a.toolcall))
+	rs.add("POST /v1/scan", a.agentAuth(a.scan))
+	rs.add("POST /v1/scan/message", a.agentAuth(a.message))
+	rs.add("POST /v1/toolcall", a.agentAuth(a.toolcall))
 	rs.add("POST /v1/plans", a.auth(a.submitPlan))
 	rs.add("POST /v1/grants", a.auth(a.createGrant))
 	rs.add("POST /v1/quarantine", a.auth(a.quarantine))
@@ -126,6 +126,21 @@ func (a *API) queryAuth(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// agentAuth admits callers that act as an agent: application keys, and the
+// keyless local API. Approver keys decide approvals, grants and quarantines;
+// they never scan or make tool calls, so the rights of the principal kinds
+// stay disjoint (security-critical code §3) and a human's key cannot drive an
+// agent's calls or record content in its flow state.
+func (a *API) agentAuth(h http.HandlerFunc) http.HandlerFunc {
+	return a.auth(func(w http.ResponseWriter, r *http.Request) {
+		if p, has := principalOf(r); has && p.Approver {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "approver keys decide approvals, grants and quarantines; they cannot scan or act for an agent"})
+			return
+		}
+		h(w, r)
+	})
 }
 
 func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {

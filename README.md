@@ -266,7 +266,7 @@ release checksums.
 **Develop:**
 
 ```sh
-make ci            # vet, arch-lint, maturity-gate, build, tests
+make ci            # vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
 make lint          # golangci-lint (depguard layer rules, gosec)
 make policy-test   # Rego unit tests
 make coverage      # coverage ratchet (core, adapters)
@@ -415,7 +415,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | Suite | Proves |
 |---|---|
 | `go test ./cmd/cigua -run TestPhase2ExitCriterion` | A malicious pickle or poisoned MCP config fails CI |
-| `hack/e2e/phase3-admission.sh` | Kyverno on kind denies unsigned, unscanned and failed-scan model images |
+| `hack/e2e/phase3-admission.sh` | Kyverno on kind denies unsigned, unscanned and failed-scan model images; the ScanPolicy CRD refuses an ambiguous keyless identity (`crd-rules.sh`) |
 | `go test ./adapters/inbound/guard -run 'Bypasses'` · `make fuzz` | 54 inspection-bypass regressions stay closed; a marker in any string of any JSON body reaches a detector or the body is refused (`FuzzCanary`) |
 | `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors; no compressed-body bypass; exfiltration and typosquat blocking (16 checks) |
 | `hack/e2e/phase5-agents.sh` | Goal hijack via MCP tool result blocked; approvals; zero trust |
@@ -436,6 +436,7 @@ Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
 | `go test ./internal/wiring -run TestChaos` | A real gRPC detector made slow, failing, killed and restarted: tool calls block, chat does not, every inspection ends within 2 s, detection resumes |
 | `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
 | `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
+| `hack/chart-netpol-test.sh` | The guard's NetworkPolicy admits ext_proc only from the gateway's proxies, narrows the Scan API when asked, and the chart refuses an empty gateway list |
 | `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
 | `hack/eval/agentdojo` (`uv run python replay.py`, `make agentdojo-gate`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny leaves 6 of 152 replayable attacks scored as successes (all from calls held but never run), against 142 of 152 with no guard; `--flow-match explained` lets no attacker privileged or egress call run; two replays write the same bytes; the gate fails on any regression against the committed baseline |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
@@ -526,9 +527,15 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
 **Started:**
 - Follow-up of the hardening review of 2026-12-04
   ([session record](docs/sessions/2026-12-04-hardening-review.md)). The review
-  mapped a year of research to the code, and 67 gaps are open
+  mapped a year of research to the code. The small fixes shipped on
+  2026-12-06: approver keys can no longer act for an agent, duplicate API
+  keys stop the guard, two more agent credential headers are removed, a
+  grant's last call is spent once, admission and keyless signer checks fail
+  closed, argument patterns must match the whole value, an unknown flow mode
+  is refused, every fuzz target runs, and the
+  chart gives the guard a NetworkPolicy. 58 gaps are open
   ([backlog](docs/backlog.md) B144–B210). The most serious: the guard's
-  ext_proc port needs a NetworkPolicy and mTLS
+  ext_proc port still needs mTLS
   ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)), and flow control
   does not yet see the results of tools that the model provider runs (B154).
   Five ADRs (0042–0046) and SEC-21 to SEC-27 are proposed.

@@ -58,6 +58,11 @@ The Helm chart installs the guard, operator, worker and optional console:
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 ```
 
+The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
+namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
+(Envoy Gateway's Gateway namespace mode, another gateway), name them:
+`--set-json 'guard.networkPolicy.extprocFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-gateway-ns"}}}]'`.
+
 Production setup, high availability and air-gapped installs are in
 [operations](operations.md).
 

@@ -289,7 +289,11 @@ keys. Cigua has two kinds:
 - **API keys** (`CIGUA_API_KEYS`) for applications and agents. They can ask
   for decisions but never approve.
 - **Approver keys** (`CIGUA_APPROVER_KEYS`) for people. The approver recorded
-  in the audit trail is the key's name.
+  in the audit trail is the key's name. They cannot ask for decisions, so the
+  person who approves a call cannot also make it.
+
+Give each key its own token: the guard refuses to start when a token
+appears twice.
 
 Stop the local guard in the second terminal with `Ctrl+C`, then start
 `cigua-guard` there with the same policy:
@@ -497,6 +501,8 @@ unset CIGUA_APPROVER_KEY
 | Every tool call is blocked with `CG-AG-004` and `no AgentPolicy for identity` | The agent id is not covered by any `AgentPolicy`. Check `--agent` against the policy's `agents` globs. |
 | `invalid or missing API key` | Send `authorization: Bearer <key>`, or set `CIGUA_APPROVER_KEY` for the CLI. |
 | `this API key is not an approver key` | You used an API key. Approvals and quarantine need a key from `CIGUA_APPROVER_KEYS`. |
+| `approver keys decide approvals, grants and quarantines; they cannot scan or act for an agent` | You sent a scan or tool call with an approver key. Use the agent's API key. |
+| `API keys "…" and "…" have the same token` | Two keys share a token. Give each one its own. |
 | The approved call still needs approval | The arguments differ from the approved ones, or the approval was already used or expired. |
 | `cigua approvals` gets a 404 | You pointed `--api` at the local guard. Approvals are served by `cigua-guard` (step 9). |
 | A tool result with an injection is allowed | The detector didn't recognize it. Use a measured detector plugin and turn on information-flow control (see the note in step 6). |

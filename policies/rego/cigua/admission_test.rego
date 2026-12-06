@@ -19,3 +19,25 @@ test_missing_signature_denies if {
 test_failed_scan_denies if {
 	not admission.decision.allowed with input as {"required": [scan], "problems": [], "attestations": [{"predicate_type": scan, "predicate": {"passed": false}}]}
 }
+
+# B169: a scan attestation without `passed` is not a passing scan.
+test_scan_without_passed_denies if {
+	not admission.decision.allowed with input as {"required": [scan], "problems": [], "attestations": [{"predicate_type": scan, "predicate": {}}]}
+}
+
+test_redteam_without_passed_denies if {
+	not admission.decision.allowed with input as {"required": [scan], "problems": [], "attestations": [{"predicate_type": scan, "predicate": {"passed": true}}, {"predicate_type": "https://cigua.dev/attestation/redteam/v1", "predicate": {}}]}
+}
+
+# B169: with nothing required, nothing would be checked.
+test_nothing_required_denies if {
+	d := admission.decision with input as {"required": [], "problems": [], "attestations": []}
+	not d.allowed
+	some r in d.reasons
+	contains(r, "no attestation is required")
+}
+
+# B169: an attestation that fails verification denies.
+test_problem_denies if {
+	not admission.decision.allowed with input as {"required": [scan], "problems": ["attestation 1: signature: unknown key"], "attestations": [{"predicate_type": scan, "predicate": {"passed": true}}]}
+}

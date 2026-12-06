@@ -88,6 +88,11 @@ paths:
       operationId: scan
       tags: [scan]
       summary: Inspect one piece of text in a direction.
+      # Application keys only: approver keys decide approvals and cannot act
+      # as an agent (security-critical code §3).
+      security:
+        - bearerAuth: [application]
+        - {}
       requestBody:
         required: true
         content:
@@ -111,6 +116,11 @@ paths:
       operationId: scanMessage
       tags: [scan]
       summary: Inspect a whole protocol message (an LLM, MCP or A2A request or response body).
+      # Application keys only: approver keys decide approvals and cannot act
+      # as an agent (security-critical code §3).
+      security:
+        - bearerAuth: [application]
+        - {}
       requestBody:
         required: true
         content:
@@ -138,6 +148,11 @@ paths:
         verdict that carries only `action` and `reasons`. A call that needs a
         human answers `require_approval` with `approval_id`; repeat the same
         call after the approval is decided.
+      # Application keys only: approver keys decide approvals and cannot act
+      # as an agent (security-critical code §3).
+      security:
+        - bearerAuth: [application]
+        - {}
       requestBody:
         required: true
         content:

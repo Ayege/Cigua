@@ -125,6 +125,13 @@ test_flow_monitor_only_reports if {
 	count(d.flow.hits) == 1
 }
 
+# B171: an unknown mode is strict, never off.
+test_flow_unknown_mode_is_strict if {
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": {"mode": "block", "class": "privileged", "untrusted": true, "tainted_name": true, "tainted_args": [], "off_allowlist": []}}
+	d.action == "block"
+	d.flow.mode == "strict"
+}
+
 test_flow_no_untrusted_no_hits if {
 	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": {"mode": "strict", "class": "egress", "untrusted": false, "tainted_name": false, "tainted_args": [], "off_allowlist": ["x.example"]}}
 	d.action == "allow"
@@ -182,4 +189,22 @@ test_flow_store_error_holds_sensitive_calls if {
 	contains(r, "could not be read (fail closed)")
 	read := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"class": "read", "store_error": true})}
 	read.action == "allow"
+}
+
+# B172: an argument pattern must match the whole value, not a part of it.
+pattern_pol(pattern) := {"name": "p", "agents": [], "allow": [{"server": "*", "tool": "lookup", "args": {"id": {"pattern": pattern, "enum": [], "max_length": 0, "deny": []}}}], "deny": [], "require_approval": [], "default_action": "block", "allowed_peers": []}
+
+pattern_call(v) := {"agent": "a", "server": "s", "tool": "lookup", "arguments": {"id": v}, "protocol": "MCP"}
+
+test_pattern_must_match_whole_value if {
+	agent.decision.action == "allow" with input as {"call": pattern_call("12345"), "policy": pattern_pol("[0-9]+")}
+	every v in ["1; DROP TABLE users", "abc1", "1 "] {
+		agent.decision.action == "block" with input as {"call": pattern_call(v), "policy": pattern_pol("[0-9]+")}
+	}
+	agent.decision.action == "allow" with input as {"call": pattern_call("42"), "policy": pattern_pol("^[0-9]{1,10}$")}
+}
+
+# Wrapping must not turn an invalid pattern into one that matches anything.
+test_invalid_pattern_blocks if {
+	agent.decision.action == "block" with input as {"call": pattern_call("anything"), "policy": pattern_pol("a)|(?:.*")}
 }

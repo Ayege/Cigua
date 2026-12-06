@@ -44,7 +44,7 @@ invariants each area must keep; review those pull requests with the
 ## Development
 
 ```sh
-make ci            # what CI runs: vet, arch-lint, maturity-gate, build, tests
+make ci            # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
 make lint          # golangci-lint v2 (depguard, gosec)
 make policy-test   # Rego unit tests
 make generate      # protobuf stubs, deepcopy, CRDs

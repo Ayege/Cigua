@@ -123,8 +123,9 @@ places where the code does not yet meet this decision:
   (B149).
 - **§3, duplicate keys:** keys that differ only in case, or that contain
   NUL, are not treated as duplicates (B148).
-- **§8:** `FuzzCanary` fuzzes requests only, and some canary cases in
-  `bypass_test.go` cannot fail (B203).
+- **§8:** `FuzzCanary` fuzzes requests only (B203). The `bypass_test.go`
+  cases that could not fail (`esc()` replaced each word with itself) were
+  fixed on 2026-12-06, with `TestEscEscapes` as the mutation check.
 
 The planned rule that closes the reply-side gaps is SEC-22 (proposed,
 [ADR-0012 amendment](0012-expansion-security-baseline.md#amendment-2026-12-04-proposed-sec-21-to-sec-27)).

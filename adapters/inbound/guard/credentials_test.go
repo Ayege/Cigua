@@ -51,6 +51,31 @@ func TestUpstreamCredentialIsInjected(t *testing.T) {
 	}
 }
 
+// TestAgentCredentialHeadersAreAllDropped: every header that can carry the
+// agent's own credential is removed on a credential route (critical-code §5),
+// including cookies and Azure API Management keys (B166).
+func TestAgentCredentialHeadersAreAllDropped(t *testing.T) {
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	e := brokerEngine(t, b)
+	out := e.Request(context.Background(), Meta{Route: "crm", Path: "/mcp", Agent: "spiffe://a/b", Session: "t1"}, []byte(lookupCall))
+	if out.Action != domain.ActionAllow {
+		t.Fatalf("action %v (%v)", out.Action, out.Reasons)
+	}
+	removed := map[string]bool{}
+	for _, h := range out.RemoveHeaders {
+		removed[h] = true
+	}
+	for h := range out.SetHeaders {
+		removed[h] = true // replaced by the minted credential
+	}
+	for _, h := range []string{"authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key",
+		"ocp-apim-subscription-key", "cookie", "x-amz-security-token"} {
+		if !removed[h] {
+			t.Errorf("%s is forwarded beside the minted credential", h)
+		}
+	}
+}
+
 func TestCredentialMintingFailsClosed(t *testing.T) {
 	cases := map[string]*fakes.Broker{
 		"broker refuses":         {Err: errors.New("denied: no grant")},
