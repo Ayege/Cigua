@@ -17,7 +17,7 @@ new ADR that supersedes it and update the old one's status.
 | [0009](0009-cigua-bench.md) | Cigua Bench methodology and dataset admission | Accepted |
 | [0010](0010-normalization-pre-pass.md) | Obfuscation normalization pre-pass | Accepted |
 | [0011](0011-threat-intel-feed.md) | Threat-intel feed for AI packages and MCP servers | Accepted |
-| [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted |
+| [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted (SEC-21 to SEC-27 proposed 2026-12-04) |
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
 | [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
@@ -44,3 +44,8 @@ new ADR that supersedes it and update the old one's status.
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
 | [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Proposed |
+| [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Proposed |
+| [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Proposed |
+| [0044](0044-session-identity.md) | Session identity the agent cannot choose | Proposed |
+| [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Proposed |
+| [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Proposed |

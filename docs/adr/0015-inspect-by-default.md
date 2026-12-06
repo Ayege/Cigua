@@ -102,3 +102,29 @@ call under a made-up name, and tool calls from identities with no
 - **Refuse to start without API keys.** Rejected: the liveness probe and
   ext_proc share the process. Locking the API has the same effect and keeps
   the pod healthy.
+
+## Known gaps (2026-12-04 hardening review)
+
+The [hardening review](../sessions/2026-12-04-hardening-review.md) found
+places where the code does not yet meet this decision:
+
+- **§3, upstream replies:** a reply that fails strict JSON parsing (BOM,
+  UTF-16/32, `NaN`, trailing bytes) and is not NDJSON is inspected as raw
+  text instead of being refused. Tool calls in it are not authorized, and an
+  MCP result in it is not labelled untrusted (B144). Requests are refused as
+  §3 says.
+- **§4, streams:** SSE framing does not strip a leading BOM or split on a
+  bare CR (B145). A JSON reply labelled `text/event-stream` is not read
+  (B146). Some tool-call shapes are not authorized: Chat `custom` calls,
+  `local_shell_call`, `shell_call`, `computer_call` and `apply_patch_call`
+  (B147).
+- **§1:** a Chat stream tool-call entry without a `function` object is
+  skipped, not inspected (B147). Top-level JSON strings are not walked
+  (B149).
+- **§3, duplicate keys:** keys that differ only in case, or that contain
+  NUL, are not treated as duplicates (B148).
+- **§8:** `FuzzCanary` fuzzes requests only, and some canary cases in
+  `bypass_test.go` cannot fail (B203).
+
+The planned rule that closes the reply-side gaps is SEC-22 (proposed,
+[ADR-0012 amendment](0012-expansion-security-baseline.md#amendment-2026-12-04-proposed-sec-21-to-sec-27)).

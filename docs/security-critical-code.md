@@ -11,6 +11,39 @@ Requirement ids (SEC-01 … SEC-20) are defined in
 [expansion-plan.md](expansion-plan.md#2-strict-security-baseline-sec-01sec-20); threat ids (T…)
 in [threat-model.md](threat-model.md).
 
+## Open gaps against these invariants (2026-12-04)
+
+The [hardening review](sessions/2026-12-04-hardening-review.md) applied a
+143-item checklist to the areas below. These invariants do not yet hold as
+written. Each gap has a backlog item
+([backlog](backlog.md#hardening-review-2026-12-04)) with file and line, and
+the area's invariant stays the target.
+
+| Area | Invariant | Gap | Backlog |
+|---|---|---|---|
+| 1 | Undecodable input is never passed through; content is inspected by default | A reply that fails strict JSON parsing is inspected as raw text. SSE framing drops events after a BOM or with bare-CR line ends. A JSON reply labelled as a stream is not read. Some tool-call shapes are never authorized. Case-variant duplicate keys pass. Top-level JSON strings are not walked | B144–B149 |
+| 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
+| 2 | Labels are decided in the core, and untrusted content taints | Provider-run tool results in responses are labelled `model`. Role-less Responses history items are labelled user | B154, B155 |
+| 2 | Egress after untrusted content goes only to allowlisted destinations | The destination parser disagrees with URL parsers (comma userinfo, backslash, `//host`, bare IP, IDN, unlisted TLDs) | B156 |
+| 2 | An approval authorizes exactly one identical call; an agent's own key never approves | Hash collisions (integers above 2^53, duplicate keys in `arguments`). The self-approval check compares a key name with a SPIFFE id | B159, B161 |
+| 2 | A grant's last call cannot be spent twice | The in-memory ledger checks and increments separately. Budgets are per client-chosen session | B160, B158 |
+| 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
+| 3 | Three principal kinds with disjoint rights | Approver keys reach agent routes. Query keys reach feedback. A token in two lists resolves by order | B163, B164 |
+| 4 | Bearer token only in the `Authorization` header | Query and body tokens are not refused | B165 |
+| 5 | Whatever credential the agent sent is removed | `cookie` and `ocp-apim-subscription-key` are kept. Body-less requests are not handled. The broker error text reaches the agent | B166–B168 |
+| 5 | Minted credentials reach only the forwarded request | Any caller of the unauthenticated ext_proc port receives them | B188 |
+| 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed. An unknown `flow.mode` in a file config disables flow control | B170, B171 |
+| 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
+| 9 | Artifacts are admitted only with verified signatures and attestations | A missing `passed` field admits. An empty requirement list admits. Keyless subjects are unanchored regexes. Kyverno and SPIRE charts are unpinned | B169, B172, B176 |
+| 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Replies are not validated. Redacted text is forwarded verbatim. Span units differ. A sampling plugin reports clean | B178–B181, B185, B43 |
+| 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
+| Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `esc()` in `bypass_test.go` is a no-op. Four fuzz targets are not in `make fuzz` | B203, B204 |
+
+The guard's own edge is not one of the areas above, but every area depends
+on it. The ext_proc port has no credentials and no NetworkPolicy, and
+identity headers are trusted from any caller (B188–B191, [ADR-0042](adr/0042-authenticated-guard-edge.md)).
+
 ## 1. Runtime guard (inline path)
 
 `adapters/inbound/guard/` (`guard.go`, `parts.go`, `protocol.go`,

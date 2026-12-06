@@ -53,3 +53,31 @@ differ.
   rows and e2e security assertions.
 - Security reviews check against one list.
 - Users get the same guarantees from every new feature.
+
+## Amendment (2026-12-04, proposed): SEC-21 to SEC-27
+
+The hardening review of 2026-12-04
+([session record](../sessions/2026-12-04-hardening-review.md)) found that most
+open gaps fall into seven classes that SEC-01 to SEC-20 do not name. Each class
+showed up in this year's advisories for Envoy, gRPC, OPA-Envoy, the MCP SDKs,
+Kyverno and model scanners:
+
+- parser differentials;
+- authorization inputs read from client headers;
+- trusted plugin output;
+- skips reported as clean;
+- tests that cannot fail.
+
+The proposed rules are in [expansion-plan.md §2](../expansion-plan.md#2-strict-security-baseline-sec-01sec-20):
+
+- SEC-21: every inbound security port authenticates its caller.
+- SEC-22: one strict parser per wire format, in both directions.
+- SEC-23: destination and identity parsing match the consumer's parser.
+- SEC-24: policy inputs come from the gateway, not the client.
+- SEC-25: a plugin's output is untrusted input.
+- SEC-26: "not inspected" is never "clean".
+- SEC-27: a security test must fail without its control.
+
+They become part of the baseline when this amendment is accepted. Until
+then, the open gaps are tracked as B144 to B210 in
+[backlog.md](../backlog.md#hardening-review-2026-12-04).

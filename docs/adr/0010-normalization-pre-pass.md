@@ -120,3 +120,21 @@ traffic pays nothing extra (`core/app/cipher.go`).
   0.25 → 0.69, reverse 0.50 → 0.78. Bench has `rot13` and `reverse`
   mutations.
 
+
+## Known gaps (2026-12-04 hardening review)
+
+Found by the [hardening review](../sessions/2026-12-04-hardening-review.md):
+
+- The set of stripped format characters is a hand-written list. It misses
+  the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), U+206A–206F,
+  U+FFF9–FFFB and others (B182). Planned: define the set as Unicode
+  `Default_Ignorable_Code_Point`, plus explicit extras, with a drift test.
+- Look-alike folding has no Armenian, and misses some Greek letters (B183).
+- Base64 is decoded only as a separate word, not inside compact JSON
+  values or `data:` URIs, and decoded text is not folded again (B184).
+- The agent-config scanner has a normalizer of its own, and Bench does not
+  window content the way the guard does. So "the guard and Bench see the
+  same text" does not hold yet (B186).
+- Item 3 holds for variant detections. Redaction can still miss PII through
+  plugin output, which is covered by [ADR-0046](0046-plugin-output-is-untrusted.md)
+  (B179, B180).

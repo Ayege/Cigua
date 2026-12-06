@@ -84,7 +84,7 @@ minutes (one hour of grace). Policy-grant counters are kept.
 | Console query key (`console.queryKeySecret`) | Add a new key to `store.queryKeysSecret`, update the console Secret, roll the console, remove the old key |
 | Console API tokens (`console.apiTokensSecret`, key `tokens`) | Tokens are a comma-separated list. Add the new token, roll the console, move the Backstage proxy, remove the old one |
 | Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
-| Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy |
+| Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy. Known gaps: the generated Kyverno policy matches the subject as an unanchored regular expression (B172), and only the policy bundle embedded in the binary is signed (B170, [ADR-0045](adr/0045-signed-policy-bundles.md)) |
 
 ## Backups
 

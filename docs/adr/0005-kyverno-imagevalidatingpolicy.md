@@ -46,3 +46,18 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
   and violates the "mature tools only" principle.
 - **Uploading test signatures to public Rekor** from local runs: publishes
   data externally; not done without the maintainer's approval.
+
+## Known gaps (2026-12-04 hardening review)
+
+Found by the [hardening review](../sessions/2026-12-04-hardening-review.md):
+
+- Keyless identities are rendered as `subjectRegExp` with the configured
+  subject as the pattern. That is an unanchored match, so a subject that
+  merely contains the configured one also verifies (B172). Planned: render
+  the exact `subject`, and add a separate field for wildcards.
+- The e2e suites install the Kyverno and SPIRE charts unpinned. The Kyverno
+  version decides which cosign it vendors, and cosign had an advisory on
+  2026-12-03 (GHSA-m887) (B176). Planned: pin both, with a floor.
+- The Rego admission rule admits a scan attestation that has no `passed`
+  field, and ignores reported problems and an empty requirement list (B169).
+  The generated Kyverno policy does not have this gap.
