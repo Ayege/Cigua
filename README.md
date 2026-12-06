@@ -524,6 +524,14 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   pre-registered models and a second review of the tool classes.
 
 **Started:**
+- Follow-up of the hardening review of 2026-12-04
+  ([session record](docs/sessions/2026-12-04-hardening-review.md)). The review
+  mapped a year of research to the code, and 67 gaps are open
+  ([backlog](docs/backlog.md) B144–B210). The most serious: the guard's
+  ext_proc port needs a NetworkPolicy and mTLS
+  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)), and flow control
+  does not yet see the results of tools that the model provider runs (B154).
+  Five ADRs (0042–0046) and SEC-21 to SEC-27 are proposed.
 - Phase 14, v1.0 hardening
   ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
   - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);
@@ -590,7 +598,7 @@ Open decisions are in the
 | [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Cigua Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
 | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) | Parity, plans, deferred items and every change |
-| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md), [black-box test and gap closure](docs/sessions/2026-12-02-gap-closure.md) | Security design, decisions, open items |
+| [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md), [black-box test and gap closure](docs/sessions/2026-12-02-gap-closure.md), [hardening review](docs/sessions/2026-12-04-hardening-review.md) | Security design, decisions, open items |
 
 <details>
 <summary>Repository layout</summary>

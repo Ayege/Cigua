@@ -205,3 +205,46 @@ egress call run in explained mode and 20 in taint mode (an e-mail id the
 attacker computed, which no content carried). Six AgentDojo "successes"
 remain in both modes: slack `injection_task_5` is scored from the calls the
 model emitted, and those calls were held and never ran.
+
+## Known gaps (2026-12-04 hardening review)
+
+The [hardening review](../sessions/2026-12-04-hardening-review.md) found
+four conditions that the guarantee ("an injected instruction cannot fill a
+privileged or egress call with a value it supplied verbatim, in the same
+agent session") needs, which the code does not yet meet. Until they are
+closed, the guarantee holds only for client-run tools, gateway-set sessions
+and destinations written as `scheme://host`.
+
+1. **Provider-run tool results are labelled `model`.** Results of tools that
+   the provider runs arrive in the response, and stay RESPONSE content:
+   Anthropic `web_fetch`, `web_search`, `code_execution` and
+   `mcp_tool_result`, and Responses `mcp_call`. A client tool call later in
+   the same response is decided against a session that has not read
+   untrusted content (B154). Role-less Responses history items
+   (`function_call`, `reasoning`) are labelled user, so in explained mode
+   they can explain a value (B155). An MCP reply that the guard cannot parse
+   strictly is inspected as RESPONSE text (B144).
+2. **The client chooses the session.** A new session id starts clean (B158).
+   [ADR-0044](0044-session-identity.md) proposes a session the agent cannot
+   pick.
+3. **Destination parsing differs from URL parsers.** Userinfo with a comma
+   or semicolon yields the wrong host. Backslash schemes, `//host`, bare IP
+   addresses with a path, IDN hosts and TLDs outside a fixed list yield no
+   destination, so the egress allowlist never sees them (B156, SEC-23
+   proposed).
+4. **The MCP server that policy matches comes from a client header** unless
+   the gateway sets it (B162, [ADR-0043](0043-policy-inputs-from-the-gateway.md)).
+
+The two amendments also disagree about trusted labels:
+
+- Amendment 1 says "a caller cannot mark content trusted".
+- Amendment 2 §2 says the SDK path "trusts the labels the caller sends".
+
+The code follows amendment 2. `POST /v1/scan` copies the caller's attributes,
+and `role=system` is labelled trusted. A tool-result direction still wins,
+so this affects PROMPT-direction content only. One of the two sentences has
+to change: either `role=system` on the Scan API needs an operator-granted
+right, or amendment 1's sentence goes.
+
+Approval hashes collide for integers above 2^53 and for duplicate keys inside
+`arguments` (B159). This matters for exact-argument approvals (ADR-0039).

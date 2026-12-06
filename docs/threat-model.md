@@ -1,7 +1,7 @@
 # Threat model
 
 Status: **refreshed for v1.0 hardening (Phase 14, 2026-12-03)**; first written
-after Phases 1–8 (2026-12-01). Method: STRIDE per trust boundary. Each mitigation names where it is implemented and how it is tested.
+after Phases 1–8 (2026-12-01). Method: STRIDE per trust boundary. Each mitigation names where it is implemented and how it is tested. Mitigations that the 2026-12-04 hardening review found do not yet hold as written are listed under [Known gaps](#known-gaps-from-the-hardening-review-2026-12-04).
 
 ## What Cigua protects
 
@@ -140,6 +140,18 @@ Rows become live (moved to the table above with their verifying test) when the p
 | T126 | 7 | I | Cross-tenant exposure in fleet or console | Tenant from identity only; isolation e2e | 22 |
 | T127 | 6 | E | Privilege escalation through the console | Rego authZ; approvals for policy changes; optional two-person rule | 22 |
 | T144 | build | T | Cigua fine-tuned model poisoned through training data or field labels | Openly licensed data with data cards, reproducible CI training, signed modelcars, Bench gate, labels never weaken BLOCK without review (ADR-0017) | cigua-models |
+| T189 | 1 | S/E | A pod in the cluster opens an ext_proc stream to the guard, names any agent through XFCC, and gets a credential minted, approvals spent and decisions recorded in that agent's name | NetworkPolicy and mTLS on the ext_proc port; identity headers only from the authenticated gateway ([ADR-0042](adr/0042-authenticated-guard-edge.md), SEC-21; B188, B189) | 14 |
+| T190 | 1 | T/E | A client sets `x-cigua-peer`, `x-cigua-route` or `x-cigua-session` to pick a lenient AgentPolicy server, a profile, or a clean flow session | Server and route from Envoy attributes; client copies removed before ext_proc; session from a source the agent cannot pick ([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md), [ADR-0044](adr/0044-session-identity.md); B158, B162, B191) | 14 |
+| T191 | 4 | T | A hostile upstream or MCP server sends a reply its client reads (BOM, UTF-16, `NaN`, trailing bytes, a wrong Content-Type, bare-CR SSE) but the guard reads as raw text or not at all, so tool calls and untrusted content escape authorization and taint | Strict reply parsing, never a raw-text fallback for a body that claims JSON or a stream (SEC-22; B144–B146) | 14 |
+| T192 | 4 | E | A tool call in a shape the guard does not know (Chat `custom`, `local_shell_call`, `shell_call`, `computer_call`, `apply_patch_call`) is executed by the client without authorization | Every shape in the call walkers; a table test per provider reference (B147) | 14 |
+| T193 | 4 | T | A provider-run tool (web fetch, code execution, remote MCP) returns attacker content in the response. The content is labelled `model`, and a later client tool call is decided against a clean session | Response-side tool results labelled untrusted; optional policy to refuse hosted egress tools (B154, ADR-0016 known gaps) | 14 |
+| T194 | 1/4 | I | Data leaves through a destination that the guard parses differently from the HTTP client: userinfo with `,` or `;`, a backslash, `//host`, a bare IP, an IDN host, a new TLD | WHATWG-compatible destination parsing that fails closed (SEC-23; B156) | 14 |
+| T195 | 1 | T | Two different calls share an approval hash (integers above 2^53, duplicate keys inside `arguments`), so one approval runs a different call | Exact numbers, and duplicates refused before hashing (B159) | 14 |
+| T196 | 2 | T/I | A compromised or impersonated plugin forges detections, scores or a "redacted" body that rewrites the reply, or a span-unit mismatch leaves PII unmasked | Plugin output validated; redaction rebuilt by the guard; byte spans; mTLS to plugins ([ADR-0046](adr/0046-plugin-output-is-untrusted.md), SEC-25; B178–B180) | 14 |
+| T197 | 1 | T | Padding pushes an injection outside the windows a detector samples, or past its token limit, and the detector reports clean | Detectors cover all input or report it as uninspected; the failure mode applies (SEC-26; B185, B187) | 14 |
+| T198 | 5 | T/E | A model file hides a dangerous global from the pickle scanner (a stack decoy, a memo shift) or in a member the scanner skips silently, and is admitted | Stack-accurate opcode walk; "not scanned" findings; strict upstream scanners (B196–B198) | 14 |
+| T199 | 5 | E | An attestation without `passed`, an empty requirement list or a regex-matched keyless subject admits an artifact | `not x == true` in Rego; a non-empty requirement list; exact keyless `subject` (B169, B172) | 14 |
+| T200 | 6 | E | A tenant-namespace AgentPolicy, SecurityProfile, GatewayPolicy or AgentQuarantine changes decisions or pod labels in other namespaces | Policies read from the policy namespace only, or matching scoped to the object's namespace, depending on the tenancy model (B193) | 14 |
 
 ## Residual risks and open items
 
@@ -156,6 +168,28 @@ Rows become live (moved to the table above with their verifying test) when the p
   Scorecard and CLOMonitor wait for a public repository. Session state is per
   replica (B24): without session affinity a multi-turn attack spread over
   replicas is assessed in parts.
+
+## Known gaps from the hardening review (2026-12-04)
+
+The [hardening review](sessions/2026-12-04-hardening-review.md) checked the
+mitigations above against the code and this year's research. Where a
+mitigation does not yet hold as written, it is listed here with its backlog
+item ([backlog](backlog.md#hardening-review-2026-12-04)). The new threats it
+found are T189 to T200 in the planned table.
+
+| Threat | What the row claims | Gap | Backlog |
+|---|---|---|---|
+| T3 | Detectors are reached only through gRPC behind a NetworkPolicy | gRPC to plugins is plaintext by default, and plugin replies (ids, scores, redacted text) are trusted | B178, B179 |
+| T5 | Bundles are signed | Only the bundle embedded in the binary is. Policy directories and ConfigMap bundles are loaded unsigned | B170 |
+| T7, T19, T133 | Opcode scanning, and selection by content and structure | A STACK_GLOBAL decoy hides a global. Oversize, encrypted or unreadable members and files are skipped without a finding. Upstream wrapper signals are dropped | B196–B198 |
+| T9 | `--identity-header` only when the gateway overwrites it | The chart turns it on by default. XFCC is trusted whenever present, including from direct callers | B188–B190 |
+| T100 | Undecodable bodies are blocked | Only the first `Content-Encoding` header line is read | B152 |
+| T110 | The broker is reachable only by the guard | Whoever reaches the guard's ext_proc port can have credentials minted through it | B188 |
+| T129 | Padding cannot disable detection | The guard side holds. The ml-detectors plugin samples at most 12 windows of 2,000 characters and truncates at 512 tokens, and reports clean | B185 |
+| T141 | A URL-like token that does not parse counts as off the allowlist | True only for tokens with `://`. Other forms yield no destination, and comma userinfo yields the wrong host | B156 |
+| T2 | Tool results are inspected and, for flow control, untrusted | Provider-run tool results in responses are labelled `model`, and an MCP reply on the raw-text fallback is RESPONSE content | B144, B154 |
+| T15 | An approval authorizes exactly one identical call | Hashes collide for integers above 2^53 and for duplicate keys inside `arguments`. The self-approval check never fires when keys are used | B159, B161 |
+| T111 | `maxCalls` bounds a grant | It is counted per session, and the client chooses the session | B158 |
 
 ## Hardening from the pre-production review of Phase 11 (2026-12-03)
 

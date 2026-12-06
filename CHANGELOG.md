@@ -5,6 +5,30 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Documentation (hardening review, 2026-12-04)
+
+- A hardening review mapped research from December 2025 to December 2026
+  (attacks on LLM apps and agents, defenses and their bypasses, benchmarks,
+  advisories, pitfalls of AI-generated code) to the code. It also adds a
+  143-item review checklist and a spot-check of it
+  ([session record](docs/sessions/2026-12-04-hardening-review.md)). No code
+  changed.
+- Backlog B144–B210: one row per open gap, with file and line in the session
+  record. B188 comes first: the guard's ext_proc port has no credentials and
+  no NetworkPolicy.
+- Threat model: T189–T200 as planned threats, and a "Known gaps" section for
+  T2, T3, T5, T7, T9, T15, T19, T100, T110, T111, T129, T133 and T141.
+- Security-critical code map: the invariants that do not yet hold, each
+  with its backlog item. Review checklist: items for parsers and wire
+  formats, client-set headers, plugin output, scanners, the operator and
+  tests that cannot fail.
+- Proposed: ADR-0042 (authenticated guard edge), ADR-0043 (policy inputs
+  from the gateway), ADR-0044 (session identity), ADR-0045 (signed policy
+  bundles), ADR-0046 (plugin output is untrusted), and SEC-21 to SEC-27 (an
+  ADR-0012 amendment). "Known gaps" sections in ADR-0005, ADR-0010, ADR-0015
+  and ADR-0016. ADR-0016's two amendments disagree on whether a caller may
+  mark content trusted, and the section records which one the code follows.
+
 ### Added (Phase 11 completion: registries, cloud AI-SPM, generated clients, more frameworks)
 
 - Model registries: `cigua scan`, `ci`, `attest scan`, `verify` and
