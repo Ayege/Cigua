@@ -25,7 +25,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   flowstore (flow provenance and declared plans in memory, behind
   `ports.ProvenanceStore` and `ports.PlanStore`, with a contract suite in
   `flowstoretest`; ADR-0040). `opa` type-checks the Rego bundle against
-  the JSON Schemas generated from the use cases' input types.
+  the JSON Schemas generated from the use cases' input types, and turns a
+  rule output without a known `action` into a block that names the rule
+  (B173).
 - `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
   CLI table/JSON.
 
