@@ -93,7 +93,7 @@ The brackets map each detection to public frameworks:
   Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
-a control. Run `./bin/cigua catalog` without `grep` to list all 62 ids.
+a control. Run `./bin/cigua catalog` without `grep` to list all 63 ids.
 
 ## 4. Understand the gate
 
@@ -180,7 +180,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-0 deterministic, 10 covered, 9 below target, 20 not covered. Nothing is shown as protected without evidence (ADR-0018).
+1 deterministic, 10 covered, 9 below target, 20 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -192,7 +192,7 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 4 deterministic, 18 covered, 6 below target, 11 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 5 deterministic, 18 covered, 6 below target, 11 not covered](../assets/guides/01-coverage.png)
 
 Each status means:
 

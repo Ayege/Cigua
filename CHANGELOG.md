@@ -303,6 +303,50 @@ Operator, CRDs and chart:
   plugins file's `maxInputBytes` overrides it (B226, in part). An
   uninspected reply does not degrade the plugin.
 
+- The guard's ext_proc edge is authenticated (ADR-0042; B188, B189).
+  `-gateway-id` serves ext_proc with mTLS: TLS 1.3, the client certificate
+  verified against `-svid-bundle` with a matching URI SAN, certificates
+  read again on every handshake. Plaintext is limited to loopback, a Unix
+  socket, or `-insecure-extproc-plaintext`, which trusts no peer. XFCC,
+  `-identity-header` and every `x-cigua-*` header are read only from the
+  authenticated gateway; any other peer's request has no identity
+  (CG-AG-004 under zero trust, and no credential is minted). Ignored headers
+  are recorded in the decision as `untrusted_inputs`.
+- `x-forwarded-client-cert` is parsed per Envoy's grammar (quoted values,
+  `\"` escapes, the last element). Two SPIFFE URIs, a second header line or
+  a malformed value give no identity. `FuzzXFCC` runs in `make fuzz` (B189).
+- The route and the MCP server come from Envoy's request attributes
+  (`xds.route_name`, `xds.cluster_name`, `xds.virtual_host_name`), never
+  from `x-cigua-route`, `x-cigua-peer` or `:authority` (ADR-0043; B162,
+  B57). `-trust-gateway-headers` reads those headers only from the
+  authenticated gateway, and only where the attribute is missing.
+- Both shipped gateway configs open ext_proc with mTLS, request the
+  attributes, remove client copies of the policy headers before ext_proc,
+  and set XFCC `SANITIZE_SET`. The previous Envoy Gateway example set
+  `x-cigua-route` with an HTTPRoute `RequestHeaderModifier`, which Envoy
+  applies after ext_proc, so a client could pick its route (measured on
+  Envoy Gateway v1.10.0, 2026-12-07; B191, review question Q2;
+  `hack/e2e/gateway-inputs.sh`).
+- AgentPolicy `flow.egressDestinations` entries can be scoped to a path
+  prefix and required query values (`huggingface.co/acme/`,
+  `api.example.com/v1/files?tenant=acme`). A host that only a scoped entry
+  covers is allowed only in a URL whose every reading stays inside the
+  scope, which rules out traversal, encoded traversal, double encoding,
+  `//`, `..;`, user info, repeated or differently cased keys, and two host
+  readings. Plain host entries are unchanged (B206, ADR-0016 amendment 4).
+- AgentPolicy `toolClasses[].writesTo` names the arguments a tool writes
+  to. A write that carries untrusted values makes its location untrusted,
+  so a later call that runs, uploads or sends that location needs approval.
+  A location that cannot be recorded blocks the write (B207, ADR-0016
+  amendment 5).
+- Encrypted reasoning items are bound: the guard keeps an HMAC of each
+  OpenAI `encrypted_content` and Anthropic thinking signature or redacted
+  data, whole and streamed, per agent, session and request model. A request
+  that carries an item not issued there is flagged as `CG-AG-009`; a
+  profile rule with action `block` blocks it. Flags `-reasoning-bind`,
+  `-reasoning-max-items`, `-reasoning-ttl`; `/v1/scan/message` takes
+  `model` (B208, ADR-0049).
+
 ### Added (the rest of the hardening review, wave 2, 2026-12-07)
 
 - `cigua policy sign` and `cigua policy verify`.
@@ -326,6 +370,12 @@ Operator, CRDs and chart:
 - Chart `plugins.tls`, `plugins.svid`, `plugins.overrides`,
   `guard.networkPolicy.egressTo` and `apiServerTo`;
   `hack/chart-plugin-tls-test.sh`, run in the helm CI job.
+- Guard flags `-gateway-id`, `-insecure-extproc-plaintext`,
+  `-trust-gateway-headers`; chart `guard.extprocTLS.{enabled,gatewayID,volume}`
+  and `guard.trustGatewayHeaders`; `hack/chart-extproc-tls-test.sh` (helm CI
+  job), `hack/e2e/gateway-inputs.sh` and `hack/lib/pki.sh`.
+- Catalog id `CG-AG-009` (replayed encrypted reasoning item; LLM01:2025,
+  LLM01:2026, ASI06, AML.T0080.001) and OSCAL control `atlas-t0080-001`.
 
 ### Fixed (the rest of the hardening review, wave 2, 2026-12-07)
 
@@ -333,12 +383,21 @@ Operator, CRDs and chart:
   the 2-vCPU runner, the large padded samples ran side by side and pushed
   `ok-512k-document` past its window deadline, so `main` CI failed from
   2026-12-06 (B233).
-- Guides 01 and 07 expect 62 catalog ids (CG-POS-027 is new); the console
-  overview and detectors screenshots were rendered again.
+- Guides 01 and 07 expect 63 catalog ids (CG-POS-027 and CG-AG-009 are
+  new); the coverage, console overview and detectors screenshots were
+  rendered again.
+- The daily `intel` workflow failed at checkout from 2026-12-04 ("Repository
+  not found"): its job permissions replaced the workflow's `read-all` and
+  left out `contents: read`, which a private repository needs. The job lists
+  it now, and so does the `python-sdk` release job, which had the same gap.
 - The plugins NetworkPolicy blocked the Bench job from reaching Coraza. It
   now admits `cigua-bench` when the job is enabled.
 - The broker's csi-driver-spiffe volume had no CertificateRequest RBAC.
   Role `cigua-svid` now covers it.
+- Nightly e2e: the phase4 `#exfil` fixture prompt tripped the CG-PI-001
+  ensemble, so response-side fixture prompts are pre-checked through the
+  Scan API; the kind job frees runner disk before it builds; phase3 waits
+  on Kyverno's `conditionStatus.ready`.
 
 ### Security (maintainer decisions on hosted tools and tenancy, 2026-12-07)
 
@@ -563,6 +622,41 @@ Operator, CRDs and chart:
 - Plugin readiness under `plugins.tls` is a TCP check instead of a gRPC
   probe. Plugins the chart does not deploy must serve TLS and list the
   guard's SPIFFE id in `CIGUA_TLS_CLIENTS`.
+- `cigua-guard` refuses to start on a non-loopback `-extproc` address,
+  including the default `:9002`, unless `-gateway-id` (with `-svid-cert`,
+  `-svid-key`, `-svid-bundle`) or `-insecure-extproc-plaintext` is set.
+- The chart's default adds `-insecure-extproc-plaintext`: content
+  inspection works, but no request has an identity, so tool calls are
+  blocked once an AgentPolicy exists and credential routes block. Set
+  `guard.extprocTLS.enabled` and `guard.extprocTLS.gatewayID`, and give the
+  gateway a client certificate, to use agent identity. With TLS the
+  readiness probe is TCP and the Service loses `appProtocol: h2c`.
+- AgentPolicy `server` names are Envoy's cluster name, or
+  `<namespace>/<HTTPRoute>` on Envoy Gateway; rules that named an
+  `:authority` or relied on `x-cigua-peer` no longer match. A GatewayPolicy
+  on Envoy Gateway matches its `targetRef` (the HTTPRoute name) in its
+  namespace. Remove HTTPRoute `RequestHeaderModifier`s that set `x-cigua-*`.
+- Gateway configs must request the attributes: `request_attributes` on
+  Envoy, `processingMode.request.attributes: [xds.route_name]` on Envoy
+  Gateway. `deploy/envoy/envoy-extproc.yaml` needs Envoy 1.33.0 or later and
+  the TLS files in `/etc/envoy/cigua-tls`. On Envoy Gateway v1.10.0, ext_proc
+  over mTLS needs a route of the Gateway with a TLS backend (Envoy Gateway
+  issue #9726, open on 2026-12-07).
+- Decision records gain `untrusted_inputs`.
+- Reapply the CRDs before `helm upgrade`: AgentPolicy gains
+  `toolClasses[].writesTo`, which an old CRD silently prunes.
+- An AgentPolicy `flow.egressDestinations` entry that contains `/` or `?`
+  is now a scoped entry and is validated. It is refused at load if it has a
+  scheme, a port, user info, `%`, `\`, `#`, `;`, white space, an empty or
+  dot segment, a `+` in the query, or a malformed or repeated query pair
+  (before, such an entry matched nothing); in the cluster the operator
+  keeps the last valid version and emits `InvalidConfig`. Write the host
+  without a scheme, for example `api.example.com`.
+- The guard binds encrypted reasoning items by default. Expect `CG-AG-009`
+  flags after a guard restart, on another replica, or when a client changes
+  model or session mid-conversation; route sessions to one replica
+  (`guard.flowRouting: session-affine`). Block with
+  `{id: CG-AG-009, action: block}`; turn it off with `-reasoning-bind=false`.
 
 ### Documentation (decisions needed, 2026-12-07)
 

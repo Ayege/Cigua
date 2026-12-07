@@ -12,7 +12,10 @@ concurrency: {group: intel, cancel-in-progress: false}
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # A job's permissions replace the workflow's read-all, so contents: read
+    # is listed again: without it checkout fails on a private repository.
     permissions:
+      contents: read
       issues: write
     env:
       CIGUA_INTEL_DIR: ${{ github.workspace }}/.intel-cache

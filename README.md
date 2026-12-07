@@ -234,6 +234,8 @@ hack/demo/agent-demo.sh       # MCP goal hijack, AgentPolicy, zero trust
 # or add --set plugins.tls=false on a development cluster
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + ext_proc guard
+# agent identity needs ext_proc mTLS (docs/install.md#guard-edge-mtls):
+#   --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=spiffe://<trust domain>/...
 # optional console behind your gateway's OIDC (only the gateway may reach it):
 #   --set console.enabled=true --set console.approverGroups=security-oncall
 #   search and timelines: --set store.enabled=true --set console.queryKeySecret=NAME
@@ -440,6 +442,8 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 | `go test ./internal/wiring -run TestChaos` | A real gRPC detector made slow, failing, killed and restarted: tool calls block, chat does not, every inspection ends within 2 s, detection resumes |
 | `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
 | `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
+| `hack/e2e/gateway-inputs.sh` | Standalone Envoy 1.40.2 and Envoy Gateway v1.10.0: a client's `x-cigua-route` and `x-cigua-peer` change no decision, the route and server come from Envoy's attributes, and a caller without the gateway's certificate cannot open ext_proc (ADR-0042, ADR-0043; run by hand, B242) |
+| `hack/chart-extproc-tls-test.sh` | The guard's ext_proc is plaintext and trusts no peer by default; `guard.extprocTLS` serves mTLS with `-gateway-id`, and the chart refuses it without a gateway id (ADR-0042) |
 | `hack/chart-policy-bundle-test.sh` | The chart refuses a policy bundle ConfigMap without a public key (unless `allowUnsigned`), mounts the bundle the operator verified, and rolls the guard and operator when the key changes (ADR-0045) |
 | `hack/chart-plugin-tls-test.sh` | Plugins get their own service account and X.509-SVID, the guard pins each plugin's SPIFFE id, plugins accept only the guard and the Bench job, and the guard's egress is limited (ADR-0046) |
 | `hack/chart-netpol-test.sh` | The guard's NetworkPolicy admits ext_proc only from the gateway's proxies, narrows the Scan API when asked, and the chart refuses an empty gateway list |
@@ -570,13 +574,20 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   from a signed SDK claim, the gateway or the API key, not from the agent
   ([ADR-0044](docs/adr/0044-session-identity.md)); and plugins are reached
   over mTLS by default and can report what they did not inspect
-  ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). 31 items are open
-  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 23 of them new
-  follow-ups (B218–B240); the decisions they wait on are listed there. The
-  most serious: the guard's ext_proc port still needs mTLS
-  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)). ADR-0044 to
-  ADR-0046 are accepted; ADR-0042, ADR-0043 and SEC-21 to SEC-27 are
-  proposed.
+  ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)); the guard's
+  ext_proc edge takes identity only from an mTLS-authenticated gateway
+  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)), and the route
+  and MCP server from Envoy's own routing
+  ([ADR-0043](docs/adr/0043-policy-inputs-from-the-gateway.md)); egress
+  entries can be scoped to a path or tenant, written files carry taint,
+  and encrypted reasoning items are bound to their session
+  ([ADR-0049](docs/adr/0049-reasoning-items-bound-to-session.md)). Of the
+  review's 67 gaps, two remain, both waiting on upstream releases (B176,
+  B201). 31 items are open
+  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 29 of them
+  follow-ups (B218–B247); the decisions they wait on are listed there.
+  ADR-0042 to ADR-0046 and ADR-0049 are accepted; SEC-22, SEC-23 and SEC-27
+  are proposed.
 - Phase 14, v1.0 hardening
   ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
   - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);

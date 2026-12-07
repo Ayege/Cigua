@@ -25,7 +25,9 @@ check "TLS: no plaintext flag" '[[ $g != *"-insecure-extproc-plaintext"* ]]'
 check "TLS: the SVID volume of broker.tls by default" '[[ $g == *"name: svid"* && $g == *"driver: spiffe.csi.cert-manager.io"* ]]'
 check "TLS: TCP readiness probe, no h2c" '[[ $g == *"readinessProbe: {tcpSocket: {port: 9002}"* && $g != *"kubernetes.io/h2c"* ]]'
 
-g=$(guard --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=$gid --set-json 'guard.extprocTLS.volume={"secret":{"secretName":"cigua-guard-tls"}}')
+# plugins.tls=false: the plugins' own SVID volume (ADR-0046) is a CSI volume
+# too, and this check is about the ext_proc certificate alone.
+g=$(guard --set plugins.tls=false --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=$gid --set-json 'guard.extprocTLS.volume={"secret":{"secretName":"cigua-guard-tls"}}')
 check "TLS: a volume of its own replaces the CSI volume" '[[ $g == *"secretName: cigua-guard-tls"* && $g != *"spiffe.csi.cert-manager.io"* ]]'
 
 g=$(guard --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=$gid --set broker.enabled=true)
