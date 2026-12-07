@@ -5,14 +5,14 @@ go 1.26.0
 toolchain go1.27.4
 
 require (
+	github.com/ayege/cigua v0.0.0
 	github.com/corazawaf/coraza-coreruleset/v4 v4.25.0
 	github.com/corazawaf/coraza/v3 v3.8.1
-	github.com/ayege/cigua v0.0.0
 	google.golang.org/grpc v1.85.0
 )
 
 require (
-	github.com/corazawaf/libinjection-go v0.3.3 // indirect
+	github.com/corazawaf/libinjection-go v0.3.7 // indirect; floor for GHSA-974q-67pr-5pc2 and GHSA-3xx6-w25q-cx8h, Coraza v3.8.1 asks for v0.3.3 (B201)
 	github.com/goccy/go-json v0.11.2 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/gotnospirit/makeplural v0.0.0-20180622080156-a5f48d94d976 // indirect
