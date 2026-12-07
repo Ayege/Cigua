@@ -36,3 +36,32 @@ Build-time tools, never shipped. Both run in `make ci` and CI, and both are stdl
 - `eval/agentdojo/`: the AgentDojo harness for flow control (uv project, AgentDojo 0.1.35 pinned in `uv.lock`; not stdlib-only, not in `make ci`). `replay.py` replays ground truth through a fresh local guard with a worst-case scripted agent, on the dev split by default, in either match mode (`--flow-match taint|explained`), and counts attacks scored from held calls that never ran and attacker privileged or egress calls that ran; `gate.py` compares four arms to `baseline.json` (`make agentdojo-gate`, nightly in `e2e.yml`); `run.py` runs the protocol's arms with a model (or the scripted agent), `report.py` makes the tables with Wilson intervals and McNemar tests and reconciles results with the guard's decision log, `manifest.py` pins every input; `PREREGISTRATION.md` is the protocol. See its README.
 - `sdkgen/`: generates the Scan API clients in `sdk/` from `api/openapi.yaml` (stdlib only). `make sdk` writes them, `make sdk-check` (part of `make ci`) fails when one is stale.
 - `unicodegen/`: generates `core/app/unicode_tables.go` from the Unicode data (stdlib only): the `Default_Ignorable_Code_Point` set the normalizer strips (`DerivedCoreProperties.txt`) and the Armenian, Cyrillic and Greek look-alike letters it folds (UTS #39 `confusables.txt`), at a pinned Unicode version (17.0.0). `go generate ./core/app` downloads the files from unicode.org; `-ucd DIR` reads local copies. Not part of `make generate`, because it needs the network; the drift test `TestDefaultIgnorableTable` (part of `go test`) fails when Go's Unicode tables disagree with the generated set (B182, B183).
+
+## Running the end-to-end suites
+
+Moved here from the testing guide (removed on 2026-12-07). What you need:
+
+| Need | For |
+|---|---|
+| Go (the pinned toolchain downloads itself), Python 3, `curl` | Everything |
+| `uv` | ML detectors, extractors, Python SDK |
+| Docker, `kind`, `kubectl`, `helm` | The Envoy and cluster suites |
+| `tesseract`, Java 17, the Tika 3.4.0 jar, `ffmpeg` | Media inspection (`phase15-multimodal.sh`) |
+| About 20 GB free disk | Builds, models and kind clusters |
+
+The first start of the ML detector downloads its models (about 1.5 GB) and
+can take minutes to load; later starts are offline. Set
+`E2E_WAIT_SECONDS=1200`, or start it once and set `E2E_REUSE_DETECTORS=1`.
+Each script prints PASS or FAIL per check and cleans up after itself.
+
+| Suite | Needs | Proves |
+|---|---|---|
+| `e2e/phase4-guard.sh` | Docker | Every runtime detection through real Envoy, compressed bodies, exfiltration, packages, code safety |
+| `e2e/phase5-agents.sh`, `phase6-redteam.sh`, `query.sh`, `phase20-compliance.sh` | none or Docker | Agent policy and approvals; the red-team gate; search within 5 s; signed OSCAL and tamper detection |
+| `e2e/phase15-multimodal.sh` (`P15_CLUSTER=1` adds kind) | Extractor tools, Docker; kind for the cluster part | Image and white-text PDF blocked through Envoy, spoken injection blocked; extractors have no network egress |
+| `e2e/phase17-containment.sh` (`SKIP_CLUSTER=1` runs the local part) | kind, helm | Flow control, grants, kill switch; Tetragon accepts the rendered policies; SPIRE entry removed on quarantine; credentials come only from the broker |
+| `e2e/phase3-admission.sh --keep`, then Envoy Gateway v1.10.0 (`helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace --wait`), then `phase7-posture.sh`, `phase8-helm.sh`, `state-shared.sh` | kind, helm | Unsigned models denied at admission; posture and AI-BOM in a cluster; the Helm chart behind Envoy Gateway; approvals and quarantines shared across guard replicas |
+| `make ci`, `make lint`, `make bench-gate`, `make fuzz` | Go | Unit and race tests, lint, Bench quality gates, fuzzing |
+
+If memory is tight (kind and model training together), run `make ci` with
+`GOFLAGS=-p=2`.

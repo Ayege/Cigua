@@ -5,6 +5,25 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Removed (stale planning docs, 2026-12-07)
+
+- `docs/maturity-plan.md`, `docs/completion-plan.md`,
+  `docs/production-readiness.md`, `docs/testing-guide.md` and the root
+  `ROADMAP.md` stub. Their status lines had gone stale (for example,
+  production readiness still said CI had never run on GitHub). The roadmap and
+  the backlog track the same work.
+- Items still open in them were checked against the code and moved to the
+  backlog as B248–B296. B38 is narrowed: the `compat` workflow has run, but
+  never from a release.
+- Content that existed nowhere else moved:
+  - the load baseline to `docs/operations.md#load-baseline`;
+  - the candidate Bench corpora to `docs/bench.md`;
+  - the e2e suite index and its prerequisites to `hack/README.md`.
+- Links now point to the roadmap and backlog. That includes the README and
+  self-assessment links that sent readers to the 2026-12-01 session record
+  for open items. Code comments and ADRs that cite the removed plans by
+  section refer to commit `273b7d0`, as `docs/roadmap.md` notes.
+
 ### Security (hardening review fixes, 2026-12-06)
 
 Each fix has a test that fails without it ([backlog](docs/backlog.md),

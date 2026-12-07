@@ -1,8 +1,8 @@
 # Operating Cigua in production
 
 This guide covers sizing, high availability, SLOs, runbooks, key rotation,
-backups and air-gapped installs. The checklist that tracks what is done is
-[production-readiness.md](production-readiness.md).
+backups and air-gapped installs. Open production gaps are tracked in the
+[backlog](backlog.md).
 
 ## High availability
 
@@ -40,6 +40,34 @@ generator:
 go run ./hack/load -url http://<guard-or-envoy>/v1/chat/completions -c 32 -d 60s -size 2000
 go run ./hack/load -url http://<guard>:8080/v1/scan -scan -token "$CIGUA_API_KEY" -c 16 -d 60s
 ```
+
+### Load baseline
+
+Measured on 2026-12-02 with `hack/load`, on one laptop (Apple M2 Pro, 10
+cores). The guard is `cigua guard --local` with `examples/guard/config`, in
+front of the mock LLM; the detectors run on the same machine. These numbers
+are a baseline, not a capacity guarantee. Re-run on your own nodes.
+
+| Setup | Message | Clients | Throughput | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|
+| Mock LLM directly (no guard), reference | 200 B | 16 | 63,267 req/s | 0.2 ms | 0.6 ms | 0.9 ms |
+| Guard + Coraza/CRS | 200 B | 16 | 1,657 req/s | 8.5 ms | 17.0 ms | 25.2 ms |
+| Guard + Coraza/CRS | 16 KB | 16 | 39.5 req/s | 384 ms | 569 ms | 644 ms |
+| Guard + Coraza/CRS + ML detectors (CPU) | 200 B | 4 | 9.1 req/s | 440 ms | 595 ms | 724 ms |
+
+What this means:
+- **Small chat messages:** with Coraza alone, the guard adds about 17 ms at
+  p95 at 1,600+ req/s on one process. That is well within the SLO.
+- **Large bodies are expensive with Coraza** (16 KB: about 0.5 s at p95 with
+  16 concurrent clients). Set per-direction size limits, scale Coraza
+  horizontally, and keep large-document traffic on routes with lighter
+  profiles.
+- **ML detectors on CPU are the bottleneck** (about 9 req/s). Serve them on
+  GPU or with quantized models through KServe (ADR-0013) for production
+  throughput. Per-detector p95 ≤ 50 ms needs GPU.
+- In the ML run, 99 of 183 responses were blocks. That was the example
+  profile's finance-topic guardrail matching the filler text, not
+  infrastructure errors. The generator now uses neutral text.
 
 ## Runbooks
 

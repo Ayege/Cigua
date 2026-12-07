@@ -10,12 +10,9 @@
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |
 | [query.md](query.md) | Search over findings and decisions: query language, fields, saved views, CLI and Scan API, store and retention |
-| [testing-guide.md](testing-guide.md) | Launch readiness (done, missing, problems found) and a hands-on guide to test every feature, with expected results |
 | [security-critical-code.md](security-critical-code.md) | Security-critical code map: the files where a bug lets an attack through, with the invariants each must keep and the tests that hold them |
 | [review-checklist.md](review-checklist.md) | Review checklist for pull requests that touch security-critical code |
 | [backlog.md](backlog.md) | Open items found while building, deferred with context and a next step (model quality, detector lifecycle, runtime guard, the 2026-12-04 hardening review) |
-| [completion-plan.md](completion-plan.md) | Path to maturity: query and search over findings and decisions, views and filters, alerting, and every open item with an owner and exit test |
-| [maturity-plan.md](maturity-plan.md) | Path to v1.0: Bench, scanner completion, vendors, continuous learning, docs, GA hardening |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20 (SEC-21…SEC-27 proposed), open-source component register, per-phase work packages |
 | [multimodal.md](multimodal.md) | Multimodal inspection: Extractor contract, media sniffing, budgets, unresolved parts, extractor plugins |
 | [runtime-guard.md](runtime-guard.md) | Runtime guard modes, inspect-by-default protocol handling, streams, large content, Content-Encoding, normalization, built-in detectors, Scan API authentication, actions, limits, gateways |
@@ -31,7 +28,6 @@
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
 | [operations.md](operations.md) | Running in production: HA, SLOs, runbooks, key rotation, backups, air-gapped installs |
-| [production-readiness.md](production-readiness.md) | Every production gap with its status and exit test, plus the load baseline |
 | [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |
 | [console-ux-spec.md](console-ux-spec.md) | Console UX specification: workflows, every screen with its layout, states, edge cases and on-screen text, component inventory, and what became of each proposed change |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |

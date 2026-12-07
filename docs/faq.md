@@ -59,8 +59,7 @@ for what exists today.
 Not yet. Cigua is pre-1.0: it is tested end to end against real Envoy,
 Kubernetes and detector plugins, but it is not production-hardened and the
 interfaces may change before 1.0. The [roadmap](roadmap.md) shows what is done
-with evidence, and the [production-readiness tracker](production-readiness.md)
-lists every open gap.
+with evidence, and the [backlog](backlog.md) lists every open gap.
 
 ## Detection
 
@@ -87,7 +86,7 @@ With the rules-based detector (OWASP Coraza), about 17 ms at p95 for a chat
 message, at over 1,600 requests per second on one laptop process. ML
 detectors on CPU are much slower (hundreds of milliseconds), so serve them on
 GPU for production. Measured numbers and the method are in
-[production readiness](production-readiness.md).
+[operations](operations.md#load-baseline).
 
 ### What happens if a detector is down or slow?
 
