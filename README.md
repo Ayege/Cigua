@@ -559,13 +559,16 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   to their identity ([ADR-0048](docs/adr/0048-a2a-ids-bound-to-identity.md));
   validated SPIFFE ids, bounded CRDs and namespaced operator RBAC; plugins
   that read all of their input; the OWASP LLM Top 10 2026 in the catalog;
-  and `guard.identityHeader` off by default. 25 items are open
-  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 13 of them new
-  follow-ups (B218–B230); the decisions they wait on are listed there. The most serious: the guard's
+  and `guard.identityHeader` off by default. Wave 2 started the same day:
+  policy directories and ConfigMap bundles are verified against a signed
+  manifest before they compile
+  ([ADR-0045](docs/adr/0045-signed-policy-bundles.md)). 27 items are open
+  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 16 of them new
+  follow-ups (B218–B233); the decisions they wait on are listed there. The most serious: the guard's
   ext_proc port and the plugin connections still need mTLS
   ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
-  [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). Five ADRs
-  (0042–0046) and SEC-21 to SEC-27 are proposed.
+  [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). ADR-0045 is accepted;
+  ADR-0042 to ADR-0044, ADR-0046 and SEC-21 to SEC-27 are proposed.
 - Phase 14, v1.0 hardening
   ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
   - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);

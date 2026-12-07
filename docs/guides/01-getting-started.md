@@ -93,7 +93,7 @@ The brackets map each detection to public frameworks:
   Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
-a control. Run `./bin/cigua catalog` without `grep` to list all 61 ids.
+a control. Run `./bin/cigua catalog` without `grep` to list all 62 ids.
 
 ## 4. Understand the gate
 

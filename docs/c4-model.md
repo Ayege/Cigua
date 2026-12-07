@@ -290,7 +290,8 @@ flowchart LR
   guard's PodDisruptionBudget keeps one replica up.
 - OPA is **not** a separate container. The guard embeds the OPA Go library
   and the Rego bundle compiled into the binary from `policies/`
-  (`policies/embed.go`), plus any `-policy-dir`.
+  (`policies/embed.go`), plus any `-policy-dir`, which must carry a signed
+  `bundle.dsse` ([ADR-0045](adr/0045-signed-policy-bundles.md)).
 - Flow state, session features and token budgets are kept per guard replica
   in memory. `guard.flowRouting` records how traffic meets more than one
   replica (`session-affine` or `accept-split`,
@@ -1054,7 +1055,7 @@ group drives core use cases with local adapters.
 | Intel and skills | `intel sync`, `list`; `skill evaluate`, `revoke`, `list` | `SyncIntel`, `TrustSkill` | `intel`, `store.Advisories`, `store.FileTrust` |
 | Supply chain | `keygen`, `sign`, `verify`, `attest scan`, `admit`, `admission render` | `AdmitArtifact` | `attest`, `kyverno`, `opa` (`cigua.admission`) |
 | Governance | `compliance frameworks`, `report`, `verify`, `cards`; `audit append`, `checkpoint`, `verify` | `ReportCompliance`, `AuditTrail` | `evidence`, `oscal`, `systemcard`, `audit`, `attest` |
-| Authoring | `plugin new`, `plugin verify`, `policy test`, `catalog`, `version` | — | `conformance/verify`, OPA test runner |
+| Authoring | `plugin new`, `plugin verify`, `policy test`, `policy sign`, `policy verify`, `catalog`, `version` | — | `conformance/verify`, OPA test runner, `attest` (policy bundles) |
 
 ## Level 4: Code
 
@@ -1547,7 +1548,7 @@ boundaries. This is where each sits in the model.
 |---|---|---|---|
 | 1 | Client ↔ gateway and guard | I1, I2, I10 | Gateway JWT and mTLS; guard NetworkPolicy on 9002; Scan API keys with roles. ext_proc mTLS is proposed ([ADR-0042](adr/0042-authenticated-guard-edge.md)); client-set `x-cigua-*` headers are B191 ([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)) |
 | 2 | Guard ↔ plugins | I3, I4; worker and CLI to scanners | Out of process; `cigua-plugins` NetworkPolicy (guard ingress only, no egress); replies validated, and only the guard redacts. mTLS to plugins is proposed ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)) |
-| 3 | Guard ↔ OPA | In process | Bundle embedded in the binary and compiled at load; extra `-policy-dir`. Signed bundles are proposed ([ADR-0045](adr/0045-signed-policy-bundles.md)) |
+| 3 | Guard ↔ OPA | In process | Bundle embedded in the binary and compiled at load; an extra `-policy-dir` or ConfigMap bundle compiles only after its DSSE-signed manifest verifies ([ADR-0045](adr/0045-signed-policy-bundles.md)); unsigned only with `--allow-unsigned-policy` (CG-POS-027) |
 | 4 | Guard ↔ upstreams | I9, response path | Replies and tool results are inspected; values from tool results are labelled untrusted and tracked by `ProvenanceTracker` |
 | 5 | CI or laptop ↔ registry ↔ admission | Model admission view | Signatures and in-toto attestations; generated `ImageValidatingPolicy` |
 | 6 | Operator ↔ Kubernetes API | I18 | ClusterRole `cigua-operator` for what needs the whole cluster; Roles for the ConfigMap, lease and policy kinds (B217); generated policy, never hand-written |

@@ -244,6 +244,43 @@ Operator, CRDs and chart:
   (0.31.1, spire-crds 0.6.1). No release of either vendors cosign 3.1.6 yet
   (B176, in part).
 
+### Security (the rest of the hardening review, wave 2, 2026-12-07)
+
+- Policy directories and ConfigMap policy bundles are verified before they
+  compile (B170, ADR-0045). `cigua policy sign DIR --key KEY` writes
+  `bundle.dsse`, a DSSE envelope over an in-toto statement listing the
+  SHA-256 of every file. The guard, `cigua scan`/`ci` and the operator
+  refuse a missing, extra or changed file, an untrusted key, and a bundle
+  signed before the one in effect. A refused reload keeps the last good
+  bundle and shows in the log, in
+  `cigua_policy_bundle_rejected_total{reason}` and in `/readyz`. The
+  operator renders a ConfigMap bundle into `cigua-guard-policy` only when it
+  verifies and compiles (`PolicyBundleRefused` and `PolicyBundleRendered`
+  events). Keyless (Sigstore) signing is not built (B231).
+- An unsigned policy directory runs only with `--allow-unsigned-policy`,
+  and is reported as coverage gap CG-POS-027 (posture, high), in `/readyz`
+  and in `cigua_policy_bundles_unsigned`.
+
+### Added (the rest of the hardening review, wave 2, 2026-12-07)
+
+- `cigua policy sign` and `cigua policy verify`.
+- Guard `GET /readyz` with policy-bundle details (OpenAPI `readiness`;
+  SDKs regenerated). It always answers 200.
+- Chart `guard.policyBundle.{configMap,publicKey,allowUnsigned}`.
+  `publicKey` may hold several PEM keys for rotation, and a key change
+  rolls the guard and the operator.
+- Scan action inputs `policy-key` and `allow-unsigned-policy`.
+- `hack/chart-policy-bundle-test.sh`, run in the helm CI job.
+
+### Fixed (CI, 2026-12-07)
+
+- The Bench gate runs the guard bypass suite one exchange at a time. On
+  the 2-vCPU runner, the large padded samples ran side by side and pushed
+  `ok-512k-document` past its window deadline, so `main` CI failed from
+  2026-12-06 (B233).
+- Guides 01 and 07 expect 62 catalog ids (CG-POS-027 is new); the console
+  overview and detectors screenshots were rendered again.
+
 ### Security (maintainer decisions on hosted tools and tenancy, 2026-12-07)
 
 - A request that offers a provider-run tool that can send data out is now a
@@ -423,6 +460,14 @@ Operator, CRDs and chart:
   `deploy/otel/siem/base.yaml` must use `receivers: [webhook_event]`.
 - With Model Armor as the only cloud backend, `--require-coverage` no
   longer counts CG-PI-002 as covered; enable another detector for it.
+- `cigua-guard -policy-dir`, `cigua scan`/`ci --policy-dir` and the scan
+  action's `policy-dir` refuse an unsigned directory (exit 2). Sign it
+  (`cigua keygen --out policy`, then `cigua policy sign DIR --key
+  policy.key`) and pass `--policy-key policy.pub` (action input
+  `policy-key`), or pass `--allow-unsigned-policy` for local development.
+- Go API: `opa.New()` loads only the embedded bundle; directories go
+  through `opa.Load(opa.Options{...})`.
+- The guard's reload loop also runs when only `-policy-dir` is set.
 
 ### Documentation (decisions needed, 2026-12-07)
 

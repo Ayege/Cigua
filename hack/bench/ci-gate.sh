@@ -57,7 +57,11 @@ printf 'plugins:\n  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:%s
   "$port" "$toyport" >"$tmp/guard-plugins.yaml"
 # Every attack in the bypass suite must be caught and no benign look-alike
 # blocked (CG-CODE-001 too, since Coraza 0.3.0 reads markdown as markdown).
-"$cigua" bench guard --plugins "$tmp/guard-plugins.yaml" --out "$tmp/guard"
+# One exchange at a time: the 1 MiB, 300 KiB and 512 KiB samples each fan out
+# to four window calls per detector, and on a 2-vCPU runner running them
+# side by side pushed ok-512k-document past its window deadline, which
+# blocks by design (T129). This gate measures detection, not latency.
+"$cigua" bench guard --plugins "$tmp/guard-plugins.yaml" --out "$tmp/guard" --concurrency 1
 base=$(ls "$root"/bench/scorecards/cigua-guard@*.guard-bypass.yaml | sort -V | tail -1)
 echo "== gate guard-bypass vs $(basename "$base")"
 "$cigua" bench gate --candidate "$(ls "$tmp"/guard/*.yaml)" --baseline "$base" --p95-budget 10s \

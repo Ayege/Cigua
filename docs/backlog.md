@@ -24,6 +24,8 @@ Closed on 2026-12-07 (maintainer decisions Q1 and Q3 of the hardening review): B
 
 Closed on 2026-12-07 (the rest of the hardening review, wave 1): B149 a body, SSE line or NDJSON line that is one JSON string is inspected decoded; B150 multipart and urlencoded bodies are split (256 parts at most), binary parts go to the extractors; B151 JSON nested deeper than 128 levels is refused whatever the failure mode; B152 every `Content-Encoding` line is read, and a coding split over lines is refused; B153 CONNECT, `:protocol` and `Upgrade` are refused on ext_proc and the local guard; B157 argument map keys that are not shaped like field names are walked as values; B165 MCP tokens in the query, a form body or repeated `Authorization` lines are refused, with an opt-in `requireAtJwt`; B167 body-less requests on credential routes are stripped and minted at headers; B173 a rule output without a known `action` blocks; B174 `domain.CapField` caps request values at every sink; B177 local image scanners run non-root with memory, CPU, PID and `/tmp` limits; B181 plugin failures are counted per cause, and oversized-input timeouts do not count; B182 the strip set is Unicode's `Default_Ignorable_Code_Point` (generated, drift test); B183 look-alikes come from UTS #39 confusables 17.0.0; B184 `\u` escapes, JSON values and `data:` URIs are decoded and folded again; B185 and B202 ml-detectors reads every window and has a pytest suite in CI; B186 one normalizer for the guard, Bench and the agent-config scanner; B187 the window overlap is 16 KiB; B190 `guard.identityHeader` is off by default; B192 SPIFFE ids are validated at load and at match; B194 an invalid policy object keeps its last valid version and gets an `InvalidConfig` event; B195 the CRDs bound every field people write; B199 no cap hides an agent-config-scanner finding, and launchers are unwrapped; B200 Coraza fails bodies over 1,000 JSON leaves, with collision-free paths; B203 the SSE table is hand-built and `FuzzCanaryReply` runs in the fuzz gate; B205 one `modelRoles`, and a URL-reader parity test; B209 A2A contexts and tasks are bound to their identity (ADR-0048); B210 the catalog maps the OWASP LLM Top 10 2026 and ATLAS 2026.11; B217 operator and console RBAC are Roles, and the console and CLI read the policy namespaces only. Narrowed: B176 (charts pinned) and B201 (libinjection-go v0.3.7). New: B218–B229.
 
+Closed on 2026-12-07 (the rest of the hardening review, wave 2): B170 every policy directory and ConfigMap bundle is verified against a DSSE-signed manifest of file digests before it compiles; an unsigned directory runs only with `--allow-unsigned-policy` and is coverage gap CG-POS-027, and the operator renders only bundles that verify (ADR-0045 accepted, key signing). New: B231 (keyless signing), B232 (rollback after a restart), B233 (large bodies under CPU contention).
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -197,10 +199,10 @@ Suggested order:
 
 1. B188, B189, B162 and B191: the guard edge and gateway-set inputs (ADR-0042, ADR-0043).
 2. B158: a session the agent cannot pick (ADR-0044).
-3. B170: signed policy bundles (ADR-0045).
+3. B170: signed policy bundles (ADR-0045). Done on 2026-12-07 with keys; keyless signing is B231.
 4. B178, B223 and B226: mTLS to plugins and the rest of ADR-0046.
 5. B208: binding encrypted reasoning items (maintainer decision 2026-12-07: bind and flag).
-6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227.
+6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227, B231.
 7. The rest.
 
 ### Decisions needed (as of 2026-12-07)
@@ -317,9 +319,36 @@ and B138).**
 - *Recommendation.* (a), then add an AgentPolicy field to declare A2A
   delegates. Until then, keep (c) documented as the supported setup.
 
+**6. Keyless (Sigstore) signing for policy bundles (B231).** This came
+up in wave 2: ADR-0045 is now built with keys, and left keyless open.
+
+- *What is undecided.* Whether policy bundles may also be signed keyless,
+  with a CI job's OIDC identity instead of a key file, and if so where the
+  guard gets the Sigstore trusted root (the Fulcio CA, Rekor keys and
+  timestamp keys) it needs to verify one.
+- *Why it matters.* A policy key is a long-lived secret that someone must
+  keep and rotate; keyless ties each bundle to a CI identity instead. But
+  the guard sits on the request path, and the verifier brings 32 modules
+  Cigua does not have today (rekor, timestamp-authority, go-tuf/v2,
+  go-containerregistry and others; measured with `go list -deps` on
+  2026-12-07). The maturity gate checks direct requires only, so none of
+  them would be reviewed. sigstore-go v1.3.0 (2026-07-30) builds with
+  Cigua's Go version; v1.4.1 (2026-11-22) needs Go 1.27 (proxy.golang.org,
+  read 2026-12-07).
+- *Options.*
+  - (a) Stay key-only. Rotation is documented in the operations runbook.
+  - (b) Keyless, with the trusted root fetched over TUF when the guard
+    starts. Every guard and operator pod then needs egress to the Sigstore
+    CDN.
+  - (c) Keyless, with `trusted_root.json` shipped in a ConfigMap. No new
+    egress, but someone must refresh it whenever Sigstore rotates its keys.
+- *Recommendation.* (a) for now. If keyless is wanted later, (c), because
+  it keeps the guard free of new egress and works in air-gapped installs,
+  and only after the 32 modules have been reviewed.
+
 #### Waiting on upstream (decide only if you want a deadline)
 
-**6. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
+**7. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
 pins Kyverno chart 3.10.0 and SPIRE chart 0.31.1. As checked on 2026-12-07:
 
 - Kyverno v1.20.0 (2026-11-12) vendors cosign v3.1.3, and SPIRE 1.16.0
@@ -337,7 +366,7 @@ The options:
 
 Recommendation: (a) with (b), for example 2027-01-31.
 
-**7. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
+**8. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
 agent checked on 2026-12-07:
 
 - CRS v4.25.2 was released on 2026-10-02 and merged into coraza-coreruleset
@@ -356,19 +385,17 @@ Recommendation: (a) until a set date, then (b) with a Bench run.
 
 #### Known forks wave 2 may bring back
 
-Wave 2 is still running. Two choices are left open in the ADR texts
-themselves. If an agent hits one, it will be added above.
+Wave 2 is still running. One choice is left open in the ADR texts
+themselves. If an agent hits it, it will be added above. (The other,
+keyless policy signing, came up and is decision 6.)
 
 - Whether the chart turns on mTLS (ext_proc and plugins) by default when a
   fresh install has no certificates yet.
-- Whether keyless (Sigstore) policy signing may add a new dependency
-  through the maturity gate.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
 | B158 | The client picks the flow session and the grant budget's session (S-IFC-5, S-CON-2) | `x-cigua-session` (`extproc/server.go:181`) starts a clean session. `maxCalls` counts per (grant, agent, session) (`grants.go:207-208`; `kubestate.go:345`, A), so a new id resets it. The field doc (`agent_types.go:43`) and the `--max-calls` help say "maximum calls". | [ADR-0044](adr/0044-session-identity.md) (proposed) |
 | B162 | The MCP server name comes from a client header (S-ID-6) | `guard.go:451-455`, `protocol.go:875`: `tools/call` names no server, so the guard uses `x-cigua-peer` or `:authority`, and AgentPolicy matches on that | [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md) (proposed) |
-| B170 | Policy directories and bundles are not signed (S-REGO-3) | There is no signature code in `adapters/outbound/opa`. SEC-10 and T5 claim signed bundles, but only the embedded bundle is signed, with the binary. | [ADR-0045](adr/0045-signed-policy-bundles.md) (proposed) |
 | B176 | No Kyverno or SPIRE release vendors a fixed cosign (S-SC-2, narrowed on 2026-12-07) | The e2e pins the Kyverno chart 3.10.0 and the SPIRE charts 0.31.1 and spire-crds 0.6.1. Kyverno v1.20.0 (2026-11-12) and its main branch vendor cosign v3.1.3, and SPIRE 1.16.0 (2026-11-05) v3.1.4; GHSA-m887-h3mp-ww97 and three related advisories (2026-12-03) are fixed in cosign v3.1.6 (2026-11-25) | Raise `KYVERNO_CHART_VERSION` and `KYVERNO_COSIGN` in `phase3-admission.sh` at the first Kyverno release with cosign 3.1.6 or later; the same for SPIRE |
 | B178 | Plugin gRPC is plaintext by default (S-PLG-1) | `pluginrt/detectors.go:36-42`, and the chart does not turn TLS on (SEC-07, T3) | [ADR-0046](adr/0046-plugin-output-is-untrusted.md) (proposed) |
 | B188 | **The guard's ext_proc port has no credentials (S-ID-1)** | `cmd/cigua-guard/main.go:117` sets no transport credentials. Since 2026-12-06 the chart's `cigua-guard` NetworkPolicy admits ext_proc only from `guard.networkPolicy.extprocFrom` (default: the `envoy-gateway-system` namespace). Any pod in that namespace, or any pod where the CNI does not enforce NetworkPolicy, can still name any agent through XFCC, get a credential minted and returned to it in the header mutation (`guard/credentials.go:77-79`), spend that agent's approvals and grants, and write decision records in its name (T189). | mTLS with the gateway's identity, and identity headers only from that peer ([ADR-0042](adr/0042-authenticated-guard-edge.md) decisions 2 to 5, proposed) |
@@ -391,6 +418,9 @@ themselves. If an agent hits one, it will be added above.
 | B228 | The `golangci-lint` install line can pick an older Go toolchain | A `bin/tools/golangci-lint` built with go1.26 refuses the go1.27 module, so `make lint` fails until it is rebuilt | Pin `GOTOOLCHAIN` on the install line in the Makefile |
 | B229 | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Re-run the external suites, add the sample, and bump the plugin version |
 | B230 | Renamed ATLAS ids and OSCAL controls have no deprecation period | B210 followed ATLAS 2026.10 (2026-10-28): AML.T0056 and AML.T0057 became AML.T0085.003 and AML.T0085.002, and the OSCAL controls were renamed to match, without the one-release notice [compatibility](compatibility.md) promises | Maintainer decision (decision 3 above): emit both ids for one minor release, listed under **Deprecated** |
+| B231 | Policy bundles cannot be signed keyless (Sigstore) | ADR-0045 is built with keys only (`cigua keygen`), so a long-lived policy key must be kept secret and rotated. Keyless needs a source for the Sigstore trusted root and links 32 new modules into the guard, which the maturity gate would not review because it checks direct requires only (ADR-0045 implementation, measured 2026-12-07) | Maintainer decision (decision 6 above); `attest.EnvelopeVerifier` is the extension point |
+| B232 | A restarted guard accepts an older signed policy directory | Rollback is checked in the guard's memory and against the operator's rendered bundle. A guard without the operator that restarts with an older, validly signed directory on disk loads it; key rotation is the only control (ADR-0045 residual gaps) | Persist the newest `signed_at` seen, or document rotation as the control in the runbook |
+| B233 | A large benign body is blocked when detectors are short of CPU | A body over 64 KiB is sent in windows, and a window that misses its deadline blocks whatever the failure mode (`core/app/window.go`, T129). On the private repo's 2-vCPU CI runner, `ok-512k-document` run beside the 1 MiB and 300 KiB samples took 7.5 to 10 s against a 9 s deadline and was blocked, failing `main` CI from 2026-12-06 (runs 47680567833, 47831919341); alone it takes 1.07 s on an M2 Pro (2026-12-07). The CI gate now runs the guard suite one exchange at a time | Measure window throughput on the chart's default guard and plugin resources, and size `detectorTimeoutMs` and the deadline factor from it, or document the sizing |
 
 ## C4 model review (2026-12-07)
 
