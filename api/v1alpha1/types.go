@@ -434,6 +434,25 @@ type AgentPolicySpec struct {
 	RequireGrant bool `json:"requireGrant,omitempty"`
 	// +kubebuilder:validation:MaxItems=128
 	Grants []Grant `json:"grants,omitempty"`
+	// SessionSource says where these agents' session id may come from
+	// (ADR-0044). verified (the default): a session claim signed with one
+	// of SessionKeys, the gateway's session header, or the Scan API key's
+	// task binding. client: the client's own X-Cigua-Session header or
+	// session field counts too, and decisions record session_source client;
+	// a hijacked agent can then start a session the guard never saw, which
+	// flow control holds after untrusted content (unknown_session).
+	// +kubebuilder:validation:Enum=verified;client
+	SessionSource string `json:"sessionSource,omitempty"`
+	// SessionKeys name the guard's session keys (files in the directory of
+	// cigua-guard -session-keys) a session claim of these agents may be
+	// signed with. A claim no named key verifies is refused. With keys
+	// named, a request without a claim (or a gateway or key session) is
+	// unsigned: it has no session, and flow control never counts its
+	// session as known.
+	// +kubebuilder:validation:MaxItems=8
+	// +kubebuilder:validation:items:MaxLength=253
+	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9][-._A-Za-z0-9]*$`
+	SessionKeys []string `json:"sessionKeys,omitempty"`
 	// Containment is rendered into node-level controls (Phase 17.7).
 	Containment *Containment `json:"containment,omitempty"`
 }

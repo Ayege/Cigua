@@ -10,7 +10,11 @@ injection read mid-task cannot add tools.
     agent = CiguaAgent("http://cigua-guard:8080", api_key=os.environ["CIGUA_API_KEY"],
                          agent="spiffe://acme.dev/ns/support/sa/bot")
     agent.submit_plan(session=task_id, tools=["crm/lookup_*", "mail/draft"])
-    headers = agent.headers(task_id)  # add to LLM/MCP requests through the gateway
+    headers = agent.session_headers(task_id)  # add to LLM/MCP requests through the gateway
+
+The guard counts the session only when it can trust it (ADR-0044): pass
+session_signer (cigua_sdk.session.SessionSigner) so session_headers carries
+a signed claim, or set sessionSource: client in the AgentPolicy.
 """
 
 from __future__ import annotations
@@ -18,6 +22,8 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+
+from .session import CLAIM_HEADER, SessionSigner
 
 
 class PlanError(Exception):
@@ -29,11 +35,13 @@ class PlanError(Exception):
 
 
 class CiguaAgent:
-    def __init__(self, api: str, agent: str, api_key: str | None = None, timeout: float = 5.0):
+    def __init__(self, api: str, agent: str, api_key: str | None = None, timeout: float = 5.0,
+                 session_signer: SessionSigner | None = None):
         self.api = api.rstrip("/")
         self.agent = agent
         self.api_key = api_key
         self.timeout = timeout
+        self.session_signer = session_signer
 
     def _post(self, path: str, body: dict) -> dict:
         req = urllib.request.Request(self.api + path, data=json.dumps(body).encode(), method="POST",
@@ -58,5 +66,12 @@ class CiguaAgent:
 
     @staticmethod
     def headers(session: str) -> dict[str, str]:
-        """Headers that bind requests through the gateway to the session."""
+        """The client's own session header: it counts only under sessionSource: client."""
         return {"X-Cigua-Session": session}
+
+    def session_headers(self, session: str) -> dict[str, str]:
+        """Headers that bind requests through the gateway to the session, signed with session_signer."""
+        h = self.headers(session)
+        if self.session_signer is not None:
+            h[CLAIM_HEADER] = self.session_signer.claim(self.agent, session)
+        return h

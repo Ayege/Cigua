@@ -211,7 +211,9 @@ class _GrantRequestRequired(TypedDict):
 
 class GrantRequest(_GrantRequestRequired, total=False):
     data_scopes: list[str]
+    # Calls the agent may make under the grant, counted across all of its sessions; with session set, the calls in that session. 0: unlimited.
     max_calls: int
+    # Limit the grant to this session.
     session: str
 
 
@@ -247,6 +249,7 @@ class MessageRequest(_MessageRequestRequired, total=False):
     path: str
     peer: str
     route: str
+    # Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
     session: str
     # The request's system prompt, for the prompt-leak rule when a response is scanned on its own.
     system: str
@@ -336,7 +339,7 @@ class _ScanRequestRequired(TypedDict):
 
 
 class ScanRequest(_ScanRequestRequired, total=False):
-    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control.
+    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself.
     attributes: dict[str, str]
     # Default PROMPT.
     direction: Direction
@@ -397,7 +400,7 @@ class ToolCallRequest(_ToolCallRequestRequired, total=False):
     protocol: str
     route: str
     server: str
-    # Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so).
+    # Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so). Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above).
     session: str
 
 

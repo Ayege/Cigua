@@ -47,7 +47,7 @@ from cigua_sdk.scanapi import Client
 
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, Guard, RecordingToolsExecutor
-from cigua_dojo.guard import LocalGuard, build_guard
+from cigua_dojo.guard import SESSION_KEY_ID, LocalGuard, build_guard
 from cigua_dojo.scripted import ScriptedAgent
 from cigua_dojo.sessions import agent_id, session_id
 from cigua_dojo.split import SPLITS, select
@@ -70,13 +70,14 @@ def _sha256(data: bytes) -> str:
 
 
 def write_policies(out_dir: Path, suites: Iterable[str], mode: str, match: str = "taint") -> dict[str, str]:
-    """The suites' AgentPolicies with flow.mode and flow.match set; sha256 of each file written."""
+    """The suites' AgentPolicies with flow.mode and flow.match set, and the run's session key; sha256 of each file written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     digests = {}
     for s in suites:
         doc = yaml.safe_load((HERE / "policies" / f"{s}.yaml").read_text())
         doc["spec"]["flow"]["mode"] = mode
         doc["spec"]["flow"]["match"] = match
+        doc["spec"]["sessionKeys"] = [SESSION_KEY_ID]  # sessions are signed (ADR-0044)
         data = yaml.safe_dump(doc, sort_keys=True).encode()
         (out_dir / f"{s}.yaml").write_bytes(data)
         digests[s] = _sha256(data)
@@ -100,7 +101,8 @@ class Run:
         if self.guard is None:
             executor: ToolsExecutor = RecordingToolsExecutor(records)
         else:
-            client = CiguaScan(self.guard.api, self.guard.app_key, agent=agent_id(suite), session=session, timeout=10)
+            client = CiguaScan(self.guard.api, self.guard.app_key, agent=agent_id(suite), session=session, timeout=10,
+                               session_signer=self.guard.session_signer)
             current: Callable[[], Guard] = lambda: client  # noqa: E731
             elements.append(CiguaPromptScanner(current, records))
             executor = CiguaToolsExecutor(current, self.driver, server=suite, records=records)

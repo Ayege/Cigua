@@ -36,8 +36,10 @@ guard:
   # replica, every request of an agent session must reach one replica, or a
   # tool call on another replica does not see the untrusted content its
   # session read. "": not set (the install notes warn); session-affine: the
-  # gateway hashes on X-Cigua-Session; accept-split: run without affinity
-  # and accept the gap (not for agents with flow control).
+  # gateway hashes on the agent identity, so all of an agent's sessions meet
+  # on one replica (unknown_session compares them; X-Cigua-Session would let
+  # the client choose the replica, ADR-0044); accept-split: run without
+  # affinity and accept the gap (not for agents with flow control).
   flowRouting: ""
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).
@@ -54,6 +56,18 @@ guard:
   # could act as any agent. The value must be a SPIFFE id to match an
   # AgentPolicy (B192).
   identityHeader: ""
+  # Header the gateway sets from a session claim it verified (JWT sid via
+  # claimToHeaders), e.g. x-cigua-gateway-session (ADR-0044). Off by default;
+  # the same rule as identityHeader applies: set it only when the gateway
+  # overwrites the header on every request. Never x-cigua-session, which
+  # clients set themselves.
+  sessionHeader: ""
+  # Secret holding session keys, one key per entry (key name = key id, value
+  # = at least 32 random bytes), mounted for -session-keys (ADR-0044). The
+  # guard verifies the session claims an SDK hook signs for AgentPolicies
+  # whose spec.sessionKeys name one of them; the hook gets the same key
+  # (CIGUA_SESSION_KEY, CIGUA_SESSION_KEY_ID).
+  sessionKeysSecret: ""
   # Zero trust: once any AgentPolicy exists, tool calls from identities that
   # no policy covers are blocked.
   requireAgentPolicy: true

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -28,6 +29,11 @@ type Principal struct {
 	Approver bool
 	// Query keys may only search findings and decisions (read only).
 	Query bool
+	// Task binds every call of this key to one task: it is the session id
+	// of the agent's calls, which the caller cannot then choose (ADR-0044).
+	// Written after the agent pattern: name=token@spiffe://...#task.
+	Task    string
+	taskSet bool // a "#" was written, so CheckPrincipals checks Task
 }
 
 // principal kinds, in the order ParsePrincipals reads them.
@@ -41,8 +47,10 @@ const (
 
 // ParsePrincipals reads comma-separated key lists (CIGUA_API_KEYS,
 // CIGUA_APPROVER_KEYS and, optionally, CIGUA_QUERY_KEYS). Each entry is "token", "name=token" or
-// "name=token@spiffe://trust.domain/agents/*". Unnamed keys are called
-// key-1, key-2, ... (approver-1, ...).
+// "name=token@spiffe://trust.domain/agents/*", optionally followed by
+// "#task" to bind the key to one task (a SPIFFE id has no fragment, so "#"
+// cannot be part of the pattern). Unnamed keys are called key-1, key-2, ...
+// (approver-1, ...).
 func ParsePrincipals(apiKeys, approverKeys string, queryKeys ...string) []Principal {
 	var out []Principal
 	add := func(list, prefix string, kind keyKind) {
@@ -58,6 +66,9 @@ func ParsePrincipals(apiKeys, approverKeys string, queryKeys ...string) []Princi
 			}
 			if i := strings.LastIndex(p.Token, "@spiffe://"); i > 0 {
 				p.Token, p.Agents = p.Token[:i], p.Token[i+1:]
+				if j := strings.Index(p.Agents, "#"); j >= 0 {
+					p.Agents, p.Task, p.taskSet = p.Agents[:j], p.Agents[j+1:], true
+				}
 			}
 			if p.Token != "" {
 				out = append(out, p)
@@ -99,6 +110,11 @@ func principalOf(r *http.Request) (Principal, bool) {
 func CheckPrincipals(ps []Principal) error {
 	seen := make(map[[sha256.Size]byte]string, len(ps))
 	for _, p := range ps {
+		if p.taskSet {
+			if err := app.ValidSessionID(p.Task); err != nil {
+				return fmt.Errorf("API key %q: task binding: %w", p.Name, err)
+			}
+		}
 		d := sha256.Sum256([]byte(p.Token))
 		if prev, dup := seen[d]; dup {
 			return fmt.Errorf("API keys %q and %q have the same token: give each principal its own key", prev, p.Name)

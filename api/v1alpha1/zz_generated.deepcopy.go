@@ -334,6 +334,11 @@ func (in *AgentPolicySpec) DeepCopyInto(out *AgentPolicySpec) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.SessionKeys != nil {
+		in, out := &in.SessionKeys, &out.SessionKeys
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.Containment != nil {
 		in, out := &in.Containment, &out.Containment
 		*out = new(Containment)

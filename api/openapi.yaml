@@ -43,6 +43,19 @@ info:
     loopback. On an anonymous API the approver names itself in the
     `X-Cigua-Approver` header.
 
+    Sessions (ADR-0044). Flow state, plans, approvals and session-bound
+    grants are kept per agent and session, so the guard does not take the
+    session id from the agent. On /v1/scan, /v1/scan/message and
+    /v1/toolcall it comes from, in this order: the `X-Cigua-Session-Claim`
+    header (a session claim the framework hook signed, verified with a key
+    the agent's AgentPolicy names in `sessionKeys`; one it cannot verify is
+    refused with 403), then the key's task binding (an application key
+    written `name=token@spiffe://trust.domain/agent#task` scans in session
+    `task`). The session the client names (the `session` field or
+    attribute, `X-Cigua-Session`) counts only when the AgentPolicy sets
+    `sessionSource: client`; otherwise the call has no session. Decisions
+    record where the session came from (`session_source`).
+
     Clients. A reply without a known `action` is not a verdict and must never
     be read as allow. An outage is a network error, a timeout, 408, 429 or
     5xx (501 excepted); a client that is configured to fail open may allow on
@@ -943,6 +956,9 @@ components:
             the guard sets `provenance` itself and ignores other values.
             Untrusted content (a TOOL_RESULT, or text marked untrusted) is
             recorded in the agent's session for information-flow control.
+            `session` counts only under the AgentPolicy's `sessionSource:
+            client` (see Sessions above); the guard sets `session_source`
+            itself.
           type: object
           additionalProperties: {type: string}
         route:
@@ -971,7 +987,9 @@ components:
         route: {type: string}
         agent: {type: string}
         peer: {type: string}
-        session: {type: string}
+        session:
+          description: "Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above)."
+          type: string
         system:
           description: The request's system prompt, for the prompt-leak rule when a response is scanned on its own.
           type: string
@@ -994,7 +1012,9 @@ components:
           description: >-
             Task or session id. Information-flow control and plans are per
             (agent, session); without one, every task of the agent shares
-            one flow state (the decision says so).
+            one flow state (the decision says so). Counts only under the
+            AgentPolicy's `sessionSource: client`; a signed session claim or
+            the key's task binding takes its place (see Sessions above).
           type: string
         parent_session:
           description: >-
@@ -1131,8 +1151,15 @@ components:
         ttl:
           description: A duration such as 15m.
           type: string
-        max_calls: {type: integer}
-        session: {type: string}
+        max_calls:
+          description: >-
+            Calls the agent may make under the grant, counted across all of
+            its sessions; with session set, the calls in that session. 0:
+            unlimited.
+          type: integer
+        session:
+          description: Limit the grant to this session.
+          type: string
         data_scopes:
           type: array
           items: {type: string}

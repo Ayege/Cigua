@@ -91,6 +91,7 @@ func inspectionEvent(c domain.Content, v domain.Verdict) domain.DecisionEvent {
 	e.Protocol, e.Direction = c.Protocol, c.Direction
 	e.Tool, e.Server = c.Attributes["tool"], c.Attributes["server"]
 	e.Provenance = c.Attributes[AttrProvenance]
+	e.SessionSource = domain.SessionOrigin(c.Attributes[AttrSessionSource])
 	return e
 }
 
@@ -103,6 +104,7 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	e.TaintedName, e.TaintedArgs = cf.flow.TaintedName, cf.flow.TaintedArgs
 	e.Destinations, e.OffAllowlist, e.FlowHits = cf.flow.Destinations, cf.flow.OffAllowlist, cf.hits
 	e.FlowMatch, e.UnexplainedArgs, e.FlowSaturated, e.NoSession = cf.flow.Match, cf.flow.UnexplainedArgs, cf.flow.Saturated, cf.flow.NoSession
+	e.UnknownSession, e.SessionSource = cf.flow.UnknownSession, call.SessionSource
 	if cf.flow.StoreError {
 		e.ProvenanceError = "lookup"
 	}
@@ -113,6 +115,6 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 // callEvent is a state-change event about one tool call (approvals).
 func callEvent(kind domain.DecisionKind, call domain.ToolCall, action domain.Action) domain.DecisionEvent {
 	return domain.DecisionEvent{Kind: kind, Action: action, Control: domain.ControlApproval, RequestID: call.RequestID, Agent: call.Agent,
-		Session: call.Session, Server: call.Server, Tool: call.Tool, Protocol: call.Protocol, Direction: domain.DirectionToolCall,
+		Session: call.Session, SessionSource: call.SessionSource, Server: call.Server, Tool: call.Tool, Protocol: call.Protocol, Direction: domain.DirectionToolCall,
 		ArgsDigest: ArgsDigest(call.Arguments)}
 }

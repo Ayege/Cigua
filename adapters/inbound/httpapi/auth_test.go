@@ -71,8 +71,11 @@ func approvalAPI(t *testing.T, a *API) (*httptest.Server, *app.ApproveToolCalls)
 		}}}
 	insp := &app.InspectContent{Detectors: &fakes.Detectors{}, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}
 	appr := &app.ApproveToolCalls{Store: &store.MemoryApprovals{}, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}
+	// The tests name sessions in the body: sessionSource client (ADR-0044).
 	a.Engine = &guard.Engine{Inspect: insp, ToolCalls: &app.DecideToolCall{Policy: pol, Inspect: insp, Approvals: appr}, Approvals: appr,
-		AgentPolicy: func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{Name: "p"}, true }}
+		AgentPolicy: func(string) (domain.AgentPolicy, bool) {
+			return domain.AgentPolicy{Name: "p", SessionSource: domain.SessionSourceClient}, true
+		}}
 	a.IDs = &fakes.IDGen{}
 	srv := httptest.NewServer(a.Handler())
 	t.Cleanup(srv.Close)

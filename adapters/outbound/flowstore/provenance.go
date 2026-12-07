@@ -33,6 +33,11 @@ type Provenance struct {
 	mu       sync.Mutex
 	sessions map[domain.ProvenanceKey]*session
 	total    int
+	// agents holds, per agent, when each label last recorded in any of its
+	// sessions expires (ProvenanceView.AgentLive). A session is dropped only
+	// once every label of it expired, so the latest expiry is exact. Entries
+	// are swept with the sessions; at most one per live session stays.
+	agents map[string]*[labels]time.Time
 }
 
 var _ ports.ProvenanceStore = (*Provenance)(nil)
@@ -111,6 +116,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		s.labels[idx] = l
 	}
 	l.expires = now.Add(ttl)
+	p.renewAgent(key.Agent, idx, l.expires, now)
 	maxV, maxT := or(p.MaxValues, DefaultMaxValues), or(p.MaxTotal, DefaultMaxTotal)
 	swept := false
 	for _, h := range rec.Values {
@@ -136,6 +142,13 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	v := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
+	if ag := p.agents[key.Agent]; ag != nil {
+		for i, exp := range ag {
+			if now.Before(exp) {
+				v.AgentLive |= domain.ProvenanceLabel(1 << i)
+			}
+		}
+	}
 	s := p.sessions[key]
 	if s == nil {
 		return v, nil
@@ -173,6 +186,39 @@ func (p *Provenance) sweep(now time.Time) {
 	for k, s := range p.sessions {
 		if !s.live(now) {
 			p.drop(k, s)
+		}
+	}
+	p.sweepAgents(now)
+}
+
+// renewAgent extends the agent-wide expiry of label idx; the caller holds
+// p.mu and has just recorded the label in a session of agent.
+func (p *Provenance) renewAgent(agent string, idx int, expires, now time.Time) {
+	if p.agents == nil {
+		p.agents = map[string]*[labels]time.Time{}
+	}
+	ag := p.agents[agent]
+	if ag == nil {
+		if len(p.agents) >= or(p.MaxSessions, DefaultMaxSessions) {
+			p.sweepAgents(now) // live agents never outnumber live sessions
+		}
+		ag = &[labels]time.Time{}
+		p.agents[agent] = ag
+	}
+	if expires.After(ag[idx]) {
+		ag[idx] = expires
+	}
+}
+
+// sweepAgents drops agents with no live label; the caller holds p.mu.
+func (p *Provenance) sweepAgents(now time.Time) {
+	for a, ag := range p.agents {
+		live := false
+		for _, exp := range ag {
+			live = live || now.Before(exp)
+		}
+		if !live {
+			delete(p.agents, a)
 		}
 	}
 }

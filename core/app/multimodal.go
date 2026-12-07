@@ -5,7 +5,7 @@ import "github.com/ayege/cigua/core/domain"
 // Content attributes set by adapters.
 const (
 	AttrAgent     = "spiffe_id" // workload identity of the caller
-	AttrSession   = "session"   // task or session id (X-Cigua-Session)
+	AttrSession   = "session"   // task or session id, as SessionIdentity resolved it (ADR-0044)
 	AttrDirection = "direction"
 	AttrProtocol  = "protocol"
 	AttrPartKind  = "part_kind" // image | audio | document | file
@@ -14,6 +14,10 @@ const (
 	// AttrProvenance is set by InspectContent (ProvenanceOf). A caller may
 	// send "untrusted" to mark retrieved text; any other value is replaced.
 	AttrProvenance = "provenance"
+	// AttrSessionSource is where AttrSession came from (domain.SessionOrigin).
+	// Inbound adapters set it from the resolved session; a caller's value
+	// is replaced.
+	AttrSessionSource = "session_source"
 )
 
 // Multimodal catalog ids (Phase 15).

@@ -40,8 +40,10 @@ spec:
           metadata:
             type: object
           spec:
-            description: GrantUsageSpec counts calls under one grant by one agent
-              in one session.
+            description: |-
+              GrantUsageSpec counts calls under one grant by one agent: in every session
+              of the agent, or in the grant's own session when the grant names one
+              (ADR-0044).
             properties:
               agent:
                 type: string
@@ -53,6 +55,9 @@ spec:
               grantId:
                 type: string
               session:
+                description: |-
+                  Session is the grant's session; empty for a grant that covers every
+                  session of the agent.
                 type: string
             required:
             - agent
@@ -92,8 +97,10 @@ spec:
           metadata:
             type: object
           spec:
-            description: GrantUsageSpec counts calls under one grant by one agent
-              in one session.
+            description: |-
+              GrantUsageSpec counts calls under one grant by one agent: in every session
+              of the agent, or in the grant's own session when the grant names one
+              (ADR-0044).
             properties:
               agent:
                 type: string
@@ -105,6 +112,9 @@ spec:
               grantId:
                 type: string
               session:
+                description: |-
+                  Session is the grant's session; empty for a grant that covers every
+                  session of the agent.
                 type: string
             required:
             - agent
