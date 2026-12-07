@@ -146,6 +146,40 @@ func TestMCPTokenVerification(t *testing.T) {
 	}
 }
 
+// TestMCPAuthReasonsCapTokenValues (B174): the refusal reason names values
+// from an unverified token (issuer, key id, algorithm) or from a token for
+// another resource (audience). They reach the finding, the decision log and
+// the reply, so each is capped by domain.CapField: 253 bytes and "…".
+func TestMCPAuthReasonsCapTokenValues(t *testing.T) {
+	s := newSigner(t)
+	p := policy(t, s)
+	long := func(prefix string) string { return prefix + strings.Repeat("a", 5000) + "\nlevel=INFO msg=forged" }
+	cut := func(prefix string) string { return prefix + strings.Repeat("a", 253-len(prefix)) + "…" }
+	cases := []struct {
+		name, token, want string
+	}{
+		{"issuer", s.token(t, "ES256", "ec1", claims(map[string]any{"iss": long("https://evil.example/")})),
+			`untrusted issuer "` + cut("https://evil.example/") + `"`},
+		{"key id", s.token(t, "ES256", long("kid-"), claims(nil)),
+			`invalid token signature: no key "` + cut("kid-") + `"`},
+		{"algorithm", s.token(t, long("ES"), "ec1", claims(nil)),
+			`invalid token signature: algorithm "` + cut("ES") + `" not accepted`},
+		{"audience", s.token(t, "ES256", "ec1", claims(map[string]any{"aud": long("https://other.example/")})),
+			"token audience " + cut("[https://other.example/") + " is not this resource " + resource},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := p.Verify("Bearer "+c.token, now)
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if err.Reason != c.want {
+				t.Fatalf("reason (%d bytes)\n got %q\nwant %q", len(err.Reason), err.Reason, c.want)
+			}
+		})
+	}
+}
+
 func TestMCPPolicyCompileRejectsBadKeys(t *testing.T) {
 	for name, jwks := range map[string]string{
 		"empty":     `{"keys":[]}`,

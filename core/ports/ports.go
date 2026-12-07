@@ -385,6 +385,22 @@ type PlanStore interface {
 	Get(ctx context.Context, agent, session string, now time.Time) (domain.Plan, bool, error)
 }
 
+// A2ABindingLimits bound an A2ABindingStore: live bindings in all (Max)
+// and per agent identity (PerAgent).
+type A2ABindingLimits struct{ Max, PerAgent int }
+
+// A2ABindingStore keeps which agent identity owns each A2A context and task
+// (B209, ADR-0048), under the store rules of ADR-0040. Bind stores b unless
+// a live binding exists for b.Ref; then it returns the live binding, and
+// when that binding is b's agent's, it takes b's ExpiresAt (renewed). A
+// binding for a new ref is refused with ErrCapacity when the store holds
+// lim.Max live bindings, or ErrLimit when b's agent holds lim.PerAgent; a
+// live binding is never evicted. Get returns the live binding for ref.
+type A2ABindingStore interface {
+	Bind(ctx context.Context, b domain.A2ABinding, now time.Time, lim A2ABindingLimits) (domain.A2ABinding, error)
+	Get(ctx context.Context, ref domain.A2ARef, now time.Time) (domain.A2ABinding, bool, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

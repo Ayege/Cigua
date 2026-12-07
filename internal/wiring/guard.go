@@ -80,6 +80,15 @@ type GuardOptions struct {
 	// FlowMaxValues the values per session and label (default 50000; past
 	// it every argument counts as tainted).
 	FlowMaxSessions, FlowMaxValues int
+	// NoA2ABinding turns off the binding of A2A contexts and tasks to the
+	// identity that first used them (B209, ADR-0048; on by default).
+	// A2AMaxBindings bounds the replica's live bindings (default 100000; a
+	// store full of live bindings blocks an exchange that names a new id);
+	// A2ABindingTTL is how long a binding lives after its owner's last use
+	// (default 24h).
+	NoA2ABinding   bool
+	A2AMaxBindings int
+	A2ABindingTTL  time.Duration
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -325,6 +334,12 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions,
 		MaxPending: o.ApprovalMaxPending, Retention: o.ApprovalRetention}
+	// A2A contexts and tasks are bound to the identity that first used
+	// them, in this replica's memory like flow state (B209, ADR-0048).
+	var a2a *app.A2ABindings
+	if !o.NoA2ABinding {
+		a2a = &app.A2ABindings{Store: &flowstore.A2ABindings{}, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
+	}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
@@ -333,6 +348,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
+		if a2a != nil {
+			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
+		}
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
 	g.snap.Store(sn)
@@ -349,6 +367,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Budget:     &guard.TokenBudget{Limits: sn.budget},
 		Extract:    &app.ExtractParts{Extractors: exts},
 		Quarantine: quarantines,
+		A2A:        a2a,
 		MCPAuth: func(route string) *guard.MCPAuthPolicy {
 			return g.snap.Load().mcpAuth[route]
 		},

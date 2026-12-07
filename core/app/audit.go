@@ -77,6 +77,9 @@ func (uc *AuditTrail) Append(ctx context.Context, rec domain.AuditRecord) (domai
 		rec.Time = uc.Clock.Now()
 	}
 	rec.Time = rec.Time.UTC()
+	// Actors, subjects and reasons can come from requests: capped before
+	// hashing, so the stored bytes are the hashed bytes (B174).
+	rec = rec.Capped()
 	last, ok, err := uc.Store.Last(ctx)
 	if err != nil {
 		return domain.AuditEntry{}, err

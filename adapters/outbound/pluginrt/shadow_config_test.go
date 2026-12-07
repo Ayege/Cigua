@@ -27,6 +27,10 @@ func TestLoadConfigShadow(t *testing.T) {
   - {name: s, kind: Scanner, command: [x], shadow: true}`, "Detector plugins only"},
 		{"replaces itself", `plugins:
   - {name: ml, kind: Detector, endpoint: "a:2", shadow: true, replaces: ml}`, "cannot replace itself"},
+		{"negative size budget", `plugins:
+  - {name: ml, kind: Detector, endpoint: "a:2", maxInputBytes: -1}`, "maxInputBytes"},
+		{"size budget on a scanner", `plugins:
+  - {name: s, kind: Scanner, command: [x], maxInputBytes: 100}`, "maxInputBytes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -48,5 +52,12 @@ func TestLoadConfigShadow(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tt.wantErr)
 			}
 		})
+	}
+	p := filepath.Join(t.TempDir(), "plugins.yaml")
+	if err := os.WriteFile(p, []byte("plugins:\n  - {name: ml, kind: Detector, endpoint: \"a:1\", maxInputBytes: 8192}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := LoadConfig(p); err != nil || c.Plugins[0].MaxInputBytes != 8192 {
+		t.Fatalf("maxInputBytes: %+v %v", c, err)
 	}
 }

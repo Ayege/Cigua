@@ -142,18 +142,6 @@ func (d *Decider) Decide(ctx context.Context, rule string, input map[string]any)
 		return domain.Decision{}, fmt.Errorf("rule %s returned %T, want object", rule, rs[0].Expressions[0].Value)
 	}
 	dec := domain.Decision{Extra: out, ID: newID()}
-	if s, ok := out["action"].(string); ok {
-		a, err := domain.ParseAction(s)
-		if err != nil {
-			return domain.Decision{}, fmt.Errorf("rule %s: %w", rule, err)
-		}
-		dec.Action = a
-	}
-	if b, ok := out["allowed"].(bool); ok {
-		dec.Allowed = b
-	} else {
-		dec.Allowed = dec.Action != domain.ActionBlock
-	}
 	if rs, ok := out["reasons"].([]any); ok {
 		for _, r := range rs {
 			if s, ok := r.(string); ok {
@@ -161,7 +149,45 @@ func (d *Decider) Decide(ctx context.Context, rule string, input map[string]any)
 			}
 		}
 	}
+	a, err := outputAction(rule, out)
+	if err != nil {
+		// B173: an output without a known action is a broken rule. It must
+		// not read as the zero Action (allow): it blocks, and says which
+		// rule broke, whatever "allowed" says.
+		dec.Action, dec.Allowed = domain.ActionBlock, false
+		dec.Reasons = append([]string{err.Error() + "; blocked (fail closed)"}, dec.Reasons...)
+		return dec, nil
+	}
+	dec.Action = a
+	if b, ok := out["allowed"].(bool); ok {
+		dec.Allowed = b
+	} else {
+		dec.Allowed = dec.Action != domain.ActionBlock
+	}
 	return dec, nil
+}
+
+// outputAction reads the required "action" of a rule output: a string that
+// names one of the known actions (case ignored).
+func outputAction(rule string, out map[string]any) (domain.Action, error) {
+	pkg := rule
+	if i := strings.LastIndexByte(rule, '/'); i >= 0 {
+		pkg = rule[:i]
+	}
+	where := fmt.Sprintf("rule %s (package %s)", rule, strings.ReplaceAll(pkg, "/", "."))
+	v, ok := out["action"]
+	if !ok {
+		return domain.ActionBlock, fmt.Errorf("%s returned no %q", where, "action")
+	}
+	s, ok := v.(string)
+	if !ok {
+		return domain.ActionBlock, fmt.Errorf("%s returned an %q that is not a string", where, "action")
+	}
+	a, err := domain.ParseAction(s)
+	if err != nil {
+		return domain.ActionBlock, fmt.Errorf("%s returned %w", where, err)
+	}
+	return a, nil
 }
 
 func newID() string {

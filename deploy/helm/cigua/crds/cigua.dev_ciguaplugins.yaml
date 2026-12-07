@@ -77,6 +77,13 @@ spec:
                   type: string
                 maxItems: 32
                 type: array
+              maxInputBytes:
+                description: |-
+                  MaxInputBytes is a Detector's size budget: the largest content it
+                  answers within its deadline. A timeout on larger content never
+                  degrades the plugin. Default: the guard's window (64 KiB).
+                minimum: 1
+                type: integer
               replaces:
                 description: Replaces names the live Detector a shadow plugin is a
                   candidate for.
@@ -240,6 +247,13 @@ spec:
                   type: string
                 maxItems: 32
                 type: array
+              maxInputBytes:
+                description: |-
+                  MaxInputBytes is a Detector's size budget: the largest content it
+                  answers within its deadline. A timeout on larger content never
+                  degrades the plugin. Default: the guard's window (64 KiB).
+                minimum: 1
+                type: integer
               replaces:
                 description: Replaces names the live Detector a shadow plugin is a
                   candidate for.

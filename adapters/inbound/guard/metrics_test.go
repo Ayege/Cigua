@@ -65,6 +65,42 @@ func TestModelLabelCardinalityIsBounded(t *testing.T) {
 	}
 }
 
+// TestRouteLabelIsCapped (B174): extproc takes the route from x-cigua-route
+// or :authority, so a client can choose it. The verdict and token metrics
+// carry it capped by domain.CapField. Cardinality stays open as B57.
+func TestRouteLabelIsCapped(t *testing.T) {
+	e, _ := newEngine(t)
+	reg := prometheus.NewRegistry()
+	e.Metrics = NewMetrics(reg)
+	route := strings.Repeat("r", 3000) + "\n# HELP forged"
+	e.Request(context.Background(), Meta{Path: "/v1/chat/completions", Route: route},
+		[]byte(`{"model":"m","messages":[{"role":"user","content":"hello"}]}`))
+	e.Response(context.Background(), Meta{Path: "/v1/chat/completions", Route: route}, FormatChatCompletions, "application/json",
+		[]byte(`{"model":"m","choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Repeat("r", 253) + "…"
+	seen := map[string]bool{}
+	for _, mf := range mfs {
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() != "route" {
+					continue
+				}
+				seen[mf.GetName()] = true
+				if l.GetValue() != want {
+					t.Errorf("%s: route label %.40q (%d bytes)", mf.GetName(), l.GetValue(), len(l.GetValue()))
+				}
+			}
+		}
+	}
+	if !seen["cigua_verdicts_total"] || !seen["cigua_llm_tokens_total"] {
+		t.Fatalf("route-labelled families seen: %v", seen)
+	}
+}
+
 func TestModelLabelIsSanitized(t *testing.T) {
 	m := NewMetrics(nil)
 	for in, want := range map[string]string{

@@ -63,6 +63,9 @@ type Engine struct {
 	// Quarantine is the kill switch (Phase 17.9): all traffic of a listed
 	// identity is blocked, requests and in-flight responses.
 	Quarantine *app.Quarantines
+	// A2A binds A2A contexts and tasks to the identity that first used
+	// them; another identity's use is blocked (B209, ADR-0048). Nil: off.
+	A2A *app.A2ABindings
 }
 
 // Meta describes one exchange.
@@ -193,6 +196,10 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
+	if out.Action != domain.ActionBlock {
+		// Only a request that may go on claims its A2A ids (B209).
+		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionPrompt, &out)
+	}
 	var prompt, system []string
 	for _, s := range p.segments {
 		if s.dir == domain.DirectionPrompt {
@@ -242,6 +249,11 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
+	if out.Action != domain.ActionBlock {
+		// A reply binds the new A2A ids it names to the caller, and is
+		// blocked when it names another identity's (B209).
+		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionResponse, &out)
+	}
 	if p.stream && out.Action == domain.ActionRedact {
 		// Cannot rewrite a reassembled stream faithfully: block instead.
 		out.Action = domain.ActionBlock
@@ -276,7 +288,18 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	case isSSE(contentType, body):
 		events := sseEvents(body)
 		if len(events) > 0 || !looksJSON(body) {
-			return parseStream(reqFormat, events)
+			p, err := parseStream(reqFormat, events)
+			if err == nil && !strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+				// Only the bytes said stream: a client that trusts the label
+				// reads the whole body as text, lines outside events included
+				// (B203, FuzzCanaryReply).
+				dir := domain.DirectionResponse
+				if reqFormat == FormatMCP {
+					dir = domain.DirectionToolResult
+				}
+				p.segments = append(p.segments, segment{dir: dir, text: string(body)})
+			}
+			return p, err
 		}
 		// Labelled a stream but a JSON document with no events: read it as
 		// a document, as a client that ignores the label does (B146).
@@ -518,7 +541,9 @@ func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction
 	if e.Metrics == nil {
 		return
 	}
-	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), route).Inc()
+	// The route can come from a request header: the label is capped (B174;
+	// its cardinality is B57).
+	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), domain.CapField(route)).Inc()
 	e.Metrics.Latency.WithLabelValues(string(d)).Observe(v.Latency.Seconds())
 	for _, f := range v.Findings {
 		e.Metrics.Detections.WithLabelValues(string(f.DetectionID), string(d)).Inc()
@@ -549,6 +574,7 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	pr, priced := price(model)
 	// The model name is the client's: the label is bounded (MaxModelLabels).
 	label := e.Metrics.modelLabel(model, priced)
+	route = domain.CapField(route) // as in observe (B174)
 	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
 	if priced {

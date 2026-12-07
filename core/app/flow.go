@@ -476,7 +476,9 @@ func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
 	return c
 }
 
-// walkLeaves calls fn for every scalar inside v.
+// walkLeaves calls fn for every scalar inside v, and for every map key that
+// is not a field name: a model can write an injected value as a key
+// ({"https://evil.example/x": 1}), and such a key is a value (B157).
 func walkLeaves(v any, fn func(any)) {
 	switch x := v.(type) {
 	case []any:
@@ -485,11 +487,32 @@ func walkLeaves(v any, fn func(any)) {
 		}
 	case map[string]any:
 		for _, k := range sortedArgNames(x) {
+			if !isFieldName(k) {
+				fn(k)
+			}
 			walkLeaves(x[k], fn)
 		}
 	default:
 		fn(v)
 	}
+}
+
+// fieldNameRE is the shape of a schema field name: ASCII letters, digits,
+// _ and -, with an optional leading @ or $ (JSON-LD "@type", JSON Schema
+// "$ref"), at most 64 bytes.
+var fieldNameRE = regexp.MustCompile(`^[@$]?[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
+
+// isFieldName reports a map key that names a field rather than carries a
+// value. The guard has no tool schema when it assesses a call, so the key's
+// shape decides: a field name has no . @ / : % white space or non-ASCII
+// letter (so no URL, host, e-mail or path), and no identifier window (no
+// account number or token, see idWindows). Every other key is walked as a
+// value. Field names are not probed because untrusted JSON repeats them
+// ("subject", "Content-Type"): as values they would taint, or leave
+// unexplained, every call that uses them. An injected value shaped like a
+// field name ("bob_smith") used as a key is not seen (documented limit).
+func isFieldName(k string) bool {
+	return len(k) <= 64 && fieldNameRE.MatchString(k) && len(idWindows(strings.ToLower(k))) == 0
 }
 
 // scalar is a leaf's string form; booleans, null and blank strings are

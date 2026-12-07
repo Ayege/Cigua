@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -198,6 +199,45 @@ func TestBrokerErrorMapping(t *testing.T) {
 	f.audit.Err = errors.New("disk full")
 	if code, _ := f.mint(t, f.guard, `{"agent":"spiffe://acme/c","audience":"api.example","task":"y"}`); code != http.StatusServiceUnavailable {
 		t.Fatalf("audit failure: %d", code)
+	}
+}
+
+// TestBrokerLogsCapRequestValues (B174): the tool and task names travel from
+// the agent's request through the guard; the audience is the guard's, but
+// the broker does not trust it to be short. Each is capped in the log line
+// (domain.CapField: 253 bytes and "…"), and an audience the broker does not
+// know is counted under "unknown", so a caller cannot add metric series.
+func TestBrokerLogsCapRequestValues(t *testing.T) {
+	f := newFixture(t)
+	long := func(c string) string { return strings.Repeat(c, 5000) + "\n{\"level\":\"INFO\",\"msg\":\"forged\"}" }
+	capped := func(c string) string { return strings.Repeat(c, 253) + "…" }
+	for _, aud := range []string{"api.example", long("a")} {
+		b, _ := json.Marshal(credentials.MintRequestJSON{Agent: "spiffe://acme/ns/apps/sa/agent", Audience: aud, Tool: long("t"), Task: long("k")})
+		f.logs.Reset()
+		f.mint(t, f.guard, string(b))
+		var rec map[string]any
+		if err := json.Unmarshal(f.logs.Bytes(), &rec); err != nil {
+			t.Fatalf("one JSON log line: %q: %v", f.logs.String(), err)
+		}
+		want := map[string]string{"tool": capped("t"), "task": capped("k"), "audience": aud}
+		if aud != "api.example" {
+			want["audience"] = capped("a")
+		}
+		for k, v := range want {
+			if rec[k] != v {
+				t.Errorf("audience %.12q: %s = %.40q (%d bytes)", aud, k, rec[k], len(fmt.Sprint(rec[k])))
+			}
+		}
+	}
+	mfs, _ := f.reg.Gather()
+	for _, mf := range mfs {
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == "audience" && l.GetValue() != "api.example" && l.GetValue() != "unknown" {
+					t.Errorf("metric audience label %.40q", l.GetValue())
+				}
+			}
+		}
 	}
 }
 

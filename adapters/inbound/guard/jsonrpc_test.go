@@ -63,6 +63,10 @@ func TestBodyDecidesJSONRPCFormats(t *testing.T) {
 		{"/v1/messages", send, FormatA2A},
 		{"/a2a", list, FormatA2A},
 		{"/x", `{"jsonrpc":"2.0","id":1,"method":"tasks/get","params":{"id":"t"}}`, FormatA2A},
+		// A2A 1.0.0 method names (§9.4, B209).
+		{"/x", `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"role":"ROLE_USER","parts":[{"text":"hi"}]}}}`, FormatA2A},
+		{"/x", `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"t"}}`, FormatA2A},
+		{"/x", `{"jsonrpc":"2.0","id":1,"method":"ListTaskPushNotificationConfigs","params":{"taskId":"t"}}`, FormatA2A},
 		{"/x", `{"a":1}`, FormatJSON},
 		{"/x", "hello", FormatText},
 	} {
