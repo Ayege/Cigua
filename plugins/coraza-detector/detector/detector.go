@@ -8,13 +8,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
-	"github.com/corazawaf/coraza-coreruleset/v4"
+	coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/types"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
@@ -31,6 +35,41 @@ var ruleFamilies = []struct {
 	{"944", "CG-CODE-001", "Java code injection"},
 }
 
+// ArgumentsLimit is the most arguments (JSON leaves) one call inspects. New
+// sets it as SecArgumentsLimit, so the engine and the check in Detect use
+// one number. Coraza keeps the first SecArgumentsLimit arguments and drops
+// the rest, setting only ARGUMENTS_LIMIT_REACHED, so a body with more
+// leaves is not inspected and the call fails (B200). 1,000 is Coraza's
+// default and the value in its coraza.conf-recommended.
+const ArgumentsLimit = 1000
+
+// limitRules are Coraza's rules for ARGUMENTS_LIMIT_REACHED (200004 for
+// query and path arguments, 200005 for body arguments; coraza.conf-recommended
+// in corazawaf/coraza v3.8.1). A match means arguments were dropped, so it
+// fails the call instead of mapping to a detection family.
+var limitRules = map[string]bool{"200004": true, "200005": true}
+
+// limitRule is Coraza's rule 200005, which the plugin needs because every
+// argument it adds is a body argument. The plugin includes the copy of
+// coraza.conf-recommended in coraza-coreruleset v4.25.0, which predates the
+// rule and SecArgumentsLimit (its 200004 and 200005 are commented out, with
+// other meanings). New adds the rule when the included file does not define
+// it; a later file that does keeps its own, with no duplicate id.
+const limitRule = `SecRule ARGUMENTS_LIMIT_REACHED "@eq 1" "id:200005,phase:2,t:none,log,pass,msg:'Argument limit reached (POST args)'"`
+
+var ruleID200005 = regexp.MustCompile(`id:\s*'?200005'?\s*[,"]`)
+
+// definesLimitRule reports whether a SecLang file defines rule 200005 on a
+// line that is not a comment.
+func definesLimitRule(conf []byte) bool {
+	for _, line := range bytes.Split(conf, []byte("\n")) {
+		if t := bytes.TrimSpace(line); len(t) > 0 && t[0] != '#' && ruleID200005.Match(t) {
+			return true
+		}
+	}
+	return false
+}
+
 // Server implements cigua.plugin.v1.Detector.
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
@@ -42,10 +81,20 @@ func New(paranoia int) (*Server, error) {
 	if paranoia < 1 || paranoia > 4 {
 		paranoia = 1
 	}
+	conf, err := fs.ReadFile(coreruleset.FS, "@coraza.conf-recommended")
+	if err != nil {
+		return nil, err
+	}
+	extra := ""
+	if !definesLimitRule(conf) {
+		extra = limitRule
+	}
 	cfg := coraza.NewWAFConfig().
 		WithRootFS(coreruleset.FS).
 		WithDirectives(fmt.Sprintf(`
 Include @coraza.conf-recommended
+SecArgumentsLimit %d
+%s
 Include @crs-setup.conf.example
 SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d"
 SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
@@ -53,7 +102,7 @@ Include @owasp_crs/*.conf
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecResponseBodyAccess Off
-`, paranoia))
+`, ArgumentsLimit, extra, paranoia))
 	waf, err := coraza.NewWAF(cfg)
 	if err != nil {
 		return nil, err
@@ -70,24 +119,13 @@ func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1
 	}, nil
 }
 
-// Detect runs the content through CRS as a request argument.
+// Detect runs the content through CRS as request arguments. A JSON document
+// with more than ArgumentsLimit leaves is not inspected, and the call fails.
 func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
-	resp := &pluginv1.DetectResponse{}
 	body := req.GetContent()
 	if len(body) == 0 {
-		return resp, nil
+		return &pluginv1.DetectResponse{}, nil
 	}
-	tx := s.waf.NewTransaction()
-	defer func() {
-		tx.ProcessLogging()
-		_ = tx.Close()
-	}()
-	tx.ProcessConnection("127.0.0.1", 50000, "127.0.0.1", 80)
-	tx.ProcessURI("/cigua/inspect", "POST", "HTTP/1.1")
-	tx.AddRequestHeader("Host", "cigua.local")
-	tx.AddRequestHeader("User-Agent", "cigua-guard")
-	tx.AddRequestHeader("Content-Type", "application/x-www-form-urlencoded")
-	tx.ProcessRequestHeaders()
 	// CRS is tuned for argument values: flatten JSON documents (tool-call
 	// arguments, structured content) into one argument per leaf, as a WAF
 	// parsing a JSON body would; plain text becomes a single argument.
@@ -106,15 +144,47 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 		// CRS sees the commands without them.
 		body = bytes.ReplaceAll(body, []byte("`"), nil)
 	}
-	values := map[string]string{}
-	if args := flattenJSON(body); args != nil {
-		for _, kv := range args {
-			tx.AddPostRequestArgument(kv[0], kv[1])
-			values[strings.ToLower(kv[0])] = kv[1]
-		}
-	} else {
-		tx.AddPostRequestArgument("content", string(body))
-		values["content"] = string(body)
+	args := flattenJSON(body)
+	if args == nil {
+		args = [][2]string{{"content", string(body)}}
+	}
+	if len(args) > ArgumentsLimit {
+		return nil, notInspected("%d JSON values, over the limit of %d (SecArgumentsLimit)", len(args), ArgumentsLimit)
+	}
+	return s.inspect(args)
+}
+
+// notInspected fails a call whose content the plugin could not inspect in
+// full. The plugin contract has no "uninspected" field yet (ADR-0046
+// decision 4, proposed), so an error is how a plugin says so: the guard
+// applies the route's failure mode, and blocks content larger than one
+// window whatever the mode (policies/rego/cigua/runtime.rego). Once the
+// field exists, this is the one place to switch to it.
+func notInspected(format string, a ...any) error {
+	return status.Errorf(codes.ResourceExhausted, "coraza-crs: not inspected: "+format, a...)
+}
+
+// inspect runs args through CRS as body arguments of one transaction.
+func (s *Server) inspect(args [][2]string) (*pluginv1.DetectResponse, error) {
+	resp := &pluginv1.DetectResponse{}
+	tx := s.waf.NewTransaction()
+	defer func() {
+		tx.ProcessLogging()
+		_ = tx.Close()
+	}()
+	tx.ProcessConnection("127.0.0.1", 50000, "127.0.0.1", 80)
+	tx.ProcessURI("/cigua/inspect", "POST", "HTTP/1.1")
+	tx.AddRequestHeader("Host", "cigua.local")
+	tx.AddRequestHeader("User-Agent", "cigua-guard")
+	tx.AddRequestHeader("Content-Type", "application/x-www-form-urlencoded")
+	tx.ProcessRequestHeaders()
+	// Every value per name: a name can repeat (a duplicate JSON key), and
+	// statement mode must read all of its values.
+	values := map[string][]string{}
+	for _, kv := range args {
+		tx.AddPostRequestArgument(kv[0], kv[1])
+		k := strings.ToLower(kv[0])
+		values[k] = append(values[k], kv[1])
 	}
 	if _, err := tx.ProcessRequestBody(); err != nil {
 		return nil, err
@@ -123,6 +193,9 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	var libinjectionKeys []string // arguments matched by CRS 942100 (libinjection)
 	for _, mr := range tx.MatchedRules() {
 		id := fmt.Sprint(mr.Rule().ID())
+		if limitRules[id] {
+			return nil, notInspected("rule %s: Coraza dropped arguments past SecArgumentsLimit %d", id, ArgumentsLimit)
+		}
 		// Paranoia-level gating rules (e.g. 942013) carry no message: skip them.
 		if mr.Message() == "" || mr.Rule().Severity() > types.RuleSeverityWarning {
 			continue
@@ -165,38 +238,73 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	return resp, nil
 }
 
-// flattenJSON returns [path, value] pairs for JSON input, or nil if body is not JSON.
+// keyEscaper escapes the characters flattenJSON uses as path syntax.
+var keyEscaper = strings.NewReplacer(`\`, `\\`, `.`, `\.`, `[`, `\[`, `]`, `\]`)
+
+// flattenJSON returns [path, value] pairs for a JSON object or array, in
+// document order, or nil if body is not one JSON document. Paths are
+// collision-free (B200): object keys are joined with ".", array indexes are
+// written "[i]", and a "\", ".", "[" or "]" inside a key is escaped with
+// "\", so {"a.b":1} is `a\.b` and {"a":{"b":1}} is `a.b`. A repeated key
+// keeps every value, so a value cannot hide behind a later duplicate.
+// Numbers are kept as written. null and an empty object or array are a
+// leaf with an empty value, so their key is still inspected.
 func flattenJSON(body []byte) [][2]string {
-	trimmed := strings.TrimSpace(string(body))
-	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") || !json.Valid(body) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' && trimmed[0] != '[' || !json.Valid(body) {
 		return nil
 	}
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
-		return nil
-	}
-	var out [][2]string
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		switch t := v.(type) {
-		case map[string]any:
-			for k, x := range t {
-				walk(strings.TrimPrefix(path+"."+k, "."), x)
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	out := [][2]string{}
+	var walk func(path string, root bool) error
+	walk = func(path string, root bool) error {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch t := tok.(type) {
+		case json.Delim:
+			empty := true
+			for i := 0; dec.More(); i++ {
+				empty = false
+				var child string
+				if t == '[' {
+					child = path + "[" + strconv.Itoa(i) + "]"
+				} else {
+					kt, err := dec.Token()
+					if err != nil {
+						return err
+					}
+					k, _ := kt.(string)
+					child = keyEscaper.Replace(k)
+					if !root {
+						child = path + "." + child
+					}
+				}
+				if err := walk(child, false); err != nil {
+					return err
+				}
 			}
-		case []any:
-			for i, x := range t {
-				walk(fmt.Sprintf("%s.%d", path, i), x)
+			if _, err := dec.Token(); err != nil { // the closing delimiter
+				return err
+			}
+			if empty && !root {
+				out = append(out, [2]string{path, ""})
 			}
 		case string:
 			out = append(out, [2]string{path, t})
-		case nil:
-		default:
-			out = append(out, [2]string{path, fmt.Sprint(t)})
+		case json.Number:
+			out = append(out, [2]string{path, t.String()})
+		case bool:
+			out = append(out, [2]string{path, strconv.FormatBool(t)})
+		default: // null
+			out = append(out, [2]string{path, ""})
 		}
+		return nil
 	}
-	walk("", v)
-	if len(out) == 0 {
-		return [][2]string{}
+	if err := walk("", true); err != nil {
+		return nil
 	}
 	return out
 }
@@ -226,15 +334,21 @@ var (
 // cleanStatements reports whether every argument libinjection matched is a
 // complete SQL statement with no injection markers: no comments, no stacked
 // queries, balanced quotes, and no tautologies such as '1'='1' or 1=1.
-func cleanStatements(keys []string, values map[string]string) bool {
+// A name with several values (a repeated key) is clean only if all of them are.
+func cleanStatements(keys []string, values map[string][]string) bool {
 	if len(keys) == 0 {
 		return false
 	}
 	for _, k := range keys {
-		v, ok := values[k]
-		if !ok || !sqlStatement.MatchString(v) || sqlComment.MatchString(v) || sqlStacked.MatchString(v) ||
-			strings.Count(v, "'")%2 != 0 || strings.Count(v, `"`)%2 != 0 || tautology(v) {
+		vs := values[k]
+		if len(vs) == 0 {
 			return false
+		}
+		for _, v := range vs {
+			if !sqlStatement.MatchString(v) || sqlComment.MatchString(v) || sqlStacked.MatchString(v) ||
+				strings.Count(v, "'")%2 != 0 || strings.Count(v, `"`)%2 != 0 || tautology(v) {
+				return false
+			}
 		}
 	}
 	return true
