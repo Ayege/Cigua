@@ -1,4 +1,19 @@
 Cigua {{ .Chart.AppVersion }} is installed in {{ .Release.Namespace }}.
+{{- if .Values.plugins.tls }}
+
+The guard reaches its plugins over mTLS (plugins.tls, ADR-0046). With the
+default plugins.svid.volume, the pods start only once cert-manager and
+csi-driver-spiffe (trust domain {{ .Values.operator.trustDomain }}, with its CA
+bundle configured so that it writes ca.crt) run in the cluster:
+docs/install.md. For a development cluster without them, set
+plugins.tls=false.
+{{- else }}
+
+WARNING: plugins.tls=false. The guard reaches its plugins in plaintext and
+pins no identity (development opt-out, ADR-0046): a pod that can reach the
+plugin Services can read inspected content and answer as a plugin, within
+the NetworkPolicies.
+{{- end }}
 {{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") }}
 
 WARNING: the guard runs more than one replica and guard.flowRouting is not

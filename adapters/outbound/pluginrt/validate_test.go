@@ -3,6 +3,8 @@ package pluginrt
 import (
 	"context"
 	"math"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,24 +19,87 @@ import (
 // replier is a Detector plugin that answers whatever reply is set.
 type replier struct {
 	pluginv1.UnimplementedDetectorServer
-	mu    sync.Mutex
-	reply *pluginv1.DetectResponse
+	mu     sync.Mutex
+	reply  *pluginv1.DetectResponse
+	err    error
+	last   *pluginv1.DetectRequest
+	budget int64 // PluginDescriptor.max_input_bytes
 }
 
-func (*replier) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
-	return &pluginv1.PluginDescriptor{Name: "r", DetectionIds: []string{"CG-DLP-001", "CG-PI-001"}}, nil
+func (r *replier) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	return &pluginv1.PluginDescriptor{Name: "r", DetectionIds: []string{"CG-DLP-001", "CG-PI-001"}, MaxInputBytes: r.budget}, nil
 }
 
-func (r *replier) Detect(context.Context, *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+func (r *replier) Detect(_ context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.last = req
+	if r.err != nil {
+		return nil, r.err
+	}
 	return r.reply, nil
 }
 
-func (r *replier) set(d ...*pluginv1.Detection) {
+func (r *replier) answer(resp *pluginv1.DetectResponse, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.reply = &pluginv1.DetectResponse{Detections: d}
+	r.reply, r.err = resp, err
+}
+
+func (r *replier) set(d ...*pluginv1.Detection) {
+	r.answer(&pluginv1.DetectResponse{Detections: d}, nil)
+}
+
+// checked_ids and uninspected (ADR-0046): the guard asks for them, turns
+// them into coverage gaps, and refuses what it cannot trust.
+func TestDetectReportsCoverageGaps(t *testing.T) {
+	srv := &replier{}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "r", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	body := domain.Content{Body: []byte("mail bob@x.io")} // 13 bytes
+	long := strings.Repeat("é", 300)                      // 600 bytes
+	det := func(id string) *pluginv1.Detection { return &pluginv1.Detection{DetectionId: id, Score: 0.9} }
+	for _, tt := range []struct {
+		name        string
+		reply       *pluginv1.DetectResponse
+		unchecked   []domain.DetectionID
+		uninspected []domain.Uninspected
+	}{
+		{"no list: every declared id", &pluginv1.DetectResponse{}, nil, nil},
+		{"a declared id missing", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}}, []domain.DetectionID{"CG-PI-001"}, nil},
+		{"a detection counts as checked", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}, Detections: []*pluginv1.Detection{det("CG-PI-001")}}, nil, nil},
+		{"skipped range", &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Spans: []*pluginv1.Span{{Start: 2, End: 5}}, Reason: "sampled"}},
+			nil, []domain.Uninspected{{Span: domain.Span{Start: 2, End: 5}, Reason: "sampled"}}},
+		{"no range is all of it, reason capped", &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: long}},
+			nil, []domain.Uninspected{{Span: domain.Span{Start: 0, End: 13}, Reason: long[:512]}}},
+	} {
+		srv.answer(tt.reply, nil)
+		res, err := g.Detect(context.Background(), "r", body)
+		if err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+			continue
+		}
+		if !slices.Equal(res.Unchecked, tt.unchecked) || !reflect.DeepEqual(res.Uninspected, tt.uninspected) {
+			t.Errorf("%s: unchecked %v uninspected %+v, want %v %+v", tt.name, res.Unchecked, res.Uninspected, tt.unchecked, tt.uninspected)
+		}
+	}
+	if !srv.last.GetReadsCoverage() {
+		t.Error("the guard must tell plugins it reads checked_ids and uninspected (reads_coverage)")
+	}
+	for name, reply := range map[string]*pluginv1.DetectResponse{
+		"undeclared checked id":      {CheckedIds: []string{"CG-TOX-001"}},
+		"skipped range past the end": {Uninspected: &pluginv1.Uninspected{Spans: []*pluginv1.Span{{Start: 5, End: 14}}}},
+		"skipped range reversed":     {Uninspected: &pluginv1.Uninspected{Spans: []*pluginv1.Span{{Start: 9, End: 5}}}},
+	} {
+		srv.answer(reply, nil)
+		if res, err := g.Detect(context.Background(), "r", body); err == nil {
+			t.Errorf("%s: accepted as %+v; want a plugin failure", name, res)
+		}
+	}
 }
 
 // Plugin output is untrusted (ADR-0046): ids must be declared in Describe,

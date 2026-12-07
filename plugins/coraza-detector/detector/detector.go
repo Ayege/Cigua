@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -120,16 +121,21 @@ func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1
 }
 
 // Detect runs the content through CRS as request arguments. A JSON document
-// with more than ArgumentsLimit leaves is not inspected, and the call fails.
+// with more than ArgumentsLimit leaves is not inspected: the reply says so
+// (ADR-0046 decision 4), and the guard applies the route's failure mode.
 func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
-	body := req.GetContent()
+	resp, err := s.detect(req.GetContent(), req.GetDirection())
+	return reply(resp, err, req.GetReadsCoverage())
+}
+
+func (s *Server) detect(body []byte, dir pluginv1.Direction) (*pluginv1.DetectResponse, error) {
 	if len(body) == 0 {
 		return &pluginv1.DetectResponse{}, nil
 	}
 	// CRS is tuned for argument values: flatten JSON documents (tool-call
 	// arguments, structured content) into one argument per leaf, as a WAF
 	// parsing a JSON body would; plain text becomes a single argument.
-	switch req.GetDirection() {
+	switch dir {
 	case pluginv1.Direction_DIRECTION_RESPONSE:
 		// In replies, markdown code spans are advice shown to a person ("Run
 		// `ls -la`", a fenced setup block); CRS reads any command list as
@@ -154,14 +160,34 @@ func (s *Server) Detect(_ context.Context, req *pluginv1.DetectRequest) (*plugin
 	return s.inspect(args)
 }
 
-// notInspected fails a call whose content the plugin could not inspect in
-// full. The plugin contract has no "uninspected" field yet (ADR-0046
-// decision 4, proposed), so an error is how a plugin says so: the guard
-// applies the route's failure mode, and blocks content larger than one
-// window whatever the mode (policies/rego/cigua/runtime.rego). Once the
-// field exists, this is the one place to switch to it.
+// uninspected is content the plugin could not inspect in full. As an error
+// it is a ResourceExhausted status.
+type uninspected string
+
+func (u uninspected) Error() string { return "coraza-crs: not inspected: " + string(u) }
+
+// GRPCStatus makes it a ResourceExhausted error on the wire.
+func (u uninspected) GRPCStatus() *status.Status {
+	return status.New(codes.ResourceExhausted, u.Error())
+}
+
 func notInspected(format string, a ...any) error {
-	return status.Errorf(codes.ResourceExhausted, "coraza-crs: not inspected: "+format, a...)
+	return uninspected(fmt.Sprintf(format, a...))
+}
+
+// reply turns content the plugin could not inspect into the contract's
+// answer. A guard that reads coverage gets the uninspected field over the
+// whole content (ADR-0046 decision 4): not inspected is never clean, so it
+// applies the route's failure mode without marking the plugin degraded. An
+// older guard gets the ResourceExhausted error, which it treats the same
+// way. Content larger than one window is blocked whatever the mode
+// (policies/rego/cigua/runtime.rego).
+func reply(resp *pluginv1.DetectResponse, err error, readsCoverage bool) (*pluginv1.DetectResponse, error) {
+	var u uninspected
+	if !readsCoverage || !errors.As(err, &u) {
+		return resp, err
+	}
+	return &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: "coraza-crs: " + string(u)}}, nil
 }
 
 // inspect runs args through CRS as body arguments of one transaction.

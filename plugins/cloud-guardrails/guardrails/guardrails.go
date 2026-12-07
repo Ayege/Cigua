@@ -102,10 +102,12 @@ type result struct {
 }
 
 // Detect asks every backend in parallel. A detection that was found is
-// always returned. Without one, a failed backend that is the only one
-// answering for one of its ids is an error, so the guard's failure mode
-// applies; a failure the other backends cover is logged. A backend that has
-// not answered shortly before the caller's deadline counts as failed.
+// always returned. A failed backend that is the only one answering for one
+// of its ids leaves that id unchecked: a guard that reads coverage gets the
+// checked ids in checked_ids (B43), an older one an error when nothing was
+// found, so the guard's failure mode applies either way; a failure the
+// other backends cover is logged. A backend that has not answered shortly
+// before the caller's deadline counts as failed.
 func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
 	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
 		Role: req.GetAttributes()["role"], PartKind: req.GetAttributes()["part_kind"]}
@@ -146,7 +148,7 @@ collect:
 			res[i].err = fmt.Errorf("%s: %w", b.Name(), res[i].err)
 		}
 	}
-	return s.merge(res)
+	return s.merge(res, req.GetReadsCoverage())
 }
 
 var errNoAnswer = errors.New("no answer before the deadline")
@@ -166,8 +168,14 @@ func budgets(ctx context.Context) (backends, collect context.Context, cancel con
 	return backends, collect, func() { stopBackends(); stopCollect() }
 }
 
-// merge applies the coverage rule to the backends' results.
-func (s *Server) merge(res []result) (*pluginv1.DetectResponse, error) {
+// merge applies the coverage rule to the backends' results. When some id
+// has no backend that answered, a guard that reads coverage (ADR-0046, B43)
+// gets the ids that were answered in checked_ids, with whatever was found,
+// so it applies the route's failure mode to the rest. An older guard reads
+// no checked_ids: without a detection it gets an error instead, as before.
+// With no id answered at all the call fails either way, because an empty
+// checked_ids means every id.
+func (s *Server) merge(res []result, readsCoverage bool) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
 	answered := map[string]bool{}
 	for i, r := range res {
@@ -191,11 +199,21 @@ func (s *Server) merge(res []result) (*pluginv1.DetectResponse, error) {
 			uncovered = append(uncovered, r.err)
 		}
 		// The gRPC reply carries detections or an error, never both.
-		if covered || len(resp.Detections) > 0 {
+		if covered || len(resp.Detections) > 0 || readsCoverage && len(answered) > 0 {
 			s.logDegraded(s.Backends[i].Name(), r.err, covered)
 		}
 	}
-	if len(resp.Detections) == 0 && len(uncovered) > 0 {
+	if len(uncovered) == 0 {
+		return resp, nil
+	}
+	if readsCoverage && len(answered) > 0 {
+		for id := range answered {
+			resp.CheckedIds = append(resp.CheckedIds, id)
+		}
+		sort.Strings(resp.CheckedIds)
+		return resp, nil
+	}
+	if len(resp.Detections) == 0 {
 		return nil, errors.Join(uncovered...)
 	}
 	return resp, nil

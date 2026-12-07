@@ -67,6 +67,12 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 		if err != nil {
 			return c, fmt.Errorf("masking detector %s: %w", uc.MaskDetector, err)
 		}
+		// A part it skipped, or an id it did not check, may still hold a
+		// name: refused like a failure (ADR-0046).
+		if r.Partial() {
+			return c, fmt.Errorf("masking detector %s did not cover the case: %s", uc.MaskDetector,
+				strings.Join(gapReasons([]domain.CoverageGap{{Detector: uc.MaskDetector, Unchecked: r.Unchecked, Uninspected: r.Uninspected}}), "; "))
+		}
 		// Mask the plugin's spans here and never store its redacted text,
 		// which could rewrite the case (ADR-0046, B212). A match it cannot
 		// place is refused, like a failure.

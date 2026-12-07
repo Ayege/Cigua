@@ -80,11 +80,25 @@ guard:
   # then name the Gateway's namespace. The Scan API (8080) stays open to the
   # cluster and needs a key; list peers in scanAPIFrom to narrow it (the
   # console is always allowed). Metrics (9090) stay open for scraping.
+  #
+  # Egress (ADR-0046): DNS, the Kubernetes API with state: kubernetes, the
+  # plugin pods (label cigua.dev/plugin), the store and the broker when
+  # enabled, and egressTo. Add to egressTo the event sink when guard.sink
+  # points outside the namespace (the default allows knative-eventing) and
+  # detectors the chart does not deploy. apiServerTo narrows the API rule to
+  # the API server's address (ipBlock peers); empty: any address on 443 and
+  # 6443.
   networkPolicy:
     extprocFrom:
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
     scanAPIFrom: []
-  # Detector plugins reachable from the guard.
+    egressTo:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
+    apiServerTo: []
+  # Detector plugins reachable from the guard. With plugins.tls the guard
+  # pins each one's identity: identity (SPIFFE ids or DNS names), else the
+  # SPIFFE id of the service account named like the endpoint's Service.
+  # plaintext: true reaches one plugin without TLS (development only).
   detectors:
     - name: coraza-crs
       endpoint: "cigua-coraza:50061"
@@ -141,10 +155,49 @@ store:
   # Feedback cases (ADR-0035, `cigua feedback --api`) live on the store
   # volume. maskEndpoint (host:port of an ml-detectors plugin) also masks
   # names and places with Presidio before a case is stored; maskEgressTo
-  # lists the NetworkPolicy peers that reach it.
+  # lists the NetworkPolicy peers that reach it. With plugins.tls the store
+  # pins maskIdentity (default: the SPIFFE id of the service account named
+  # like the endpoint's Service), and the plugin must accept the store's
+  # identity (spiffe://<operator.trustDomain>/ns/<namespace>/sa/cigua-store).
   feedback:
     maskEndpoint: ""
+    maskIdentity: []
     maskEgressTo: []
+
+# Plugin transport (ADR-0046 decision 1). Plugins read every inspected byte,
+# and their replies decide verdicts. With tls: true the guard, the Bench job
+# and the store reach the detector and extractor plugins over mTLS and pin
+# each plugin's identity; each plugin requires a client certificate and
+# accepts only the Cigua callers that reach it. Identities are SPIFFE ids,
+# spiffe://<operator.trustDomain>/ns/<namespace>/sa/<service account>; a
+# chart plugin's service account is named like its Service (cigua-coraza,
+# cigua-doc-extractor, ...).
+#
+# Certificates come from svid.volume: by default an X.509-SVID per pod from
+# cert-manager csi-driver-spiffe, with its CA bundle configured so that it
+# writes ca.crt (docs/install.md). The chart lets each service account that
+# mounts it create CertificateRequests, as csi-driver-spiffe requires.
+# operator.trustDomain must be the driver's app.trustDomain. overrides sets,
+# per service account, another volume and the identity it presents, e.g. a
+# cert-manager Certificate's Secret with a DNS name:
+#   overrides:
+#     cigua-guard: {volume: {secret: {secretName: cigua-guard-tls}}, identity: [cigua-guard.cigua-system.svc]}
+#     cigua-coraza: {volume: {secret: {secretName: cigua-coraza-tls}}, identity: [cigua-coraza.cigua-system.svc]}
+#
+# tls: false is the development opt-out (a kind cluster without
+# cert-manager): plaintext to the plugin Services, which the
+# NetworkPolicies still restrict.
+plugins:
+  tls: true
+  svid:
+    volume:
+      csi:
+        driver: spiffe.csi.cert-manager.io
+        readOnly: true
+        # The files' group: Cigua's images run as 65532:65532.
+        volumeAttributes: {spiffe.csi.cert-manager.io/fs-group: "65532"}
+    files: {cert: tls.crt, key: tls.key, bundle: ca.crt}
+  overrides: {}
 
 # Extractor plugins (Phase 15): media and documents become text for the
 # detectors. Disabled by default; enable the ones you need. No egress
@@ -194,7 +247,9 @@ intel:
 # `bench-regressions` view (store.alerts) to be told. Suites shipped in the
 # image are under /usr/share/cigua/datasets and baselines under
 # /usr/share/cigua/scorecards; site suites go in suitesConfigMap
-# (mounted at /etc/cigua/bench/suites).
+# (mounted at /etc/cigua/bench/suites). With plugins.tls a check reaches
+# its endpoint over mTLS as cigua-bench and pins identity (as in
+# guard.detectors); plaintext: true opts one check out.
 bench:
   enabled: false
   schedule: "17 3 * * *"

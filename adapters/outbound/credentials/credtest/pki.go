@@ -50,15 +50,27 @@ func New(t testing.TB) *PKI {
 // for plain TLS clients) and returns the cert and key paths.
 func (p *PKI) SVID(t testing.TB, name, spiffeID string) (cert, key string) {
 	t.Helper()
+	u, _ := url.Parse(spiffeID)
+	return p.issue(t, name, &x509.Certificate{URIs: []*url.URL{u}, DNSNames: []string{"localhost"}})
+}
+
+// DNSCert issues a certificate with DNS names only (no SPIFFE id), as a
+// cert-manager Certificate without uris has, and returns the paths.
+func (p *PKI) DNSCert(t testing.TB, name string, dnsNames ...string) (cert, key string) {
+	t.Helper()
+	return p.issue(t, name, &x509.Certificate{DNSNames: dnsNames})
+}
+
+func (p *PKI) issue(t testing.TB, name string, tmpl *x509.Certificate) (cert, key string) {
+	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.serial++
-	u, _ := url.Parse(spiffeID)
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(p.serial), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
-		URIs: []*url.URL{u}, DNSNames: []string{"localhost"}, KeyUsage: x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}}
+	tmpl.SerialNumber, tmpl.NotBefore, tmpl.NotAfter = big.NewInt(p.serial), time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, p.ca, &k.PublicKey, p.key)
 	if err != nil {
 		t.Fatal(err)

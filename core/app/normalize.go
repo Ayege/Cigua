@@ -1013,7 +1013,12 @@ func mostlyPrintable(b []byte) bool {
 // body, on the normalized body too (in parallel). Detections are merged by id,
 // keeping the higher score. Variant detections carry no spans (they index the
 // normalized text) and redacted content only ever comes from the original.
-// A failure of the variant call alone is ignored.
+//
+// The normalized copy is inspected like the original (B223): a failed call
+// on it, or a part of it the plugin skipped, is a gap over the whole
+// original body (its offsets index the normalized text), so the route's
+// failure mode applies, and the original's detections still count. Ids the
+// plugin left unchecked on either are unchecked.
 func detectNormalized(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
 	norm, changed := "", false
 	if normalize {
@@ -1038,9 +1043,15 @@ func detectNormalized(ctx context.Context, r ports.DetectorRunner, name string, 
 	if err != nil {
 		return orig, err
 	}
+	whole := domain.Span{Start: 0, End: len(c.Body)}
 	if variant.err != nil {
+		orig.Uninspected = append(orig.Uninspected, domain.Uninspected{Span: whole, Reason: normalizedCopy + variant.err.Error()})
 		return orig, nil
 	}
+	if len(variant.r.Uninspected) > 0 {
+		orig.Uninspected = append(orig.Uninspected, domain.Uninspected{Span: whole, Reason: normalizedCopy + variant.r.Uninspected[0].Reason})
+	}
+	orig.Unchecked = unionIDs(orig.Unchecked, variant.r.Unchecked)
 	idx := map[domain.DetectionID]int{}
 	for i, d := range orig.Detections {
 		idx[d.ID] = i

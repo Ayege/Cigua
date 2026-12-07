@@ -16,8 +16,10 @@ spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
 ---
 # Guard: ext_proc decides every request and trusts the identity headers the
 # gateway sets, so only the gateway may reach it (B188). The Scan API needs a
-# key; scanAPIFrom narrows who may try one. Ingress only: plugin egress is
-# ADR-0046.
+# key; scanAPIFrom narrows who may try one. Egress (ADR-0046): DNS, the
+# Kubernetes API for shared state, the plugin pods, the store and broker
+# when enabled, and egressTo; nothing else, so the content the guard holds
+# reaches only the plugins it inspects with.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -26,7 +28,27 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 spec:
   podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}
-  policyTypes: [Ingress]
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- if eq .Values.guard.state "kubernetes" }}
+    - ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]
+      {{- with $np.apiServerTo }}
+      to: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    - to: [{podSelector: {matchExpressions: [{key: cigua.dev/plugin, operator: In, values: [detector, extractor]}]}}]
+    {{- if .Values.store.enabled }}
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-store}}}]
+      ports: [{port: 8080, protocol: TCP}]
+    {{- end }}
+    {{- if .Values.broker.enabled }}
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-broker}}}]
+      ports: [{port: 8443, protocol: TCP}]
+    {{- end }}
+    {{- with $np.egressTo }}
+    - to: {{- toYaml . | nindent 8 }}
+    {{- end }}
   ingress:
     - from: {{- toYaml $np.extprocFrom | nindent 8 }}
       ports: [{port: 9002, protocol: TCP}]
@@ -42,7 +64,8 @@ spec:
 {{- end }}
 ---
 # Detector and extractor plugins see all inspected content (extractors parse
-# hostile files): no egress at all, ingress only from the guard.
+# hostile files): no egress at all, ingress only from the guard and, when
+# enabled, the Bench job (which runs the detectors on its suites).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -52,7 +75,11 @@ spec:
   podSelector: {matchExpressions: [{key: cigua.dev/plugin, operator: In, values: [detector, extractor]}]}
   policyTypes: [Ingress, Egress]
   ingress:
-    - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}}]
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}
+        {{- if .Values.bench.enabled }}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-bench}}
+        {{- end }}
   egress: []
 {{- if .Values.store.enabled }}
 ---

@@ -75,7 +75,8 @@ func deadlineFactor(n int) int {
 // detectWindowed runs a detector over c window by window and merges the
 // detections per id (highest score wins; spans are shifted to body offsets).
 // Any failing window fails the detector: partial inspection is not reported
-// as a clean result.
+// as a clean result. Coverage gaps (ADR-0046) merge too: skipped ranges
+// move to body offsets, and an id left unchecked in any window is unchecked.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
 	bounds := windowBounds(c.Body)
 	if len(bounds) == 1 {
@@ -108,6 +109,8 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 		if errs[i] != nil {
 			return ports.DetectResult{}, errs[i]
 		}
+		out.Unchecked = unionIDs(out.Unchecked, res.Unchecked)
+		out.Uninspected = append(out.Uninspected, shiftUninspected(res.Uninspected, bounds[i][0])...)
 		for _, d := range res.Detections {
 			for j := range d.Spans {
 				d.Spans[j].Start += bounds[i][0]

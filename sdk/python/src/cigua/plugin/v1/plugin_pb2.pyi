@@ -46,7 +46,7 @@ PLUGIN_KIND_INVENTORY_SOURCE: PluginKind
 PLUGIN_KIND_EXTRACTOR: PluginKind
 
 class DetectRequest(_message.Message):
-    __slots__ = ("request_id", "direction", "protocol", "content", "grounding_context", "attributes")
+    __slots__ = ("request_id", "direction", "protocol", "content", "grounding_context", "attributes", "reads_coverage")
     class AttributesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -60,13 +60,15 @@ class DetectRequest(_message.Message):
     CONTENT_FIELD_NUMBER: _ClassVar[int]
     GROUNDING_CONTEXT_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
+    READS_COVERAGE_FIELD_NUMBER: _ClassVar[int]
     request_id: str
     direction: Direction
     protocol: Protocol
     content: bytes
     grounding_context: bytes
     attributes: _containers.ScalarMap[str, str]
-    def __init__(self, request_id: _Optional[str] = ..., direction: _Optional[_Union[Direction, str]] = ..., protocol: _Optional[_Union[Protocol, str]] = ..., content: _Optional[bytes] = ..., grounding_context: _Optional[bytes] = ..., attributes: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    reads_coverage: bool
+    def __init__(self, request_id: _Optional[str] = ..., direction: _Optional[_Union[Direction, str]] = ..., protocol: _Optional[_Union[Protocol, str]] = ..., content: _Optional[bytes] = ..., grounding_context: _Optional[bytes] = ..., attributes: _Optional[_Mapping[str, str]] = ..., reads_coverage: bool = ...) -> None: ...
 
 class Span(_message.Message):
     __slots__ = ("start", "end")
@@ -88,20 +90,32 @@ class Detection(_message.Message):
     message: str
     def __init__(self, detection_id: _Optional[str] = ..., score: _Optional[float] = ..., spans: _Optional[_Iterable[_Union[Span, _Mapping]]] = ..., message: _Optional[str] = ...) -> None: ...
 
+class Uninspected(_message.Message):
+    __slots__ = ("spans", "reason")
+    SPANS_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    spans: _containers.RepeatedCompositeFieldContainer[Span]
+    reason: str
+    def __init__(self, spans: _Optional[_Iterable[_Union[Span, _Mapping]]] = ..., reason: _Optional[str] = ...) -> None: ...
+
 class DetectResponse(_message.Message):
-    __slots__ = ("detections", "redacted_content")
+    __slots__ = ("detections", "redacted_content", "checked_ids", "uninspected")
     DETECTIONS_FIELD_NUMBER: _ClassVar[int]
     REDACTED_CONTENT_FIELD_NUMBER: _ClassVar[int]
+    CHECKED_IDS_FIELD_NUMBER: _ClassVar[int]
+    UNINSPECTED_FIELD_NUMBER: _ClassVar[int]
     detections: _containers.RepeatedCompositeFieldContainer[Detection]
     redacted_content: bytes
-    def __init__(self, detections: _Optional[_Iterable[_Union[Detection, _Mapping]]] = ..., redacted_content: _Optional[bytes] = ...) -> None: ...
+    checked_ids: _containers.RepeatedScalarFieldContainer[str]
+    uninspected: Uninspected
+    def __init__(self, detections: _Optional[_Iterable[_Union[Detection, _Mapping]]] = ..., redacted_content: _Optional[bytes] = ..., checked_ids: _Optional[_Iterable[str]] = ..., uninspected: _Optional[_Union[Uninspected, _Mapping]] = ...) -> None: ...
 
 class DescribeRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
 class PluginDescriptor(_message.Message):
-    __slots__ = ("name", "version", "kind", "detection_ids", "directions", "languages", "upstream", "media_types")
+    __slots__ = ("name", "version", "kind", "detection_ids", "directions", "languages", "upstream", "media_types", "max_input_bytes")
     NAME_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -110,6 +124,7 @@ class PluginDescriptor(_message.Message):
     LANGUAGES_FIELD_NUMBER: _ClassVar[int]
     UPSTREAM_FIELD_NUMBER: _ClassVar[int]
     MEDIA_TYPES_FIELD_NUMBER: _ClassVar[int]
+    MAX_INPUT_BYTES_FIELD_NUMBER: _ClassVar[int]
     name: str
     version: str
     kind: PluginKind
@@ -118,7 +133,8 @@ class PluginDescriptor(_message.Message):
     languages: _containers.RepeatedScalarFieldContainer[str]
     upstream: str
     media_types: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., kind: _Optional[_Union[PluginKind, str]] = ..., detection_ids: _Optional[_Iterable[str]] = ..., directions: _Optional[_Iterable[_Union[Direction, str]]] = ..., languages: _Optional[_Iterable[str]] = ..., upstream: _Optional[str] = ..., media_types: _Optional[_Iterable[str]] = ...) -> None: ...
+    max_input_bytes: int
+    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., kind: _Optional[_Union[PluginKind, str]] = ..., detection_ids: _Optional[_Iterable[str]] = ..., directions: _Optional[_Iterable[_Union[Direction, str]]] = ..., languages: _Optional[_Iterable[str]] = ..., upstream: _Optional[str] = ..., media_types: _Optional[_Iterable[str]] = ..., max_input_bytes: _Optional[int] = ...) -> None: ...
 
 class ExtractLimits(_message.Message):
     __slots__ = ("max_bytes", "max_pages", "max_frames", "max_seconds", "max_text_bytes")

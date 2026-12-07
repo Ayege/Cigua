@@ -53,7 +53,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required unless --builtin)")
 	builtin := fs.Bool("builtin", false, "benchmark an in-process built-in detector (cigua-exfil, cigua-packages, cigua-prompt-leak)")
 	intelDir := fs.String("intel-dir", "", "threat-intel cache for the built-in package detector (CG-CODE-002)")
-	useTLS := fs.Bool("tls", false, "use TLS")
+	transport := pluginrt.TransportFlags(fs, "")
 	suitePath := fs.String("suite", "seed", "suite YAML file, or \"seed\" for the built-in suite")
 	mutations := fs.String("mutations", "all", "robustness mutations: all, none, or a comma list ("+strings.Join(app.MutationNames(), ",")+")")
 	threshold := fs.Float64("threshold", 0.5, "score at or above which a detection counts")
@@ -80,11 +80,11 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	default:
 		muts = strings.Split(*mutations, ",")
 	}
-	spec := pluginrt.PluginSpec{Name: *name, Kind: "Detector", Endpoint: *endpoint, TLS: *useTLS}
-	if spec.Name == "" {
+	spec := transport(pluginrt.PluginSpec{Name: *name, Kind: "Detector", Endpoint: *endpoint})
+	if spec.Name == "" && !*builtin {
 		// Label the scorecard with the plugin's own name, as --detector says.
 		dctx, cancel := context.WithTimeout(ctx, *timeout)
-		n, err := pluginrt.DescribeName(dctx, spec.Endpoint, spec.TLS)
+		n, err := pluginrt.DescribeName(dctx, spec)
 		cancel()
 		if err != nil {
 			fmt.Fprintln(env.Err, err)

@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -10,6 +12,9 @@ import (
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
+
+// errBenchGap marks a sample the detector did not fully inspect.
+var errBenchGap = errors.New("the detector did not inspect all of the sample or did not check its id")
 
 // RuleBenchGate decides whether a candidate scorecard is acceptable
 // (absolute targets, regression against a baseline, latency, errors).
@@ -156,6 +161,11 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 				RequestID: "bench-" + s.ID, Direction: s.Direction, Protocol: domain.ProtocolLLMChat,
 				Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes,
 			}, !o.Raw)
+			// Not inspected is neither a miss nor clean (ADR-0046): the
+			// sample is not measured, like a failed call.
+			if err == nil && (len(res.Uninspected) > 0 || slices.Contains(res.Unchecked, s.DetectionID)) {
+				err = errBenchGap
+			}
 			r := benchResult{s: s, err: err, d: time.Since(start)}
 			for _, d := range res.Detections {
 				if d.ID == s.DetectionID {

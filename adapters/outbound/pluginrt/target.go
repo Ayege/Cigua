@@ -18,7 +18,7 @@ var _ ports.TargetAdapter = (*GRPCTarget)(nil)
 
 // NewGRPCTarget connects to a TargetAdapter plugin.
 func NewGRPCTarget(spec PluginSpec) (*GRPCTarget, error) {
-	conn, err := Dial(spec.Endpoint, spec.TLS)
+	conn, err := Dial(spec)
 	if err != nil {
 		return nil, err
 	}

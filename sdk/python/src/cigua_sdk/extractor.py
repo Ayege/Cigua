@@ -22,6 +22,7 @@ import logging
 import os
 import subprocess
 import sys
+from collections.abc import Mapping
 from concurrent import futures
 from dataclasses import dataclass, field
 
@@ -29,6 +30,8 @@ import grpc
 
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
+
+from . import _tls
 
 log = logging.getLogger("cigua_sdk")
 
@@ -190,8 +193,14 @@ class _Servicer(pbg.ExtractorServicer):
         return cap_text(res, lim.max_text_bytes)
 
 
-def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071", workers: int = 4) -> tuple[grpc.Server, int]:
-    """Create (but do not start) a gRPC server. Returns the server and bound port."""
+def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071", workers: int = 4,
+                           env: Mapping[str, str] | None = None) -> tuple[grpc.Server, int]:
+    """Create (but do not start) a gRPC server. Returns the server and bound port.
+
+    It serves mTLS when ``CIGUA_TLS_CERT`` is set in env (default
+    ``os.environ``), plaintext otherwise; see :mod:`cigua_sdk._tls`.
+    """
+    tls = _tls.from_env(os.environ if env is None else env)
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=workers),
         options=[
@@ -199,17 +208,21 @@ def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071
             ("grpc.max_receive_message_length", 32 * 1024 * 1024),
             ("grpc.max_send_message_length", 8 * 1024 * 1024),
         ],
+        interceptors=tls.interceptors,
     )
     pbg.add_ExtractorServicer_to_server(_Servicer(extractor), server)
-    port = server.add_insecure_port(address)
-    return server, port
+    return server, tls.bind(server, address)
 
 
-def serve_extractor(extractor: Extractor, address: str = "127.0.0.1:50071", workers: int = 4) -> None:
-    """Serve the extractor until interrupted. In-cluster, mTLS is provided by the mesh."""
-    server, port = build_extractor_server(extractor, address, workers)
+def serve_extractor(extractor: Extractor, address: str = "127.0.0.1:50071", workers: int = 4,
+                    env: Mapping[str, str] | None = None) -> None:
+    """Serve the extractor until interrupted: mTLS from the CIGUA_TLS_*
+    files (ADR-0046 decision 1), or plaintext, which the guard accepts on
+    loopback and Unix sockets only."""
+    env = os.environ if env is None else env
+    server, port = build_extractor_server(extractor, address, workers, env)
     server.start()
-    log.info("%s listening on port %d", extractor.name, port)
+    log.info("%s listening on port %d (%s)", extractor.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
     server.wait_for_termination()
 
 

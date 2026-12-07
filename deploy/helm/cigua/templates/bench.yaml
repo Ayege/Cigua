@@ -9,6 +9,30 @@ regressions from `cigua feedback export`) come from bench.suitesConfigMap,
 mounted at /etc/cigua/bench/suites.
 */ -}}
 {{- if .Values.bench.enabled }}
+{{- /* Each check that dials an endpoint states its transport (ADR-0046 decision 1). */}}
+{{- $checks := list }}
+{{- range .Values.bench.checks }}
+{{- $c := deepCopy . }}
+{{- if .endpoint }}
+{{- if and $.Values.plugins.tls (not .plaintext) }}
+{{- $_ := set $c "tls" true }}
+{{- $_ := set $c "identity" (fromJsonArray (include "cigua.pluginTransportIdentity" (dict "root" $ "endpoint" .endpoint "identity" .identity))) }}
+{{- else }}
+{{- $_ := set $c "plaintext" true }}
+{{- end }}
+{{- end }}
+{{- $checks = append $checks $c }}
+{{- end }}
+# Its own service account: the plugins accept its SPIFFE id. No API token is
+# mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-bench
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -17,7 +41,10 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 data:
   checks.yaml: |
-    checks: {{- toYaml .Values.bench.checks | nindent 6 }}
+    {{- if .Values.plugins.tls }}
+    tls: {{ include "cigua.svidFiles" . }}
+    {{- end }}
+    checks: {{- toYaml $checks | nindent 6 }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -38,9 +65,10 @@ spec:
         metadata:
           labels: {app.kubernetes.io/name: cigua-bench, app.kubernetes.io/part-of: cigua}
           annotations:
-            checksum/checks: {{ toYaml .Values.bench.checks | sha256sum }}
+            checksum/checks: {{ toYaml $checks | sha256sum }}
         spec:
           restartPolicy: Never
+          serviceAccountName: cigua-bench
           automountServiceAccountToken: false
           containers:
             - name: bench
@@ -57,12 +85,18 @@ spec:
                 {{- if .Values.bench.suitesConfigMap }}
                 - {name: suites, mountPath: /etc/cigua/bench/suites, readOnly: true}
                 {{- end }}
+                {{- if .Values.plugins.tls }}
+                {{- include "cigua.svidMount" . | nindent 16 }}
+                {{- end }}
               {{- include "cigua.securityContext" . | nindent 14 }}
           volumes:
             - {name: tmp, emptyDir: {}}
             - {name: checks, configMap: {name: cigua-bench-checks}}
             {{- if .Values.bench.suitesConfigMap }}
             - {name: suites, configMap: {name: {{ .Values.bench.suitesConfigMap }}}}
+            {{- end }}
+            {{- if .Values.plugins.tls }}
+            {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-bench") | nindent 12 }}
             {{- end }}
 {{- if .Values.networkPolicies.enabled }}
 ---

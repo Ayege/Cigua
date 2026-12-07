@@ -24,13 +24,26 @@ type DetectorRef struct {
 	// ShadowPercent is the share of inspections a shadow detector sees,
 	// 1 to 100; 0 means every inspection.
 	ShadowPercent int
+	// MaxInputBytes is the plugin's input budget: the largest content it
+	// answers within its deadline. The plugin declares it in Describe and
+	// the plugin config overrides it (B226); 0 means the guard's window.
+	MaxInputBytes int
 }
 
 // DetectResult is a detector's answer.
 type DetectResult struct {
 	Detections []domain.Detection
 	Redacted   []byte // optional replacement content
+	// Unchecked lists declared ids the plugin did not evaluate
+	// (DetectResponse.checked_ids, ADR-0046).
+	Unchecked []domain.DetectionID
+	// Uninspected lists the parts of the content the plugin skipped, as
+	// offsets into the content it was given (ADR-0046, SEC-26).
+	Uninspected []domain.Uninspected
 }
+
+// Partial reports whether the detector left ids or content unexamined.
+func (r DetectResult) Partial() bool { return len(r.Unchecked) > 0 || len(r.Uninspected) > 0 }
 
 // DetectorRunner runs inline detector plugins (gRPC Detector contract), as
 // local processes/containers in CLI mode or as Pods in the cluster.
