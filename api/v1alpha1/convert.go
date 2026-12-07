@@ -192,6 +192,18 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 			}
 		}
 	}
+	switch p.Spec.SessionSource {
+	case "", domain.SessionSourceVerified, domain.SessionSourceClient:
+		out.SessionSource = p.Spec.SessionSource
+	default:
+		return out, fmt.Errorf("spec.sessionSource: %q is not verified or client", p.Spec.SessionSource)
+	}
+	for i, k := range p.Spec.SessionKeys {
+		if !domain.ValidSessionKeyName(k) {
+			return out, fmt.Errorf("spec.sessionKeys[%d]: %q is not a key name (%s, at most 253 characters)", i, k, domain.SessionKeyNamePattern)
+		}
+	}
+	out.SessionKeys = p.Spec.SessionKeys
 	out.RequireGrant = p.Spec.RequireGrant
 	for _, g := range p.Spec.Grants {
 		dg := domain.Grant{ID: p.Name + "/" + g.Name, Name: g.Name, Tools: conv(g.Tools), MaxCalls: g.MaxCalls,

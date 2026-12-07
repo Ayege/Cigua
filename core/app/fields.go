@@ -127,6 +127,8 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "unexplained_arg", Desc: "argument no user input, trusted instruction or policy constant explains", Get: func(d domain.DecisionEvent) []string { return d.UnexplainedArgs }},
 		F{Name: "flow_saturated", Desc: "true when the session's flow state reached its bound (every argument counted as tainted)", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.FlowSaturated) })},
 		F{Name: "no_session", Desc: "true for a tool call without a session id", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.NoSession) })},
+		F{Name: "unknown_session", Desc: "true for a call in a session the guard never saw, after the agent read untrusted content in another session", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.UnknownSession) })},
+		F{Name: "session_source", Desc: "where the session id came from: claim, gateway, key, client; unsigned when its AgentPolicy names session keys and no claim came; client_ignored when the client named one its AgentPolicy does not accept", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.SessionSource) })},
 		F{Name: "provenance_error", Desc: "flow state could not be recorded or read: record, lookup", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.ProvenanceError })},
 		F{Name: "grant", Desc: "grant id used", Get: str(func(d domain.DecisionEvent) string { return d.GrantID })},
 		F{Name: "approval", Desc: "approval id", Get: str(func(d domain.DecisionEvent) string { return d.ApprovalID })},

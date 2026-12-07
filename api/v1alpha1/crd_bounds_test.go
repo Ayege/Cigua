@@ -133,6 +133,33 @@ func TestCRDIdentityPatternsAgreeWithTheGoValidation(t *testing.T) {
 	}
 }
 
+// TestCRDSessionIdentityAgreesWithTheGoValidation (ADR-0044): the API server
+// refuses the session sources and key names the guard refuses.
+func TestCRDSessionIdentityAgreesWithTheGoValidation(t *testing.T) {
+	ap := crdSpec(t, "cigua.dev_agentpolicies.yaml")
+	enum, _ := child(ap, "sessionSource")["enum"].([]any)
+	if fmt.Sprint(enum) != "[verified client]" {
+		t.Fatalf("sessionSource enum = %v, want [verified client]", enum)
+	}
+	keys := child(ap, "sessionKeys")
+	if n, _ := keys["maxItems"].(float64); n != 8 {
+		t.Fatalf("sessionKeys maxItems = %v, want 8", keys["maxItems"])
+	}
+	pattern, _ := items(keys)["pattern"].(string)
+	if pattern == "" {
+		t.Fatal("sessionKeys items have no pattern")
+	}
+	re := regexp.MustCompile(pattern)
+	for in, ok := range map[string]bool{"hook-2026": true, "k_1.v2": true, "K": true, "..data": false, ".k": false, "-k": false, "a/b": false, "": false, "a b": false} {
+		if got := re.MatchString(in); got != ok {
+			t.Errorf("CRD sessionKeys pattern on %q = %v, want %v", in, got, ok)
+		}
+		if got := domain.ValidSessionKeyName(in); got != ok {
+			t.Errorf("domain.ValidSessionKeyName(%q) = %v, want %v", in, got, ok)
+		}
+	}
+}
+
 // userKinds are the CRDs people write. AIAsset and the guard state kinds
 // (ToolApproval, AgentGrant, GrantUsage) are written by Cigua itself and are
 // not bounded here, so a long discovered value never fails a write.

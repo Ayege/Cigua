@@ -17,6 +17,9 @@ type ToolCall struct {
 	Protocol  Protocol
 	// Session is the task or session the call belongs to (plan conformance).
 	Session string
+	// SessionSource says where Session came from (ADR-0044); decision
+	// events record it.
+	SessionSource SessionOrigin
 	// ParentAgent and ParentSession name the task that started this one (a
 	// sub-agent): the parent's flow state counts for this call too. Inbound
 	// adapters set them only after checking that the caller may act for
@@ -158,6 +161,12 @@ type AgentPolicy struct {
 	// Task grants (Phase 17.5).
 	RequireGrant bool
 	Grants       []Grant
+	// Session identity (ADR-0044). SessionSource is "" or
+	// SessionSourceVerified (a signed claim, the gateway or the Scan API
+	// key's task) or SessionSourceClient (the client's own id counts too).
+	// SessionKeys name the guard's session keys a claim may be signed with.
+	SessionSource string
+	SessionKeys   []string
 }
 
 // ApprovalStatus is the state of a human-approval request.

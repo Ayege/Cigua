@@ -9,11 +9,20 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/flowstore/flowstoretest"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func TestProvenanceContract(t *testing.T) {
 	flowstoretest.Provenance(t, func(maxSessions, maxValues int) ports.ProvenanceStore {
 		return &flowstore.Provenance{MaxSessions: maxSessions, MaxValues: maxValues}
+	})
+}
+
+// The core's fake store passes the same contract, so core tests built on it
+// see what production sees.
+func TestFakeProvenanceContract(t *testing.T) {
+	flowstoretest.Provenance(t, func(maxSessions, maxValues int) ports.ProvenanceStore {
+		return &fakes.Provenance{MaxSessions: maxSessions, MaxValues: maxValues}
 	})
 }
 

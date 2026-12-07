@@ -80,8 +80,10 @@ gateway, it can ask the guard through the Scan API. `pip install cigua-sdk`:
 
 ```python
 from cigua_sdk.scan import CiguaScan
+from cigua_sdk.session import SessionSigner
 cigua = CiguaScan("http://cigua-guard:8080", api_key=os.environ["CIGUA_API_KEY"],
-                  agent="spiffe://acme.dev/ns/support/sa/bot", session=task_id)
+                  agent="spiffe://acme.dev/ns/support/sa/bot", session=task_id,
+                  session_signer=SessionSigner.from_env())
 ```
 
 The client fails closed by default (`fail_open=False`): if the guard is
@@ -89,9 +91,14 @@ unreachable the hook blocks. Match the profile's failure mode.
 
 Information-flow control ([ADR-0016](adr/0016-agent-information-flow-control.md))
 works on this path too. Give the client the agent identity and one session id
-per task: `scan(text, TOOL_RESULT)` records the result's values in that
-session (the tool hooks below do this for every tool result), and `toolcall`
-is decided with them. Mark retrieved text that is not a tool result with
+per task, signed: the guard takes the session from the signed claim
+(`CIGUA_SESSION_KEY`, `CIGUA_SESSION_KEY_ID`, and the key id in the
+AgentPolicy's `sessionKeys`), and the session the client names counts only
+under `sessionSource: client`
+([session identity](runtime-guard.md#session-identity), ADR-0044).
+`scan(text, TOOL_RESULT)` records the result's values in that session (the
+tool hooks below do this for every tool result), and `toolcall` is decided
+with them. Mark retrieved text that is not a tool result with
 `scan(text, PROMPT, provenance="untrusted")`. A sub-agent passes
 `parent_session=` (and `parent_agent=` when its identity differs) to
 `CiguaScan`, so its calls count the parent task's flow state. The API key

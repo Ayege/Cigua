@@ -54,6 +54,12 @@ spec:
             {{- if .Values.guard.identityHeader }}
             - -identity-header={{ .Values.guard.identityHeader }}
             {{- end }}
+            {{- if .Values.guard.sessionHeader }}
+            - -session-header={{ .Values.guard.sessionHeader }}
+            {{- end }}
+            {{- if .Values.guard.sessionKeysSecret }}
+            - -session-keys=/var/run/cigua/session-keys
+            {{- end }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
             {{- if .Values.intel.enabled }}
@@ -103,6 +109,9 @@ spec:
             {{- if .Values.broker.enabled }}
             - {name: svid, mountPath: /var/run/cigua/svid, readOnly: true}
             {{- end }}
+            {{- if .Values.guard.sessionKeysSecret }}
+            - {name: session-keys, mountPath: /var/run/cigua/session-keys, readOnly: true}
+            {{- end }}
           resources: {{- toYaml .Values.guard.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
@@ -116,6 +125,9 @@ spec:
         {{- if .Values.broker.enabled }}
         - name: svid
           {{- toYaml .Values.broker.tls.volume | nindent 10 }}
+        {{- end }}
+        {{- if .Values.guard.sessionKeysSecret }}
+        - {name: session-keys, secret: {secretName: {{ .Values.guard.sessionKeysSecret }}}}
         {{- end }}
 ---
 apiVersion: v1

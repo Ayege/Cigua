@@ -54,9 +54,11 @@ type ToolApprovalList struct {
 
 // AgentGrantSpec is a runtime task grant created by an approver.
 type AgentGrantSpec struct {
-	Agent      string      `json:"agent"`
-	Tools      []ToolRule  `json:"tools"`
-	TTLSeconds int64       `json:"ttlSeconds,omitempty"`
+	Agent      string     `json:"agent"`
+	Tools      []ToolRule `json:"tools"`
+	TTLSeconds int64      `json:"ttlSeconds,omitempty"`
+	// MaxCalls bounds the agent's calls under the grant, counted across all
+	// its sessions; with Session set, the calls in that session (ADR-0044).
 	MaxCalls   int         `json:"maxCalls,omitempty"`
 	DataScopes []string    `json:"dataScopes,omitempty"`
 	Session    string      `json:"session,omitempty"`
@@ -83,10 +85,14 @@ type AgentGrantList struct {
 	Items           []AgentGrant `json:"items"`
 }
 
-// GrantUsageSpec counts calls under one grant by one agent in one session.
+// GrantUsageSpec counts calls under one grant by one agent: in every session
+// of the agent, or in the grant's own session when the grant names one
+// (ADR-0044).
 type GrantUsageSpec struct {
-	GrantID  string      `json:"grantId"`
-	Agent    string      `json:"agent"`
+	GrantID string `json:"grantId"`
+	Agent   string `json:"agent"`
+	// Session is the grant's session; empty for a grant that covers every
+	// session of the agent.
 	Session  string      `json:"session,omitempty"`
 	Calls    int         `json:"calls"`
 	FirstUse metav1.Time `json:"firstUse"`

@@ -66,6 +66,9 @@ type Engine struct {
 	// A2A binds A2A contexts and tasks to the identity that first used
 	// them; another identity's use is blocked (B209, ADR-0048). Nil: off.
 	A2A *app.A2ABindings
+	// Sessions resolves session ids (ADR-0044; see Session). Nil: no session
+	// keys, so claims are refused for a policy that names keys.
+	Sessions *app.SessionIdentity
 }
 
 // Meta describes one exchange.
@@ -75,7 +78,9 @@ type Meta struct {
 	Route     string
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
-	Session   string // task or session id (x-cigua-session), for plan conformance
+	Session   string // task or session id, as Engine.Session resolved it (ADR-0044)
+	// SessionSource says where Session came from; decisions record it.
+	SessionSource domain.SessionOrigin
 	// ParentSession is the session of the task that started this one, for
 	// the same agent identity (x-cigua-parent-session): its flow state
 	// counts for this session's tool calls (ADR-0016).
@@ -391,6 +396,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		joined := strings.Join(texts, sep)
 		attrs := map[string]string{"route": m.Route, "model": p.model, app.AttrAgent: m.Agent, app.AttrSession: m.Session, "format": string(p.format)}
+		if m.SessionSource != "" {
+			attrs[app.AttrSessionSource] = string(m.SessionSource)
+		}
 		if role != "" {
 			attrs[app.AttrRole] = role
 		}
@@ -520,7 +528,8 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		}
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
-			ParentAgent: parentAgent(m), ParentSession: m.ParentSession,
+			SessionSource: m.SessionSource,
+			ParentAgent:   parentAgent(m), ParentSession: m.ParentSession,
 			ArgsInspected: true, Hosted: c.hosted,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)

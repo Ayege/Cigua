@@ -282,8 +282,10 @@ type GrantRequest struct {
 	// A duration such as 15m.
 	TTL        string   `json:"ttl"`
 	DataScopes []string `json:"data_scopes,omitempty"`
-	MaxCalls   int64    `json:"max_calls,omitempty"`
-	Session    string   `json:"session,omitempty"`
+	// Calls the agent may make under the grant, counted across all of its sessions; with session set, the calls in that session. 0: unlimited.
+	MaxCalls int64 `json:"max_calls,omitempty"`
+	// Limit the grant to this session.
+	Session string `json:"session,omitempty"`
 }
 
 // MessageOutcome: The decision for a whole message. A reply without a known `action` is not a verdict.
@@ -321,9 +323,10 @@ type MessageRequest struct {
 	// Default request.
 	Direction string `json:"direction,omitempty"`
 	// The request path of the message, used to detect its format.
-	Path    string `json:"path,omitempty"`
-	Peer    string `json:"peer,omitempty"`
-	Route   string `json:"route,omitempty"`
+	Path  string `json:"path,omitempty"`
+	Peer  string `json:"peer,omitempty"`
+	Route string `json:"route,omitempty"`
+	// Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
 	Session string `json:"session,omitempty"`
 	// The request's system prompt, for the prompt-leak rule when a response is scanned on its own.
 	System string `json:"system,omitempty"`
@@ -389,7 +392,7 @@ type Removed struct {
 type ScanRequest struct {
 	// The text to inspect.
 	Content string `json:"content"`
-	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control.
+	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself.
 	Attributes map[string]string `json:"attributes,omitempty"`
 	// Default PROMPT.
 	Direction Direction `json:"direction,omitempty"`
@@ -444,7 +447,7 @@ type ToolCallRequest struct {
 	Protocol string `json:"protocol,omitempty"`
 	Route    string `json:"route,omitempty"`
 	Server   string `json:"server,omitempty"`
-	// Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so).
+	// Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so). Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above).
 	Session string `json:"session,omitempty"`
 }
 

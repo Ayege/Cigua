@@ -58,3 +58,17 @@ tool-call path left the verdict held with no reason.
   runs from the decision instead.
 - **A denial that covers every session of the agent:** blocks legitimate
   later tasks that make the same call for a reason the approver never saw.
+
+## Update (2026-12-07): verified sessions
+
+The session an approval and a denial bind to is whatever session id the
+request carries. Until [ADR-0044](0044-session-identity.md), the agent
+chose it, so "the agent uses another session" also let a hijacked agent
+step around a denial. Since ADR-0044 the session id comes from a claim the
+SDK hook signs, from the gateway or from the Scan API key's task binding.
+The client's own id counts only under `sessionSource: client`. A denial
+therefore stands for the agent's real task. A call without the claim that
+a policy with `sessionKeys` expects has no session, so it carries the
+call's pre-session hash; flow control holds it as `unknown_session` once
+the agent has read untrusted content. The hashes and the stored approvals
+are unchanged.

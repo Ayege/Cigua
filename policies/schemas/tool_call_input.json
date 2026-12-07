@@ -82,6 +82,9 @@
           },
           "type": "array"
         },
+        "unknown_session": {
+          "type": "boolean"
+        },
         "untrusted": {
           "type": "boolean"
         }
@@ -98,6 +101,7 @@
         "tainted_name",
         "unexplained_args",
         "unexplained_numbers",
+        "unknown_session",
         "untrusted"
       ],
       "type": "object"

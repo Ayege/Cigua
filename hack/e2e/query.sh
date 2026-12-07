@@ -47,8 +47,12 @@ block_and_find() { # name guard-api query-api
   check "$name: an application key cannot search" refused "$([ "$code" = 403 ] || [ "$code" = 401 ] && echo refused || echo "$code")"
 }
 
+# The application key is bound to the agent and to task e2e-1: the guard
+# takes the session from the key, not from the body (ADR-0044).
+APPKEY="app=apptok@spiffe://local/developer#e2e-1"
+
 log "local path: cigua-guard -store-dir"
-CIGUA_API_KEYS=apptok CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc 127.0.0.1:19402 -http 127.0.0.1:18488 -metrics 127.0.0.1:19499 \
+CIGUA_API_KEYS="$APPKEY" CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc 127.0.0.1:19402 -http 127.0.0.1:18488 -metrics 127.0.0.1:19499 \
   -config examples/guard/config -plugins "$WORK/plugins.yaml" -store-dir "$WORK/guard-store" >"$WORK/guard1.log" 2>&1 & PIDS+=($!)
 wait_http http://127.0.0.1:18488/healthz
 block_and_find local http://127.0.0.1:18488 http://127.0.0.1:18488
@@ -56,7 +60,7 @@ block_and_find local http://127.0.0.1:18488 http://127.0.0.1:18488
 log "cluster path: guard -> CloudEvents -> worker store"
 CIGUA_QUERY_KEYS=qtok "$WORK/cigua-worker" -listen 127.0.0.1:18490 -store-dir "$WORK/worker-store" >"$WORK/worker.log" 2>&1 & PIDS+=($!)
 wait_http http://127.0.0.1:18490/healthz
-K_SINK=http://127.0.0.1:18490/ CIGUA_API_KEYS=apptok "$WORK/cigua-guard" -extproc 127.0.0.1:19403 -http 127.0.0.1:18489 -metrics 127.0.0.1:19498 \
+K_SINK=http://127.0.0.1:18490/ CIGUA_API_KEYS="$APPKEY" "$WORK/cigua-guard" -extproc 127.0.0.1:19403 -http 127.0.0.1:18489 -metrics 127.0.0.1:19498 \
   -config examples/guard/config -plugins "$WORK/plugins.yaml" >"$WORK/guard2.log" 2>&1 & PIDS+=($!)
 wait_http http://127.0.0.1:18489/healthz
 block_and_find bus http://127.0.0.1:18489 http://127.0.0.1:18490

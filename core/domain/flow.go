@@ -119,6 +119,10 @@ type ProvenanceView struct {
 	// Labels holds, for each looked-up hash seen under a live label, those
 	// labels. A hash never seen is absent.
 	Labels map[ValueHash]ProvenanceLabel
+	// AgentLive has the labels live in any session of the key's agent, this
+	// one included: a session the store has never seen (Live 0) still learns
+	// that its agent read untrusted content elsewhere (ADR-0044).
+	AgentLive ProvenanceLabel
 }
 
 // Grant is a task-scoped permission. Grants come from the AgentPolicy (whoever

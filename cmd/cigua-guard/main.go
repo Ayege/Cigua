@@ -48,6 +48,8 @@ func main() {
 	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only")
 	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
+	sessionHeader := flag.String("session-header", "", "trusted header with the session id the gateway asserts (a JWT sid it verified; ext_proc only; the gateway must strip it from client input) (ADR-0044)")
+	sessionKeys := flag.String("session-keys", os.Getenv("CIGUA_SESSION_KEYS_DIR"), "directory of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044)")
 	var policyDirs, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
 	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")
@@ -95,6 +97,7 @@ func main() {
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
 		NoBuiltinDetectors: *noBuiltins, FlowMaxSessions: *flowMaxSessions, FlowMaxValues: *flowMaxValues,
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
+		SessionKeysDir: *sessionKeys,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
@@ -127,6 +130,7 @@ func main() {
 	ep := extproc.New(g.Engine, sys.IDGen{})
 	ep.InspectResponses = !*noResp
 	ep.IdentityHeader = *identityHeader
+	ep.SessionHeader = *sessionHeader
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
 	hs := health.NewServer()
 	healthpb.RegisterHealthServer(gs, hs)
