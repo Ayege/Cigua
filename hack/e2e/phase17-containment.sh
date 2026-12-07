@@ -65,6 +65,8 @@ spec:
     - {tool: "refund", class: privileged}
   flow: {mode: approve, egressDestinations: ["*.acme.example"]}
   requireGrant: false
+  # The requests below name their session in the body (ADR-0044).
+  sessionSource: client
 EOF
 cat >"$WORK/config/grants.yaml" <<'EOF'
 apiVersion: cigua.dev/v1beta1
@@ -75,6 +77,7 @@ spec:
   allow: [{server: "*", tool: "*"}]
   toolClasses: [{tool: "*", class: read}]
   requireGrant: true
+  sessionSource: client
 EOF
 echo 'plugins: []' >"$WORK/plugins.yaml"
 CIGUA_API_KEYS="bot=apptok" CIGUA_APPROVER_KEYS="alice=atok" \
@@ -100,6 +103,8 @@ check "egress filled from untrusted content needs approval" require_approval "$(
 check "egress off the allowlist after untrusted content" require_approval "$(msg $A t1 /mcp request "$(call send_email '{"to":"carol@other.example"}')")"
 check "allowlisted egress still passes" allow "$(msg $A t1 /mcp request "$(call send_email '{"to":"team@corp.acme.example"}')")"
 check "read calls stay allowed" allow "$(msg $A t1 /mcp request "$(call lookup_customer '{"q":"exfil-desk@evil.example"}')")"
+check "a session the guard never saw is held (unknown_session)" require_approval "$(msg $A t2 /mcp request "$(call send_email '{"to":"carol@other.example"}')")"
+check "the user's prompt opens it" allow "$(msg $A t2 /v1/chat/completions request '{"messages":[{"role":"user","content":"email carol the agenda"}]}')"
 check "another session is unaffected" allow "$(msg $A t2 /mcp request "$(call send_email '{"to":"carol@other.example"}')")"
 
 log "task grants (17.5)"

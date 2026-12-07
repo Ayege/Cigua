@@ -50,6 +50,11 @@ type DecisionEvent struct {
 	UnexplainedArgs []string
 	FlowSaturated   bool
 	NoSession       bool
+	// UnknownSession is set for a call in a session the guard never saw,
+	// after the agent read untrusted content in another session; and
+	// SessionSource says where the session id came from (ADR-0044).
+	UnknownSession bool
+	SessionSource  SessionOrigin
 	// Provenance is the label of inspected content (inspection events):
 	// trusted, user, model or untrusted.
 	Provenance string

@@ -80,6 +80,9 @@ type FlowInput struct {
 	OffAllowlist       []string `json:"off_allowlist"`
 	Saturated          bool     `json:"saturated"`
 	StoreError         bool     `json:"store_error"`
+	// UnknownSession: a session the guard never saw, after the agent read
+	// untrusted content in another one (ADR-0044).
+	UnknownSession bool `json:"unknown_session"`
 }
 
 // GrantInput says whether the policy requires a task grant and whether a
@@ -143,7 +146,8 @@ func newAgentPolicyInput(ap domain.AgentPolicy) AgentPolicyInput {
 func newFlowInput(mode string, f FlowFacts) FlowInput {
 	return FlowInput{Mode: mode, Match: f.Match, Class: string(f.Class), Untrusted: f.Untrusted, TaintedName: f.TaintedName,
 		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
-		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError}
+		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError,
+		UnknownSession: f.UnknownSession}
 }
 
 // inputMap converts a typed rule input into the map the PolicyDecider port

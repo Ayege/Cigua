@@ -176,6 +176,31 @@ func TestGrantCountersAcrossReplicas(t *testing.T) {
 	}
 }
 
+// A policy grant's maxCalls holds for the agent across its sessions on the
+// shared store too (B158, ADR-0044 decision 3): one GrantUsage counter per
+// (grant, agent), whatever session id the calls carry.
+func TestGrantBudgetSpansSessionsOnSharedStore(t *testing.T) {
+	st := newStore(t)
+	clock := fakes.Clock{T: now}
+	ledgerA := &app.GrantLedger{Clock: clock, IDs: &fakes.IDGen{}, Store: st.GrantStore()}
+	ledgerB := &app.GrantLedger{Clock: clock, IDs: &fakes.IDGen{}, Store: st.GrantStore()}
+	pol := domain.AgentPolicy{Grants: []domain.Grant{{ID: "support/refund", Tools: []domain.ToolRule{{Tool: "refund"}}, MaxCalls: 2}}}
+	spend := func(l *app.GrantLedger, session string) bool {
+		c := domain.ToolCall{Agent: "spiffe://x/a", Session: session, Server: "billing", Tool: "refund"}
+		g, ok := l.Find(pol, c)
+		return ok && l.Use(context.Background(), g, c)
+	}
+	if !spend(ledgerA, "s1") || !spend(ledgerB, "s2") {
+		t.Fatal("two calls fit a budget of 2")
+	}
+	if spend(ledgerA, "s3") || spend(ledgerB, "") {
+		t.Fatal("a new session id reset a policy grant's budget on the shared store")
+	}
+	if c, _, _ := st.GrantStore().Uses(context.Background(), ports.GrantUse{GrantID: "support/refund", Agent: "spiffe://x/a"}); c != 2 {
+		t.Fatalf("one counter per (grant, agent) must hold 2 calls, has %d", c)
+	}
+}
+
 func TestGrantTTLAndExpiry(t *testing.T) {
 	st := newStore(t).GrantStore()
 	u := ports.GrantUse{GrantID: "g1", Agent: "a"}

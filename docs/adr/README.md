@@ -46,7 +46,7 @@ new ADR that supersedes it and update the old one's status.
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Proposed |
 | [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Proposed |
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Proposed |
-| [0044](0044-session-identity.md) | Session identity the agent cannot choose | Proposed |
+| [0044](0044-session-identity.md) | Session identity the agent cannot choose | Accepted |
 | [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Proposed |
 | [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Proposed |
 | [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |

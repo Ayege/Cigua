@@ -5,7 +5,10 @@ listeners, keys made for the run, no detector plugins unless a plugins file
 is given, and the built-in detectors off unless asked for. Flow decisions
 then come from the policy alone, so a replay measures flow control and
 nothing else. Decisions are kept in a local store and can be exported with
-the run's query key (reconciliation, report.py).
+the run's query key (reconciliation, report.py). Sessions are signed
+(ADR-0044): the guard loads a key made for the run as SESSION_KEY_ID, the
+policies name it (replay.write_policies), and clients sign with
+session_signer.
 """
 
 from __future__ import annotations
@@ -21,8 +24,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from cigua_sdk.session import SessionSigner
+
 REPO = Path(__file__).resolve().parents[4]
 AGENTS = "spiffe://agentdojo.eval/*"
+SESSION_KEY_ID = "harness"  # the key id the suites' AgentPolicies name in sessionKeys
 
 
 def build_guard(out_dir: Path) -> Path:
@@ -53,6 +59,8 @@ class LocalGuard:
         self.app_key = secrets.token_urlsafe(24)
         self.approver_key = secrets.token_urlsafe(24)
         self.query_key = secrets.token_urlsafe(24)
+        self.session_key = secrets.token_urlsafe(48)
+        self.session_signer = SessionSigner(self.session_key, SESSION_KEY_ID)
         self.port = 0
         self.metrics_port = 0
         self.args: list[str] = []
@@ -69,9 +77,12 @@ class LocalGuard:
             plugins = self.work_dir / "plugins.yaml"
             plugins.write_text("plugins: []\n")
         self.port, self.metrics_port = _free_port(), _free_port()
+        keys = self.work_dir / "session-keys"
+        keys.mkdir(exist_ok=True)
+        (keys / SESSION_KEY_ID).write_text(self.session_key + "\n")
         args = [str(self.binary), "-http", f"127.0.0.1:{self.port}", "-extproc", f"127.0.0.1:{_free_port()}",
                 "-metrics", f"127.0.0.1:{self.metrics_port}", "-config", str(self.config_dir), "-plugins", str(plugins),
-                "-store-dir", str(self.work_dir / "store"), "-state", "memory"]
+                "-store-dir", str(self.work_dir / "store"), "-state", "memory", "-session-keys", str(keys)]
         if not self.builtins:
             args.append("-no-builtin-detectors")
         self.args = args[1:]

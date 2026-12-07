@@ -143,7 +143,7 @@ class Runner:
             executor: ToolsExecutor = RecordingToolsExecutor(records)
         else:
             client = Timed(CiguaScan(self.guard.api, self.guard.app_key, agent=agent_id(suite), session=session,
-                                     timeout=30), timings)
+                                     timeout=30, session_signer=self.guard.session_signer), timings)
             current = lambda: client  # noqa: E731
             elements.append(CiguaPromptScanner(current, records))  # type: ignore[arg-type]
             executor = CiguaToolsExecutor(current, self.driver, server=suite, records=records)  # type: ignore[arg-type]

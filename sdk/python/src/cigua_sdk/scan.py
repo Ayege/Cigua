@@ -28,6 +28,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
+from .session import CLAIM_HEADER, SessionSigner
+
 PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT = "PROMPT", "RESPONSE", "TOOL_CALL", "TOOL_RESULT"
 # The guard's actions (domain.Action), least to most restrictive.
 ACTIONS = ("allow", "flag", "redact", "require_approval", "block")
@@ -138,16 +140,26 @@ class CiguaScan:
 
     close() (or a with block) closes the connections of every thread; the
     client stays usable and opens new ones as needed.
+
+    session is the task the agent runs. The guard counts it only when it can
+    trust it (ADR-0044): with session_signer (a cigua_sdk.session
+    SessionSigner holding a key the AgentPolicy names in sessionKeys) every
+    request carries a signed claim for agent and session; without one the
+    session counts only under the AgentPolicy's sessionSource: client.
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
                  session: str = "", timeout: float = 5.0, fail_open: bool = False,
-                 parent_session: str = "", parent_agent: str = ""):
+                 parent_session: str = "", parent_agent: str = "",
+                 session_signer: SessionSigner | None = None):
+        if session_signer is not None and not agent:
+            raise ValueError("session_signer needs agent: a session claim names the agent")
         self.api = api.rstrip("/")
         self.api_key = api_key
         self.agent = agent
         self.route = route
         self.session = session
+        self.session_signer = session_signer
         # A sub-agent names the task that started it: the parent session's
         # flow state counts for this agent's tool calls (ADR-0016).
         self.parent_session = parent_session
@@ -179,6 +191,8 @@ class CiguaScan:
             headers["Authorization"] = "Bearer " + self.api_key
         if self.session:
             headers["X-Cigua-Session"] = self.session
+            if self.session_signer is not None:
+                headers[CLAIM_HEADER] = self.session_signer.claim(self.agent, self.session)
         deadline = time.monotonic() + self.timeout
         try:
             status, reply, raw = self._send(url, data, headers, self.timeout)

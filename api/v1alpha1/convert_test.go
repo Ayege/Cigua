@@ -180,6 +180,38 @@ func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
 	}
 }
 
+// ADR-0044: sessionSource and sessionKeys load into the domain policy. A
+// mistyped source, or a key name that is no Secret key (or names a dot file
+// of a mounted Secret), is refused at load: config files reach the guard
+// without the API server.
+func TestAgentPolicySessionIdentity(t *testing.T) {
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, SessionSource: "client", SessionKeys: []string{"hook-2026", "k_1.v2"}}}
+	d, err := p.ToDomain()
+	if err != nil || d.SessionSource != domain.SessionSourceClient || strings.Join(d.SessionKeys, ",") != "hook-2026,k_1.v2" {
+		t.Fatalf("got %q %v, %v", d.SessionSource, d.SessionKeys, err)
+	}
+	for _, src := range []string{"", "verified"} {
+		p.Spec.SessionSource = src
+		if d, err := p.ToDomain(); err != nil || d.SessionSource != src {
+			t.Fatalf("source %q: %q %v", src, d.SessionSource, err)
+		}
+	}
+	for _, bad := range []AgentPolicySpec{
+		{SessionSource: "header"},
+		{SessionKeys: []string{"..data"}},
+		{SessionKeys: []string{".hidden"}},
+		{SessionKeys: []string{"a/b"}},
+		{SessionKeys: []string{""}},
+		{SessionKeys: []string{strings.Repeat("k", 254)}},
+	} {
+		bad.Agents = []string{"*"}
+		p := &AgentPolicy{Spec: bad}
+		if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "spec.session") {
+			t.Errorf("%+v: want a spec.session* error, got %v", bad, err)
+		}
+	}
+}
+
 // B172: an argument pattern that does not compile on its own is refused at
 // load; Rego anchors it, and wrapping an invalid pattern could change it.
 func TestAgentPolicyArgPatternMustCompile(t *testing.T) {

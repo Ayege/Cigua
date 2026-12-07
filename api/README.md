@@ -6,7 +6,8 @@
   The Go, TypeScript and Python clients are generated from it (`make sdk`,
   [`hack/sdkgen`](../hack/sdkgen/README.md)). `TestOpenAPIMatchesRoutes` fails
   when it and the registered routes differ; `make sdk-check` (in `make ci`)
-  fails when a generated client is stale.
+  fails when a generated client is stale. Its "Sessions" section says where
+  the guard takes a request's session id from (ADR-0044).
 - `v1alpha1/`: the CRD types, below.
 
 CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035) and declares its size budget with `maxInputBytes` (a timeout on larger content never degrades it, B181).
@@ -14,9 +15,15 @@ CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `Securit
   (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`;
   argument constraints take `explain: exempt` for prose), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
   `mcpAuth` (with `requireAtJwt`, the opt-in RFC 9068 token type check) and
-  `credentialAudience` fields.
+  `credentialAudience` fields. A grant's `maxCalls` counts the agent's calls
+  across its sessions, or in the grant's `session` when set; `AgentGrant`
+  and `GrantUsage` count the same way (ADR-0044).
+- `types.go`: `AgentPolicy.spec.sessionSource` (`verified`, the default, or
+  `client`) and `spec.sessionKeys` (at most 8 key ids, each a Secret data
+  key name) say which session ids the guard accepts for the agent
+  (ADR-0044).
 
-- `convert.go`: SecurityProfile/AgentPolicy to domain types (defaults from `domain.DefaultProfile`). `agents` and `allowedPeers` must be SPIFFE ids or end-glob patterns (`domain.ValidateSPIFFEPattern`), and `agents` must not be empty (B192).
+- `convert.go`: SecurityProfile/AgentPolicy to domain types (defaults from `domain.DefaultProfile`). `agents` and `allowedPeers` must be SPIFFE ids or end-glob patterns (`domain.ValidateSPIFFEPattern`), and `agents` must not be empty (B192). `sessionSource` and `sessionKeys` are checked as the CRD checks them.
 - `load.go`: read the same YAML locally (CLI/CI) that the operator reads in-cluster.
 - `tenancy.go`: the policy namespaces (ADR-0047): `PolicyNamespaces` parses `-policy-namespaces`, and `ListInNamespaces` lists a kind in each of them. The operator, the console and the inventory share it (B217).
 - Bounds (B195): every field people write has a `maxLength`, `maxItems` or `maxProperties` marker. AIAsset and the guard state kinds are left unbounded, because Cigua writes them. `agents`, `allowedPeers` and `AgentQuarantine.spec.agent` carry SPIFFE patterns, and `agents` needs at least one item. CEL rules make a ScanPolicy enforce something and name a signer, and keep session `minTurns` at or below `window`. `crd_bounds_test.go` checks this against the generated CRDs and every example in the repo.

@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -9,10 +10,13 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Provenance is an in-memory ports.ProvenanceStore with label expiry, an
-// optional per-label value bound and error injection. The production store
-// is adapters/outbound/flowstore.
+// Provenance is an in-memory ports.ProvenanceStore with label expiry,
+// optional bounds and error injection. It passes the same contract as the
+// production store (adapters/outbound/flowstore, flowstoretest).
 type Provenance struct {
+	// MaxSessions, if set, refuses a new session with ports.ErrCapacity
+	// while that many sessions are live.
+	MaxSessions int
 	// MaxValues, if set, saturates a label at that many values.
 	MaxValues int
 	// RecordErr and LookupErr, if set, are returned by every call.
@@ -28,14 +32,25 @@ type provLabel struct {
 	saturated bool
 }
 
-func provIndex(l domain.ProvenanceLabel) int {
+func provIndex(l domain.ProvenanceLabel) (int, error) {
 	switch l {
+	case domain.LabelUntrusted:
+		return 0, nil
 	case domain.LabelExplains:
-		return 1
+		return 1, nil
 	case domain.LabelDefinition:
-		return 2
+		return 2, nil
 	}
-	return 0
+	return 0, fmt.Errorf("fakes: unknown provenance label %d", l)
+}
+
+func provLive(s *[3]provLabel, now time.Time) bool {
+	for i := range s {
+		if s[i].values != nil && now.Before(s[i].expires) {
+			return true
+		}
+	}
+	return false
 }
 
 // Record implements ports.ProvenanceStore.
@@ -43,17 +58,35 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 	if p.RecordErr != nil {
 		return p.RecordErr
 	}
+	idx, err := provIndex(rec.Label)
+	if err != nil {
+		return err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.m == nil {
 		p.m = map[domain.ProvenanceKey]*[3]provLabel{}
 	}
 	s := p.m[key]
+	if s != nil && !provLive(s, now) {
+		delete(p.m, key)
+		s = nil
+	}
 	if s == nil {
+		if p.MaxSessions > 0 {
+			for k, o := range p.m {
+				if !provLive(o, now) {
+					delete(p.m, k)
+				}
+			}
+			if len(p.m) >= p.MaxSessions {
+				return ports.ErrCapacity
+			}
+		}
 		s = &[3]provLabel{}
 		p.m[key] = s
 	}
-	l := &s[provIndex(rec.Label)]
+	l := &s[idx]
 	if l.values == nil || !now.Before(l.expires) {
 		*l = provLabel{values: map[domain.ValueHash]struct{}{}}
 	}
@@ -78,6 +111,16 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	v := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
+	for k, s := range p.m {
+		if k.Agent != key.Agent {
+			continue
+		}
+		for i := range s {
+			if s[i].values != nil && now.Before(s[i].expires) {
+				v.AgentLive |= domain.ProvenanceLabel(1 << i)
+			}
+		}
+	}
 	s := p.m[key]
 	if s == nil {
 		return v, nil
