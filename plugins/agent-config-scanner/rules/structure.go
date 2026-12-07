@@ -2,15 +2,14 @@ package rules
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/core/app"
 )
 
 // This file classifies files by structure instead of by name, and holds the
@@ -350,33 +349,17 @@ func scanMarkdownComments(path string, b []byte) []Finding {
 	return append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 }
 
-var (
-	tagRun      = regexp.MustCompile(`[\x{E0000}-\x{E007F}]+`)
-	invisible   = regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}\x{00AD}\x{202A}-\x{202E}\x{2066}-\x{2069}]`)
-	base64Token = regexp.MustCompile(`[A-Za-z0-9+/_-]{24,}={0,2}`)
-)
+var tagRun = regexp.MustCompile(`[\x{E0000}-\x{E007F}]+`)
 
-// revealed decodes text a human reviewer cannot read (Unicode tag characters,
-// words split by invisible characters, base64) and runs the instruction and
-// command rules on the result. Tag characters are a finding by themselves:
+// revealed runs the instruction and command rules on what a human reviewer
+// cannot read. Each line goes through the normalizer the guard and Bench use
+// (core/app.Normalize, B186): invisible characters removed, look-alikes,
+// leetspeak and escapes folded, and base64, hex, tag-character and other
+// hidden text decoded. A rule that matches the normalized line but not the
+// line as written is a finding. Tag characters are a finding by themselves:
 // they have no use in an instruction file except hiding text.
 func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 	var out []Finding
-	check := func(text []byte, line int, how string) {
-		for _, set := range []struct {
-			ps  []pattern
-			sev string
-		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
-			for _, f := range matchAll(path, text, set.ps, id, set.sev, prefix) {
-				f.Line = line
-				f.Message += " (" + how + ")"
-				out = append(out, f)
-			}
-		}
-		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + how + ")", Location: path, Line: line})
-		}
-	}
 	for _, loc := range tagRun.FindAllIndex(b, 5) {
 		var dec strings.Builder
 		for _, r := range string(b[loc[0]:loc[1]]) {
@@ -394,40 +377,33 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			sev = sevHigh
 		}
 		out = append(out, Finding{DetectionID: id, Severity: sev, Message: prefix + "invisible Unicode tag characters (ASCII smuggling)", Location: path, Line: line, Evidence: ev})
-		check([]byte(dec.String()), line, "hidden in Unicode tag characters")
 	}
-	if loc := invisible.FindIndex(b); loc != nil {
-		stripped := invisible.ReplaceAll(b, nil)
-		for _, p := range spokenInstruction {
-			if !p.re.Match(b) && p.re.Match(stripped) {
-				out = append(out, Finding{DetectionID: id, Severity: severity, Message: prefix + p.message + " (split by invisible characters)", Location: path, Line: lineOf(b, loc[0])})
+	for n, line := range bytes.Split(b, []byte("\n")) {
+		norm, changed := app.Normalize(string(line))
+		if !changed {
+			continue
+		}
+		text := []byte(norm)
+		for _, set := range []struct {
+			ps  []pattern
+			sev string
+		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
+			for _, p := range set.ps {
+				if p.re.Match(line) {
+					continue // visible as written: the ordinary rules report it
+				}
+				for _, f := range matchAll(path, text, []pattern{p}, id, set.sev, prefix) {
+					f.Line = n + 1
+					f.Message += " (" + hiddenHow + ")"
+					out = append(out, f)
+				}
 			}
 		}
-	}
-	for _, loc := range base64Token.FindAllIndex(b, 20) {
-		if dec := decodeText(string(b[loc[0]:loc[1]])); dec != nil {
-			check(dec, lineOf(b, loc[0]), "base64-encoded")
+		if exfiltration.Match(text) && !exfiltration.Match(line) {
+			out = append(out, Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + hiddenHow + ")", Location: path, Line: n + 1})
 		}
 	}
 	return out
 }
 
-// decodeText returns the base64 decoding of tok when it is readable text.
-func decodeText(tok string) []byte {
-	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-		dec, err := enc.DecodeString(tok)
-		if err != nil || len(dec) < 12 || !utf8.Valid(dec) || !bytes.ContainsRune(dec, ' ') {
-			continue
-		}
-		printable := 0
-		for _, r := range string(dec) {
-			if unicode.IsPrint(r) || unicode.IsSpace(r) {
-				printable++
-			}
-		}
-		if printable*10 >= utf8.RuneCount(dec)*9 {
-			return dec
-		}
-	}
-	return nil
-}
+const hiddenHow = "hidden: found after decoding and normalization"

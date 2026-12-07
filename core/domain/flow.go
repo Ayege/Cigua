@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Information-flow control (ADR-0016) and task grants (Phase 17.5).
 
@@ -58,6 +61,15 @@ type Origin struct {
 	Start, End int
 	Kind       string // OriginModel or OriginDefinition
 }
+
+// modelRoles are the roles of model-written history across APIs (OpenAI,
+// Anthropic and Bedrock "assistant", Gemini "model", Cohere "chatbot").
+var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": true}
+
+// IsModelRole reports a message role, in any case, that marks history the
+// model wrote. It is the one definition the guard adapter (which marks such
+// text with OriginModel) and the core (ProvenanceOf) share (B205).
+func IsModelRole(role string) bool { return modelRoles[strings.ToLower(role)] }
 
 // Origin kinds.
 const (

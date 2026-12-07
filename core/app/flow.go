@@ -118,16 +118,13 @@ func ProvenanceOf(c domain.Content) domain.Provenance {
 		return domain.ProvUntrusted
 	case c.Attributes[AttrRole] == roleSystem:
 		return domain.ProvTrusted
-	case c.Direction == domain.DirectionResponse, c.Direction == domain.DirectionToolCall, modelRoles[c.Attributes[AttrRole]]:
+	case c.Direction == domain.DirectionResponse, c.Direction == domain.DirectionToolCall, domain.IsModelRole(c.Attributes[AttrRole]):
 		return domain.ProvModel
 	}
 	return domain.ProvUser
 }
 
 const roleSystem = "system"
-
-// modelRoles are the roles model-authored history carries across APIs.
-var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": true}
 
 // labelProvenance returns c with its provenance attribute set by
 // ProvenanceOf, on a copy of the attributes (the caller's map is not changed).

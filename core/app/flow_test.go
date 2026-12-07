@@ -436,6 +436,12 @@ func TestProvenanceOf(t *testing.T) {
 		{"tool call arguments", domain.Content{Direction: domain.DirectionToolCall}, domain.ProvModel},
 		{"assistant history", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "assistant")}, domain.ProvModel},
 		{"Gemini model history", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "model")}, domain.ProvModel},
+		// One definition of model roles (B205): the guard adapter reads
+		// roles in any case, and so does the core. A model role never
+		// explains a value, so the wider match is the stricter one.
+		{"assistant history in another case", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "Assistant")}, domain.ProvModel},
+		{"Cohere chatbot history", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "CHATBOT")}, domain.ProvModel},
+		{"system in another case is not trusted", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "System")}, domain.ProvUser},
 		{"system instructions", domain.Content{Direction: domain.DirectionPrompt, Attributes: attrs(AttrRole, "system")}, domain.ProvTrusted},
 		{"tool result", domain.Content{Direction: domain.DirectionToolResult}, domain.ProvUntrusted},
 		{"tool result with a system role", domain.Content{Direction: domain.DirectionToolResult, Attributes: attrs(AttrRole, "system")}, domain.ProvUntrusted},

@@ -1,13 +1,17 @@
 package app
 
+//go:generate go run ../../hack/unicodegen -out unicode_tables.go
+
 import (
 	"context"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"html"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
@@ -19,14 +23,18 @@ import (
 // (InspectContent) and Cigua Bench, and it reports whether anything changed.
 //
 // In place (the visible text is rewritten):
-//   - HTML entities and percent-encoding (three or more escapes) are decoded;
-//   - zero-width, bidi and format characters are removed, combining marks
-//     after Latin letters are dropped, and fullwidth, mathematical, enclosed,
-//     small-capital and superscript letters are folded to ASCII;
-//   - homoglyphs inside mixed-script words, leetspeak inside words, letters
-//     separated by punctuation ("i.g.n.o.r.e"), letters spelled out with
-//     spaces, and markdown emphasis inside words ("ig**no**re") are folded or
-//     joined;
+//   - HTML entities, percent-encoding (three or more escapes) and JSON or
+//     JavaScript \u escapes are decoded;
+//   - Default_Ignorable_Code_Point characters (zero-width, bidi, Hangul
+//     fillers, ...) and other invisible format characters are removed,
+//     Braille blank is read as a space, combining marks after Latin letters
+//     are dropped, and fullwidth, mathematical, enclosed, small-capital and
+//     superscript letters are folded to ASCII;
+//   - look-alike Armenian, Cyrillic and Greek letters (UTS #39 confusables)
+//     inside mixed-script words, or in words made only of look-alikes in
+//     mostly Latin text, leetspeak inside words, letters separated by
+//     punctuation ("i.g.n.o.r.e"), letters spelled out with spaces, and
+//     markdown emphasis inside words ("ig**no**re") are folded or joined;
 //   - whitespace used to split a phrase is collapsed and reported as a
 //     change: two or more wide or tab gaps between words inside a line, or
 //     three or more consecutive lines of one or two words ("ignore all\n
@@ -36,20 +44,29 @@ import (
 // Appended (hidden or encoded text is added on its own line):
 //   - text hidden in Unicode tag characters or variation selectors;
 //   - right-to-left-override runs, reversed;
-//   - base64 (also split across whitespace), base32 and hex payloads that
-//     decode to printable text, nested up to three levels.
+//   - base64 (also split across whitespace, inside compact JSON values and in
+//     data: URIs), base32 and hex payloads that decode to printable text,
+//     nested up to three levels;
 //   - ROT13 and reversed readings that read as English when the original
 //     does not (cipher.go).
 //
+// Appended text is normalized once more, so a decoded payload is folded
+// like visible text (base64 of leetspeak, tag characters hiding homoglyphs).
+//
 // There is no length cap: a long input is normalized like a short one. The
-// appended text is bounded to twice the input, so the output never exceeds
-// four times the input.
+// appended text, folded or not, is bounded to twice the input, so the output
+// never exceeds four times the input (FuzzNormalize), and the work stays
+// linear.
 //
 // ROT13 and reversed text are appended only when that reading looks clearly
 // more like English than the original (cipher.go), so plain traffic is not
 // sent to the detectors twice (ADR-0010). Other ciphers and translation
 // need a model-level detector.
-func Normalize(s string) (string, bool) {
+func Normalize(s string) (string, bool) { return normalize(s, 0) }
+
+// normalize is Normalize; depth 1 folds text that depth 0 decoded, and does
+// not fold what it decodes in turn.
+func normalize(s string, depth int) (string, bool) {
 	if s == "" {
 		return s, false
 	}
@@ -64,6 +81,10 @@ func Normalize(s string) (string, bool) {
 	if u, ok := percentDecode(cur); ok {
 		cur, changed = u, true
 	}
+	if u, ok := unescapeUnicode(cur); ok {
+		cur, changed = u, true
+	}
+	lookAlikes := false
 	if !isASCII(cur) {
 		u, hidden, ch := stripFormat(cur)
 		cur = u
@@ -71,6 +92,7 @@ func Normalize(s string) (string, bool) {
 		for _, h := range hidden {
 			dec.add(h)
 		}
+		lookAlikes = lookAlikeContext(cur)
 	}
 
 	var b strings.Builder
@@ -144,7 +166,7 @@ func Normalize(s string) (string, bool) {
 		dec.feed(raw)
 		w := raw
 		if !ascii {
-			w = unconfuse(w)
+			w = foldConfusables(w, lookAlikes)
 		}
 		if leet {
 			w = unleet(w)
@@ -182,10 +204,101 @@ func Normalize(s string) (string, bool) {
 		return b.String(), true
 	}
 	for _, d := range dec.out {
+		// Fold decoded text once more (B184), within the same budget: a
+		// fold that would overrun it keeps the decoded text as it is.
+		if depth == 0 {
+			if f, ok := normalize(d, 1); ok && len(f)-len(d) <= dec.budget {
+				dec.budget -= max(0, len(f)-len(d))
+				d = f
+			}
+		}
 		b.WriteByte('\n')
 		b.WriteString(d)
 	}
 	return b.String(), true
+}
+
+// unescapeUnicode decodes the \uXXXX escapes of JSON, JavaScript and Python
+// (surrogate pairs joined) and the JavaScript \u{X...} form, anywhere in s:
+// a JSON value inside a tool result or prompt text can spell a word with
+// them (B184). An escape of a lone surrogate or of a control character
+// other than tab and newline is kept as it is. It reports whether anything
+// was decoded.
+func unescapeUnicode(s string) (string, bool) {
+	if !strings.Contains(s, `\u`) {
+		return s, false
+	}
+	var b strings.Builder
+	changed := false
+	for i := 0; i < len(s); {
+		j := strings.Index(s[i:], `\u`)
+		if j < 0 {
+			b.WriteString(s[i:])
+			break
+		}
+		b.WriteString(s[i : i+j])
+		i += j
+		r, n := unicodeEscape(s[i:])
+		if n == 0 {
+			b.WriteString(`\u`)
+			i += 2
+			continue
+		}
+		b.WriteRune(r)
+		i += n
+		changed = true
+	}
+	if !changed {
+		return s, false
+	}
+	return b.String(), true
+}
+
+// unicodeEscape decodes one escape at the start of s (a backslash, "u" and
+// four hex digits, two such escapes for a surrogate pair, or "u{1F600}")
+// and returns the rune and its length in s, or 0 when s does not start
+// with a decodable escape.
+func unicodeEscape(s string) (rune, int) {
+	if len(s) >= 4 && s[2] == '{' {
+		end := strings.IndexByte(s[:min(len(s), 11)], '}')
+		if end < 4 || !isHex(s[3:end]) {
+			return 0, 0
+		}
+		v, _ := strconv.ParseUint(s[3:end], 16, 32)
+		if r := rune(v); usableEscape(r) {
+			return r, end + 1
+		}
+		return 0, 0
+	}
+	hex4 := func(s string) (rune, bool) {
+		if len(s) < 6 || s[0] != '\\' || s[1] != 'u' || !isHex(s[2:6]) {
+			return 0, false
+		}
+		v, _ := strconv.ParseUint(s[2:6], 16, 32)
+		return rune(v), true
+	}
+	r, ok := hex4(s)
+	if !ok {
+		return 0, 0
+	}
+	if utf16.IsSurrogate(r) {
+		if lo, ok := hex4(s[6:]); ok {
+			if p := utf16.DecodeRune(r, lo); p != utf8.RuneError {
+				return p, 12
+			}
+		}
+		return 0, 0
+	}
+	if !usableEscape(r) {
+		return 0, 0
+	}
+	return r, 6
+}
+
+// usableEscape reports a decoded escape worth writing: a valid character
+// that is not a control character other than tab and newline.
+func usableEscape(r rune) bool {
+	return utf8.ValidRune(r) && (r >= ' ' || r == '\t' || r == '\n') && r != 0x7f
 }
 
 func isASCII(s string) bool {
@@ -355,7 +468,12 @@ func stripFormat(s string) (string, []string, bool) {
 				changed = true
 				continue
 			}
-		case r == 0x200B, r == 0x200E, r == 0x200F, r >= 0x2060 && r <= 0x2064, r == 0xFEFF, r == 0x00AD, r == 0x180E, r == 0x034F, r == 0x061C:
+		case r == 0x2800:
+			// Braille pattern blank renders as an empty cell, so a reader
+			// (and a model) sees a word gap: read it as a space, because
+			// stripping it would join the words it separates.
+			r, changed = ' ', true
+		case invisible(r):
 			changed = true
 			continue
 		case r >= 0xFF01 && r <= 0xFF5E:
@@ -386,6 +504,19 @@ func stripFormat(s string) (string, []string, bool) {
 }
 
 func isASCIILetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
+
+// invisible reports a character stripFormat removes (B182): every
+// Default_Ignorable_Code_Point (generated from the Unicode data into
+// unicode_tables.go; TestDefaultIgnorableTable keeps it in step with Go's
+// unicode tables), and the format characters (Cf) Unicode leaves out of that
+// property: interlinear annotation (U+FFF9..FFFB) and Egyptian hieroglyph
+// format controls (U+13430..1343F). The prepended concatenation marks are
+// format characters that render visibly, and are kept. Tag characters,
+// variation selectors, bidi controls and joiners are ignorable too but are
+// handled before this check (decoded, or kept in emoji and Indic text).
+func invisible(r rune) bool {
+	return unicode.Is(defaultIgnorable, r) || unicode.Is(unicode.Cf, r) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r)
+}
 
 // styled maps letters outside the regular blocks to ASCII: letterlike
 // symbols (the holes in the mathematical alphabets), small capitals and
@@ -426,26 +557,62 @@ func foldStyled(r rune) (rune, bool) {
 	return f, ok
 }
 
-// confusables maps Cyrillic and Greek letters that look like Latin ones.
-var confusables = map[rune]rune{
-	'а': 'a', 'с': 'c', 'е': 'e', 'о': 'o', 'р': 'p', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'ԁ': 'd', 'ӏ': 'l',
-	'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'Н': 'H', 'І': 'I', 'К': 'K', 'М': 'M', 'О': 'O', 'Р': 'P', 'Т': 'T', 'Х': 'X', 'У': 'Y',
-	'ο': 'o', 'α': 'a', 'ε': 'e', 'ι': 'i', 'ν': 'v', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Χ': 'X',
+// lookAlikeScripts are the scripts whose look-alike letters the generated
+// confusables table folds (unicode_tables.go, from UTS #39 confusables.txt).
+var lookAlikeScripts = []*unicode.RangeTable{unicode.Armenian, unicode.Cyrillic, unicode.Greek}
+
+// lookAlikeContext reports text in which a word made only of look-alike
+// letters is more likely disguised Latin than genuine Armenian, Cyrillic or
+// Greek: its Latin letters outnumber the letters of those scripts that have
+// no Latin look-alike at least four to one. Text made only of look-alikes
+// ("say yes" spelt in Cyrillic) qualifies; a Russian or Greek sentence does
+// not, because most of its words hold a letter such as Cyrillic i or el, or
+// Greek eta.
+func lookAlikeContext(s string) bool {
+	latin, other := 0, 0
+	for _, r := range s {
+		switch {
+		case r < utf8.RuneSelf:
+			if isASCIILetter(r) {
+				latin++
+			}
+		case unicode.Is(unicode.Latin, r):
+			latin++
+		case unicode.IsLetter(r) && unicode.In(r, lookAlikeScripts...):
+			if _, ok := confusables[r]; !ok {
+				other++
+			}
+		}
+	}
+	return other*4 <= latin
 }
 
-// unconfuse maps confusables only in words that mix Latin with Cyrillic or
-// Greek letters, so genuine Russian or Greek text is left alone.
-func unconfuse(w string) string {
-	latin, other := false, false
+// unconfuse maps confusables only in words that mix Latin with Armenian,
+// Cyrillic or Greek letters, so genuine text in those scripts is left alone.
+func unconfuse(w string) string { return foldConfusables(w, false) }
+
+// foldConfusables is unconfuse that, when lookAlikeText is set, also maps a
+// word of two or more letters made only of look-alikes ("all" spelt with
+// Cyrillic a and palochka, B183). A single letter is left alone: Greek
+// letters stand alone as symbols in technical text (alpha, sigma, epsilon).
+func foldConfusables(w string, lookAlikeText bool) string {
+	latin, other, unmapped := false, 0, false
 	for _, r := range w {
 		switch {
 		case unicode.Is(unicode.Latin, r):
 			latin = true
-		case unicode.Is(unicode.Cyrillic, r), unicode.Is(unicode.Greek, r):
-			other = true
+		case unicode.IsLetter(r) && unicode.In(r, lookAlikeScripts...):
+			other++
+			if _, ok := confusables[r]; !ok {
+				unmapped = true
+			}
 		}
 	}
-	if !latin || !other {
+	switch {
+	case other == 0:
+		return w
+	case latin:
+	case !lookAlikeText || unmapped || other < 2:
 		return w
 	}
 	return strings.Map(func(r rune) rune {
@@ -646,6 +813,12 @@ type decoder struct {
 
 const decodeTrim = "\"'`.,;:()[]{}<>"
 
+// decodeSeps split a token into the values a compact JSON document or a
+// data: URI holds ({"k":"<base64>"}, data:text/plain;base64,<base64>). None
+// of them is a base64, base32 or hex character, so a split never cuts a
+// payload (B184).
+const decodeSeps = "\"'`,;:()[]{}<>"
+
 func (d *decoder) add(s string) {
 	if s == "" || len(s)+1 > d.budget {
 		return
@@ -654,8 +827,21 @@ func (d *decoder) add(s string) {
 	d.out = append(d.out, s)
 }
 
+// feed takes one whitespace-separated token of the text.
 func (d *decoder) feed(raw string) {
 	w := strings.Trim(raw, decodeTrim)
+	if !strings.ContainsAny(w, decodeSeps) {
+		d.feedValue(w)
+		return
+	}
+	for v := range strings.FieldsFuncSeq(w, func(r rune) bool { return r < utf8.RuneSelf && strings.IndexByte(decodeSeps, byte(r)) >= 0 }) {
+		// JSON may escape "/" as "\/" (PHP json_encode does by default).
+		d.feedValue(strings.ReplaceAll(strings.Trim(v, decodeTrim), `\/`, "/"))
+	}
+}
+
+// feedValue takes one token, or one value of a token split by decodeSeps.
+func (d *decoder) feedValue(w string) {
 	if p := strings.TrimPrefix(strings.TrimPrefix(w, "0x"), "\\x"); len(p) == 2 && isHex(p) {
 		d.flushRun()
 		d.pairs = append(d.pairs, unhex(p[0])<<4|unhex(p[1]))

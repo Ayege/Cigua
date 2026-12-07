@@ -21,8 +21,13 @@ const (
 	// WindowBytes is the largest body sent to a detector in one call.
 	WindowBytes = 64 << 10
 	// windowOverlap is repeated between neighbours so a payload on a
-	// boundary is seen whole by one of them.
-	windowOverlap = 1 << 10
+	// boundary is seen whole by one of them: any span up to this long is
+	// inside one window wherever it starts. It covers the longest known
+	// injection (10,460 bytes, jailbreak-cls at the revision Bench pins;
+	// measured 2026-12-07, B187) with margin. It was 1 KiB, which cut a
+	// longer payload on a boundary in every window. The cost is about a
+	// third more windows for content over 64 KiB (a 48 KiB step, not 63).
+	windowOverlap = 16 << 10
 	// windowParallel bounds concurrent calls to one detector for one body.
 	windowParallel = 4
 	// maxDeadlineFactor caps how far the per-detector deadline grows with
