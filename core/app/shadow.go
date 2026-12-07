@@ -85,6 +85,9 @@ func (uc *InspectContent) shadowOne(ctx context.Context, p domain.Profile, c dom
 		dets = append(dets, d)
 	}
 	failed := slices.DeleteFunc(slices.Clone(v.FailedDetectors), func(n string) bool { return n == ref.Replaces })
+	if _, gap := coverageGap(p, ref.Name, o.result); gap {
+		failed = append(failed, ref.Name) // as it would be live (ADR-0046)
+	}
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(p, c, deriveMultimodal(uc.Catalog, c.Attributes, dets), failed))
 	if err != nil {
 		uc.observeShadow(ref.Name, ShadowError)

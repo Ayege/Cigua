@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/plugins/cloud-guardrails/guardrails"
+	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 func main() {
@@ -43,8 +44,12 @@ func main() {
 		log.Printf("cloud-guardrails shutting down: not serving, draining for up to %s", *grace)
 		stop() // a second signal ends the process at once
 	}()
-	log.Printf("cloud-guardrails %s listening on %s", guardrails.Version, lis.Addr())
-	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *grace); err != nil {
+	opts, mode, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("cloud-guardrails %s listening on %s (%s)", guardrails.Version, lis.Addr(), mode)
+	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *grace, opts...); err != nil {
 		log.Fatal(err)
 	}
 }

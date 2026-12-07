@@ -53,6 +53,7 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 	decision := fs.String("decision", "", "decision or request id the case is about")
 	reporter := fs.String("reporter", os.Getenv("USER"), "who reports it")
 	maskEP := fs.String("mask-endpoint", env.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places before the case is stored")
+	maskTransport := pluginrt.TransportFlags(fs, "mask-")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || *label == "" || *detection == "" || (*text == "") == (len(pos) == 0) || len(pos) > 1 {
 		fmt.Fprintln(env.Err, "usage: cigua feedback add --label missed|false-positive --detection ID [--text TEXT | FILE | -]")
@@ -79,7 +80,7 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	uc := feedbackUC(env, *file)
 	if *maskEP != "" {
-		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: "mask", Kind: "Detector", Endpoint: *maskEP}})
+		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{maskTransport(pluginrt.PluginSpec{Name: "mask", Kind: "Detector", Endpoint: *maskEP})})
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2

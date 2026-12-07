@@ -1,4 +1,14 @@
 {{- if .Values.coraza.enabled }}
+# Its own service account: its SPIFFE id is the identity the guard pins
+# (ADR-0046 decision 1). No API token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-coraza
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +23,7 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: cigua-coraza, app.kubernetes.io/part-of: cigua, cigua.dev/plugin: detector}
     spec:
+      serviceAccountName: cigua-coraza
       automountServiceAccountToken: false
       {{- include "cigua.spread" "cigua-coraza" | nindent 6 }}
       containers:
@@ -21,8 +32,18 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: [-listen=0.0.0.0:50061, -paranoia={{ .Values.coraza.paranoia }}]
           ports: [{name: grpc, containerPort: 50061}]
+          {{- if .Values.plugins.tls }}
+          # The kubelet's gRPC probe presents no client certificate.
+          readinessProbe: {tcpSocket: {port: grpc}, periodSeconds: 10}
+          env: {{- include "cigua.pluginTLSEnv" (dict "root" . "detector" true) | nindent 12 }}
+          volumeMounts: {{- include "cigua.svidMount" . | nindent 12 }}
+          {{- else }}
           readinessProbe: {grpc: {port: 50061}}
+          {{- end }}
           {{- include "cigua.securityContext" . | nindent 10 }}
+      {{- if .Values.plugins.tls }}
+      volumes: {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-coraza") | nindent 8 }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

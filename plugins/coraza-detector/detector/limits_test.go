@@ -59,6 +59,34 @@ func TestArgumentsLimit(t *testing.T) {
 	}
 }
 
+// ADR-0046 decision 4: a guard that reads coverage gets the uninspected
+// field, not an error, so the plugin is not marked degraded for content it
+// was never able to inspect. No spans: the whole content was not inspected.
+func TestArgumentsLimitReportsUninspected(t *testing.T) {
+	s, err := New(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range [][]byte{jsonArray(1001, sqli), jsonArray(1001, "benign")} {
+		r, err := s.Detect(context.Background(), &pluginv1.DetectRequest{Content: body, Direction: pluginv1.Direction_DIRECTION_TOOL_CALL, ReadsCoverage: true})
+		if err != nil {
+			t.Fatalf("1001 leaves to a guard that reads coverage: %v", err)
+		}
+		u := r.GetUninspected()
+		if u == nil || len(u.GetSpans()) != 0 || len(r.GetDetections()) != 0 {
+			t.Fatalf("1001 leaves: got %v, want the whole content uninspected and no detection", r)
+		}
+		if want := "coraza-crs: 1001 JSON values, over the limit of 1000 (SecArgumentsLimit)"; u.GetReason() != want {
+			t.Errorf("reason = %q, want %q", u.GetReason(), want)
+		}
+	}
+	// At the limit the content is inspected, with or without the flag.
+	r, err := s.Detect(context.Background(), &pluginv1.DetectRequest{Content: jsonArray(1000, sqli), Direction: pluginv1.Direction_DIRECTION_TOOL_CALL, ReadsCoverage: true})
+	if err != nil || r.GetUninspected() != nil || len(r.GetDetections()) == 0 {
+		t.Fatalf("1000 leaves: got %v, %v; want CG-SQL-001 and nothing uninspected", r, err)
+	}
+}
+
 // Rule 200005 (Coraza's coraza.conf-recommended: ARGUMENTS_LIMIT_REACHED in
 // phase 2) is the engine's own signal that arguments were dropped. The
 // loaded configuration must define it, and a match must fail the call, not

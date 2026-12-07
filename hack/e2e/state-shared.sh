@@ -30,7 +30,7 @@ k -n "$NS" create secret generic guard-keys --from-literal=keys="app=app-token@s
 k -n "$NS" create secret generic guard-approvers --from-literal=keys="oncall=approver-token" --dry-run=client -o yaml | k apply -f - >/dev/null
 helm --kube-context "$CTX" upgrade --install cigua deploy/helm/cigua -n "$NS" --wait --timeout 5m \
   --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
-  --set worker.enabled=false --set coraza.enabled=false --set guard.detectors=null \
+  --set worker.enabled=false --set coraza.enabled=false --set guard.detectors=null --set plugins.tls=false \
   --set guard.replicas=2 --set guard.state=kubernetes \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=guard-approvers >/dev/null
 cat <<'YAML' | k -n "$NS" apply -f - >/dev/null

@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/catalog"
@@ -36,7 +38,7 @@ func serveWith(t *testing.T, register func(*grpc.Server)) string {
 // TestToyDetectorPasses is the Phase 1 exit criterion.
 func TestToyDetectorPasses(t *testing.T) {
 	addr := serve(t, toy.Server{})
-	conn, err := pluginrt.Dial(addr, false)
+	conn, err := pluginrt.Dial(pluginrt.PluginSpec{Endpoint: addr})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func (c codePoints) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*p
 // bytes of that text.
 func TestCodePointSpansFail(t *testing.T) {
 	addr := serve(t, codePoints{})
-	conn, _ := pluginrt.Dial(addr, false)
+	conn, _ := pluginrt.Dial(pluginrt.PluginSpec{Endpoint: addr})
 	defer conn.Close()
 	r, err := Detector(context.Background(), pluginv1.NewDetectorClient(conn), catalog.Default(), Options{})
 	if err != nil {
@@ -108,7 +110,7 @@ func (liar) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.Plug
 
 func TestBrokenPluginFails(t *testing.T) {
 	addr := serve(t, liar{})
-	conn, _ := pluginrt.Dial(addr, false)
+	conn, _ := pluginrt.Dial(pluginrt.PluginSpec{Endpoint: addr})
 	defer conn.Close()
 	r, err := Detector(context.Background(), pluginv1.NewDetectorClient(conn), catalog.Default(), Options{})
 	if err != nil {
@@ -125,5 +127,95 @@ func TestBrokenPluginFails(t *testing.T) {
 	}
 	if !failed["catalog.NOT-IN-CATALOG"] {
 		t.Errorf("unknown catalog id not reported: %v", failed)
+	}
+}
+
+// bounded is the toy detector with a 64 KiB input limit that reports larger
+// content as not inspected (ADR-0046 decision 4): in the uninspected field
+// to a caller that reads coverage, as an error to one that does not.
+type bounded struct{ toy.Server }
+
+func (b bounded) Describe(ctx context.Context, req *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	d, err := b.Server.Describe(ctx, req)
+	d.MaxInputBytes = 64 << 10
+	return d, err
+}
+
+func (b bounded) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	if len(req.GetContent()) <= 64<<10 {
+		return b.Server.Detect(ctx, req)
+	}
+	if !req.GetReadsCoverage() {
+		return nil, status.Error(codes.ResourceExhausted, "not inspected: over 64 KiB")
+	}
+	return &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: "over 64 KiB"}}, nil
+}
+
+// careless breaks every coverage rule: it names an id it did not declare
+// in checked_ids, a span past the content in uninspected, sends uninspected
+// to a caller that does not read it, and declares a negative budget.
+type careless struct{ toy.Server }
+
+func (c careless) Describe(ctx context.Context, req *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	d, err := c.Server.Describe(ctx, req)
+	d.MaxInputBytes = -1
+	return d, err
+}
+
+func (c careless) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	resp, err := c.Server.Detect(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	resp.CheckedIds = []string{"CG-PI-001", "CG-XYZ-001"}
+	if len(req.GetContent()) > 64<<10 {
+		n := int32(len(req.GetContent()))
+		resp.Uninspected = &pluginv1.Uninspected{Reason: "over 64 KiB", Spans: []*pluginv1.Span{{Start: 0, End: n + 1}}}
+	}
+	return resp, nil
+}
+
+func verdicts(t *testing.T, srv pluginv1.DetectorServer) (Report, map[string]Check) {
+	t.Helper()
+	conn, err := pluginrt.Dial(pluginrt.PluginSpec{Endpoint: serve(t, srv)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	r, err := Detector(context.Background(), pluginv1.NewDetectorClient(conn), catalog.Default(), Options{Iterations: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Check{}
+	for _, c := range r.Checks {
+		if prev, seen := byName[c.Name]; !seen || prev.Pass {
+			byName[c.Name] = c // keep a failure over a pass
+		}
+	}
+	return r, byName
+}
+
+// The kit sends reads_coverage and checks the coverage fields: content
+// reported as not inspected passes robust.large when a caller that does
+// not read coverage gets an error for it.
+func TestCoverageFieldsAreChecked(t *testing.T) {
+	r, c := verdicts(t, bounded{})
+	for _, name := range []string{"robust.large", "coverage.legacy", "describe.max_input_bytes"} {
+		if !c[name].Pass {
+			t.Errorf("%s: want pass, got %+v", name, c[name])
+		}
+	}
+	if !r.Passed() {
+		t.Errorf("a plugin that reports what it did not inspect must pass: %+v", r.Checks)
+	}
+
+	r, c = verdicts(t, careless{})
+	if r.Passed() {
+		t.Fatal("a plugin breaking the coverage rules passed")
+	}
+	for _, name := range []string{"checked.CG-XYZ-001", "uninspected.bounds", "coverage.legacy", "describe.max_input_bytes"} {
+		if got, ok := c[name]; !ok || got.Pass || got.Warn {
+			t.Errorf("%s: want a failure, got %+v (present %v)", name, got, ok)
+		}
 	}
 }

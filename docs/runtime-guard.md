@@ -135,6 +135,49 @@ If a detector still fails on content larger than one window, the content is
 detector's limit must not turn detection off (threat T129). Content up to one
 window keeps the configured failure mode.
 
+## Plugin transport and coverage
+
+Plugins read every inspected byte, and their replies decide verdicts, so
+the guard treats them as untrusted ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)).
+
+**mTLS by default.** The guard reaches a plugin over plaintext only on
+loopback or a Unix socket. Any other endpoint needs `tls: true` and the
+identity to pin, or an explicit `plaintext: true` for development;
+otherwise the guard does not start.
+
+```yaml
+tls: {cert: /var/run/cigua/plugin-svid/tls.crt, key: /var/run/cigua/plugin-svid/tls.key, bundle: /var/run/cigua/plugin-svid/ca.crt}
+plugins:
+  - {name: coraza-crs, kind: Detector, endpoint: "cigua-coraza:50061", tls: true,
+     identity: ["spiffe://cluster.local/ns/cigua-system/sa/cigua-coraza"]}
+```
+
+- `tls` is the guard's own certificate, its key and the bundle that signs
+  the plugins' certificates. The files are read again on every handshake.
+- `identity` lists SPIFFE ids (a trailing `*` allowed) or exact DNS names.
+  The plugin's certificate must chain to the bundle and be one of them.
+- The Helm chart sets all of this (`plugins.tls`, [install](install.md#plugin-mtls)).
+  Plugins serve TLS from `CIGUA_TLS_CERT`, `CIGUA_TLS_KEY` and
+  `CIGUA_TLS_BUNDLE`, and accept only the callers in `CIGUA_TLS_CLIENTS`.
+
+**Coverage.** A plugin says what it did not cover. "Not inspected" is never
+"clean" (SEC-26):
+
+- `checked_ids` lists the declared ids it evaluated, when some could not be
+  (a cloud backend that failed). An empty list means all of them.
+- `uninspected` names content it skipped (over its size limit), as byte
+  ranges or the whole content.
+
+A gap on an id the profile enables, or any skipped content, applies the
+route's failure mode as if the detector had failed. The detections it did
+return still count, and content larger than one window is blocked. The
+verdict's reasons name the detector and the ids or byte ranges. The guard
+reads the normalized copy the same way: a failure or a skipped part there
+is a gap over the whole body (B223). Skipped content is the input's doing,
+so it never degrades the plugin. A plugin declares in `Describe` the
+largest content it answers within its deadline (`max_input_bytes`, B226);
+`maxInputBytes` in the plugins file overrides it.
+
 ## Obfuscation normalization
 
 Before policy, each detector also sees a normalized copy of the text when
@@ -360,9 +403,11 @@ A candidate detector, such as a retrained model, can see real traffic
 without deciding anything ([ADR-0035](adr/0035-detector-lifecycle.md)):
 
 ```yaml
+tls: {cert: /svid/tls.crt, key: /svid/tls.key, bundle: /svid/ca.crt}
 plugins:
-  - {name: ml-detectors, kind: Detector, endpoint: "ml:50051"}
-  - {name: ml-detectors-candidate, kind: Detector, endpoint: "ml-next:50051", shadow: true, replaces: ml-detectors}
+  - {name: ml-detectors, kind: Detector, endpoint: "ml:50051", tls: true, identity: ["spiffe://cluster.local/ns/ai/sa/ml"]}
+  - {name: ml-detectors-candidate, kind: Detector, endpoint: "ml-next:50051", shadow: true, replaces: ml-detectors,
+     tls: true, identity: ["spiffe://cluster.local/ns/ai/sa/ml-next"]}
 ```
 
 After each live verdict, the guard runs the shadow detector in the

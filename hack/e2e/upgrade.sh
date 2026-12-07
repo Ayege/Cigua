@@ -27,10 +27,14 @@ cleanup() {
 trap cleanup EXIT
 fail=0
 check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
+# plugins.tls=false: the kind cluster has no cert-manager or csi-driver-spiffe
+# (ADR-0046 decision 1, development opt-out); a base chart without the key
+# ignores it.
 values() { # $1: image tag
   echo --set image.repository=docker.io/library/cigua --set image.tag="$1" --set image.pullPolicy=Never \
     --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag="$1" \
-    --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag="$1"
+    --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag="$1" \
+    --set plugins.tls=false
 }
 images() { # $1: source dir, $2: tag
   docker build -q --target cigua -t "cigua:$2" "$1" >/dev/null

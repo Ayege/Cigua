@@ -63,11 +63,11 @@ func TestDescribeNameReturnsThePluginsOwnName(t *testing.T) {
 	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, stub{}) })
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	name, err := DescribeName(ctx, addr, false)
+	name, err := DescribeName(ctx, PluginSpec{Endpoint: addr})
 	if err != nil || name != "s" {
 		t.Fatalf("DescribeName = %q, %v; want the name from Describe", name, err)
 	}
-	if _, err := DescribeName(ctx, "127.0.0.1:1", false); err == nil {
+	if _, err := DescribeName(ctx, PluginSpec{Endpoint: "127.0.0.1:1"}); err == nil {
 		t.Fatal("an unreachable plugin must be an error, not an empty name")
 	}
 }

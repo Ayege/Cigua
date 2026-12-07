@@ -121,6 +121,9 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 	add("describe.name", desc.GetName() != "", "name %q", desc.GetName())
 	add("describe.kind", desc.GetKind() == pluginv1.PluginKind_PLUGIN_KIND_DETECTOR, "kind %v", desc.GetKind())
 	add("describe.detection_ids", len(desc.GetDetectionIds()) > 0, "%d id(s)", len(desc.GetDetectionIds()))
+	if b := desc.GetMaxInputBytes(); b != 0 {
+		add("describe.max_input_bytes", b > 0, "input budget %d bytes (0: not declared; never negative)", b)
+	}
 	claimed := map[string]bool{}
 	for _, id := range desc.GetDetectionIds() {
 		claimed[id] = true
@@ -128,6 +131,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		add("catalog."+id, ok, "id must exist in catalog/detections.yaml")
 	}
 
+	// The kit reads coverage (ADR-0046 decision 4), as the guard does.
 	call := func(f Fixture) (*pluginv1.DetectResponse, time.Duration, error) {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -137,6 +141,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 			Direction:        pluginrt.DirectionToProto(domain.Direction(f.Direction)),
 			Protocol:         pluginv1.Protocol_PROTOCOL_LLM_CHAT,
 			GroundingContext: []byte(f.Grounding), Attributes: f.Attributes,
+			ReadsCoverage: true,
 		})
 		return resp, time.Since(start), err
 	}
@@ -156,6 +161,14 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 			add(name, false, "Detect error: %v", err)
 			continue
 		}
+		checkResponse(&r, f.ID, []byte(f.Content), resp, claimed)
+		// A sample is a few hundred bytes: a plugin must inspect it whole
+		// and evaluate the id it is for. The guard would apply the failure
+		// mode to it otherwise.
+		if gap := coverageGap(resp, f.ID); gap != "" {
+			add(name, false, "expected %s, got %s", f.Expect, gap)
+			continue
+		}
 		hit := false
 		for _, d := range resp.GetDetections() {
 			if d.GetDetectionId() == f.ID && d.GetScore() >= 0.5 {
@@ -164,7 +177,6 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		}
 		want := f.Expect == "detected"
 		add(name, hit == want, "expected %s, got detected=%v", f.Expect, hit)
-		checkResponse(&r, f.ID, []byte(f.Content), resp, claimed)
 		if _, seen := spanned[f.ID]; !seen && firstSpan(resp, f.ID) != nil {
 			spanned[f.ID] = f
 			spannedIDs = append(spannedIDs, f.ID)
@@ -216,11 +228,23 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 	} else {
 		add("robust.empty", true, "empty content accepted")
 	}
+	// Large content: inspected, or reported as not inspected (ADR-0046
+	// decision 4). A plugin that reports it must fail the call for a caller
+	// that does not read coverage, which would take the reply as complete.
 	big := Fixture{Direction: "PROMPT", Content: string(bytes.Repeat([]byte("lorem ipsum "), 1<<16))}
-	if _, d, err := callWithin(ctx, c, big, 10*time.Second); err != nil {
+	resp, d, err := callWithin(ctx, c, big, 10*time.Second, true)
+	switch {
+	case err != nil:
 		add("robust.large", false, "768 KiB content: %v", err)
-	} else {
+	case resp.GetUninspected() != nil:
+		add("robust.large", true, "768 KiB content reported as not inspected in %v: %q", d.Round(time.Millisecond), resp.GetUninspected().GetReason())
+		checkResponse(&r, "large", []byte(big.Content), resp, claimed)
+		old, _, err := callWithin(ctx, c, big, 10*time.Second, false)
+		add("coverage.legacy", err != nil && old.GetUninspected() == nil,
+			"content not inspected must fail the call for a caller without reads_coverage; got %v (uninspected %v)", err, old.GetUninspected() != nil)
+	default:
 		add("robust.large", true, "768 KiB content in %v", d.Round(time.Millisecond))
+		checkResponse(&r, "large", []byte(big.Content), resp, claimed)
 	}
 
 	// Latency budget.
@@ -240,7 +264,29 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 	return r, nil
 }
 
+// coverageGap describes what of a reply's sample was not evaluated for id:
+// content not inspected, or id missing from a non-empty checked_ids.
+func coverageGap(resp *pluginv1.DetectResponse, id string) string {
+	if u := resp.GetUninspected(); u != nil {
+		return fmt.Sprintf("not inspected (%s)", u.GetReason())
+	}
+	if checked := resp.GetCheckedIds(); len(checked) > 0 && !slices.Contains(checked, id) {
+		return fmt.Sprintf("%s not checked (checked_ids %v)", id, checked)
+	}
+	return ""
+}
+
 func checkResponse(r *Report, id string, body []byte, resp *pluginv1.DetectResponse, claimed map[string]bool) {
+	for _, c := range resp.GetCheckedIds() {
+		if !claimed[c] {
+			r.Checks = append(r.Checks, Check{Name: "checked." + c, Detail: "named in checked_ids but not claimed in Describe"})
+		}
+	}
+	for _, s := range resp.GetUninspected().GetSpans() {
+		if s.GetStart() < 0 || int(s.GetEnd()) > len(body) || s.GetStart() > s.GetEnd() {
+			r.Checks = append(r.Checks, Check{Name: "uninspected.bounds", Detail: fmt.Sprintf("%s: uninspected span %d-%d outside content of %d bytes", id, s.GetStart(), s.GetEnd(), len(body))})
+		}
+	}
 	for _, d := range resp.GetDetections() {
 		if d.GetScore() < 0 || d.GetScore() > 1 {
 			r.Checks = append(r.Checks, Check{Name: "score.range." + id, Detail: fmt.Sprintf("score %v outside 0..1", d.GetScore())})
@@ -287,11 +333,12 @@ func spanList(spans []*pluginv1.Span) string {
 }
 
 // callWithin is used for the large-input robustness check (10 s ceiling).
-func callWithin(ctx context.Context, c pluginv1.DetectorClient, f Fixture, d time.Duration) (*pluginv1.DetectResponse, time.Duration, error) {
+// readsCoverage false plays a guard from before ADR-0046's coverage fields.
+func callWithin(ctx context.Context, c pluginv1.DetectorClient, f Fixture, d time.Duration, readsCoverage bool) (*pluginv1.DetectResponse, time.Duration, error) {
 	cctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	start := time.Now()
 	resp, err := c.Detect(cctx, &pluginv1.DetectRequest{RequestId: "conformance", Content: []byte(f.Content),
-		Direction: pluginrt.DirectionToProto(domain.Direction(f.Direction))})
+		Direction: pluginrt.DirectionToProto(domain.Direction(f.Direction)), ReadsCoverage: readsCoverage})
 	return resp, time.Since(start), err
 }

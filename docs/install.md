@@ -58,6 +58,20 @@ The Helm chart installs the guard, operator, worker and optional console:
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 ```
 
+The guard reaches its detector and extractor plugins over mTLS by default
+(`plugins.tls`, [ADR-0046](adr/0046-plugin-output-is-untrusted.md)), with
+certificates from cert-manager's csi-driver-spiffe. Install that first
+([Plugin mTLS](#plugin-mtls)), or, on a development cluster such as a fresh
+kind cluster, opt out:
+
+```sh
+helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set plugins.tls=false
+```
+
+With the opt-out, the guard talks to its plugins in plaintext inside the
+namespace; the NetworkPolicies still limit who can reach them, and the
+install notes print a warning.
+
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
@@ -105,6 +119,68 @@ gap CG-POS-027.
 
 Production setup, high availability and air-gapped installs are in
 [operations](operations.md).
+
+### Plugin mTLS
+
+Each Cigua pod that talks to a plugin, and each plugin, gets an X.509-SVID
+for its service account from csi-driver-spiffe:
+`spiffe://<trust domain>/ns/<namespace>/sa/<service account>`. The guard
+pins each plugin's id, and each plugin accepts only the guard (and the
+Bench job). The steps below follow cert-manager's csi-driver-spiffe
+installation guide
+([read 2026-12-07](https://cert-manager.io/docs/usage/csi-driver-spiffe/installation/)).
+
+1. Install cert-manager v1.15.0 or later with its default approver off. The
+   guide calls this "vital": otherwise cert-manager's approver races with
+   csi-driver-spiffe's.
+
+   ```sh
+   helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+     --namespace cert-manager --create-namespace --set crds.enabled=true --set disableAutoApproval=true
+   ```
+
+2. Create an issuer that can sign a custom URI SAN; ACME and SelfSigned
+   issuers cannot. The guide's demo ClusterIssuer is a CA whose key lives in
+   the cluster, so use your own CA in production. Because auto-approval is
+   off, approve its CertificateRequest by hand:
+
+   ```sh
+   kubectl apply -f https://raw.githubusercontent.com/cert-manager/csi-driver-spiffe/ed646ccf28b1ecdf63f628bf16f1d350a9b850c1/deploy/example/clusterissuer.yaml
+   cmctl approve -n cert-manager $(kubectl get cr -n cert-manager -ojsonpath='{.items[0].metadata.name}')
+   ```
+
+3. Install csi-driver-spiffe with the trust domain you give Cigua
+   (`operator.trustDomain`, default `cluster.local`). Configure its CA
+   bundle too. "By default, the CSI driver will only mount the Pod's
+   private key and signed certificate"
+   ([csi-driver-spiffe, read 2026-12-07](https://cert-manager.io/docs/usage/csi-driver-spiffe/)),
+   and Cigua needs `ca.crt` to verify the other side:
+
+   ```sh
+   helm upgrade -i -n cert-manager cert-manager-csi-driver-spiffe \
+     oci://quay.io/jetstack/charts/cert-manager-csi-driver-spiffe --wait \
+     --set app.trustDomain=cluster.local \
+     --set app.issuer.name=csi-driver-spiffe-ca --set app.issuer.kind=ClusterIssuer --set app.issuer.group=cert-manager.io \
+     --set "app.driver.volumes[0].name=root-cas" \
+     --set "app.driver.volumes[0].secret.secretName=csi-driver-spiffe-ca" \
+     --set "app.driver.volumeMounts[0].name=root-cas" \
+     --set "app.driver.volumeMounts[0].mountPath=/var/run/secrets/cert-manager-csi-driver-spiffe" \
+     --set "app.driver.sourceCABundle=/var/run/secrets/cert-manager-csi-driver-spiffe/ca.crt"
+   ```
+
+4. Install Cigua as above, without the opt-out. Its pods mount
+   `spiffe.csi.cert-manager.io` volumes. The chart lets their service
+   accounts create CertificateRequests (Role `cigua-svid`), which
+   csi-driver-spiffe requires of "all pods using csi-driver-spiffe".
+
+csi-driver-spiffe renews each SVID before it expires, and Cigua reads the
+files again for each new connection, so nothing restarts. To use cert-manager
+Certificates with DNS names instead (one Secret per component), set
+`plugins.overrides`; see the comment on `plugins` in the chart's
+`values.yaml`. A detector the chart does not deploy needs its identity in
+`guard.detectors[].identity`, and the guard's id
+(`spiffe://<trust domain>/ns/<namespace>/sa/cigua-guard`) in its
+`CIGUA_TLS_CLIENTS`.
 
 ## Keep it updated
 

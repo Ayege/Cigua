@@ -45,7 +45,8 @@ reads (512 tokens) is split again until each piece fits, so no pipeline
 truncates. Any span of up to the overlap length lies whole in one window.
 Input longer than CIGUA_MAX_INPUT_CHARS (default 262144, above the 3 x 64 KiB
 the guard can send: one window plus its normalized copy) is not inspected:
-the call fails with "not inspected: ...", and the guard applies the route's
+the reply says so in DetectResponse.uninspected (ADR-0046; an older guard
+gets a "not inspected: ..." error), and the guard applies the route's
 failure mode. Model calls grow with the input, about one per 2,000 characters
 of English per model, more for dense scripts. CIGUA_WINDOW_MODE=sample
 restores the old sampling (head, tail and evenly spaced windows, at most
@@ -104,6 +105,7 @@ if os.environ.get("CIGUA_ML_ALLOW_DOWNLOAD") != "1" and _models_cached():
 
 # Presidio and transformers are imported when the detector is built, so the
 # windowing and decision code can be tested with stub models.
+import cigua_sdk
 from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
@@ -172,10 +174,10 @@ SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
 class Uninspected(Exception):
     """Part of the input was not classified, so the result is not "clean".
 
-    The SDK reports it as a gRPC error, so the guard applies the route's
-    failure mode (and blocks content larger than its window). ``reason`` and
-    ``ranges`` (``[start, end)`` character offsets) are what ADR-0046's
-    ``DetectResponse.uninspected`` will carry once the contract has it.
+    ``reason`` and ``ranges`` (``[start, end)`` character offsets) go out in
+    ``DetectResponse.uninspected`` (ADR-0046 decision 4), converted to byte
+    offsets; the guard applies the route's failure mode (and blocks content
+    larger than its window). An older guard gets a RESOURCE_EXHAUSTED error.
     """
 
     def __init__(self, reason: str, ranges: list[tuple[int, int]] | None = None) -> None:
@@ -528,7 +530,13 @@ class MLDetector(Detector):
 
     # ------------------------------------------------------------------ detect
     def detect(self, req):
-        res = self._detect_text(req)
+        try:
+            res = self._detect_text(req)
+        except Uninspected as e:
+            # Not inspected is never clean: the guard applies the route's
+            # failure mode (ADR-0046 decision 4). The SDK sends an older
+            # guard a RESOURCE_EXHAUSTED error instead.
+            return Result(uninspected=cigua_sdk.Uninspected(e.reason, req.text_spans([Span(a, b) for a, b in e.ranges])))
         # Presidio and the URL scan index req.text; spans go out as UTF-8
         # byte offsets into the content (ADR-0046).
         for d in res.detections:

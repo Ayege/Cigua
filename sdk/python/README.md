@@ -37,7 +37,45 @@ span bounds, score and message limits) and masks the spans itself: it never
 forwards `redacted_content`, and it blocks content it cannot mask (a fired
 detection with no span).
 
-Check it with `cigua plugin verify --endpoint localhost:50051`.
+Say what a call did not cover (ADR-0046 decision 4). Not inspected is never
+clean: the guard applies the route's failure mode, and does not count it
+against the plugin's health.
+
+```python
+from cigua_sdk import Result, Span, Uninspected
+
+if len(req.content) > LIMIT:            # too long for the model
+    return Result(uninspected=Uninspected(f"{len(req.content)} bytes, over {LIMIT}", [Span(LIMIT, len(req.content))]))
+return Result(found, checked_ids=["CG-PI-001"])   # CG-TOX-001's backend was down
+```
+
+`Uninspected` spans are UTF-8 byte offsets like any `Span` (no spans: all of
+the content). `checked_ids` empty means every declared id. Both reach a guard
+that sets `reads_coverage`; an older guard reads neither, so the SDK fails
+the call for it instead: RESOURCE_EXHAUSTED "not inspected: ..." for
+`uninspected`, INTERNAL "not checked: ..." for ids left out when nothing was
+found. An undeclared checked id or an uninspected span outside the content
+fails the call. `max_input_bytes` on the class declares the largest content
+the detector answers within its deadline (B226; 0: the guard's 64 KiB
+window): a timeout on larger content does not degrade the plugin.
+
+`serve` and `serve_extractor` serve mTLS when `CIGUA_TLS_CERT` is set
+(ADR-0046 decision 1). The guard reaches a plugin that is not on loopback or
+a Unix socket over mTLS only, and pins its identity.
+
+| Variable | Meaning |
+|---|---|
+| `CIGUA_TLS_CERT`, `CIGUA_TLS_KEY` | the plugin's certificate and key: an X.509-SVID (csi-driver-spiffe `tls.crt`/`tls.key`, spiffe-helper) or a cert-manager Certificate's Secret |
+| `CIGUA_TLS_BUNDLE` | the CA bundle that signs the callers' certificates (`ca.crt`) |
+| `CIGUA_TLS_CLIENTS` | optional: the callers accepted, comma-separated SPIFFE ids (a trailing `*` allowed) or DNS names; any other caller gets PERMISSION_DENIED |
+
+A client certificate is always required. The files are read again for each
+new connection, so rotation needs no restart; a bad setting stops the plugin
+at start. Without `CIGUA_TLS_CERT` it serves plaintext, for loopback.
+`build_server(..., env=...)` takes the variables from a mapping in tests.
+
+Check it with `cigua plugin verify --endpoint localhost:50051`. Over mTLS,
+add `--tls --identity PLUGIN_ID --tls-cert CERT --tls-key KEY --tls-bundle CA`.
 
 Generated stubs (`src/cigua/plugin/v1`) come from `contracts/proto` via `make proto-python`. Tests: `uv run --extra dev pytest`.
 

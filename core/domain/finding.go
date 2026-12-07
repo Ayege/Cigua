@@ -33,6 +33,24 @@ type Detection struct {
 	Message  string
 }
 
+// Uninspected is a part of a content a detector skipped (ADR-0046, SEC-26):
+// byte offsets into the content, [start, end), and why. Not inspected is
+// never clean: the route's failure mode applies.
+type Uninspected struct {
+	Span   Span
+	Reason string
+}
+
+// CoverageGap is what one detector did not cover in one inspection
+// (ADR-0046): ids the profile enables that it did not evaluate, and the
+// parts of the content it skipped. The route's failure mode applies to it
+// as to a failed detector.
+type CoverageGap struct {
+	Detector    string
+	Unchecked   []DetectionID
+	Uninspected []Uninspected
+}
+
 // Resource identifies what a finding is about.
 type Resource struct {
 	Kind     string // "content", "file", "model", "mcp_server", "skill", "k8s:Deployment", "endpoint", ...
@@ -83,8 +101,12 @@ type Verdict struct {
 	DecisionID      string
 	Profile         string
 	FailedDetectors []string
-	Redacted        []byte // replacement body when Action == ActionRedact
-	Latency         time.Duration
+	// Gaps are the detectors that answered but did not cover all of the
+	// content or every enabled id (ADR-0046). Each is also in
+	// FailedDetectors, so the failure mode applies.
+	Gaps     []CoverageGap
+	Redacted []byte // replacement body when Action == ActionRedact
+	Latency  time.Duration
 	// Control says which kind of control decided (ADR-0018): "flow",
 	// "policy" or "approval" (deterministic), or "detector" (probabilistic).
 	Control string

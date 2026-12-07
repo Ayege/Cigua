@@ -1,6 +1,6 @@
 # ADR-0046: Plugin output is untrusted input
 
-- Status: Proposed (decisions 2 and 3, and the span unit of decision 4, implemented on 2026-12-06, see the amendment)
+- Status: Accepted (maintainer decision, 2026-12-07). Decisions 2 and 3 and the span unit of decision 4 were implemented on 2026-12-06, decision 1 and the rest of decision 4 on 2026-12-07; see the amendments.
 - Date: 2026-12-04
 
 ## Context
@@ -109,7 +109,158 @@ Shipped with the medium fixes of the hardening review (B179, B180):
   sample after 38 bytes (24 characters) of non-ASCII text and requires the
   span to move by 38 (`TestCodePointSpansFail`).
 
-Still proposed: mTLS to plugins (decision 1, B178), `checked_ids` (B43) and
-`uninspected` (B185). Until mTLS ships, an endpoint that is not the plugin
-can still answer with valid-looking detections, but it can no longer
-rewrite a reply.
+Still proposed on 2026-12-06: mTLS to plugins (decision 1, B178),
+`checked_ids` (B43) and `uninspected` (B185). Until mTLS ships, an endpoint
+that is not the plugin can still answer with valid-looking detections, but
+it can no longer rewrite a reply. All three shipped on 2026-12-07 (next
+amendment).
+
+## Amendment (2026-12-07): mTLS to plugins and coverage
+
+The maintainer accepted the ADR in full on 2026-12-07. Shipped with it:
+decision 1 (B178), the rest of decision 4 (B43, B185), B223 and B226.
+
+### Decision 1: mTLS to plugins
+
+- **Plugins file.** `tls: {cert, key, bundle}` names the caller's
+  certificate, its key and the bundle that signs the plugins' certificates.
+  A plugin with `tls: true` lists `identity`: SPIFFE ids (a trailing `*` is
+  allowed, `spiffe://*` and `*` are refused) or exact DNS names, for a
+  certificate without a SPIFFE id. The guard checks the plugin's chain
+  against the bundle and its identity in `VerifyConnection`, which also runs
+  on resumed sessions. It presents its own certificate and requires
+  TLS 1.3. It reads the files again on every handshake, so rotation needs
+  no restart. A SPIFFE id must be valid by the standard (B192) to match.
+- **Plaintext only where nobody else is on the wire.** That means `unix:`,
+  `unix-abstract:`, a loopback IP and `localhost`. Any other endpoint needs
+  `tls: true` or an explicit `plaintext: true`, or the plugins file does not
+  load. The file is also refused for `tls` and `plaintext` together,
+  `identity` without `tls`, or `tls` without the three files. Tests:
+  `TestPluginMutualTLSPinsTheIdentity`, `TestPlaintextOnlyOnLoopback`,
+  `TestLoadConfigTransport`.
+- **Commands.** The other callers take the same settings:
+  - `cigua plugin verify`, `cigua bench run` and `cigua feedback`: `--tls`,
+    `--tls-cert`, `--tls-key`, `--tls-bundle`, `--identity` and
+    `--plaintext` (`--mask-*` for the masking plugin);
+  - the store (`cigua-worker`): `-feedback-mask-*`;
+  - `cigua bench check` files: a `tls` block, and `identity` or `plaintext`
+    on each check (`TestLoadBenchChecksTransport`).
+- **Plugins serve TLS from files.** A plugin with `CIGUA_TLS_CERT`,
+  `CIGUA_TLS_KEY` and `CIGUA_TLS_BUNDLE` set serves mTLS and always requires
+  a client certificate. `CIGUA_TLS_CLIENTS` optionally names the callers it
+  accepts. Go plugins use `sdk/go/pluginserve` (`TestOptionsServeTLSFromFiles`).
+  Python plugins get it from `serve` and `serve_extractor`, which read the
+  files again for each new connection and pin the client's SPIFFE id from
+  gRPC's `peer_spiffe_id` (tests `test_serves_mtls_from_files_and_pins_its_clients`
+  and `test_files_are_read_again_for_new_connections`). The TLS code is a
+  leaf package, `adapters/outbound/credentials/mtls` (standard library and
+  `core/domain` only), so the Coraza module, which has its own `go.mod`,
+  builds without the credentials adapter's Kubernetes dependencies.
+- **Chart.** `plugins.tls: true` is the default (`hack/chart-plugin-tls-test.sh`).
+  - Each chart plugin runs as its own service account, so its SPIFFE id
+    names it. Pods get an X.509-SVID from cert-manager's csi-driver-spiffe
+    (`plugins.svid.volume`). `plugins.overrides` swaps in another volume and
+    identity per service account, such as a cert-manager Certificate's
+    Secret with a DNS name.
+  - csi-driver-spiffe requires that "all pods using csi-driver-spiffe must
+    have permission to create CertificateRequest resources"
+    ([cert-manager docs, read 2026-12-07](https://cert-manager.io/docs/usage/csi-driver-spiffe/)).
+    The chart grants only that (Role `cigua-svid`), to the service accounts
+    that mount the volume, the broker's included. Before this, the broker's
+    default volume had no such grant.
+  - Readiness uses a TCP check: the kubelet's gRPC probes "connect over
+    plaintext by default", and their TLS mode does no certificate
+    verification
+    ([Kubernetes docs, read 2026-12-07](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)),
+    so a probe presents no client certificate.
+  - The guard gets egress rules: DNS, the API server with
+    `state: kubernetes`, the plugin pods, the store and the broker when
+    enabled, and `guard.networkPolicy.egressTo`.
+  - The `cigua-plugins` policy now admits the Bench job, which it blocked
+    before.
+  - `plugins.tls=false` is the development opt-out. The kind end-to-end
+    runs use it, since their clusters have no cert-manager.
+
+### Decision 4: `checked_ids` and `uninspected`
+
+- **Contract**, new fields only, with `buf breaking` clean against `main`:
+  - `DetectResponse.checked_ids`;
+  - `DetectResponse.uninspected` (`Uninspected{spans, reason}`);
+  - `PluginDescriptor.max_input_bytes` (B226);
+  - `DetectRequest.reads_coverage`.
+- **`reads_coverage` was not in the decision.** A guard from before these
+  fields would read a reply carrying `uninspected` as complete and clean. So
+  plugins send the new fields only when the caller sets `reads_coverage`,
+  and fail the call otherwise, which older guards already treat as a
+  failure. The guard sets it on every call.
+- **The guard reads them.** An id in `checked_ids` that the plugin did not
+  declare fails the reply. An empty list means every declared id, and a
+  detection counts as checked. `uninspected` without spans means the whole
+  content. Spans are bounds-checked, and the reason is cut to 512 bytes.
+- **What a gap does.** A gap is any uninspected range, or an unchecked id
+  that the profile enables. It adds the detector to the failed detectors, so
+  the route's failure mode applies through Rego: content larger than one
+  window is blocked whatever the mode. The detections still count. The
+  verdict carries the gaps (`Verdict.Gaps`), and a reason names the detector
+  and the ids or byte ranges. The same rule applies:
+  - across windows, with ranges moved to body offsets;
+  - to the normalized copy (B223, below);
+  - to shadows, where a gap counts as the shadow failing;
+  - to Bench, where a gap counts as an error for the sample;
+  - to feedback masking, which refuses the case.
+
+  Tests: `TestDetectReportsCoverageGaps`,
+  `TestCoverageGapsApplyTheFailureMode`, `TestWindowedGapsMapToBodyOffsets`,
+  `TestFeedbackMaskerGapRefusesTheCase`, `TestRunBenchCountsGapsAsErrors`.
+- **Health.** An uninspected reply is the input's doing: it neither counts
+  against the plugin nor resets its count (`TestUninspectedRepliesDoNotDegrade`).
+  A reply that only leaves ids unchecked counts as a success, like any
+  answer.
+- **Plugins.** Each reports what it skips:
+  - Coraza: arguments past SecArgumentsLimit
+    (`TestArgumentsLimitReportsUninspected`);
+  - ml-detectors: input over `CIGUA_MAX_INPUT_CHARS`, with byte spans
+    (`test_oversized_input_is_not_inspected`, `test_not_inspected_reaches_the_guard`);
+  - cloud-guardrails: the ids its answering backends cover, so a failed
+    backend no longer hides behind another's detection (B43,
+    `TestDetectReportsUncoveredIDsInCheckedIDs`).
+
+  The Python SDK has `Result.checked_ids`, `Result.uninspected`
+  (`Uninspected`) and `Detector.max_input_bytes`. An older guard gets
+  RESOURCE_EXHAUSTED for content not inspected (an input matter for its
+  health) and INTERNAL for ids not checked when nothing was found.
+- **Conformance.** `cigua plugin verify` sets `reads_coverage` and checks
+  the new fields (`TestCoverageFieldsAreChecked`):
+  - `checked.<id>`: every id in `checked_ids` was declared;
+  - `uninspected.bounds`: uninspected spans lie inside the content;
+  - `describe.max_input_bytes`: the declared budget is not negative;
+  - a fixture sample must be inspected whole;
+  - `robust.large` also passes when the 768 KiB input is reported as not
+    inspected;
+  - in that case `coverage.legacy` requires the call to fail when
+    `reads_coverage` is false.
+
+### B223: the normalized copy
+
+Before, a failed call on the normalized copy (decoded base64, HTML entities)
+was ignored, so a plugin that failed on the decoded form passed it. Now a
+failure, or a skipped part, on the normalized copy is a gap over the whole
+original body (its offsets index the normalized text), with a reason that
+starts "normalized copy:". Ids left unchecked on either copy are unchecked
+(`TestNormalizedCopyGapsApplyTheFailureMode`).
+
+### B226: the input budget
+
+A plugin declares the largest content it answers within its deadline
+(`max_input_bytes` in `Describe`, capped at 1 GiB). `maxInputBytes` in the
+plugins file overrides it, and the guard's window (64 KiB) is the default. A
+timeout on content past the budget is the input's doing and does not
+degrade the plugin (B181). Test: `TestDescribeDeclaresTheInputBudget`.
+
+### Not done
+
+- The `CiguaPlugin` CRD has no transport fields. The operator does not
+  render plugins from it; the chart does.
+- The chart renders no spiffe-helper sidecar. With SPIRE but without
+  csi-driver-spiffe, the sidecar has to be added outside the chart, and
+  `plugins.overrides` points each pod at the volume it writes.

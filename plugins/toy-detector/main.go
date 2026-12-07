@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"net"
+	"os"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -13,6 +14,7 @@ import (
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/plugins/toy-detector/toy"
+	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 func main() {
@@ -22,9 +24,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := grpc.NewServer()
+	opts, mode, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := grpc.NewServer(opts...)
 	pluginv1.RegisterDetectorServer(s, toy.Server{})
 	healthpb.RegisterHealthServer(s, health.NewServer())
-	log.Printf("toy-detector listening on %s", lis.Addr())
+	log.Printf("toy-detector listening on %s (%s)", lis.Addr(), mode)
 	log.Fatal(s.Serve(lis))
 }

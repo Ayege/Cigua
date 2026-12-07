@@ -84,6 +84,99 @@ subjects: [{kind: ServiceAccount, name: {{ $.name }}, namespace: {{ $.root.Relea
 {{- end }}
 {{- end }}
 
+{{/*
+Plugin mTLS (ADR-0046 decision 1). Each workload that reaches a plugin, and
+each plugin, mounts its certificate at /var/run/cigua/plugin-svid from
+plugins.svid.volume, or from plugins.overrides.<service account>.volume.
+Its identity is the SPIFFE id of its service account, which
+csi-driver-spiffe writes into the X.509-SVID, or the override's identity.
+*/}}
+{{- define "cigua.pluginSVIDDir" -}}/var/run/cigua/plugin-svid{{- end -}}
+
+{{/* The identities one service account presents (a list). Arguments: root, sa. */}}
+{{- define "cigua.svidIdentities" -}}
+{{- $ov := index (.root.Values.plugins.overrides | default dict) .sa | default dict -}}
+{{- $ids := $ov.identity | default (list (printf "spiffe://%s/ns/%s/sa/%s" .root.Values.operator.trustDomain .root.Release.Namespace .sa)) -}}
+{{- if kindIs "string" $ids }}{{ $ids = list $ids }}{{ end -}}
+{{- toJson $ids -}}
+{{- end -}}
+
+{{/* The volume one service account's certificate comes from. Arguments: root, sa. */}}
+{{- define "cigua.svidVolumeSource" -}}
+{{- $ov := index (.root.Values.plugins.overrides | default dict) .sa | default dict -}}
+{{- toYaml ($ov.volume | default .root.Values.plugins.svid.volume) -}}
+{{- end -}}
+
+{{/* Whether that volume is csi-driver-spiffe's ("true" or ""). Arguments: root, sa. */}}
+{{- define "cigua.svidUsesCSI" -}}
+{{- $ov := index (.root.Values.plugins.overrides | default dict) .sa | default dict -}}
+{{- $v := $ov.volume | default .root.Values.plugins.svid.volume -}}
+{{- if eq (dig "csi" "driver" "" $v) "spiffe.csi.cert-manager.io" }}true{{ end -}}
+{{- end -}}
+
+{{/* The plugin-svid volume of a pod. Arguments: root, sa. */}}
+{{- define "cigua.svidVolume" -}}
+- name: plugin-svid
+  {{- include "cigua.svidVolumeSource" . | nindent 2 }}
+{{- end -}}
+
+{{/* Its mount. */}}
+{{- define "cigua.svidMount" -}}
+- {name: plugin-svid, mountPath: {{ include "cigua.pluginSVIDDir" . }}, readOnly: true}
+{{- end -}}
+
+{{/* The certificate files in the mount, as a plugins-file tls block. */}}
+{{- define "cigua.svidFiles" -}}
+{{- $d := include "cigua.pluginSVIDDir" . -}}
+{{- $f := .Values.plugins.svid.files -}}
+{cert: {{ $d }}/{{ $f.cert }}, key: {{ $d }}/{{ $f.key }}, bundle: {{ $d }}/{{ $f.bundle }}}
+{{- end -}}
+
+{{/* The Service (and so service account) name in a plugin endpoint "host:port". */}}
+{{- define "cigua.endpointService" -}}
+{{- first (splitList "." (first (splitList ":" (trimPrefix "dns:///" .)))) -}}
+{{- end -}}
+
+{{/*
+How a caller reaches one plugin, as plugins-file fields: tls: true with the
+identity to pin (the entry's identity, else the identity of the service
+account named like the endpoint's Service), or plaintext: true with
+plugins.tls=false or the entry's plaintext: true. Arguments: root, endpoint,
+identity (optional list), plaintext (optional bool).
+*/}}
+{{- define "cigua.pluginTransport" -}}
+{{- if and .root.Values.plugins.tls (not .plaintext) -}}
+tls: true, identity: {{ include "cigua.pluginTransportIdentity" . }}
+{{- else -}}
+plaintext: true
+{{- end -}}
+{{- end -}}
+
+{{/* The identities to pin for one plugin, as a JSON list. Arguments: root, endpoint, identity. */}}
+{{- define "cigua.pluginTransportIdentity" -}}
+{{- $ids := .identity -}}
+{{- if kindIs "string" $ids }}{{ $ids = list $ids }}{{ end -}}
+{{- if $ids }}{{ toJson $ids }}{{ else }}{{ include "cigua.svidIdentities" (dict "root" .root "sa" (include "cigua.endpointService" .endpoint)) }}{{ end -}}
+{{- end -}}
+
+{{/*
+A plugin pod's TLS environment: its certificate, and the callers it accepts
+(the guard, plus the Bench job when bench.enabled and the plugin is a
+detector). Arguments: root, detector (bool).
+*/}}
+{{- define "cigua.pluginTLSEnv" -}}
+{{- $d := include "cigua.pluginSVIDDir" .root -}}
+{{- $f := .root.Values.plugins.svid.files -}}
+{{- $clients := fromJsonArray (include "cigua.svidIdentities" (dict "root" .root "sa" "cigua-guard")) -}}
+{{- if and .detector .root.Values.bench.enabled -}}
+{{- $clients = concat $clients (fromJsonArray (include "cigua.svidIdentities" (dict "root" .root "sa" "cigua-bench"))) -}}
+{{- end -}}
+- {name: CIGUA_TLS_CERT, value: {{ $d }}/{{ $f.cert }}}
+- {name: CIGUA_TLS_KEY, value: {{ $d }}/{{ $f.key }}}
+- {name: CIGUA_TLS_BUNDLE, value: {{ $d }}/{{ $f.bundle }}}
+- {name: CIGUA_TLS_CLIENTS, value: {{ join "," $clients | quote }}}
+{{- end -}}
+
 {{/* The shared threat-intel volume (worker writes, guard reads). */}}
 {{- define "cigua.intelVolume" -}}
 - name: intel

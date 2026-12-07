@@ -105,6 +105,47 @@ func TestDetectKeepsWhatAFailedBackendFound(t *testing.T) {
 	}
 }
 
+// B43: a guard that reads checked_ids (ADR-0046) gets the detections that
+// were found together with the ids that were checked, so it applies the
+// failure mode to the ids a failed backend left uncovered. An older guard
+// still gets an error when nothing was found.
+func TestDetectReportsUncoveredIDsInCheckedIDs(t *testing.T) {
+	toxic := stub{"openai", []string{idToxic}, func(context.Context, Input) ([]*pluginv1.Detection, error) {
+		return []*pluginv1.Detection{det("openai", idToxic, 0.8, "violence")}, nil
+	}}
+	reads := func(text string) *pluginv1.DetectRequest {
+		r := promptReq(text)
+		r.ReadsCoverage = true
+		return r
+	}
+	for _, tt := range []struct {
+		name     string
+		backends []Backend
+		req      *pluginv1.DetectRequest
+		checked  []string
+		dets     int
+		fails    bool
+	}{
+		{"a detection and an uncovered failure", []Backend{down("azure", idInjection, idToxic), toxic}, reads("text"), []string{idToxic}, 1, false},
+		{"no detection and an uncovered failure", []Backend{down("azure", idInjection, idIndirect, idToxic), clean("openai", idToxic)}, reads("text"), []string{idToxic}, 0, false},
+		{"an older guard still gets the error", []Backend{down("azure", idInjection, idIndirect, idToxic), clean("openai", idToxic)}, promptReq("text"), nil, 0, true},
+		{"nothing answered", []Backend{down("azure", idInjection), down("openai", idToxic)}, reads("text"), nil, 0, true},
+		{"failures another backend covers", []Backend{down("openai", idToxic), clean("azure", idInjection, idToxic)}, reads("text"), nil, 0, false},
+	} {
+		resp, err := (&logs{}).server(tt.backends...).Detect(context.Background(), tt.req)
+		if (err != nil) != tt.fails {
+			t.Errorf("%s: err = %v, want failure=%v", tt.name, err, tt.fails)
+			continue
+		}
+		if err != nil {
+			continue
+		}
+		if got := resp.GetCheckedIds(); strings.Join(got, ",") != strings.Join(tt.checked, ",") || len(resp.GetDetections()) != tt.dets {
+			t.Errorf("%s: checked_ids %v with %d detection(s), want %v with %d", tt.name, got, len(resp.GetDetections()), tt.checked, tt.dets)
+		}
+	}
+}
+
 // dial serves srv on a loopback port and returns a client for it.
 func dial(t *testing.T, srv *Server) pluginv1.DetectorClient {
 	t.Helper()

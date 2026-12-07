@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import codecs
 import logging
+import os
+from collections.abc import Mapping
 from concurrent import futures
 from dataclasses import dataclass, field
 
@@ -11,6 +13,8 @@ import grpc
 
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
+
+from . import _tls
 
 log = logging.getLogger("cigua_sdk")
 
@@ -76,17 +80,49 @@ class Request:
 
 
 @dataclass
+class Uninspected:
+    """Content the detector could not inspect (ADR-0046 decision 4): too
+    long for its model, a part that failed. ``spans`` are UTF-8 byte offsets
+    into ``Request.content`` (convert str indexes with
+    :meth:`Request.text_spans`); no spans means all of it. Not inspected is
+    never clean: the guard applies the route's failure mode, and does not
+    count it against the plugin's health.
+    """
+
+    reason: str
+    spans: list[Span] = field(default_factory=list)
+
+
+@dataclass
 class Result:
+    """A detector's answer.
+
+    ``checked_ids``: the declared ids this call evaluated, when some could
+    not be (a backend that failed); empty means all of them. ``uninspected``:
+    content the call could not read. The guard applies the failure mode to
+    both. A guard that predates them (it does not set
+    ``DetectRequest.reads_coverage``) gets an error instead: RESOURCE_EXHAUSTED
+    for content not inspected, INTERNAL for ids not checked when nothing was
+    found.
+    """
+
     detections: list[Detection] = field(default_factory=list)
     redacted_content: bytes | None = None
+    checked_ids: list[str] = field(default_factory=list)
+    uninspected: Uninspected | None = None
 
 
 class Detector:
     """Base class for inline detectors.
 
     Subclasses set ``name``, ``version``, ``detection_ids`` (catalog ids) and
-    optionally ``directions``, ``languages`` and ``upstream``, then implement
-    :meth:`detect`. Keep ``detect`` within the 50 ms p95 budget.
+    optionally ``directions``, ``languages``, ``upstream`` and
+    ``max_input_bytes``, then implement :meth:`detect`. Keep ``detect``
+    within the 50 ms p95 budget.
+
+    ``max_input_bytes`` is the largest content the detector answers within
+    its deadline (B226; 0: the guard's window). A timeout on larger content
+    is the input's doing and does not degrade the plugin's health.
     """
 
     name: str = ""
@@ -95,6 +131,7 @@ class Detector:
     directions: list[str] = []
     languages: list[str] = []
     upstream: str = ""
+    max_input_bytes: int = 0
 
     def detect(self, request: Request) -> Result:  # pragma: no cover - abstract
         raise NotImplementedError
@@ -108,6 +145,7 @@ class Detector:
             directions=[_DIRECTION_ENUM[d] for d in self.directions],
             languages=list(self.languages),
             upstream=self.upstream,
+            max_input_bytes=max(0, int(self.max_input_bytes)),
         )
 
 
@@ -166,12 +204,13 @@ class _Servicer(pbg.DetectorServicer):
             context.abort(grpc.StatusCode.INTERNAL, f"detector error: {exc}")
         allowed = set(self._d.detection_ids)
         out = pb.DetectResponse()
+        size = len(request.content)
         for d in res.detections:
             if d.detection_id not in allowed:
                 raise ValueError(f"{d.detection_id} not declared in detection_ids")
             for s in d.spans:
-                if not 0 <= s.start <= s.end <= len(request.content):
-                    raise ValueError(f"span {s.start}-{s.end} of {d.detection_id} is outside the {len(request.content)}-byte content")
+                if not 0 <= s.start <= s.end <= size:
+                    raise ValueError(f"span {s.start}-{s.end} of {d.detection_id} is outside the {size}-byte content")
             out.detections.append(
                 pb.Detection(
                     detection_id=d.detection_id,
@@ -182,23 +221,58 @@ class _Servicer(pbg.DetectorServicer):
             )
         if res.redacted_content is not None:
             out.redacted_content = res.redacted_content
+        for i in res.checked_ids:
+            if i not in allowed:
+                raise ValueError(f"checked id {i} not declared in detection_ids")
+        u = res.uninspected
+        if u is not None:
+            for s in u.spans:
+                if not 0 <= s.start <= s.end <= size:
+                    raise ValueError(f"uninspected span {s.start}-{s.end} is outside the {size}-byte content")
+        if not request.reads_coverage:
+            return self._legacy(out, res, context)
+        out.checked_ids.extend(sorted(set(res.checked_ids)))
+        if u is not None:
+            out.uninspected.CopyFrom(pb.Uninspected(reason=u.reason, spans=[pb.Span(start=s.start, end=s.end) for s in u.spans]))
         return out
 
+    def _legacy(self, out: pb.DetectResponse, res: Result, context) -> pb.DetectResponse:
+        """A guard that predates checked_ids and uninspected reads neither,
+        so what was not covered reaches it as an error and it applies the
+        failure mode. RESOURCE_EXHAUSTED is the input's doing (the guard
+        does not count it against the plugin's health)."""
+        if res.uninspected is not None:
+            context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, f"not inspected: {res.uninspected.reason}")
+        unchecked = sorted(set(self._d.detection_ids) - set(res.checked_ids)) if res.checked_ids else []
+        if unchecked and not out.detections:
+            context.abort(grpc.StatusCode.INTERNAL, "not checked: " + ", ".join(unchecked))
+        return out  # what was found is still returned
 
-def build_server(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8) -> tuple[grpc.Server, int]:
-    """Create (but do not start) a gRPC server. Returns the server and bound port."""
+
+def build_server(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8,
+                 env: Mapping[str, str] | None = None) -> tuple[grpc.Server, int]:
+    """Create (but do not start) a gRPC server. Returns the server and bound port.
+
+    It serves mTLS when ``CIGUA_TLS_CERT`` is set in env (default
+    ``os.environ``), plaintext otherwise; see :mod:`cigua_sdk._tls`.
+    """
+    tls = _tls.from_env(os.environ if env is None else env)
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=workers),
         options=[("grpc.max_receive_message_length", 8 * 1024 * 1024)],
+        interceptors=tls.interceptors,
     )
     pbg.add_DetectorServicer_to_server(_Servicer(detector), server)
-    port = server.add_insecure_port(address)
-    return server, port
+    return server, tls.bind(server, address)
 
 
-def serve(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8) -> None:
-    """Serve the detector until interrupted. In-cluster, mTLS is provided by the mesh."""
-    server, port = build_server(detector, address, workers)
+def serve(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8,
+          env: Mapping[str, str] | None = None) -> None:
+    """Serve the detector until interrupted: mTLS from the CIGUA_TLS_* files
+    (ADR-0046 decision 1), or plaintext, which the guard accepts on loopback
+    and Unix sockets only."""
+    env = os.environ if env is None else env
+    server, port = build_server(detector, address, workers, env)
     server.start()
-    log.info("%s listening on port %d", detector.name, port)
+    log.info("%s listening on port %d (%s)", detector.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
     server.wait_for_termination()
