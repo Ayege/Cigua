@@ -9,7 +9,7 @@
   fails when a generated client is stale.
 - `v1alpha1/`: the CRD types, below.
 
-CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035).
+CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035) and declares its size budget with `maxInputBytes` (a timeout on larger content never degrades it, B181).
 - `agent_types.go`: Phase 17 types: tool classes, information-flow control
   (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`;
   argument constraints take `explain: exempt` for prose), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`

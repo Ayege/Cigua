@@ -1,17 +1,31 @@
 package pluginrt
 
 import (
+	"context"
 	"errors"
 	"sort"
 	"sync"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-// Plugin health (ADR-0019): a plugin that fails DegradeAfter calls in a row
-// is degraded. While degraded it is not called at all (no latency spent on a
-// broken plugin); calls fail at once, so the route's failure mode applies,
-// and the coverage report shows the gap. After ProbeEvery one call is let
-// through as a probe; a success restores the plugin.
+// Plugin health (ADR-0019): a plugin that fails DegradeAfter calls of one
+// cause since its last success is degraded. While degraded it is not called
+// at all (no latency spent on a broken plugin); calls fail at once, so the
+// route's failure mode applies, and the coverage report shows the gap. After
+// ProbeEvery one call is let through as a probe; a success restores the
+// plugin.
+//
+// Failures are counted per cause (B181): a plugin is broken in one way
+// (down, hung, replying garbage), and a caller who can make some calls fail
+// must not add them to another cause. Failures the input picks are not
+// counted at all, because degrading the plugin would fail every other
+// caller's content too: a timeout on content past the plugin's size budget
+// (padding), and a plugin that refuses the input (InvalidArgument,
+// ResourceExhausted, OutOfRange), which answers at once and so costs no
+// latency to keep calling.
 type health struct {
 	DegradeAfter int           // default 5
 	ProbeEvery   time.Duration // default 30s
@@ -23,7 +37,8 @@ type health struct {
 
 // healthState is a plugin's state: healthy (called normally) or degraded
 // (not called, except one probe per ProbeEvery). healthy -> degraded after
-// DegradeAfter failures in a row; degraded -> healthy on any success.
+// DegradeAfter failures of one counted cause since the last success;
+// degraded -> healthy on any success.
 type healthState uint8
 
 const (
@@ -31,10 +46,55 @@ const (
 	stateDegraded
 )
 
+// failureCause classifies a call result for health (causeOf).
+type failureCause uint8
+
+const (
+	causeNone        failureCause = iota // success
+	causeTimeout                         // deadline on content within the size budget
+	causeUnavailable                     // the plugin cannot be reached
+	causeReply                           // the reply failed validation (ADR-0046)
+	causeError                           // any other error
+	causeInput                           // the input picked it: never counted
+	numCauses
+)
+
+func (c failureCause) String() string {
+	return [...]string{"none", "timeout", "unavailable", "reply", "error", "input"}[c]
+}
+
+// causeOf classifies a call's error. oversized says the content was past
+// the plugin's size budget.
+func causeOf(err error, oversized bool) failureCause {
+	if err == nil {
+		return causeNone
+	}
+	code := status.Code(err)
+	if errors.Is(err, context.DeadlineExceeded) {
+		code = codes.DeadlineExceeded
+	}
+	switch code {
+	case codes.DeadlineExceeded:
+		if oversized {
+			return causeInput
+		}
+		return causeTimeout
+	case codes.Unavailable:
+		return causeUnavailable
+	case codes.InvalidArgument, codes.ResourceExhausted, codes.OutOfRange:
+		return causeInput
+	case codes.Unknown:
+		if _, ok := status.FromError(err); !ok {
+			return causeReply // not a gRPC status: validate refused the reply
+		}
+	}
+	return causeError
+}
+
 type pluginHealth struct {
 	state     healthState
-	fails     int       // failures in a row
-	lastProbe time.Time // degraded: when the last probe was let through
+	fails     [numCauses]int // failures of each cause since the last success
+	lastProbe time.Time      // degraded: when the last probe was let through
 }
 
 // ErrDegraded is returned for calls to a degraded plugin.
@@ -66,8 +126,11 @@ func (h *health) allow(name string) bool {
 	return false
 }
 
-// record notes a call result.
-func (h *health) record(name string, err error) {
+// record notes a call result by its cause (causeOf).
+func (h *health) record(name string, cause failureCause) {
+	if cause == causeInput {
+		return // neither counts nor resets
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.state == nil {
@@ -78,16 +141,16 @@ func (h *health) record(name string, err error) {
 		p = &pluginHealth{}
 		h.state[name] = p
 	}
-	if err == nil {
-		p.state, p.fails = stateHealthy, 0
+	if cause == causeNone {
+		p.state, p.fails = stateHealthy, [numCauses]int{}
 		return
 	}
-	p.fails++
+	p.fails[cause]++
 	after := h.DegradeAfter
 	if after <= 0 {
 		after = 5
 	}
-	if p.state == stateHealthy && p.fails >= after {
+	if p.state == stateHealthy && p.fails[cause] >= after {
 		p.state, p.lastProbe = stateDegraded, h.clock()
 	}
 }

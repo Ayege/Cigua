@@ -30,6 +30,11 @@ type CiguaPluginSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=100
 	ShadowPercent int `json:"shadowPercent,omitempty"`
+	// MaxInputBytes is a Detector's size budget: the largest content it
+	// answers within its deadline. A timeout on larger content never
+	// degrades the plugin. Default: the guard's window (64 KiB).
+	// +kubebuilder:validation:Minimum=1
+	MaxInputBytes int `json:"maxInputBytes,omitempty"`
 }
 
 // CiguaPluginStatus reports readiness and the descriptor.

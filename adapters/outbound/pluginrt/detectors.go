@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -27,6 +28,7 @@ import (
 type GRPCDetectors struct {
 	set    *pluginSet[pluginv1.DetectorClient, ports.DetectorRef]
 	health health
+	budget map[string]int // MaxInputBytes by plugin name
 }
 
 // Degraded lists detector plugins that are degraded (ADR-0019).
@@ -81,7 +83,22 @@ func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, 
 	if err != nil {
 		return nil, err
 	}
-	return &GRPCDetectors{set: set}, nil
+	budget := map[string]int{}
+	for _, sp := range specs {
+		if sp.MaxInputBytes > 0 {
+			budget[sp.Name] = sp.MaxInputBytes
+		}
+	}
+	return &GRPCDetectors{set: set, budget: budget}, nil
+}
+
+// oversized reports content past a plugin's size budget (B181).
+func (g *GRPCDetectors) oversized(name string, n int) bool {
+	limit := g.budget[name]
+	if limit <= 0 {
+		limit = app.WindowBytes
+	}
+	return n > limit
 }
 
 func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClient) (ports.DetectorRef, bool) {
@@ -141,8 +158,10 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	// A call the caller cancelled (the client went away) says nothing about
 	// plugin health. One that ran into the detector deadline does: a hung
 	// plugin must degrade, or every request waits the full deadline for it.
+	// Unless the content was past the plugin's size budget: then the input
+	// caused the timeout (B181).
 	if !errors.Is(ctx.Err(), context.Canceled) {
-		g.health.record(name, err)
+		g.health.record(name, causeOf(err, g.oversized(name, len(c.Body))))
 	}
 	if err != nil {
 		return ports.DetectResult{}, err

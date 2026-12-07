@@ -32,6 +32,11 @@ type PluginSpec struct {
 	// ShadowPercent is the share of inspections the shadow sees, 1 to 100
 	// (default 100): each shadow adds one plugin call per inspection.
 	ShadowPercent int `json:"shadowPercent,omitempty"`
+	// MaxInputBytes is a Detector's size budget: the largest content it
+	// answers within its deadline (default app.WindowBytes, the largest
+	// content the guard sends in one call). A timeout on larger content is
+	// the input's doing and never degrades the plugin (B181).
+	MaxInputBytes int `json:"maxInputBytes,omitempty"`
 }
 
 // Config is a plugins file (cigua-plugins.yaml).
@@ -64,6 +69,9 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if p.ShadowPercent != 0 && (!p.Shadow || p.ShadowPercent < 1 || p.ShadowPercent > 100) {
 			return c, fmt.Errorf("%s: plugin %s: shadowPercent needs shadow: true and a value from 1 to 100", path, p.Name)
+		}
+		if p.MaxInputBytes < 0 || p.MaxInputBytes != 0 && p.Kind != "Detector" {
+			return c, fmt.Errorf("%s: plugin %s: maxInputBytes applies to Detector plugins and cannot be negative", path, p.Name)
 		}
 		if p.Replaces == p.Name && p.Name != "" {
 			return c, fmt.Errorf("%s: plugin %s cannot replace itself", path, p.Name)
