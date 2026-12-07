@@ -363,7 +363,7 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 | Identity & policy | SPIFFE/SPIRE, JWT and OIDC (via gateway), OPA/Rego, Kyverno `ImageValidatingPolicy`, RFC 8693 token exchange |
 | Supply chain | cosign/Sigstore, in-toto/DSSE, OpenSSF model signing, SLSA provenance |
 | Findings & evidence | OCSF 1.8, CloudEvents 1.0, SARIF 2.1.0, Kubernetes PolicyReports, CycloneDX 1.7 ML-BOM, OSCAL 1.1 assessment results |
-| Frameworks mapped | OWASP Top 10 for LLM Applications 2025, OWASP Top 10 for Agentic Applications, MITRE ATLAS, NIST AI RMF, ISO/IEC 42001, EU AI Act |
+| Frameworks mapped | OWASP Top 10 for LLM Applications 2025 and 2026, OWASP Top 10 for Agentic Applications, MITRE ATLAS (2026.11), NIST AI RMF, ISO/IEC 42001, EU AI Act |
 | Operations | Prometheus, Grafana, OpenTelemetry, Falco, Tetragon (rendered policies), Argo Workflows, KEDA, Knative Eventing, Backstage, Cloud Custodian |
 
 ## Enterprise readiness
@@ -552,8 +552,16 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   (web search, web fetch, remote MCP) is decided by AgentPolicy and flow
   control before it reaches the provider (ADR-0016 amendment 3), and the
   operator reads policy objects only from the policy namespaces
-  ([ADR-0047](docs/adr/0047-policy-namespaces.md)). 42 items are open
-  ([backlog](docs/backlog.md) B149–B210, B217). The most serious: the guard's
+  ([ADR-0047](docs/adr/0047-policy-namespaces.md)). The rest of the code
+  items followed the same day: forms, deep JSON, tunnels and every
+  `Content-Encoding` line at the parser; Unicode-defined invisible and
+  look-alike sets and one normalizer; capped request values; A2A ids bound
+  to their identity ([ADR-0048](docs/adr/0048-a2a-ids-bound-to-identity.md));
+  validated SPIFFE ids, bounded CRDs and namespaced operator RBAC; plugins
+  that read all of their input; the OWASP LLM Top 10 2026 in the catalog;
+  and `guard.identityHeader` off by default. 24 items are open
+  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 12 of them new
+  follow-ups (B218–B229). The most serious: the guard's
   ext_proc port and the plugin connections still need mTLS
   ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
   [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). Five ADRs
