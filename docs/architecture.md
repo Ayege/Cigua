@@ -81,46 +81,26 @@ plugin SDK. Plugins never link into Go binaries.
 | Runtime | Gateway + guard + Falco + agent policies | Block/redact/alert |
 | Feedback | Operator; `cigua feedback`; `cigua bench check`; shadow detectors (ADR-0035) | Runtime findings become red-team regression cases and CI fixtures; reviewed reports become Bench regression suites; nightly checks raise `bench_regression` alerts; candidates run in shadow before promotion |
 
-## Container view (C4)
+## C4 model
 
-```mermaid
-flowchart LR
-  subgraph Left[Shift-left]
-    CLI[cigua CLI + pre-commit]
-    CI[CI action / Argo]
-    LG[local guard for AI coding assistants]
-  end
-  subgraph Core[Cigua core library<br/>clean-arch use cases]
-  end
-  subgraph Cluster[Kubernetes]
-    EG[Envoy Gateway / Istio waypoint]
-    GU[cigua-guard<br/>ext_proc + Scan API]
-    OPA[OPA]
-    OP[cigua-operator]
-    WK[cigua-worker<br/>Argo + KEDA]
-    KY[Kyverno<br/>generated policies]
-    SP[SPIRE]
-    FA[Falco]
-    BR[Knative Broker]
-    ST[cigua-store<br/>findings + decisions]
-    CO[cigua-console<br/>behind gateway OIDC]
-  end
-  DET[Detector plugins]
-  SCN[Scanner / TargetAdapter / Inventory plugins]
-  OT[OTel Collector → SIEM / Prometheus / Jaeger]
-  CLI & CI & LG --> Core
-  GU & OP & WK --> Core
-  EG <--> GU --> DET
-  GU --> OPA
-  WK --> SCN
-  OP --> KY
-  SP --> EG
-  GU & WK & FA --> BR --> OP
-  BR --> OT
-  GU --> ST
-  EG --> CO
-  CO --> GU & ST
-```
+The detailed C4 model is in [c4-model.md](c4-model.md). It was checked
+against the code on 2026-12-07.
+
+| Level or view | What it shows |
+|---|---|
+| [System context](c4-model.md#level-1-system-context) | People, the AI systems Cigua protects, and the external systems it uses |
+| [Containers](c4-model.md#level-2-containers) | Every binary, chart workload, plugin kind and data store, with ports, protocols and keys ([catalog](c4-model.md#container-catalog), [interfaces](c4-model.md#interfaces-between-containers), [events](c4-model.md#events)) |
+| [Components](c4-model.md#level-3-components) | The engine's use cases and its ports with their adapters; the inside of the guard, broker, operator, store, worker, console and CLI |
+| [Code](c4-model.md#level-4-code) | The runtime decision path as a class diagram |
+| [Dynamic views](c4-model.md#dynamic-views) | Inline request, tool call driven by untrusted content, model admission, red-team campaign, finding to alert and SIEM, credential minting |
+| [Deployment](c4-model.md#deployment) | Helm chart workloads, services, NetworkPolicies and volumes; the developer machine |
+| [Trust boundaries](c4-model.md#trust-boundaries) | The threat model's boundaries placed on the model |
+
+Points the earlier container view got wrong: OPA runs in process (the guard
+embeds the OPA library and the Rego bundle), not as a container; the
+operator consumes no events; `cigua-store` is the `cigua-worker` binary with
+`-store-dir`; the guard reaches the store only through CloudEvents to
+`K_SINK`.
 
 ## Contracts (Phase 1)
 
@@ -145,7 +125,10 @@ flowchart LR
 - **Events:** CloudEvents with OCSF `data`: `dev.cigua.finding.v1`,
   `dev.cigua.verdict.v1`, `dev.cigua.asset.discovered.v1`,
   `dev.cigua.scan.requested.v1`, `dev.cigua.campaign.completed.v1`,
-  `dev.cigua.trust.changed.v1`.
+  `dev.cigua.trust.changed.v1`. Emitted today: `finding.v1`, `decision.v1`
+  and `alert.fired.v1`. `verdict.v1`, `asset.discovered.v1`,
+  `campaign.completed.v1` and `trust.changed.v1` are reserved: the names are
+  kept, but nothing emits them yet ([events in the C4 model](c4-model.md#events)).
 - **Typed rule contract:** the tool-call rule's input is `app.ToolCallInput`
   and its output `app.ToolCallOutput`. `adapters/outbound/opa.GenerateSchema`
   turns the input type into a closed JSON Schema
@@ -165,7 +148,9 @@ flowchart LR
   proposed). Every store error fails closed in the core.
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
-  `SkillTrust`. Posture output is `PolicyReport`.
+  `SkillTrust`, and the guard-state kinds `ToolApproval`, `AgentGrant`,
+  `GrantUsage` and `AgentQuarantine` ([ADR-0027](adr/0027-shared-guard-state.md)).
+  Posture output is `PolicyReport`.
 
 ## Scanner output and OCSF
 

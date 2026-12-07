@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -21,8 +22,17 @@ type AdmitArtifact struct {
 	Policy ports.PolicyDecider
 }
 
-// Admit returns the decision for an artifact digest ("sha256:<hex>").
+// ErrBadDigest is returned for an artifact digest that is not
+// "sha256:" followed by 64 lowercase hex characters.
+var ErrBadDigest = errors.New("artifact digest must be sha256: followed by 64 lowercase hex characters")
+
+// Admit returns the decision for an artifact digest ("sha256:<hex>"). A
+// malformed digest is an error, never a decision: a short or empty hex part
+// could match a subject it does not name (B175).
 func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelopes []domain.Envelope, required []string) (domain.Decision, error) {
+	if !validDigest(digest) {
+		return domain.Decision{}, ErrBadDigest
+	}
 	algo, hexd, _ := strings.Cut(digest, ":")
 	var atts []any
 	var problems []any
@@ -59,4 +69,19 @@ func subjectMatches(subs []domain.Subject, algo, hexd string) bool {
 		}
 	}
 	return false
+}
+
+// validDigest accepts "sha256:" and exactly 64 lowercase hex characters, the
+// form OCI registries and in-toto subjects use.
+func validDigest(d string) bool {
+	algo, hexd, ok := strings.Cut(d, ":")
+	if !ok || algo != "sha256" || len(hexd) != 64 {
+		return false
+	}
+	for i := 0; i < len(hexd); i++ {
+		if c := hexd[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

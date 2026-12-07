@@ -131,7 +131,7 @@ func main() {
 	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	mux.Handle("/", rc)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

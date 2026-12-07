@@ -15,6 +15,8 @@ WORK=$(mktemp -d)
 BIN="$ROOT/bin"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 export COSIGN_PASSWORD=""
+# Pinned like the Makefile tool versions; v3.1.6 is the version this test last passed with.
+COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 cleanup() {
@@ -29,8 +31,12 @@ trap cleanup EXIT
 
 log "build cigua, operator, cosign"
 (cd "$ROOT" && make build >/dev/null && go build -o "$BIN/cigua-operator" ./cmd/cigua-operator)
-[ -x "$BIN/tools/cosign" ] || GOBIN="$BIN/tools" go install github.com/sigstore/cosign/v3/cmd/cosign@latest
 COSIGN="$BIN/tools/cosign"
+# Reinstall when bin/tools holds another version, so the pin always applies.
+have=$([ -x "$COSIGN" ] && "$COSIGN" version 2>/dev/null || true)
+if ! grep -q "GitVersion: *$COSIGN_VERSION\$" <<<"$have"; then
+  GOBIN="$BIN/tools" go install "github.com/sigstore/cosign/v3/cmd/cosign@$COSIGN_VERSION"
+fi
 
 log "local registry + kind cluster"
 if [ "$(docker inspect -f '{{.State.Running}}' "$REG_NAME" 2>/dev/null || true)" != "true" ]; then

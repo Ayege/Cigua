@@ -144,7 +144,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second}
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	if auth.LocalToken != "" {
 		fmt.Fprintf(env.Out, "Cigua console: http://%s/?token=%s\n", lis.Addr(), auth.LocalToken)
 	} else {

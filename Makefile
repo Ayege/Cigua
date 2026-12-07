@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -135,6 +135,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzQuery$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzFlowAssess$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDestinations$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzStripJSONC$$' -fuzztime $(FUZZTIME)
@@ -165,6 +166,16 @@ docs-test: build
 	$(GO) build -o bin/mockmcp ./hack/mockmcp
 	cd plugins/coraza-detector && $(GO) build -o ../../bin/coraza-detector .
 	hack/docs/guides/run-all.sh
+
+# Builds the upstream scanner plugin images (modelscan, picklescan) for this
+# machine's platform, tagged cigua-<name>:dev. The modelscan image installs
+# TensorFlow (B211) and is over 1 GB. Publishing, signing and digest pins
+# are the release workflow's job (plugins/index.yaml marks both unpublished).
+PLUGIN_IMAGES ?= modelscan picklescan
+plugin-images:
+	for n in $(PLUGIN_IMAGES); do \
+		docker build -f plugins/upstream-scanners/Dockerfile.$$n -t cigua-$$n:dev plugins/upstream-scanners || exit 1; \
+	done
 
 # Documentation site (MkDocs, ADR-0034): the pages are the Markdown in docs/.
 # --strict fails on a broken link or anchor. Tools are pinned with hashes in

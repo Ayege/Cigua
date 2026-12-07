@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/core/domain"
@@ -90,6 +91,39 @@ func TestCredentialMintingFailsClosed(t *testing.T) {
 				t.Fatalf("want block without a credential, got %v %v", out.Action, out.SetHeaders)
 			}
 		})
+	}
+}
+
+// TestMintErrorStaysOutOfTheReply: the broker's error text can name grants,
+// sources and token endpoints; the agent gets a fixed reason (B168).
+func TestMintErrorStaysOutOfTheReply(t *testing.T) {
+	secret := "denied: no grant for agent in source keycloak.internal"
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New(secret)}
+	e := brokerEngine(t, b)
+	out := e.Request(context.Background(), Meta{Route: "crm", Path: "/mcp", Agent: "spiffe://a/b"}, []byte(lookupCall))
+	if out.Action != domain.ActionBlock {
+		t.Fatalf("want block, got %v", out.Action)
+	}
+	all := strings.Join(out.Reasons, "\n")
+	for _, v := range out.Verdicts {
+		all += "\n" + strings.Join(v.Reasons, "\n")
+	}
+	if strings.Contains(all, "keycloak") || strings.Contains(all, "no grant") {
+		t.Fatalf("the broker's error reached the agent: %q", all)
+	}
+	if !strings.Contains(all, mintFailedReason) {
+		t.Fatalf("want the fixed reason, got %q", all)
+	}
+}
+
+func TestLogValueCapsOnARuneBoundary(t *testing.T) {
+	long := strings.Repeat("é", 200) // 400 bytes
+	got := logValue(long)
+	if len(got) > 256+3 || !utf8.ValidString(got) {
+		t.Fatalf("len %d valid %v", len(got), utf8.ValidString(got))
+	}
+	if logValue("short") != "short" {
+		t.Fatal("short values pass unchanged")
 	}
 }
 

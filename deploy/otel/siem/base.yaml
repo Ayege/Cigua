@@ -34,7 +34,7 @@ extensions:
     directory: "${env:CIGUA_SIEM_QUEUE_DIR:-/var/lib/otelcol/file_storage}"
     create_directory: true
 receivers:
-  webhookevent:
+  webhook_event:
     endpoint: 0.0.0.0:8088
     path: /events
     health_path: /healthz

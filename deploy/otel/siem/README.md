@@ -11,7 +11,7 @@ otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.ya
 helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
 ```
 
-`base.yaml` is always first. It holds the `webhookevent` receiver, which
+`base.yaml` is always first. It holds the `webhook_event` receiver, which
 accepts only senders that present the `Authorization` header in
 `CIGUA_SIEM_AUTHORIZATION` (the collector does not start without it), and the
 `file_storage` extension every exporter queues on (`CIGUA_SIEM_QUEUE_DIR`:

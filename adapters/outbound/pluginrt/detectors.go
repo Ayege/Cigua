@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"math"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -132,6 +134,10 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	if dl, ok := ctx.Deadline(); err == nil && ok && !time.Now().Before(dl) {
 		err = status.Error(codes.DeadlineExceeded, "detector answered at or after its deadline")
 	}
+	var out ports.DetectResult
+	if err == nil {
+		out, err = g.validate(name, c.Body, resp)
+	}
 	// A call the caller cancelled (the client went away) says nothing about
 	// plugin health. One that ran into the detector deadline does: a hung
 	// plugin must degrade, or every request waits the full deadline for it.
@@ -141,15 +147,61 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	if err != nil {
 		return ports.DetectResult{}, err
 	}
+	return out, nil
+}
+
+// maxMessageBytes caps a detection message from a plugin (ADR-0046).
+const maxMessageBytes = 512
+
+// validate turns a plugin reply into a result. Plugin output is untrusted
+// (ADR-0046): an id the plugin did not declare in Describe, or a span
+// outside the content, fails the call, so the route's failure mode applies
+// as for an error or a timeout. Scores are clamped to [0, 1] (NaN reads as
+// 1) and messages are cut to 512 bytes. Spans are UTF-8 byte offsets into
+// the content, [start, end).
+func (g *GRPCDetectors) validate(name string, body []byte, resp *pluginv1.DetectResponse) (ports.DetectResult, error) {
+	declared := map[domain.DetectionID]bool{}
+	for _, r := range g.set.list() {
+		if r.Name == name {
+			for _, id := range r.Detections {
+				declared[id] = true
+			}
+		}
+	}
 	out := ports.DetectResult{Redacted: resp.GetRedactedContent()}
 	for _, d := range resp.GetDetections() {
-		det := domain.Detection{ID: domain.DetectionID(d.GetDetectionId()), Score: d.GetScore(), Message: d.GetMessage(), Detector: name}
+		id := domain.DetectionID(d.GetDetectionId())
+		if !declared[id] {
+			return ports.DetectResult{}, fmt.Errorf("detector %s returned %q, which it did not declare in Describe", name, id)
+		}
+		score := d.GetScore()
+		if math.IsNaN(score) || score > 1 {
+			score = 1
+		} else if score < 0 {
+			score = 0
+		}
+		det := domain.Detection{ID: id, Score: score, Message: truncateUTF8(d.GetMessage(), maxMessageBytes), Detector: name}
 		for _, s := range d.GetSpans() {
-			det.Spans = append(det.Spans, domain.Span{Start: int(s.GetStart()), End: int(s.GetEnd())})
+			start, end := int(s.GetStart()), int(s.GetEnd())
+			if start < 0 || start > end || end > len(body) {
+				return ports.DetectResult{}, fmt.Errorf("detector %s returned span [%d, %d) for %s outside the %d-byte content", name, start, end, id, len(body))
+			}
+			det.Spans = append(det.Spans, domain.Span{Start: start, End: end})
 		}
 		out.Detections = append(out.Detections, det)
 	}
 	return out, nil
+}
+
+// truncateUTF8 cuts s to at most n bytes without splitting a character.
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // Close closes all connections.

@@ -22,6 +22,6 @@ exporters:
 service:
   pipelines:
     logs/securitylake:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter]
       exporters: [awss3]

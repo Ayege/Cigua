@@ -59,6 +59,6 @@ exporters:
 service:
   pipelines:
     logs/securitylake_firehose:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter, transform/ocsf_finding, filter/detection_finding]
       exporters: [awscloudwatchlogs/securitylake]

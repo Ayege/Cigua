@@ -15,6 +15,6 @@ exporters:
 service:
   pipelines:
     logs/elastic:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter]
       exporters: [elasticsearch]

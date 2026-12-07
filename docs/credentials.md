@@ -13,11 +13,17 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
                          └─► upstream call with the injected Authorization header
 ```
 
-> **Status (2026-12-02):** 17.1–17.3 are built: the `CredentialBroker` port,
+> **Status (2026-12-07):** 17.1–17.4 are built: the `CredentialBroker` port,
 > the `MintCredential` use case, five sources, the `cigua-broker` service and
-> its Helm chart (off by default). The guard does not call the broker yet:
-> wiring ext_proc header injection, AgentPolicy grants (17.5) and the MCP
-> authorization point (17.4) come next.
+> its Helm chart (off by default), and the MCP OAuth 2.1 enforcement point.
+> The guard calls the broker on routes with
+> `GatewayPolicy.spec.credentialAudience` (or `-credential-route`): it
+> removes the agent's own credential headers, injects the minted header or
+> signs AWS requests with SigV4, and blocks the request when a mint is
+> refused (`adapters/inbound/guard/credentials.go`). Still open: the broker
+> checks its own `grants` list, not AgentPolicy grants (task grants, 17.5,
+> apply to tool calls in the guard); mint audit is a JSON-lines stream per
+> replica; no end-to-end run yet with SPIRE and the broker in a cluster.
 
 ## Rules the broker enforces
 
@@ -25,7 +31,7 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 |---|---|---|
 | Lifetime at most 15 minutes | `core/app.MintCredential` | Requested TTLs are capped at `maxTTL` (never above 15 min). A source that reports a longer expiry, or none (static Secrets), is treated as expiring at the cap |
 | Audience-bound | use case, `credentials.Client` | Each audience has exactly one source. A credential the source binds to another audience is refused |
-| Grants | `GrantCheck` | No grant check, or no matching grant, denies (SEC-01). Until AgentPolicy grants (17.5) are wired, grants come from the broker configuration |
+| Grants | `GrantCheck` | No grant check, or no matching grant, denies (SEC-01). The grants come from the broker configuration; AgentPolicy grants (17.5) are not fed to the broker yet |
 | Cache | use case | One credential per (agent, audience, tool, task), replaced a minute (or a fifth of its life) before expiry. A cached credential that would outlive the requested TTL is not reused: the request gets a fresh one with the shorter life |
 | Rate limit | use case | `ratePerMinute` fresh mints per agent (cache hits are not counted) → HTTP 429 |
 | Audit | `ports.MintAuditor` | Every issuance (also from the cache) and every denial is recorded before the credential is returned. If the record cannot be written, the request is refused (HTTP 503). Records never contain credential values |
@@ -135,9 +141,9 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
 
 | Item | Next step |
 |---|---|
-| Grants come from broker configuration | AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
+| The broker's grants come from its own configuration | Feed AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
 | Audit is a JSON-lines stream per replica | Implement `MintAuditor` with the hash-chained audit log (Phase 20) |
-| MCP OAuth 2.1 enforcement point | 17.4 |
+| No in-cluster run with SPIRE and the broker | Add it to `hack/e2e/phase17-containment.sh` |
 
 ## Credentials in the query string
 

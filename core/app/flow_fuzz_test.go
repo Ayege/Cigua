@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
@@ -86,6 +88,48 @@ func FuzzFlowAssess(f *testing.F) {
 		tr := &ProvenanceTracker{Store: &fakes.Provenance{LookupErr: errorString("down")}, Clock: fakes.Clock{T: t0}}
 		if got := tr.Assess(ctx, pol, domain.ToolCall{Agent: "a", Session: "s", Tool: "act", Arguments: args}); !got.StoreError || !got.Untrusted {
 			t.Fatalf("a store error must fail closed: %+v", got)
+		}
+	})
+}
+
+// FuzzDestinations checks the destination parser against net/url (B156):
+//
+//   - no panic, and every host off the allowlist is a destination;
+//   - when net/url reads the value as an http(s) URL whose host is a plain
+//     name or address outside the allowlist, the call has a destination off
+//     the allowlist: a host a client may connect to is never missed.
+func FuzzDestinations(f *testing.F) {
+	for _, s := range []string{
+		"https://allowed.com,@evil.com/x", `https:\\evil.com/x`, "//evil.com/x", `https://allowed.com\@evil.com/`,
+		"https://allowed.com;@evil.com/", "https://allowed.com:443@evil.com", "https://[::1]:8080/x",
+		"169.254.169.254/latest", "bücher.de", "evil.zip/x", "https://evil.com/%zz", "https://ALLOWED.com/x",
+	} {
+		f.Add(s)
+	}
+	allow := []string{"allowed.com"}
+	pol := domain.AgentPolicy{EgressDestinations: allow}
+	f.Fuzz(func(t *testing.T, value string) {
+		got := (*ProvenanceTracker)(nil).Assess(context.Background(), pol, domain.ToolCall{Tool: "send", Arguments: map[string]any{"v": value}})
+		for _, d := range got.OffAllowlist {
+			if !slices.Contains(got.Destinations, d) {
+				t.Fatalf("%q is off the allowlist but not a destination: %+v", d, got)
+			}
+		}
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+			return
+		}
+		// Prose punctuation after a URL and white space inside it are not
+		// part of the URL as text is read.
+		if strings.ContainsFunc(value, unicode.IsSpace) || strings.ContainsAny(value[len(value)-1:], ".:!?*,;)]}>\"'") {
+			return
+		}
+		h := strings.ToLower(u.Hostname())
+		if !plainHost(h) || hostOnAllowlist(h, normalizeHosts(allow)) {
+			return
+		}
+		if len(got.OffAllowlist) == 0 {
+			t.Fatalf("net/url reads host %q in %q, but nothing is off the allowlist: %+v", h, value, got)
 		}
 	})
 }

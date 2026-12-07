@@ -141,8 +141,12 @@ What each part does:
 - `detect` gets a request with the raw `content` (bytes), the `direction`
   (`PROMPT`, `RESPONSE`, `TOOL_CALL` or `TOOL_RESULT`) and the protocol. It
   returns a `Result`.
-- `Span`s mark where the match is. `redacted_content` is used when a profile
-  sets the action to `redact`.
+- `Span`s mark where the match is, as UTF-8 byte offsets into `content`:
+  the bytes regex above gives them directly. If you match on `req.text`
+  instead, convert with `req.text_spans(spans)`. When a profile sets the
+  action to `redact`, the guard masks the spans itself. It never forwards
+  `redacted_content`, and feedback never stores it: that field is for your
+  own tests and tools.
 - `serve` runs the gRPC server. You never touch the protocol.
 
 To wrap an existing open-source classifier instead of a regex, call it inside

@@ -92,7 +92,8 @@ func TestInspectContent(t *testing.T) {
 		{"clean prompt allowed", map[string]fakes.DetectorFunc{"pg": detector(nil, 0, "")}, domain.DirectionPrompt, nil, domain.ActionAllow, 0, 0, ""},
 		{"injection blocked", map[string]fakes.DetectorFunc{"pg": detector([]domain.DetectionID{"CG-PI-001"}, 0.9, "")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
 		{"low score allowed", map[string]fakes.DetectorFunc{"pg": detector([]domain.DetectionID{"CG-PI-001"}, 0.2, "")}, domain.DirectionPrompt, nil, domain.ActionAllow, 0, 0, ""},
-		{"pii redacted", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"CG-DLP-001"}, 0.9, "my ssn is <SSN>")}, domain.DirectionPrompt, nil, domain.ActionRedact, 1, 0, "my ssn is <SSN>"},
+		// A detector's redacted body without spans cannot be checked (ADR-0046).
+		{"redacted body without spans blocks", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"CG-DLP-001"}, 0.9, "my ssn is <SSN>")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
 		{"redact without spans or redaction blocks", map[string]fakes.DetectorFunc{"presidio": detector([]domain.DetectionID{"CG-DLP-001"}, 0.9, "")}, domain.DirectionPrompt, nil, domain.ActionBlock, 1, 0, ""},
 		{"redact by spans", map[string]fakes.DetectorFunc{"presidio": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: 10, End: 21}}}}}, nil
@@ -502,7 +503,7 @@ func TestAdmitArtifact(t *testing.T) {
 	good := domain.Envelope{Signatures: []domain.Signature{{KeyID: "k1"}}}
 	bad := domain.Envelope{Signatures: []domain.Signature{{KeyID: "evil"}}}
 	// The fake verifier returns a statement without subjects, so the subject check fails:
-	d, err := uc.Admit(context.Background(), "sha256:ab", "model", []domain.Envelope{good, bad}, nil)
+	d, err := uc.Admit(context.Background(), "sha256:abababababababababababababababababababababababababababababababab", "model", []domain.Envelope{good, bad}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

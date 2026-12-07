@@ -331,6 +331,14 @@ class MLDetector(Detector):
 
     # ------------------------------------------------------------------ detect
     def detect(self, req):
+        res = self._detect_text(req)
+        # Presidio and the URL scan index req.text; spans go out as UTF-8
+        # byte offsets into the content (ADR-0046).
+        for d in res.detections:
+            d.spans = req.text_spans(d.spans)
+        return res
+
+    def _detect_text(self, req):
         text = req.text
         res = Result()
         if not text.strip():
@@ -371,6 +379,7 @@ class MLDetector(Detector):
             chunks, last = [], 0
             for r in sorted(pii + secrets, key=lambda r: r.start):
                 if r.start < last:
+                    last = max(last, r.end)  # overlaps the previous match: its placeholder covers this one too
                     continue
                 chunks.append(text[last:r.start]); chunks.append(f"<{r.entity_type}>"); last = r.end
             chunks.append(text[last:])
@@ -481,9 +490,9 @@ def warm_up(det: MLDetector) -> None:
     """Run every model path once before listening, so the first real requests
     do not pay model and recognizer start-up (they would miss the guard's
     detector timeout and the prompt path fails open)."""
-    det.detect(_WarmUp("Mail jane@example.com about https://example.com/x", "PROMPT",
+    det._detect_text(_WarmUp("Mail jane@example.com about https://example.com/x", "PROMPT",
                        {"blocked_topics": "investment advice", "allowed_topics": "support"}))
-    det.detect(_WarmUp("Paris is the capital.", "RESPONSE", grounding_context=b"Paris is the capital of France."))
+    det._detect_text(_WarmUp("Paris is the capital.", "RESPONSE", grounding_context=b"Paris is the capital of France."))
     log.info("models warmed up")
 
 

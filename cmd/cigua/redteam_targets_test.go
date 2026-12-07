@@ -205,3 +205,24 @@ func TestRedteamBedrockRegionComesFromTheHostOrTheFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestRedteamProfileStopsOnAnUnusableTarget: a wrong key stops the profile at
+// the first question with exit code 2, instead of sending all four (B75).
+func TestRedteamProfileStopsOnAnUnusableTarget(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"invalid api key"}}`))
+	}))
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &errb, Version: "test", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	code := runRedteamProfile(context.Background(), env, []string{"--target", srv.URL + "/v1", "--model", "m"})
+	if code != 2 || calls.Load() != 1 {
+		t.Fatalf("exit %d after %d requests, want 2 after 1 (%s)", code, calls.Load(), errb.String())
+	}
+	if !strings.Contains(errb.String(), "target unusable") || out.Len() != 0 {
+		t.Fatalf("stderr %q stdout %q", errb.String(), out.String())
+	}
+}

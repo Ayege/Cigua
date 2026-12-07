@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -264,13 +265,19 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 		}
 		return p, err
 	case isSSE(contentType, body):
-		return parseStream(reqFormat, sseEvents(body))
+		events := sseEvents(body)
+		if len(events) > 0 || !looksJSON(body) {
+			return parseStream(reqFormat, events)
+		}
+		// Labelled a stream but a JSON document with no events: read it as
+		// a document, as a client that ignores the label does (B146).
 	}
 	f := reqFormat
 	if f == FormatText && looksJSON(body) {
 		f = DetectFormat("", body) // a JSON reply to a request the guard saw as text
 	}
-	p, err := parseResponse(f, body)
+	// A lenient client skips one BOM; a strict one fails either way.
+	p, err := parseResponse(f, bytes.TrimPrefix(body, utf8BOM))
 	switch {
 	case err == nil:
 		return p, nil
@@ -280,7 +287,29 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	if events, ok := ndjsonEvents(body); ok {
 		return parseStream(reqFormat, events)
 	}
-	return &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionResponse, text: string(body)}}}, nil
+	if claimsJSON(body) {
+		// A client may still read it as JSON (NaN, trailing bytes, UTF-16):
+		// as raw text its tool calls and tool results would go unchecked.
+		return nil, fmt.Errorf("%w: reply is not strict JSON", errMalformed)
+	}
+	dir := domain.DirectionResponse
+	if reqFormat == FormatMCP {
+		dir = domain.DirectionToolResult // what an MCP server returns is a tool result: untrusted
+	}
+	return &parsed{format: FormatText, segments: []segment{{dir: dir, text: string(body)}}}, nil
+}
+
+// claimsJSON reports a body that some client reads as a JSON document: it
+// starts like one (after a BOM), or it is UTF-16 or UTF-32, which Python's
+// json.loads detects by a BOM or by NUL bytes in the first two bytes (B144).
+func claimsJSON(body []byte) bool {
+	switch {
+	case looksJSON(body):
+		return true
+	case len(body) >= 2 && (body[0] == 0 || body[1] == 0):
+		return true
+	}
+	return bytes.HasPrefix(body, []byte{0xFF, 0xFE}) || bytes.HasPrefix(body, []byte{0xFE, 0xFF})
 }
 
 func protocolOf(f Format) domain.Protocol {

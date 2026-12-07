@@ -127,6 +127,7 @@ nav:
       - Production readiness: production-readiness.md
   - Design:
       - Architecture: architecture.md
+      - C4 model: c4-model.md
       - Feature map: feature-map.md
       - Threat model: threat-model.md
       - Security self-assessment: security-self-assessment.md

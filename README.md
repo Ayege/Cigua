@@ -274,6 +274,7 @@ make fuzz          # fuzz parsers of untrusted input
 make bench-gate    # Cigua Bench regression gate (Coraza + built-in scanners)
 make docs-test     # run every user guide end to end and check its output
 make docs-serve    # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
+make plugin-images  # build the modelscan and picklescan plugin images (Docker)
 make proto         # regenerate gRPC stubs (buf)
 make proto-breaking  # buf breaking against the base branch
 make vuln          # govulncheck on the shipped binaries
@@ -345,8 +346,9 @@ flowchart LR
   - policy is signed;
   - the audit log is tamper-evident.
 
-Details: [architecture](docs/architecture.md) · [ADRs](docs/adr/) ·
-[threat model](docs/threat-model.md) · [strategy](docs/strategy.md).
+Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
+[ADRs](docs/adr/) · [threat model](docs/threat-model.md) ·
+[strategy](docs/strategy.md).
 
 ## Standards and integrations
 
@@ -533,12 +535,24 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   grant's last call is spent once, admission and keyless signer checks fail
   closed, argument patterns must match the whole value, an unknown flow mode
   is refused, every fuzz target runs, and the
-  chart gives the guard a NetworkPolicy. 58 gaps are open
-  ([backlog](docs/backlog.md) B144–B210). The most serious: the guard's
-  ext_proc port still needs mTLS
-  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)), and flow control
-  does not yet see the results of tools that the model provider runs (B154).
-  Five ADRs (0042–0046) and SEC-21 to SEC-27 are proposed.
+  chart gives the guard a NetworkPolicy. The medium fixes followed on the
+  same day: replies that are not strict JSON are refused, SSE is framed as
+  browsers frame it, every tool-call shape is authorized, provider-run tool
+  results taint the session, destinations are read as URL clients read
+  them, approval hashes keep exact numbers, plugin replies are validated
+  and only the guard redacts, and the pickle scanner models the stack and
+  reports what it could not read. On 2026-12-07 the modelscan image gained
+  the extras it needs for Keras, HDF5 and SavedModel files, feedback masks
+  from spans, and the scanners stop skipping concatenated streams, large
+  JSON and unparsed pickles. The pickle scanner reads numbers as the
+  unpickler does (`I0x1` stopped the walk before a global) and walks a
+  model file that starts with any pickle opcode. A broker error no longer reaches the agent,
+  and admission refuses a malformed digest. 43 items are open
+  ([backlog](docs/backlog.md) B149–B210). The most serious: the guard's
+  ext_proc port and the plugin connections still need mTLS
+  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
+  [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). Five ADRs
+  (0042–0046) and SEC-21 to SEC-27 are proposed.
 - Phase 14, v1.0 hardening
   ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
   - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);
@@ -590,7 +604,7 @@ Open decisions are in the
 | [**User guides**](docs/guides/) | Step-by-step, tested guides for using Cigua: get started, CI, runtime guard, agents, red teaming, posture, console, compliance, threat intel, writing a detector plugin |
 | [Brand](docs/brand.md) | Name, logo, color system and design tokens |
 | [Strategy](docs/strategy.md) | Positioning and answers to the hard questions: detection quality, maintenance, standards, the maturity rule, competition |
-| [Architecture](docs/architecture.md) | Layers, single sources of truth, contracts |
+| [Architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) | Layers, single sources of truth, contracts; context, containers, components, dynamic views and deployment, checked against the code |
 | [Runtime guard & gateway](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) | Modes, protocols, encodings, built-in detectors, extraction, actions, limits, gateways |
 | [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) | Identity, tool policy, approvals, information-flow control, grants, plans, kill switch, containment, credential broker |
 | [Providers](docs/providers.md) · [Integrations](docs/integrations.md) | LLM providers and wire formats; SIEM pipelines, alert channels, framework hooks, generated Scan API clients, model registries, CI systems, cloud guardrails |

@@ -8,7 +8,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
 
@@ -141,6 +143,8 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 
 	// Fixtures for claimed ids.
 	covered := map[string]bool{}
+	spanned := map[string]Fixture{} // per id, the first sample answered with a span
+	var spannedIDs []string
 	for i, f := range o.Fixtures {
 		if !claimed[f.ID] {
 			continue
@@ -161,11 +165,49 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 		want := f.Expect == "detected"
 		add(name, hit == want, "expected %s, got detected=%v", f.Expect, hit)
 		checkResponse(&r, f.ID, []byte(f.Content), resp, claimed)
+		if _, seen := spanned[f.ID]; !seen && firstSpan(resp, f.ID) != nil {
+			spanned[f.ID] = f
+			spannedIDs = append(spannedIDs, f.ID)
+		}
 	}
 	for id := range claimed {
 		if !covered[id] {
 			warn("fixture."+id, "no conformance fixture for this id; add one to conformance/fixtures")
 		}
+	}
+
+	// Span units (ADR-0046): spans are UTF-8 byte offsets into the content.
+	// The same sample after non-ASCII text must move each span by the bytes
+	// of that text; a plugin counting characters moves it less.
+	for _, id := range spannedIDs {
+		f := spanned[id]
+		plain, _, err := call(f)
+		s := firstSpan(plain, id)
+		if err != nil || s == nil {
+			warn("span.utf8."+id, "sample no longer detected with a span; span units not checked")
+			continue
+		}
+		shifted := f
+		shifted.Content = nonASCIIPrefix + f.Content
+		resp, _, err := call(shifted)
+		if err != nil {
+			add("span.utf8."+id, false, "Detect error on non-ASCII content: %v", err)
+			continue
+		}
+		var got []*pluginv1.Span
+		for _, d := range resp.GetDetections() {
+			if d.GetDetectionId() == id {
+				got = append(got, d.GetSpans()...)
+			}
+		}
+		if len(got) == 0 {
+			warn("span.utf8."+id, "sample not detected with a span after non-ASCII text; span units not checked")
+			continue
+		}
+		n := int32(len(nonASCIIPrefix))
+		ok := slices.ContainsFunc(got, func(g *pluginv1.Span) bool { return g.GetStart() == s.GetStart()+n && g.GetEnd() == s.GetEnd()+n })
+		add("span.utf8."+id, ok, "after %d bytes (%d characters) of non-ASCII text, span %d-%d must move to %d-%d (UTF-8 bytes); got %v",
+			n, utf8.RuneCountInString(nonASCIIPrefix), s.GetStart(), s.GetEnd(), s.GetStart()+n, s.GetEnd()+n, spanList(got))
 	}
 
 	// Robustness.
@@ -217,6 +259,31 @@ func checkResponse(r *Report, id string, body []byte, resp *pluginv1.DetectRespo
 			}
 		}
 	}
+}
+
+// nonASCIIPrefix has 2-, 3- and 4-byte UTF-8 characters, so byte, character
+// and UTF-16 offsets all differ after it.
+const nonASCIIPrefix = "Grüße aus Köln — 日本語 🙂: "
+
+// firstSpan returns the first span reported for id, or nil.
+func firstSpan(resp *pluginv1.DetectResponse, id string) *pluginv1.Span {
+	for _, d := range resp.GetDetections() {
+		if d.GetDetectionId() == id && len(d.GetSpans()) > 0 {
+			return d.GetSpans()[0]
+		}
+	}
+	return nil
+}
+
+func spanList(spans []*pluginv1.Span) string {
+	var b strings.Builder
+	for i, s := range spans {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%d-%d", s.GetStart(), s.GetEnd())
+	}
+	return b.String()
 }
 
 // callWithin is used for the large-input robustness check (10 s ceiling).

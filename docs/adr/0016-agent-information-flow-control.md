@@ -211,29 +211,49 @@ model emitted, and those calls were held and never ran.
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
 four conditions that the guarantee ("an injected instruction cannot fill a
 privileged or egress call with a value it supplied verbatim, in the same
-agent session") needs, which the code does not yet meet. Until they are
-closed, the guarantee holds only for client-run tools, gateway-set sessions
-and destinations written as `scheme://host`.
+agent session") needs, which the code did not meet. Two remain open. Until
+they are closed, the guarantee holds only for gateway-set sessions and for
+servers named by the gateway:
 
-1. **Provider-run tool results are labelled `model`.** Results of tools that
-   the provider runs arrive in the response, and stay RESPONSE content:
-   Anthropic `web_fetch`, `web_search`, `code_execution` and
-   `mcp_tool_result`, and Responses `mcp_call`. A client tool call later in
-   the same response is decided against a session that has not read
-   untrusted content (B154). Role-less Responses history items
-   (`function_call`, `reasoning`) are labelled user, so in explained mode
-   they can explain a value (B155). An MCP reply that the guard cannot parse
-   strictly is inspected as RESPONSE text (B144).
-2. **The client chooses the session.** A new session id starts clean (B158).
+1. **The client chooses the session.** A new session id starts clean (B158).
    [ADR-0044](0044-session-identity.md) proposes a session the agent cannot
    pick.
-3. **Destination parsing differs from URL parsers.** Userinfo with a comma
-   or semicolon yields the wrong host. Backslash schemes, `//host`, bare IP
-   addresses with a path, IDN hosts and TLDs outside a fixed list yield no
-   destination, so the egress allowlist never sees them (B156, SEC-23
-   proposed).
-4. **The MCP server that policy matches comes from a client header** unless
+2. **The MCP server that policy matches comes from a client header** unless
    the gateway sets it (B162, [ADR-0043](0043-policy-inputs-from-the-gateway.md)).
+
+Closed on 2026-12-06 (medium fixes):
+
+- **Provider-run tool results (B154, B155, B144).** Their results are
+  untrusted in responses, streams and request history: Anthropic
+  `*_tool_result` blocks (`web_fetch`, `web_search`, `code_execution`,
+  `mcp_tool_result`), Responses `mcp_call` output, `file_search_call`
+  results and `code_interpreter_call` outputs, and Gemini grounding
+  metadata. Role-less Responses history items (`function_call`,
+  `reasoning`, `mcp_call`, the built-in calls) carry the model origin
+  (`domain.OriginModel`), so they never explain a value; the label is still
+  decided in the core. A raw-text MCP reply is a tool result. Tests:
+  `TestProvenanceHostedToolResults`, `TestFlowRoleLessHistoryNeverExplains`.
+  A hosted egress tool still runs at the provider before the guard sees the
+  reply; whether policy may refuse it in the request stays open (B154, Q3).
+- **Destinations (B156).** One URL reader (`core/app/weburl.go`) serves flow
+  control and the exfiltration detector. It reads the host as WHATWG parsers
+  do (browsers, fetch: `\` is `/`, `https:host`, `//host`, tabs and newlines
+  dropped, invalid escapes kept) and also as RFC 3986 parsers do (Python's
+  urlsplit, Go's net/url) when the two disagree, and both count. Whole
+  white-space words are read before the old split, so comma or semicolon
+  user info no longer hides the host. Bare IPv4 addresses, and any TLD before
+  a path or port, are destinations; a whole argument value that is one host
+  is a destination unless its TLD is a common file extension. A host that is
+  not a plain ASCII name or IP address (an IDN, the raw text of a URL that
+  did not parse) never matches the allowlist. Tests:
+  `TestDestinationsMatchWHATWG`, `FuzzDestinations` (a net/url
+  differential). Residual: inside prose, a bare `name.tld` with no path
+  counts only for a fixed list of TLDs, and a bare `name.zip` or `name.mov`
+  with no path reads as a file name.
+- **Approval hashes (B159).** Bodies and `arguments` strings keep numbers as
+  written (`json.Number`) in the guard and the Scan API, so integers above
+  2^53 hash apart, and an `arguments` string with a repeated key is refused
+  (`TestCallHashLargeIntegers`).
 
 The two amendments also disagree about trusted labels:
 
@@ -246,5 +266,5 @@ so this affects PROMPT-direction content only. One of the two sentences has
 to change: either `role=system` on the Scan API needs an operator-granted
 right, or amendment 1's sentence goes.
 
-Approval hashes collide for integers above 2^53 and for duplicate keys inside
-`arguments` (B159). This matters for exact-argument approvals (ADR-0039).
+Approval hashes collided for integers above 2^53 and for duplicate keys
+inside `arguments` (B159, closed on 2026-12-06, above).

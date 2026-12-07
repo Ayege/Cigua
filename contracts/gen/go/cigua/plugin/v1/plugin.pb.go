@@ -273,10 +273,15 @@ func (x *DetectRequest) GetAttributes() map[string]string {
 	return nil
 }
 
+// Span is where a detection is: UTF-8 byte offsets into
+// DetectRequest.content, half-open [start, end), 0 <= start <= end <=
+// len(content). Not characters: SDKs convert from their string indexes
+// (ADR-0046). The guard treats a span outside the content as a plugin
+// failure.
 type Span struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Start         int32                  `protobuf:"varint,1,opt,name=start,proto3" json:"start,omitempty"`
-	End           int32                  `protobuf:"varint,2,opt,name=end,proto3" json:"end,omitempty"`
+	Start         int32                  `protobuf:"varint,1,opt,name=start,proto3" json:"start,omitempty"` // first byte, inclusive
+	End           int32                  `protobuf:"varint,2,opt,name=end,proto3" json:"end,omitempty"`     // last byte, exclusive
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

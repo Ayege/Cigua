@@ -2,9 +2,11 @@ package guard
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -60,7 +62,11 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 	reason := ""
 	switch {
 	case err != nil:
-		reason = "no upstream credential: " + err.Error()
+		// The broker's error can name sources, grants and token endpoints:
+		// it goes to the guard log, and the agent gets a fixed reason (B168).
+		reason = mintFailedReason
+		slog.Warn("upstream credential mint failed", "route", logValue(m.Route), "agent", logValue(m.Agent),
+			"audience", cr.Audience, "request_id", logValue(m.RequestID), "err", err)
 	case cred.Audience != "" && cred.Audience != cr.Audience:
 		reason = "the broker returned a credential for another audience"
 	case cred.Header == "" || cred.Value == "":
@@ -78,6 +84,22 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 		out.SetHeaders[strings.ToLower(cred.Header)] = cred.Value
 	}
 	keepSetHeaders(out)
+}
+
+// mintFailedReason is all an agent learns about a failed mint.
+const mintFailedReason = "no upstream credential for this route"
+
+// logValue caps a request-supplied value before it is logged.
+func logValue(v string) string {
+	const limit = 256
+	if len(v) <= limit {
+		return v
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(v[cut]) {
+		cut--
+	}
+	return v[:cut] + "..."
 }
 
 // keepSetHeaders drops removals of headers that are also set: a header must

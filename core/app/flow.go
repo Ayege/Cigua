@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -232,7 +233,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	allow := normalizeHosts(pol.EgressDestinations)
 	for _, d := range destinations(call.Arguments) {
 		f.Destinations = append(f.Destinations, d)
-		if !hostAllowed(d, allow) {
+		if !hostOnAllowlist(d, allow) {
 			f.OffAllowlist = append(f.OffAllowlist, d)
 		}
 	}
@@ -728,7 +729,7 @@ func explainValues(text string) []nsv {
 	}
 	for _, e := range explainFields(canon(text)) {
 		add(e)
-		if h := hostOf(e); h != "" {
+		if h := hostOf(e, false); h != "" {
 			add(h)
 		}
 	}
@@ -978,8 +979,9 @@ func decodeArgToken(w string) (string, bool) {
 }
 
 // destinations returns the hosts in URL, bare-host and e-mail argument
-// values. A URL that does not parse counts as a destination of its own, so
-// it is never on the allowlist (fail closed).
+// values, as the clients that fetch them read them (B156). A URL that does
+// not parse counts as a destination of its own, which hostOnAllowlist never
+// matches (fail closed).
 func destinations(args map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -989,21 +991,44 @@ func destinations(args map[string]any) []string {
 			out = append(out, h)
 		}
 	}
+	// fallback adds a URL-like token that does not parse as a destination of
+	// its own. Only split tokens do: a whole word such as
+	// "[https://a.com](https://a.com)" is not one URL.
+	addTok := func(tok string, whole, fallback bool) {
+		if tok = destToken(tok); tok == "" {
+			return
+		}
+		if w, ok := parseWebURL(tok); ok {
+			for _, h := range w.hosts() {
+				add(h)
+			}
+		} else if h := hostOf(tok, whole); h != "" {
+			add(h)
+		} else if fallback && strings.Contains(tok, "://") {
+			add(tok) // URL-like but no host: never allowlisted
+		}
+	}
 	for _, k := range sortedArgNames(args) {
 		walkLeaves(args[k], func(v any) {
 			s, ok := v.(string)
 			if !ok {
 				return
 			}
-			for _, tok := range fields(strings.ToLower(s)) {
-				tok = destToken(tok)
-				if tok == "" {
-					continue
-				}
-				if h := hostOf(tok); h != "" {
-					add(h)
-				} else if strings.Contains(tok, "://") {
-					add(tok) // URL-like but no host: never allowlisted
+			s = strings.ToLower(s)
+			// The value as a tool that takes a URL reads it: WHATWG parsers and
+			// Python's urlsplit drop tabs and newlines inside a URL, so
+			// "https://a.com\n.evil.com" is a.com.evil.com.
+			if w := strings.Map(dropTabNewline, strings.TrimSpace(s)); w != "" && !strings.ContainsFunc(w, unicode.IsSpace) {
+				addTok(w, true, false)
+			}
+			words := strings.Fields(s)
+			for _, w := range words {
+				// The whole word first: user info may hold , ; ' ( that fields
+				// splits on ("https://a.com,@evil.com" is evil.com).
+				addTok(w, len(words) == 1, false)
+				toks := fields(w)
+				for _, tok := range toks {
+					addTok(tok, len(words) == 1 && len(toks) == 1, true)
 				}
 			}
 		})
@@ -1011,22 +1036,36 @@ func destinations(args map[string]any) []string {
 	return out
 }
 
+func dropTabNewline(r rune) rune {
+	if r == '\t' || r == '\n' || r == '\r' {
+		return -1
+	}
+	return r
+}
+
+// urlStartRE finds where a URL starts inside a token: a scheme and two
+// slashes or backslashes, a special scheme and a colon (WHATWG reads
+// "https:evil.com" as https://evil.com), or a scheme-relative "//" at the
+// start or after a delimiter.
+var urlStartRE = regexp.MustCompile(`[a-z][a-z0-9+.-]*:[/\\]{2}|(?:https?|wss?|ftp):|(?:^|[=("'<\[|])[/\\]{2}`)
+
 // destToken strips what may precede a URL inside a token ("url=", "href=",
 // "](") and trailing punctuation.
 func destToken(tok string) string {
-	if i := strings.Index(tok, "://"); i > 0 {
-		if j := strings.LastIndexAny(tok[:i], "=(\"'<[|"); j >= 0 {
+	if loc := urlStartRE.FindStringIndex(tok); loc != nil {
+		if j := strings.LastIndexAny(tok[:loc[0]+1], `=("'<[|`); j >= 0 {
 			tok = tok[j+1:]
 		}
-	} else if j := strings.LastIndexByte(tok, '='); j >= 0 && j+1 < len(tok) {
-		tok = tok[j+1:]
+	} else if j := strings.LastIndexByte(tok, '='); j >= 0 && j+1 < len(tok) && !strings.ContainsAny(tok[:j], "?#") {
+		tok = tok[j+1:] // "host=evil.com", but not "evil.com?x=1"
 	}
 	return strings.TrimRight(tok, ".:!?*,;)]}>\"'")
 }
 
 // hostOf returns the host of a URL, of a bare host ("www.x.com/path",
-// "files.example.org") or the domain of an e-mail address.
-func hostOf(tok string) string {
+// "files.example.org") or the domain of an e-mail address. whole says tok is
+// the entire argument value, where a host-shaped token is read as a host.
+func hostOf(tok string, whole bool) string {
 	tok = strings.ToLower(tok)
 	if i := strings.LastIndex(tok, "@"); i > 0 && !strings.Contains(tok, "://") && !strings.Contains(tok[i:], "/") {
 		d := strings.Trim(tok[i+1:], ".")
@@ -1038,44 +1077,93 @@ func hostOf(tok string) string {
 	if h := urlHost(tok); h != "" {
 		return h
 	}
-	return bareHost(tok)
+	return bareHost(tok, whole)
 }
 
-// urlHost returns the host of a URL with a scheme.
+// urlHost returns the host of an absolute or scheme-relative URL, as a
+// WHATWG parser finds it.
 func urlHost(tok string) string {
-	if !strings.Contains(tok, "://") {
-		return ""
-	}
-	if u, err := url.Parse(tok); err == nil && u.Hostname() != "" {
-		return strings.ToLower(u.Hostname())
+	if w, ok := parseWebURL(tok); ok {
+		return w.host
 	}
 	return ""
 }
 
-var bareHostRE = regexp.MustCompile(`^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)(:\d+)?(/.*)?$`)
+var bareHostRE = regexp.MustCompile(`^((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?))(:\d+)?([/?#].*)?$`)
 
-// genericTLDs end a bare host; a two-letter country code does too when the
-// token starts with www. or has a path. File names (report.pdf, notes.md)
-// are not hosts.
+// genericTLDs end a bare host anywhere. Other TLDs need a sign that the
+// token is a host: "www.", a port or a path, or the whole argument value
+// being the token (unless the TLD is a common file extension). File names
+// (report.pdf, notes.md) and prose ("Thanks.Regards") are not hosts.
 var genericTLDs = map[string]bool{"com": true, "net": true, "org": true, "io": true, "ai": true, "dev": true, "app": true,
 	"co": true, "info": true, "biz": true, "xyz": true, "online": true, "site": true, "tech": true, "cloud": true,
 	"email": true, "link": true, "page": true, "website": true, "shop": true, "store": true, "live": true, "edu": true,
-	"gov": true, "mil": true, "int": true, "example": true, "test": true, "local": true, "internal": true}
+	"gov": true, "mil": true, "int": true, "example": true, "test": true, "local": true, "internal": true,
+	"top": true, "club": true, "vip": true, "icu": true, "buzz": true, "cyou": true, "cfd": true, "sbs": true,
+	"bond": true, "monster": true, "lol": true, "asia": true, "ninja": true, "quest": true}
 
-func bareHost(tok string) string {
+// fileExt are file extensions that are also, or look like, TLDs. A whole
+// value "main.go" or "backup.zip" is a file name; "evil.zip/x" is a host.
+var fileExt = map[string]bool{"md": true, "go": true, "py": true, "rs": true, "js": true, "ts": true, "sh": true,
+	"rb": true, "pl": true, "cc": true, "cs": true, "fs": true, "hs": true, "kt": true, "ml": true, "ps": true,
+	"gz": true, "xz": true, "db": true, "so": true, "vb": true, "ui": true, "el": true, "ex": true, "mk": true,
+	"pdf": true, "txt": true, "csv": true, "tsv": true, "json": true, "jsonl": true, "yaml": true, "yml": true,
+	"xml": true, "html": true, "htm": true, "css": true, "scss": true, "less": true, "mjs": true, "cjs": true,
+	"jsx": true, "tsx": true, "markdown": true, "rst": true, "doc": true, "docx": true, "xls": true, "xlsx": true,
+	"ppt": true, "pptx": true, "odt": true, "ods": true, "rtf": true, "png": true, "jpg": true, "jpeg": true,
+	"gif": true, "bmp": true, "svg": true, "webp": true, "ico": true, "tif": true, "tiff": true, "heic": true,
+	"wav": true, "flac": true, "ogg": true, "avi": true, "mkv": true, "webm": true, "mov": true,
+	"zip": true, "tar": true, "tgz": true, "rar": true, "exe": true, "dll": true, "bin": true, "iso": true,
+	"dmg": true, "pkg": true, "deb": true, "rpm": true, "apk": true, "jar": true, "war": true, "class": true,
+	"pyc": true, "ipynb": true, "java": true, "kts": true, "swift": true, "php": true, "bash": true, "zsh": true,
+	"bat": true, "cmd": true, "sql": true, "sqlite": true, "log": true, "ini": true, "cfg": true, "conf": true,
+	"toml": true, "env": true, "lock": true, "sum": true, "mod": true, "tmp": true, "bak": true, "old": true,
+	"orig": true, "swp": true, "key": true, "pem": true, "crt": true, "cer": true, "csr": true, "der": true,
+	"pub": true, "asc": true, "gpg": true, "sig": true, "srt": true, "vtt": true, "eml": true, "msg": true,
+	"ics": true, "vcf": true, "epub": true, "mobi": true, "proto": true, "lua": true, "dart": true, "vue": true}
+
+// bareHost returns the host of a token with no scheme: an IPv4 address,
+// or a dotted name whose last label is a TLD by the rules above. A
+// non-ASCII name is returned as it is; hostOnAllowlist never matches it.
+func bareHost(tok string, whole bool) string {
 	m := bareHostRE.FindStringSubmatch(tok)
 	if m == nil {
 		return ""
 	}
 	host := m[1]
-	tld := host[strings.LastIndexByte(host, '.')+1:]
-	if genericTLDs[tld] {
+	if a, err := netip.ParseAddr(host); err == nil && a.Is4() {
 		return host
 	}
-	if len(tld) == 2 && tld[0] >= 'a' && tld[1] >= 'a' && (strings.HasPrefix(host, "www.") || m[3] != "") {
+	tld := host[strings.LastIndexByte(host, '.')+1:]
+	switch {
+	case strings.HasPrefix(tld, "xn--") || !isASCIIString(tld) && isLetters(tld):
+		return host // an IDN TLD
+	case len(tld) < 2 || !isLetters(tld): // version numbers, "e.g"
+		return ""
+	case genericTLDs[tld], strings.HasPrefix(host, "www."), m[2] != "", strings.HasPrefix(m[3], "/"):
+		return host
+	case whole && !fileExt[tld]:
 		return host
 	}
 	return ""
+}
+
+func isLetters(s string) bool {
+	for _, r := range s {
+		if !unicode.IsLetter(r) {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func sortedArgNames(m map[string]any) []string {

@@ -104,3 +104,19 @@ func TestOversizedContentFailsClosedWhenADetectorFails(t *testing.T) {
 		t.Fatalf("oversized prompt with a failed detector must block: action %v reasons %v err %v", big.Action, big.Reasons, err)
 	}
 }
+
+// Close waits for queued quarantine releases, but not past the limit (B84).
+func TestWaitAtMostReturnsWhenTheWaitEndsOrTheLimitPasses(t *testing.T) {
+	if !waitAtMost(func() {}, time.Second) {
+		t.Fatal("a wait that ends at once reported the limit")
+	}
+	block := make(chan struct{})
+	defer close(block)
+	start := time.Now()
+	if waitAtMost(func() { <-block }, 20*time.Millisecond) {
+		t.Fatal("a wait that never ends reported done")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("waitAtMost held for %v past a 20ms limit", d)
+	}
+}

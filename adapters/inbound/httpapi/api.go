@@ -309,7 +309,9 @@ type toolReq struct {
 
 func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	var in toolReq
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber() // as the guard decodes calls: same digits, same approval hash (B159)
+	if err := dec.Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}

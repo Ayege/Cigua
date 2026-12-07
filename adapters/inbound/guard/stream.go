@@ -205,16 +205,25 @@ func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
 }
 
 // lastEventEnd returns the length of the prefix of b made of complete SSE
-// events (ending with a blank line), or 0.
+// events (ending with a blank line), or 0. A line ends with CRLF, LF or a
+// bare CR (WHATWG), as in sseLines.
 func lastEventEnd(b []byte) int {
-	i, j := bytes.LastIndex(b, []byte("\n\n")), bytes.LastIndex(b, []byte("\r\n\r\n"))
-	switch {
-	case j >= 0 && j+4 > i+2:
-		return j + 4
-	case i >= 0:
-		return i + 2
+	end, lineStart := 0, 0
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\n' && b[i] != '\r' {
+			continue
+		}
+		next := i + 1
+		if b[i] == '\r' && next < len(b) && b[next] == '\n' {
+			next++
+		}
+		if i == lineStart { // an empty line ends an event
+			end = next
+		}
+		lineStart = next
+		i = next - 1
 	}
-	return 0
+	return end
 }
 
 // streamError renders a block as the error event of the stream's protocol,

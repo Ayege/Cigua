@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"testing"
+	"unicode/utf8"
 
 	"google.golang.org/grpc"
 
@@ -51,6 +52,50 @@ func TestToyDetectorPasses(t *testing.T) {
 	}
 	if !r.Passed() || r.Plugin != "toy-detector" {
 		t.Fatalf("toy detector must pass conformance")
+	}
+	passed := map[string]bool{}
+	for _, c := range r.Checks {
+		passed[c.Name] = c.Pass
+	}
+	if !passed["span.utf8.CG-DLP-001"] || !passed["span.utf8.CG-PI-001"] {
+		t.Errorf("the non-ASCII span case did not run on the toy's byte spans: %+v", r.Checks)
+	}
+}
+
+// codePoints is the toy detector reporting spans in characters instead of
+// UTF-8 bytes, as a plugin that indexes decoded text without converting.
+type codePoints struct{ toy.Server }
+
+func (c codePoints) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	resp, err := c.Server.Detect(ctx, req)
+	for _, d := range resp.GetDetections() {
+		for _, s := range d.GetSpans() {
+			s.Start = int32(utf8.RuneCount(req.GetContent()[:s.GetStart()]))
+			s.End = int32(utf8.RuneCount(req.GetContent()[:s.GetEnd()]))
+		}
+	}
+	return resp, err
+}
+
+// Spans are UTF-8 byte offsets (ADR-0046): the kit sends a positive sample
+// after non-ASCII text and fails a plugin whose spans do not move by the
+// bytes of that text.
+func TestCodePointSpansFail(t *testing.T) {
+	addr := serve(t, codePoints{})
+	conn, _ := pluginrt.Dial(addr, false)
+	defer conn.Close()
+	r, err := Detector(context.Background(), pluginv1.NewDetectorClient(conn), catalog.Default(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := map[string]bool{}
+	for _, c := range r.Checks {
+		if !c.Pass && !c.Warn {
+			failed[c.Name] = true
+		}
+	}
+	if r.Passed() || !failed["span.utf8.CG-DLP-001"] {
+		t.Fatalf("code-point spans must fail span.utf8.CG-DLP-001; failed checks: %v", failed)
 	}
 }
 

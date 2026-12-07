@@ -60,6 +60,6 @@ service:
   extensions: [health_check, file_storage, azure_auth]
   pipelines:
     logs/sentinel_eventhub:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter, transform/cloudevent]
       exporters: [kafka/eventhub]

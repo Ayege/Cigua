@@ -339,9 +339,11 @@ func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 // Name implements Backend.
 func (*ModelArmor) Name() string { return "modelarmor" }
 
-// IDs implements Backend.
+// IDs implements Backend. Model Armor has one filter for prompt injection
+// and jailbreak, reported as CG-PI-001 (CG-PI-003 for tool results), so it
+// does not claim CG-PI-002: coverage would count a detection it never emits.
 func (*ModelArmor) IDs() []string {
-	return []string{idInjection, idIndirect, idJailbreak, idPII, idURL, idToxic}
+	return []string{idInjection, idIndirect, idPII, idURL, idToxic}
 }
 
 // armorState is the part every Model Armor filter result shares.

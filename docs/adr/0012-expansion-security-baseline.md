@@ -79,5 +79,8 @@ The proposed rules are in [expansion-plan.md §2](../expansion-plan.md#2-strict-
 - SEC-27: a security test must fail without its control.
 
 They become part of the baseline when this amendment is accepted. Until
-then, the open gaps are tracked as B144 to B210 in
-[backlog.md](../backlog.md#hardening-review-2026-12-04).
+then, the open gaps are tracked in
+[backlog.md](../backlog.md#hardening-review-2026-12-04). The medium fixes of
+2026-12-06 already apply SEC-22 to replies and streams (B144–B148), SEC-23 to
+destinations (B156), SEC-25 except mTLS (B179, B180), and SEC-26 to the
+model scanners (B197, B198).
