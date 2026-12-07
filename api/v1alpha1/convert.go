@@ -146,6 +146,9 @@ func (ss *SessionSpec) toDomain() (domain.SessionPolicy, error) {
 // ToDomain converts an AgentPolicy into the domain form.
 func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	out := domain.AgentPolicy{Name: p.Name, Agents: p.Spec.Agents, AllowedPeers: p.Spec.AllowedPeers, DefaultAction: domain.ActionBlock}
+	if err := validateIdentities(p.Spec.Agents, p.Spec.AllowedPeers); err != nil {
+		return out, err
+	}
 	if p.Spec.DefaultAction != "" {
 		a, err := domain.ParseAction(p.Spec.DefaultAction)
 		if err != nil {
@@ -203,6 +206,27 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		out.Grants = append(out.Grants, dg)
 	}
 	return out, nil
+}
+
+// validateIdentities checks an AgentPolicy's identity patterns (B192): at
+// least one agent, and every agent and allowed peer a SPIFFE id or an id
+// with a trailing glob (domain.ValidateSPIFFEPattern). Before, `agents: []`
+// matched every identity and any string loaded.
+func validateIdentities(agents, peers []string) error {
+	if len(agents) == 0 {
+		return fmt.Errorf("spec.agents: name at least one SPIFFE id or pattern (\"*\" for every agent)")
+	}
+	for i, a := range agents {
+		if err := domain.ValidateSPIFFEPattern(a); err != nil {
+			return fmt.Errorf("spec.agents[%d]: %w", i, err)
+		}
+	}
+	for i, a := range peers {
+		if err := domain.ValidateSPIFFEPattern(a); err != nil {
+			return fmt.Errorf("spec.allowedPeers[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // ToolRulesToDomain converts API tool rules to the domain form.

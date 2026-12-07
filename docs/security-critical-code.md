@@ -36,8 +36,7 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
-| 9 | Artifacts are admitted only with verified signatures and attestations | Kyverno and SPIRE charts are unpinned | B176 |
-| 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
+| 9 | Artifacts are admitted only with verified signatures and attestations | The Kyverno and SPIRE charts are pinned (2026-12-07), but no release meets the cosign v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03): Kyverno v1.20.0 vendors cosign v3.1.3, and SPIRE 1.16.0 vendors v3.1.4 (used only with a sigstore attestor) | B176 |
 | 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone. A sampling plugin reports clean, and an empty reply reads as clean | B178, B181, B185, B43 |
 | 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
 | Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
@@ -45,8 +44,11 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 The guard's own edge is not one of the areas above, but every area depends
 on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
 ext_proc port, but the port has no credentials, and identity headers are
-trusted from any caller that reaches it (B188–B191,
-[ADR-0042](adr/0042-authenticated-guard-edge.md)).
+trusted from any caller that reaches it (B188, B189, B191,
+[ADR-0042](adr/0042-authenticated-guard-edge.md)). Since 2026-12-07 the
+chart sets no identity header by default (`guard.identityHeader: ""`,
+B190), so a caller is identified by mTLS unless an operator turns the header
+on. The gateway must then overwrite it, which needs Envoy 1.40.0 or later.
 
 ## 1. Runtime guard (inline path)
 

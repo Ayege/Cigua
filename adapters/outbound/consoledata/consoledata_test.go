@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/ayege/cigua/adapters/inbound/console"
@@ -136,7 +137,7 @@ func TestClusterMode(t *testing.T) {
 			Tools: []v1alpha1.ToolRule{{Server: "billing", Tool: "refund"}}, GrantedBy: "bob", ExpiresAt: soon}},
 		pr,
 	).Build()
-	s := &Source{Cluster: c}
+	s := &Source{Cluster: c, PolicyNamespaces: []string{"ai"}}
 	snap := s.Snapshot(context.Background(), console.NeedAll)
 	if snap.Mode != "cluster" || len(snap.Assets) != 1 || len(snap.AgentPolicies) != 1 {
 		t.Fatalf("cluster snapshot: %+v", snap)
@@ -151,6 +152,60 @@ func TestClusterMode(t *testing.T) {
 	gs, err := s.Grants(context.Background())
 	if err != nil || len(gs) != 1 || gs[0].Tools[0] != "billing/refund" || gs[0].GrantedBy != "bob" {
 		t.Fatalf("grants: %v %+v", err, gs)
+	}
+}
+
+// B217: the console reads SecurityProfiles, AgentPolicies, GatewayPolicies
+// and AgentQuarantines only from the policy namespaces, as the operator does
+// (ADR-0047), so it never shows a policy or quarantine the guard ignores.
+// Default: cigua-system.
+func TestClusterModeReadsPolicyNamespacesOnly(t *testing.T) {
+	m := func(ns string) metav1.ObjectMeta { return metav1.ObjectMeta{Name: "p", Namespace: ns} }
+	var objs []client.Object
+	for _, ns := range []string{"cigua-system", "policies", "team-a"} {
+		objs = append(objs,
+			&v1alpha1.SecurityProfile{ObjectMeta: m(ns)},
+			&v1alpha1.AgentPolicy{ObjectMeta: m(ns), Spec: v1alpha1.AgentPolicySpec{Agents: []string{"*"}}},
+			&v1alpha1.GatewayPolicy{ObjectMeta: m(ns)},
+			&v1alpha1.AgentQuarantine{ObjectMeta: m(ns), Spec: v1alpha1.AgentQuarantineSpec{Agent: "spiffe://x/" + ns}})
+	}
+	c := fake.NewClientBuilder().WithScheme(clusterScheme()).WithObjects(objs...).Build()
+	for _, tc := range []struct {
+		nss  []string
+		want map[string]bool
+	}{
+		{nil, map[string]bool{"cigua-system": true}},
+		{[]string{"cigua-system", "policies"}, map[string]bool{"cigua-system": true, "policies": true}},
+	} {
+		s := &Source{Cluster: c, PolicyNamespaces: tc.nss, CacheTTL: -1}
+		snap := s.Snapshot(context.Background(), console.NeedConfig)
+		var got []client.Object
+		for _, p := range snap.Profiles {
+			got = append(got, p)
+		}
+		for _, p := range snap.AgentPolicies {
+			got = append(got, p)
+		}
+		for _, p := range snap.Routes {
+			got = append(got, p)
+		}
+		if len(got) != 3*len(tc.want) {
+			t.Errorf("namespaces %v: %d objects, want %d", tc.nss, len(got), 3*len(tc.want))
+		}
+		for _, o := range got {
+			if !tc.want[o.GetNamespace()] {
+				t.Errorf("namespaces %v: %T from %s shown", tc.nss, o, o.GetNamespace())
+			}
+		}
+		qs, err := s.Quarantines(context.Background())
+		if err != nil || len(qs) != len(tc.want) {
+			t.Fatalf("namespaces %v: quarantines %v %+v", tc.nss, err, qs)
+		}
+		for _, q := range qs {
+			if !tc.want[strings.TrimPrefix(q.Agent, "spiffe://x/")] {
+				t.Errorf("namespaces %v: quarantine %s shown", tc.nss, q.Agent)
+			}
+		}
 	}
 }
 

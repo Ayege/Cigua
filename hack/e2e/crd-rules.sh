@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
-# CRD rules that only an API server enforces (CEL, minLength), checked with
-# server-side dry runs against the current kubectl context. Needs the chart's
-# CRDs installed (kubectl apply -f deploy/helm/cigua/crds). Run by
-# phase3-admission.sh; it creates nothing, so it can run on any test cluster.
+# CRD rules that only an API server enforces (CEL, patterns, length and item
+# bounds), checked with server-side dry runs against the current kubectl
+# context. Needs the chart's CRDs installed (kubectl apply -f
+# deploy/helm/cigua/crds). Run by phase3-admission.sh; it creates nothing, so
+# it can run on any test cluster.
 set -euo pipefail
-kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev --timeout=60s >/dev/null
+kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev crd/agentpolicies.cigua.dev crd/agentquarantines.cigua.dev --timeout=60s >/dev/null
 fail=0
-sp() { # name, one keyless identity as a YAML flow map
-  printf 'apiVersion: cigua.dev/v1beta1\nkind: ScanPolicy\nmetadata: {name: %s}\nspec:\n  imageReferences: ["registry.example/models/*"]\n  requireSignature: true\n  keylessIdentities: [%s]\n' "$1" "$2"
+I='issuer: https://token.actions.githubusercontent.com'
+S='https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main'
+sp() { # name, spec lines: a ScanPolicy
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: ScanPolicy\nmetadata: {name: %s}\nspec:\n  imageReferences: ["registry.example/models/*"]\n%s\n' "$1" "$2"
 }
-expect() { # accept|refuse name identity [text the refusal must contain]
+keyless() { # name, one keyless identity as a YAML flow map
+  sp "$1" "  requireSignature: true
+  keylessIdentities: [$2]"
+}
+ap() { # name, spec lines: an AgentPolicy in default
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: %s, namespace: default}\nspec:\n%s\n' "$1" "$2"
+}
+aq() { # name, agent: an AgentQuarantine in default
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: AgentQuarantine\nmetadata: {name: %s, namespace: default}\nspec: {agent: "%s", reason: e2e}\n' "$1" "$2"
+}
+gp() { # name, targetRef: a GatewayPolicy in default
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata: {name: %s, namespace: default}\nspec: {targetRef: "%s", profile: default}\n' "$1" "$2"
+}
+expect() { # accept|refuse name document [text the refusal must contain]
   local out rc
   set +e
-  out=$(sp "$2" "$3" | kubectl apply --dry-run=server -f - 2>&1)
+  out=$(printf '%s\n' "$3" | kubectl apply --dry-run=server -f - 2>&1)
   rc=$?
   set -e
   if { [ "$1" = accept ] && [ $rc -eq 0 ]; } || { [ "$1" = refuse ] && [ $rc -ne 0 ] && [[ $out == *"${4:-}"* ]]; }; then
@@ -22,14 +38,32 @@ expect() { # accept|refuse name identity [text the refusal must contain]
     fail=1
   fi
 }
-I='issuer: https://token.actions.githubusercontent.com'
-S='https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main'
 # B172: exactly one of subject (exact) or subjectRegExp, and a non-empty issuer.
-expect accept keyless-exact "{$I, subject: '$S'}"
-expect accept keyless-regexp "{$I, subjectRegExp: 'https://github\\.com/org/.*'}"
-expect refuse keyless-both "{$I, subject: '$S', subjectRegExp: '.*'}" "exactly one of subject"
-expect refuse keyless-neither "{$I}" "exactly one of subject"
-expect refuse keyless-no-issuer "{subject: '$S'}" "issuer"
-expect refuse keyless-empty-issuer "{issuer: '', subject: '$S'}" "issuer"
+expect accept keyless-exact "$(keyless keyless-exact "{$I, subject: '$S'}")"
+expect accept keyless-regexp "$(keyless keyless-regexp "{$I, subjectRegExp: 'https://github\\.com/org/.*'}")"
+expect refuse keyless-both "$(keyless keyless-both "{$I, subject: '$S', subjectRegExp: '.*'}")" "exactly one of subject"
+expect refuse keyless-neither "$(keyless keyless-neither "{$I}")" "exactly one of subject"
+expect refuse keyless-no-issuer "$(keyless keyless-no-issuer "{subject: '$S'}")" "issuer"
+expect refuse keyless-empty-issuer "$(keyless keyless-empty-issuer "{issuer: '', subject: '$S'}")" "issuer"
+# B195: a ScanPolicy must enforce something and name a key or identity; one key per policy.
+expect refuse sp-nothing "$(sp sp-nothing "  keylessIdentities: [{$I, subject: '$S'}]")" "nothing to enforce"
+expect refuse sp-no-signer "$(sp sp-no-signer "  requireSignature: true")" "set publicKeys or keylessIdentities"
+expect refuse sp-two-keys "$(sp sp-two-keys "  requireSignature: true
+  publicKeys: [a, b]")" "must have at most 1 item"
+expect refuse sp-no-images "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: ScanPolicy\nmetadata: {name: sp-no-images}\nspec: {imageReferences: [], requireSignature: true, publicKeys: [k]}\n')" "should have at least 1 item"
+# B192/B195: SPIFFE ids and patterns, and an agents list that is not empty.
+expect accept ap-glob "$(ap ap-glob '  agents: ["spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/a/sa/b"]
+  allowedPeers: ["*"]')"
+expect refuse ap-empty "$(ap ap-empty '  agents: []')" "should have at least 1 item"
+expect refuse ap-dot-segment "$(ap ap-dot-segment '  agents: ["spiffe://acme.dev/ns/../x"]')" "should match"
+expect refuse ap-mid-glob "$(ap ap-mid-glob '  agents: ["spiffe://acme.dev/*/sa/bot"]')" "should match"
+expect refuse ap-upper-scheme "$(ap ap-upper-scheme '  agents: ["*"]
+  allowedPeers: ["SPIFFE://acme.dev/x"]')" "should match"
+expect refuse ap-too-many "$(ap ap-too-many "  agents: [$(for i in $(seq 1 257); do printf '"spiffe://acme.dev/a%s",' "$i"; done)]")" "must have at most 256 items"
+expect refuse ap-session "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: ap-session, namespace: default}\nspec: {session: {minTurns: 8, window: 4}}\n')" "minTurns must not exceed window"
+expect accept aq-exact "$(aq aq-exact spiffe://acme.dev/ns/support/sa/bot)"
+expect refuse aq-glob "$(aq aq-glob 'spiffe://acme.dev/ns/support/*')" "should match"
+expect accept gp-253 "$(gp gp-253 "$(printf 'r%.0s' $(seq 1 253))")"
+expect refuse gp-254 "$(gp gp-254 "$(printf 'r%.0s' $(seq 1 254))")" "Too long"
 [ $fail -eq 0 ] || { echo "==> CRD rules: FAIL"; exit 1; }
 echo "==> CRD rules: PASS"

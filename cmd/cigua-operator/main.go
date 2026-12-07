@@ -6,9 +6,9 @@ import (
 	"errors"
 	"flag"
 	"os"
-	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -26,6 +26,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func main() {
@@ -47,18 +48,11 @@ func main() {
 	must(clientgoscheme.AddToScheme(scheme))
 	must(v1alpha1.AddToScheme(scheme))
 
-	var nss []string
-	for _, n := range strings.Split(*policyNS, ",") {
-		if n = strings.TrimSpace(n); n != "" {
-			nss = append(nss, n)
-		}
-	}
-	if len(nss) == 0 { // never an empty map: the cache reads that as every namespace
-		nss = []string{*ns}
-	}
-	if *ns == "" { // nor an empty key: that is every namespace too
+	if *ns == "" { // an empty cache key is every namespace
 		must(errors.New("-namespace must name a namespace"))
 	}
+	// Never an empty list: an empty cache map reads every namespace.
+	nss := v1alpha1.PolicyNamespaces(*ns, *policyNS)
 	// The policy kinds are cached from the policy namespaces only, so an
 	// object elsewhere is never read (B193, ADR-0047).
 	scoped := map[string]cache.Config{}
@@ -69,6 +63,9 @@ func main() {
 	for _, o := range []client.Object{&v1alpha1.SecurityProfile{}, &v1alpha1.GatewayPolicy{}, &v1alpha1.AgentPolicy{}, &v1alpha1.AgentQuarantine{}} {
 		byObject[o] = cache.ByObject{Namespaces: scoped}
 	}
+	// ConfigMaps are read and written in -namespace only: the chart grants
+	// them by a Role there, not cluster-wide (B217).
+	byObject[&corev1.ConfigMap{}] = cache.ByObject{Namespaces: map[string]cache.Config{*ns: {}}}
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Cache:                  cache.Options{ByObject: byObject},
 		Scheme:                 scheme,
@@ -84,14 +81,17 @@ func main() {
 	must((&k8s.ScanPolicyReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
-	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName, PolicyNamespaces: nss}).SetupWithManager(mgr))
+	// The guard's own per-object checks: an invalid object is left out with
+	// an event instead of freezing every guard's config (B194).
+	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName, PolicyNamespaces: nss,
+		Checks: wiring.ConfigChecks{}}).SetupWithManager(mgr))
 	must((&k8s.QuarantineReconciler{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}).SetupWithManager(mgr))
 	if *invEvery > 0 {
 		pol, err := opa.New()
 		must(err)
 		cat := catalog.Default()
 		must(mgr.Add(&k8s.InventoryLoop{Client: mgr.GetClient(), Interval: *invEvery, Fallback: *ns,
-			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain}}},
+			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}}},
 			Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}}))
 	}
 	for _, r := range extraReconcilers {

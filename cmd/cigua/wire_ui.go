@@ -43,6 +43,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	listen := fs.String("listen", "127.0.0.1:8090", "listen address (loopback only unless --identity-header is set)")
 	config := fs.String("config", "", "local mode: directory of SecurityProfile/AgentPolicy/RedTeamCampaign YAML")
 	cluster := fs.Bool("cluster", false, "cluster mode: read CRDs and PolicyReports through the Kubernetes API (read-only)")
+	policyNS := fs.String("policy-namespaces", v1alpha1.DefaultPolicyNamespace, "cluster mode: comma-separated namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown")
 	scan := fs.String("scan-api", env.Getenv("CIGUA_CONSOLE_SCAN_API"), "cigua-guard Scan API URL for approvals; the approver key is read from CIGUA_CONSOLE_APPROVER_KEY")
 	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base URL for guard metrics")
 	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard directory")
@@ -87,6 +88,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 			return 2
 		}
 		src.Cluster = c
+		src.PolicyNamespaces = v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, *policyNS)
 	}
 	if st, err := os.Stat(*scorecards); err == nil && st.IsDir() {
 		src.Scorecards, src.ScorecardsDir = store.Scorecards{Dir: *scorecards}, *scorecards

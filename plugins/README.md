@@ -31,6 +31,18 @@ Start a new Python Detector with `cigua plugin new NAME --detection ID`; the wal
   (ADR-0012 SEC-02), honor every `ExtractLimits` field, mark invisible text
   `hidden: true`, and refuse input over `max_bytes`. `cigua plugin verify
   --kind extractor` checks all of this.
+- An image-based Scanner run locally (`image:` without `command:` in the
+  plugins file) runs as `docker run --rm --read-only --cap-drop ALL
+  --security-opt no-new-privileges`, with no network and the target mounted
+  read-only at `/target` (an endpoint scan gets the network and no mount).
+  It also runs as a non-root user with bounded memory (no swap), CPUs and
+  processes, and a writable `/tmp` tmpfs mounted `noexec,nosuid,nodev`.
+  Defaults: `user: "65532:65532"`, `memory: 4g`, `cpus: "2"`,
+  `pidsLimit: 512`, `tmpSize: 1g`. Change them per plugin with a `sandbox:`
+  block (B177). The user must be a numeric uid[:gid] other than 0. A
+  `sandbox:` block on a command-based or non-Scanner plugin is refused,
+  because a command runs on the host without a sandbox. The target must be
+  readable by that uid. The images in this folder already run as 65532.
 - Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`cigua bench gate`).
 - A new version of a detector, for example a retrained model, runs first as

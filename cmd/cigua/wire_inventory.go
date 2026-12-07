@@ -45,6 +45,7 @@ type invFlags struct {
 	paths, otlp, gateways         cli.StringList
 	cluster                       bool
 	custodian, trustDomain, trust string
+	policyNamespaces              string // --cluster: where AgentPolicies count (B217)
 	intelDir                      string
 	intelNote                     string // set by discover when packages exist but the cache is empty
 }
@@ -58,6 +59,7 @@ func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string
 	fs.Var(&f.gateways, "gateway-host", "host of the Cigua gateway; LLM calls through it are governed (repeatable)")
 	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output directory (deploy/custodian policies)")
 	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
+	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
 	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store")
 	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache from `cigua intel sync` (CG-POS-012/013)")
 	return f, func(args []string) ([]string, error) { return cli.Parse(fs, args) }
@@ -80,7 +82,8 @@ func (f *invFlags) sources() ([]ports.InventorySource, error) {
 		if err != nil {
 			return nil, err
 		}
-		src = append(src, &inventory.Kubernetes{Client: c, TrustDomain: f.trustDomain})
+		src = append(src, &inventory.Kubernetes{Client: c, TrustDomain: f.trustDomain,
+			PolicyNamespaces: v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, f.policyNamespaces)})
 	}
 	if len(f.otlp) > 0 {
 		src = append(src, &inventory.OTLP{Files: f.otlp, GatewayHosts: f.gateways})

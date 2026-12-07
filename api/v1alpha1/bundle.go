@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Bundle is every Cigua resource found in a directory of YAML files.
@@ -100,8 +102,8 @@ func (b *Bundle) add(doc []byte) error {
 		if err := strict(&q); err != nil {
 			return err
 		}
-		if q.Spec.Agent == "" || strings.ContainsAny(q.Spec.Agent, "*?") {
-			return fmt.Errorf("AgentQuarantine %s: spec.agent must name one identity (no globs)", q.Name)
+		if err := domain.ValidateSPIFFEID(q.Spec.Agent); err != nil {
+			return fmt.Errorf("AgentQuarantine %s: spec.agent must name one SPIFFE id (no globs): %w", q.Name, err)
 		}
 		b.Quarantines = append(b.Quarantines, &q)
 	case "GatewayPolicy":

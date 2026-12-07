@@ -45,6 +45,11 @@ type Source struct {
 	// Kubernetes API, read-only). Otherwise ConfigDir is read (local mode).
 	Cluster   client.Reader
 	ConfigDir string
+	// PolicyNamespaces are where cluster mode reads SecurityProfiles,
+	// AgentPolicies, GatewayPolicies and AgentQuarantines: the operator's
+	// policy namespaces (ADR-0047, B217), so the console never shows an
+	// object the guard ignores. Empty: v1alpha1.DefaultPolicyNamespace.
+	PolicyNamespaces []string
 
 	Scorecards    ports.ScorecardStore // optional (bench/scorecards)
 	ScorecardsDir string               // where Scorecards reads, for the sources page
@@ -214,19 +219,20 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 		}
 		return d, warns
 	}
-	var profiles v1alpha1.SecurityProfileList
-	if err := s.Cluster.List(ctx, &profiles); err != nil {
+	nss := s.policyNamespaces()
+	profiles, err := v1alpha1.ListInNamespaces(ctx, s.Cluster, nss, func(l *v1alpha1.SecurityProfileList) []v1alpha1.SecurityProfile { return l.Items })
+	if err != nil {
 		warn("SecurityProfiles", err)
 	}
-	for i := range profiles.Items {
-		d.profiles = append(d.profiles, &profiles.Items[i])
+	for i := range profiles {
+		d.profiles = append(d.profiles, &profiles[i])
 	}
-	var policies v1alpha1.AgentPolicyList
-	if err := s.Cluster.List(ctx, &policies); err != nil {
+	policies, err := v1alpha1.ListInNamespaces(ctx, s.Cluster, nss, func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
+	if err != nil {
 		warn("AgentPolicies", err)
 	}
-	for i := range policies.Items {
-		d.policies = append(d.policies, &policies.Items[i])
+	for i := range policies {
+		d.policies = append(d.policies, &policies[i])
 	}
 	var campaigns v1alpha1.RedTeamCampaignList
 	if err := s.Cluster.List(ctx, &campaigns); err != nil {
@@ -235,12 +241,12 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 	for i := range campaigns.Items {
 		d.campaigns = append(d.campaigns, &campaigns.Items[i])
 	}
-	var routes v1alpha1.GatewayPolicyList
-	if err := s.Cluster.List(ctx, &routes); err != nil {
+	routes, err := v1alpha1.ListInNamespaces(ctx, s.Cluster, nss, func(l *v1alpha1.GatewayPolicyList) []v1alpha1.GatewayPolicy { return l.Items })
+	if err != nil {
 		warn("GatewayPolicies", err)
 	}
-	for i := range routes.Items {
-		d.routes = append(d.routes, &routes.Items[i])
+	for i := range routes {
+		d.routes = append(d.routes, &routes[i])
 	}
 	var scans v1alpha1.ScanPolicyList
 	if err := s.Cluster.List(ctx, &scans); err != nil {
@@ -257,6 +263,11 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 		d.plugins = append(d.plugins, &plugins.Items[i])
 	}
 	return d, warns
+}
+
+// policyNamespaces are where cluster mode reads the policy kinds (B217).
+func (s *Source) policyNamespaces() []string {
+	return v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, s.PolicyNamespaces...)
 }
 
 func (s *Source) inventory(ctx context.Context) (any, []string) {
@@ -447,12 +458,12 @@ func (s *Source) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
 	if s.Cluster == nil {
 		return nil, console.ErrNotConfigured
 	}
-	var l v1alpha1.AgentQuarantineList
-	if err := s.Cluster.List(ctx, &l); err != nil {
+	items, err := v1alpha1.ListInNamespaces(ctx, s.Cluster, s.policyNamespaces(), func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
+	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.Quarantine, 0, len(l.Items))
-	for _, q := range l.Items {
+	out := make([]domain.Quarantine, 0, len(items))
+	for _, q := range items {
 		d := domain.Quarantine{Agent: q.Spec.Agent, Reason: q.Spec.Reason, Since: q.CreationTimestamp.Time, Source: "crd"}
 		if t, err := time.Parse(time.RFC3339, q.Spec.Until); err == nil {
 			if t.Before(s.now()) {

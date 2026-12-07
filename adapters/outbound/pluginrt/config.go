@@ -32,6 +32,10 @@ type PluginSpec struct {
 	// ShadowPercent is the share of inspections the shadow sees, 1 to 100
 	// (default 100): each shadow adds one plugin call per inspection.
 	ShadowPercent int `json:"shadowPercent,omitempty"`
+	// Sandbox bounds an image-based scanner run by the local container
+	// runtime (user, memory, CPUs, PIDs, /tmp size). Local runtime only: in
+	// the cluster the Pod's securityContext and resources apply.
+	Sandbox Sandbox `json:"sandbox,omitempty"`
 }
 
 // Config is a plugins file (cigua-plugins.yaml).
@@ -67,6 +71,9 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if p.Replaces == p.Name && p.Name != "" {
 			return c, fmt.Errorf("%s: plugin %s cannot replace itself", path, p.Name)
+		}
+		if err := checkSandbox(p); err != nil {
+			return c, fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	return c, nil

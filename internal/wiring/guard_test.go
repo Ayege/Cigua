@@ -81,6 +81,76 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	}
 }
 
+// B192 at match: a request identity that is not a valid SPIFFE id takes no
+// AgentPolicy, not even one for "*". Before, "" and dot-segment, mixed-case
+// or percent-encoded variants matched the glob.
+func TestAgentPolicyMatchesOnlyValidSPIFFEIDs(t *testing.T) {
+	dir := t.TempDir()
+	y := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: support}\nspec:\n  agents: [\"spiffe://acme.dev/ns/support/*\"]\n" +
+		"---\napiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: everyone}\nspec:\n  agents: [\"*\"]\n  defaultAction: flag\n"
+	if err := os.WriteFile(filepath.Join(dir, "ap.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(t.TempDir(), "plugins.yaml")
+	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
+	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, PluginsFile: empty, NoBuiltinDetectors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	for id, want := range map[string]string{
+		"spiffe://acme.dev/ns/support/sa/bot": "support",
+		"spiffe://acme.dev/ns/billing/sa/bot": "everyone",
+		"":                                    "",
+		"bot":                                 "",
+		"spiffe://acme.dev/ns/support/../admin/sa/x": "",
+		"spiffe://acme.dev/ns/support/sa/bot/":       "",
+		"spiffe://ACME.dev/ns/support/sa/bot":        "",
+		"spiffe://acme.dev/ns/support/%2e%2e/x":      "",
+	} {
+		p, ok := g.Engine.AgentPolicy(id)
+		if got := map[bool]string{true: p.Name}[ok]; got != want {
+			t.Errorf("AgentPolicy(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+// B192 at match, A2A: a peer that is not a valid SPIFFE id is no allowed
+// peer, even when allowedPeers' glob would match its text. Real Rego bundle.
+func TestA2APeerMustBeAValidSPIFFEID(t *testing.T) {
+	dir := t.TempDir()
+	y := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: support}\nspec:\n  agents: [\"spiffe://acme.dev/ns/support/*\"]\n" +
+		"  allowedPeers: [\"spiffe://acme.dev/ns/billing/*\"]\n  allow: [{server: \"*\", tool: \"message/*\"}]\n"
+	if err := os.WriteFile(filepath.Join(dir, "ap.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(t.TempDir(), "plugins.yaml")
+	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
+	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, PluginsFile: empty, NoBuiltinDetectors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	const agent = "spiffe://acme.dev/ns/support/sa/bot"
+	pol, ok := g.Engine.AgentPolicy(agent)
+	if !ok {
+		t.Fatal("no policy for the agent")
+	}
+	for peer, want := range map[string]domain.Action{
+		"spiffe://acme.dev/ns/billing/sa/ledger":           domain.ActionAllow,
+		"spiffe://acme.dev/ns/billing/../admin/sa/root":    domain.ActionBlock,
+		"spiffe://acme.dev/ns/billing/%2e%2e/admin/sa/x":   domain.ActionBlock,
+		"spiffe://acme.dev/ns/billing/sa/ledger/":          domain.ActionBlock,
+		"spiffe://acme.dev/ns/billing/sa/ledger?admin=yes": domain.ActionBlock,
+	} {
+		v, err := g.ToolCalls.Decide(context.Background(), g.Engine.Profile(""), pol, domain.ToolCall{RequestID: "r", Agent: agent,
+			Server: peer, Tool: "message/send", Protocol: domain.ProtocolA2A, ArgsInspected: true})
+		if err != nil || v.Action != want {
+			t.Errorf("peer %q: %s %v (err %v), want %s", peer, v.Action, v.Reasons, err, want)
+		}
+	}
+}
+
 // T129 end to end with the real policy bundle: when a detector cannot be
 // reached, a small prompt follows the failure mode (open: flagged), but
 // content larger than one inspection window is blocked. Size never buys a

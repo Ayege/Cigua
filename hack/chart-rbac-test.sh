@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Operator and console RBAC (B217, ADR-0047): ConfigMaps and leases by a Role
+# in the release namespace, the four policy kinds by a Role in each policy
+# namespace, and none of them in a ClusterRole. The console reads the policy
+# kinds from the same namespaces as the operator. Needs helm and python3.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+C=deploy/helm/cigua
+
+# rbac KIND NAME [helm args]: "namespace:resource,resource;..." for every
+# KIND (ClusterRole, Role) called NAME, one line per object.
+rbac() {
+  local kind=$1 name=$2
+  shift 2
+  helm template t "$C" -n cigua-system --set console.enabled=true "$@" | python3 -I -c '
+import sys, re
+kind, name = sys.argv[1], sys.argv[2]
+for d in sys.stdin.read().split("\n---\n"):
+    if not re.search(r"(?m)^kind: %s$" % kind, d) or not re.search(r"(?m)^  name: %s$" % re.escape(name), d):
+        continue
+    ns = re.search(r"(?m)^  namespace: (\S+)$", d)
+    res, block = set(), False
+    for line in d.splitlines():
+        m = re.match(r"^\s*-?\s*resources:\s*(.*)$", line)
+        if m:
+            flow = m.group(1).strip()
+            block = flow == ""  # files/role.yaml lists one per line below
+            res.update(r for r in re.split(r"[\[\],\s]+", flow) if r)
+        elif block and re.match(r"^\s*- [a-z/.]+$", line):
+            res.add(line.split("- ", 1)[1])
+        else:
+            block = False
+    print("%s:%s" % (ns.group(1) if ns else "", ",".join(sorted(res))))' "$kind" "$name"
+}
+has() { [[ ",$2," == *",$1,"* ]]; } # has RESOURCE "ns:a,b,c" (namespace prefix ignored)
+strip() { echo "${1#*:}"; }
+
+fail=0
+check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
+
+op=$(strip "$(rbac ClusterRole cigua-operator)")
+check "operator ClusterRole has no configmaps" '! has configmaps "$op"'
+check "operator ClusterRole has no leases" '! has leases "$op"'
+for k in securityprofiles gatewaypolicies agentpolicies agentquarantines; do
+  check "operator ClusterRole has no $k" "! has $k \"\$op\""
+done
+check "operator ClusterRole keeps pods (quarantine labels in any namespace, ADR-0047)" 'has pods "$op"'
+check "operator ClusterRole keeps workflows (next to each RedTeamCampaign)" 'has workflows "$op"'
+
+role=$(rbac Role cigua-operator)
+check "operator Role in the release namespace: configmaps and leases" '[[ $role == cigua-system:* ]] && has configmaps "$(strip "$role")" && has leases "$(strip "$role")"'
+
+pol=$(rbac Role cigua-operator-policies)
+check "operator reads the policy kinds in the release namespace by default" '[ "$pol" = "cigua-system:agentpolicies,agentquarantines,gatewaypolicies,securityprofiles" ]'
+pol=$(rbac Role cigua-operator-policies --set 'operator.policyNamespaces={policies,platform}')
+check "one operator policy Role per policy namespace" '[ "$(echo "$pol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
+
+con=$(strip "$(rbac ClusterRole cigua-console)")
+for k in securityprofiles gatewaypolicies agentpolicies agentquarantines; do
+  check "console ClusterRole has no $k" "! has $k \"\$con\""
+done
+cpol=$(rbac Role cigua-console-policies --set 'operator.policyNamespaces={policies,platform}')
+check "one console policy Role per policy namespace" '[ "$(echo "$cpol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
+
+# Both Deployments (operator, console) carry the flag, with the same value.
+args() { helm template t "$C" -n cigua-system --set console.enabled=true "$@" | grep -o -- "--policy-namespaces=[^\"' ]*" | sort | tr "\n" " "; }
+check "operator and console get the same policy namespaces (default)" '[ "$(args)" = "--policy-namespaces=cigua-system --policy-namespaces=cigua-system " ]'
+check "operator and console get the same policy namespaces (set)" '[ "$(args --set "operator.policyNamespaces={policies,platform}")" = "--policy-namespaces=policies,platform --policy-namespaces=policies,platform " ]'
+check "a comma-separated string also works, trimmed, without duplicates" '[ "$(args --set "operator.policyNamespaces=policies\, platform\,policies")" = "--policy-namespaces=policies,platform --policy-namespaces=policies,platform " ]'
+spol=$(rbac Role cigua-operator-policies --set 'operator.policyNamespaces=policies\,platform')
+check "a comma-separated string gives one policy Role per namespace" '[ "$(echo "$spol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
+
+[ $fail -eq 0 ] || { echo "==> chart RBAC: FAIL"; exit 1; }
+echo "==> chart RBAC: PASS"

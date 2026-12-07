@@ -30,6 +30,11 @@ type Kubernetes struct {
 	Client      client.Client
 	TrustDomain string // SPIFFE trust domain (default cluster.local)
 	Namespaces  []string
+	// PolicyNamespaces are where AgentPolicies are read to decide whether
+	// an agent is covered: the operator's policy namespaces (ADR-0047,
+	// B217), the only ones the guard loads. Empty:
+	// v1alpha1.DefaultPolicyNamespace.
+	PolicyNamespaces []string
 }
 
 var _ ports.InventorySource = (*Kubernetes)(nil)
@@ -89,8 +94,8 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 	_ = k.Client.List(ctx, &ings)
 	var crbs rbacv1.ClusterRoleBindingList
 	_ = k.Client.List(ctx, &crbs)
-	var aps v1alpha1.AgentPolicyList
-	_ = k.Client.List(ctx, &aps)
+	aps, _ := v1alpha1.ListInNamespaces(ctx, k.Client, v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, k.PolicyNamespaces...),
+		func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
 	var sps v1alpha1.ScanPolicyList
 	_ = k.Client.List(ctx, &sps)
 
@@ -124,7 +129,7 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 		}
 		if kind == domain.AssetAgent {
 			props["agent_policy"] = "none"
-			if agentPolicyCovers(aps.Items, props["spiffe_id"]) {
+			if agentPolicyCovers(aps, props["spiffe_id"]) {
 				props["agent_policy"] = "present"
 			}
 		}
@@ -247,13 +252,8 @@ func clusterAdmin(ns, sa string, crbs []rbacv1.ClusterRoleBinding) bool {
 
 func agentPolicyCovers(aps []v1alpha1.AgentPolicy, id string) bool {
 	for _, ap := range aps {
-		for _, g := range ap.Spec.Agents {
-			if g == id || g == "*" {
-				return true
-			}
-			if strings.HasSuffix(g, "*") && strings.HasPrefix(id, strings.TrimSuffix(g, "*")) {
-				return true
-			}
+		if domain.AgentMatchesAny(ap.Spec.Agents, id) { // as the guard matches (B192)
+			return true
 		}
 	}
 	return false

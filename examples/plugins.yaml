@@ -5,6 +5,9 @@ plugins:
   - {name: pickle, kind: Scanner, command: [cigua-pickle-scanner], kinds: [model]}
   # Build with `docker build -f plugins/upstream-scanners/Dockerfile.modelscan -t cigua/modelscan plugins/upstream-scanners`
   # and pin by digest in production.
-  - {name: modelscan, kind: Scanner, image: cigua/modelscan, kinds: [model], timeoutSeconds: 600}
+  # Containers run non-root with memory, CPU, PID and /tmp limits; the
+  # sandbox block overrides the defaults (plugins/README.md).
+  - {name: modelscan, kind: Scanner, image: cigua/modelscan, kinds: [model], timeoutSeconds: 600,
+     sandbox: {memory: 6g, cpus: "2"}}
   # Runtime detectors (cigua guard, plugin verify):
   - {name: toy, kind: Detector, endpoint: "127.0.0.1:50051"}

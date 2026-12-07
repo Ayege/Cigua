@@ -33,6 +33,7 @@ turns it on.
 |---|---|
 | `--config DIR` | Local mode: SecurityProfile, AgentPolicy, RedTeamCampaign, GatewayPolicy, ScanPolicy and CiguaPlugin YAML |
 | `--cluster` | Cluster mode: CRDs (including GatewayPolicies, ScanPolicies, CiguaPlugins and SkillTrusts), PolicyReports, AgentQuarantines and AgentGrants through your kubeconfig (read-only) |
+| `--policy-namespaces NS[,NS]` | Cluster mode: the namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's `-policy-namespaces` (default `cigua-system`; ADR-0047, B217). The console reads these four kinds only there, so it shows what the guards enforce. The chart passes `operator.policyNamespaces` |
 | `--scan-api URL` | A cigua-guard Scan API, for approvals and the quarantine list. Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
 | `--store-api URL` | The findings store (a guard with `-store-dir`, or `cigua-store`), for findings, the decision log, agent timelines, and alert rules and suppressions (store-mode worker with `-alerts`, ADR-0030). Set `CIGUA_CONSOLE_QUERY_KEY` to a read-only query key (`CIGUA_QUERY_KEYS` on the store) |
 | `--prometheus URL` | Guard verdict and detection counts, and verdicts per hour, for the last 24 hours |
@@ -208,9 +209,12 @@ helm upgrade --install cigua deploy/helm/cigua \
   set the identity header itself.
 - With `store.enabled`, the console searches `cigua-store` with the query key
   in `console.queryKeySecret` (key `key`).
-- RBAC is read-only: `get` and `list` on Cigua CRDs (including
-  AgentQuarantines, AgentGrants, GatewayPolicies, ScanPolicies, CiguaPlugins
-  and SkillTrusts) and PolicyReports.
+- RBAC is read-only: `get` and `list` on Cigua CRDs and PolicyReports. A
+  ClusterRole covers RedTeamCampaigns, AIAssets, AgentGrants, ScanPolicies,
+  CiguaPlugins and SkillTrusts. SecurityProfiles, GatewayPolicies,
+  AgentPolicies and AgentQuarantines are read through a Role in each of
+  `operator.policyNamespaces` (B217), so each one must exist before the
+  install.
 - With `intel.enabled`, the worker syncs OSV advisories for the AI package
   watchlist (`intel.syncAdvisories`, every `intel.interval`) into the intel
   volume, and the console mounts it read-only for Threat intel and the

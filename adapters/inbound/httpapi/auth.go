@@ -136,7 +136,9 @@ func withPrincipal(r *http.Request, p Principal) *http.Request {
 }
 
 // mayActFor reports whether the caller may use agent as the acting identity.
+// A key bound to agents acts only for valid SPIFFE ids its pattern matches
+// (B192).
 func mayActFor(r *http.Request, agent string) bool {
 	p, ok := principalOf(r)
-	return !ok || p.Agents == "" || domain.GlobMatch(p.Agents, agent)
+	return !ok || p.Agents == "" || domain.AgentMatches(p.Agents, agent)
 }
