@@ -77,6 +77,36 @@ Both are audited. An agent identity can't quarantine or release itself.
 With `guard.state: kubernetes`, one `--api` is enough: every replica shares
 the quarantine. With memory state, repeat `--api` for every replica.
 
+### A policy bundle is refused
+Custom Rego rules load only from a signed directory
+([ADR-0045](adr/0045-signed-policy-bundles.md)). When a new bundle is
+refused, the bundle in effect keeps deciding, so nothing fails open, but the
+change you shipped is not running.
+1. Find the reason: `kubectl -n cigua-system get events --field-selector
+   reason=PolicyBundleRefused` (operator), the guard's `/readyz` details
+   (`policy.last_rejected`), its log line `policy reload rejected; keeping
+   the policy bundles in effect`, and `cigua_policy_bundle_rejected_total`
+   by `reason`:
+   - `unsigned`: no `bundle.dsse`, or no trusted key configured.
+   - `signature`: no trusted key signed it.
+   - `contents`: a file is missing, extra or changed since it was signed.
+   - `rollback`: signed before the bundle in effect.
+   - `read`: the directory could not be read.
+2. Reproduce it where the bundle was built: `cigua policy verify DIR --key
+   policy.pub` prints the same reason and compiles the rules.
+3. Fix the cause, then sign the directory again (`cigua policy sign DIR
+   --key policy.key`) and update the ConfigMap. Never set
+   `guard.policyBundle.allowUnsigned` to get past a refusal: it is a
+   coverage gap (CG-POS-027) and turns off the check for every later
+   change too.
+
+A refused older bundle is not a fault: someone (or something) put back a
+bundle signed before the one in effect. The guard keeps the newest
+signed_at it has seen in memory and the operator compares with the bundle it
+rendered, but a guard that restarts with only an old directory on disk
+accepts it. To make sure an old signed bundle never loads again, rotate the
+key (see key rotation).
+
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. The guards
 delete expired approvals, expired runtime grants and their counters every 10
@@ -92,7 +122,8 @@ minutes (one hour of grace). Policy-grant counters are kept.
 | Console query key (`console.queryKeySecret`) | Add a new key to `store.queryKeysSecret`, update the console Secret, roll the console, remove the old key |
 | Console API tokens (`console.apiTokensSecret`, key `tokens`) | Tokens are a comma-separated list. Add the new token, roll the console, move the Backstage proxy, remove the old one |
 | Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
-| Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy. A ScanPolicy keyless `subject` is matched exactly; `subjectRegExp`, for several workflows or branches, must match the whole certificate subject (escape dots). Known gap: only the policy bundle embedded in the binary is signed (B170, [ADR-0045](adr/0045-signed-policy-bundles.md)) |
+| Signing (models, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy. A ScanPolicy keyless `subject` is matched exactly; `subjectRegExp`, for several workflows or branches, must match the whole certificate subject (escape dots) |
+| Policy bundle key (`guard.policyBundle.publicKey`, `--policy-key`) | The value may hold several PEM keys ([ADR-0045](adr/0045-signed-policy-bundles.md)). 1. `cigua keygen --out policy-2`, then append `policy-2.pub` to `publicKey` and `helm upgrade` (the operator and the guard roll and now trust both keys). 2. Sign with `policy-2.key` in CI (`cigua policy sign`) and update the ConfigMap. 3. When `kubectl get events --field-selector reason=PolicyBundleRendered` shows the new bundle, remove the old key from `publicKey` and upgrade again. Every bundle signed with the old key is refused from then on, including replays. Rotate on any suspected key exposure, and when an old signed bundle must never load again (see below) |
 
 ## Backups
 

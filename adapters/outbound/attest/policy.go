@@ -93,7 +93,7 @@ func ReadPolicyDir(dir string) (PolicyDir, error) {
 	if err != nil {
 		return PolicyDir{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }() // read-only: nothing to flush
 	pd := PolicyDir{Name: filepath.Base(filepath.Clean(dir)), Files: map[string][]byte{}}
 	total := 0
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {

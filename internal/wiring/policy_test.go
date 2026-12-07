@@ -216,6 +216,42 @@ func TestGuardRefusesUnsignedPolicyAtStart(t *testing.T) {
 	}
 }
 
+// TestPolicyKeyFileHoldsTheRotation: during a key rotation the trust file
+// (--policy-key, chart guard.policyBundle.publicKey) holds the old and the
+// new key; a bundle signed by either one loads, and once the old key is
+// removed its bundles are refused.
+func TestPolicyKeyFileHoldsTheRotation(t *testing.T) {
+	f := newPolicyFixture(t) // f.signer is the old key
+	f.write("bundle.rego", policyRule("v1"))
+	f.sign(time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	oldPub, err := os.ReadFile(f.pubFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, newPub, err := attest.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := filepath.Join(t.TempDir(), "policy.pub")
+	if err := os.WriteFile(trust, append(append([]byte{}, newPub...), oldPub...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := LoadPolicy([]string{f.dir}, PolicyTrust{Keys: []string{trust}})
+	if err != nil {
+		t.Fatalf("old key second in the trust file: %v", err)
+	}
+	if bs := d.Bundles(); len(bs) != 1 || !bs[0].Signed {
+		t.Fatalf("bundles %+v", bs)
+	}
+	if err := os.WriteFile(trust, newPub, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadPolicy([]string{f.dir}, PolicyTrust{Keys: []string{trust}}); err == nil ||
+		!strings.Contains(err.Error(), "signature not verified") {
+		t.Fatalf("old key removed: %v", err)
+	}
+}
+
 // TestGuardUnsignedPolicyIsACoverageGap (ADR-0018): with
 // --allow-unsigned-policy the directory runs, and the readiness details,
 // the gauge and the published posture findings show CG-POS-027.

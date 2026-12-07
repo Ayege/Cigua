@@ -83,7 +83,7 @@ func (r *PolicyBundleReconciler) Reconcile(ctx context.Context, _ ctrl.Request) 
 	}
 	if !found {
 		out = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
-			Labels: map[string]string{ManagedByLabelKey: "cigua"}}, Data: data, BinaryData: binary}
+			Labels: map[string]string{ManagedByLabelKey: ManagedByValue}}, Data: data, BinaryData: binary}
 		err = r.Client.Create(ctx, out)
 	} else {
 		out.Data, out.BinaryData = data, binary

@@ -246,3 +246,40 @@ func TestReadPolicyDirRefusesEscapes(t *testing.T) {
 		})
 	}
 }
+
+// TestParsePublicKeysForRotation: a key file may hold several PEM public
+// keys, so one chart value or file trusts the old and the new key during a
+// rotation. Any block that is not an ECDSA public key fails the whole file
+// (a pasted private key, a truncated block), and a file with no key fails
+// too.
+func TestParsePublicKeysForRotation(t *testing.T) {
+	_, oldPub, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPriv, newPub, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := append(append([]byte{}, oldPub...), newPub...)
+	keys, err := ParsePublicKeys(both)
+	if err != nil || len(keys) != 2 {
+		t.Fatalf("two keys: %d, %v", len(keys), err)
+	}
+	k0, _ := ParsePublicKey(oldPub)
+	k1, _ := ParsePublicKey(newPub)
+	if KeyID(keys[0]) != KeyID(k0) || KeyID(keys[1]) != KeyID(k1) {
+		t.Fatal("keys out of order or not the ones in the file")
+	}
+	for name, b := range map[string][]byte{
+		"empty":                    nil,
+		"no PEM block":             []byte("not a key\n"),
+		"a private key after one":  append(append([]byte{}, oldPub...), newPriv...),
+		"a truncated public block": append(append([]byte{}, oldPub...), []byte("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n")...),
+		"text after the last key":  append(append([]byte{}, oldPub...), []byte("trailing\n")...),
+	} {
+		if _, err := ParsePublicKeys(b); err == nil {
+			t.Errorf("%s: parsed", name)
+		}
+	}
+}

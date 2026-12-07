@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Signed policy bundles in the chart (ADR-0045, B170): without
 # guard.policyBundle the guard runs the embedded bundle only; with it, the
-# operator renders the bundle and the guard verifies it with the same key;
-# a bundle without a key renders only with allowUnsigned, which the install
-# notes warn about. Needs helm.
+# operator renders the bundle and the guard verifies it with the same key,
+# and a new key (rotation) rolls both; a bundle without a key renders only
+# with allowUnsigned, which the install notes warn about. Needs helm.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -32,6 +32,12 @@ check "guard and operator verify with the key" '[ "$(grep -c -- "-policy-key=/et
 check "the key ConfigMap holds the PEM" 'grep -q "    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" <<<"$out"'
 check "operator renders the named ConfigMap" 'grep -q -- "- --policy-bundle=my-policy$" <<<"$out"'
 check "no allow-unsigned flag by default" '! grep -q -- "allow-unsigned-policy" <<<"$out"'
+printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAF' '-----END PUBLIC KEY-----' >>"$tmp/key2.pub"
+cat "$tmp/key.pub" "$tmp/key2.pub" >"$tmp/both.pub"
+out2=$(render --set guard.policyBundle.configMap=my-policy --set-file guard.policyBundle.publicKey="$tmp/both.pub")
+ann() { grep -o "cigua.dev/policy-key-sha256: [0-9a-f]*" <<<"$1" | sort -u; }
+check "guard and operator pods carry the key digest" '[ "$(grep -c "cigua.dev/policy-key-sha256: " <<<"$out")" = 2 ] && [ "$(ann "$out" | wc -l | tr -d " ")" = 1 ]'
+check "a key change rolls guard and operator (rotation)" '[ -n "$(ann "$out2")" ] && [ "$(ann "$out")" != "$(ann "$out2")" ] && grep -q "    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAF" <<<"$out2"'
 check "no install warning when signed" '! notes --set guard.policyBundle.configMap=my-policy --set-file guard.policyBundle.publicKey="$tmp/key.pub" | grep -q allowUnsigned'
 
 check "a bundle without a key is refused" '! render --set guard.policyBundle.configMap=my-policy >/dev/null && { render --set guard.policyBundle.configMap=my-policy || true; } | grep -q "without guard.policyBundle.publicKey"'

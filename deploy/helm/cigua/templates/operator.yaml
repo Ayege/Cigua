@@ -58,6 +58,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-operator, app.kubernetes.io/part-of: cigua}
+      {{- if and .Values.guard.enabled .Values.guard.policyBundle.configMap .Values.guard.policyBundle.publicKey }}
+      # The operator reads the trusted key at start: a new key (rotation) rolls it.
+      annotations: {cigua.dev/policy-key-sha256: {{ .Values.guard.policyBundle.publicKey | trim | sha256sum }}}
+      {{- end }}
     spec:
       serviceAccountName: cigua-operator
       containers:
