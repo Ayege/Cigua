@@ -149,7 +149,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	case f == FormatJSON && errors.Is(err, errMalformed):
 		// An unknown API whose body only starts like JSON: plain text.
 		f, out.Format = FormatText, FormatText
-		p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
+		p = &parsed{format: FormatText, segments: textSegments(domain.DirectionPrompt, body)}
 	default:
 		// A JSON API body the guard cannot read the way the upstream will
 		// (malformed, duplicate keys, a loose JSON-RPC envelope): never
@@ -267,7 +267,18 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	case isSSE(contentType, body):
 		events := sseEvents(body)
 		if len(events) > 0 || !looksJSON(body) {
-			return parseStream(reqFormat, events)
+			p, err := parseStream(reqFormat, events)
+			if err == nil && !strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+				// Only the bytes said stream: a client that trusts the label
+				// reads the whole body as text, lines outside events included
+				// (B203, FuzzCanaryReply).
+				dir := domain.DirectionResponse
+				if reqFormat == FormatMCP {
+					dir = domain.DirectionToolResult
+				}
+				p.segments = append(p.segments, segment{dir: dir, text: string(body)})
+			}
+			return p, err
 		}
 		// Labelled a stream but a JSON document with no events: read it as
 		// a document, as a client that ignores the label does (B146).
@@ -296,7 +307,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	if reqFormat == FormatMCP {
 		dir = domain.DirectionToolResult // what an MCP server returns is a tool result: untrusted
 	}
-	return &parsed{format: FormatText, segments: []segment{{dir: dir, text: string(body)}}}, nil
+	return &parsed{format: FormatText, segments: textSegments(dir, body)}, nil
 }
 
 // claimsJSON reports a body that some client reads as a JSON document: it

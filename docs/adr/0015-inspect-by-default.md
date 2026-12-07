@@ -106,12 +106,30 @@ call under a made-up name, and tool calls from identities with no
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
-places where the code does not yet meet this decision:
+places where the code does not yet meet this decision. All of them are
+closed now (below).
 
-- **§1:** top-level JSON strings are not walked (B149).
-- **§8:** `FuzzCanary` fuzzes requests only (B203). The `bypass_test.go`
-  cases that could not fail (`esc()` replaced each word with itself) were
-  fixed on 2026-12-06, with `TestEscEscapes` as the mutation check.
+Closed on 2026-12-07:
+
+- **§8, replies (B203):** `FuzzCanaryReply` checks the property for
+  replies: if a client reads a string with the marker (a JSON document, an
+  NDJSON line, a WHATWG event of a reply labelled `text/event-stream`, or
+  the body as text), the reply is blocked or held, or a detector saw the
+  marker. Its oracle shares no code with the guard's parsers
+  (`TestReplyTextsOracle`); its one exclusion is the Responses echo of
+  `instructions` and `tools` (§3). It runs in `make fuzz` and the fuzz
+  gate. It found three gaps, now fixed:
+  - a line of spaces ended an SSE event, so a JSON document split there
+    was read as raw text with its escapes undecoded; only an empty line
+    ends an event now, and a `data` line without a colon adds an empty
+    line, as WHATWG says. `TestSSEFramingWHATWG` is a hand-written table
+    (it replaces a test whose expected value repeated the code's rule);
+  - a reply sniffed as SSE without the `text/event-stream` label skipped
+    the lines outside events, which a client that trusts the label reads;
+    the whole body is now inspected as text too;
+  - top-level JSON strings (§1, B149): a body, SSE event or NDJSON line
+    that is one JSON string is inspected, decoded. On a path with no
+    format, the decoded text is inspected next to the raw body.
 
 Closed on 2026-12-06 (medium fixes):
 
