@@ -16,7 +16,8 @@ type CatalogEntry struct {
 	Category        Category
 	DefaultSeverity Severity
 	OCSFClass       int      // OCSF class_uid, e.g. 2004 Detection Finding
-	OWASPLLM        []string // OWASP Top 10 for LLM Applications 2025, e.g. LLM01:2025
+	OWASPLLM        []string // OWASP Top 10 for LLM Applications 2025, e.g. LLM01:2025 (kept for existing reports)
+	OWASPLLM2026    []string // OWASP Top 10 for LLM Applications 2026, e.g. LLM03:2026
 	OWASPAgentic    []string // OWASP Top 10 for Agentic Applications, e.g. ASI01
 	ATLAS           []string // MITRE ATLAS technique ids, e.g. AML.T0051
 	Directions      []Direction

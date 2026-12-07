@@ -85,7 +85,7 @@ func Decode(b []byte) (domain.Finding, error) {
 		case "action":
 			s, _ := v.(string)
 			f.Action, _ = domain.ParseAction(s)
-		case "detection_id", "owasp_llm", "owasp_agentic", "mitre_atlas":
+		case "detection_id", "owasp_llm", "owasp_llm_2026", "owasp_agentic", "mitre_atlas":
 			// derived from the catalog, not stored as attributes
 		case "line":
 			if n, ok := v.(float64); ok {

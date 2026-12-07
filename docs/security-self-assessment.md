@@ -65,8 +65,8 @@ This is the project's own assessment; it does not replace a third-party audit.
 
 ## Project compliance
 
-No formal compliance claims. Mappings: OWASP Top 10 for LLM 2025, OWASP
-Agentic Top 10, MITRE ATLAS (catalog), OCSF 1.8 (findings).
+No formal compliance claims. Mappings: OWASP Top 10 for LLM 2025 and 2026,
+OWASP Agentic Top 10, MITRE ATLAS (catalog), OCSF 1.8 (findings).
 
 ## Secure development practices
 
