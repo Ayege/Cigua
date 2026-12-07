@@ -38,8 +38,8 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 | 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | Kyverno and SPIRE charts are unpinned | B176 |
 | 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
-| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone. A sampling plugin reports clean, and an empty reply reads as clean | B178, B181, B185, B43 |
-| 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone, and the "not inspected" errors of ml-detectors and Coraza count toward it. An empty reply reads as clean | B178, B181, B43 |
+| 11 | Shared by the guard, Bench and the agent-config scanner so all see the same text | Bench windows differently from the guard. Missing invisible characters (the scanner strips the Hangul fillers itself until B182) and confusables. Base64 inside compact JSON is not decoded | B182–B184, B186 |
 | Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
 
 The guard's own edge is not one of the areas above, but every area depends
@@ -260,14 +260,28 @@ Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
 - A detector that is unreachable stays listed, so calls to it fail and the
   route's failure mode applies; it is never silently dropped.
 - Degraded plugins are reported (ADR-0019) and shown in coverage.
+- A plugin reads all of its input or fails the call with "not inspected"
+  (SEC-26, until ADR-0046's `uninspected` field exists): ml-detectors
+  classifies every window and splits a window until each model reads it
+  whole, and refuses input over `CIGUA_MAX_INPUT_CHARS`; Coraza refuses a
+  body with more JSON leaves than `SecArgumentsLimit` and fails on rule
+  200004/200005. Sampling is an explicit opt-in (`CIGUA_WINDOW_MODE=sample`).
+
+Tests: `plugins/ml-detectors/test_detector.py` (`test_windows_cover_all`,
+`test_dense_window_is_split_to_the_token_budget`,
+`test_oversized_input_is_not_inspected`),
+`plugins/coraza-detector/detector/limits_test.go` (`TestArgumentsLimit`,
+`TestRule200005FailsTheCall`).
 
 ## 11. Content normalization and decoding
 
-`core/app/normalize.go`, `mutate.go`, `cipher.go`.
+`core/app/normalize.go`, `visible.go`, `mutate.go`, `cipher.go`.
 
-- Linear time on any input; shared by the guard and Bench so both see the
-  same text.
+- Linear time on any input; shared by the guard, Bench and the agent-config
+  scanner (`app.VisibleText`) so all see the same text.
 - Decoding (ROT13, reversed, encodings) only adds text to inspect; it never
   removes what the original showed.
 
-Tests: `core/app/normalize_test.go`, `cipher_test.go`, `make fuzz`.
+Tests: `core/app/normalize_test.go`, `visible_test.go`, `cipher_test.go`,
+`plugins/agent-config-scanner/rules/evasion_test.go` (`TestVisibleMatchesCore`),
+`make fuzz`.

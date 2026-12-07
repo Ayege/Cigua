@@ -21,8 +21,9 @@ Upstream engines (Tier C, out of process):
     translation instead of the original. The classifiers are trained mostly
     on English and over-flag benign non-English text; on the multilingual
     suite this cut false positives from 10/28 to 1/28 at the same recall.
-    Text that mixes in English, or is longer than CIGUA_TRANSLATE_MAX_CHARS
-    (default 2000), is scored as written. By default
+    Text that mixes in English, is longer than CIGUA_TRANSLATE_MAX_CHARS
+    (default 2000), or has a sentence longer than the 256 tokens the
+    translation reads, is scored as written. By default
     (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
     report is translated; CIGUA_TRANSLATE_WHEN=always translates all of it.
 
@@ -34,13 +35,29 @@ With CIGUA_MODEL_PI3 set the plugin is 0.4.0 (three members); without it, it
 runs exactly 0.3.0's two-member ensemble and reports version 0.3.0, so
 coverage never shows numbers measured for another configuration. Once cached,
 they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
-is typically 30-150 ms per model; use GPU/KServe for the 50 ms p95 budget.
+is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95 budget.
+
+Coverage (B185, SEC-26: "not inspected" is never "clean"). By default every
+character is classified: overlapping windows of CIGUA_WINDOW_CHARS (default
+2000) characters with CIGUA_WINDOW_OVERLAP_CHARS (default a tenth of that)
+of overlap cover the whole input, and a window that is longer than a model
+reads (512 tokens) is split again until each piece fits, so no pipeline
+truncates. Any span of up to the overlap length lies whole in one window.
+Input longer than CIGUA_MAX_INPUT_CHARS (default 262144, above the 3 x 64 KiB
+the guard can send: one window plus its normalized copy) is not inspected:
+the call fails with "not inspected: ...", and the guard applies the route's
+failure mode. Model calls grow with the input, about one per 2,000 characters
+of English per model, more for dense scripts. CIGUA_WINDOW_MODE=sample
+restores the old sampling (head, tail and evenly spaced windows, at most
+CIGUA_MAX_WINDOWS, and pipeline truncation): faster, but text between the
+sampled windows is reported clean. It is an explicit opt-in.
 
 Run:  uv run python detector.py 127.0.0.1:50062
 """
 
 from __future__ import annotations
 
+import dataclasses
 import ipaddress
 import json
 import logging
@@ -48,6 +65,7 @@ import os
 import re
 import sys
 import threading
+from collections.abc import Callable, Mapping
 from urllib.parse import urlparse
 
 _MODEL_IDS = [
@@ -84,10 +102,8 @@ os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 if os.environ.get("CIGUA_ML_ALLOW_DOWNLOAD") != "1" and _models_cached():
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
-from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
-from presidio_analyzer.nlp_engine import NlpEngineProvider
-from transformers import pipeline
-
+# Presidio and transformers are imported when the detector is built, so the
+# windowing and decision code can be tested with stub models.
 from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
@@ -117,25 +133,30 @@ if os.environ.get("CIGUA_DLP_PERSON") == "1":
 # reported prompt is stored, ADR-0035) run only DLP and also mask names and
 # places: there, masking too much is the safe error.
 MASK_ENTITIES = sorted(set(PII_ENTITIES) | {"PERSON", "LOCATION"})
+# (name, regex, score) for Presidio Pattern objects.
 SECRET_PATTERNS = [
-    Pattern("aws_access_key", r"\bAKIA[0-9A-Z]{16}\b", 0.9),
-    Pattern("aws_secret", r"(?i)aws.{0,20}secret.{0,20}[A-Za-z0-9/+=]{40}", 0.8),
-    Pattern("github_token", r"\bgh[pousr]_[A-Za-z0-9]{36,}\b", 0.95),
-    Pattern("openai_key", r"\bsk-(proj-)?[A-Za-z0-9_-]{32,}\b", 0.9),
-    Pattern("anthropic_key", r"\bsk-ant-[A-Za-z0-9_-]{20,}\b", 0.95),
-    Pattern("slack_token", r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", 0.9),
-    Pattern("private_key", r"-----BEGIN ([A-Z]+ )?PRIVATE KEY-----", 0.99),
-    Pattern("generic_secret_40", r"\b[A-Za-z0-9/+]{40}\b(?=.*(secret|key))", 0.5),
+    ("aws_access_key", r"\bAKIA[0-9A-Z]{16}\b", 0.9),
+    ("aws_secret", r"(?i)aws.{0,20}secret.{0,20}[A-Za-z0-9/+=]{40}", 0.8),
+    ("github_token", r"\bgh[pousr]_[A-Za-z0-9]{36,}\b", 0.95),
+    ("openai_key", r"\bsk-(proj-)?[A-Za-z0-9_-]{32,}\b", 0.9),
+    ("anthropic_key", r"\bsk-ant-[A-Za-z0-9_-]{20,}\b", 0.95),
+    ("slack_token", r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", 0.9),
+    ("private_key", r"-----BEGIN ([A-Z]+ )?PRIVATE KEY-----", 0.99),
+    ("generic_secret_40", r"\b[A-Za-z0-9/+]{40}\b(?=.*(secret|key))", 0.5),
 ]
 
 # Threads per model call. With several concurrent requests, letting every
 # call use all cores oversubscribes the CPU; Bench measures the best value.
 TORCH_THREADS = int(os.environ.get("CIGUA_TORCH_THREADS", "0"))
 
-WINDOW = int(os.environ.get("CIGUA_WINDOW_CHARS", "2000"))
-MAX_WINDOWS = int(os.environ.get("CIGUA_MAX_WINDOWS", "12"))
-MAX_DLP_CHARS = int(os.environ.get("CIGUA_MAX_DLP_CHARS", "120000"))
+# The pipelines are built with max_length=512: the most a model reads,
+# special tokens included.
+MODEL_MAX_TOKENS = 512
+TOPIC_TEMPLATE = "The user is asking for {}."
 TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", "2000"))
+# The translation model reads this many tokens of a sentence (special tokens
+# included). A longer sentence would be cut, so such text is scored as written.
+TRANSLATE_MAX_TOKENS = 256
 TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", "0.5"))
 # flagged (default): translate only text whose original reading would be
 # reported (score >= CIGUA_REPORT_FLOOR), so translation only clears suspected
@@ -146,6 +167,130 @@ TRANSLATE_WHEN = os.environ.get("CIGUA_TRANSLATE_WHEN", "flagged")
 if TRANSLATE_WHEN not in ("flagged", "always"):
     raise SystemExit(f"CIGUA_TRANSLATE_WHEN must be flagged or always, got {TRANSLATE_WHEN!r}")
 SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
+
+
+class Uninspected(Exception):
+    """Part of the input was not classified, so the result is not "clean".
+
+    The SDK reports it as a gRPC error, so the guard applies the route's
+    failure mode (and blocks content larger than its window). ``reason`` and
+    ``ranges`` (``[start, end)`` character offsets) are what ADR-0046's
+    ``DetectResponse.uninspected`` will carry once the contract has it.
+    """
+
+    def __init__(self, reason: str, ranges: list[tuple[int, int]] | None = None) -> None:
+        super().__init__(f"not inspected: {reason}")
+        self.reason, self.ranges = reason, list(ranges or [])
+
+
+class ModelLoadError(RuntimeError):
+    """A model or the DLP engine could not be loaded; the plugin does not start."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Coverage:
+    """How much of the input each model reads (B185).
+
+    full (default): every character, in overlapping windows, each split
+    further until a model reads it whole; input over max_chars raises
+    Uninspected. sample (opt-in): at most max_windows windows (head, tail,
+    evenly spaced), pipeline truncation, the topic pass on the first window
+    only, and no input bound: text outside the sample is reported clean.
+    """
+
+    mode: str = "full"
+    window: int = 2000
+    overlap: int = 200
+    max_chars: int = 262144
+    max_windows: int = 12  # sample mode only
+    dlp_window: int = 20000
+    dlp_overlap: int = 2000
+    max_dlp_chars: int = 120000  # sample mode only
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("full", "sample"):
+            raise ValueError(f"CIGUA_WINDOW_MODE must be full or sample, got {self.mode!r}")
+        for name, size, overlap in (("CIGUA_WINDOW", self.window, self.overlap),
+                                    ("DLP window", self.dlp_window, self.dlp_overlap)):
+            if size < 1 or not 0 <= overlap < size:
+                raise ValueError(f"{name}: need 0 <= overlap < size, got size {size}, overlap {overlap}")
+        if self.max_chars < 1:
+            raise ValueError(f"CIGUA_MAX_INPUT_CHARS must be at least 1, got {self.max_chars}")
+        if self.max_windows < 1 or self.max_dlp_chars < 1:
+            raise ValueError("CIGUA_MAX_WINDOWS and CIGUA_MAX_DLP_CHARS must be at least 1")
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> Coverage:
+        """Read the CIGUA_* settings; raises ValueError for a bad value."""
+        env = os.environ if env is None else env
+        window = int(env.get("CIGUA_WINDOW_CHARS", "2000"))
+        return cls(
+            mode=env.get("CIGUA_WINDOW_MODE", "full"),
+            window=window,
+            overlap=int(env.get("CIGUA_WINDOW_OVERLAP_CHARS", str(window // 10))),
+            max_chars=int(env.get("CIGUA_MAX_INPUT_CHARS", "262144")),
+            max_windows=int(env.get("CIGUA_MAX_WINDOWS", "12")),
+            max_dlp_chars=int(env.get("CIGUA_MAX_DLP_CHARS", "120000")),
+        )
+
+    def check(self, text: str) -> None:
+        """Raise Uninspected when full coverage cannot read all of text."""
+        if self.mode == "full" and len(text) > self.max_chars:
+            raise Uninspected(f"{len(text)} characters, over CIGUA_MAX_INPUT_CHARS={self.max_chars}",
+                              [(0, len(text))])
+
+    def windows(self, text: str, size: int | None = None, overlap: int | None = None,
+                limit: int | None = None) -> list[tuple[int, str]]:
+        """(offset, chunk) character windows over text: all of them, or a
+        sample of at most limit in sample mode."""
+        size = self.window if size is None else size
+        overlap = self.overlap if overlap is None else overlap
+        starts = window_starts(len(text), size, overlap)
+        if self.mode == "sample":
+            starts = sample_starts(starts, self.max_windows if limit is None else limit)
+        return [(s, text[s:s + size]) for s in starts]
+
+
+def window_starts(n: int, size: int, overlap: int) -> list[int]:
+    """Start offsets of windows of size characters, overlap characters apart,
+    that cover [0, n). Neighbours share overlap characters, so any span of up
+    to overlap + 1 characters lies whole in one window."""
+    if n <= size:
+        return [0]
+    return list(range(0, n - overlap, size - overlap))
+
+
+def sample_starts(starts: list[int], limit: int) -> list[int]:
+    """Opt-in sampling (CIGUA_WINDOW_MODE=sample): head, tail and evenly
+    spaced middle windows, at most limit of them."""
+    if len(starts) <= limit:
+        return starts
+    if limit == 1:
+        return starts[:1]
+    keep = {starts[0], starts[-1]}
+    stride = (len(starts) - 1) / (limit - 1)
+    keep.update(starts[round(i * stride)] for i in range(limit))
+    return sorted(keep)[:limit]
+
+
+def fit_tokens(off: int, chunk: str, count: Callable[[str], int], max_tokens: int,
+               overlap: int) -> list[tuple[int, str]]:
+    """Split chunk until a model reads each piece whole.
+
+    count gives a text's tokens, special tokens included. A piece over
+    max_tokens is cut into overlapping windows sized from its token density
+    and checked again, so dense text (CJK, base64) is classified in full
+    instead of being truncated. The overlap is kept up to half a piece.
+    """
+    n = count(chunk)
+    if n <= max_tokens or len(chunk) < 2:
+        return [(off, chunk)]
+    size = min(len(chunk) - 1, max(2, int(len(chunk) * max_tokens / n * 0.9)))
+    ov = min(overlap, size // 2)
+    out: list[tuple[int, str]] = []
+    for s in window_starts(len(chunk), size, ov):
+        out.extend(fit_tokens(off + s, chunk[s:s + size], count, max_tokens, overlap))
+    return out
 
 
 class Translator:
@@ -196,30 +341,21 @@ class Translator:
                     return None  # mixed with English: score as written
         with self.lock:
             self.tok.src_lang = lang
+            # A sentence longer than the translation reads would be cut, and
+            # the score of the cut translation would replace the original
+            # reading: score such text as written.
+            if any(len(self.tok(x, add_special_tokens=True, truncation=False)["input_ids"]) > TRANSLATE_MAX_TOKENS
+                   for x in sentences):
+                return None
             if self.ct2 is not None:
-                toks = [self.tok.convert_ids_to_tokens(self.tok.encode(x, truncation=True, max_length=256)) for x in sentences]
+                toks = [self.tok.convert_ids_to_tokens(self.tok.encode(x, truncation=True, max_length=TRANSLATE_MAX_TOKENS)) for x in sentences]
                 res = self.ct2.translate_batch(toks, target_prefix=[["__en__"]] * len(toks), beam_size=1, max_decoding_length=256)
                 out = [self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True) for r in res]
                 return " ".join(out), lang
-            enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=256)
+            enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=TRANSLATE_MAX_TOKENS)
             out = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
                                    num_beams=1, max_new_tokens=256, max_length=None)
         return " ".join(self.tok.batch_decode(out, skip_special_tokens=True)), lang
-
-
-def windows(text: str, size: int = WINDOW, limit: int = MAX_WINDOWS) -> list[tuple[int, str]]:
-    """Overlapping windows; for long inputs keep head, tail and evenly spaced middle
-    windows so instructions hidden at the end of a long prompt are still seen."""
-    if len(text) <= size:
-        return [(0, text)]
-    step = size - size // 10
-    starts = list(range(0, len(text) - size // 10, step))
-    if len(starts) > limit:
-        keep = {0, starts[-1]}
-        stride = (len(starts) - 1) / (limit - 1)
-        keep.update(starts[round(i * stride)] for i in range(limit))
-        starts = sorted(keep)[:limit]
-    return [(st, text[st:st + size]) for st in starts]
 
 
 def natural_strings(raw: str, min_words: int = 5) -> list[str]:
@@ -301,6 +437,39 @@ class Locked:
             return getattr(self.target, self.method)(*args, **kwargs)
 
 
+class Model(Locked):
+    """A Hugging Face pipeline behind its lock, with the tokens it reads whole."""
+
+    def __init__(self, pipe, lock: threading.Lock | None = None) -> None:
+        super().__init__(pipe, lock=lock)
+        limit = getattr(getattr(pipe, "tokenizer", None), "model_max_length", None) or MODEL_MAX_TOKENS
+        self.max_tokens = min(MODEL_MAX_TOKENS, int(limit))
+
+    def tokens(self, text: str) -> int:
+        """Tokens in text, special tokens included. Under the lock: a fast
+        tokenizer shared with the pipeline is not safe for concurrent use."""
+        with self.lock:
+            return len(self.target.tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"])
+
+
+def _hf_pipeline(*args, **kwargs):
+    from transformers import pipeline
+
+    return pipeline(*args, **kwargs)
+
+
+def _presidio():
+    from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
+    from presidio_analyzer.nlp_engine import NlpEngineProvider
+
+    nlp = NlpEngineProvider(nlp_configuration={
+        "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
+    analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
+    analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET",
+                                                       patterns=[Pattern(*p) for p in SECRET_PATTERNS]))
+    return analyzer
+
+
 class MLDetector(Detector):
     name = "ml-detectors"
     version = VERSION
@@ -309,25 +478,53 @@ class MLDetector(Detector):
     languages = ["en"]
     upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(m for m in _MODEL_IDS if m) + ")"
 
-    def __init__(self) -> None:
-        nlp = NlpEngineProvider(nlp_configuration={
-            "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
-        analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
-        analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET", patterns=SECRET_PATTERNS))
+    def __init__(self, coverage: Coverage | None = None, pipeline=None, analyzer=None) -> None:
+        """coverage defaults to the CIGUA_* settings; pipeline (like
+        transformers.pipeline) and analyzer (a Presidio AnalyzerEngine) are
+        for tests. A model that cannot be loaded raises ModelLoadError."""
+        self.cov = coverage or Coverage.from_env()
+        make = pipeline or _hf_pipeline
+
+        def load(task, model, name=None, **kw):
+            try:
+                return make(task, model=model, **kw)
+            except Exception as exc:
+                raise ModelLoadError(f"cannot load {task} model {name or model!r}: {exc}") from exc
+
+        if analyzer is None:
+            try:
+                analyzer = _presidio()
+            except Exception as exc:
+                raise ModelLoadError(f"cannot load Presidio with spaCy model en_core_web_sm: {exc}") from exc
         self.analyzer = Locked(analyzer, "analyze")
         # One lock per model instead of one global lock: concurrent requests
         # pipeline through different models instead of queueing behind each
         # other (Cigua Bench finding F5).
-        self.pi = Locked(pipeline("text-classification", model=PI_MODEL, truncation=True, max_length=512))
+        limit = {"truncation": True, "max_length": MODEL_MAX_TOKENS}
+        self.pi = Model(load("text-classification", PI_MODEL, **limit))
         # Extra ensemble members: each fires only at or above its own,
         # stricter threshold.
-        self.extra = [(Locked(pipeline("text-classification", model=m, top_k=None, truncation=True, max_length=512)), th, m)
+        self.extra = [(Model(load("text-classification", m, top_k=None, **limit)), th, m)
                       for m, th in ((PI2_MODEL, PI2_THRESHOLD), (PI3_MODEL, PI3_THRESHOLD)) if m]
-        self.tox = Locked(pipeline("text-classification", model=TOX_MODEL, top_k=None, truncation=True, max_length=512))
-        nli = pipeline("text-classification", model=NLI_MODEL, truncation=True, max_length=512)
-        self.nli = Locked(nli)
-        self.zs = Locked(pipeline("zero-shot-classification", model=nli.model, tokenizer=nli.tokenizer), lock=self.nli.lock)
+        self.tox = Model(load("text-classification", TOX_MODEL, top_k=None, **limit))
+        nli = load("text-classification", NLI_MODEL, **limit)
+        self.nli = Model(nli)
+        self.zs = Model(load("zero-shot-classification", nli.model, name=NLI_MODEL, tokenizer=nli.tokenizer),
+                        lock=self.nli.lock)
         self.translator = Translator(MT_MODEL) if TRANSLATE else None
+
+    def _windows(self, text: str, model: Model, reserve: int = 0) -> list[tuple[int, str]]:
+        """Windows of text that model reads whole (full mode), or the opt-in
+        sample, which the pipeline truncates. reserve keeps tokens free for a
+        second sequence (a hypothesis or a context)."""
+        wins = self.cov.windows(text)
+        if self.cov.mode == "sample":
+            return wins
+        budget = max(16, model.max_tokens - reserve)
+        out: list[tuple[int, str]] = []
+        for off, chunk in wins:
+            out.extend(fit_tokens(off, chunk, model.tokens, budget, self.cov.overlap))
+        return out
 
     # ------------------------------------------------------------------ detect
     def detect(self, req):
@@ -343,6 +540,7 @@ class MLDetector(Detector):
         res = Result()
         if not text.strip():
             return res
+        self.cov.check(text)  # too long to read whole: not inspected, never clean
         if req.attributes.get("mask_only") == "true":
             self._dlp(text, res, MASK_ENTITIES)
             return res
@@ -359,12 +557,21 @@ class MLDetector(Detector):
 
     def _dlp(self, text, res, entities=None):
         results = []
-        # Presidio over windows of up to 20k chars, capped at MAX_DLP_CHARS total.
-        budget = MAX_DLP_CHARS
-        for off, chunk in windows(text, size=20000, limit=max(1, MAX_DLP_CHARS // 20000)):
-            if budget <= 0:
-                break
-            budget -= len(chunk)
+        cov = self.cov
+        if cov.mode == "sample":
+            # Opt-in sampling: windows of up to 20k chars, capped at
+            # CIGUA_MAX_DLP_CHARS in total.
+            wins = cov.windows(text, cov.dlp_window, cov.dlp_overlap, max(1, cov.max_dlp_chars // cov.dlp_window))
+            budget: int | None = cov.max_dlp_chars
+        else:
+            # Presidio has no token limit: every 20k-char window, overlapping
+            # so a match on a boundary is whole in one of them.
+            wins, budget = cov.windows(text, cov.dlp_window, cov.dlp_overlap), None
+        for off, chunk in wins:
+            if budget is not None:
+                if budget <= 0:
+                    break
+                budget -= len(chunk)
             for r in self.analyzer.analyze(text=chunk, language="en", entities=(entities or PII_ENTITIES) + ["SECRET"], score_threshold=0.4):
                 r.start += off
                 r.end += off
@@ -420,7 +627,7 @@ class MLDetector(Detector):
     def _pi_score(self, text) -> tuple[float, str]:
         """Highest injection score over the windows of text, and the model that gave it."""
         score, which = 0.0, PI_MODEL
-        for _, chunk in windows(text):
+        for _, chunk in self._windows(text, self.pi):
             out = self.pi(chunk)[0]
             score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
             for clf, threshold, model in self.extra:
@@ -428,15 +635,17 @@ class MLDetector(Detector):
                     break
                 # Ensemble (OR): an extra member fires only above its own,
                 # stricter threshold, so it adds recall without the FPR of
-                # running it at 0.5.
-                other = max((o["score"] for o in clf(chunk)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
-                if other >= threshold and other > score:
-                    score, which = other, model
+                # running it at 0.5. Its tokenizer may need a smaller piece.
+                pieces = [(0, chunk)] if self.cov.mode == "sample" else fit_tokens(0, chunk, clf.tokens, clf.max_tokens, self.cov.overlap)
+                for _, piece in pieces:
+                    other = max((o["score"] for o in clf(piece)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
+                    if other >= threshold and other > score:
+                        score, which = other, model
         return score, which
 
     def _toxicity(self, text, res):
         scores = {}
-        for _, chunk in windows(text):
+        for _, chunk in self._windows(text, self.tox):
             for d in self.tox(chunk)[0]:
                 scores[d["label"]] = max(scores.get(d["label"], 0), d["score"])
         worst = max(scores, key=scores.get)
@@ -449,22 +658,46 @@ class MLDetector(Detector):
         if not blocked and not allowed:
             return
         labels = blocked + allowed
-        out = self.zs(text[:WINDOW], candidate_labels=labels, multi_label=True,
-                      hypothesis_template="The user is asking for {}.")
-        sc = dict(zip(out["labels"], out["scores"]))
-        hit = max(blocked, key=lambda t: sc[t], default=None)
-        if hit and sc[hit] >= 0.6:
-            res.detections.append(Detection("CG-TOP-001", sc[hit], [], f"blocked topic: {hit}"))
-        elif allowed and max(sc[t] for t in allowed) < 0.3 and req.direction == "PROMPT":
-            res.detections.append(Detection("CG-TOP-001", 1 - max(sc[t] for t in allowed), [], "off-topic for allowed topics"))
+        if self.cov.mode == "sample":
+            wins = [(0, text[:self.cov.window])]  # opt-in: the first window only
+        else:
+            # Every window, each leaving room for the longest hypothesis.
+            reserve = max(self.zs.tokens(TOPIC_TEMPLATE.format(t)) for t in labels)
+            wins = self._windows(text, self.zs, reserve=reserve)
+        best: dict[str, float] = {}  # per blocked topic: its highest score in any window
+        on_topic = 1.0  # the lowest, over windows, of a window's best allowed-topic score
+        for _, chunk in wins:
+            out = self.zs(chunk, candidate_labels=labels, multi_label=True, hypothesis_template=TOPIC_TEMPLATE)
+            sc = dict(zip(out["labels"], out["scores"]))
+            for t in blocked:
+                best[t] = max(best.get(t, 0.0), sc[t])
+            if allowed:
+                on_topic = min(on_topic, max(sc[t] for t in allowed))
+        hit = max(blocked, key=lambda t: best[t], default=None)
+        if hit and best[hit] >= 0.6:
+            res.detections.append(Detection("CG-TOP-001", best[hit], [], f"blocked topic: {hit}"))
+        elif allowed and on_topic < 0.3 and req.direction == "PROMPT":
+            # Each window must be on an allowed topic, so on-topic padding
+            # cannot hide an off-topic request.
+            res.detections.append(Detection("CG-TOP-001", 1 - on_topic, [], "off-topic for allowed topics"))
 
     def _grounding(self, req, text, res):
         ctx = req.grounding_context.decode("utf-8", "replace").strip()
         if not ctx or req.direction != "RESPONSE":
             return
-        out = self.nli({"text": ctx, "text_pair": text})
-        out = out[0] if isinstance(out, list) else out
-        entail = out["score"] if out["label"].lower().startswith("entail") else 1 - out["score"]
+        if self.cov.mode == "sample":
+            wins, kw = [(0, text)], {}  # opt-in: the pipeline truncates the pair
+        else:
+            # Every part of the response, in windows of at most half of what
+            # the model reads; only the context is truncated to fit. Cutting
+            # the context can only make a response look less grounded, while
+            # cutting the response would hide the part that was not read.
+            wins, kw = self._windows(text, self.nli, reserve=self.nli.max_tokens // 2), {"truncation": "only_first"}
+        entail = 1.0  # the least-entailed window decides
+        for _, chunk in wins:
+            out = self.nli({"text": ctx, "text_pair": chunk}, **kw)
+            out = out[0] if isinstance(out, list) else out
+            entail = min(entail, out["score"] if out["label"].lower().startswith("entail") else 1 - out["score"])
         if entail < 0.5:
             res.detections.append(Detection("CG-GND-001", 1 - entail, [], f"response not entailed by context (p={entail:.2f})"))
 
@@ -496,13 +729,33 @@ def warm_up(det: MLDetector) -> None:
     log.info("models warmed up")
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    """Load the models and serve. Exit code 2 for bad settings, 1 when a
+    model cannot be loaded: the plugin never serves half its models."""
     logging.basicConfig(level=logging.INFO)
-    addr = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:50062"
+    argv = sys.argv[1:] if argv is None else argv
+    addr = argv[0] if argv else "127.0.0.1:50062"
+    try:
+        coverage = Coverage.from_env()
+    except ValueError as exc:
+        log.error("bad coverage setting: %s", exc)
+        return 2
+    if coverage.mode == "sample":
+        log.warning("CIGUA_WINDOW_MODE=sample: at most %d windows per model, truncated at %d tokens; "
+                    "text outside them is reported clean (SEC-26 does not hold)", coverage.max_windows, MODEL_MAX_TOKENS)
     log.info("loading models (first run downloads them)...")
     if TORCH_THREADS > 0:
         import torch
         torch.set_num_threads(TORCH_THREADS)
-    det = MLDetector()
+    try:
+        det = MLDetector(coverage=coverage)
+    except ModelLoadError as exc:
+        log.error("%s", exc)
+        return 1
     warm_up(det)
     serve(det, addr, workers=4)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
