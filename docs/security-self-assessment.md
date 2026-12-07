@@ -85,4 +85,4 @@ coordinated disclosure; GitHub Security Advisories and CVEs.
 ## Appendix: known issues
 
 See the residual risks in [threat-model.md](threat-model.md) and the open
-items in the [session record](sessions/2026-12-01.md#missing-items-and-decisions).
+items in the [backlog](backlog.md).

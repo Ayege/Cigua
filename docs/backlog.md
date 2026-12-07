@@ -94,7 +94,7 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B35 | The Go package is still `api/v1alpha1` | It holds the `v1beta1` types; the name misleads and every importer would change in a rename | Rename to `api/v1beta1` in one mechanical change (`gofmt -r`/sed over imports), when no other session has open edits |
 | B36 | The compatibility matrix covers Kubernetes only | Envoy Gateway, Istio, Kyverno, OPA and Argo are pinned to one version in the cluster e2e | Add a version axis per component to the `compat` workflow (N-1 and N of each) |
 | B37 | Strict `fips140=only` is not supported | OSCAL UUIDv5 uses SHA-1 (non-security), and some test fixtures use HMAC keys under 112 bits | Generate OSCAL UUIDs another way that the OSCAL schema allows, lengthen the fixtures, and add a `fips140=only` CI run |
-| B38 | The upgrade e2e and compat workflow have not run | Docker did not respond in the session that wrote them (checked statically: `bash -n`, actionlint) | Run `hack/e2e/upgrade.sh` locally or on the first `compat` workflow run, and fix what it finds |
+| B38 | The upgrade e2e has not upgraded from a release | The `compat` workflow ran on 2026-12-07 and passed on Kubernetes 1.35–1.37 (run 47847874169), but with no `v*` tag `BASE_REF` is the working tree itself, so no real N-1 upgrade has run | Rerun `hack/e2e/upgrade.sh` from the first tag (B284) and fix what it finds |
 
 ## Console (ADR-0033, [UX specification](console-ux-spec.md))
 
@@ -463,3 +463,91 @@ Found while checking the [C4 model](c4-model.md) against the code.
 |---|---|---|---|
 | B214 | `ports.AssetStore` has no adapter | `core/ports/ports.go` declares it and `app.DiscoverAssets` has a `Store` field, but nothing implements it. The operator's `InventoryLoop` (`adapters/inbound/k8s/inventory.go`) writes `AIAsset` CRs itself, so asset persistence lives in an inbound adapter instead of behind the port | Add an `AIAsset` adapter behind `AssetStore` and let `DiscoverAssets` call it, or remove the port |
 | B216 | The chart cannot turn on the guard's audit log | `templates/guard.yaml` passes no `-audit-log`, and `values.yaml` has no audit value, so approvals, grants and quarantines changed in a cluster are not in the tamper-evident log ([compliance](compliance.md)) unless the deployment is patched | Add `guard.auditLog` (directory on a volume, or `s3://` with Object Lock and credentials), and state the one-chain-per-pod layout |
+
+## Carried over from the removed plans (2026-12-07)
+
+The maturity plan, the completion plan, the production-readiness tracker and
+the testing guide were removed on 2026-12-07. Their items that are still open
+were checked against the code on that date and moved here. A reference in
+parentheses (M3.1, F5, G6, L5, PR-15) names the row in the removed plan, which
+is in git history at commit `273b7d0`. Phase 15 items still open (VLM
+captioner, C2PA) stay in the [roadmap](roadmap.md) row.
+
+### Console and metrics
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B248 | No approval or flow-control metrics (M2.3) | `adapters/inbound/guard/metrics.go` has no approval-latency, flow-control hit-rate or approvals-per-session metric, and `deploy/grafana/cigua-dashboard.json` has no panel for them | Add the three metrics and their panels |
+| B249 | Few console facets (M3.1) | `facetFields` in `adapters/inbound/console/search.go` offers 4 facets per collection; category, OWASP, ATLAS, route, tool, control and coverage status are query fields (`core/app/fields.go`) but not facets | Add them to `facetFields` |
+| B250 | No per-agent coverage (M3.4) | Coverage is rated per id and per route; ADR-0018 also promises it per agent | Rate coverage per AgentPolicy on the agent page and in `cigua coverage` |
+| B251 | Supply chain page lacks scan results and signature state (M3.5) | No scan results per repository and no verified signature state per artifact; the page shows digest pinning | Store scan results per repository; show the cosign verification result per artifact |
+| B252 | No trends beyond verdicts per hour (M3.10) | Red-team risk over time, posture drift and Bench history are not charted | Chart them from stored red-team reports, PolicyReports and scorecards |
+| B253 | User-defined saved views are not loaded (M3.11) | `catalog.ParseViews` says it also parses user views in a ConfigMap, but nothing loads one: no flag, no Helm value | Add a views-file flag and a Helm ConfigMap merged with `catalog/views.yaml` |
+
+### Bench and detection quality
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B254 | Core test coverage is below its target | `COVER_CORE ?= 88` in the Makefile against a 90% target (adapters meet 75%) | Raise the floor as tests land; keep the target in `hack/coverage-gate.sh` only |
+| B255 | Scorecards have no throughput, memory or cost | `domain.Scorecard` holds latency, F1/FPR, mutations and languages | Add the three fields to `domain.Scorecard` and `cigua bench run` |
+| B256 | Guard lift is not measured | Red-team attack success with and without the guard is measured only through AgentDojo `--no-guard` | Run the built-in probes against the mock LLM directly and through the local guard; report the difference |
+| B257 | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
+| B258 | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh` |
+| B259 | No published nightly scorecards | No scheduled Bench workflow on `main`; modelscan, picklescan and asr-extractor are `unscored` in `plugins/index.yaml` | Add a scheduled Bench workflow and scan suites for the two wrappers |
+| B260 | `detector: auto` is not built | Named in `core/ports/ports.go` only; a profile cannot pick the best plugin within its latency budget | Add the field and select from stored scorecards |
+| B261 | ML detectors are slow on CPU (F5) | About 600 ms p95 against the 50 ms per-detector budget ([load baseline](operations.md#load-baseline)) | Serve ml-detectors through KServe (ADR-0013) or a quantized model and measure with Bench |
+| B262 | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples |
+| B263 | The CloudEvents receiver is not fuzzed | `adapters/inbound/events/receiver.go` decodes untrusted bytes and has no `Fuzz*` test | Add `FuzzReceive`, run it in `make fuzz`, commit a corpus |
+
+### Scanners, red teaming and posture
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B264 | `tokenizer_config.json` chat templates are not checked | Jinja `chat_template` escapes are caught in GGUF files only | Run the GGUF template check on the `chat_template` field of tokenizer JSON, with tests |
+| B265 | safetensors headers are not checked | Header length, JSON, offsets and metadata pass unchecked | Validate them and flag unusual metadata |
+| B266 | Cisco MCP Scanner and Skill Scanner are still candidates | Not wrapped | Wrap both with the YARA engine only; run conformance and Bench |
+| B267 | No secrets scan of agent repositories beyond CG-SC-005 patterns | Only the built-in patterns in `plugins/agent-config-scanner/rules/patterns.go` | Wrap gitleaks (MIT) as a scanner for CG-SC-005; TruffleHog stays rejected (AGPL) |
+| B268 | No Hugging Face provenance | `registries/hf.go` only fetches | An `InventorySource` for author, gated, last-modified and pickle presence, plus a posture rule |
+| B269 | Granite Guardian and NeMo Guardrails are still candidates | Not wrapped | Wrap one, score it with Bench, promote it if it beats the current plugins |
+| B270 | PyRIT and A.I.G are still candidates | No PyRIT orchestrators, no A.I.G scanner or importer | Wrap PyRIT crescendo, TAP and PAIR as a red-team plugin |
+| B271 | The attack library has no version | `redteam/probes/builtin.yaml` tags probes by catalog id but carries no library version, so baselines can drift | Add a `version` and record it in reports |
+| B272 | Cisco AIBOM and k8s-aibom are not inventory sources | No AI-BOM merge across sources | Add both and merge by asset id |
+| B273 | No Kubernetes hardening posture source | Kubescape (CNCF Incubating) is not integrated | Write the ADR, then an optional source |
+| B274 | Scanners run in-process in the worker | The operator launches no sandboxed scanner Jobs | Have the operator launch scanner Jobs |
+| B275 | Databricks and Snowflake Cortex have no posture coverage | No collector in `deploy/custodian` | Re-check for a mature collector and decide |
+| B276 | Bedrock, Gemini and Cohere streams are buffered whole | Windowed release (ADR-0031) covers Chat Completions, Responses and Anthropic only | Extend windowed release to these formats |
+
+### Continuous learning (Phase 12)
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B277 | No ATLAS, OWASP or AVID intel | The intel adapter reads OSV and package names only | A scheduled catalog diff that opens pull requests |
+| B278 | No redacted sample store | ADR-0035 uses reporter-supplied reproductions and ADR-0029 stores no content | Record in ADR-0035 that none is kept, or decide opt-in with 30-day retention (owner: user) |
+| B279 | No calibration loop | Only offline `bench run --sweep`; shadow promotion is manual; no Phase 12 exit e2e | Turn sweep results into a SecurityProfile diff, and add the exit e2e |
+| B280 | No score-drift signal | No detector score histograms or shift alert | A score histogram per route plus an alert rule |
+| B281 | Feedback poisoning is only partly defended | Two-person review exists (ADR-0035); no label-flip quorum or label-source anomaly check | Require two reviewers for high-severity ids; an e2e with mass false-positive labels |
+
+### Ecosystem, release and GA (Phases 13 and 14)
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B282 | Phase 13 adapters are not started | OpenShell/Cedar, Agent Substrate, tested agentgateway and Istio waypoint, and importers (SARIF, garak, PyRIT, DefenseClaw, A.I.G, cloud guardrail logs) | Start with a `FindingImporter` port and a SARIF importer |
+| B283 | No `v1` CRDs or conversion webhook | ADR-0038 plans them for GA; B35 is the package rename only | Plan the v1 schema and webhook |
+| B284 | No release has run (L4) | `release.yml` has never run (no tag, no GitHub release), so there are no signed images; plugin images are not published or digest-pinned (`plugins/index.yaml` has no `image:`) | Run a tagged pre-release or a dispatch dry run, fix what fails (B126), then add digest-pinned `image:` lines |
+| B285 | picklescan and Fickling need license exceptions | picklescan has a single maintainer; Fickling is LGPL-3.0 | Write the exception ADR or drop each (owner: maintainers) |
+| B286 | The asr-extractor audio-only build is not verified (G6) | The Dockerfile builds an audio-only FFmpeg, but ADR-0014 still lists it as an option, the plugin README and `plugins/index.yaml` describe the bundled wheel, and no image license check is recorded | Build the image, list its libraries to show no GPL, amend ADR-0014, update the README and index |
+| B287 | The private repository blocks the GA external items (PR-15) | Scorecard (`scorecard.yml` skips private repos), OSS-Fuzz, OpenSSF Best Practices, CLOMonitor, a third-party audit and the Sandbox application need a public repository; a second maintainer organization, a community call and good-first-issue labels follow | Decide when to make the repository public (owner: user) |
+| B288 | No recorded human review of the security-critical code | The aids exist ([security-critical-code.md](security-critical-code.md), [review-checklist.md](review-checklist.md), CODEOWNERS) | Maintainers review each area with the checklist and record the result (owner: maintainers) |
+| B289 | No timed fresh-cluster quick start (L5) | The README's Kubernetes quick start is not scripted on a new kind cluster, and "Helm install to first blocked attack" is not measured | Script it, time it, and put the number in the README |
+
+### Docs and tests
+
+| # | Item | Gap | Next step |
+|---|---|---|---|
+| B290 | Nine e2e scripts never run in CI | crd-rules, lifecycle, phase15-multimodal, phase17-containment, phase18-session, query, state-shared, streaming (B22) and gateway-inputs (B242) run by hand only | Add the ones that fit a runner to the nightly `e2e.yml` |
+| B291 | Some features have no tested guide | Model `cigua sign`/`cigua verify` with tamper detection (CG-SC-003), the `cigua findings`/`cigua decisions` search CLI and media inspection are not run by `make docs-test` | Add guide sections or guides with docs-test scripts |
+| B292 | The docs site is not versioned per release | `mkdocs.yml` has no versioning | Add versioning (for example mike) to the docs workflow |
+| B293 | No generated references | Only `api/openapi.yaml` is generated and drift-checked; the CLI, CRD, proto, Helm values, catalog and metrics references are hand-written or missing | Generate them and drift-check them in `make ci` |
+| B294 | Developer how-tos are missing | Only guide 10 (a Python plugin) and CONTRIBUTING exist; nothing for a Go plugin, a vendor adapter, a wire format, a detection id, posture rules, the release or the ADR process | Write them as guides |
+| B295 | OPA rule coverage is not gated | `make policy-test` runs the tests without coverage | Add `opa test --coverage` with a threshold |
+| B296 | No performance gate for gRPC plugins or guard overhead | Only the per-detector p95 gate (`policies/rego/cigua/bench.rego`) | Add ghz runs and a guard p95-overhead check |

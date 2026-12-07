@@ -404,8 +404,8 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
   - fail closed when no guard answers.
 
   See [operations](docs/operations.md) (SLOs, runbooks, key rotation,
-  backups, air-gapped installs) and the
-  [production-readiness tracker](docs/production-readiness.md).
+  backups, air-gapped installs); open production gaps are in the
+  [backlog](docs/backlog.md).
 - **Observable and auditable:**
   - verdict, detection, latency, token and cost metrics; alert rules;
     Grafana;
@@ -622,12 +622,12 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   client. Profiles that cannot accept this keep the default, buffered mode.
 
 Open decisions are in the
-[session records](docs/sessions/2026-12-01.md#final-missing-items-and-decisions).
+[backlog](docs/backlog.md#decisions-needed-as-of-2026-12-07).
 
 **Next:**
 - The [backlog](docs/backlog.md): open items deferred with context, such as
   the prompt-injection labeling decision and the v3 model regressions.
-- The [maturity plan](docs/maturity-plan.md) to v1.0.
+- The [roadmap](docs/roadmap.md) to v1.0 (Phases 9–14).
 - The [expansion plan](docs/expansion-plan.md): RAG and data security,
   detection and response, privacy, workforce AI and fleet.
 
@@ -647,13 +647,12 @@ Open decisions are in the
 | [Console UX specification](docs/console-ux-spec.md) | Workflows, every screen with its layout, states, edge cases and on-screen text, and a component inventory, for wireframes and front-end work |
 | [Compliance](docs/compliance.md) | Control frameworks, evidence, OSCAL reports, AI system register, system cards, audit log |
 | [Search](docs/query.md) | Query language, fields, saved views, CLI and Scan API, store and retention, alerts and suppressions |
-| [Operations](docs/operations.md) · [Compatibility](docs/compatibility.md) · [Production readiness](docs/production-readiness.md) | HA, SLOs, runbooks, key rotation, backups; API versions, deprecation and upgrades; every production gap with its exit test |
-| [Testing guide](docs/testing-guide.md) | Launch readiness and a hands-on test of every feature, with expected results |
+| [Operations](docs/operations.md) · [Compatibility](docs/compatibility.md) | HA, SLOs, runbooks, key rotation, backups, load baseline; API versions, deprecation and upgrades |
 | [Security-critical code](docs/security-critical-code.md) and [review checklist](docs/review-checklist.md) | Invariants per security-critical area, owners and how to review changes to them |
 | [How Cigua stays current](docs/threat-intel.md) | Threat data versus detection logic, the threat-intel cache, and how vulnerable, malicious, typosquatted and hallucinated packages are detected |
 | [Red teaming](docs/red-teaming.md) · [Inventory & posture](docs/inventory-posture.md) | Attack library, gates, scheduling; discovery, posture rules, threat intel, AI-BOM, Falco |
 | [Cigua Bench](docs/bench.md) · [baseline results](bench/reports/2026-12-02-baseline.md) | Detector and scanner scorecards |
-| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Maturity plan](docs/maturity-plan.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) | Parity, plans, deferred items and every change |
+| [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) | Parity, plans, deferred items and every change |
 | [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · Session records: [phases 0–14](docs/sessions/2026-12-01.md), [expansion](docs/sessions/2026-12-02-expansion.md), [black-box test and gap closure](docs/sessions/2026-12-02-gap-closure.md), [hardening review](docs/sessions/2026-12-04-hardening-review.md) | Security design, decisions, open items |
 
 <details>

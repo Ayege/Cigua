@@ -17,10 +17,8 @@ exclude_docs: |
   README.md
   sessions/
   cncf-sandbox-application.md
-  completion-plan.md
   backlog.md
   expansion-plan.md
-  maturity-plan.md
   javascripts/vendor/mermaid.min.js.*
 
 hooks:
@@ -124,7 +122,6 @@ nav:
       - Cigua Bench: bench.md
       - Operations: operations.md
       - Compatibility and upgrades: compatibility.md
-      - Production readiness: production-readiness.md
   - Design:
       - Architecture: architecture.md
       - C4 model: c4-model.md
@@ -138,4 +135,3 @@ nav:
       - Decisions (ADRs): adr/README.md
   - Project:
       - Roadmap: roadmap.md
-      - Testing guide: testing-guide.md

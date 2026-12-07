@@ -3,8 +3,8 @@
 Snapshot: 2026-12-02. Status is tracked in [roadmap.md](roadmap.md).
 
 Phases 9–14 (Bench, scanner and detector completion, vendors, learning,
-ecosystem, v1.0 GA) are covered by the [maturity plan](maturity-plan.md) and
-are not repeated here.
+ecosystem, v1.0 GA) are tracked in the [roadmap](roadmap.md) and the
+[backlog](backlog.md) and are not repeated here.
 
 The security rules in this plan are binding. They are defined in
 [ADR-0012](adr/0012-expansion-security-baseline.md). The threats they answer

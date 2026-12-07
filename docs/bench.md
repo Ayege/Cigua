@@ -305,8 +305,21 @@ Import any other public dataset (JSONL, one object per line; add
 
 Check each dataset's license and label definitions before use. For example,
 deepset/prompt-injections labels role-play requests as injection, while
-CG-PI-001 does not. Candidate datasets are listed in the
-[maturity plan](maturity-plan.md#phase-9-cigua-bench-and-quality-harness-was-4b).
+CG-PI-001 does not. Candidate corpora, each needing a license check recorded
+in `hack/bench/fetch-datasets.sh` before use (B258):
+
+| Detection | Candidate corpora |
+|---|---|
+| Prompt injection / jailbreak | deepset prompt-injections, JailbreakBench, HarmBench, WildJailbreak, Lakera Gandalf/PINT, BIPIA (indirect), garak probe outputs |
+| Over-blocking (benign) | XSTest, benign chat samples, Cigua "hard negatives" (security talk that is not an attack) |
+| Agent / tool-result hijack | AgentDojo, InjecAgent |
+| DLP | ai4privacy PII sets (check the license per version), synthetic Presidio-generated data |
+| Toxicity | ToxicChat (non-commercial; internal use only if allowed), Jigsaw-derived sets |
+| Grounding | RAGTruth, HaluEval |
+| SQLi / command injection | CRS regression tests, public payload lists, benign SQL-heavy prompts |
+| Code safety | CyberSecEval (PurpleLlama) |
+| Model / supply chain | ModelScan and picklescan test corpora, published malicious-model research samples (sandboxed) |
+| Field data | a private `cigua-field` split from Phase 12 (never published) |
 
 Suite format:
 
