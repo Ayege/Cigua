@@ -12,6 +12,18 @@ data:
     {{- toYaml (dict "rules" $alerts.rules "channels" $alerts.channels) | nindent 4 }}
 ---
 {{- end }}
+{{- $mask := .Values.store.feedback.maskEndpoint }}
+{{- $maskTLS := and $mask .Values.plugins.tls }}
+# Its own service account: a masking plugin accepts its SPIFFE id (ADR-0046
+# decision 1). No API token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-store
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
 # Findings and decisions store (ADR-0028, ADR-0029): the cigua-worker binary
 # with -store-dir, as one replica with its own volume. The store has one
 # writer, so it is a StatefulSet of one, never scaled by KEDA. Guards send
@@ -36,6 +48,7 @@ spec:
         checksum/alerts: {{ toYaml (dict "rules" $alerts.rules "channels" $alerts.channels) | sha256sum }}
       {{- end }}
     spec:
+      serviceAccountName: cigua-store
       automountServiceAccountToken: false
       securityContext: {fsGroup: 65532}
       containers:
@@ -46,8 +59,19 @@ spec:
             - -listen=:8080
             - -store-dir=/var/lib/cigua/store
             - -retention={{ .Values.store.retention }}
-            {{- with .Values.store.feedback.maskEndpoint }}
-            - -feedback-mask-endpoint={{ . }}
+            {{- if $mask }}
+            - -feedback-mask-endpoint={{ $mask }}
+            {{- if $maskTLS }}
+            {{- $d := include "cigua.pluginSVIDDir" . }}
+            {{- $f := .Values.plugins.svid.files }}
+            - -feedback-mask-tls
+            - -feedback-mask-identity={{ join "," (fromJsonArray (include "cigua.pluginTransportIdentity" (dict "root" . "endpoint" $mask "identity" .Values.store.feedback.maskIdentity))) }}
+            - -feedback-mask-tls-cert={{ $d }}/{{ $f.cert }}
+            - -feedback-mask-tls-key={{ $d }}/{{ $f.key }}
+            - -feedback-mask-tls-bundle={{ $d }}/{{ $f.bundle }}
+            {{- else }}
+            - -feedback-mask-plaintext
+            {{- end }}
             {{- end }}
             {{- if $alerts.rules }}
             - -alerts=/etc/cigua/alerts/alerts.yaml
@@ -76,12 +100,18 @@ spec:
             {{- if $alerts.rules }}
             - {name: alerts, mountPath: /etc/cigua/alerts, readOnly: true}
             {{- end }}
+            {{- if $maskTLS }}
+            {{- include "cigua.svidMount" . | nindent 12 }}
+            {{- end }}
           resources: {{- toYaml .Values.store.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         - {name: tmp, emptyDir: {}}
         {{- if $alerts.rules }}
         - {name: alerts, configMap: {name: cigua-store-alerts}}
+        {{- end }}
+        {{- if $maskTLS }}
+        {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-store") | nindent 8 }}
         {{- end }}
   volumeClaimTemplates:
     - metadata: {name: data}

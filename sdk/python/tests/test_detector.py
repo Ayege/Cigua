@@ -1,8 +1,11 @@
+import contextlib
+
 import grpc
+import pytest
 
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
-from cigua_sdk import Detection, Detector, Request, Result, Span
+from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected
 from cigua_sdk.detector import build_server
 
 
@@ -101,3 +104,73 @@ def test_roundtrip():
             assert not stub.Detect(pb.DetectRequest(content=b"hello")).detections
     finally:
         server.stop(0)
+
+
+class Partial(Detector):
+    """Checks CG-PI-001 only, and cannot read some content (ADR-0046 decision 4)."""
+
+    name = "partial"
+    detection_ids = ["CG-PI-001", "CG-TOX-001"]
+    max_input_bytes = 4096
+
+    def detect(self, request):
+        if request.content.startswith(b"long"):
+            return Result(uninspected=Uninspected("too long", [Span(5, len(request.content))]))
+        if request.content == b"whole":
+            return Result(uninspected=Uninspected("model unavailable"))
+        if request.content == b"bad-id":
+            return Result(checked_ids=["CG-XYZ-001"])
+        if request.content == b"bad-span":
+            return Result(uninspected=Uninspected("x", [Span(0, 99)]))
+        hits = [Detection("CG-PI-001", 0.9)] if b"attack" in request.content else []
+        return Result(hits, checked_ids=["CG-PI-001"])
+
+
+@contextlib.contextmanager
+def served(det):
+    server, port = build_server(det, "127.0.0.1:0")
+    server.start()
+    try:
+        with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
+            yield pbg.DetectorStub(ch)
+    finally:
+        server.stop(0)
+
+
+def test_coverage_reaches_a_guard_that_reads_it():
+    with served(Partial()) as stub:
+        assert stub.Describe(pb.DescribeRequest()).max_input_bytes == 4096
+        # "long text here" is 14 bytes: bytes 5 to 14 were not inspected.
+        r = stub.Detect(pb.DetectRequest(content=b"long text here", reads_coverage=True))
+        assert r.uninspected.reason == "too long"
+        assert [(s.start, s.end) for s in r.uninspected.spans] == [(5, 14)]
+        assert not r.detections and not r.checked_ids
+        # No spans: none of the content was inspected.
+        r = stub.Detect(pb.DetectRequest(content=b"whole", reads_coverage=True))
+        assert r.HasField("uninspected") and not r.uninspected.spans
+        r = stub.Detect(pb.DetectRequest(content=b"an attack", reads_coverage=True))
+        assert list(r.checked_ids) == ["CG-PI-001"] and [d.detection_id for d in r.detections] == ["CG-PI-001"]
+        assert not r.HasField("uninspected")
+
+
+def test_an_older_guard_gets_an_error_for_what_was_not_covered():
+    # A guard that does not set reads_coverage reads neither field: content
+    # that was not inspected, or ids not checked with nothing found, must
+    # reach it as an error, so it applies the failure mode.
+    with served(Partial()) as stub:
+        for content, code, text in ((b"long text here", grpc.StatusCode.RESOURCE_EXHAUSTED, "not inspected: too long"),
+                                    (b"whole", grpc.StatusCode.RESOURCE_EXHAUSTED, "not inspected: model unavailable"),
+                                    (b"hello", grpc.StatusCode.INTERNAL, "not checked: CG-TOX-001")):
+            with pytest.raises(grpc.RpcError) as e:
+                stub.Detect(pb.DetectRequest(content=content))
+            assert e.value.code() == code and text in e.value.details(), (content, e.value)
+        # What was found is still returned.
+        r = stub.Detect(pb.DetectRequest(content=b"an attack"))
+        assert [d.detection_id for d in r.detections] == ["CG-PI-001"] and not r.checked_ids
+
+
+def test_coverage_outside_the_declaration_is_refused():
+    with served(Partial()) as stub:
+        for content in (b"bad-id", b"bad-span"):
+            with pytest.raises(grpc.RpcError):
+                stub.Detect(pb.DetectRequest(content=content, reads_coverage=True))

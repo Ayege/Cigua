@@ -87,7 +87,7 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "plugin verify")
 	endpoint := fs.String("endpoint", "", "plugin gRPC endpoint host:port (required)")
 	kind := fs.String("kind", "detector", "plugin kind: detector | extractor")
-	useTLS := fs.Bool("tls", false, "use TLS")
+	transport := pluginrt.TransportFlags(fs, "")
 	budget := fs.Duration("budget", 0, "p95 latency budget (default 50ms for detectors, 2s for extractors)")
 	fixture := fs.String("fixture", "", "extractor only: sample file whose extracted text must contain --expect")
 	fixtureType := fs.String("fixture-type", "", "extractor only: media type of --fixture")
@@ -96,7 +96,7 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "usage: cigua plugin verify --endpoint host:port [--kind detector|extractor]")
 		return 2
 	}
-	conn, err := pluginrt.Dial(*endpoint, *useTLS)
+	conn, err := pluginrt.Dial(transport(pluginrt.PluginSpec{Name: "plugin", Endpoint: *endpoint}))
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

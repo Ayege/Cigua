@@ -1,0 +1,50 @@
+{{- /*
+csi-driver-spiffe issues each pod's X.509-SVID through a CertificateRequest
+it creates with the pod's own service account token, so "all pods using
+csi-driver-spiffe must have permission to create CertificateRequest
+resources" (cert-manager docs, csi-driver-spiffe, read 2026-12-07). This
+Role grants that, and only that, to the service accounts that mount a
+csi-driver-spiffe volume: for plugin mTLS (ADR-0046 decision 1) and for the
+broker's mTLS.
+*/ -}}
+{{- $subjects := list }}
+{{- if .Values.plugins.tls }}
+{{- $sas := list }}
+{{- if .Values.guard.enabled }}{{ $sas = append $sas "cigua-guard" }}{{ end }}
+{{- if .Values.coraza.enabled }}{{ $sas = append $sas "cigua-coraza" }}{{ end }}
+{{- range $name, $x := .Values.extractors }}{{ if $x.enabled }}{{ $sas = append $sas (printf "cigua-%s" $name) }}{{ end }}{{ end }}
+{{- if .Values.bench.enabled }}{{ $sas = append $sas "cigua-bench" }}{{ end }}
+{{- if and .Values.store.enabled .Values.store.feedback.maskEndpoint }}{{ $sas = append $sas "cigua-store" }}{{ end }}
+{{- range $sas }}
+{{- if include "cigua.svidUsesCSI" (dict "root" $ "sa" .) }}{{ $subjects = append $subjects . }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.broker.enabled (eq (dig "csi" "driver" "" .Values.broker.tls.volume) "spiffe.csi.cert-manager.io") }}
+{{- $subjects = concat $subjects (list "cigua-broker") }}
+{{- if .Values.guard.enabled }}{{ $subjects = append $subjects "cigua-guard" }}{{ end }}
+{{- end }}
+{{- $subjects = uniq $subjects }}
+{{- if $subjects }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-svid
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [cert-manager.io]
+    resources: [certificaterequests]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-svid
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-svid}
+subjects:
+  {{- range $subjects }}
+  - {kind: ServiceAccount, name: {{ . }}, namespace: {{ $.Release.Namespace }}}
+  {{- end }}
+{{- end }}

@@ -15,6 +15,17 @@ A backend fails when its API is unreachable, answers with an error (401, 429,
 5xx), cannot be read, or has not answered shortly before the caller's
 deadline. `Detect` then answers as follows:
 
+A guard that reads coverage (it sets `reads_coverage`, ADR-0046) gets the
+ids a failed backend left uncovered as a gap:
+
+| Situation | Answer |
+|---|---|
+| The failed backend is the only enabled one for at least one of its ids, and another backend answered | The detections found, and `checked_ids` listing the ids the answering backends cover: the guard applies the route's failure mode to the rest (B43); the failure is logged |
+| No backend answered | An error naming the backends: the route's failure mode applies |
+| Every id of the failed backend is also covered by a backend that answered | The detections found; the failure is logged |
+
+An older guard reads no `checked_ids`, so it gets the previous answers:
+
 | Situation | Answer |
 |---|---|
 | A detection was found by any backend | The detections; the failure is logged |
@@ -22,8 +33,9 @@ deadline. `Detect` then answers as follows:
 | No detection, and every id of the failed backend is also covered by a backend that answered | No detections; the failure is logged |
 
 The log line (`backend NAME degraded`) is written at most once per backend
-every 30 seconds. A gRPC reply carries detections or an error, never both,
-which is why a found detection wins over reporting the failure.
+every 30 seconds. A gRPC reply carries a reply or an error, never both, which
+is why, for an older guard, a found detection wins over reporting the
+failure.
 
 Enable two backends for the same ids only if one of them alone is an
 acceptable answer for those ids.

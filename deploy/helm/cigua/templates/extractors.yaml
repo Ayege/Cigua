@@ -3,10 +3,21 @@ Extractor plugins (Phase 15, ADR-0014): hostile files are parsed only here.
 Each runs non-root on a read-only root filesystem, carries the
 cigua.dev/plugin label (no egress, ingress only from the guard: see the
 cigua-plugins NetworkPolicy) and is registered with the guard as kind
-Extractor. Disabled by default.
+Extractor. With plugins.tls it serves mTLS from its own X.509-SVID and
+accepts only the guard (ADR-0046 decision 1). Disabled by default.
 */ -}}
 {{- range $name, $x := .Values.extractors }}
 {{- if $x.enabled }}
+---
+# Its own service account: its SPIFFE id is the identity the guard pins
+# (ADR-0046 decision 1). No API token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -22,6 +33,7 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: cigua-{{ $name }}, app.kubernetes.io/part-of: cigua, cigua.dev/plugin: extractor}
     spec:
+      serviceAccountName: cigua-{{ $name }}
       automountServiceAccountToken: false
       {{- include "cigua.spread" (printf "cigua-%s" $name) | nindent 6 }}
       containers:
@@ -30,13 +42,27 @@ spec:
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           ports: [{name: grpc, containerPort: {{ $x.port }}}]
           readinessProbe: {tcpSocket: {port: grpc}, periodSeconds: 10}
-          {{- with $x.env }}
-          env: {{- toYaml . | nindent 12 }}
+          {{- if or $x.env $.Values.plugins.tls }}
+          env:
+            {{- with $x.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if $.Values.plugins.tls }}
+            {{- include "cigua.pluginTLSEnv" (dict "root" $ "detector" false) | nindent 12 }}
+            {{- end }}
           {{- end }}
-          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if $.Values.plugins.tls }}
+            {{- include "cigua.svidMount" $ | nindent 12 }}
+            {{- end }}
           resources: {{- toYaml $x.resources | nindent 12 }}
           {{- include "cigua.securityContext" $ | nindent 10 }}
-      volumes: [{name: tmp, emptyDir: {medium: Memory, sizeLimit: {{ $x.tmpSize | default "256Mi" }}}}]
+      volumes:
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: {{ $x.tmpSize | default "256Mi" }}}}
+        {{- if $.Values.plugins.tls }}
+        {{- include "cigua.svidVolume" (dict "root" $ "sa" (printf "cigua-%s" $name)) | nindent 8 }}
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

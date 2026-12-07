@@ -35,7 +35,7 @@ B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | The Kyverno and SPIRE charts are pinned (2026-12-07), but no release meets the cosign v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03): Kyverno v1.20.0 vendors cosign v3.1.3, and SPIRE 1.16.0 vendors v3.1.4 (used only with a sigstore attestor) | B176 |
-| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. An empty reply reads as clean | B178, B43 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Since 2026-12-07 plugin gRPC is mTLS with pinned identities by default, and plugins report unchecked ids and skipped content (B178, B43 closed; ADR-0046). Left: the development opt-out (`plaintext: true`, chart `plugins.tls=false`) authenticates nothing, and a plugin that skips content without saying so is still read as complete | ADR-0046 |
 
 The guard's own edge is not one of the areas above, but every area depends
 on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
@@ -290,24 +290,40 @@ Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
 - A detector that is unreachable stays listed, so calls to it fail and the
   route's failure mode applies; it is never silently dropped.
 - Degraded plugins are reported (ADR-0019) and shown in coverage.
-- A plugin reads all of its input or fails the call with "not inspected"
-  (SEC-26, until ADR-0046's `uninspected` field exists): ml-detectors
-  classifies every window and splits a window until each model reads it
-  whole, and refuses input over `CIGUA_MAX_INPUT_CHARS`; Coraza refuses a
-  body with more JSON leaves than `SecArgumentsLimit` and fails on rule
-  200004/200005. Sampling is an explicit opt-in (`CIGUA_WINDOW_MODE=sample`).
+- Plugins are reached over mTLS, with each plugin's identity pinned
+  (ADR-0046 decision 1, `transport.go`, `credentials/mtls`). Plaintext is
+  accepted only to loopback and Unix sockets, or where the plugins file says
+  `plaintext: true`; otherwise the file does not load.
+- A plugin reads all of its input or says what it skipped (SEC-26,
+  ADR-0046 decision 4): `uninspected` for content, `checked_ids` for ids.
+  The guard applies the failure mode to a gap on an enabled id or to any
+  skipped content, on the normalized copy too (B223, `core/app/gaps.go`).
+  An undeclared checked id or an uninspected span outside the content
+  fails the reply. ml-detectors classifies every window and splits a window
+  until each model reads it whole, and reports input over
+  `CIGUA_MAX_INPUT_CHARS`; Coraza reports a body with more JSON leaves than
+  `SecArgumentsLimit` and fails on rule 200004/200005. A caller that does
+  not set `reads_coverage` gets an error instead. Sampling is an explicit
+  opt-in (`CIGUA_WINDOW_MODE=sample`).
 - Failures are counted per cause (timeout, unavailable, bad reply, other
   error), so one cause cannot add to another's count. A timeout on input
-  larger than the plugin's `maxInputBytes` (default 64 KiB) and a refusal
-  of the input do not count: a client cannot degrade a plugin for everyone
-  by choosing its input (B181).
+  larger than the plugin's input budget (the `max_input_bytes` it declares,
+  or `maxInputBytes`; default 64 KiB, B226), a refusal of the input and an
+  uninspected reply do not count: a client cannot degrade a plugin for
+  everyone by choosing its input (B181).
 
 Tests: `plugins/ml-detectors/test_detector.py` (`test_windows_cover_all`,
 `test_dense_window_is_split_to_the_token_budget`,
-`test_oversized_input_is_not_inspected`),
+`test_oversized_input_is_not_inspected`, `test_not_inspected_reaches_the_guard`),
 `plugins/coraza-detector/detector/limits_test.go` (`TestArgumentsLimit`,
-`TestRule200005FailsTheCall`), `adapters/outbound/pluginrt` (`TestPluginHealthCountsPerCause`,
-`TestOversizedTimeoutsDoNotDegrade`).
+`TestArgumentsLimitReportsUninspected`, `TestRule200005FailsTheCall`),
+`adapters/outbound/pluginrt` (`TestPluginHealthCountsPerCause`,
+`TestOversizedTimeoutsDoNotDegrade`, `TestUninspectedRepliesDoNotDegrade`,
+`TestDescribeDeclaresTheInputBudget`, `TestDetectReportsCoverageGaps`,
+`TestPluginMutualTLSPinsTheIdentity`, `TestPlaintextOnlyOnLoopback`,
+`TestLoadConfigTransport`), `core/app/gaps_test.go`,
+`adapters/outbound/credentials/mtls` (`TestPinnedMutualTLS`),
+`hack/chart-plugin-tls-test.sh`.
 
 ## 11. Content normalization and decoding
 

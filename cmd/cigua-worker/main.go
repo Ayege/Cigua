@@ -51,6 +51,7 @@ func main() {
 	extraPkgs := flag.String("advisory-packages", os.Getenv("CIGUA_ADVISORY_PACKAGES"), "comma-separated ECOSYSTEM:NAME (PyPI or npm) to sync advisories for besides the watchlist, e.g. packages your MCP servers launch")
 	interval := flag.Duration("intel-interval", 24*time.Hour, "how often to sync the name lists and advisories")
 	maskEP := flag.String("feedback-mask-endpoint", os.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places in feedback cases (ADR-0035)")
+	maskTransport := pluginrt.TransportFlags(flag.CommandLine, "feedback-mask-")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "store findings and decisions from the bus here and serve search over them")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
 	allowAnon := flag.Bool("allow-unauthenticated-query-api", false, "serve search without keys on a non-loopback address (not recommended)")
@@ -116,7 +117,7 @@ func main() {
 		}
 		fb := &app.Feedback{Store: &feedbackfile.Store{Path: filepath.Join(*storeDir, "feedback.jsonl")}, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 		if *maskEP != "" {
-			g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: "mask", Kind: "Detector", Endpoint: *maskEP}})
+			g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{maskTransport(pluginrt.PluginSpec{Name: "mask", Kind: "Detector", Endpoint: *maskEP})})
 			if err != nil {
 				log.Error("feedback masking detector", "err", err)
 				os.Exit(1)

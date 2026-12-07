@@ -8,8 +8,8 @@ backups and air-gapped installs. The checklist that tracks what is done is
 
 | Component | Default | Notes |
 |---|---|---|
-| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) open ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment) |
-| Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
+| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) open ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)) |
+| Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`. A channel that fails is logged and retried at the next evaluation; cooldowns reset on restart, so the last alert may repeat once (ADR-0030) |
 | `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails |
@@ -59,13 +59,44 @@ go run ./hack/load -url http://<guard>:8080/v1/scan -scan -token "$CIGUA_API_KEY
 3. Roll back to the last good plugin image (digest-pinned). Its scorecard
    still holds because Bench gates upgrades.
 4. A plugin degrades after five failures of one cause (timeout, unreachable,
-   invalid reply, other error) since its last success. Timeouts on content
-   past its `maxInputBytes` (plugins file or CiguaPlugin; default 64 KiB,
-   the guard's window) and refusals of the input (gRPC `InvalidArgument`,
-   `ResourceExhausted`, `OutOfRange`) are not counted, so padded requests
-   cannot degrade it for everyone (B181). Set `maxInputBytes` to the size
-   the plugin answers within the detector deadline (measure it with `cigua
-   bench`). Those calls still fail, and the failure mode applies to them.
+   invalid reply, other error) since its last success. These are not
+   counted, so padded requests cannot degrade it for everyone (B181):
+   - timeouts on content past its input budget: the `max_input_bytes` it
+     declares in `Describe`, which `maxInputBytes` in the plugins file or
+     CiguaPlugin overrides; default 64 KiB, the guard's window (B226);
+   - refusals of the input (gRPC `InvalidArgument`, `ResourceExhausted`,
+     `OutOfRange`);
+   - replies that report content as not inspected (`uninspected`,
+     ADR-0046).
+
+   Set `maxInputBytes` to the size the plugin answers within the detector
+   deadline (measure it with `cigua bench`). Those calls still fail, and
+   the failure mode applies to them.
+5. Verdicts list coverage gaps: "detector X did not check ..." or "did not
+   inspect bytes ...; the failure mode applies". The plugin answered but
+   skipped an id (a cloud backend down) or part of the content (over its
+   size limit). That is not a degraded plugin; look at the plugin's own
+   logs for the backend or the limit.
+
+### The guard cannot reach a plugin over mTLS
+1. The plugin's calls fail (`cigua_detector_failures_total`) and the error
+   names the TLS problem. "peer (SPIFFE id ...) is not [...]": the plugin's
+   certificate is not the pinned identity. Check `operator.trustDomain`
+   against csi-driver-spiffe's `app.trustDomain`, and the plugin's service
+   account.
+2. "plaintext to X refused": the plugins file names an endpoint that is
+   not loopback or a Unix socket without `tls: true`, and the guard does
+   not start. Set `tls` and `identity`, or `plaintext: true` for
+   development.
+3. A handshake failure without a pinning error: the plugin refused the
+   caller's certificate. Check that its `CIGUA_TLS_CLIENTS` lists the caller
+   (the chart sets the guard, and the Bench job for detectors). A Python
+   plugin answers PERMISSION_DENIED "client identity is not in
+   CIGUA_TLS_CLIENTS".
+4. Pods stuck in `ContainerCreating` with a `spiffe.csi.cert-manager.io`
+   mount error: csi-driver-spiffe is not installed or has no issuer, or the
+   service account lacks the `cigua-svid` Role (the chart grants it).
+5. To run without certificates in development, set `plugins.tls=false`.
 
 ### Stop an agent now (kill switch)
 ```sh
@@ -92,6 +123,7 @@ minutes (one hour of grace). Policy-grant counters are kept.
 | Console query key (`console.queryKeySecret`) | Add a new key to `store.queryKeysSecret`, update the console Secret, roll the console, remove the old key |
 | Console API tokens (`console.apiTokensSecret`, key `tokens`) | Tokens are a comma-separated list. Add the new token, roll the console, move the Backstage proxy, remove the old one |
 | Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
+| Plugin mTLS certificates (`plugins.svid`) | csi-driver-spiffe renews each pod's X.509-SVID; the guard, the Go plugins and the Python SDK read the files again for each new connection, so nothing restarts. A cert-manager Certificate Secret (`plugins.overrides`) is renewed by cert-manager and picked up the same way |
 | Signing (models, policy bundles, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy. A ScanPolicy keyless `subject` is matched exactly; `subjectRegExp`, for several workflows or branches, must match the whole certificate subject (escape dots). Known gap: only the policy bundle embedded in the binary is signed (B170, [ADR-0045](adr/0045-signed-policy-bundles.md)) |
 
 ## Backups

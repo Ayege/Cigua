@@ -65,6 +65,34 @@ type detectorOutcome struct {
 // find still counts: it can only make the verdict stricter.
 var errLateAnswer = errors.New("answered at or after the detector deadline")
 
+// collectOutcomes gathers the detections of the detectors that answered,
+// the detectors that failed and the coverage gaps of those that answered
+// in part (ADR-0046). A detector with a gap is also failed, so the route's
+// failure mode applies, but its detections count, like a late answer's.
+func collectOutcomes(p domain.Profile, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
+	for _, o := range outcomes {
+		if o.err != nil {
+			failed = append(failed, o.name)
+			if !errors.Is(o.err, errLateAnswer) {
+				continue
+			}
+		}
+		for _, d := range o.result.Detections {
+			if d.Detector == "" {
+				d.Detector = o.name
+			}
+			dets = append(dets, d)
+		}
+		if g, ok := coverageGap(p, o.name, o.result); ok {
+			gaps = append(gaps, g)
+			if o.err == nil {
+				failed = append(failed, o.name)
+			}
+		}
+	}
+	return dets, failed, gaps
+}
+
 // Inspect returns the verdict for c under profile p. Every inspection is
 // labelled with ProvenanceOf, and its values are recorded for
 // information-flow control before any detector runs, whatever the verdict:
@@ -109,22 +137,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	c.Attributes = withProfileAttributes(p, c.Attributes)
 	outcomes := uc.runDetectors(ctx, p, c)
 
-	var dets []domain.Detection
-	var failed []string
-	for _, o := range outcomes {
-		if o.err != nil {
-			failed = append(failed, o.name)
-			if !errors.Is(o.err, errLateAnswer) {
-				continue
-			}
-		}
-		for _, d := range o.result.Detections {
-			if d.Detector == "" {
-				d.Detector = o.name
-			}
-			dets = append(dets, d)
-		}
-	}
+	dets, failed, gaps := collectOutcomes(p, outcomes)
 
 	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
@@ -134,7 +147,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	if turn != nil {
 		input["session"] = sessionInput(turn)
 	}
-	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Profile: p.Name}
+	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Gaps: gaps, Profile: p.Name}
 
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input)
 	if err != nil {
@@ -144,11 +157,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		} else {
 			v.Action = domain.ActionFlag
 		}
-		v.Reasons = []string{"policy error: " + err.Error()}
+		v.Reasons = append([]string{"policy error: " + err.Error()}, gapReasons(gaps)...)
 		v.Latency = uc.Clock.Now().Sub(start)
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
+	v.Reasons = append(v.Reasons, gapReasons(gaps)...)
 	if serr != nil {
 		v.Reasons = append(v.Reasons, serr.Error())
 	}

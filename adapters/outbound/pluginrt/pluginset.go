@@ -33,7 +33,7 @@ func newPluginSet[C any, R any](ctx context.Context, kind string, specs []Plugin
 			s.Close()
 			return nil, fmt.Errorf("%s %s: endpoint required", kind, sp.Name)
 		}
-		conn, err := Dial(sp.Endpoint, sp.TLS)
+		conn, err := Dial(sp)
 		if err != nil {
 			s.Close()
 			return nil, fmt.Errorf("%s %s: %w", kind, sp.Name, err)

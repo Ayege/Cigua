@@ -13,10 +13,10 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `agent-config-scanner/` | Scanner (Go) | MCP configs and tool manifests recognized by structure under any filename (JSON with or without comments, Codex TOML, goose YAML) for Claude Code (including per-project servers in `~/.claude.json`), Cursor, VS Code, Windsurf, goose, Codex CLI and Gemini CLI, headers-helper commands and Gemini `trust`, MCP tool poisoning, Agent Skills and their scripts, instruction files (AGENTS.md, CLAUDE.md, Cursor/Copilot/Cline rules), Claude settings hooks and permissions, prompts, `.env` and config secrets, hidden text (Unicode tags as a finding of their own; each line also goes through the guard's normalizer, `core/app.Normalize`, so instructions hidden by invisible characters, look-alike letters, leetspeak, escapes or base64 are found). Every match is checked: findings with the same message are listed up to 5 times per file, and the last one counts the rest (`more_matches`). Text in backticks is documentation only when a code span quotes the matched phrase alone. Launchers are unwrapped before the pinning and container rules: `npx.cmd`/`.exe`, `cmd /c` and `/k`, `sh -c`, PowerShell `-Command`, `env` |
 | `pickle-scanner/` | Scanner (Python stdlib) | Pickle opcode walker (never loads). Finds pickles by content in any file, inside gzip/zlib/bz2/xz streams (every concatenated stream), zip and tar archives and `.npy` object arrays; exact safe list (an unknown import is high); the opcode walk models the stack and memo, so a decoy cannot hide a global, and an operand it cannot know fails as high; INT and LONG are read in base 0 as the unpickler reads them (`ParserParityTest`), and a model file that starts with any pickle opcode is walked for named globals; what it cannot read (oversize, encrypted or broken members and archives, cut streams, deep nesting, unreadable files) is a high "not scanned" finding, except raw tensor storage too large to read; Keras Lambda (any size of `.json`), GGUF chat-template and ONNX external-data checks; import inventory for custom rules |
 | `upstream-scanners/` | Scanner wrappers | ModelScan and picklescan, with Dockerfiles (`make plugin-images` builds both; modelscan 0.8.8 needs Python 3.12). ModelScan's skipped files, errors and unexpected exit codes become findings (a file it cannot read fails as high; unsupported files such as `README.md` are one info finding); the modelscan image installs the `h5py` and `tensorflow` extras, so Keras, HDF5 and SavedModel files are scanned. picklescan runs with `--strict`; a file it could not parse fails as high when a pickle loader reads it (by extension or protocol header) or when it stopped at a number only the unpickler reads (`I0x10`), as does an unreadable zip member, and other unparsed files are one info finding. Tests: `test_wrap.py`, which CI runs against the pinned picklescan |
-| `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection. JSON is flattened in document order with collision-free paths (escaped keys, `[i]` indexes, every value of a repeated key); a body with more than 1,000 leaves (`SecArgumentsLimit`) is not inspected and fails the call, so the route's failure mode applies; libinjection-go pinned at v0.3.7 or later |
+| `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection. JSON is flattened in document order with collision-free paths (escaped keys, `[i]` indexes, every value of a repeated key); a body with more than 1,000 leaves (`SecArgumentsLimit`) is not inspected: the reply says so in `uninspected` (an older guard gets a ResourceExhausted error), so the route's failure mode applies; libinjection-go pinned at v0.3.7 or later |
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint |
-| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` fails as "not inspected" (see below). Tests: `test_detector.py` with stub models, which CI runs |
-| `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. A failed backend that is the only one for one of its ids is an error, not a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
+| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` is reported as not inspected (see below). Tests: `test_detector.py` with stub models, which CI runs |
+| `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. A failed backend that is the only one for one of its ids leaves that id unchecked: the reply's `checked_ids` lists the ids the other backends answered (B43), and an older guard gets an error when nothing was found, never a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
 
 Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md).
 
@@ -27,6 +27,22 @@ Start a new Python Detector with `cigua plugin new NAME --detection ID`; the wal
 - `Detect` must be safe for concurrent calls: the guard calls a detector on
   the original text and on its normalized copy in parallel
   ([ADR-0010](../docs/adr/0010-normalization-pre-pass.md)).
+- Serve TLS from files (ADR-0046 decision 1). The guard reaches a plugin
+  that is not on loopback or a Unix socket over mTLS only, and pins its
+  identity. With `CIGUA_TLS_CERT`, `CIGUA_TLS_KEY` and `CIGUA_TLS_BUNDLE`
+  set, the Python SDK's `serve` and `serve_extractor` and Go's
+  `sdk/go/pluginserve` serve mTLS and require a client certificate;
+  `CIGUA_TLS_CLIENTS` names the callers accepted. The reference plugins
+  here all do.
+- Say what you did not cover (ADR-0046 decision 4). When the request has
+  `reads_coverage`, list the ids you evaluated in `checked_ids` if some
+  could not be (empty means all), and report content you skipped in
+  `uninspected` (byte spans, or none for all of it, and a reason). Without
+  `reads_coverage` the caller predates these fields: fail the call instead.
+  The SDK does both from `Result.checked_ids` and `Result.uninspected`. Not
+  inspected is never clean: the guard applies the route's failure mode, and
+  does not count it against your plugin's health. Declare the largest
+  content you answer within the deadline in `max_input_bytes` (B226).
 - Extractors parse hostile bytes. They must run sandboxed with no network
   (ADR-0012 SEC-02), honor every `ExtractLimits` field, mark invisible text
   `hidden: true`, and refuse input over `max_bytes`. `cigua plugin verify
@@ -90,8 +106,10 @@ split again until each piece fits, so no pipeline truncates. The topic pass
 reads every window (each must be on an allowed topic, so on-topic padding
 cannot hide an off-topic request), and grounding reads the whole response,
 truncating only the context. Input over `CIGUA_MAX_INPUT_CHARS` (default
-262,144 characters, above the 3 x 64 KiB the guard can send) fails the call
-with "not inspected", and the guard applies the route's failure mode. The
+262,144 characters, above the 3 x 64 KiB the guard can send) is reported
+as not inspected (`DetectResponse.uninspected`, over the whole input; an
+older guard gets a "not inspected" error), and the guard applies the
+route's failure mode. The
 cost is latency on long input: model calls grow with its length (about one
 per 2,000 characters of English per model, more for dense scripts such as
 CJK or base64), where the old sampling stopped at 12. `CIGUA_WINDOW_MODE=sample`

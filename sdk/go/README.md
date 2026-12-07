@@ -4,8 +4,23 @@
   standard library only. `zz_generated.go` (types, one method per operation)
   is generated from [`api/openapi.yaml`](../../api/openapi.yaml) by `make sdk`;
   `client.go` is the transport.
-- Go plugins do not need an SDK: they use the generated gRPC stubs in
-  `contracts/gen/go` (see `plugins/toy-detector`).
+- Go plugins use the generated gRPC stubs in `contracts/gen/go` (see
+  `plugins/toy-detector`) and `pluginserve/` for TLS from files (ADR-0046
+  decision 1): `pluginserve.Options(os.Getenv)` returns the server options
+  for mTLS when `CIGUA_TLS_CERT`, `CIGUA_TLS_KEY` and `CIGUA_TLS_BUNDLE` are
+  set (a client certificate is always required; `CIGUA_TLS_CLIENTS`
+  optionally names the callers accepted, SPIFFE ids or DNS names), and
+  plaintext otherwise, which the guard accepts on loopback and Unix sockets
+  only. The files are read again on every handshake. It imports only
+  `adapters/outbound/credentials/mtls` (standard library and `core/domain`),
+  so a plugin with its own module stays small.
+
+```go
+opts, mode, err := pluginserve.Options(os.Getenv)
+if err != nil { log.Fatal(err) }
+s := grpc.NewServer(opts...)
+log.Printf("listening on %s (%s)", lis.Addr(), mode) // mTLS or plaintext
+```
 
 ```go
 c, err := scanapi.New("https://cigua-guard.example", scanapi.WithAPIKey(os.Getenv("CIGUA_API_KEY")))

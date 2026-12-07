@@ -61,6 +61,11 @@ message DetectRequest {
   bytes content = 4;
   bytes grounding_context = 5;       // for contextual grounding
   map<string, string> attributes = 6; // spiffe_id, model, tool, tenant, language, format
+  // True when the caller reads DetectResponse.checked_ids and
+  // DetectResponse.uninspected (ADR-0046). When false (a guard from before
+  // these fields), a plugin that skipped part of the content, or an id, must
+  // fail the call instead: that caller would read its reply as complete.
+  bool reads_coverage = 7;
 }
 
 // Span is where a detection is: UTF-8 byte offsets into
@@ -80,9 +85,36 @@ message Detection {
   string message = 4;
 }
 
+// Uninspected is content the plugin did not evaluate: sampled, truncated or
+// over a size limit (ADR-0046, SEC-26). "Not inspected" is never "clean":
+// the guard applies the route's failure mode, as for a failed call, and
+// blocks content larger than one window whatever the mode. It is an input
+// matter and never degrades the plugin.
+message Uninspected {
+  // The skipped parts, as Span offsets: UTF-8 bytes into
+  // DetectRequest.content, [start, end). Empty means the plugin cannot say
+  // which parts; the guard reads it as all of the content.
+  repeated Span spans = 1;
+  // Why, e.g. "300000 characters, over CIGUA_MAX_INPUT_CHARS=262144". The
+  // guard keeps at most 512 bytes.
+  string reason = 2;
+}
+
 message DetectResponse {
   repeated Detection detections = 1;
-  bytes redacted_content = 2; // optional replacement content
+  // Optional replacement content. The guard never forwards it: it masks the
+  // spans of fired detections itself (ADR-0046).
+  bytes redacted_content = 2;
+  // The declared ids (PluginDescriptor.detection_ids) the plugin evaluated
+  // for this request (ADR-0046). Empty means all of them, as plugins written
+  // before this field reply; a plugin that evaluated none fails the call. A
+  // declared id missing from a non-empty list is a coverage gap: the guard
+  // applies the route's failure mode when the profile enables that id. An
+  // id the plugin did not declare fails the reply.
+  repeated string checked_ids = 3;
+  // Set when the plugin skipped part of the content. Send it only when
+  // DetectRequest.reads_coverage is true; otherwise fail the call.
+  Uninspected uninspected = 4;
 }
 
 message DescribeRequest {}
@@ -98,6 +130,12 @@ message PluginDescriptor {
   // Extractors: media types handled, e.g. "image/png", "application/pdf",
   // or a type wildcard such as "image/*".
   repeated string media_types = 8;
+  // Detectors: the largest content, in bytes, the plugin answers within its
+  // deadline (its input budget). 0 means not declared: the guard assumes its
+  // window, 64 KiB. maxInputBytes in the plugin config overrides it. A
+  // timeout on larger content is the input's doing and never degrades the
+  // plugin (B181, B226).
+  int64 max_input_bytes = 9;
 }
 
 message ExtractLimits {
