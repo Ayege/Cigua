@@ -4,6 +4,7 @@
 package attest
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -64,6 +65,36 @@ func ParsePublicKey(b []byte) (*ecdsa.PublicKey, error) {
 		return nil, fmt.Errorf("public key is %T, want ECDSA", k)
 	}
 	return ek, nil
+}
+
+// ParsePublicKeys parses every PEM block of b as a PKIX EC public key, in
+// order: a trust file may hold the old and the new key during a rotation.
+// A block that is not one, text after the last block, or no block at all is
+// an error.
+func ParsePublicKeys(b []byte) ([]*ecdsa.PublicKey, error) {
+	var keys []*ecdsa.PublicKey
+	for rest := b; ; {
+		blk, next := pem.Decode(rest)
+		if blk == nil {
+			if len(bytes.TrimSpace(rest)) > 0 {
+				return nil, fmt.Errorf("text that is not a PEM block after key %d", len(keys))
+			}
+			break
+		}
+		if blk.Type != "PUBLIC KEY" {
+			return nil, fmt.Errorf("PEM block %d is %q, want PUBLIC KEY", len(keys)+1, blk.Type)
+		}
+		k, err := ParsePublicKey(pem.EncodeToMemory(blk))
+		if err != nil {
+			return nil, fmt.Errorf("public key %d: %w", len(keys)+1, err)
+		}
+		keys = append(keys, k)
+		rest = next
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("no PEM block in public key")
+	}
+	return keys, nil
 }
 
 // KeyID is the hex SHA-256 of the PKIX public key (first 16 bytes).

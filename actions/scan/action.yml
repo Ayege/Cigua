@@ -16,8 +16,18 @@ inputs:
     description: Plugins file (default .cigua/plugins.yaml or built-in scanners)
     default: ""
   policy-dir:
-    description: Directory of custom Rego rules (package cigua.custom)
+    description: >-
+      Directory of custom Rego rules (package cigua.custom), signed with
+      `cigua policy sign` (ADR-0045)
     default: ""
+  policy-key:
+    description: Public key PEM that signs policy-dir (its bundle.dsse)
+    default: ""
+  allow-unsigned-policy:
+    description: >-
+      Load policy-dir without a verified signature (prints coverage gap
+      CG-POS-027). Without a policy-key, an unsigned policy-dir stops the scan
+    default: "false"
   sarif:
     description: SARIF output path
     default: cigua.sarif
@@ -63,12 +73,16 @@ runs:
         IN_PROFILE: ${{ inputs.profile }}
         IN_PLUGINS: ${{ inputs.plugins }}
         IN_POLICY_DIR: ${{ inputs.policy-dir }}
+        IN_POLICY_KEY: ${{ inputs.policy-key }}
+        IN_ALLOW_UNSIGNED: ${{ inputs.allow-unsigned-policy }}
         IN_SARIF: ${{ inputs.sarif }}
       run: |
         args=(ci "$IN_PATH" --sarif "$IN_SARIF")
         [ -n "$IN_PROFILE" ] && args+=(--profile "$IN_PROFILE")
         [ -n "$IN_PLUGINS" ] && args+=(--plugins "$IN_PLUGINS")
         [ -n "$IN_POLICY_DIR" ] && args+=(--policy-dir "$IN_POLICY_DIR")
+        [ -n "$IN_POLICY_KEY" ] && args+=(--policy-key "$IN_POLICY_KEY")
+        [ "$IN_ALLOW_UNSIGNED" = "true" ] && args+=(--allow-unsigned-policy)
         set +e
         cigua "${args[@]}"
         echo "exit=$?" >> "$GITHUB_OUTPUT"

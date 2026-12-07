@@ -58,6 +58,25 @@ guard:
   # no policy covers are blocked.
   requireAgentPolicy: true
   defaultProfile: default
+  # Signed policy bundle (ADR-0045): extra Rego rules next to the bundle in
+  # the image. Sign the directory with `cigua policy sign DIR --key K`, then
+  # put its files and bundle.dsse in a ConfigMap in the release namespace
+  # (`kubectl create configmap NAME --from-file=DIR`; keep DIR flat). The
+  # operator renders it into cigua-guard-policy only when bundle.dsse
+  # verifies with publicKey, every file matches it, it is not older than the
+  # bundle in effect and it compiles; otherwise it records a Warning event
+  # on the ConfigMap and the guards keep the bundle in effect. The guard
+  # verifies cigua-guard-policy again at start and on every reload. Guard
+  # pods wait for cigua-guard-policy before they start.
+  policyBundle:
+    configMap: ""      # the ConfigMap you write; empty: the embedded bundle only
+    # PEM of the trusted public key (`cigua keygen`); required unless
+    # allowUnsigned. It may hold several PEM keys: the old and the new one
+    # while you rotate the signing key (docs/operations.md#key-rotation).
+    publicKey: ""
+    # Run a bundle without a verified signature (local development only).
+    # The guard reports coverage gap CG-POS-027 and shows it in /readyz.
+    allowUnsigned: false
   # Secret with key "keys": comma-separated Scan API keys, each "token",
   # "name=token" or "name=token@spiffe://trust.domain/agents/*" (the agent
   # identities that key may act for). Without it the Scan API refuses every

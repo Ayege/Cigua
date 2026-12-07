@@ -83,6 +83,23 @@ paths:
             text/plain:
               schema: {type: string}
 
+  /readyz:
+    get:
+      operationId: readiness
+      tags: [health]
+      summary: Readiness details. Never needs a key.
+      description: |
+        Answers 200 while the process serves, also after a refused policy
+        reload: the bundles in effect did not change, and the details say
+        which they are and why the reload was refused (ADR-0045).
+      security: []
+      responses:
+        "200":
+          description: Readiness details.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Readiness"}
+
   /v1/scan:
     post:
       operationId: scan
@@ -851,6 +868,29 @@ components:
       required: [error]
       properties:
         error: {type: string}
+
+    Readiness:
+      type: object
+      required: [status]
+      properties:
+        status:
+          description: "`ready`."
+          type: string
+        policy:
+          description: |
+            The policy in effect (guard only): `embedded`, `allow_unsigned`,
+            `directories` (each with `dir`, `signed`, `files` and either
+            `signer`, `signed_at` and `digest`, or `unsigned`, the reason it
+            runs without a verified signature), and `last_rejected`
+            (`reason`, `error`, `at`) after a refused reload.
+          type: object
+          additionalProperties: true
+        coverage_gaps:
+          description: Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
+          type: array
+          items:
+            type: object
+            additionalProperties: true
 
     Action:
       description: The guard's decision, least to most restrictive.

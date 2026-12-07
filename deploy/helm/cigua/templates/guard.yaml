@@ -1,4 +1,16 @@
 {{- if .Values.guard.enabled }}
+{{- $pb := .Values.guard.policyBundle }}
+{{- if $pb.configMap }}
+{{- if and (not $pb.publicKey) (not $pb.allowUnsigned) }}
+{{- fail "guard.policyBundle.configMap is set without guard.policyBundle.publicKey: set the public key that signs the bundle (ADR-0045), or allowUnsigned=true for local development" }}
+{{- end }}
+{{- if eq $pb.configMap "cigua-guard-policy" }}
+{{- fail "guard.policyBundle.configMap must not be cigua-guard-policy: the operator renders the verified bundle there; name the ConfigMap you write" }}
+{{- end }}
+{{- if not .Values.operator.enabled }}
+{{- fail "guard.policyBundle.configMap needs operator.enabled: the operator verifies the bundle and renders it into cigua-guard-policy" }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -6,6 +18,20 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels: {{- include "cigua.labels" . | nindent 4 }}
 ---
+{{- if and $pb.configMap $pb.publicKey }}
+# The public key that signs the policy bundle (ADR-0045); the operator and
+# the guard both verify with it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-policy-key
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data:
+  key.pub: |
+    {{- $pb.publicKey | trim | nindent 4 }}
+---
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -37,6 +63,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-guard, app.kubernetes.io/part-of: cigua}
+      {{- if and $pb.configMap $pb.publicKey }}
+      # The guard reads the trusted key at start: a new key (rotation) rolls it.
+      annotations: {cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}}
+      {{- end }}
     spec:
       serviceAccountName: cigua-guard
       {{- include "cigua.spread" "cigua-guard" | nindent 6 }}
@@ -72,6 +102,15 @@ spec:
             {{- if .Values.guard.allowUnauthenticatedScanAPI }}
             - -allow-unauthenticated-scan-api
             {{- end }}
+            {{- if $pb.configMap }}
+            - -policy-dir=/etc/cigua/policy
+            {{- if $pb.publicKey }}
+            - -policy-key=/etc/cigua/policy-key/key.pub
+            {{- end }}
+            {{- if $pb.allowUnsigned }}
+            - -allow-unsigned-policy
+            {{- end }}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
@@ -103,6 +142,12 @@ spec:
             {{- if .Values.broker.enabled }}
             - {name: svid, mountPath: /var/run/cigua/svid, readOnly: true}
             {{- end }}
+            {{- if $pb.configMap }}
+            - {name: policy, mountPath: /etc/cigua/policy, readOnly: true}
+            {{- if $pb.publicKey }}
+            - {name: policy-key, mountPath: /etc/cigua/policy-key, readOnly: true}
+            {{- end }}
+            {{- end }}
           resources: {{- toYaml .Values.guard.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
@@ -116,6 +161,15 @@ spec:
         {{- if .Values.broker.enabled }}
         - name: svid
           {{- toYaml .Values.broker.tls.volume | nindent 10 }}
+        {{- end }}
+        {{- if $pb.configMap }}
+        # Rendered by the operator from guard.policyBundle.configMap only when
+        # it verifies (ADR-0045). Not optional: a guard starts only with a
+        # verified bundle, and reloads it when the operator renders a new one.
+        - {name: policy, configMap: {name: cigua-guard-policy}}
+        {{- if $pb.publicKey }}
+        - {name: policy-key, configMap: {name: cigua-policy-key}}
+        {{- end }}
         {{- end }}
 ---
 apiVersion: v1

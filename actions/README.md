@@ -11,13 +11,19 @@ steps:
   - uses: ayege/cigua/actions/scan@<sha>
     with:
       profile: .cigua/profile.yaml   # optional SecurityProfile (same file as in-cluster)
-      policy-dir: policies/custom      # optional custom Rego rules
+      policy-dir: policies/custom      # optional custom Rego rules, signed with `cigua policy sign`
+      policy-key: .cigua/policy.pub    # the public key that signs policy-dir
       intel: "true"                    # optional: fail on known-vulnerable / malicious AI packages and MCP servers
       intel-fail-on: high
 ```
 
 It builds Cigua from the pinned action source, runs `cigua ci`, uploads
-SARIF to code scanning and fails the job when the profile gate fails. With
+SARIF to code scanning and fails the job when the profile gate fails. A
+`policy-dir` must carry a `bundle.dsse` that `policy-key` verifies
+([ADR-0045](../docs/adr/0045-signed-policy-bundles.md)), so a pull request
+that edits a rule without re-signing it stops the scan instead of weakening
+the gate it is checked by. `allow-unsigned-policy: "true"` loads an unsigned
+directory and prints coverage gap CG-POS-027. With
 `intel: "true"` it also syncs OSV advisories for the AI packages and MCP
 servers in the path (names and versions only are sent) and runs
 `cigua posture` (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)).

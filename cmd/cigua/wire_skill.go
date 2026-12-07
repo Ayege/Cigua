@@ -62,7 +62,7 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	scan, _, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	scan, _, err := scanEngine(env, sf.plugins, sf.policy)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
