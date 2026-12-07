@@ -79,8 +79,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 ## 2. Tool-call authorization and human approval
 
 `core/app/toolcall.go`, `flow.go`, `contract.go`, `plan.go`, `grants.go`,
-`approvals.go`, `quarantine.go`; `adapters/outbound/flowstore/`;
-`policies/rego/cigua/agent.rego`, `flow.rego`.
+`approvals.go`, `quarantine.go`, `a2a.go`; `adapters/outbound/flowstore/`;
+`adapters/inbound/guard/a2a.go`; `policies/rego/cigua/agent.rego`,
+`flow.rego`.
 
 - Zero trust: an identity with no AgentPolicy is blocked (CG-AG-004).
 - Policy errors fail closed (`decide` returns block).
@@ -99,6 +100,11 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   tainted and unexplained; a saturated session taints every argument; a full
   store refuses a new session and never evicts a live one; an unreadable plan
   is an empty plan. A store adapter must pass `flowstoretest`.
+- An A2A context or task id belongs to the identity that first used it
+  (B209, ADR-0048): another identity's request or reply that names it is
+  blocked (`CG-AG-005`), a refused request binds none of its ids, an
+  anonymous caller binds nothing, and a store error or a full store blocks
+  (`core/app/a2a.go`, `adapters/inbound/guard/a2a.go`).
 - An approval authorizes exactly one identical call (agent, server, tool,
   canonical arguments, and the session when the call has one) before it
   expires. A denied call stays denied for the approval TTL. A call without a
@@ -120,8 +126,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   a redact verdict becomes block.
 
 Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
-`plan_test.go`, `quarantine_test.go`, `adapters/outbound/flowstore/`,
-`internal/wiring/flow_test.go`, `policies/rego/cigua/*_test.rego`,
+`plan_test.go`, `quarantine_test.go`, `a2a_test.go`, `adapters/outbound/flowstore/`,
+`adapters/inbound/guard/a2a_test.go`, `internal/wiring/flow_test.go`,
+`internal/wiring/a2a_test.go`, `policies/rego/cigua/*_test.rego`,
 `hack/e2e/phase5-agents.sh`, `hack/e2e/phase17-containment.sh`.
 
 ## 3. Scan API authentication

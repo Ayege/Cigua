@@ -21,6 +21,10 @@ func TestPlansContract(t *testing.T) {
 	flowstoretest.Plans(t, func() ports.PlanStore { return &flowstore.Plans{} })
 }
 
+func TestA2ABindingsContract(t *testing.T) {
+	flowstoretest.A2ABindings(t, func() ports.A2ABindingStore { return &flowstore.A2ABindings{} })
+}
+
 // The store-wide bound saturates instead of growing: one agent's padding
 // cannot take memory without limit.
 func TestProvenanceTotalBound(t *testing.T) {
