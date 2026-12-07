@@ -132,7 +132,7 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs []domain.A2ARef, d do
 		v.Reasons = []string{reason}
 		if e.Inspect != nil {
 			c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
-				Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}}
+				Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
 			if det, f, ok := e.Inspect.Report(ctx, IDA2ABinding, reason, c, v.Action); ok {
 				v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
 			}

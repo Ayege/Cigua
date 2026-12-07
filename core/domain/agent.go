@@ -34,6 +34,10 @@ type ToolCall struct {
 	// guard sees a call, so the offer is what policy decides (B154). Server
 	// is HostedServer.
 	Hosted bool
+	// UntrustedInputs are request headers the inbound adapter did not read
+	// because no authenticated gateway set them ("name=value", ADR-0043),
+	// for the decision event. Policy never reads them.
+	UntrustedInputs []string
 }
 
 // HostedServer is the Server of a Hosted call.

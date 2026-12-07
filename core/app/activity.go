@@ -92,6 +92,7 @@ func inspectionEvent(c domain.Content, v domain.Verdict) domain.DecisionEvent {
 	e.Tool, e.Server = c.Attributes["tool"], c.Attributes["server"]
 	e.Provenance = c.Attributes[AttrProvenance]
 	e.SessionSource = domain.SessionOrigin(c.Attributes[AttrSessionSource])
+	e.UntrustedInputs = c.UntrustedInputs
 	return e
 }
 
@@ -109,6 +110,7 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 		e.ProvenanceError = "lookup"
 	}
 	e.OffPlan, e.GrantID, e.ApprovalID = cf.offPlan, cf.grantID, v.ApprovalID
+	e.UntrustedInputs = call.UntrustedInputs
 	return e
 }
 

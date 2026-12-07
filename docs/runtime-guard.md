@@ -593,12 +593,102 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
 - `cigua approvals approve|deny` sends `CIGUA_APPROVER_KEY`
   (falls back to `CIGUA_API_KEY`).
 
+## Guard edge (ext_proc)
+
+The guard decides on identity, so it checks who sends it a request
+([ADR-0042](adr/0042-authenticated-guard-edge.md)), and it takes the route
+and the MCP server from Envoy, not from headers a client can set
+([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)).
+
+| `-extproc` address | Flags | Peer the guard trusts |
+|---|---|---|
+| any | `-gateway-id ID[,ID]` with `-svid-cert`, `-svid-key`, `-svid-bundle` | mTLS, TLS 1.3 only. A client certificate is verified against the bundle, and its URI SAN must match one of the ids (a trailing `*` matches any suffix). The certificate files are read again on every handshake, so a rotated certificate is used without a restart |
+| loopback, or `unix:/path` | none | plaintext; a peer on this host is the gateway (local mode) |
+| beyond loopback | `-insecure-extproc-plaintext` | plaintext; no peer is trusted |
+
+On an address beyond loopback the guard refuses to start without one of the
+two flags. A gateway id must be a SPIFFE id with a path below the trust
+domain; `-gateway-id` with `-insecure-extproc-plaintext` is refused.
+
+**Read only from the trusted gateway peer:** `x-forwarded-client-cert`, the
+`-identity-header`, `x-cigua-session`, `x-cigua-parent-session`,
+`x-cigua-grounding`, and with `-trust-gateway-headers` also `x-cigua-route`
+and `x-cigua-peer`. From any other peer the request has no identity: zero
+trust blocks its tool calls once an AgentPolicy exists (`CG-AG-004`), and a
+route with a credential audience refuses to inject a credential. A header
+the guard ignored is recorded in the decision as `untrusted_inputs`
+(`name=value`, at most 8, each capped like other request values) and is
+never matched.
+
+**XFCC** is parsed per Envoy's grammar: elements split on commas, pairs on
+semicolons, and a quoted value may hold `,`, `;` and `=` and escape `"` as
+`\"` (Envoy 1.40.2 docs, `x-forwarded-client-cert`, 2026-10-27). The guard
+reads the last element, which Envoy's own proxy appended. An element with
+more than one SPIFFE URI, a header sent twice, or a malformed value gives no
+identity. Only the text format (Envoy's default) is read: the JSON format
+(Envoy 1.38.0, changelog, 2026-04-23) gives no identity. `FuzzXFCC` runs in
+`make fuzz`.
+
+**Route and server.** The route (GatewayPolicy `targetRef`: profile, MCP
+authorization, token budget, credential audience) is Envoy's
+`xds.route_name` attribute, or `xds.virtual_host_name` when the route has no
+name. The server (AgentPolicy `server`, the A2A peer) is `xds.cluster_name`,
+or the route when Envoy sends no cluster. Envoy sends them in
+`ProcessingRequest.attributes` when the ext_proc filter lists them in
+`request_attributes` (implemented in Envoy 1.30.0, changelog, 2024-04-16;
+`xds.virtual_host_name` from 1.33.0, changelog, 2025-01-14). A name Envoy
+Gateway generates, `httproute/<namespace>/<name>/rule/<i>/...`, is keyed as
+`<namespace>/<name>`; a GatewayPolicy matches its `targetRef` and
+`<its namespace>/<targetRef>`. `:authority` is not used for either.
+`-trust-gateway-headers` reads `x-cigua-route` and `x-cigua-peer` for a
+gateway that sends no attributes, only from the trusted peer, and only where
+the attribute is missing. The guard reads attributes from any peer: a peer
+without the gateway's certificate has no identity, so the route it names
+cannot mint a credential or spend an approval; it only picks the profile
+that inspects its own request.
+
+**The gateway's side.**
+
+- Standalone Envoy (`deploy/envoy/envoy-extproc.yaml`): `request_attributes`,
+  a `header_mutation` filter before ext_proc that removes client copies of
+  `x-cigua-route` and `x-cigua-peer` and overwrites the identity header,
+  `forward_client_cert_details: SANITIZE_SET`, and an `UpstreamTlsContext`
+  to the guard with the gateway certificate and the guard's SPIFFE id as
+  the only accepted SAN. The guard accepts TLS 1.3 only, and Envoy's TLS
+  client stops at TLS 1.2 unless told otherwise (`tls_maximum_protocol_version`:
+  "By default, it's `TLSv1_2` for clients", Envoy 1.40.2 API, 2026-10-27),
+  so the config sets TLS 1.3.
+- Envoy Gateway v1.10.0 (2026-11-06,
+  `deploy/gateway/envoy-gateway/gateway.yaml`): its EnvoyExtensionPolicy
+  accepts only `xds.route_*` among the xDS attributes
+  (`api/v1alpha1/ext_proc_types.go`, v1.10.0), so the server is the route,
+  `<namespace>/<HTTPRoute>`. A ClientTrafficPolicy `earlyRequestHeaders`
+  rule (Envoy Gateway v1.2.0, 2024-11-06) removes client copies before
+  routing and before every HTTP filter. An HTTPRoute `RequestHeaderModifier`
+  does not work for policy inputs: Envoy applies it after ext_proc, so the
+  guard saw the client's `x-cigua-route` and never the modifier's
+  (`hack/e2e/gateway-inputs.sh`, Envoy Gateway v1.10.0, 2026-12-07).
+  `EnvoyProxy.spec.backendTLS.clientCertificateRef` (Envoy Gateway v1.1.0,
+  2024-07-23) presents the gateway's certificate, and a BackendTLSPolicy
+  accepts only the guard's SPIFFE id. Envoy Gateway v1.10.0 delivers that
+  certificate to Envoy only when a route of the Gateway has a TLS backend
+  (issue #9726, open on 2026-12-07); with plaintext backends only, ext_proc
+  fails closed. The e2e checks both cases.
+- Chart: `guard.extprocTLS.enabled` with `guard.extprocTLS.gatewayID`
+  ([install](install.md#guard-edge-mtls)).
+
+Tests: `TestExtprocListener`, `TestExtprocMutualTLS`, `TestPeerTrust`,
+`TestIdentity`, `TestGatewayInputs`, `TestSPIFFEFromXFCC`,
+`hack/chart-extproc-tls-test.sh`, and `hack/e2e/gateway-inputs.sh` on both
+shipped configs.
+
 ## Identity
 
 The guard reads the caller's SPIFFE id from Envoy's `x-forwarded-client-cert`
-(mTLS). Without mTLS, `--identity-header` names a header the gateway sets
-from authentication (e.g. Envoy Gateway JWT `claimToHeaders`). The chart
-leaves it off: `guard.identityHeader` is empty by default (B190). Set it only
+(mTLS between the agent and Envoy), or from `--identity-header`, a header
+the gateway sets from authentication (e.g. Envoy Gateway JWT
+`claimToHeaders`). Both are read only from the trusted gateway peer (above).
+The chart leaves the header off: `guard.identityHeader` is empty by default (B190). Set it only
 when the gateway overwrites that header on every request, including requests
 whose token lacks the claim. With Envoy Gateway's `claimToHeaders` that needs
 Envoy 1.40.0 or later. Before 1.40.0, `jwt_authn` removed `claim_to_headers`

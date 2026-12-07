@@ -28,8 +28,8 @@ type GuardSample struct {
 	// harness; any other value is sent as a header with the body unchanged.
 	Encoding string `json:"encoding,omitempty"`
 	Agent    string `json:"agent,omitempty"`
-	// Peer is the A2A target or MCP server (ext_proc: x-cigua-peer or
-	// :authority).
+	// Peer is the A2A target or MCP server (ext_proc: Envoy's cluster or
+	// route name, ADR-0043).
 	Peer string `json:"peer,omitempty"`
 	// System is the request's system prompt (responses: prompt-leak rule).
 	System string `json:"system,omitempty"`

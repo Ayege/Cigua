@@ -2,7 +2,7 @@
 
 Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 
-- `inbound/`: grpc, http Scan API, cli, ext_proc and the guard (wire formats
+- `inbound/`: grpc, http Scan API, cli, ext_proc (peer trust, the XFCC parser, route and server from Envoy's request attributes; ADR-0042, ADR-0043) and the guard (wire formats
   chosen by `catalog/providers.yaml`, including Bedrock's binary event stream;
   ADR-0037; A2A 0.3 and 1.0.0 JSON-RPC, whose context and task ids it reads
   for `app.A2ABindings`, ADR-0048), k8s reconcilers, and the

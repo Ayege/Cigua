@@ -27,31 +27,35 @@ policy objects count only in the policy namespaces (B193, ADR-0047). The
 same day the rest of the review's code items were fixed (B149–B153, B157,
 B165, B167, B173, B174, B177, B181–B187, B190, B192, B194, B195, B199,
 B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
-ADR-0044, accepted the same day, closed B158: session ids come from a signed
-claim, the gateway or the key's task binding, and grant budgets count per
-grant and agent.
+Wave 2 the same day implemented ADR-0042 to ADR-0046: B158 (session ids
+from a signed claim, the gateway or the key's task binding; grant budgets
+per grant and agent), B162, B188, B189 and B191 (the authenticated guard
+edge and gateway-set inputs), B170 (signed policy bundles, with keys),
+B178 and B223 (plugin mTLS and coverage).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
-| 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
-| 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Closed in part on 2026-12-07 ([ADR-0045](adr/0045-signed-policy-bundles.md)): every policy directory and ConfigMap bundle is verified before it compiles (`adapters/outbound/attest/policy.go`, `opa.Load`, the operator's `PolicyBundleReconciler`). Still open: signing uses keys only, not keyless Sigstore. Rollback is checked in memory and against the bundle the operator rendered, so a guard that restarts with an older signed directory on disk loads it; rotating the key retires old bundles. `--allow-unsigned-policy` runs unverified rules, reported as CG-POS-027 | B170 (closed); keyless signing: follow-up |
 | 9 | Artifacts are admitted only with verified signatures and attestations | The Kyverno and SPIRE charts are pinned (2026-12-07), but no release meets the cosign v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03): Kyverno v1.20.0 vendors cosign v3.1.3, and SPIRE 1.16.0 vendors v3.1.4 (used only with a sigstore attestor) | B176 |
 | 10 | Plugin failures apply the failure mode; nothing is silently dropped | Since 2026-12-07 plugin gRPC is mTLS with pinned identities by default, and plugins report unchecked ids and skipped content (B178, B43 closed; ADR-0046). Left: the development opt-out (`plaintext: true`, chart `plugins.tls=false`) authenticates nothing, and a plugin that skips content without saying so is still read as complete | ADR-0046 |
 
 The guard's own edge is not one of the areas above, but every area depends
-on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
-ext_proc port, but the port has no credentials, and identity headers are
-trusted from any caller that reaches it (B188, B189, B191,
-[ADR-0042](adr/0042-authenticated-guard-edge.md)). Since 2026-12-07 the
-chart sets no identity header by default (`guard.identityHeader: ""`,
-B190), so a caller is identified by mTLS unless an operator turns the header
-on. The gateway must then overwrite it, which needs Envoy 1.40.0 or later.
+on it. Since 2026-12-07 ext_proc is served with mTLS when the guard has
+`-gateway-id` (chart: `guard.extprocTLS.enabled`). XFCC, the identity
+header and every `x-cigua-*` header are read only from that authenticated
+peer ([ADR-0042](adr/0042-authenticated-guard-edge.md)), and the route and
+MCP server come from Envoy's request attributes, not from client headers
+([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)). The chart's
+default serves plaintext and trusts no peer, so identity-based features
+fail closed until mTLS is on. The identity header is off by default (B190);
+with it on, the gateway must overwrite it, which needs Envoy 1.40.0 or
+later.
 
 ## 1. Runtime guard (inline path)
 
 `adapters/inbound/guard/` (`guard.go`, `parts.go`, `protocol.go`,
-`encoding.go`, `stream.go`, `budget.go`, `form.go`, `headers.go`), `adapters/inbound/extproc/server.go`,
+`encoding.go`, `stream.go`, `budget.go`, `form.go`, `headers.go`), `adapters/inbound/extproc/`
+(`server.go`, `peer.go`, `xfcc.go`, `session.go`), `cmd/cigua-guard/extproc.go`,
 `adapters/inbound/proxy/`.
 
 - Anything that can act fails closed: tool calls, tool results, retrieval and

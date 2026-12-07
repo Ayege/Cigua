@@ -11,6 +11,11 @@
 {{- fail "guard.policyBundle.configMap needs operator.enabled: the operator verifies the bundle and renders it into cigua-guard-policy" }}
 {{- end }}
 {{- end }}
+{{- $tls := .Values.guard.extprocTLS }}
+{{- if and $tls.enabled (not $tls.gatewayID) }}
+{{- fail "guard.extprocTLS.enabled needs guard.extprocTLS.gatewayID: the SPIFFE id in the gateway's client certificate, the only peer whose identity headers the guard reads (ADR-0042)" }}
+{{- end }}
+{{- $svid := or .Values.broker.enabled $tls.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -101,12 +106,24 @@ spec:
             {{- if .Values.intel.enabled }}
             - -intel-dir={{ .Values.intel.mountPath }}
             {{- end }}
-            {{- if .Values.broker.enabled }}
-            - -broker=https://cigua-broker.{{ .Release.Namespace }}.svc:8443
-            - -broker-id=spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua-broker
+            {{- if $tls.enabled }}
+            - -gateway-id={{ $tls.gatewayID }}
+            {{- else }}
+            # ext_proc without mTLS: no peer is trusted, no request has an
+            # identity (guard.extprocTLS, ADR-0042).
+            - -insecure-extproc-plaintext
+            {{- end }}
+            {{- if .Values.guard.trustGatewayHeaders }}
+            - -trust-gateway-headers
+            {{- end }}
+            {{- if $svid }}
             - -svid-cert=/var/run/cigua/svid/{{ .Values.broker.tls.files.cert }}
             - -svid-key=/var/run/cigua/svid/{{ .Values.broker.tls.files.key }}
             - -svid-bundle=/var/run/cigua/svid/{{ .Values.broker.tls.files.bundle }}
+            {{- end }}
+            {{- if .Values.broker.enabled }}
+            - -broker=https://cigua-broker.{{ .Release.Namespace }}.svc:8443
+            - -broker-id=spiffe://{{ .Values.operator.trustDomain }}/ns/{{ .Release.Namespace }}/sa/cigua-broker
             {{- range .Values.guard.credentialRoutes }}
             - -credential-route={{ .route }}={{ .audience }}
             {{- end }}
@@ -143,7 +160,12 @@ spec:
             - {name: extproc, containerPort: 9002}
             - {name: http, containerPort: 8080}
             - {name: metrics, containerPort: 9090}
+          {{- if $tls.enabled }}
+          # The kubelet's gRPC probe has no TLS: check that ext_proc listens.
+          readinessProbe: {tcpSocket: {port: 9002}, periodSeconds: 5}
+          {{- else }}
           readinessProbe: {grpc: {port: 9002}, periodSeconds: 5}
+          {{- end }}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts:
             - {name: config, mountPath: /etc/cigua/config, readOnly: true}
@@ -151,7 +173,7 @@ spec:
             {{- if .Values.intel.enabled }}
             - {name: intel, mountPath: {{ .Values.intel.mountPath }}, readOnly: true}
             {{- end }}
-            {{- if .Values.broker.enabled }}
+            {{- if $svid }}
             - {name: svid, mountPath: /var/run/cigua/svid, readOnly: true}
             {{- end }}
             {{- if $pb.configMap }}
@@ -176,9 +198,13 @@ spec:
         {{- if .Values.intel.enabled }}
         {{- include "cigua.intelVolume" . | nindent 8 }}
         {{- end }}
-        {{- if .Values.broker.enabled }}
+        {{- if $svid }}
         - name: svid
+          {{- if and $tls.enabled $tls.volume }}
+          {{- toYaml $tls.volume | nindent 10 }}
+          {{- else }}
           {{- toYaml .Values.broker.tls.volume | nindent 10 }}
+          {{- end }}
         {{- end }}
         {{- if $pb.configMap }}
         # Rendered by the operator from guard.policyBundle.configMap only when
@@ -205,7 +231,13 @@ metadata:
 spec:
   selector: {app.kubernetes.io/name: cigua-guard}
   ports:
+    {{- if $tls.enabled }}
+    # TLS: the gateway's BackendTLSPolicy sets the transport; ext_proc is
+    # gRPC (HTTP/2) either way.
+    - {name: grpc-extproc, port: 9002, targetPort: extproc}
+    {{- else }}
     - {name: grpc-extproc, port: 9002, targetPort: extproc, appProtocol: kubernetes.io/h2c}
+    {{- end }}
     - {name: http, port: 8080, targetPort: http}
     - {name: metrics, port: 9090, targetPort: metrics}
 {{- if gt (int .Values.guard.replicas) 1 }}

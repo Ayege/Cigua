@@ -112,6 +112,7 @@ jobs:
       - run: helm lint deploy/helm/cigua && helm template t deploy/helm/cigua --set prometheusRule.enabled=true --set worker.keda.enabled=true >/dev/null
       - run: hack/chart-crd-guard-test.sh
       - run: hack/chart-netpol-test.sh
+      - run: hack/chart-extproc-tls-test.sh
       - run: hack/chart-rbac-test.sh
       - run: hack/chart-policy-bundle-test.sh
       - run: hack/chart-plugin-tls-test.sh

@@ -45,3 +45,18 @@ that another provider authenticates, keeps the caller's own copy, and the
 caller can act as any agent. The value must be a SPIFFE id to match an
 AgentPolicy.
 {{- end }}
+{{- if and .Values.guard.enabled (not .Values.guard.extprocTLS.enabled) }}
+
+NOTE: ext_proc runs without mTLS (guard.extprocTLS.enabled=false), so the
+guard trusts no peer: no request has an identity, x-cigua-* headers are
+ignored, and once an AgentPolicy exists every tool call is blocked
+(CG-AG-004). Content inspection works.
+{{- if .Values.broker.enabled }} The broker is enabled, but the guard
+mints no credential without an identity: every request on a credential
+route is blocked.
+{{- end }}
+To use agent identity, give the guard a certificate and the gateway a
+client certificate, then set guard.extprocTLS.enabled=true and
+guard.extprocTLS.gatewayID (ADR-0042;
+deploy/gateway/envoy-gateway/gateway.yaml).
+{{- end }}
