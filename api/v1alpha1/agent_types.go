@@ -11,6 +11,14 @@ type ToolClass struct {
 	Tool string `json:"tool"`
 	// +kubebuilder:validation:Enum=read;write;egress;privileged
 	Class string `json:"class"`
+	// WritesTo names the arguments that hold the location the tool writes
+	// (a file path). When such a call carries values from untrusted
+	// content, the location becomes untrusted: a later call that names it is
+	// tainted (ADR-0016 amendment 5).
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=256
+	// +kubebuilder:validation:items:MinLength=1
+	WritesTo []string `json:"writesTo,omitempty"`
 }
 
 // FlowControl configures information-flow control (ADR-0016, Phase 17.10).
@@ -19,8 +27,13 @@ type FlowControl struct {
 	// reports, for rollout.
 	// +kubebuilder:validation:Enum=approve;strict;monitor
 	Mode string `json:"mode,omitempty"`
-	// EgressDestinations are hosts (globs) that egress tools may send data
-	// to after the agent read untrusted content.
+	// EgressDestinations are where egress tools may send data after the
+	// agent read untrusted content. An entry is a host, which also covers
+	// its subdomains ("example.com", "*.example.com"), or a host scoped to a
+	// path prefix and required query values ("huggingface.co/acme/",
+	// "api.example.com/v1/files?tenant=acme"): a host that only a scoped
+	// entry covers is allowed only in a full URL inside that scope
+	// (ADR-0016 amendment 4).
 	// +kubebuilder:validation:MaxItems=256
 	// +kubebuilder:validation:items:MaxLength=512
 	EgressDestinations []string `json:"egressDestinations,omitempty"`

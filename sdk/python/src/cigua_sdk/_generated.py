@@ -243,6 +243,8 @@ class MessageRequest(_MessageRequestRequired, total=False):
     content_type: str
     # Default request.
     direction: Literal["request", "response"]
+    # The request's model, for a response scanned on its own: its encrypted reasoning items are bound to this model (CG-AG-009). Default: the model the response names.
+    model: str
     # The request path of the message, used to detect its format.
     path: str
     peer: str

@@ -203,6 +203,8 @@ export interface MessageRequest {
   content_type?: string;
   /** Default request. */
   direction?: "request" | "response";
+  /** The request's model, for a response scanned on its own: its encrypted reasoning items are bound to this model (CG-AG-009). Default: the model the response names. */
+  model?: string;
   /** The request path of the message, used to detect its format. */
   path?: string;
   peer?: string;

@@ -19,13 +19,14 @@
 | Host-level signals | Falco rules tagged with catalog ids: shell or network tool spawned by an AI workload → `CG-AG-006`; credential read → `CG-AG-004` | `deploy/falco/cigua-ai-rules.yaml` |
 | A2A authorization | `AgentPolicy.allowedPeers` (denial → `CG-AG-005`) **and** an allow rule for the A2A method (for example `{server: "*", tool: "message/*"}` for A2A 0.3, `SendMessage` and `SendStreamingMessage` for A2A 1.0.0): an allowed peer alone falls through to the policy's default action. All message parts are inspected | guard + Rego |
 | A2A context and task binding | A context or task id belongs to the agent identity that first used it, in a request or in a reply (A2A 1.0.0 and 0.3, camelCase and proto field names). Another identity's use is blocked and reported as `CG-AG-005`, a reply that names another identity's id is blocked, and an anonymous caller binds nothing and cannot use a bound id. The session is recorded, not enforced (ADR-0044). Bindings live 24 h after the owner's last use, per replica (`-a2a-max-bindings`, default 100,000 live, 10,000 per identity; a full store blocks an exchange that names a new id); `-a2a-bind=false` turns it off (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)) | `core/app/a2a.go`, `adapters/inbound/guard/a2a.go` |
+| Encrypted reasoning binding | The encrypted reasoning items a reply carries are recorded as issued to the request's agent identity, session and model. That covers OpenAI Responses `reasoning` items with `encrypted_content` and Anthropic `thinking` signatures and `redacted_thinking` data, in whole and streamed replies. Only an HMAC of each item is kept, under a key drawn at start. A request that carries an item not issued to its agent, session and model is flagged as `CG-AG-009`, because such items can be replayed into another session or model (arXiv:2608.09867, 2026-08-10). A SecurityProfile rule for `CG-AG-009` with action `block` makes it block (a store error then blocks too), and `enabled: false` turns it off. Items live 24 h after their last use, per replica until ADR-0041 (`-reasoning-max-items`, default 200,000; a full store records no new item, so a request that carries one is flagged). `-reasoning-bind=false` turns it off (B208, [ADR-0049](adr/0049-reasoning-items-bound-to-session.md)) | `core/app/reasoning.go`, `adapters/inbound/guard/reasoning.go` |
 | Cigua MCP server | `cigua mcp`: scan_path, inspect_text, check_tool_call, catalog tools for AI coding assistants | `cmd/cigua/wire_mcp.go` |
 | Fleet configuration | Operator renders SecurityProfile/GatewayPolicy/AgentPolicy/AgentQuarantine from the policy namespaces into the `cigua-guard-config` ConfigMap; guards hot-reload every 10 s and keep the last good config on errors. The operator checks each object as the guard loads it (B194). An invalid object, such as an AgentPolicy with a bad SPIFFE pattern or a GatewayPolicy naming a missing profile, is not rendered. Its last valid version stays in the ConfigMap, so a typo never lifts a quarantine or drops a policy. The rest of the fleet config is still rendered. A Warning Event `InvalidConfig` on the object says why, and whether an older version stays in effect. An object with no valid version is left out: a GatewayPolicy that is left out leaves its route on the default profile | `adapters/inbound/k8s/guardconfig.go`, `internal/wiring/configchecks.go` |
 
 Approvals, runtime grants and runtime quarantines are stored per guard
 replica (in memory) unless `cigua-guard --state=kubernetes` keeps them in
-shared resources (ADR-0027). Flow provenance, plans and A2A bindings are always
-per replica, behind ports (ADR-0040; the shared backend is ADR-0041, proposed):
+shared resources (ADR-0027). Flow provenance, plans, A2A bindings and
+encrypted reasoning items are always per replica, behind ports (ADR-0040; the shared backend is ADR-0041, proposed):
 route each session to one replica (hash on `X-Cigua-Session`) and set the
 chart's `guard.flowRouting: session-affine`; the install notes warn when the
 guard runs more than one replica without it.
@@ -54,6 +55,30 @@ Reduce them without weakening the rule:
   plain ASCII names and IP addresses can match the list: the guard does not
   convert internationalized names, so a host written in Unicode is always
   off it (list the `xn--` form, which matches URLs written that way);
+- scope an entry to your own account where a host is shared with other
+  tenants (B206, ADR-0016 amendment 4). `huggingface.co/acme/` allows only
+  URLs under `/acme`, and `api.example.com/v1/files?tenant=acme` only that
+  path with `tenant=acme`. Such a host is allowed only in a full URL whose
+  every reading stays in the scope. Traversal (`..`, `%2e%2e`, `..%2f`,
+  `..;`), double encoding, `//`, user info, a repeated or differently cased
+  key and a URL that parsers read two ways are all outside. A bare
+  `huggingface.co` or an address at it is off the list. Plain host entries
+  work as before. An entry with a scheme, a port, a `%` escape or a dot
+  segment is refused at load. The scope does not see a key sent in a
+  header or body; credential routes cover that ([credentials](credentials.md));
+- name the arguments where a tool writes a file (`writesTo`, B207, ADR-0016
+  amendment 5):
+
+  ```yaml
+  toolClasses:
+    - {tool: write_file, class: write, writesTo: [path]}
+    - {tool: run_script, class: privileged}
+  ```
+
+  A write that carries a value from untrusted content makes its path
+  untrusted, so a later call that runs, uploads or sends that path needs
+  approval. The guard does not see files written by a shell redirect, and
+  does not match a relative path to its absolute form;
 - grant known flows ahead of time (`grants`, or `cigua agent grant`) so the
   approval is given once per task, not per call;
 - start in `monitor` mode, review `flow control:` reasons, then switch to
@@ -103,7 +128,8 @@ canonical form) is:
   line, a quoted phrase or a host;
 - a list whose every element is such a value;
 - a policy constant: `flow.trustedValues`, a host of
-  `flow.egressDestinations`, or a value of an `enum` constraint of a matching
+  `flow.egressDestinations` (a scoped entry also gives its host with the
+  path), or a value of an `enum` constraint of a matching
   allow rule.
 
 Model text never explains a value, so an agent cannot launder an injected
@@ -148,3 +174,6 @@ Flow control is a deterministic rule over values. It does not claim:
 - **Sessions across replicas** without session-affine routing (above).
 - **Data the agent never sends through a tool**, such as a value written
   into a later prompt to another model outside the guard.
+- **Files the guard does not see written.** A location is tracked only for
+  tools with `writesTo` (above); a file written by a shell command or by
+  code the agent runs is not.

@@ -29,6 +29,11 @@ frameworks (Phase 20, [compliance.md](../docs/compliance.md)).
 implemented by the guard's built-in detectors (`core/app/exfil.go`,
 `pkgguard.go`, `codesafety.go`, `promptleak.go`); see
 [runtime-guard.md](../docs/runtime-guard.md#built-in-detectors).
+`CG-AG-009` (an encrypted reasoning item not issued to the request's agent,
+session and model) comes from the guard's reasoning binding
+(`adapters/inbound/guard/reasoning.go`, ADR-0049). It maps to `LLM01:2025`,
+`LLM01:2026`, `ASI06` and ATLAS `AML.T0080.001` (Thread), and
+`TestReasoningReplayEntry` holds the mapping.
 
 `views.yaml` holds the saved views every surface renders (ADR-0028),
 including `shadow-disagreements` and `bench-regressions` for the detector

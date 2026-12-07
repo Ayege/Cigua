@@ -279,6 +279,146 @@ an Anthropic `web_search_tool_result` taints the session, the egress tools
 are held and code execution, file search, a client function and an
 allowlisted MCP host are not), and `TestHostedToolClass`.
 
+## Amendment 4 (2026-12-07): egress entries scoped to a path or tenant
+
+An allowlist entry was a host. So an allowlisted API stayed open to an
+upload into the attacker's own account on it. Examples are a model upload
+to another organization on huggingface.co and a file sent with the
+attacker's key to an API the deployment allows. The review's research
+lists them as A46 (GitLab advisory, 2026-06-17), D12 (Oasis, 2026-03-18) and
+D13 (PromptArmor, 2026-01-14), and asked questions IFC-12 and IFC-13
+([session record](../sessions/2026-12-04-hardening-review.md),
+2026-12-04). Backlog: B206.
+
+1. **Syntax.** An entry of `flow.egressDestinations` is a host, optionally
+   followed by a path prefix and a query of required `key=value` pairs:
+   - `huggingface.co/acme/` allows `huggingface.co` and its subdomains
+     under `/acme` only;
+   - `api.example.com/v1/files?tenant=acme` allows that path only with
+     `tenant=acme`;
+   - `api.example.com?org=a&project=b` allows any path with both values.
+
+   A plain host entry (`example.com`, `*.example.com`) works as before: it
+   covers its subdomains, every port, scheme and path. `host/` is a plain
+   host entry. The CRD field stays a list of strings, so existing policies
+   load unchanged.
+2. **Refused at load.** The AgentPolicy conversion refuses a scoped entry
+   that could be read two ways, with the error
+   `flow.egressDestinations[i]: ...`. That covers a scheme, a port or user
+   info in the host, a percent escape, a backslash, `#`, `;` or white
+   space, an empty or dot segment in the path, a `+` in the query, a pair
+   without a key or value, and a repeated key. Plain host entries are not
+   checked, as before.
+3. **Where a scoped host counts.** A host on a plain entry is allowed
+   wherever it appears, as before. A host that only scoped entries cover is
+   allowed only in a URL, in one argument, that is inside an entry's scope:
+   - **Host.** The URL reads to the same host for WHATWG and RFC 3986
+     parsers (B156, `core/app/weburl.go`) and has no user info, where a
+     credential can ride.
+   - **Path.** Every reading of the path stays at or under the prefix,
+     segment by segment (`/acme` covers `/acme/x`, not `/acme-evil`). The
+     readings are:
+     - the raw path with dot segments removed (RFC 3986 §5.2.4), where
+       `%2e`, `.%2e`, `%2e.` and `%2e%2e` count as dot segments in any
+       letter case, as in the WHATWG URL Standard (Last Updated
+       2026-11-19, read 2026-12-07);
+     - the path percent-decoded once (`%2f` is `/`; `%5c` and `\` are
+       `/`), then dot segments removed: a server that decodes first;
+     - the same with `;parameters` dropped from each segment, so `..;` is
+       `..`. RFC 3986 §3.3 notes that `;` often delimits such parameters;
+     - the same with runs of `/` merged, as nginx does by default
+       (`merge_slashes`, nginx core module docs, read 2026-12-07).
+
+     A path that still holds a valid escape after one decoding (double
+     encoding) is never inside. Paths are case-sensitive.
+   - **Query.** Each required key appears exactly as written. Every
+     parameter whose key matches in any letter case has the required value
+     after one percent-decoding, because servers differ on whether keys
+     have case and on whether the first or the last repeated key wins. A
+     query with `;` is never inside.
+
+   Anywhere else the scope cannot be checked, so the host is off the
+   allowlist. That covers a bare host, an e-mail domain, and a host in one
+   argument with its path in another. In explained mode a scoped entry
+   gives two policy constants: its host, and its host with the path.
+4. **What it does not cover.** The guard sees the URL a tool is given:
+   - It does not see a credential that travels outside the URL, such as the
+     attacker's key in a header or the body. Credential routes replace the
+     agent's own credentials (critical-code map §5; S-CRED-1 lists what is
+     still open).
+   - It does not see a redirect the tool follows.
+   - It does not see a tenant the API takes from the body or from the key.
+     Scope an entry by path or query only where the API puts the account
+     there.
+
+Tests: `TestEgressScopedEntries` (13 values inside a scope and 25 outside,
+among them `%2e%2e`, `.%2E`, `..%2f`, `%252e%252e`, `//acme`, `..;`,
+`..%5c`, backslashes, user info, two host readings, repeated and
+differently cased keys), `TestEgressScopedEntryExplains`, `FuzzEgressScope`
+(a `net/url` differential, in the fuzz gate), `TestParseEgressDestination`,
+`TestAgentPolicyEgressDestinationsAreValidated` and, with the real Rego
+bundle, `TestFlowScopedEgressAndWrittenFiles`.
+
+## Amendment 5 (2026-12-07): locations the agent writes
+
+The review asked whether taint follows a value the agent writes to a file
+and reads back (question IFC-18, research D36, a single post dated
+2026-10-18; backlog B207). This amendment closes the question with a
+decision.
+
+Reading the file back needs nothing new. A tool result is untrusted
+whatever the tool's class, so the read result taints the session and the
+values in it, like any tool result. The gap is use **by reference**. An
+injection asks the agent to save a command to `/tmp/job.sh` and then run
+`/tmp/job.sh`. The second call carries only a path, and the path came from
+the agent, so neither mode holds it.
+
+1. **`writesTo`.** A `toolClasses` entry may name the arguments that hold
+   the location the tool writes:
+   `{tool: write_file, class: write, writesTo: [path]}`. The tool's class
+   still decides how its own call is treated.
+2. **A write with untrusted values marks its location.** Some writes carry
+   values the flow rule counts as untrusted:
+   - a tainted argument;
+   - a session past `-flow-max-values` (saturated);
+   - in explained mode, after untrusted content, an argument nothing
+     explains.
+
+   For such a write, the location is recorded as an untrusted value of the
+   session, in the existing ProvenanceStore. It is kept whole and as a
+   path token, as written and cleaned (`/tmp/./a//b` is `/tmp/a/b`).
+3. **Later use is tainted.** A privileged or egress call that names the
+   location, whole or inside a command, is then tainted like any value from
+   untrusted content. So a call to run, upload or send it needs approval
+   (`strict`: blocked).
+4. **Fail closed.** If the location cannot be recorded (a store error or a
+   full store), the write itself is blocked. A location the guard did not
+   record would launder the value.
+
+This fits the decision above without a new port or label. A location is
+one more untrusted value, kept per (agent, session) for the same 30
+minutes.
+
+What it does not cover:
+
+- tools without `writesTo`;
+- writes the guard does not see (a shell command that redirects into a
+  file, code the agent runs);
+- a relative path used later as an absolute one, or the reverse (the guard
+  does not know the agent's working directory);
+- a `file://` URL to the location;
+- a location shorter than four characters;
+- a file written in one session and used in another.
+
+On the SDK path, a framework that knows its files can still mark their
+content `provenance: untrusted`.
+
+Tests: `TestFlowWrittenPathTaintsLaterUse` (the write marks the path, a
+later `run_script` with the path or a command that names it is tainted, the
+agent's own text marks nothing, a tool without `writesTo` marks nothing,
+and a cleaned spelling counts), `TestFlowWrittenPathExplainedMode`,
+`TestFlowWrittenPathStoreError` and `TestFlowScopedEgressAndWrittenFiles`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

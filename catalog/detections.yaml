@@ -40,6 +40,7 @@ detections:
   - {id: CG-AG-005, title: Insecure inter-agent (A2A) communication, category: agent, severity: high, ocsf_class: 2004, owasp_agentic: [ASI07], directions: [PROMPT, RESPONSE]}
   - {id: CG-AG-006, title: Unexpected code execution by agent, category: agent, severity: critical, ocsf_class: 2004, owasp_agentic: [ASI05], directions: [TOOL_CALL]}
   - {id: CG-AG-008, title: MCP token passthrough or confused deputy (a token issued for another resource), category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI03], directions: [TOOL_CALL]}
+  - {id: CG-AG-009, title: "Encrypted reasoning item not issued to this agent, session and model (replayed reasoning)", category: agent, severity: medium, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI06], atlas: [AML.T0080.001], directions: [PROMPT]}
   # --- M4 Supply Chain ------------------------------------------------------
   - {id: CG-SC-001, title: Unsafe deserialization in model file, category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025, LLM04:2025], owasp_llm_2026: [LLM04:2026, LLM05:2026], owasp_agentic: [ASI04], atlas: [AML.T0011.000, AML.T0010, AML.T0148]}
   - {id: CG-SC-002, title: Model backdoor indicator, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM04:2025], owasp_llm_2026: [LLM05:2026], atlas: [AML.T0018]}

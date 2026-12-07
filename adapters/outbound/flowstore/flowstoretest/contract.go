@@ -1,6 +1,6 @@
 // Package flowstoretest is the contract every ports.ProvenanceStore,
-// ports.PlanStore and ports.A2ABindingStore implementation must pass
-// (ADR-0040). Import it only from tests.
+// ports.PlanStore, ports.A2ABindingStore and ports.ReasoningItemStore
+// implementation must pass (ADR-0040). Import it only from tests.
 package flowstoretest
 
 import (
@@ -279,6 +279,100 @@ func A2ABindings(t *testing.T, mk func() ports.A2ABindingStore) {
 		}
 		if _, err := s.Bind(ctx, bind("a", ctxRef("6"), later), later, lim); err != nil {
 			t.Fatalf("expired bindings still count against the agent: %v", err)
+		}
+	})
+}
+
+// ReasoningItems runs the ReasoningItemStore contract (B208, ADR-0049) on
+// stores mk returns empty.
+func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
+	ctx := context.Background()
+	ttl := time.Hour
+	const agent = "spiffe://x/a"
+	k := domain.ReasoningKey{Agent: agent, Session: "s1", Model: "m1"}
+	lim := ports.ReasoningItemLimits{Max: 4, PerKey: 3}
+	known := func(t *testing.T, s ports.ReasoningItemStore, key domain.ReasoningKey, at time.Time, hs ...domain.ValueHash) []bool {
+		t.Helper()
+		got, err := s.Known(ctx, key, hs, at)
+		if err != nil || len(got) != len(hs) {
+			t.Fatalf("Known: %v %v", got, err)
+		}
+		return got
+	}
+	eq := func(a, b []bool) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i] != b[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	t.Run("a hash is known only under its own key until it expires", func(t *testing.T) {
+		s := mk()
+		if err := s.Record(ctx, k, []domain.ValueHash{h(1), h(2)}, t0, ttl, lim); err != nil {
+			t.Fatal(err)
+		}
+		if got := known(t, s, k, t0, h(1), h(2), h(3)); !eq(got, []bool{true, true, false}) {
+			t.Fatalf("own key: %v", got)
+		}
+		for _, other := range []domain.ReasoningKey{
+			{Agent: "spiffe://x/b", Session: "s1", Model: "m1"},
+			{Agent: agent, Session: "s2", Model: "m1"},
+			{Agent: agent, Session: "s1", Model: "m2"},
+		} {
+			if got := known(t, s, other, t0, h(1)); got[0] {
+				t.Fatalf("known under another key %+v", other)
+			}
+		}
+		if got := known(t, s, k, t0.Add(ttl), h(1)); got[0] {
+			t.Fatal("an expired hash is known")
+		}
+	})
+	t.Run("recording a live hash renews it", func(t *testing.T) {
+		s := mk()
+		_ = s.Record(ctx, k, []domain.ValueHash{h(1)}, t0, ttl, lim)
+		if err := s.Record(ctx, k, []domain.ValueHash{h(1)}, t0.Add(50*time.Minute), ttl, lim); err != nil {
+			t.Fatal(err)
+		}
+		if got := known(t, s, k, t0.Add(100*time.Minute), h(1)); !got[0] {
+			t.Fatal("a renewed hash expired at its first expiry")
+		}
+	})
+	t.Run("limits refuse new hashes and never evict a live one", func(t *testing.T) {
+		s := mk()
+		err := s.Record(ctx, k, []domain.ValueHash{h(1), h(2), h(3), h(4)}, t0, ttl, lim)
+		if !errors.Is(err, ports.ErrLimit) {
+			t.Fatalf("want ErrLimit past PerKey, got %v", err)
+		}
+		if got := known(t, s, k, t0, h(1), h(2), h(3), h(4)); !eq(got, []bool{true, true, true, false}) {
+			t.Fatalf("the hashes before the one that did not fit are kept: %v", got)
+		}
+		// Renewing a hash the key holds is not a new hash.
+		if err := s.Record(ctx, k, []domain.ValueHash{h(2)}, t0, ttl, lim); err != nil {
+			t.Fatalf("renewal at the limit: %v", err)
+		}
+		k2 := domain.ReasoningKey{Agent: "spiffe://x/b", Session: "s1", Model: "m1"}
+		at := t0.Add(30 * time.Minute)
+		if err := s.Record(ctx, k2, []domain.ValueHash{h(5), h(6)}, at, ttl, lim); !errors.Is(err, ports.ErrCapacity) {
+			t.Fatalf("want ErrCapacity past Max, got %v", err)
+		}
+		if got := known(t, s, k, at, h(1), h(2), h(3)); !eq(got, []bool{true, true, true}) {
+			t.Fatalf("live hashes evicted: %v", got)
+		}
+		if got := known(t, s, k2, at, h(5), h(6)); !eq(got, []bool{true, false}) {
+			t.Fatalf("the store holds Max live hashes: %v", got)
+		}
+		// k's hashes expire at t0+1h (h(2) was renewed at t0): room.
+		later := t0.Add(61 * time.Minute)
+		if err := s.Record(ctx, k2, []domain.ValueHash{h(6), h(7)}, later, ttl, lim); err != nil {
+			t.Fatalf("expired hashes did not make room: %v", err)
+		}
+		if err := s.Record(ctx, k, []domain.ValueHash{h(8)}, later, ttl, lim); err != nil {
+			t.Fatalf("expired hashes still count against the key: %v", err)
 		}
 	})
 }

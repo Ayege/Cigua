@@ -71,6 +71,9 @@ func main() {
 	a2aBind := flag.Bool("a2a-bind", true, "bind A2A contexts and tasks to the identity that first used them and block another identity's use (CG-AG-005)")
 	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings this replica keeps; when all are live, an exchange that names a new id is blocked")
 	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
+	reasoningBind := flag.Bool("reasoning-bind", true, "bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it)")
+	reasoningMaxItems := flag.Int("reasoning-max-items", 200000, "encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged")
+	reasoningTTL := flag.Duration("reasoning-ttl", 24*time.Hour, "how long an encrypted reasoning item is known after its last use")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
@@ -95,6 +98,7 @@ func main() {
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
 		NoBuiltinDetectors: *noBuiltins, FlowMaxSessions: *flowMaxSessions, FlowMaxValues: *flowMaxValues,
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
+		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
