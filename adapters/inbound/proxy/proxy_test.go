@@ -182,3 +182,82 @@ func TestLocalGuardWindowedStream(t *testing.T) {
 		t.Fatalf("attack must end the stream with an error event: %q", rest)
 	}
 }
+
+// attackEngine blocks any text containing "attack".
+func attackEngine() *guard.Engine {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		if strings.Contains(string(c.Body), "attack") {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		if len(in["detections"].([]any)) > 0 {
+			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	return &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+}
+
+// B153: the local guard refuses CONNECT and protocol upgrades with 403 and
+// never contacts the upstream: httputil.ReverseProxy would otherwise splice
+// an upgraded connection to the upstream uninspected.
+func TestLocalGuardRefusesTunnels(t *testing.T) {
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { upstreamCalls++ }))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: attackEngine(), Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler()
+
+	connect := httptest.NewRequest(http.MethodConnect, "http://evil.example:443", nil)
+	ws := httptest.NewRequest(http.MethodGet, "/v1/realtime", nil)
+	ws.Header.Set("Connection", "Upgrade")
+	ws.Header.Set("Upgrade", "websocket")
+	h2c := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	h2c.Header.Set("Connection", "Upgrade, HTTP2-Settings")
+	h2c.Header.Set("Upgrade", "h2c")
+	for name, r := range map[string]*http.Request{"CONNECT": connect, "WebSocket upgrade": ws, "h2c upgrade": h2c} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusForbidden || upstreamCalls != 0 {
+			t.Errorf("%s: status %d, upstream calls %d; want 403 and none", name, rec.Code, upstreamCalls)
+		}
+	}
+}
+
+// B152: the local guard reads every Content-Encoding line, of the request
+// and of the reply (RFC 9110 §5.3).
+func TestLocalGuardMergesContentEncodingLines(t *testing.T) {
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Add("Content-Encoding", "identity")
+		w.Header().Add("Content-Encoding", "gzip")
+		_, _ = w.Write(gzipBytes(`{"choices":[{"message":{"content":"an attack in the reply"}}]}`))
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: attackEngine(), Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler()
+	send := func(body []byte, encodings ...string) int {
+		r := httptest.NewRequest(http.MethodPost, "/api/x", bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		for _, e := range encodings {
+			r.Header.Add("Content-Encoding", e)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if code := send(gzipBytes(`{"prompt":"an attack"}`), "identity", "gzip"); code != http.StatusForbidden || upstreamCalls != 0 {
+		t.Fatalf("identity then gzip: status %d upstream calls %d, want 403 before the upstream", code, upstreamCalls)
+	}
+	if code := send(gzipBytes(string(gzipBytes(`{"prompt":"an attack"}`))), "gzip", "gzip"); code != http.StatusUnsupportedMediaType || upstreamCalls != 0 {
+		t.Fatalf("gzip on two lines: status %d, want 415", code)
+	}
+	if code := send(gzipBytes(`{"prompt":"hello"}`), "identity", "gzip"); code != http.StatusForbidden || upstreamCalls != 1 {
+		t.Fatalf("reply with identity then gzip: status %d upstream calls %d, want the reply blocked", code, upstreamCalls)
+	}
+}

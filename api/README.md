@@ -13,7 +13,8 @@ CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `Securit
 - `agent_types.go`: Phase 17 types: tool classes, information-flow control
   (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`;
   argument constraints take `explain: exempt` for prose), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
-  `mcpAuth` and `credentialAudience` fields.
+  `mcpAuth` (with `requireAtJwt`, the opt-in RFC 9068 token type check) and
+  `credentialAudience` fields.
 
 - `convert.go`: SecurityProfile/AgentPolicy to domain types (defaults from `domain.DefaultProfile`).
 - `load.go`: read the same YAML locally (CLI/CI) that the operator reads in-cluster.

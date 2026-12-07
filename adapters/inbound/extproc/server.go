@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,29 +102,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		var resp *extprocv3.ProcessingResponse
 		switch r := req.Request.(type) {
 		case *extprocv3.ProcessingRequest_RequestHeaders:
-			hm := r.RequestHeaders.GetHeaders()
-			s.requestHeaders(x, hm)
-			x.phase = phaseRequestHeaders
-			auth := s.Engine.AuthorizeHeaders(x.meta, header(hm, ":method"), header(hm, ":authority"), header(hm, "authorization"))
-			if auth.Refused {
-				resp = immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
-				break
-			}
-			var remove []string
-			if s.InspectResponses {
-				// Ask the upstream for identity-encoded responses so they stay
-				// inspectable; gzip/deflate are still decoded if sent (T100).
-				remove = append(remove, "accept-encoding")
-			}
-			if auth.StripAuthorization {
-				// The client's MCP token never reaches the server (no passthrough).
-				remove = append(remove, "authorization")
-			}
-			hr := &extprocv3.HeadersResponse{}
-			if len(remove) > 0 {
-				hr.Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: remove}}
-			}
-			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
+			resp = s.onRequestHeaders(ctx, x, r.RequestHeaders)
 		case *extprocv3.ProcessingRequest_RequestBody:
 			resp = bodyResponse(s.inspectRequest(ctx, x, r.RequestBody.GetBody()), true)
 		case *extprocv3.ProcessingRequest_ResponseHeaders:
@@ -136,7 +115,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			}
 			x.phase = phaseResponseHeaders
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
-			x.meta.ResponseEncoding = header(r.ResponseHeaders.GetHeaders(), "content-encoding")
+			x.meta.ResponseEncoding = headerList(r.ResponseHeaders.GetHeaders(), "content-encoding")
 			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{}}}
 			if s.InspectResponses && s.Engine.StreamWindowed(x.meta.Route, x.format, x.contentType, x.meta.ResponseEncoding) {
 				x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType)
@@ -164,6 +143,53 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 	}
 }
 
+// onRequestHeaders decides what it can before a body arrives: quarantine and
+// MCP authorization, tunnels (refused), and the credential of a credential
+// route. A request with no body gets no body message in BUFFERED mode, so
+// this is the only decision it gets on the way up.
+func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3.HttpHeaders) *extprocv3.ProcessingResponse {
+	hm := h.GetHeaders()
+	s.requestHeaders(x, hm)
+	x.phase = phaseRequestHeaders
+	// Every Authorization line is read: two lines are refused, never one
+	// checked while the server reads the other (B165).
+	auth := s.Engine.AuthorizeHeaders(x.meta, x.meta.Method, header(hm, ":authority"), headerList(hm, "authorization"))
+	if auth.Refused {
+		return immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
+	}
+	if out, refused := s.Engine.RefuseTunnel(x.meta, headerList(hm, "upgrade"), headerList(hm, ":protocol")); refused {
+		return bodyResponse(out, true)
+	}
+	cred := s.Engine.CredentialHeaders(ctx, x.meta, h.GetEndOfStream())
+	if cred.Action == domain.ActionBlock {
+		return bodyResponse(cred, true)
+	}
+	var remove []string
+	if s.InspectResponses {
+		// Ask the upstream for identity-encoded responses so they stay
+		// inspectable; gzip/deflate are still decoded if sent (T100).
+		remove = append(remove, "accept-encoding")
+	}
+	if auth.StripAuthorization {
+		// The client's MCP token never reaches the server (no passthrough).
+		remove = append(remove, "authorization")
+	}
+	for _, name := range cred.RemoveHeaders {
+		if !slices.Contains(remove, name) {
+			remove = append(remove, name)
+		}
+	}
+	// A header set in this mutation is not also removed (the minted
+	// credential replaces the client's): Envoy does not fix the order of
+	// the two lists.
+	remove = slices.DeleteFunc(remove, func(name string) bool { _, set := cred.SetHeaders[name]; return set })
+	hr := &extprocv3.HeadersResponse{}
+	if len(remove) > 0 || len(cred.SetHeaders) > 0 {
+		hr.Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: remove, SetHeaders: headerOptions(cred.SetHeaders)}}
+	}
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
+}
+
 func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	x.meta.Path = header(hm, ":path")
 	x.meta.Method = header(hm, ":method")
@@ -186,7 +212,8 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 		x.meta.Peer = header(hm, ":authority")
 	}
 	x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
-	x.meta.RequestEncoding = header(hm, "content-encoding")
+	x.meta.RequestEncoding = headerList(hm, "content-encoding")
+	x.meta.ContentType = header(hm, "content-type")
 }
 
 // SPIFFEFromXFCC extracts the client SPIFFE id from Envoy's
@@ -204,16 +231,34 @@ func SPIFFEFromXFCC(xfcc string) string {
 	return ""
 }
 
+// header returns the first line of a header. Use headerList for a header
+// whose lines the upstream joins (RFC 9110 §5.3).
 func header(hm *corev3.HeaderMap, name string) string {
 	for _, h := range hm.GetHeaders() {
 		if strings.EqualFold(h.GetKey(), name) {
-			if v := h.GetValue(); v != "" {
-				return v
-			}
-			return string(h.GetRawValue())
+			return headerValue(h)
 		}
 	}
 	return ""
+}
+
+// headerList returns every line of a header joined into one field value
+// (guard.HeaderList): Envoy passes repeated lines as repeated entries (B152).
+func headerList(hm *corev3.HeaderMap, name string) string {
+	var lines []string
+	for _, h := range hm.GetHeaders() {
+		if strings.EqualFold(h.GetKey(), name) {
+			lines = append(lines, headerValue(h))
+		}
+	}
+	return guard.HeaderList(lines)
+}
+
+func headerValue(h *corev3.HeaderValue) string {
+	if v := h.GetValue(); v != "" {
+		return v
+	}
+	return string(h.GetRawValue())
 }
 
 // headerOptions turns a header map into sorted (deterministic) Envoy header

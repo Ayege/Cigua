@@ -278,6 +278,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if in.Direction == "response" {
 		out = a.Engine.Response(r.Context(), m, guard.DetectFormat(in.Path, body), in.ContentType, body)
 	} else {
+		m.ContentType = in.ContentType // a form is split as its upstream reads it (B150)
 		out = a.Engine.Request(r.Context(), m, body)
 	}
 	resp := map[string]any{"action": out.Action.String(), "reasons": nonNil(out.Reasons), "format": out.Format, "request_id": m.RequestID}

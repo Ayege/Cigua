@@ -46,19 +46,12 @@ func (p *Proxy) Handler() http.Handler {
 		ModifyResponse: p.modifyResponse,
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		max := p.MaxBody
-		if max == 0 {
-			max = 16 << 20
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, max+1))
-		if err != nil || int64(len(body)) > max {
-			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
-			return
-		}
+		// Every line of a list header is read, as the upstream reads them
+		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
-			RequestEncoding: r.Header.Get("Content-Encoding"), Session: r.Header.Get("X-Cigua-Session"),
-			ParentSession: r.Header.Get("X-Cigua-Parent-Session")}
-		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, r.Header.Get("Authorization")); auth.Refused {
+			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
+			Session: r.Header.Get("X-Cigua-Session"), ParentSession: r.Header.Get("X-Cigua-Parent-Session")}
+		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, guard.HeaderList(r.Header.Values("Authorization"))); auth.Refused {
 			for k, v := range auth.Headers {
 				w.Header().Set(k, v)
 			}
@@ -67,6 +60,21 @@ func (p *Proxy) Handler() http.Handler {
 			return
 		} else if auth.StripAuthorization {
 			r.Header.Del("Authorization")
+		}
+		// ReverseProxy would splice an upgraded connection to the upstream
+		// and forward its bytes uninspected (B153).
+		if out, refused := p.Engine.RefuseTunnel(m, guard.HeaderList(r.Header.Values("Upgrade")), guard.HeaderList(r.Header.Values(":protocol"))); refused {
+			writeBlock(w, out)
+			return
+		}
+		max := p.MaxBody
+		if max == 0 {
+			max = 16 << 20
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, max+1))
+		if err != nil || int64(len(body)) > max {
+			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+			return
 		}
 		out := p.Engine.Request(r.Context(), m, body)
 		if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
@@ -110,7 +118,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		return nil
 	}
 	meta := st.meta
-	meta.ResponseEncoding = resp.Header.Get("Content-Encoding")
+	meta.ResponseEncoding = guard.HeaderList(resp.Header.Values("Content-Encoding"))
 	if p.Engine.StreamWindowed(meta.Route, st.format, resp.Header.Get("Content-Type"), meta.ResponseEncoding) {
 		// Windowed streaming (ADR-0031): release inspected windows as they
 		// arrive; ReverseProxy flushes text/event-stream immediately.

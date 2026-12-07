@@ -77,6 +77,12 @@ spec:
                     type: array
                   keepToken:
                     type: boolean
+                  requireAtJwt:
+                    description: |-
+                      RequireAtJWT refuses tokens whose JOSE typ is not "at+jwt" (RFC 9068),
+                      so an ID token from the same issuer is not taken as an access token.
+                      Off by default: issuers that predate RFC 9068 send "JWT" or no typ.
+                    type: boolean
                   requiredScopes:
                     items:
                       type: string
@@ -195,6 +201,12 @@ spec:
                       type: object
                     type: array
                   keepToken:
+                    type: boolean
+                  requireAtJwt:
+                    description: |-
+                      RequireAtJWT refuses tokens whose JOSE typ is not "at+jwt" (RFC 9068),
+                      so an ID token from the same issuer is not taken as an access token.
+                      Off by default: issuers that predate RFC 9068 send "JWT" or no typ.
                     type: boolean
                   requiredScopes:
                     items:
