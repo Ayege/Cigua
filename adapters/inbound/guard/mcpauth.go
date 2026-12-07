@@ -30,10 +30,13 @@ import (
 // pattern). The guard enforces this in front of MCP servers that do not, or
 // do not do it reliably:
 //
-//   - RFC 6750 bearer token in the Authorization header only (never a query
-//     parameter or body field);
+//   - RFC 6750 bearer token in the Authorization header only: a credential
+//     in the query string, a form body field and a repeated Authorization
+//     line are refused with 400 invalid_request (B165);
 //   - signature checked against the issuer's keys (JWKS, configured offline:
 //     the guard does not fetch keys on the request path);
+//   - optionally (RequireATJWT), the RFC 9068 typ "at+jwt", so another JWT
+//     from the same issuer (an ID token) is not taken as an access token;
 //   - iss, exp, nbf, and the audience bound to this resource (RFC 8707
 //     resource indicators); a token for another audience is a confused
 //     deputy or a passed-through token and is reported as CG-AG-008;
@@ -68,6 +71,8 @@ type MCPAuthPolicy struct {
 	KeepToken bool `json:"keepToken,omitempty"`
 	// Leeway tolerates clock skew on exp and nbf (default 60 s).
 	LeewaySeconds int `json:"leewaySeconds,omitempty"`
+	// RequireATJWT refuses a token whose JOSE typ is not "at+jwt" (RFC 9068).
+	RequireATJWT bool `json:"requireAtJwt,omitempty"`
 }
 
 // MCPIssuer is one trusted issuer.
@@ -119,13 +124,19 @@ type MCPAuthError struct {
 	Reason string
 	Misuse bool
 	Scope  bool // insufficient scope (403) rather than invalid token (401)
+	// Request marks a malformed request (400 invalid_request, RFC 6750
+	// §3.1): a token sent another way than the Authorization header.
+	Request bool
 }
 
 func (e *MCPAuthError) Error() string { return e.Reason }
 
 // Status is the HTTP status for the refusal.
 func (e *MCPAuthError) Status() int {
-	if e.Scope {
+	switch {
+	case e.Request:
+		return http.StatusBadRequest
+	case e.Scope:
 		return http.StatusForbidden
 	}
 	return http.StatusUnauthorized
@@ -134,7 +145,10 @@ func (e *MCPAuthError) Status() int {
 // Challenge is the WWW-Authenticate value (RFC 6750, RFC 9728).
 func (p *MCPAuthPolicy) Challenge(e *MCPAuthError, metadataURL string) string {
 	code := "invalid_token"
-	if e.Scope {
+	switch {
+	case e.Request:
+		code = "invalid_request"
+	case e.Scope:
 		code = "insufficient_scope"
 	}
 	c := fmt.Sprintf(`Bearer error=%q, resource_metadata=%q`, code, metadataURL)
@@ -152,6 +166,12 @@ func (p *MCPAuthPolicy) Verify(authorization string, now time.Time) (string, *MC
 		return "", &MCPAuthError{Reason: "missing bearer token"}
 	}
 	tok = strings.TrimSpace(tok)
+	if strings.ContainsAny(tok, ", \t") {
+		// A bearer token has no comma or white space (RFC 6750 §2.1): this
+		// is repeated Authorization lines joined into one (RFC 9110 §5.3),
+		// and the server might read another line than the one checked.
+		return "", &MCPAuthError{Reason: "more than one Authorization value", Request: true}
+	}
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
 		return "", &MCPAuthError{Reason: "token is not a signed JWT"}
@@ -161,6 +181,11 @@ func (p *MCPAuthPolicy) Verify(authorization string, now time.Time) (string, *MC
 	}
 	if err := decodeSegment(parts[0], &hdr); err != nil {
 		return "", &MCPAuthError{Reason: "malformed token header"}
+	}
+	if p.RequireATJWT && !atJWT(hdr.Typ) {
+		// RFC 9068 §4: an ID token or another JWT from the same issuer
+		// is not an access token, even with the right audience.
+		return "", &MCPAuthError{Reason: "token type is not at+jwt (RFC 9068)"}
 	}
 	var claims map[string]any
 	if err := decodeSegment(parts[1], &claims); err != nil {
@@ -219,6 +244,17 @@ func (p *MCPAuthPolicy) Verify(authorization string, now time.Time) (string, *MC
 	}
 	sub, _ := claims["sub"].(string)
 	return sub, nil
+}
+
+// atJWT reports a JOSE typ of "at+jwt" or "application/at+jwt" (RFC 9068
+// §2.1, §4). Media types compare without case, and a typ without "/" is
+// read with "application/" in front (RFC 7515 §4.1.9).
+func atJWT(typ string) bool {
+	t := strings.ToLower(strings.TrimSpace(typ))
+	if !strings.Contains(t, "/") {
+		t = "application/" + t
+	}
+	return t == "application/at+jwt"
 }
 
 func decodeSegment(s string, v any) error {
@@ -402,10 +438,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return AuthOutcome{Refused: true, Status: out.Status, Body: out.Body, Headers: map[string]string{"content-type": "application/json"}}
 	}
-	if e.MCPAuth == nil {
-		return AuthOutcome{}
-	}
-	pol := e.MCPAuth(m.Route)
+	pol := e.mcpAuth(m.Route)
 	if pol == nil {
 		return AuthOutcome{}
 	}
@@ -417,6 +450,17 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 		return AuthOutcome{Refused: true, Metadata: true, Status: http.StatusOK, Body: pol.Metadata(),
 			Headers: map[string]string{"content-type": "application/json", "cache-control": "max-age=300"}}
 	}
+	if name, found := queryCredential(m.Path); found {
+		// RFC 6750 §2.3 allows a token in the query; this resource takes it
+		// only in the header ("bearer_methods_supported": ["header"]), and
+		// MCP forbids the query. Stripping the header would leave this one
+		// on its way to the server, so the request is refused (B165).
+		reason := "credential in the query string (" + name + "); send the token in the Authorization header"
+		if name == "" {
+			reason = "the query string cannot be read"
+		}
+		return e.refuseMCPAuth(m, pol, host, &MCPAuthError{Reason: reason, Request: true})
+	}
 	if method == http.MethodOptions {
 		return AuthOutcome{StripAuthorization: !pol.KeepToken}
 	}
@@ -425,18 +469,33 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 		now = e.Now()
 	}
 	if _, aerr := pol.Verify(authorization, now); aerr != nil {
-		metaURL := "https://" + host + MetadataPath
-		reasons := []string{"MCP authorization: " + aerr.Reason}
-		v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: reasons}
-		if aerr.Misuse && e.Inspect != nil {
-			if d, f, ok := e.Inspect.Report(context.Background(), IDTokenMisuse, aerr.Reason, contentFor(m), v.Action); ok {
-				v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
-			}
-		}
-		e.observe(m.Route, domain.ProtocolMCP, domain.DirectionToolCall, v)
-		body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + aerr.Reason, "type": "mcp_unauthorized"}})
-		return AuthOutcome{Refused: true, Status: aerr.Status(), Body: body,
-			Headers: map[string]string{"content-type": "application/json", "www-authenticate": pol.Challenge(aerr, metaURL)}}
+		return e.refuseMCPAuth(m, pol, host, aerr)
 	}
 	return AuthOutcome{StripAuthorization: !pol.KeepToken}
+}
+
+// mcpAuth returns the MCP authorization policy of a route, or nil.
+func (e *Engine) mcpAuth(route string) *MCPAuthPolicy {
+	if e.MCPAuth == nil {
+		return nil
+	}
+	return e.MCPAuth(route)
+}
+
+// refuseMCPAuth is the reply to a refused MCP request: the status and
+// challenge of aerr, and a CG-AG-008 finding for a token minted for another
+// resource.
+func (e *Engine) refuseMCPAuth(m Meta, pol *MCPAuthPolicy, host string, aerr *MCPAuthError) AuthOutcome {
+	metaURL := "https://" + host + MetadataPath
+	reasons := []string{"MCP authorization: " + aerr.Reason}
+	v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: reasons}
+	if aerr.Misuse && e.Inspect != nil {
+		if d, f, ok := e.Inspect.Report(context.Background(), IDTokenMisuse, aerr.Reason, contentFor(m), v.Action); ok {
+			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
+		}
+	}
+	e.observe(m.Route, domain.ProtocolMCP, domain.DirectionToolCall, v)
+	body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + aerr.Reason, "type": "mcp_unauthorized"}})
+	return AuthOutcome{Refused: true, Status: aerr.Status(), Body: body,
+		Headers: map[string]string{"content-type": "application/json", "www-authenticate": pol.Challenge(aerr, metaURL)}}
 }

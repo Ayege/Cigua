@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -126,6 +127,8 @@ func TestMCPTokenVerification(t *testing.T) {
 		{"token for another resource (passthrough)", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"})), true, 401},
 		{"no audience", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": nil})), true, 401},
 		{"missing scope", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"scope": "read"})), false, 403},
+		// B165: repeated Authorization lines, joined as one field.
+		{"two header lines", "Bearer " + s.token(t, "ES256", "ec1", claims(nil)) + ", Bearer " + s.token(t, "ES256", "ec1", claims(nil)), false, 400},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -212,5 +215,121 @@ func TestPassedThroughTokenIsReported(t *testing.T) {
 	}
 	if strings.Contains(pub.Findings[0].Message+pub.Findings[0].Evidence, tok) {
 		t.Fatal("the token must never appear in a finding")
+	}
+}
+
+// tokenWithHeader signs claims with ES256 under a JOSE header of the test's
+// choosing (typ given or left out).
+func (s signer) tokenWithHeader(t testing.TB, hdr map[string]any, claims map[string]any) string {
+	h, _ := json.Marshal(hdr)
+	c, _ := json.Marshal(claims)
+	in := b64u(h) + "." + b64u(c)
+	d := sha256.Sum256([]byte(in))
+	r, ss, err := ecdsa.Sign(rand.Reader, s.ec, d[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	ss.FillBytes(sig[32:])
+	return in + "." + b64u(sig)
+}
+
+// B165: RFC 9068 §4 says a resource server verifies that typ is "at+jwt" or
+// "application/at+jwt". The check is off by default (issuers that predate
+// RFC 9068 send "JWT" or no typ) and RequireATJWT turns it on.
+func TestMCPAccessTokenType(t *testing.T) {
+	s := newSigner(t)
+	cases := []struct {
+		name    string
+		hdr     map[string]any
+		require bool
+		ok      bool
+	}{
+		{"at+jwt, required", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "at+jwt"}, true, true},
+		{"application/at+jwt, required", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "application/at+jwt"}, true, true},
+		{"AT+JWT in another case, required", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "AT+JWT"}, true, true},
+		{"JWT, required", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "JWT"}, true, false},
+		{"no typ, required", map[string]any{"alg": "ES256", "kid": "ec1"}, true, false},
+		{"an ID token type, required", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "id_token+jwt"}, true, false},
+		{"JWT, off by default", map[string]any{"alg": "ES256", "kid": "ec1", "typ": "JWT"}, false, true},
+		{"no typ, off by default", map[string]any{"alg": "ES256", "kid": "ec1"}, false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := policy(t, s)
+			p.RequireATJWT = c.require
+			_, err := p.Verify("Bearer "+s.tokenWithHeader(t, c.hdr, claims(nil)), now)
+			if c.ok != (err == nil) {
+				t.Fatalf("accepted=%v, want %v (%v)", err == nil, c.ok, err)
+			}
+			if err != nil && err.Status() != 401 {
+				t.Fatalf("status %d, want 401", err.Status())
+			}
+		})
+	}
+}
+
+// B165: on an MCP OAuth route the token travels only in the Authorization
+// header (RFC 6750 §2.1; MCP authorization: "MUST NOT" in the query). A
+// token in the query string (§2.3) is refused at headers with 400
+// invalid_request (§3.1), even beside a valid header token, so it never
+// reaches the MCP server.
+func TestMCPQueryTokenIsRefused(t *testing.T) {
+	e, s := authEngine(t)
+	tok := s.token(t, "ES256", "ec1", claims(nil))
+	for _, c := range []struct{ name, path, auth string }{
+		{"access_token beside a header token", "/mcp?access_token=" + tok, "Bearer " + tok},
+		{"access_token alone", "/mcp?access_token=" + tok, ""},
+		{"access_token after ;", "/mcp?x=1;access_token=" + tok, "Bearer " + tok},
+		{"percent-encoded name", "/mcp?access%5Ftoken=" + tok, "Bearer " + tok},
+		{"another credential parameter", "/mcp?api_key=abc", "Bearer " + tok},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := e.AuthorizeHeaders(Meta{RequestID: "r", Route: "mcp", Path: c.path}, "POST", "mcp.acme.example", c.auth)
+			if !out.Refused || out.Status != 400 || !strings.Contains(out.Headers["www-authenticate"], `error="invalid_request"`) {
+				t.Fatalf("want 400 invalid_request, got %+v", out)
+			}
+			if strings.Contains(string(out.Body), tok) {
+				t.Fatal("the token must not be echoed")
+			}
+		})
+	}
+	// Routes without an MCP policy keep their own rules.
+	if out := e.AuthorizeHeaders(Meta{Route: "chat", Path: "/x?access_token=abc"}, "POST", "h", ""); out.Refused {
+		t.Fatalf("a route without a policy is untouched: %+v", out)
+	}
+}
+
+// B165: a token in a form body (RFC 6750 §2.2) is refused on an MCP OAuth
+// route when the body is read, with 400.
+func TestMCPBodyTokenIsRefused(t *testing.T) {
+	e, s := authEngine(t)
+	tok := s.token(t, "ES256", "ec1", claims(nil))
+	form := "application/x-www-form-urlencoded"
+	cases := []struct {
+		name, route, ct, body string
+		refused               bool
+	}{
+		{"form field", "mcp", form, "access_token=" + tok, true},
+		{"form field after another", "mcp", form, "a=1&access_token=" + tok, true},
+		{"form field after ;", "mcp", form, "a=1;access_token=" + tok, true},
+		// A form reader finds "access_token=x" in this JSON body; the JSON
+		// reader does not. The content type says form, so it is refused.
+		{"form type on a JSON body", "mcp", form, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{"q":"&access_token=x"}}}`, true},
+		{"multipart field", "mcp", mpType, multipartBody(formField("access_token", tok)), true},
+		{"JSON-RPC body", "mcp", "application/json", lookupCall, false},
+		{"form field on a route without a policy", "chat", form, "access_token=x", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			out := e.Request(context.Background(), Meta{RequestID: "r", Route: c.route, Path: "/mcp", ContentType: c.ct}, []byte(c.body))
+			if got := out.Action == domain.ActionBlock && out.Status == 400; got != c.refused {
+				t.Fatalf("refused=%v, want %v: %v %d %v", got, c.refused, out.Action, out.Status, out.Reasons)
+			}
+			if strings.Contains(string(out.Body), tok) {
+				t.Fatal("the token must not be echoed")
+			}
+		})
 	}
 }

@@ -20,7 +20,8 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 > `GatewayPolicy.spec.credentialAudience` (or `-credential-route`): it
 > removes the agent's own credential headers, injects the minted header or
 > signs AWS requests with SigV4, and blocks the request when a mint is
-> refused (`adapters/inbound/guard/credentials.go`). Still open: the broker
+> refused (`adapters/inbound/guard/credentials.go`); requests without a body
+> are handled at request headers ([below](#requests-without-a-body)). Still open: the broker
 > checks its own `grants` list, not AgentPolicy grants (task grants, 17.5,
 > apply to tool calls in the guard); mint audit is a JSON-lines stream per
 > replica; no end-to-end run yet with SPIRE and the broker in a cluster.
@@ -144,6 +145,27 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
 | The broker's grants come from its own configuration | Feed AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
 | Audit is a JSON-lines stream per replica | Implement `MintAuditor` with the hash-chained audit log (Phase 20) |
 | No in-cluster run with SPIRE and the broker | Add it to `hack/e2e/phase17-containment.sh` |
+
+## Requests without a body
+
+Envoy sends ext_proc no body message for a request without a body (a `GET`,
+a streamable-HTTP stream open). Its request headers then carry
+`end_of_stream`: "there is no message body associated with this request"
+([ext_proc `HttpHeaders`, Envoy v3 API, read 2026-12-07](https://www.envoyproxy.io/docs/envoy/latest/api-v3/service/ext_proc/v3/external_processor.proto)).
+So on a route with a credential audience the guard acts at request headers
+(B167):
+
+- every request has the agent's credential headers removed there, before
+  any body arrives;
+- a request without a body gets its credential minted and injected there,
+  with the same checks as a body (query credentials refused, audience
+  binding, a refused mint blocks with 403);
+- a request with a body is minted when the body is inspected, as before,
+  so the tool call is known.
+
+The local guard reads every body, empty or not, before it forwards, so it
+mints in one place. A SigV4 route signs a body-less request over the empty
+body.
 
 ## Credentials in the query string
 

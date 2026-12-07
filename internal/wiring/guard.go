@@ -206,7 +206,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		}
 		if a := gp.Spec.MCPAuth; a != nil {
 			pol := &guard.MCPAuthPolicy{Resource: a.Resource, AuthorizationServers: a.AuthorizationServers,
-				RequiredScopes: a.RequiredScopes, KeepToken: a.KeepToken}
+				RequiredScopes: a.RequiredScopes, KeepToken: a.KeepToken, RequireATJWT: a.RequireAtJWT}
 			for _, is := range a.Issuers {
 				pol.Issuers = append(pol.Issuers, guard.MCPIssuer{Issuer: is.Issuer, JWKS: []byte(is.JWKS)})
 			}
