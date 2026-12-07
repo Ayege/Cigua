@@ -167,7 +167,7 @@ func TestBundleKnowsEveryKind(t *testing.T) {
 
 // B171: a mistyped flow mode is refused at load, not run as "hold nothing".
 func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
-	p := &AgentPolicy{Spec: AgentPolicySpec{Flow: &FlowControl{Mode: "block"}}}
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{Mode: "block"}}}
 	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "flow.mode") {
 		t.Fatalf("mode block: want a flow.mode error, got %v", err)
 	}
@@ -183,12 +183,66 @@ func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
 // B172: an argument pattern that does not compile on its own is refused at
 // load; Rego anchors it, and wrapping an invalid pattern could change it.
 func TestAgentPolicyArgPatternMustCompile(t *testing.T) {
-	p := &AgentPolicy{Spec: AgentPolicySpec{Allow: []ToolRule{{Server: "*", Tool: "lookup", Args: map[string]ArgConstraint{"id": {Pattern: "a)|(?:.*"}}}}}}
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Allow: []ToolRule{{Server: "*", Tool: "lookup", Args: map[string]ArgConstraint{"id": {Pattern: "a)|(?:.*"}}}}}}
 	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "args.id.pattern") {
 		t.Fatalf("want an args.id.pattern error, got %v", err)
 	}
 	p.Spec.Allow[0].Args["id"] = ArgConstraint{Pattern: "[0-9]+"}
 	if _, err := p.ToDomain(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// B192: agents and allowedPeers are SPIFFE ids, or ids with a trailing
+// glob, and an AgentPolicy must name at least one agent. Before, `agents:
+// []` loaded and matched every identity, and any string loaded.
+func TestAgentPolicyIdentitiesAreValidated(t *testing.T) {
+	ok := []string{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/billing/sa/bot", "*"}
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: ok, AllowedPeers: ok}}
+	if _, err := p.ToDomain(); err != nil {
+		t.Fatalf("valid identities refused: %v", err)
+	}
+	for name, c := range map[string]struct {
+		agents, peers []string
+		want          string
+	}{
+		"no agents":            {nil, nil, "spec.agents"},
+		"empty agents":         {[]string{}, nil, "spec.agents"},
+		"empty pattern":        {[]string{""}, nil, "spec.agents[0]"},
+		"upper-case domain":    {[]string{"spiffe://ACME.dev/a"}, nil, "spec.agents[0]"},
+		"dot segment":          {[]string{"spiffe://acme.dev/ns/../a"}, nil, "spec.agents[0]"},
+		"trailing slash":       {[]string{"spiffe://acme.dev/a/"}, nil, "spec.agents[0]"},
+		"percent-encoding":     {[]string{"spiffe://acme.dev/a%2Fb"}, nil, "spec.agents[0]"},
+		"glob in the middle":   {[]string{"spiffe://acme.dev/ns/*/sa/bot"}, nil, "spec.agents[0]"},
+		"not a spiffe id":      {[]string{"bot"}, nil, "spec.agents[0]"},
+		"second agent invalid": {[]string{"spiffe://acme.dev/a", "spiffe://acme.dev/a?x"}, nil, "spec.agents[1]"},
+		"peer invalid":         {ok, []string{"spiffe://acme.dev/[ab]"}, "spec.allowedPeers[0]"},
+		"peer empty":           {ok, []string{""}, "spec.allowedPeers[0]"},
+	} {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: c.agents, AllowedPeers: c.peers}}
+		if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error naming %s, got %v", name, c.want, err)
+		}
+	}
+}
+
+// B192: an AgentQuarantine names one valid SPIFFE id.
+func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
+	load := func(agent string) error {
+		dir := t.TempDir()
+		doc := "apiVersion: cigua.dev/v1beta1\nkind: AgentQuarantine\nmetadata: {name: q}\nspec: {agent: \"" + agent + "\", reason: r}\n"
+		if err := os.WriteFile(filepath.Join(dir, "q.yaml"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadDir(dir)
+		return err
+	}
+	if err := load("spiffe://acme.dev/ns/a/sa/b"); err != nil {
+		t.Fatalf("valid quarantine refused: %v", err)
+	}
+	for _, agent := range []string{"", "spiffe://acme.dev/ns/*", "spiffe://Acme.dev/a", "spiffe://acme.dev/a/../b", "bot"} {
+		if err := load(agent); err == nil {
+			t.Errorf("agent %q: loaded", agent)
+		}
 	}
 }

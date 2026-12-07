@@ -76,11 +76,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -91,18 +95,25 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
                 type: array
@@ -182,11 +193,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -197,18 +212,25 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
                 type: array

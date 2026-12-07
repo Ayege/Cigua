@@ -1,0 +1,123 @@
+package domain
+
+import (
+	"strings"
+	"testing"
+)
+
+// The cases follow the SPIFFE ID standard (spiffe/spiffe
+// standards/SPIFFE-ID.md, sections 2 to 2.3), B192.
+func TestValidateSPIFFEID(t *testing.T) {
+	long := "spiffe://td/" + strings.Repeat("a", 2048-len("spiffe://td/"))
+	for _, c := range []struct {
+		id string
+		ok bool
+	}{
+		{"spiffe://acme.dev/ns/support/sa/bot", true},
+		{"spiffe://acme.dev", true}, // the trust domain's own id: the path is optional
+		{"spiffe://cluster.local/ns/a_b/sa/x-1.2", true},
+		{"spiffe://acme.dev/A/Upper/Path", true}, // path segments may be upper case
+		{"spiffe://acme.dev/..x/.y/z..", true},   // dots inside a segment are fine
+		{long, true},
+		{long + "a", false}, // over 2048 bytes
+		{"spiffe://" + strings.Repeat("a", 255) + "/x", true},
+		{"spiffe://" + strings.Repeat("a", 256) + "/x", false}, // trust domain over 255 bytes
+		{"", false},
+		{"spiffe://", false},      // no trust domain
+		{"spiffe:///ns/a", false}, // no trust domain
+		{"SPIFFE://acme.dev/a", false},
+		{"Spiffe://acme.dev/a", false},
+		{"spiffe://Acme.dev/a", false},  // trust domain must be lower case
+		{"spiffe://acme.dev/a/", false}, // trailing slash
+		{"spiffe://acme.dev/", false},   // trailing slash
+		{"spiffe://acme.dev//a", false}, // empty segment
+		{"spiffe://acme.dev/a/./b", false},
+		{"spiffe://acme.dev/a/../b", false},
+		{"spiffe://acme.dev/..", false},
+		{"spiffe://acme.dev/.", false},
+		{"spiffe://acme.dev/a%2Fb", false},  // percent-encoding
+		{"spiffe://acme%2Edev/a", false},    // percent-encoding in the trust domain
+		{"spiffe://acme.dev/a?x=1", false},  // query
+		{"spiffe://acme.dev/a#frag", false}, // fragment
+		{"spiffe://user@acme.dev/a", false}, // userinfo
+		{"spiffe://acme.dev:443/a", false},  // port
+		{"spiffe://acme.dev/a b", false},
+		{"spiffe://acme.dev/a*", false}, // a glob is not an id
+		{"https://acme.dev/a", false},
+		{"acme.dev/a", false},
+		{"spiffe://acme.dev/café", false}, // non-ASCII
+	} {
+		err := ValidateSPIFFEID(c.id)
+		if (err == nil) != c.ok {
+			t.Errorf("ValidateSPIFFEID(%q) = %v, want ok=%v", c.id, err, c.ok)
+		}
+		if ValidSPIFFEID(c.id) != c.ok {
+			t.Errorf("ValidSPIFFEID(%q) != %v", c.id, c.ok)
+		}
+	}
+}
+
+func TestValidateSPIFFEPattern(t *testing.T) {
+	for _, c := range []struct {
+		p  string
+		ok bool
+	}{
+		{"*", true},
+		{"spiffe://*", true},
+		{"spiffe://acme.dev/ns/support/*", true},
+		{"spiffe://acme.dev/ns/sup*", true},
+		{"spiffe://acme.dev*", true},
+		{"spiffe://acme.dev/ns/support/sa/bot", true},
+		{"spiffe://local/*", true},
+		{"", false},
+		{"**", false},
+		{"spiffe://acme.dev/ns/*/sa/bot", false}, // a glob only at the end
+		{"spiffe://*.dev/a", false},
+		{"spiffe://acme.dev/a/**", false},
+		{"spiffe://acme.dev//*", false},   // empty segment before the glob
+		{"spiffe://acme.dev/../*", false}, // dot segment before the glob
+		{"spiffe://Acme.dev/*", false},
+		{"spiffe://acme.dev/a?/*", false},
+		{"spiffe://acme.dev/[ab]*", false}, // Rego glob syntax is not accepted
+		{"spiffe://acme.dev/{a,b}", false},
+		{"spiffe://acme.dev/a/", false},
+		{"bot-*", false},
+		{"spiffe:/*", false},
+	} {
+		if err := ValidateSPIFFEPattern(c.p); (err == nil) != c.ok {
+			t.Errorf("ValidateSPIFFEPattern(%q) = %v, want ok=%v", c.p, err, c.ok)
+		}
+	}
+}
+
+func TestAgentMatches(t *testing.T) {
+	for _, c := range []struct {
+		pattern, id string
+		want        bool
+	}{
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/sa/bot", true},
+		{"spiffe://acme.dev/ns/support/sa/bot", "spiffe://acme.dev/ns/support/sa/bot", true},
+		{"*", "spiffe://acme.dev/ns/a/sa/b", true},
+		// An identity that is not a valid SPIFFE id matches no pattern, not
+		// even "*" (B192).
+		{"*", "", false},
+		{"*", "bot", false},
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/../admin/sa/x", false},
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/./sa/x", false},
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/sa/x/", false},
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/%2e%2e/x", false},
+		{"spiffe://acme.dev/ns/support/sa/bot", "SPIFFE://acme.dev/ns/support/sa/bot", false},
+		{"spiffe://acme.dev/ns/support/sa/bot", "spiffe://ACME.dev/ns/support/sa/bot", false},
+		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/billing/sa/x", false},
+	} {
+		if got := AgentMatches(c.pattern, c.id); got != c.want {
+			t.Errorf("AgentMatches(%q, %q) = %v, want %v", c.pattern, c.id, got, c.want)
+		}
+	}
+	if AgentMatchesAny(nil, "spiffe://acme.dev/a") {
+		t.Error("no patterns must match nothing")
+	}
+	if !AgentMatchesAny([]string{"spiffe://other/*", "spiffe://acme.dev/*"}, "spiffe://acme.dev/a") {
+		t.Error("second pattern should match")
+	}
+}

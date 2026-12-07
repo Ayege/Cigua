@@ -46,12 +46,16 @@ spec:
               agent:
                 description: 'Agent is the SPIFFE id (no globs: a quarantine names
                   one identity).'
+                maxLength: 2048
+                pattern: ^spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$
                 type: string
               reason:
+                maxLength: 1024
                 type: string
               until:
                 description: Until ends the quarantine (RFC 3339); empty means until
                   deleted.
+                maxLength: 64
                 type: string
             required:
             - agent
@@ -95,12 +99,16 @@ spec:
               agent:
                 description: 'Agent is the SPIFFE id (no globs: a quarantine names
                   one identity).'
+                maxLength: 2048
+                pattern: ^spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$
                 type: string
               reason:
+                maxLength: 1024
                 type: string
               until:
                 description: Until ends the quarantine (RFC 3339); empty means until
                   deleted.
+                maxLength: 64
                 type: string
             required:
             - agent

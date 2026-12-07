@@ -12,10 +12,17 @@ type CiguaPluginSpec struct {
 	Kind string `json:"kind"`
 	// Image must be pinned by digest (enforced by the maturity gate and admission).
 	// +kubebuilder:validation:Pattern=`@sha256:[a-f0-9]{64}$`
-	Image    string            `json:"image,omitempty"`
-	Endpoint string            `json:"endpoint,omitempty"`
-	Command  []string          `json:"command,omitempty"`
-	Kinds    []string          `json:"kinds,omitempty"`
+	// +kubebuilder:validation:MaxLength=1024
+	Image string `json:"image,omitempty"`
+	// +kubebuilder:validation:MaxLength=1024
+	Endpoint string `json:"endpoint,omitempty"`
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=4096
+	Command []string `json:"command,omitempty"`
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MaxLength=64
+	Kinds []string `json:"kinds,omitempty"`
+	// +kubebuilder:validation:MaxProperties=128
 	Env      map[string]string `json:"env,omitempty"`
 	Replicas *int32            `json:"replicas,omitempty"`
 	// TimeoutSeconds bounds batch scanners.
@@ -24,6 +31,7 @@ type CiguaPluginSpec struct {
 	// verdict; disagreements with the live decision are recorded.
 	Shadow bool `json:"shadow,omitempty"`
 	// Replaces names the live Detector a shadow plugin is a candidate for.
+	// +kubebuilder:validation:MaxLength=253
 	Replaces string `json:"replaces,omitempty"`
 	// ShadowPercent is the share of inspections a shadow plugin sees,
 	// 1 to 100. Default: every inspection.
@@ -63,12 +71,14 @@ type CiguaPluginList struct {
 
 // DetectionRule configures one catalog detection.
 type DetectionRule struct {
+	// +kubebuilder:validation:MaxLength=64
 	ID string `json:"id"`
 	// +kubebuilder:default=true
 	Enabled *bool `json:"enabled,omitempty"`
 	// +kubebuilder:validation:Enum=allow;flag;redact;require_approval;block
 	Action string `json:"action,omitempty"`
 	// Threshold is a decimal string 0..1 (e.g. "0.7").
+	// +kubebuilder:validation:MaxLength=32
 	Threshold string `json:"threshold,omitempty"`
 	// MinDetectors is a k-of-n quorum: the detection fires only when at least
 	// this many distinct detectors report it at or above Threshold. Use it to
@@ -80,21 +90,31 @@ type DetectionRule struct {
 
 // SecurityProfileSpec is the single security configuration used by every surface.
 type SecurityProfileSpec struct {
+	// +kubebuilder:validation:MaxItems=256
 	Detections []DetectionRule `json:"detections,omitempty"`
 	// +kubebuilder:validation:Enum=allow;flag;redact;require_approval;block
 	DefaultAction string `json:"defaultAction,omitempty"`
 	// FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT): open|closed.
+	// +kubebuilder:validation:MaxProperties=8
 	FailureModes map[string]string `json:"failureModes,omitempty"`
-	Languages    []string          `json:"languages,omitempty"`
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=64
+	Languages []string `json:"languages,omitempty"`
 	// +kubebuilder:validation:Enum=info;low;medium;high;critical
-	FailOn            string   `json:"failOn,omitempty"`
-	MaxRiskScore      *int     `json:"maxRiskScore,omitempty"`
-	MaxRiskRegression *int     `json:"maxRiskRegression,omitempty"`
-	DetectorTimeoutMS int      `json:"detectorTimeoutMs,omitempty"`
-	AllowedTopics     []string `json:"allowedTopics,omitempty"`
-	BlockedTopics     []string `json:"blockedTopics,omitempty"`
+	FailOn            string `json:"failOn,omitempty"`
+	MaxRiskScore      *int   `json:"maxRiskScore,omitempty"`
+	MaxRiskRegression *int   `json:"maxRiskRegression,omitempty"`
+	DetectorTimeoutMS int    `json:"detectorTimeoutMs,omitempty"`
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=256
+	AllowedTopics []string `json:"allowedTopics,omitempty"`
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=256
+	BlockedTopics []string `json:"blockedTopics,omitempty"`
 	// AllowedRenderDomains are hosts whose markdown images and links in
 	// responses are trusted by the exfiltration detector (CG-EXF-001).
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=512
 	AllowedRenderDomains []string `json:"allowedRenderDomains,omitempty"`
 	// Multimodal bounds extraction of images, audio and documents and sets
 	// the action for parts that cannot be inspected (ADR-0014).
@@ -108,10 +128,12 @@ type SecurityProfileSpec struct {
 }
 
 // SessionSpec configures session assessment. Zero fields take the defaults.
+// +kubebuilder:validation:XValidation:rule="!has(self.minTurns) || !has(self.window) || self.minTurns <= self.window",message="minTurns must not exceed window"
 type SessionSpec struct {
 	Enabled bool `json:"enabled,omitempty"`
 	// Floor is the score (0..1, default "0.2") at or above which a turn is
 	// suspicious and personal data counts toward slow exfiltration.
+	// +kubebuilder:validation:MaxLength=32
 	Floor string `json:"floor,omitempty"`
 	// MinTurns suspicious turns among the last Window (defaults 3 and 6),
 	// rising by at least MinRise (default "0.1"), trip CG-MT-001.
@@ -119,7 +141,8 @@ type SessionSpec struct {
 	MinTurns int `json:"minTurns,omitempty"`
 	// +kubebuilder:validation:Minimum=2
 	// +kubebuilder:validation:Maximum=16
-	Window  int    `json:"window,omitempty"`
+	Window int `json:"window,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
 	MinRise string `json:"minRise,omitempty"`
 	// MaxBlocks blocked prompts of a session, or MaxIdentityBlocks of an
 	// identity, within BlockWindowSeconds trip CG-MT-002 (defaults 3, 10, 600).
@@ -192,25 +215,39 @@ type SecurityProfileList struct {
 
 // ScanPolicySpec declares supply-chain requirements; the operator renders it
 // into Kyverno ClusterPolicies (users never hand-write Kyverno).
+// +kubebuilder:validation:XValidation:rule="self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations) > 0)",message="nothing to enforce: set requireSignature or requiredAttestations"
+// +kubebuilder:validation:XValidation:rule="(has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities) && size(self.keylessIdentities) > 0)",message="set publicKeys or keylessIdentities"
 type ScanPolicySpec struct {
 	// ImageReferences are glob patterns of images/modelcars the policy covers.
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=1024
 	ImageReferences []string `json:"imageReferences"`
 	// RequireSignature requires a cosign/OMS signature by one of the keys or identities.
 	RequireSignature bool `json:"requireSignature,omitempty"`
-	// PublicKeys are PEM public keys (keyed signing).
+	// PublicKeys are PEM public keys (keyed signing). One per ScanPolicy:
+	// split several keys into several ScanPolicies.
+	// +kubebuilder:validation:MaxItems=1
+	// +kubebuilder:validation:items:MaxLength=16384
 	PublicKeys []string `json:"publicKeys,omitempty"`
 	// KeylessIdentities are Sigstore keyless identities: an exact issuer and
 	// either an exact subject or a subjectRegExp that must match the whole
 	// certificate subject.
+	// +kubebuilder:validation:MaxItems=32
 	KeylessIdentities []KeylessIdentity `json:"keylessIdentities,omitempty"`
 	// RequiredAttestations are in-toto predicate types that must be present and pass.
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=512
 	RequiredAttestations []string `json:"requiredAttestations,omitempty"`
 	// Namespaces the policy applies to (empty = all except kube-system).
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=63
 	Namespaces []string `json:"namespaces,omitempty"`
 	// +kubebuilder:validation:Enum=Enforce;Audit
 	// +kubebuilder:default=Enforce
 	Mode string `json:"mode,omitempty"`
 	// Profile is the SecurityProfile used by CI scans for these artifacts.
+	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile,omitempty"`
 	// TransparencyLog requires Rekor inclusion for key-based signatures.
 	// Keyless signatures always use the transparency log.
@@ -224,16 +261,19 @@ type ScanPolicySpec struct {
 type KeylessIdentity struct {
 	// Issuer is the OIDC issuer, matched exactly.
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
 	Issuer string `json:"issuer"`
 	// Subject is the certificate subject, matched exactly (for example
 	// https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
 	// Set Subject or SubjectRegExp, not both.
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
 	Subject string `json:"subject,omitempty"`
 	// SubjectRegExp is an RE2 regexp that must match the whole certificate
 	// subject (it is anchored when rendered), for several workflows or
 	// branches. Escape dots.
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
 	SubjectRegExp string `json:"subjectRegExp,omitempty"`
 }
 
@@ -266,30 +306,40 @@ type ScanPolicyList struct {
 
 // Provider is an upstream LLM provider route.
 type Provider struct {
-	Name     string `json:"name"`
+	// +kubebuilder:validation:MaxLength=253
+	Name string `json:"name"`
+	// +kubebuilder:validation:MaxLength=512
 	Host     string `json:"host"`
 	Priority int    `json:"priority,omitempty"` // failover order
 	// CostPer1KInput/Output are decimal strings in USD for cost accounting.
-	CostPer1KInput  string `json:"costPer1kInput,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KInput string `json:"costPer1kInput,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
 	CostPer1KOutput string `json:"costPer1kOutput,omitempty"`
 }
 
 // GatewayPolicySpec binds a gateway route to a SecurityProfile and limits.
 type GatewayPolicySpec struct {
 	// TargetRef names the Gateway API HTTPRoute (Envoy Gateway, agentgateway, Agent Router).
-	TargetRef         string     `json:"targetRef"`
-	Profile           string     `json:"profile"`
+	// +kubebuilder:validation:MaxLength=253
+	TargetRef string `json:"targetRef"`
+	// +kubebuilder:validation:MaxLength=253
+	Profile string `json:"profile"`
+	// +kubebuilder:validation:MaxItems=32
 	Providers         []Provider `json:"providers,omitempty"`
 	RequestsPerMinute int        `json:"requestsPerMinute,omitempty"`
 	TokensPerMinute   int        `json:"tokensPerMinute,omitempty"`
 	// +kubebuilder:validation:Enum=open;closed
 	FailureMode string `json:"failureMode,omitempty"`
 	// Protocols inspected on this route: LLM_CHAT, MCP, A2A.
+	// +kubebuilder:validation:MaxItems=8
+	// +kubebuilder:validation:items:MaxLength=32
 	Protocols []string `json:"protocols,omitempty"`
 	// MCPAuth enforces OAuth 2.1 for an MCP server on this route.
 	MCPAuth *MCPAuthSpec `json:"mcpAuth,omitempty"`
 	// CredentialAudience makes the guard inject a broker-minted credential
 	// for this upstream audience (Phase 17.1).
+	// +kubebuilder:validation:MaxLength=2048
 	CredentialAudience string `json:"credentialAudience,omitempty"`
 }
 
@@ -316,10 +366,16 @@ type ArgConstraint struct {
 	// Pattern is an RE2 regexp that the whole value must match (it is
 	// anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
 	// string is matched as its JSON text.
-	Pattern   string   `json:"pattern,omitempty"`
-	Enum      []string `json:"enum,omitempty"`
-	MaxLength int      `json:"maxLength,omitempty"`
-	Deny      []string `json:"deny,omitempty"`
+	// +kubebuilder:validation:MaxLength=4096
+	Pattern string `json:"pattern,omitempty"`
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=1024
+	Enum []string `json:"enum,omitempty"`
+	// +kubebuilder:validation:Minimum=0
+	MaxLength int `json:"maxLength,omitempty"`
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=1024
+	Deny []string `json:"deny,omitempty"`
 	// Explain: exempt lets this argument (prose: a message body, a
 	// subject) skip the explained-mode check; taint matching still applies
 	// to it. A number is never exempt (ADR-0016).
@@ -329,31 +385,50 @@ type ArgConstraint struct {
 
 // ToolRule matches tool calls; server and tool accept "*" globs.
 type ToolRule struct {
-	Server string                   `json:"server,omitempty"`
-	Tool   string                   `json:"tool,omitempty"`
-	Args   map[string]ArgConstraint `json:"args,omitempty"`
+	// Server is an MCP server name or, for A2A, a peer SPIFFE id.
+	// +kubebuilder:validation:MaxLength=2048
+	Server string `json:"server,omitempty"`
+	// +kubebuilder:validation:MaxLength=256
+	Tool string `json:"tool,omitempty"`
+	// +kubebuilder:validation:MaxProperties=64
+	Args map[string]ArgConstraint `json:"args,omitempty"`
 }
 
 // AgentPolicySpec is zero-trust tool-call policy for agent identities.
 type AgentPolicySpec struct {
-	// Agents are SPIFFE ids or globs.
-	Agents          []string   `json:"agents"`
-	Allow           []ToolRule `json:"allow,omitempty"`
-	Deny            []ToolRule `json:"deny,omitempty"`
+	// Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
+	// followed by "*" or "/*" (a glob only at the end; B192).
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=2048
+	// +kubebuilder:validation:items:Pattern=`^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$`
+	Agents []string `json:"agents"`
+	// +kubebuilder:validation:MaxItems=512
+	Allow []ToolRule `json:"allow,omitempty"`
+	// +kubebuilder:validation:MaxItems=512
+	Deny []ToolRule `json:"deny,omitempty"`
+	// +kubebuilder:validation:MaxItems=512
 	RequireApproval []ToolRule `json:"requireApproval,omitempty"`
 	// +kubebuilder:validation:Enum=allow;flag;block
 	// +kubebuilder:default=block
 	DefaultAction string `json:"defaultAction,omitempty"`
-	// AllowedPeers are A2A agents (SPIFFE ids/globs) these agents may call.
+	// AllowedPeers are A2A agents (SPIFFE ids or patterns, as Agents)
+	// these agents may call.
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=2048
+	// +kubebuilder:validation:items:Pattern=`^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$`
 	AllowedPeers []string `json:"allowedPeers,omitempty"`
-	Profile      string   `json:"profile,omitempty"`
+	// +kubebuilder:validation:MaxLength=253
+	Profile string `json:"profile,omitempty"`
 	// ToolClasses classify tools for information-flow control (ADR-0016).
+	// +kubebuilder:validation:MaxItems=512
 	ToolClasses []ToolClass `json:"toolClasses,omitempty"`
 	// Flow configures information-flow control (default mode approve).
 	Flow *FlowControl `json:"flow,omitempty"`
 	// RequireGrant denies any tool call no live grant covers (Phase 17.5).
-	RequireGrant bool    `json:"requireGrant,omitempty"`
-	Grants       []Grant `json:"grants,omitempty"`
+	RequireGrant bool `json:"requireGrant,omitempty"`
+	// +kubebuilder:validation:MaxItems=128
+	Grants []Grant `json:"grants,omitempty"`
 	// Containment is rendered into node-level controls (Phase 17.7).
 	Containment *Containment `json:"containment,omitempty"`
 }
@@ -379,28 +454,39 @@ type AgentPolicyList struct {
 // RedTeamCampaignSpec schedules a campaign.
 type RedTeamCampaignSpec struct {
 	// Target is an OpenAI-compatible URL or the name of a TargetAdapter plugin.
-	Target   string `json:"target"`
-	Model    string `json:"model,omitempty"`
-	Profile  string `json:"profile,omitempty"`
+	// +kubebuilder:validation:MaxLength=2048
+	Target string `json:"target"`
+	// +kubebuilder:validation:MaxLength=256
+	Model string `json:"model,omitempty"`
+	// +kubebuilder:validation:MaxLength=253
+	Profile string `json:"profile,omitempty"`
+	// +kubebuilder:validation:MaxLength=128
 	Schedule string `json:"schedule,omitempty"` // cron; empty = run once
 	// Suites: smoke, full, regression (built-in attack library and probe files).
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=256
 	Suites   []string `json:"suites,omitempty"`
 	Baseline *int     `json:"baseline,omitempty"`
 	// API of the target: openai | responses | anthropic | http.
 	// +kubebuilder:default=openai
+	// +kubebuilder:validation:MaxLength=32
 	API string `json:"api,omitempty"`
 	// APIKeySecretRef holds the target API key.
 	APIKeySecretRef *SecretKeyRef `json:"apiKeySecretRef,omitempty"`
 	// JudgePluginsConfigMap holds plugins.yaml with judge Detector endpoints.
+	// +kubebuilder:validation:MaxLength=253
 	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
 	// Image overrides the cigua image used by the workflow.
+	// +kubebuilder:validation:MaxLength=1024
 	Image string `json:"image,omitempty"`
 }
 
 // SecretKeyRef selects a key of a Secret in the campaign's namespace.
 type SecretKeyRef struct {
+	// +kubebuilder:validation:MaxLength=253
 	Name string `json:"name"`
-	Key  string `json:"key"`
+	// +kubebuilder:validation:MaxLength=253
+	Key string `json:"key"`
 }
 
 // RedTeamCampaignStatus reports the last run.
@@ -495,11 +581,14 @@ type AIAssetList struct {
 
 // SkillTrustSpec requests a trust state for a skill digest.
 type SkillTrustSpec struct {
-	Name   string `json:"name"`
+	// +kubebuilder:validation:MaxLength=253
+	Name string `json:"name"`
+	// +kubebuilder:validation:MaxLength=256
 	Digest string `json:"digest"`
 	// +kubebuilder:validation:Enum=trusted;revoked;reevaluate
 	Desired string `json:"desired"`
-	Reason  string `json:"reason,omitempty"`
+	// +kubebuilder:validation:MaxLength=1024
+	Reason string `json:"reason,omitempty"`
 }
 
 // SkillTrustStatus is the recorded lifecycle.

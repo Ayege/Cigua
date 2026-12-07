@@ -8,6 +8,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -17,9 +18,10 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 )
 
-// GuardConfigReconciler renders SecurityProfiles, GatewayPolicies and
-// AgentPolicies into one ConfigMap that every cigua-guard mounts at
-// --config and hot-reloads. One declaration drives the whole fleet.
+// GuardConfigReconciler renders SecurityProfiles, GatewayPolicies,
+// AgentPolicies and AgentQuarantines into one ConfigMap that every
+// cigua-guard mounts at --config and hot-reloads. One declaration drives the
+// whole fleet.
 type GuardConfigReconciler struct {
 	Client    client.Client
 	Namespace string // where the ConfigMap lives (cigua-system)
@@ -27,84 +29,165 @@ type GuardConfigReconciler struct {
 	// PolicyNamespaces are the namespaces whose objects count (B193);
 	// empty means Namespace only.
 	PolicyNamespaces []string
+	// Checks are the guard's own per-object checks (B194). An object that
+	// fails them is not rendered: a guard refuses a whole config that holds
+	// one invalid object, so before, one object froze every guard's
+	// updates. Nil renders every object.
+	Checks GuardChecks
+	// Recorder receives a Warning event on each object left out (optional;
+	// SetupWithManager sets the manager's).
+	Recorder events.EventRecorder
+}
+
+// GuardChecks are the checks a guard runs on each object when it loads its
+// config (internal/wiring.ConfigChecks). profiles are the names of the
+// SecurityProfiles being rendered: a GatewayPolicy must name one of them.
+type GuardChecks interface {
+	SecurityProfile(*v1alpha1.SecurityProfile) error
+	GatewayPolicy(gp *v1alpha1.GatewayPolicy, profiles map[string]bool) error
+	AgentPolicy(*v1alpha1.AgentPolicy) error
+	AgentQuarantine(*v1alpha1.AgentQuarantine) error
 }
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update
+// +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
 
 // Reconcile implements reconcile.Reconciler (single-key: always renders all).
 func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result, error) {
-	data := map[string]string{}
-	nss := policyNamespaces(r.PolicyNamespaces, r.Namespace)
-	add := func(kind, ns, name string, obj any) error {
-		b, err := yaml.Marshal(obj)
-		if err != nil {
-			return err
-		}
-		data[fmt.Sprintf("%s.%s.%s.yaml", kind, ns, name)] = string(b)
-		return nil
-	}
-	profiles, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.SecurityProfileList) []v1alpha1.SecurityProfile { return l.Items })
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	for i := range profiles {
-		p := clean(profiles[i].ObjectMeta)
-		obj := v1alpha1.SecurityProfile{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "SecurityProfile"}, ObjectMeta: p, Spec: profiles[i].Spec}
-		if err := add("securityprofile", p.Namespace, p.Name, obj); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	gws, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.GatewayPolicyList) []v1alpha1.GatewayPolicy { return l.Items })
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	for i := range gws {
-		p := clean(gws[i].ObjectMeta)
-		obj := v1alpha1.GatewayPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "GatewayPolicy"}, ObjectMeta: p, Spec: gws[i].Spec}
-		if err := add("gatewaypolicy", p.Namespace, p.Name, obj); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	aps, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	for i := range aps {
-		p := clean(aps[i].ObjectMeta)
-		obj := v1alpha1.AgentPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentPolicy"}, ObjectMeta: p, Spec: aps[i].Spec}
-		if err := add("agentpolicy", p.Namespace, p.Name, obj); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	qs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	for i := range qs {
-		p := clean(qs[i].ObjectMeta)
-		obj := v1alpha1.AgentQuarantine{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentQuarantine"}, ObjectMeta: p, Spec: qs[i].Spec}
-		if err := add("agentquarantine", p.Namespace, p.Name, obj); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-
 	cm := &corev1.ConfigMap{}
 	key := types.NamespacedName{Namespace: r.Namespace, Name: r.Name}
-	err = r.Client.Get(ctx, key, cm)
-	if apierrors.IsNotFound(err) {
+	err := r.Client.Get(ctx, key, cm)
+	found := err == nil
+	if err != nil && !apierrors.IsNotFound(err) {
+		return ctrl.Result{}, err
+	}
+	data, err := r.render(ctx, cm.Data)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !found {
 		cm = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
 			Labels: map[string]string{ManagedByLabelKey: "cigua"}}, Data: data}
 		return ctrl.Result{}, r.Client.Create(ctx, cm)
-	}
-	if err != nil {
-		return ctrl.Result{}, err
 	}
 	if equalData(cm.Data, data) {
 		return ctrl.Result{}, nil
 	}
 	cm.Data = data
 	return ctrl.Result{}, r.Client.Update(ctx, cm)
+}
+
+// render returns the ConfigMap data: each object of the four kinds in the
+// policy namespaces that passes the guard's checks. prev is the data
+// rendered before; an object that fails may keep its version from there.
+func (r *GuardConfigReconciler) render(ctx context.Context, prev map[string]string) (map[string]string, error) {
+	data := map[string]string{}
+	nss := policyNamespaces(r.PolicyNamespaces, r.Namespace)
+	chk := r.Checks
+	if chk == nil {
+		chk = noChecks{}
+	}
+	profiles, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.SecurityProfileList) []v1alpha1.SecurityProfile { return l.Items })
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{} // rendered profiles, for GatewayPolicy references
+	for i := range profiles {
+		p := &profiles[i]
+		doc := &v1alpha1.SecurityProfile{TypeMeta: typeMeta("SecurityProfile"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
+		ok, err := renderOne(r, data, prev, "securityprofile", p, doc, chk.SecurityProfile)
+		if err != nil {
+			return nil, err
+		}
+		names[p.Name] = names[p.Name] || ok
+	}
+	gws, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.GatewayPolicyList) []v1alpha1.GatewayPolicy { return l.Items })
+	if err != nil {
+		return nil, err
+	}
+	gwCheck := func(gp *v1alpha1.GatewayPolicy) error { return chk.GatewayPolicy(gp, names) }
+	for i := range gws {
+		p := &gws[i]
+		doc := &v1alpha1.GatewayPolicy{TypeMeta: typeMeta("GatewayPolicy"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
+		if _, err := renderOne(r, data, prev, "gatewaypolicy", p, doc, gwCheck); err != nil {
+			return nil, err
+		}
+	}
+	aps, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
+	if err != nil {
+		return nil, err
+	}
+	for i := range aps {
+		p := &aps[i]
+		doc := &v1alpha1.AgentPolicy{TypeMeta: typeMeta("AgentPolicy"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
+		if _, err := renderOne(r, data, prev, "agentpolicy", p, doc, chk.AgentPolicy); err != nil {
+			return nil, err
+		}
+	}
+	qs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
+	if err != nil {
+		return nil, err
+	}
+	for i := range qs {
+		p := &qs[i]
+		doc := &v1alpha1.AgentQuarantine{TypeMeta: typeMeta("AgentQuarantine"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
+		if _, err := renderOne(r, data, prev, "agentquarantine", p, doc, chk.AgentQuarantine); err != nil {
+			return nil, err
+		}
+	}
+	return data, nil
+}
+
+// renderOne puts one object into data under kind.namespace.name.yaml: doc,
+// its rendered form, when check passes. Otherwise its last rendered version
+// (from prev) when that still passes, so a typo never lifts a quarantine,
+// drops a policy or weakens a profile; otherwise nothing. Either way a
+// Warning event on live, the object as read, and a log line say why. It
+// reports whether a version of the object was rendered.
+func renderOne[T any, P interface {
+	*T
+	client.Object
+}](r *GuardConfigReconciler, data, prev map[string]string, kind string, live client.Object, doc P, check func(P) error) (bool, error) {
+	key := fmt.Sprintf("%s.%s.%s.yaml", kind, doc.GetNamespace(), doc.GetName())
+	cerr := check(doc)
+	if cerr == nil {
+		b, err := yaml.Marshal(doc)
+		if err != nil {
+			return false, err
+		}
+		data[key] = string(b)
+		return true, nil
+	}
+	kept := false
+	if old, ok := prev[key]; ok {
+		o := P(new(T))
+		if yaml.UnmarshalStrict([]byte(old), o) == nil && check(o) == nil {
+			data[key], kept = old, true
+		}
+	}
+	outcome := "it has no valid version and is not in effect"
+	if kept {
+		outcome = "the last valid version stays in effect"
+	}
+	msg := fmt.Sprintf("not rendered into the guard config: %v; %s", cerr, outcome)
+	if r.Recorder != nil {
+		r.Recorder.Eventf(live, nil, corev1.EventTypeWarning, "InvalidConfig", "RenderGuardConfig", "%s", msg)
+	}
+	ctrl.Log.WithName("guardconfig").Info(msg, "kind", kind, "object", doc.GetNamespace()+"/"+doc.GetName())
+	return kept, nil
+}
+
+// noChecks passes every object (GuardConfigReconciler.Checks unset).
+type noChecks struct{}
+
+func (noChecks) SecurityProfile(*v1alpha1.SecurityProfile) error              { return nil }
+func (noChecks) GatewayPolicy(*v1alpha1.GatewayPolicy, map[string]bool) error { return nil }
+func (noChecks) AgentPolicy(*v1alpha1.AgentPolicy) error                      { return nil }
+func (noChecks) AgentQuarantine(*v1alpha1.AgentQuarantine) error              { return nil }
+
+func typeMeta(kind string) metav1.TypeMeta {
+	return metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: kind}
 }
 
 // ManagedByLabelKey marks resources the operator owns.
@@ -126,11 +209,14 @@ func equalData(a, b map[string]string) bool {
 	return true
 }
 
-// SetupWithManager watches all three kinds and funnels events to one key.
+// SetupWithManager watches the four kinds and funnels events to one key.
 func (r *GuardConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	one := handler.EnqueueRequestsFromMapFunc(func(context.Context, client.Object) []reconcile.Request {
 		return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: r.Namespace, Name: r.Name}}}
 	})
+	if r.Recorder == nil {
+		r.Recorder = mgr.GetEventRecorder("cigua-operator")
+	}
 	return ctrl.NewControllerManagedBy(mgr).Named("guardconfig").
 		Watches(&v1alpha1.SecurityProfile{}, one).
 		Watches(&v1alpha1.GatewayPolicy{}, one).

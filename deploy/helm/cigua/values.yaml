@@ -18,7 +18,9 @@ operator:
   # AgentQuarantines count (B193, ADR-0047). Empty: the release namespace
   # only. Objects elsewhere are ignored, so list a namespace here only if
   # everyone who can create Cigua objects in it may set policy for every
-  # agent.
+  # agent. The operator and the console read these kinds from here only,
+  # through a Role the chart creates in each namespace (B217): each one
+  # must exist before the install.
   policyNamespaces: []
   resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
 
@@ -40,9 +42,18 @@ guard:
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).
   autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}
-  # Header the gateway sets from authenticated identity (JWT claimToHeaders).
-  # Leave empty when callers use mTLS (x-forwarded-client-cert).
-  identityHeader: x-cigua-agent
+  # Header the gateway sets from authenticated identity (JWT
+  # claimToHeaders), e.g. x-cigua-agent. Off by default (B190, maintainer
+  # decision 2026-12-07): callers are identified by mTLS
+  # (x-forwarded-client-cert). Set it only when the gateway overwrites the
+  # header on every request, including requests whose token lacks the
+  # claim. Envoy Gateway's claimToHeaders needs Envoy 1.40.0 or later
+  # (changelog, 2026-10-13; Envoy Gateway v1.10.0 runs Envoy 1.40.2): before
+  # it, a request that skipped JWT verification, or that another provider
+  # authenticated, kept the caller's own copy of the header, so the caller
+  # could act as any agent. The value must be a SPIFFE id to match an
+  # AgentPolicy (B192).
+  identityHeader: ""
   # Zero trust: once any AgentPolicy exists, tool calls from identities that
   # no policy covers are blocked.
   requireAgentPolicy: true

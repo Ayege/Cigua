@@ -210,6 +210,13 @@ func TestKeyBoundToAgents(t *testing.T) {
 	if code, _ := do(t, srv, "POST", "/v1/toolcall", "anytok", call("spiffe://other/admin")); code != 200 {
 		t.Fatalf("an unbound key may name any agent: %d", code)
 	}
+	// B192: a bound key's pattern matches only valid SPIFFE ids, so a dot
+	// segment, trailing slash or percent-encoding cannot reach another id.
+	for _, agent := range []string{"spiffe://acme/bot/../../other/admin", "spiffe://acme/bot/", "spiffe://acme/%2e%2e/x", ""} {
+		if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call(agent)); code != http.StatusForbidden {
+			t.Errorf("a bound key acted for %q: %d", agent, code)
+		}
+	}
 }
 
 // Phase 17.6: the first plan wins, only an approver key replaces it, and a

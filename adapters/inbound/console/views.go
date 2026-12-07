@@ -345,14 +345,10 @@ type AgentsView struct {
 	Filters    FilterBar
 }
 
-// governs reports whether policy p names agent id.
+// governs reports whether policy p names agent id, as the guard matches it
+// (domain.AgentMatchesAny: an invalid SPIFFE id is governed by nothing).
 func governs(p *v1alpha1.AgentPolicy, id string) bool {
-	for _, g := range p.Spec.Agents {
-		if g == id || domain.GlobMatch(g, id) {
-			return true
-		}
-	}
-	return false
+	return domain.AgentMatchesAny(p.Spec.Agents, id)
 }
 
 // BuildAgents lists policies and the inventoried agents without one.

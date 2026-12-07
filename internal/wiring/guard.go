@@ -165,24 +165,22 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Each object is checked as ConfigChecks checks it, which the operator
+	// runs before rendering (B194).
 	profiles := map[string]domain.Profile{}
 	for name, p := range b.Profiles {
-		dp, err := p.ToDomain()
+		dp, err := profileOf(p)
 		if err != nil {
-			return nil, fmt.Errorf("profile %s: %w", name, err)
+			return nil, err
 		}
 		profiles[name] = dp
 	}
 	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
 		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{}}
 	for _, q := range b.Quarantines {
-		e := domain.Quarantine{Agent: q.Spec.Agent, Reason: q.Spec.Reason, By: "AgentQuarantine " + q.Name, Source: "crd"}
-		if q.Spec.Until != "" {
-			t, err := time.Parse(time.RFC3339, q.Spec.Until)
-			if err != nil {
-				return nil, fmt.Errorf("agentquarantine %s: until must be RFC 3339", q.Name)
-			}
-			e.Until = t
+		e, err := quarantineOf(q)
+		if err != nil {
+			return nil, err
 		}
 		sn.quarantines = append(sn.quarantines, e)
 	}
@@ -199,20 +197,17 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		if gp.Spec.TokensPerMinute > 0 {
 			sn.budget[gp.Spec.TargetRef] = gp.Spec.TokensPerMinute
 		}
+		if err := profileRef(gp, func(name string) bool { _, ok := profiles[name]; return ok }); err != nil {
+			return nil, err
+		}
 		if p, ok := profiles[gp.Spec.Profile]; ok {
 			sn.routeProfile[gp.Spec.TargetRef] = p
-		} else if gp.Spec.Profile != "" {
-			return nil, fmt.Errorf("gatewaypolicy %s references unknown profile %q", gp.Name, gp.Spec.Profile)
 		}
-		if a := gp.Spec.MCPAuth; a != nil {
-			pol := &guard.MCPAuthPolicy{Resource: a.Resource, AuthorizationServers: a.AuthorizationServers,
-				RequiredScopes: a.RequiredScopes, KeepToken: a.KeepToken, RequireATJWT: a.RequireAtJWT}
-			for _, is := range a.Issuers {
-				pol.Issuers = append(pol.Issuers, guard.MCPIssuer{Issuer: is.Issuer, JWKS: []byte(is.JWKS)})
-			}
-			if err := pol.Compile(); err != nil {
-				return nil, fmt.Errorf("gatewaypolicy %s: %w", gp.Name, err)
-			}
+		pol, err := mcpAuthOf(gp)
+		if err != nil {
+			return nil, err
+		}
+		if pol != nil {
 			sn.mcpAuth[gp.Spec.TargetRef] = pol
 		}
 		if gp.Spec.CredentialAudience != "" {
@@ -227,9 +222,9 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		}
 	}
 	for _, ap := range b.AgentPolicies {
-		dp, err := ap.ToDomain()
+		dp, err := agentPolicyOf(ap)
 		if err != nil {
-			return nil, fmt.Errorf("agentpolicy %s: %w", ap.Name, err)
+			return nil, err
 		}
 		sn.policies = append(sn.policies, dp)
 	}
@@ -371,15 +366,12 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			}
 			return cur.def
 		},
+		// An identity that is not a valid SPIFFE id takes no policy (B192);
+		// every loaded policy names at least one agent.
 		AgentPolicy: func(agent string) (domain.AgentPolicy, bool) {
 			for _, p := range g.snap.Load().policies {
-				if len(p.Agents) == 0 {
+				if domain.AgentMatchesAny(p.Agents, agent) {
 					return p, true
-				}
-				for _, pat := range p.Agents {
-					if domain.GlobMatch(pat, agent) {
-						return p, true
-					}
 				}
 			}
 			return domain.AgentPolicy{}, false

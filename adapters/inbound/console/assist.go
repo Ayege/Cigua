@@ -179,14 +179,7 @@ func privilegedCall(policies []*v1alpha1.AgentPolicy, a domain.Approval) bool {
 		return s
 	}
 	for _, p := range policies {
-		names := false
-		for _, g := range p.Spec.Agents {
-			if domain.GlobMatch(g, a.Agent) {
-				names = true
-				break
-			}
-		}
-		if !names {
+		if !domain.AgentMatchesAny(p.Spec.Agents, a.Agent) {
 			continue
 		}
 		for _, c := range p.Spec.ToolClasses {
