@@ -32,7 +32,11 @@ moving dependencies of uneven quality.
      upstream version is pinned to the last good version.
    - Dependabot PRs for it are blocked by the Bench gate (ADR-0009).
    - At runtime, a plugin that keeps failing is marked `degraded`. The
-     route's failure mode applies, and ADR-0018 reports the gap.
+     route's failure mode applies, and ADR-0018 reports the gap. Since
+     2026-12-07 (B181) failures count per cause, and failures the input
+     picks (a timeout on content past the plugin's `maxInputBytes`, a
+     refused input) never count, so a caller cannot degrade a plugin for
+     everyone by padding requests.
 4. **Thin adapters, pushed upstream:**
    - Adapters stay under about 300 lines and hold no detection logic.
    - Cigua offers each upstream project a native implementation of the
