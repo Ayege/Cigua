@@ -53,7 +53,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Concern | Single source | Reused for |
 |---|---|---|
 | Contracts | `contracts/proto/*.proto` + `contracts/ocsf-profile/` | Go + Python stubs (buf), JSON Schemas, docs |
-| Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
+| Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025 and 2026, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
 | Security profile | CRD `SecurityProfile` | Gateway routes, Scan API, CLI `--profile`, CI action. Same file locally and in-cluster |
 | Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app` (`ToolCallInput`, `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |

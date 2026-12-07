@@ -10,12 +10,12 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `doc-extractor/` | Extractor (Python + Tika) | PDF, Office, OpenDocument, RTF, e-mail, EPUB, HTML to text, with hidden text, comments, alt text, metadata and attachments |
 | `ocr-extractor/` | Extractor (Python + Tesseract) | Image OCR with low-contrast hidden text; opt-in PDF text-layer-versus-rendered diff |
 | `asr-extractor/` | Extractor (Python + faster-whisper) | Audio transcription with a seconds budget checked before decoding |
-| `agent-config-scanner/` | Scanner (Go) | MCP configs and tool manifests recognized by structure under any filename (JSON with or without comments, Codex TOML, goose YAML) for Claude Code (including per-project servers in `~/.claude.json`), Cursor, VS Code, Windsurf, goose, Codex CLI and Gemini CLI, headers-helper commands and Gemini `trust`, MCP tool poisoning, Agent Skills and their scripts, instruction files (AGENTS.md, CLAUDE.md, Cursor/Copilot/Cline rules), Claude settings hooks and permissions, prompts, `.env` and config secrets, hidden text (Unicode tags as a finding of their own; each line also goes through the guard's normalizer, `core/app.Normalize`, so instructions hidden by invisible characters, look-alike letters, leetspeak, escapes or base64 are found) |
+| `agent-config-scanner/` | Scanner (Go) | MCP configs and tool manifests recognized by structure under any filename (JSON with or without comments, Codex TOML, goose YAML) for Claude Code (including per-project servers in `~/.claude.json`), Cursor, VS Code, Windsurf, goose, Codex CLI and Gemini CLI, headers-helper commands and Gemini `trust`, MCP tool poisoning, Agent Skills and their scripts, instruction files (AGENTS.md, CLAUDE.md, Cursor/Copilot/Cline rules), Claude settings hooks and permissions, prompts, `.env` and config secrets, hidden text (Unicode tags as a finding of their own; each line also goes through the guard's normalizer, `core/app.Normalize`, so instructions hidden by invisible characters, look-alike letters, leetspeak, escapes or base64 are found). Every match is checked: findings with the same message are listed up to 5 times per file, and the last one counts the rest (`more_matches`). Text in backticks is documentation only when a code span quotes the matched phrase alone. Launchers are unwrapped before the pinning and container rules: `npx.cmd`/`.exe`, `cmd /c` and `/k`, `sh -c`, PowerShell `-Command`, `env` |
 | `pickle-scanner/` | Scanner (Python stdlib) | Pickle opcode walker (never loads). Finds pickles by content in any file, inside gzip/zlib/bz2/xz streams (every concatenated stream), zip and tar archives and `.npy` object arrays; exact safe list (an unknown import is high); the opcode walk models the stack and memo, so a decoy cannot hide a global, and an operand it cannot know fails as high; INT and LONG are read in base 0 as the unpickler reads them (`ParserParityTest`), and a model file that starts with any pickle opcode is walked for named globals; what it cannot read (oversize, encrypted or broken members and archives, cut streams, deep nesting, unreadable files) is a high "not scanned" finding, except raw tensor storage too large to read; Keras Lambda (any size of `.json`), GGUF chat-template and ONNX external-data checks; import inventory for custom rules |
 | `upstream-scanners/` | Scanner wrappers | ModelScan and picklescan, with Dockerfiles (`make plugin-images` builds both; modelscan 0.8.8 needs Python 3.12). ModelScan's skipped files, errors and unexpected exit codes become findings (a file it cannot read fails as high; unsupported files such as `README.md` are one info finding); the modelscan image installs the `h5py` and `tensorflow` extras, so Keras, HDF5 and SavedModel files are scanned. picklescan runs with `--strict`; a file it could not parse fails as high when a pickle loader reads it (by extension or protocol header) or when it stopped at a number only the unpickler reads (`I0x10`), as does an unreadable zip member, and other unparsed files are one info finding. Tests: `test_wrap.py`, which CI runs against the pinned picklescan |
-| `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection |
+| `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS: SQL injection, command/code injection. JSON is flattened in document order with collision-free paths (escaped keys, `[i]` indexes, every value of a repeated key); a body with more than 1,000 leaves (`SecArgumentsLimit`) is not inspected and fails the call, so the route's failure mode applies; libinjection-go pinned at v0.3.7 or later |
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint |
-| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs |
+| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` fails as "not inspected" (see below). Tests: `test_detector.py` with stub models, which CI runs |
 | `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. A failed backend that is the only one for one of its ids is an error, not a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
 
 Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md).
@@ -59,7 +59,9 @@ over the plugin's full score range; the profile threshold still decides.
 `CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) before the injection classifiers score them. It cuts false
-positives on non-English text. By default (`CIGUA_TRANSLATE_WHEN=flagged`)
+positives on non-English text. A message with a sentence longer than the
+256 tokens the translation reads is scored as written, so a cut
+translation never clears it. By default (`CIGUA_TRANSLATE_WHEN=flagged`)
 only messages the original reading would flag are translated, so quiet
 non-English traffic pays no translation time; `always` translates every
 non-English message, about 0.7 s each on CPU
@@ -68,6 +70,24 @@ non-English message, about 0.7 s each on CPU
 translation model instead (0.3 s, same decisions on the multilingual and
 deepset-pi suites): `ct2-transformers-converter --model facebook/m2m100_418M
 --quantization int8 --output_dir DIR`.
+`ml-detectors` reads all of its input by default (B185, SEC-26). Every
+model sees overlapping windows of `CIGUA_WINDOW_CHARS` (default 2,000)
+characters with `CIGUA_WINDOW_OVERLAP_CHARS` (default 200) of overlap over
+the whole input, and a window longer than a model reads (512 tokens) is
+split again until each piece fits, so no pipeline truncates. The topic pass
+reads every window (each must be on an allowed topic, so on-topic padding
+cannot hide an off-topic request), and grounding reads the whole response,
+truncating only the context. Input over `CIGUA_MAX_INPUT_CHARS` (default
+262,144 characters, above the 3 x 64 KiB the guard can send) fails the call
+with "not inspected", and the guard applies the route's failure mode. The
+cost is latency on long input: model calls grow with its length (about one
+per 2,000 characters of English per model, more for dense scripts such as
+CJK or base64), where the old sampling stopped at 12. `CIGUA_WINDOW_MODE=sample`
+restores the sampling (at most `CIGUA_MAX_WINDOWS` windows, pipeline
+truncation, topics on the first window, no input bound); text outside the
+sample is then reported clean, and the plugin logs a warning at start.
+A model that cannot be loaded stops the plugin before it serves (exit 1),
+and a bad coverage setting exits 2.
 A request with the attribute `mask_only=true` runs only Presidio and
 returns the content with personal data, names and places masked; `cigua
 feedback` uses it before a reported prompt is stored (ADR-0035).

@@ -1,6 +1,18 @@
 # catalog
 
-`detections.yaml` is the detection taxonomy: id, title, category, default severity, OCSF class, OWASP LLM Top 10 2025, OWASP Agentic Top 10, MITRE ATLAS. Every verdict, red-team probe, scan rule, posture rule and report refers to these ids. `catalog.go` embeds and validates it; `cigua catalog` prints it.
+`detections.yaml` is the detection taxonomy: id, title, category, default severity, OCSF class, OWASP LLM Top 10 2025 (`owasp_llm`) and 2026 (`owasp_llm_2026`), OWASP Agentic Top 10, MITRE ATLAS. Every verdict, red-team probe, scan rule, posture rule and report refers to these ids. `catalog.go` embeds and validates it (each mapping column accepts only its own id format, so a 2026 id cannot land in the 2025 column); `cigua catalog` prints it.
+
+Framework versions in the mappings, and where they come from:
+
+| Column | Version | Source |
+|---|---|---|
+| `owasp_llm` | OWASP Top 10 for LLM Applications 2025 | [genai.owasp.org/llm-top-10](https://genai.owasp.org/llm-top-10/). Kept unchanged so existing reports, queries (`owasp:`) and alerts keep working. |
+| `owasp_llm_2026` | OWASP Top 10 for LLM Applications 2026, published 2026-08-03 | [genai.owasp.org resource page](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/) (dated 2026-08-03); the project repository's `2026/README.md` says 2026-08-04. The 2026 list keeps the ten 2025 risks in a new order and renames LLM07:2025 System Prompt Leakage to LLM08:2026 Hidden Context Exposure, so each 2025 id has one 2026 id: LLM01→LLM01, LLM02→LLM02, LLM03→LLM04, LLM04→LLM05, LLM05→LLM10, LLM06→LLM03, LLM07→LLM08, LLM08→LLM09, LLM09→LLM07, LLM10→LLM06. `TestOWASP2026MatchesThe2025Mapping` holds the two columns together. |
+| `atlas` | MITRE ATLAS 2026.11 (2026-11-27) | [atlas-data](https://github.com/mitre-atlas/atlas-data) `dist/v6/ATLAS-2026.11.yaml` and its CHANGELOG. ATLAS 2026.10 (2026-10-28) moved AML.T0056 to AML.T0085.003 (System Instructions) and AML.T0057 to AML.T0085.002 (Conversation Context and Memory); the catalog uses the new ids. Every id has a `mitre-atlas` control in `controls.yaml` with its current name (`TestEveryATLASIDHasAControl`). |
+
+When OWASP or MITRE publish a new edition, add a column (or update the ATLAS
+ids), the framework and its controls in `controls.yaml`, and the
+hand-built tables in `catalog_test.go` and `controls_test.go`.
 
 `ai-packages.yaml` is the AI package watchlist for threat intel
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one

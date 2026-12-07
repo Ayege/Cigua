@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,6 +80,65 @@ func TestComplianceReportSignedAndVerified(t *testing.T) {
 	}
 	if code, _ := runCLI(t, "compliance", "report", "--framework", "nope"); code != 2 {
 		t.Fatal("unknown framework must be a usage error")
+	}
+}
+
+// B210: the catalog and the compliance commands show the OWASP Top 10 for
+// LLM Applications 2026 next to 2025, and ATLAS ids as of ATLAS 2026.11.
+func TestCatalogShowsOWASP2026(t *testing.T) {
+	code, out := runCLI(t, "catalog", "--json")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	var entries []struct {
+		ID       string   `json:"id"`
+		OWASP    []string `json:"owasp_llm"`
+		OWASP26  []string `json:"owasp_llm_2026"`
+		ATLASIDs []string `json:"atlas"`
+	}
+	if err := json.Unmarshal([]byte(out), &entries); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range entries {
+		if e.ID == "CG-SPL-001" {
+			found = true
+			if !slices.Equal(e.OWASP, []string{"LLM07:2025"}) || !slices.Equal(e.OWASP26, []string{"LLM08:2026"}) || !slices.Equal(e.ATLASIDs, []string{"AML.T0085.003"}) {
+				t.Errorf("CG-SPL-001 = %+v", e)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("CG-SPL-001 not listed")
+	}
+	if code, out := runCLI(t, "catalog"); code != 0 || !regexp.MustCompile(`CG-AG-002 .*\[LLM06:2025 LLM03:2026 ASI02 AML\.T0053\]`).MatchString(out) {
+		t.Fatalf("catalog text output lacks the 2026 id: %s", out)
+	}
+	if code, out := runCLI(t, "compliance", "frameworks", "--controls"); code != 0 ||
+		!regexp.MustCompile(`owasp-llm-2026 +OWASP Top 10 for LLM Applications +2026 +10 controls`).MatchString(out) ||
+		!strings.Contains(out, "LLM08:2026 Hidden context exposure") || !strings.Contains(out, "AML.T0110.000 AI agent tool poisoning: definition and instructions") {
+		t.Fatalf("frameworks: %s", out)
+	}
+	dir := t.TempDir()
+	key := filepath.Join(dir, "k")
+	if code, out := runCLI(t, "keygen", "--out", key); code != 0 {
+		t.Fatal(out)
+	}
+	rep := filepath.Join(dir, "owasp-2026")
+	if code, out := runCLI(t, "compliance", "report", "--framework", "owasp-llm-2026", "--config", "../../examples/guard/config",
+		"--plugins", "../../examples/guard/plugins.yaml", "--plugin-index", "../../plugins/index.yaml",
+		"--bench", "../../bench/scorecards", "--key", key+".key", "-o", rep); code != 0 {
+		t.Fatalf("report: exit %d\n%s", code, out)
+	}
+	doc, err := os.ReadFile(filepath.Join(rep, reportFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs, err := oscal.Validate(doc); err != nil || len(errs) > 0 {
+		t.Fatalf("OSCAL invalid: %v %v", err, errs)
+	}
+	if !bytes.Contains(doc, []byte("owasp-llm-2026-08")) {
+		t.Fatal("OSCAL report lacks the 2026 controls")
 	}
 }
 

@@ -28,6 +28,7 @@ type controlsFile struct {
 		Detections []string `json:"detections"`
 		Match      struct {
 			OWASPLLM     []string `json:"owasp_llm"`
+			OWASPLLM2026 []string `json:"owasp_llm_2026"`
 			OWASPAgentic []string `json:"owasp_agentic"`
 			ATLAS        []string `json:"atlas"`
 			Category     []string `json:"category"`
@@ -142,7 +143,7 @@ func ParseControls(b []byte, det *domain.Catalog) (*Controls, error) {
 			}
 		}
 		for _, e := range det.All() {
-			if anyIn(x.Match.OWASPLLM, e.OWASPLLM) || anyIn(x.Match.OWASPAgentic, e.OWASPAgentic) ||
+			if anyIn(x.Match.OWASPLLM, e.OWASPLLM) || anyIn(x.Match.OWASPLLM2026, e.OWASPLLM2026) || anyIn(x.Match.OWASPAgentic, e.OWASPAgentic) ||
 				anyIn(x.Match.ATLAS, e.ATLAS) || slices.Contains(x.Match.Category, string(e.Category)) {
 				_ = add(e.ID)
 			}

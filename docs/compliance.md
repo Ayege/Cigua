@@ -20,8 +20,9 @@ cigua compliance frameworks --controls # and every control
 | Id | Framework |
 |---|---|
 | `owasp-llm-2025` | OWASP Top 10 for LLM Applications 2025 |
+| `owasp-llm-2026` | OWASP Top 10 for LLM Applications 2026 (published 2026-08-03) |
 | `owasp-agentic` | OWASP Top 10 for Agentic Applications |
-| `mitre-atlas` | MITRE ATLAS techniques referenced by the detection catalog |
+| `mitre-atlas` | MITRE ATLAS techniques referenced by the detection catalog, as of ATLAS 2026.11 |
 | `nist-ai-rmf` | NIST AI RMF 1.0 |
 | `nist-ai-600-1` | NIST AI 600-1 Generative AI profile |
 | `iso-42001` | ISO/IEC 42001:2023 Annex A |
@@ -31,7 +32,10 @@ cigua compliance frameworks --controls # and every control
 Controls live in [`catalog/controls.yaml`](../catalog/controls.yaml). A
 control's detection ids are derived from the tags and categories in
 `catalog/detections.yaml`, and a drift test fails the build when a detection
-id maps to no control.
+id maps to no control. Both OWASP LLM editions are reported: pick
+`owasp-llm-2025` to compare with earlier reports and `owasp-llm-2026` for
+the current list (same risks, renumbered; see
+[catalog/README.md](../catalog/README.md)).
 
 ## Evidence
 
