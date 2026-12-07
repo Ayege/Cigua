@@ -424,6 +424,14 @@ Operator, CRDs and chart:
 - With Model Armor as the only cloud backend, `--require-coverage` no
   longer counts CG-PI-002 as covered; enable another detector for it.
 
+### Documentation (decisions needed, 2026-12-07)
+
+- The backlog's hardening section lists the items that wait on a maintainer
+  decision, with the options and a recommendation for each (red-team
+  campaign images and namespaces, the production gateway path, renamed
+  ATLAS ids, the ml-detectors release gate, shared guard state, and the
+  upstream cosign and CRS releases). New row B230.
+
 ### Documentation (C4 model, 2026-12-07)
 
 - New [C4 model](docs/c4-model.md), checked against the code: system

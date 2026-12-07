@@ -559,9 +559,9 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   to their identity ([ADR-0048](docs/adr/0048-a2a-ids-bound-to-identity.md));
   validated SPIFFE ids, bounded CRDs and namespaced operator RBAC; plugins
   that read all of their input; the OWASP LLM Top 10 2026 in the catalog;
-  and `guard.identityHeader` off by default. 24 items are open
-  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 12 of them new
-  follow-ups (B218–B229). The most serious: the guard's
+  and `guard.identityHeader` off by default. 25 items are open
+  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 13 of them new
+  follow-ups (B218–B230); the decisions they wait on are listed there. The most serious: the guard's
   ext_proc port and the plugin connections still need mTLS
   ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
   [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). Five ADRs

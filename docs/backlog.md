@@ -200,8 +200,169 @@ Suggested order:
 3. B170: signed policy bundles (ADR-0045).
 4. B178, B223 and B226: mTLS to plugins and the rest of ADR-0046.
 5. B208: binding encrypted reasoning items (maintainer decision 2026-12-07: bind and flag).
-6. B221 and B222: maintainer decisions on RedTeamCampaign namespaces and images.
+6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227.
 7. The rest.
+
+### Decisions needed (as of 2026-12-07)
+
+Most hardening items are code someone can just write. The items below are
+not: each needs a choice from the maintainer first, because the options
+trade security against compatibility or convenience, or depend on someone
+else's release. For each one: what is undecided, why it matters, the
+options, and a recommendation. Items that wave 2 is implementing now
+(ADR-0042 to ADR-0046, B206 to B208) are left out; they are already decided.
+
+#### Decide now
+
+**1. Which images a red-team campaign may run (B221), and where campaigns
+may live (B222).** One decision covers both.
+
+- *What is undecided.* A `RedTeamCampaign` names the container image that
+  the operator then runs as an Argo Workflow, under the `cigua-redteam`
+  service account. Campaigns may be created in any namespace.
+- *Why it matters.* Anyone allowed to create a campaign can make the
+  operator run any image they like, in that namespace, even without the
+  right to create pods there. That is the confused-deputy pattern
+  ADR-0047 removed for policy objects. It also keeps the operator's
+  Workflow rights cluster-wide, the last cluster-wide right besides pod
+  labels.
+- *Options.*
+  - (a) Require an image digest. This stops a tag being swapped, but still
+    runs any image the creator picks.
+  - (b) Allow only images on an operator-configured list. The default
+    would be the chart's own red-team image, pinned by digest. Other
+    images are refused with an Event.
+  - (c) Allow campaigns only in listed namespaces, for example a new
+    `operator.campaignNamespaces` value that defaults to the release
+    namespace. The operator then gets a Role for Workflows in each listed
+    namespace instead of a ClusterRole.
+- *Recommendation.* (b) and (c) together. (b) closes the confused deputy.
+  (c) lets the Workflow right become namespaced, as ADR-0047 did for the
+  policy kinds. Upgrade note: campaigns outside the listed namespaces, or
+  with other images, stop running until they are moved or listed.
+
+**2. Which gateway setup is the production path (B191, review question
+Q2).**
+
+- *What is undecided.* Cigua ships two front ends: a standalone Envoy
+  configuration and an Envoy Gateway example. The review found that the
+  Envoy Gateway example sets a policy header with a route-level filter,
+  which Envoy may apply after the guard has already read the client's
+  value.
+- *Why it matters.* The docs, chart defaults and e2e priority should
+  follow the setup operators actually run. ADR-0043 (in progress) adds an
+  e2e test per shipped configuration, which settles the technical question
+  either way.
+- *Options.*
+  - (a) Envoy Gateway is the primary path.
+  - (b) Standalone Envoy is the primary path.
+  - (c) Both are supported equally, each gated by its own e2e test.
+- *Recommendation.* (c), with Envoy Gateway documented first for
+  Kubernetes and standalone Envoy for everything else. Drop a
+  configuration from the docs if its e2e cannot be kept green.
+
+**3. Renamed ATLAS ids and OSCAL controls (B230).**
+
+- *What is undecided.* MITRE ATLAS 2026.10 (2026-10-28, atlas-data
+  CHANGELOG) moved AML.T0056 to AML.T0085.003 and AML.T0057 to
+  AML.T0085.002. B210 followed it: findings now carry the new ids, and the
+  OSCAL controls `atlas-t0056` and `atlas-t0057` became `atlas-t0085-003`
+  and `atlas-t0085-002`.
+- *Why it matters.* SIEM rules and compliance reports that match the old
+  ids silently stop matching. The compatibility policy says deprecations
+  are announced one release before they take effect
+  ([compatibility](compatibility.md)), and this rename skipped that.
+- *Options.*
+  - (a) Keep the rename and rely on the CHANGELOG upgrade note.
+  - (b) Emit both the old and the new ids for one minor release, list the
+    old ones under **Deprecated**, then drop them.
+- *Recommendation.* (b). It is cheap and follows the published policy.
+
+**4. Release gate for the full-coverage ml-detectors (B229).**
+
+- *What is undecided.* ml-detectors now reads all of its input instead of
+  sampling it (B185). That is the safer behaviour, but slower: 60 KiB of
+  English went from 5.3 s to 13.9 s on an M2 Pro CPU (measured 2026-12-07,
+  [bench](bench.md)). The plugin version was not bumped, and the external
+  suites (deepset-pi, jailbreak-cls, gandalf) were not re-run.
+- *Why it matters.* Users read the plugin version to know whether
+  behaviour changed, and the published scorecards should match what ships.
+- *Options.*
+  - (a) Bump the minor version and re-run the external suites before the
+    next release.
+  - (b) Ship as is and re-run later.
+- *Recommendation.* (a). Also say in the plugin README that long input
+  needs GPU or KServe serving to stay within the guard's deadline.
+
+**5. Shared state across guard replicas (B227; outside this section, B24
+and B138).**
+
+- *What is undecided.* A2A bindings, flow state, plans and the new
+  reasoning-item records are kept per guard replica. ADR-0041 proposes a
+  shared store on NATS JetStream key-value and is still Proposed.
+- *Why it matters.*
+  - With several replicas, a check can miss state another replica
+    recorded.
+  - Blocking on unknown encrypted reasoning items (B208) stays opt-in
+    until the state is shared, because a restart would break live
+    conversations.
+  - Delegating an A2A task to another identity needs a way to declare it,
+    which a shared store makes practical.
+- *Options.*
+  - (a) Accept ADR-0041 as written.
+  - (b) Choose another backend: Kubernetes resources, as ADR-0027 does for
+    approvals, or Redis.
+  - (c) Stay per replica and require session-affine routing
+    (`guard.flowRouting`).
+- *Recommendation.* (a), then add an AgentPolicy field to declare A2A
+  delegates. Until then, keep (c) documented as the supported setup.
+
+#### Waiting on upstream (decide only if you want a deadline)
+
+**6. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
+pins Kyverno chart 3.10.0 and SPIRE chart 0.31.1. As checked on 2026-12-07:
+
+- Kyverno v1.20.0 (2026-11-12) vendors cosign v3.1.3, and SPIRE 1.16.0
+  (2026-11-05) vendors v3.1.4.
+- GHSA-m887-h3mp-ww97 and three related advisories (published 2026-12-03)
+  are fixed in cosign v3.1.6 (2026-11-25).
+
+The options:
+
+- (a) Wait for the upstream releases.
+- (b) Set a date after which the admission e2e fails until the pins move,
+  so the gap cannot be forgotten.
+- (c) Build a patched Kyverno image. This is costly, and it means Cigua
+  maintains a fork.
+
+Recommendation: (a) with (b), for example 2027-01-31.
+
+**7. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
+agent checked on 2026-12-07:
+
+- CRS v4.25.2 was released on 2026-10-02 and merged into coraza-coreruleset
+  `main` on 2026-10-09 (PR #117).
+- The latest tag is still v4.25.0 (2026-03-30).
+- `main` has since moved on to CRS 4.31.
+
+The options:
+
+- (a) Wait for a tag.
+- (b) Pin a `main` pseudo-version after the Bench gate passes. This brings
+  in CRS 4.31 as well, a bigger change than the fix.
+- (c) Load the CRS rule files directly instead of through the module.
+
+Recommendation: (a) until a set date, then (b) with a Bench run.
+
+#### Known forks wave 2 may bring back
+
+Wave 2 is still running. Two choices are left open in the ADR texts
+themselves. If an agent hits one, it will be added above.
+
+- Whether the chart turns on mTLS (ext_proc and plugins) by default when a
+  fresh install has no certificates yet.
+- Whether keyless (Sigstore) policy signing may add a new dependency
+  through the maturity gate.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
@@ -229,6 +390,7 @@ Suggested order:
 | B227 | A2A bindings are per replica and cannot be delegated | ADR-0048: no shared store, no declared cross-identity delegation, and `ListTasks` replies are not scoped | A shared store with ADR-0041; a declared delegation in AgentPolicy; scope `ListTasks` |
 | B228 | The `golangci-lint` install line can pick an older Go toolchain | A `bin/tools/golangci-lint` built with go1.26 refuses the go1.27 module, so `make lint` fails until it is rebuilt | Pin `GOTOOLCHAIN` on the install line in the Makefile |
 | B229 | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Re-run the external suites, add the sample, and bump the plugin version |
+| B230 | Renamed ATLAS ids and OSCAL controls have no deprecation period | B210 followed ATLAS 2026.10 (2026-10-28): AML.T0056 and AML.T0057 became AML.T0085.003 and AML.T0085.002, and the OSCAL controls were renamed to match, without the one-release notice [compatibility](compatibility.md) promises | Maintainer decision (decision 3 above): emit both ids for one minor release, listed under **Deprecated** |
 
 ## C4 model review (2026-12-07)
 
