@@ -85,7 +85,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}
-			uc, _, err := scanEngine(env, o.plugins, nil)
+			uc, _, err := scanEngine(env, o.plugins, policyFlags{})
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}

@@ -68,6 +68,9 @@ const (
 	PredicateRedTeam = "https://cigua.dev/attestation/redteam/v1"
 	// PredicateModelSigning is the OpenSSF model signing (OMS) predicate.
 	PredicateModelSigning = "https://model_signing/signature/v1.0"
+	// PredicatePolicyBundle is a signed policy directory (ADR-0045): the
+	// SHA-256 of every file in it and when it was signed.
+	PredicatePolicyBundle = "https://cigua.dev/attestation/policy-bundle/v1"
 )
 
 // Probe is one red-team attack case.

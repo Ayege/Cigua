@@ -36,9 +36,13 @@ import (
 
 // GuardOptions configure the runtime guard.
 type GuardOptions struct {
-	ConfigDir          string // SecurityProfile, GatewayPolicy, AgentPolicy YAML
-	PluginsFile        string // Detector and Extractor plugins
+	ConfigDir   string // SecurityProfile, GatewayPolicy, AgentPolicy YAML
+	PluginsFile string // Detector and Extractor plugins
+	// PolicyDirs are policy directories loaded next to the embedded bundle,
+	// each verified under PolicyTrust before it compiles (ADR-0045), and
+	// reloaded by ReloadPolicy.
 	PolicyDirs         []string
+	PolicyTrust        PolicyTrust
 	DefaultProfile     string // profile name used when no GatewayPolicy matches
 	RequireAgentPolicy bool
 	Registry           prometheus.Registerer
@@ -108,9 +112,10 @@ type Guard struct {
 	Detectors ports.DetectorRunner
 	Close     func()
 	// Store is the local findings and decisions store, when StoreDir is set.
-	Store *findingstore.Store
-	opts  GuardOptions
-	snap  atomic.Pointer[snapshot]
+	Store  *findingstore.Store
+	opts   GuardOptions
+	snap   atomic.Pointer[snapshot]
+	policy *policySlot
 }
 
 // snapshot is the hot-reloadable part of the configuration.
@@ -263,7 +268,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		return nil, err
 	}
 	closeAll := func() { dets.Close(); exts.Close() }
-	pol, err := opa.New(o.PolicyDirs...)
+	pol, err := newPolicySlot(o)
 	if err != nil {
 		closeAll()
 		return nil, err
@@ -352,8 +357,20 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
 		}
 	}
-	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o}
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol}
 	g.snap.Store(sn)
+	// Policy bundles: a refused reload counts, and every load reports its
+	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).
+	pol.onLoad = func(bs []opa.Bundle) {
+		if metrics != nil {
+			metrics.PolicyUnsigned.Set(float64(len(PolicyGaps(bs))))
+		}
+		publishGaps(pubs.findings, sys.IDGen{}, sys.Clock{}, bs)
+	}
+	if metrics != nil {
+		pol.onReject = func(reason string) { metrics.PolicyRejected.WithLabelValues(reason).Inc() }
+	}
+	pol.onLoad(pol.cur.Load().Bundles())
 	if quarantines.Store == nil {
 		// Without a shared store, AgentQuarantine resources arrive through the
 		// rendered config. With one, the store reads them live from the API

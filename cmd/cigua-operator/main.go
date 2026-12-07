@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -38,6 +39,11 @@ func main() {
 	invEvery := flag.Duration("inventory-interval", 5*time.Minute, "AI inventory and posture interval (0 disables)")
 	trustDomain := flag.String("trust-domain", "cluster.local", "SPIFFE trust domain")
 	policyNS := flag.String("policy-namespaces", "", "comma-separated namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193)")
+	policyBundle := flag.String("policy-bundle", "", "ConfigMap in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045)")
+	policyRender := flag.String("policy-bundle-render", "cigua-guard-policy", "ConfigMap the guards mount at -policy-dir")
+	var policyKeys stringList
+	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign the policy bundle (repeatable)")
+	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "render a policy bundle without a verified signature (the guard needs the same flag and reports coverage gap CG-POS-027)")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -86,6 +92,14 @@ func main() {
 	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName, PolicyNamespaces: nss,
 		Checks: wiring.ConfigChecks{}}).SetupWithManager(mgr))
 	must((&k8s.QuarantineReconciler{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}).SetupWithManager(mgr))
+	if *policyBundle != "" {
+		// Signed policy bundles only (ADR-0045): the guards' own check, run
+		// before the bundle reaches the ConfigMap they mount.
+		check, err := wiring.PolicyBundleCheck(wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned})
+		must(err)
+		must((&k8s.PolicyBundleReconciler{Client: mgr.GetClient(), Namespace: *ns, Source: *policyBundle, Name: *policyRender,
+			Check: check}).SetupWithManager(mgr))
+	}
 	if *invEvery > 0 {
 		pol, err := opa.New()
 		must(err)
@@ -115,3 +129,8 @@ func must(err error) {
 		os.Exit(1)
 	}
 }
+
+type stringList []string
+
+func (s *stringList) String() string     { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }

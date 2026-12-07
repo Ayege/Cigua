@@ -5,6 +5,7 @@
 //	POST /v1/scan/message  {path, body, direction: request|response, content_type, route, agent}
 //	POST /v1/toolcall      {agent, server, tool, arguments, route}
 //	GET  /healthz
+//	GET  /readyz           readiness details (policy bundles in effect, ADR-0045)
 package httpapi
 
 import (
@@ -43,6 +44,9 @@ type API struct {
 	// Query serves search over stored findings and decisions (ADR-0028).
 	// Optional; with a nil Engine the API serves only these routes (worker).
 	Query *QueryAPI
+	// Ready adds details to GET /readyz: the policy bundles in effect, the
+	// last refused reload and coverage gaps (ADR-0045). Optional.
+	Ready func() map[string]any
 }
 
 // route is one registered pattern ("METHOD /path") and its handler.
@@ -63,6 +67,7 @@ func (rs *routes) add(pattern string, h http.HandlerFunc) {
 func (a *API) routes() routes {
 	var rs routes
 	rs.add("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	rs.add("GET /readyz", a.readyz)
 	if a.Query != nil {
 		a.Query.register(&rs, a.queryAuth)
 		a.registerAlerts(&rs)
@@ -83,6 +88,20 @@ func (a *API) routes() routes {
 	rs.add("GET /v1/approvals/{id}", a.auth(a.getApproval))
 	rs.add("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	return rs
+}
+
+// readyz answers 200 with the readiness details. It stays 200 after a
+// refused policy reload: the guard still serves with the bundles in effect,
+// and failing every replica's readiness at once would stop all traffic.
+func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
+	out := map[string]any{}
+	if a.Ready != nil {
+		for k, v := range a.Ready() {
+			out[k] = v
+		}
+	}
+	out["status"] = "ready"
+	writeJSON(w, http.StatusOK, out)
 }
 
 // Handler returns the HTTP handler.

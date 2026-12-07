@@ -259,6 +259,15 @@ export interface QuarantineRequest {
   until?: string;
 }
 
+export interface Readiness {
+  /** `ready`. */
+  status: string;
+  /** Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory. */
+  coverage_gaps?: (Record<string, unknown>)[];
+  /** The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload. */
+  policy?: Record<string, unknown>;
+}
+
 export interface Released {
   agent: string;
   released_by: string;
@@ -377,6 +386,12 @@ export class CiguaClient extends Transport {
   health(): Promise<string> {
     const call: Call = { method: "GET", path: `/healthz`, raw: true };
     return this.request<string>(call);
+  }
+
+  /** Readiness details. Never needs a key. `GET /readyz` */
+  readiness(): Promise<Readiness> {
+    const call: Call = { method: "GET", path: `/readyz` };
+    return this.request<Readiness>(call);
   }
 
   /** One agent's timeline, its decisions joined with the findings of the same requests, newest first. `GET /v1/activity` */

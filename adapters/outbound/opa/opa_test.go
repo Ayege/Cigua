@@ -35,7 +35,8 @@ flag := {"action": "flag", "reasons": ["noted"]}
 	if err := os.WriteFile(filepath.Join(dir, "outputs.rego"), []byte(rules), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d, err := New(dir)
+	// An unsigned directory, loaded with the flag on purpose (ADR-0045).
+	d, err := Load(Options{Dirs: []string{dir}, AllowUnsigned: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,8 +106,25 @@ func TestDecideUnknownRule(t *testing.T) {
 	}
 }
 
+// TestCustomRulesDir loads the example custom rules from disk the way a
+// deployment does: copied, signed, then verified (ADR-0045).
 func TestCustomRulesDir(t *testing.T) {
-	d, err := New("../../../policies/rego/custom")
+	dir := t.TempDir()
+	src := "../../../policies/rego/custom"
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		b, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, dir, map[string]string{e.Name(): string(b)})
+	}
+	s := testKey(t)
+	sign(t, s, dir, signedAt)
+	d, err := Load(Options{Dirs: []string{dir}, Verifier: trust(s)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -376,6 +376,15 @@ type QuarantineRequest struct {
 	Until string `json:"until,omitempty"`
 }
 
+type Readiness struct {
+	// `ready`.
+	Status string `json:"status"`
+	// Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
+	CoverageGaps []map[string]any `json:"coverage_gaps,omitempty"`
+	// The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload.
+	Policy map[string]any `json:"policy,omitempty"`
+}
+
 type Released struct {
 	Agent      string `json:"agent"`
 	ReleasedBy string `json:"released_by"`
@@ -505,6 +514,18 @@ func (c *Client) Health(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Readiness: Readiness details. Never needs a key
+//
+//	GET /readyz
+func (c *Client) Readiness(ctx context.Context) (*Readiness, error) {
+	in := call{method: "GET", path: "/readyz"}
+	var out Readiness
+	if err := c.do(ctx, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // AgentActivityParams are the query parameters of AgentActivity.
