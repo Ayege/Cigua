@@ -30,8 +30,10 @@ helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wai
   --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag=dev \
   --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag=dev \
-  --set plugins.tls="$PLUGIN_TLS" \
-  --set guard.identityHeader=x-cigua-agent >/dev/null # off by default (B190); the e2e route sets it (gateway-e2e.yaml)
+  --set plugins.tls="$PLUGIN_TLS" >/dev/null
+# Content inspection only: ext_proc is plaintext and the guard trusts no peer
+# (the chart default, ADR-0042). hack/e2e/gateway-inputs.sh covers mTLS,
+# identity and the gateway's route on Envoy Gateway.
 kubectl -n "$NS" rollout restart deploy >/dev/null
 fail=0
 check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }

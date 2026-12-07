@@ -1,6 +1,18 @@
 # Standalone Envoy with the Cigua guard as ext_proc (network intercept).
-# Used by hack/e2e/phase4-guard.sh; mirrors what EnvoyExtensionPolicy sets up
-# in Envoy Gateway (deploy/gateway/).
+# Used by hack/e2e/phase4-guard.sh and hack/e2e/gateway-inputs.sh; mirrors
+# what deploy/gateway/ sets up on Envoy Gateway. Needs Envoy 1.33.0 or later
+# for xds.virtual_host_name (changelog, 2025-01-14); tested with 1.40.2.
+#
+# The guard edge (ADR-0042, ADR-0043):
+# - Envoy opens ext_proc with mTLS: it presents the gateway certificate in
+#   /etc/envoy/cigua-tls (URI SAN = the guard's -gateway-id) and accepts only
+#   the guard's SPIFFE id. Only this peer's identity and x-cigua-* headers
+#   are read by the guard.
+# - Route and server come from Envoy's request attributes (xds.route_name,
+#   xds.cluster_name), not from headers a client can set.
+# - Client copies of x-cigua-route, x-cigua-peer and the identity header are
+#   removed before ext_proc, and XFCC is set only from this listener's own
+#   mTLS (SANITIZE_SET).
 static_resources:
   listeners:
     - name: llm
@@ -11,22 +23,37 @@ static_resources:
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: llm
+                # A client's x-forwarded-client-cert never reaches the guard:
+                # Envoy replaces it with the details of this connection's
+                # client certificate, or removes it on a plaintext listener
+                # like this one. SANITIZE is the default; it is set here so
+                # the config does not depend on it (ADR-0042 decision 5).
+                forward_client_cert_details: SANITIZE_SET
+                set_current_client_cert_details: {uri: true}
                 route_config:
                   virtual_hosts:
                     - name: llm
                       domains: ["*"]
                       routes:
-                        - match: {prefix: "/"}
+                        # The route name is the GatewayPolicy targetRef; the
+                        # cluster name is the server AgentPolicy rules match.
+                        - name: chat
+                          match: {prefix: "/"}
                           route: {cluster: llm, timeout: 120s}
                 http_filters:
-                  # Runs before ext_proc so the guard sees route and identity.
-                  # Demo stand-in for an authenticated identity (JWT claim or mTLS in production).
+                  # Runs before ext_proc: a client cannot name the route, the
+                  # server or the agent (ADR-0043 decision 2). x-cigua-session,
+                  # x-cigua-parent-session and x-cigua-grounding are client
+                  # inputs and pass (ADR-0044 decides how a session is trusted).
                   - name: envoy.filters.http.header_mutation
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
                       mutations:
                         request_mutations:
-                          - append: {header: {key: x-cigua-route, value: chat}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
+                          - remove: x-cigua-route
+                          - remove: x-cigua-peer
+                          # Demo stand-in for an authenticated identity (JWT
+                          # claim or mTLS in production): overwrites any copy.
                           - append: {header: {key: x-cigua-agent, value: "spiffe://acme.dev/ns/support/sa/bot"}, append_action: OVERWRITE_IF_EXISTS_OR_ADD}
                   # Decode compressed request bodies BEFORE ext_proc so the guard
                   # inspects what the upstream will execute (T100). Response
@@ -72,6 +99,9 @@ static_resources:
                       # Lets the guard switch an SSE response to STREAMED for
                       # profiles with streaming.mode=windowed (ADR-0031).
                       allow_mode_override: true
+                      # Sent with the request headers in
+                      # ProcessingRequest.attributes (Envoy 1.30.0 or later).
+                      request_attributes: [xds.route_name, xds.cluster_name, xds.virtual_host_name]
                       processing_mode:
                         request_header_mode: SEND
                         request_body_mode: BUFFERED
@@ -94,6 +124,24 @@ static_resources:
         envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config: {http2_protocol_options: {}}
+      # mTLS to the guard (ADR-0042): Envoy presents the gateway certificate
+      # and accepts only the guard's SPIFFE id from the same trust bundle.
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          common_tls_context:
+            # The guard accepts TLS 1.3 only; Envoy's client default
+            # maximum is TLS 1.2.
+            tls_params: {tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3}
+            tls_certificates:
+              - certificate_chain: {filename: /etc/envoy/cigua-tls/gateway.crt}
+                private_key: {filename: /etc/envoy/cigua-tls/gateway.key}
+            validation_context:
+              trusted_ca: {filename: /etc/envoy/cigua-tls/ca.crt}
+              match_typed_subject_alt_names:
+                - san_type: URI
+                  matcher: {exact: "spiffe://acme.dev/cigua/guard"}
       load_assignment:
         cluster_name: cigua
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: host.docker.internal, port_value: 9002}}}}]}]

@@ -61,14 +61,14 @@ func TestDecisionEventsCapRequestValues(t *testing.T) {
 	log := &DecisionLog{Publisher: sink, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
 	log.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindInspection, Agent: forged, Session: forged, Route: forged,
 		RequestID: forged, Server: forged, Tool: forged, Actor: forged, Reasons: []string{strings.Repeat("r", 3000)},
-		Destinations: []string{forged}, OffAllowlist: []string{forged}, TaintedArgs: []string{forged}})
+		Destinations: []string{forged}, OffAllowlist: []string{forged}, TaintedArgs: []string{forged}, UntrustedInputs: []string{"x-cigua-peer=" + forged}})
 	if len(sink.events) != 1 {
 		t.Fatalf("%d events", len(sink.events))
 	}
 	e := sink.events[0]
 	for name, v := range map[string]string{"agent": e.Agent, "session": e.Session, "route": e.Route, "request_id": e.RequestID,
 		"server": e.Server, "tool": e.Tool, "actor": e.Actor, "destination": e.Destinations[0], "off_allowlist": e.OffAllowlist[0],
-		"tainted_arg": e.TaintedArgs[0]} {
+		"tainted_arg": e.TaintedArgs[0], "untrusted_input": e.UntrustedInputs[0]} {
 		checkCapped(t, "event "+name, v, domain.MaxFieldBytes)
 	}
 	checkCapped(t, "event reason", e.Reasons[0], domain.MaxTextBytes)

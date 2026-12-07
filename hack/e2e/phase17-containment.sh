@@ -18,6 +18,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/pki.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-p17}
@@ -217,15 +218,11 @@ Q
 
   log "credential brokering (17.1-17.3): Envoy -> guard -> broker (mTLS) -> Secret"
   kubectl -n cigua-system create secret generic upstream-key --from-literal=token=s3cr3t-upstream-key --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-  P="$WORK/pki"; mkdir -p "$P"
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=e2e-ca -keyout "$P/ca.key" -out "$P/ca.crt" 2>/dev/null
-  svid() { # name spiffe-id
-    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$1" -keyout "$P/$1.key" -out "$P/$1.csr" 2>/dev/null
-    printf 'subjectAltName=URI:%s,DNS:localhost\nextendedKeyUsage=serverAuth,clientAuth\n' "$2" >"$P/$1.ext"
-    openssl x509 -req -in "$P/$1.csr" -CA "$P/ca.crt" -CAkey "$P/ca.key" -CAcreateserial -days 1 -extfile "$P/$1.ext" -out "$P/$1.crt" 2>/dev/null
-  }
-  svid broker spiffe://acme.dev/cigua/broker
-  svid guard spiffe://acme.dev/cigua/guard
+  # One CA: the guard's certificate serves ext_proc to Envoy (gateway
+  # certificate, ADR-0042) and authenticates the guard to the broker.
+  P="$WORK/pki"
+  extproc_pki "$P"
+  pki_svid "$P" broker spiffe://acme.dev/cigua/broker
   cat >"$WORK/broker.yaml" <<'B'
 grants:
   - {agents: ["spiffe://acme.dev/ns/support/*"], audiences: [api.upstream.example]}
@@ -249,11 +246,11 @@ class H(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("0.0.0.0",8099),H).serve_forever()' >"$WORK/upstream.log" 2>&1 & PIDS+=($!)
   "$WORK/cigua-guard" -extproc 0.0.0.0:9002 -http 127.0.0.1:18089 -metrics 127.0.0.1:19098 -config "$WORK/config" -plugins "$WORK/plugins.yaml" \
     -identity-header x-cigua-agent -broker https://127.0.0.1:18443 -broker-id spiffe://acme.dev/cigua/broker \
-    -svid-cert "$P/guard.crt" -svid-key "$P/guard.key" -svid-bundle "$P/ca.crt" -credential-route chat=api.upstream.example \
+    -svid-cert "$P/guard.crt" -svid-key "$P/guard.key" -svid-bundle "$P/ca.crt" -gateway-id "$GATEWAY_ID" -credential-route chat=api.upstream.example \
     >"$WORK/guard-broker.log" 2>&1 & PIDS+=($!)
   for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-broker.log" && break; sleep 0.5; done
   docker run -d --name cigua-envoy-p17 --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10017:10000 \
-    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}" >/dev/null
+    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}" >/dev/null
   for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10017/ && break; sleep 1; done
   reply=$(curl -s -H 'content-type: application/json' -H 'authorization: Bearer agent-held-key' \
     -d '{"model":"m","messages":[{"role":"user","content":"What is the capital of France?"}]}' http://127.0.0.1:10017/v1/chat/completions)

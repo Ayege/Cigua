@@ -68,6 +68,34 @@ guard:
   # whose spec.sessionKeys name one of them; the hook gets the same key
   # (CIGUA_SESSION_KEY, CIGUA_SESSION_KEY_ID).
   sessionKeysSecret: ""
+  # mTLS on ext_proc (ADR-0042). The guard reads identity headers (XFCC,
+  # identityHeader) and x-cigua-* headers only from a peer whose client
+  # certificate carries gatewayID. Off (the default), ext_proc is plaintext
+  # (-insecure-extproc-plaintext) and the guard trusts no peer: no request
+  # has an identity, so once an AgentPolicy exists every tool call is
+  # blocked (CG-AG-004), and no credential is minted. It is off by default
+  # because a new cluster has no certificate source the chart can rely on
+  # (cert-manager csi-driver-spiffe or SPIRE), and turning it on also needs
+  # the gateway configured to present its certificate
+  # (deploy/gateway/envoy-gateway/gateway.yaml). Turn it on before you use
+  # agent identity.
+  extprocTLS:
+    enabled: false
+    # SPIFFE id the gateway's client certificate carries (a trailing "*"
+    # matches any suffix, below a trust domain). Required when enabled.
+    gatewayID: ""
+    # The guard serves with its own certificate: by default the SVID volume
+    # of broker.tls (cert-manager csi-driver-spiffe), files broker.tls.files.
+    # Set a volume here to use another source, e.g. the Secret of a
+    # cert-manager Certificate: {secret: {secretName: cigua-guard-tls}}. Its
+    # ca.crt must hold the CA that issued the gateway's certificate. With
+    # broker.enabled the same certificate also calls the broker.
+    volume: {}
+  # Read x-cigua-route and x-cigua-peer from the authenticated gateway where
+  # Envoy sends no xds.route_name or xds.cluster_name attribute (ADR-0043).
+  # The shipped gateway configs send the attributes and remove client copies
+  # of these headers; leave this off unless your gateway sets them itself.
+  trustGatewayHeaders: false
   # Zero trust: once any AgentPolicy exists, tool calls from identities that
   # no policy covers are blocked.
   requireAgentPolicy: true

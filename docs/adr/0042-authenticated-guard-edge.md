@@ -1,6 +1,6 @@
 # ADR-0042: Authenticated guard edge
 
-- Status: Proposed (decision 1 implemented on 2026-12-06, see the amendment)
+- Status: Accepted (2026-12-07). Decision 1 implemented on 2026-12-06 (amendment), decisions 2 to 5 on 2026-12-07 (implementation section)
 - Date: 2026-12-04
 
 ## Context
@@ -94,3 +94,95 @@ that enforce NetworkPolicy. Decisions 2 to 5 (mTLS, identity headers only
 from the authenticated gateway, XFCC grammar, `SANITIZE_SET`) remain
 proposed, and T189 stays in the planned table until they ship. Test:
 `hack/chart-netpol-test.sh`.
+
+## Implementation (2026-12-07)
+
+The maintainer accepted decisions 2 to 5 on 2026-12-07 (B188, B189). What
+shipped, and where it differs from the text above:
+
+- **mTLS (decision 2).** `-gateway-id` takes one or more SPIFFE ids
+  (comma-separated; a trailing `*` matches any suffix, as `-broker-id`
+  does). Each must be a valid SPIFFE id pattern with a path below the trust
+  domain. With it, ext_proc is served with the guard's certificate
+  (`-svid-cert`, `-svid-key`; the same flags the broker client uses): TLS 1.3
+  only, the client certificate verified against `-svid-bundle`, its URI SAN
+  matched against the ids, and the files read again on every handshake, so
+  a rotated SVID or cert-manager certificate is used without a restart
+  (`cmd/cigua-guard/extproc.go`, `credentials.ServerTLS`). Plaintext is
+  served on loopback or a Unix socket (`-extproc unix:/path`), where the
+  local peer counts as the gateway. Beyond loopback the guard refuses to
+  start unless `-insecure-extproc-plaintext` is set, and then it trusts no
+  peer. `-gateway-id` with `-insecure-extproc-plaintext` is refused.
+- **Headers only from the gateway (decision 3).** The peer is checked once
+  per ext_proc stream (`extproc.PeerTrust`). From any other peer the guard
+  reads no XFCC, no `-identity-header` and no `x-cigua-*` header, so the
+  request has no identity; once an AgentPolicy exists its tool calls are
+  blocked (`CG-AG-004`). A route with a credential audience now refuses a
+  request without an identity before the broker is called. XFCC and the
+  identity header are read only when the request carries exactly one line
+  of them. The headers the guard ignored are recorded in the decision
+  (`DecisionEvent.UntrustedInputs`, `untrusted_inputs` in the activity
+  record), capped like other request values.
+- **XFCC grammar (decision 4).** `extproc.SPIFFEFromXFCC` splits elements
+  and pairs outside quotes, unescapes `\"`, refuses unterminated quotes and
+  text after a closing quote, reads the last element, and returns nothing
+  when that element has more than one SPIFFE URI. Only the text format is
+  read: Envoy's JSON format (1.38.0, changelog, 2026-04-23) gives no
+  identity. `FuzzXFCC` is part of `make fuzz`.
+- **SANITIZE_SET (decision 5).** `deploy/envoy/envoy-extproc.yaml` sets
+  `forward_client_cert_details: SANITIZE_SET` with
+  `set_current_client_cert_details: {uri: true}`;
+  `deploy/gateway/envoy-gateway/gateway.yaml` sets the ClientTrafficPolicy
+  `headers.xForwardedClientCert.mode: SanitizeSet`. Both gateway configs
+  open ext_proc with mTLS: the standalone one with an `UpstreamTlsContext`
+  (TLS 1.3, because Envoy's client default maximum is TLS 1.2, Envoy 1.40.2
+  API, 2026-10-27), the Envoy Gateway one with
+  `EnvoyProxy.spec.backendTLS.clientCertificateRef` (Envoy Gateway v1.1.0,
+  2024-07-23) and a BackendTLSPolicy that accepts only the guard's SPIFFE
+  id.
+- **Chart.** `guard.extprocTLS.enabled`, `guard.extprocTLS.gatewayID` and
+  `guard.extprocTLS.volume` (default: the `broker.tls` CSI volume, one
+  certificate for both edges). The chart refuses `enabled` without a
+  gateway id. With TLS the readiness probe is a TCP check, since the
+  kubelet's gRPC probe does not speak TLS, and the Service port loses its
+  `h2c` app protocol.
+
+Differences from the decisions:
+
+- **The chart default is plaintext that trusts no peer**
+  (`-insecure-extproc-plaintext`), not mTLS. A fresh cluster has no
+  certificate source (neither cert-manager nor SPIRE), so a secure default
+  would make `helm install` fail or leave the guard not ready. The default
+  fails closed instead: no request has an identity, `x-cigua-*` headers are
+  ignored, tool calls are blocked once an AgentPolicy exists, and credential
+  routes inject nothing. Content inspection works. The install notes say
+  so, and `docs/install.md` gives the three steps to turn mTLS on.
+- **Loopback counts as the gateway.** Local mode runs Envoy and the guard on
+  one host, so a loopback or Unix-socket peer is trusted. Only processes on
+  that host can reach it.
+- **Envoy attributes are read from any peer** (ADR-0043). A peer without the
+  gateway's certificate has no identity, so the route it names cannot mint
+  a credential or spend an approval; it only picks the profile that
+  inspects its own request.
+- **The boundary e2e uses a pod in the gateway's namespace**, not another
+  namespace. The NetworkPolicy already stops other namespaces where policy
+  is enforced; a pod beside the gateway's proxies passes it, so only mTLS
+  stops it.
+
+An Envoy Gateway limitation found by the e2e: v1.10.0 delivers the client
+certificate to Envoy only when a route of the Gateway has a TLS backend
+(Envoy Gateway issue #9726, opened 2026-08-12, open on 2026-12-07). The
+ext_proc cluster names the Secret, but only route backends add it to xDS.
+With plaintext backends only, the handshake fails and ext_proc fails closed.
+The shipped config's provider Backends are TLS; `gateway.yaml` notes it, and
+the e2e checks both cases.
+
+Tests: `TestExtprocListener`, `TestExtprocMutualTLS` (a gateway certificate
+is accepted; an agent certificate from the same CA, plaintext and another
+CA are refused; a rotated certificate is used), `TestPeerTrust`,
+`TestIdentity`, `TestSPIFFEFromXFCC`, `FuzzXFCC`,
+`TestUntrustedPeerToolCallIsBlocked`, `TestNoCredentialWithoutIdentity`,
+`TestUntrustedHeadersAreRecordedInDecisions`,
+`TestDecisionEventsRecordUntrustedInputs`, `hack/chart-extproc-tls-test.sh`,
+and `hack/e2e/gateway-inputs.sh` (standalone Envoy 1.40.2 and Envoy Gateway
+v1.10.0 on kind, 2026-12-07).

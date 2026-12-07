@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -213,24 +214,26 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		sn.def = p
 	}
 	for _, gp := range b.GatewayPolicies {
-		if gp.Spec.TokensPerMinute > 0 {
-			sn.budget[gp.Spec.TargetRef] = gp.Spec.TokensPerMinute
-		}
 		if err := profileRef(gp, func(name string) bool { _, ok := profiles[name]; return ok }); err != nil {
 			return nil, err
-		}
-		if p, ok := profiles[gp.Spec.Profile]; ok {
-			sn.routeProfile[gp.Spec.TargetRef] = p
 		}
 		pol, err := mcpAuthOf(gp)
 		if err != nil {
 			return nil, err
 		}
-		if pol != nil {
-			sn.mcpAuth[gp.Spec.TargetRef] = pol
-		}
-		if gp.Spec.CredentialAudience != "" {
-			sn.credAud[gp.Spec.TargetRef] = gp.Spec.CredentialAudience
+		for _, key := range routeKeys(gp) {
+			if gp.Spec.TokensPerMinute > 0 {
+				sn.budget[key] = gp.Spec.TokensPerMinute
+			}
+			if p, ok := profiles[gp.Spec.Profile]; ok {
+				sn.routeProfile[key] = p
+			}
+			if pol != nil {
+				sn.mcpAuth[key] = pol
+			}
+			if gp.Spec.CredentialAudience != "" {
+				sn.credAud[key] = gp.Spec.CredentialAudience
+			}
 		}
 		for _, pr := range gp.Spec.Providers {
 			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
@@ -248,6 +251,21 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		sn.policies = append(sn.policies, dp)
 	}
 	return sn, nil
+}
+
+// routeKeys are the routes a GatewayPolicy applies to. The ext_proc server
+// keys an Envoy Gateway route by "<ns>/<name>" of its HTTPRoute (from
+// xds.route_name, ADR-0043), and a targetRef names an HTTPRoute in the
+// policy's own namespace, as Gateway API policy attachment does: a policy
+// in a namespace also takes "<ns>/<targetRef>". The bare targetRef stays
+// for a standalone Envoy route name and for the Scan API's route field; a
+// targetRef that already holds a "/" is used as it is.
+func routeKeys(gp *v1alpha1.GatewayPolicy) []string {
+	ref := gp.Spec.TargetRef
+	if gp.Namespace == "" || strings.Contains(ref, "/") {
+		return []string{ref}
+	}
+	return []string{ref, gp.Namespace + "/" + ref}
 }
 
 // BuildGuard wires the guard engine from configuration.

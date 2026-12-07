@@ -18,6 +18,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/pki.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 . "$ROOT/hack/lib/extractors.sh"
 export CIGUA_TIKA_JAR=${CIGUA_TIKA_JAR:-$(extractor_cache tika/tika-server-standard-3.4.0.jar)}
@@ -71,11 +72,14 @@ log "multimodal Bench suite through the guard engine"
 
 log "start mock LLM, guard and Envoy ($ENVOY_IMAGE)"
 "$WORK/mockllm" -listen 0.0.0.0:8099 >"$WORK/llm.log" 2>&1 & PIDS+=($!)
-CIGUA_API_KEYS=k "$WORK/cigua-guard" -extproc 0.0.0.0:9002 -http 127.0.0.1:18089 -metrics 127.0.0.1:19098 \
+# ext_proc with mTLS: Envoy presents the gateway certificate (ADR-0042).
+extproc_pki "$WORK/pki"
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+CIGUA_API_KEYS=k "$WORK/cigua-guard" -extproc 0.0.0.0:9002 -http 127.0.0.1:18089 -metrics 127.0.0.1:19098 $(guard_tls_flags "$WORK/pki") \
   -config examples/guard/config -plugins "$WORK/plugins.yaml" >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard.log" && break; sleep 1; done
 docker run -d --name cigua-envoy-p15 --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10015:10000 \
-  -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" >/dev/null
+  -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "$ENVOY_IMAGE" >/dev/null
 for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10015/ 2>/dev/null && break; sleep 1; done
 
 body() { python3 -c 'import json,sys

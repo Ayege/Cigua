@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+# The guard edge and gateway-set policy inputs on every shipped gateway
+# config (ADR-0042, ADR-0043; B188, B189, B162, B191, question Q2 of the
+# 2026-12-04 hardening review).
+#
+# For each config, a client sends x-cigua-route: admin and x-cigua-peer:
+# trusted, and the guard must decide on the gateway's values: the route and
+# server Envoy routed to. The route "admin" has an MCP OAuth policy (a call
+# without a token gets 401) and the server "trusted" may call delete_*; the
+# gateway's route has neither, so a 401 or an allowed delete_records means
+# the guard took the client's value.
+#
+# 1. Standalone Envoy (deploy/envoy/envoy-extproc.yaml, Docker): mTLS to the
+#    guard, attributes, header removal; then the same requests with a copy
+#    of the config that does not remove the headers (the guard ignores them
+#    and records them as untrusted); a client without the gateway's
+#    certificate cannot open ext_proc.
+# 2. Envoy Gateway on kind (deploy/gateway/envoy-gateway/gateway.yaml):
+#    a canary for Envoy Gateway issue #9726 (the client certificate reaches
+#    Envoy only when a route has a TLS backend), the old route-level
+#    RequestHeaderModifier (Q2: does the guard see the client's
+#    x-cigua-route?), then the shipped config. A pod beside the gateway's
+#    proxies cannot open ext_proc without the gateway certificate.
+#
+# Needs: go, curl, python3, openssl, docker; for part 2 also kind, helm,
+# kubectl (SKIP_CLUSTER=1 skips it). The cluster is created with its own
+# kubeconfig in a temp dir and deleted at the end (KEEP_CLUSTER=1 keeps it);
+# the current kubectl context is not touched.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$ROOT"
+. "$ROOT/hack/lib/pki.sh"
+export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
+WORK=$(mktemp -d)
+ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
+EG_VERSION=${EG_VERSION:-v1.10.0}
+CLUSTER=${CLUSTER:-cigua-gwin}
+KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
+CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.11.1}
+GUARD_PORT=${GUARD_PORT:-19702}
+UPSTREAM_PORT=${UPSTREAM_PORT:-19799}
+ENVOY_PORT=${ENVOY_PORT:-19710}
+PIDS=()
+PF=()
+cleanup() {
+  for p in "${PIDS[@]}" "${PF[@]}"; do kill "$p" 2>/dev/null || true; done
+  docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
+  if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+fail=0
+check() { # name expected actual
+  if [ "$2" = "$3" ]; then printf '  PASS %-66s %s\n' "$1" "$3"; else printf '  FAIL %-66s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi
+}
+has() { # name needle haystack: PASS when the haystack contains the needle
+  if [[ "$3" == *"$2"* ]]; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s\n       want %s in: %.600s\n' "$1" "$2" "$3"; fail=1; fi
+}
+lacks() { # name needle haystack
+  if [[ "$3" != *"$2"* ]]; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s\n       %s in: %.600s\n' "$1" "$2" "$3"; fail=1; fi
+}
+
+# The policies: the gateway's route has no MCP OAuth and its server may
+# only look things up; the client's "admin" route requires a token, and its
+# "trusted" server may delete. SERVER is the gateway's server name.
+policies() { # SERVER ROUTE-NAMESPACE
+  local ns_line=""
+  [ -n "$2" ] && ns_line="  namespace: $2"
+  cat <<EOF
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata: {name: default}
+spec: {defaultAction: block, failOn: high}
+---
+apiVersion: cigua.dev/v1beta1
+kind: GatewayPolicy
+metadata:
+  name: chat
+$ns_line
+spec: {targetRef: chat, profile: default}
+---
+apiVersion: cigua.dev/v1beta1
+kind: GatewayPolicy
+metadata:
+  name: admin
+$ns_line
+spec:
+  targetRef: admin
+  profile: default
+  mcpAuth:
+    resource: https://mcp.acme.example/mcp
+    issuers:
+      - issuer: https://auth.acme.example
+        jwks: '{"keys":[{"kty":"EC","crv":"P-256","x":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY","y":"T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}]}'
+---
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: support}
+spec:
+  agents: ["spiffe://acme.dev/ns/support/*", "spiffe://cluster.local/ns/support/*"]
+  allow:
+    - {server: "$1", tool: "lookup_*"}
+    - {server: "trusted", tool: "delete_*"}
+EOF
+}
+
+# mcp URL NAME [curl args]: an MCP tools/call with the client's headers.
+mcp() {
+  local url=$1 name=$2
+  shift 2
+  curl -s -m 20 -H 'content-type: application/json' -H 'x-cigua-route: admin' -H 'x-cigua-peer: trusted' "$@" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$name\",\"arguments\":{\"url\":\"https://acme.example/q3\"}}}" \
+    -w '\n%{http_code}' "$url"
+}
+code() { echo "${1##*$'\n'}"; }
+
+# inputs_checks LABEL URL SERVER CALLS-URL: the three decisions every config
+# must make on the gateway's values.
+inputs_checks() {
+  local label=$1 url=$2 server=$3 calls=$4 out before
+  before=$(curl -s "$calls")
+  out=$(mcp "$url" delete_records)
+  has "$label: delete_records with x-cigua-peer: trusted is denied" "no rule matched $server/delete_records" "$out"
+  check "$label: ...and never reaches the server" "$before" "$(curl -s "$calls")"
+  out=$(mcp "$url" lookup_page)
+  has "$label: lookup_page on the gateway's server is allowed" "revenue grew" "$out"
+  check "$label: x-cigua-route: admin does not apply admin's MCP OAuth" 200 "$(code "$out")"
+}
+
+log "build"
+go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
+go build -o "$WORK/cigua" ./cmd/cigua
+go build -o "$WORK/mockmcp" ./hack/mockmcp
+extproc_pki "$WORK/pki"
+pki_svid "$WORK/pki" agent spiffe://acme.dev/ns/support/sa/bot
+
+log "1. standalone Envoy ($ENVOY_IMAGE): mTLS, attributes, header removal"
+mkdir -p "$WORK/config"
+policies llm "" >"$WORK/config/policies.yaml"
+echo 'plugins: []' >"$WORK/plugins.yaml"
+"$WORK/mockmcp" -listen "0.0.0.0:$UPSTREAM_PORT" >"$WORK/mcp.log" 2>&1 & PIDS+=($!)
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
+  -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
+  -store-dir "$WORK/store" $(guard_tls_flags "$WORK/pki") >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard.log" && break; sleep 0.5; done
+check "guard serves ext_proc with mTLS" yes "$(grep -q 'ext_proc uses mTLS' "$WORK/guard.log" && echo yes || echo no)"
+
+# The shipped config with this run's ports (the e2e may share the host).
+sed -e "s/port_value: 9002/port_value: $GUARD_PORT/" -e "s/port_value: 8099/port_value: $UPSTREAM_PORT/" deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
+# The same without the header removal: the guard must ignore what passes.
+grep -v -e '- remove: x-cigua-route' -e '- remove: x-cigua-peer' "$WORK/envoy.yaml" >"$WORK/envoy-noremove.yaml"
+start_envoy() { # config
+  docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
+  docker run -d --name cigua-envoy-gwin --add-host=host.docker.internal:host-gateway -p "127.0.0.1:$ENVOY_PORT:10000" \
+    -v "$1:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "$ENVOY_IMAGE" >/dev/null
+  for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$ENVOY_PORT/" && return; sleep 1; done
+  echo "Envoy did not start"; docker logs cigua-envoy-gwin 2>&1 | tail -20; exit 1
+}
+start_envoy "$WORK/envoy.yaml"
+inputs_checks "standalone" "http://127.0.0.1:$ENVOY_PORT/mcp" llm "http://127.0.0.1:$UPSTREAM_PORT/calls"
+decisions() { CIGUA_QUERY_KEY=qtok "$WORK/cigua" decisions --api http://127.0.0.1:19703 --format json "$1" 2>/dev/null || true; }
+d=$(decisions 'kind:tool_call tool:delete_records since:10m')
+has "standalone: the decision names server llm" '"server":"llm"' "$d"
+lacks "standalone: the client's headers never reached the guard" 'untrusted_inputs' "$d"
+has "standalone: inspections ran on route chat" '"route":"chat"' "$(decisions 'kind:inspection since:10m')"
+
+start_envoy "$WORK/envoy-noremove.yaml"
+inputs_checks "standalone, headers not removed" "http://127.0.0.1:$ENVOY_PORT/mcp" llm "http://127.0.0.1:$UPSTREAM_PORT/calls"
+d=$(decisions 'kind:tool_call tool:delete_records since:10m')
+has "standalone, headers not removed: recorded as untrusted" 'x-cigua-peer=trusted' "$d"
+
+# Direct callers: ext_proc as gRPC over HTTP/2 with curl.
+# HTTP 200 means the gRPC server took the request; anything else (a failed
+# handshake, a reset) means it was refused.
+answered() { [ "$1" = 200 ] && echo 200 || echo refused; }
+direct() { # curl TLS args...
+  answered "$(curl -s -o /dev/null -m 5 -w '%{http_code}' --http2 -X POST -H 'content-type: application/grpc' --data-binary '' \
+    "$@" "https://localhost:$GUARD_PORT/envoy.service.ext_proc.v3.ExternalProcessor/Process" 2>/dev/null)"
+}
+check "a client with the gateway certificate opens ext_proc" 200 "$(direct --cacert "$WORK/pki/ca.crt" --cert "$WORK/pki/gateway.crt" --key "$WORK/pki/gateway.key")"
+check "an agent certificate from the same CA is refused" refused "$(direct --cacert "$WORK/pki/ca.crt" --cert "$WORK/pki/agent.crt" --key "$WORK/pki/agent.key")"
+check "a client without a certificate is refused" refused "$(direct --cacert "$WORK/pki/ca.crt")"
+check "plaintext is refused" refused "$(answered "$(curl -s -o /dev/null -m 5 -w '%{http_code}' --http2-prior-knowledge -X POST -H 'content-type: application/grpc' --data-binary '' "http://localhost:$GUARD_PORT/envoy.service.ext_proc.v3.ExternalProcessor/Process" 2>/dev/null)")"
+docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
+
+if [ -n "${SKIP_CLUSTER:-}" ]; then
+  [ $fail -eq 0 ] || { echo "--- guard log"; tail -20 "$WORK/guard.log"; exit 1; }
+  log "gateway inputs (standalone Envoy only): PASS"; exit 0
+fi
+
+log "2. Envoy Gateway $EG_VERSION on kind ($CLUSTER)"
+export KUBECONFIG="$WORK/kubeconfig"
+kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+helm install eg oci://docker.io/envoyproxy/gateway-helm --version "$EG_VERSION" -n envoy-gateway-system --create-namespace --wait --timeout 5m >/dev/null
+kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  kubernetes", v["gitVersion"])'
+kubectl -n envoy-gateway-system get deploy envoy-gateway -o jsonpath='{"  envoy gateway image "}{.spec.template.spec.containers[0].image}{"\n"}'
+
+log "images (guard and MCP server, built here)"
+ARCH=$(docker version -f '{{.Server.Arch}}')
+mkdir -p "$WORK/img"
+GOOS=linux GOARCH=$ARCH CGO_ENABLED=0 go build -o "$WORK/img/cigua-guard" ./cmd/cigua-guard
+GOOS=linux GOARCH=$ARCH CGO_ENABLED=0 go build -o "$WORK/img/mockmcp" ./hack/mockmcp
+printf 'FROM gcr.io/distroless/static-debian12:nonroot\nCOPY cigua-guard mockmcp /usr/local/bin/\n' >"$WORK/img/Dockerfile"
+docker build -q -t cigua-gwin:dev "$WORK/img" >/dev/null
+kind load docker-image cigua-gwin:dev --name "$CLUSTER" >/dev/null
+# A single-platform copy: kind cannot load a multi-platform index whose
+# other platforms were never pulled.
+printf 'FROM %s\n' "$CURL_IMAGE" | docker build -q --platform "linux/$ARCH" -t cigua-gwin-curl:dev - >/dev/null
+kind load docker-image cigua-gwin-curl:dev --name "$CLUSTER" >/dev/null
+
+log "certificates: the guard's (SPIFFE id of its service account) and the gateway's"
+K="$WORK/k8s"
+pki_ca "$K"
+pki_svid "$K" guard spiffe://cluster.local/ns/cigua-system/sa/cigua-guard
+pki_svid "$K" gateway spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway
+kubectl create namespace cigua-system >/dev/null
+kubectl -n cigua-system create secret generic cigua-guard-tls --from-file=tls.crt="$K/guard.crt" --from-file=tls.key="$K/guard.key" --from-file=ca.crt="$K/ca.crt" >/dev/null
+kubectl -n cigua-system create secret tls cigua-gateway-client --cert="$K/gateway.crt" --key="$K/gateway.key" >/dev/null
+kubectl -n cigua-system create configmap cigua-ca --from-file=ca.crt="$K/ca.crt" >/dev/null
+# The operator is off: the guard reads this ConfigMap directly.
+policies cigua-system/chat cigua-system >"$WORK/k8s-policies.yaml"
+kubectl -n cigua-system create configmap cigua-guard-config --from-file=policies.yaml="$WORK/k8s-policies.yaml" >/dev/null
+cat <<'EOF' | kubectl apply -f - >/dev/null
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mockmcp, namespace: cigua-system}
+spec:
+  selector: {matchLabels: {app: mockmcp}}
+  template:
+    metadata: {labels: {app: mockmcp}}
+    spec: {containers: [{name: mcp, image: "cigua-gwin:dev", imagePullPolicy: Never, command: [/usr/local/bin/mockmcp, -listen, "0.0.0.0:8099"]}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mockmcp, namespace: cigua-system}
+spec: {selector: {app: mockmcp}, ports: [{port: 8099}]}
+EOF
+
+install_guard() { # extra helm args
+  helm upgrade --install cigua deploy/helm/cigua -n cigua-system --wait --timeout 5m \
+    --set image.repository=docker.io/library/cigua-gwin --set image.tag=dev --set image.pullPolicy=Never \
+    --set operator.enabled=false --set worker.enabled=false --set coraza.enabled=false --set defaultProfile.create=false \
+    --set guard.replicas=1 --set guard.state=memory --set-json 'guard.detectors=[]' --set guard.identityHeader=x-cigua-agent \
+    --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway \
+    --set-json 'guard.extprocTLS.volume={"secret":{"secretName":"cigua-guard-tls"}}' "$@" >/dev/null
+  kubectl -n cigua-system rollout status deploy/cigua-guard --timeout=180s >/dev/null
+}
+
+# shipped MODE: the shipped Envoy Gateway config for this cluster. Dropped:
+# the cert-manager Certificate (its Secret is made above), the internet
+# Backends and the JWT SecurityPolicy (no IdP here). Changed: the HTTPRoute
+# sends every path to mockmcp, and /v1 to upstream-tls, a TLS backend that
+# stands in for the provider Backends (never called). In place of the JWT
+# claim, the ClientTrafficPolicy sets x-cigua-agent early, as the standalone
+# config does. Modes:
+# - shipped: as above.
+# - plain: no TLS backend on any route (Envoy Gateway issue #9726).
+# - q2: the policy inputs come the old way: no attributes, no
+#   ClientTrafficPolicy, and an HTTPRoute RequestHeaderModifier that sets
+#   x-cigua-route and x-cigua-agent.
+shipped() {
+  python3 -I - "$1" deploy/gateway/envoy-gateway/gateway.yaml <<'PY'
+import sys
+mode, path = sys.argv[1], sys.argv[2]
+docs = [d for d in open(path).read().split("\n---\n")]
+out = []
+for d in docs:
+    kind = next((l.split(":", 1)[1].strip() for l in d.splitlines() if l.startswith("kind:")), "")
+    if kind in ("Certificate", "Backend", "SecurityPolicy"):
+        continue
+    if kind == "HTTPRoute":
+        d = d.split("  rules:")[0] + "  rules:\n    - matches: [{path: {type: PathPrefix, value: /}}]\n"
+        if mode == "q2":
+            d += ("      filters:\n        - type: RequestHeaderModifier\n          requestHeaderModifier:\n"
+                  "            set: [{name: x-cigua-route, value: chat}, {name: x-cigua-agent, value: spiffe://cluster.local/ns/support/sa/bot}]\n")
+        d += "      backendRefs: [{name: mockmcp, port: 8099}]\n"
+        if mode != "plain":
+            d += "    - matches: [{path: {type: PathPrefix, value: /v1}}]\n      backendRefs: [{name: upstream-tls, port: 443}]\n"
+    if kind == "ClientTrafficPolicy":
+        if mode == "q2":
+            continue
+        d = d.replace("remove: [x-cigua-route, x-cigua-peer, x-cigua-agent]",
+                      "remove: [x-cigua-route, x-cigua-peer]\n      set: [{name: x-cigua-agent, value: spiffe://cluster.local/ns/support/sa/bot}]")
+    if kind == "EnvoyExtensionPolicy" and mode == "q2":
+        d = d.replace("request: {body: Buffered, attributes: [xds.route_name]}", "request: {body: Buffered}")
+    out.append(d)
+if mode != "plain":
+    out.append("""apiVersion: v1
+kind: Service
+metadata: {name: upstream-tls, namespace: cigua-system}
+spec: {selector: {app: mockmcp}, ports: [{name: https, port: 443, targetPort: 8099}]}""")
+    out.append("""apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata: {name: upstream-tls, namespace: cigua-system}
+spec:
+  targetRefs: [{group: "", kind: Service, name: upstream-tls}]
+  validation:
+    caCertificateRefs: [{group: "", kind: ConfigMap, name: cigua-ca}]
+    hostname: upstream-tls.cigua-system.svc""")
+print("\n---\n".join(out))
+PY
+}
+
+# apply MODE: replaces the gateway config with shipped MODE.
+apply() {
+  kubectl -n cigua-system delete httproute chat --ignore-not-found >/dev/null
+  kubectl -n cigua-system delete clienttrafficpolicy cigua-edge --ignore-not-found >/dev/null
+  shipped "$1" | kubectl apply -f - >/dev/null
+}
+
+gateway_svc() {
+  local svc=""
+  for _ in $(seq 90); do
+    svc=$(kubectl -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    [ -n "$svc" ] && kubectl -n envoy-gateway-system get pods -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway --no-headers 2>/dev/null | grep -q '2/2.*Running\|1/1.*Running' && break
+    sleep 2
+  done
+  echo "$svc"
+}
+forward() {
+  local svc
+  svc=$(gateway_svc)
+  for p in "${PF[@]}"; do kill "$p" 2>/dev/null || true; done
+  PF=()
+  kubectl -n envoy-gateway-system port-forward "svc/$svc" 19780:80 >/dev/null 2>&1 & PF+=($!)
+  kubectl -n cigua-system port-forward svc/cigua-guard 19790:9090 >/dev/null 2>&1 & PF+=($!)
+  kubectl -n cigua-system port-forward svc/mockmcp 19799:8099 >/dev/null 2>&1 & PF+=($!)
+  sleep 2
+}
+list() { curl -s -m 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:19780/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$@" || true; }
+# wait_status CODE: until a tools/list through the gateway gets CODE.
+wait_status() {
+  for _ in $(seq 60); do [ "$(list)" = "$1" ] && return 0; sleep 2; done
+  return 1
+}
+wait_gateway() {
+  forward
+  wait_status 200 && return
+  echo "the gateway does not answer"; kubectl -n cigua-system get httproute,envoyextensionpolicy,backendtlspolicy,clienttrafficpolicy -o yaml | grep -A6 'conditions:' | head -60
+  kubectl -n cigua-system logs deploy/cigua-guard --tail=20; exit 1
+}
+routes() { curl -s http://127.0.0.1:19790/metrics | sed -n 's/^cigua_verdicts_total{.*route="\([^"]*\)".*/\1/p' | sort -u | tr '\n' ' '; }
+
+log "2a. Envoy Gateway issue #9726: no route with a TLS backend"
+install_guard
+apply plain
+forward
+# The client certificate never reaches Envoy, the handshake with the guard
+# fails, and ext_proc fails closed. When this check fails, the issue is
+# fixed in $EG_VERSION: update the note in gateway.yaml.
+check "every request fails closed (500) while the issue is open" yes "$(wait_status 500 && echo yes || echo no)"
+
+log "2b. Q2: the old route-level RequestHeaderModifier (guard trusts gateway headers)"
+install_guard --set guard.trustGatewayHeaders=true
+apply q2
+wait_gateway
+out=$(mcp http://127.0.0.1:19780/mcp lookup_page)
+check "Q2: the client's x-cigua-route: admin reaches the guard (admin's MCP OAuth, 401)" 401 "$(code "$out")"
+list -H 'x-cigua-route: probe' >/dev/null
+list >/dev/null
+r=$(routes)
+has "Q2: the guard decides on the client's x-cigua-route: probe" probe "$r"
+lacks "Q2: the modifier's x-cigua-route: chat never reaches the guard" chat "$r"
+printf '       (routes the guard decided on: %s)\n' "$r"
+
+log "2c. the shipped config (guard defaults: no gateway headers)"
+install_guard
+apply shipped
+wait_gateway
+inputs_checks "Envoy Gateway" http://127.0.0.1:19780/mcp cigua-system/chat http://127.0.0.1:19799/calls
+r=$(routes)
+check "Envoy Gateway: every decision on route cigua-system/chat" "cigua-system/chat " "$r"
+
+log "2d. a pod beside the gateway's proxies dials the guard"
+kubectl -n envoy-gateway-system run dialer --restart=Never --image=docker.io/library/cigua-gwin-curl:dev --image-pull-policy=Never \
+  --command -- sleep 3600 >/dev/null
+kubectl -n envoy-gateway-system wait --for=condition=Ready pod/dialer --timeout=120s >/dev/null || kubectl -n envoy-gateway-system describe pod dialer | tail -15
+pod_curl() { # curl args...
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null || true
+}
+direct_pod() { pod_curl "$@" -X POST -H 'content-type: application/grpc' --data-binary ''; }
+# The control: the pod runs and reaches the guard (its metrics port).
+check "the pod reaches the guard" 200 "$(pod_curl http://cigua-guard.cigua-system:9090/metrics)"
+r=$(direct_pod -k --http2 https://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)
+check "TLS without the gateway certificate is refused" refused "$(answered "$r")"
+r=$(direct_pod --http2-prior-knowledge http://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)
+check "plaintext is refused" refused "$(answered "$r")"
+
+if [ $fail -ne 0 ]; then
+  echo "--- guard log"; tail -20 "$WORK/guard.log"
+  kubectl -n cigua-system logs deploy/cigua-guard --tail=20 2>/dev/null || true
+  exit 1
+fi
+log "gateway inputs on every shipped config: PASS"
