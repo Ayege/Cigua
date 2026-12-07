@@ -29,7 +29,7 @@ in the direction of the message.
 | Google Gemini / Vertex AI (ADR-0037) | `systemInstruction` → system; `functionResponse` → TOOL_RESULT; `tools` → TOOL_RESULT | text → RESPONSE; `functionCall` → TOOL_CALL; block = `PERMISSION_DENIED` |
 | Cohere v2, OpenAI-compatible embeddings (ADR-0037) | `documents` → TOOL_RESULT; embedding `input` → PROMPT (DLP before a RAG store) | text → RESPONSE; `tool_calls` → TOOL_CALL |
 | Any other JSON API (Ollama native, legacy completions, Assistants) | every string → PROMPT, with the same role rules | every string → RESPONSE; tool calls found by shape (`functionCall`, `toolUse`, `function`) → TOOL_CALL |
-| Not JSON | whole body → PROMPT | whole body → RESPONSE |
+| Not JSON | whole body → PROMPT, plus the strings of any JSON lines in it, decoded; forms and binary uploads are split (below) | whole body → RESPONSE, plus the strings of any JSON lines in it, decoded |
 
 Rules that hold for every format:
 
@@ -47,6 +47,38 @@ Rules that hold for every format:
   leading byte order mark is skipped, as lenient clients skip it. A raw-text
   reply on an MCP route is a tool result for flow control. Numbers keep the
   digits they were written with, so an approval names one exact call.
+- **A JSON string is text.** A body, SSE `data:` line or NDJSON line that is
+  one JSON string (`"…"`) is inspected decoded, so `\u` escapes hide
+  nothing; a redaction of such a body is written back in place. A text body
+  made of JSON lines (NDJSON under a text type) is inspected both raw and
+  decoded (B149).
+- **Nesting is bounded.** JSON nested deeper than 128 arrays and objects
+  (`guard.MaxJSONDepth`) is refused, 400 for a request and 502 for a reply,
+  whatever the failure mode: no provider API nests that deep, and a parser
+  that gives up must not forward what it did not read (SEC-01, SEC-04,
+  B151). The limit applies to bodies, stream events and the `arguments`
+  string of a tool call.
+- **Forms and uploads are split.** On a route the guard reads as text, a
+  `multipart/form-data` body (RFC 7578, 2015-07) is split into its parts and
+  an `application/x-www-form-urlencoded` body into its pairs. Text values,
+  field names and file names are inspected decoded (percent escapes, `+`,
+  and a part's quoted-printable or base64 `Content-Transfer-Encoding`, which
+  RFC 7578 §4.7 deprecates but some servers still decode), together with any
+  JSON in them (a JSONL batch file). Binary parts, and a raw binary body such
+  as `application/octet-stream`, become media parts for the Extractor
+  plugins and never reach a text detector; without an extractor they follow
+  the multimodal policy (flag in prompts). Nothing in a form is rewritten, so
+  a redaction in one blocks. At most 256 fields or parts per body
+  (`guard.MaxFormParts`); more, or a multipart body the guard cannot split
+  (no `boundary`, cut short), is refused with 400 whatever the failure mode.
+  Provider routes read only JSON, so a form sent to one stays refused as
+  malformed (B150). Not inspected: a multipart preamble and epilogue, which
+  servers discard (RFC 2046 §5.1.1, 1996-11).
+- **Tunnels are refused.** `CONNECT`, extended CONNECT (the `:protocol`
+  pseudo-header of RFC 8441, 2018-09, and RFC 9220, 2022-06) and any
+  `Upgrade` request (WebSocket, `h2c`) are refused with 403 at request
+  headers, on ext_proc and the local guard. After the switch the bytes are a
+  tunnel with no messages for the guard to inspect (B153).
 - **Streams are reassembled.** Server-Sent Events (also without the
   `text/event-stream` content type) and newline-delimited JSON are parsed
   event by event. SSE lines end at CRLF, LF or a bare CR and a leading byte
@@ -138,6 +170,10 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
 
 - Limits: 8 MiB decoded, a 100:1 ratio above 1 MiB, and one encoding per body
   (`gzip, gzip` is refused). A decompression bomb is blocked with 413.
+- Every `Content-Encoding` line is read. Repeated lines are one list joined
+  with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
+  `gzip` on one line and `br` on the next is a stacked coding and is
+  refused (415). An encoding on a second line is never skipped (B152).
 - An undecodable body is always blocked, whatever the profile's failure mode.
   The guard can't see whether it carries tool calls, so it fails closed.
 - Responses: when response inspection is on, the guard removes
@@ -339,6 +375,19 @@ before any body, so streamable-HTTP `GET` streams are covered too:
 - a bearer token in the `Authorization` header, signed by a configured
   issuer (RS*/PS*/ES*; `none` and HMAC are refused; keys come from a JWKS
   in the configuration, never fetched on the request path);
+- the token only in that header, once (B165). A credential in the query
+  string (`access_token` and the other names in
+  [credentials.md](credentials.md#credentials-in-the-query-string)), an
+  `access_token` form field in the body, or more than one `Authorization`
+  line is refused with 400 `invalid_request`. The MCP specification says
+  access tokens "MUST NOT be included in the URI query string"
+  ([MCP Authorization, 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization)),
+  and RFC 6750 (2012-10) §2 says clients "MUST NOT use more than one method
+  to transmit the token"; §3.1 answers such a request with 400;
+- optionally, the JOSE `typ` must be `at+jwt` (RFC 9068 §4, 2021-10), so an
+  ID token from the same issuer is not taken as an access token. Set
+  `GatewayPolicy.spec.mcpAuth.requireAtJwt: true` to turn it on; it is off
+  by default because issuers that predate RFC 9068 send `JWT` or no `typ`;
 - `iss`, `exp`, `nbf` (60 s leeway) and required scopes (403 when missing);
 - the audience must be this MCP server (RFC 8707). A valid token minted for
   another resource is token passthrough or a confused deputy: refused and

@@ -89,6 +89,9 @@ type Meta struct {
 	// RequestEncoding and ResponseEncoding are the Content-Encoding header
 	// values; non-identity bodies are decoded before inspection.
 	RequestEncoding, ResponseEncoding string
+	// ContentType is the request's Content-Type: a form body is split into
+	// its fields and files for inspection (B150).
+	ContentType string
 }
 
 // Outcome is the decision for one message.
@@ -142,19 +145,25 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}
-	f, p, err := readRequest(m.Path, body)
+	f, p, err := readRequest(m.Path, m.ContentType, body)
 	out := Outcome{Format: f, Decoded: decoded}
-	switch {
-	case err == nil:
-	case f == FormatJSON && errors.Is(err, errMalformed):
-		// An unknown API whose body only starts like JSON: plain text.
+	if err != nil && f == FormatJSON && errors.Is(err, errMalformed) {
+		// An unknown API whose body only starts like JSON: plain text, and
+		// the JSON lines in it (NDJSON) as their reader decodes them.
 		f, out.Format = FormatText, FormatText
-		p = &parsed{format: FormatText, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
-	default:
-		// A JSON API body the guard cannot read the way the upstream will
-		// (malformed, duplicate keys, a loose JSON-RPC envelope): never
-		// forwarded (SEC-01).
+		p, err = textDoc(domain.DirectionPrompt, body)
+	}
+	if err != nil {
+		// A body the guard cannot read the way the upstream will (malformed
+		// or too deeply nested JSON, duplicate keys, a loose JSON-RPC
+		// envelope, a form it cannot split): never forwarded, whatever the
+		// failure mode (SEC-01).
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "uninspectable body: "+err.Error())
+	}
+	if pol := e.mcpAuth(m.Route); pol != nil && bodyToken(m.ContentType, body, p) {
+		// RFC 6750 §2.2: a token in a form body. The MCP route takes it only
+		// in the Authorization header, so it never reaches the server (B165).
+		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "MCP authorization: access token in the request body")
 	}
 	if protocolOf(f) == domain.ProtocolLLMChat {
 		// A provider path names the model and the stream verb; not for a
@@ -281,7 +290,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	switch {
 	case err == nil:
 		return p, nil
-	case errors.Is(err, errDuplicateKey):
+	case fatalJSON(err):
 		return nil, err
 	}
 	if events, ok := ndjsonEvents(body); ok {
@@ -296,7 +305,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 	if reqFormat == FormatMCP {
 		dir = domain.DirectionToolResult // what an MCP server returns is a tool result: untrusted
 	}
-	return &parsed{format: FormatText, segments: []segment{{dir: dir, text: string(body)}}}, nil
+	return textDoc(dir, body)
 }
 
 // claimsJSON reports a body that some client reads as a JSON document: it

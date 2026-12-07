@@ -21,6 +21,7 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 | MCP | tool-result `image` and `audio` content (`data` + `mimeType`), resource `blob`s |
 | A2A | `file` parts (`bytes` or `uri`) |
 | Any JSON | any `data:` URL, and any base64 string of 512+ characters that does not decode to text |
+| Uploads (not JSON) | each binary file of a `multipart/form-data` body, and a raw binary body (`application/octet-stream`, an image) on a route the guard reads as text ([runtime-guard.md](runtime-guard.md), B150) |
 
 - A payload whose bytes decode to text is inspected as text directly, unless
   its declared type is binary (an image labeled `text/plain` is still an

@@ -2,8 +2,10 @@ package extproc
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -361,4 +363,157 @@ func TestBodilessExchange(t *testing.T) {
 	if ir := out[2].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
 		t.Fatalf("response of a bodiless request was not inspected: %v", out[2])
 	}
+}
+
+func gzipped(s string) string {
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, _ = w.Write([]byte(s))
+	_ = w.Close()
+	return b.String()
+}
+
+// B153: CONNECT, extended CONNECT (:protocol) and Upgrade are refused at
+// request headers: once the stream is a tunnel, ext_proc sees no more of it.
+func TestTunnelsAreRefusedAtHeaders(t *testing.T) {
+	for name, hdr := range map[string][]string{
+		"CONNECT":           {":method", "CONNECT", ":authority", "evil.example:443"},
+		"extended CONNECT":  {":method", "CONNECT", ":protocol", "websocket", ":path", "/chat"},
+		"WebSocket upgrade": {":method", "GET", ":path", "/chat", "upgrade", "websocket", "connection", "upgrade"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newServer(t)
+			out := run(t, s, reqHeadersOnly(hdr...))
+			if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+				t.Fatalf("want a 403 immediate response, got %v", out[0])
+			}
+		})
+	}
+	s, _ := newServer(t)
+	if out := run(t, s, reqHeadersOnly(":method", "GET", ":path", "/v1/models")); out[0].GetImmediateResponse() != nil {
+		t.Fatalf("a plain GET is not a tunnel: %v", out[0])
+	}
+}
+
+// B152: repeated Content-Encoding lines are one field (RFC 9110 §5.3). Each
+// line is decoded in order; stacked codings are refused, as in one line.
+func TestRepeatedContentEncodingLinesAreMerged(t *testing.T) {
+	attack := `{"messages":[{"role":"user","content":"attack"}]}`
+	t.Run("identity then gzip: decoded and inspected", func(t *testing.T) {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", "/api/x", "content-encoding", "identity", "content-encoding", "gzip"), reqBody(gzipped(attack)))
+		if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+			t.Fatalf("the gzip line was not decoded: %v", out[1])
+		}
+	})
+	t.Run("gzip on two lines: stacked, refused", func(t *testing.T) {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", "/api/x", "content-encoding", "gzip", "content-encoding", "gzip"), reqBody(gzipped(gzipped(attack))))
+		if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 415 {
+			t.Fatalf("want 415 for stacked codings, got %v", out[1])
+		}
+	})
+	t.Run("gzip then br: refused", func(t *testing.T) {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", "/api/x", "content-encoding", "gzip", "content-encoding", "br"), reqBody(gzipped(attack)))
+		if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 415 {
+			t.Fatalf("want 415, got %v", out[1])
+		}
+	})
+	t.Run("reply: identity then gzip", func(t *testing.T) {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`),
+			respHeaders("content-type", "application/json", "content-encoding", "identity", "content-encoding", "gzip"),
+			respBody(gzipped(`{"choices":[{"message":{"content":"an attack"}}]}`)))
+		if ir := out[3].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+			t.Fatalf("the reply's gzip line was not decoded: %v", out[3])
+		}
+	})
+}
+
+// B165: two Authorization lines on an MCP OAuth route are a repeated token
+// (RFC 6750 §3.1 invalid_request): the guard would check one while the
+// server might read the other, so the request is refused with 400.
+func TestRepeatedAuthorizationLinesAreRefused(t *testing.T) {
+	s, _ := newServer(t)
+	pol := &guard.MCPAuthPolicy{Resource: "https://mcp.example/mcp", Issuers: []guard.MCPIssuer{{Issuer: "iss", JWKS: testJWKS}}}
+	if err := pol.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	s.Engine.MCPAuth = func(string) *guard.MCPAuthPolicy { return pol }
+	out := run(t, s, reqHeadersOnly(":path", "/mcp", ":method", "GET", ":authority", "mcp.example",
+		"authorization", "Bearer a.b.c", "authorization", "Bearer d.e.f"))
+	if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 400 {
+		t.Fatalf("want 400, got %v", out[0])
+	}
+}
+
+// B167: a request with no body on a credential route gets its credential at
+// request headers (Envoy sends no body message for it in BUFFERED mode), and
+// the agent's own credential headers are removed there for every request.
+func TestBodylessCredentialRoute(t *testing.T) {
+	newCredServer := func(t *testing.T, b *fakes.Broker) *Server {
+		s, _ := newServer(t)
+		s.Engine.Broker = b
+		s.Engine.CredentialRoute = func(r string) (guard.CredentialRoute, bool) {
+			return guard.CredentialRoute{Audience: "https://crm.example"}, r == "crm"
+		}
+		return s
+	}
+	mutation := func(r *extprocv3.ProcessingResponse) (map[string]string, map[string]bool) {
+		hm := r.GetRequestHeaders().GetResponse().GetHeaderMutation()
+		if hm == nil {
+			hm = r.GetRequestBody().GetResponse().GetHeaderMutation()
+		}
+		set, rm := map[string]string{}, map[string]bool{}
+		for _, h := range hm.GetSetHeaders() {
+			set[h.GetHeader().GetKey()] = string(h.GetHeader().GetRawValue())
+		}
+		for _, h := range hm.GetRemoveHeaders() {
+			rm[h] = true
+		}
+		return set, rm
+	}
+	t.Run("GET is minted at headers", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-cigua-route", "crm",
+			"authorization", "Bearer agent-own-key", "cookie", "session=agent"))
+		set, rm := mutation(out[0])
+		if b.Calls != 1 || set["authorization"] != "Bearer tok-1" || !rm["cookie"] || !rm["x-api-key"] || rm["authorization"] {
+			t.Fatalf("calls %d set %v remove %v", b.Calls, set, rm)
+		}
+	})
+	t.Run("GET with a credential in the query is refused", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items?key=agent-own-key", "x-cigua-route", "crm"))
+		if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || b.Calls != 0 {
+			t.Fatalf("want 403 and no mint, got %v (calls %d)", out[0], b.Calls)
+		}
+	})
+	t.Run("GET whose mint fails is refused", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New("no grant")}
+		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-cigua-route", "crm"))
+		if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+			t.Fatalf("want 403, got %v", out[0])
+		}
+	})
+	t.Run("POST: stripped at headers, minted at the body", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		out := run(t, newCredServer(t, b), reqHeaders(":method", "POST", ":path", "/mcp", "x-cigua-route", "crm", "authorization", "Bearer agent-own-key"),
+			reqBody(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{}}}`))
+		set, rm := mutation(out[0])
+		if len(set) != 0 || !rm["authorization"] || !rm["cookie"] {
+			t.Fatalf("headers phase: set %v remove %v", set, rm)
+		}
+		if set, _ := mutation(out[1]); b.Calls != 1 || set["authorization"] != "Bearer tok-1" {
+			t.Fatalf("body phase: calls %d set %v", b.Calls, set)
+		}
+	})
+	t.Run("route without a binding is untouched", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "authorization", "Bearer k"))
+		if set, rm := mutation(out[0]); b.Calls != 0 || len(set) != 0 || rm["authorization"] {
+			t.Fatalf("calls %d set %v remove %v", b.Calls, set, rm)
+		}
+	})
 }

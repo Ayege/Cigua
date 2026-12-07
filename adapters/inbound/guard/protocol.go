@@ -41,13 +41,56 @@ const (
 	FormatText            Format = "text"               // anything else: whole body as text
 )
 
+// MaxJSONDepth bounds how deeply objects and arrays nest in a JSON document
+// the guard reads (SEC-04, B151). No API the guard knows comes near it, the
+// walkers recurse once per level, and encoding/json alone allows 10,000.
+const MaxJSONDepth = 128
+
 // Parse errors that always fail closed: the guard and the upstream could read
 // such a body differently, so it is never forwarded.
 var (
 	errDuplicateKey = errors.New("ambiguous JSON: duplicate object key")
 	errMalformed    = errors.New("malformed JSON body")
 	errEnvelope     = errors.New("ambiguous JSON-RPC message")
+	errDepth        = errors.New("JSON nested deeper than " + strconv.Itoa(MaxJSONDepth) + " levels")
 )
+
+// fatalJSON reports a decode error that refuses the whole message wherever
+// the JSON sits (a body, a stream event, a frame, tool-call arguments): a
+// repeated key, which readers resolve differently, or nesting past the
+// budget, which the guard does not walk. Neither is ever read as text.
+func fatalJSON(err error) bool {
+	return errors.Is(err, errDuplicateKey) || errors.Is(err, errDepth)
+}
+
+// tooDeep reports whether b nests objects and arrays deeper than
+// MaxJSONDepth. Brackets inside strings do not count. It scans bytes, so it
+// also bounds input that is not valid JSON before any decoder recurses.
+func tooDeep(b []byte) bool {
+	depth, inStr, esc := 0, false, false
+	for _, c := range b {
+		switch {
+		case inStr:
+			switch {
+			case esc:
+				esc = false
+			case c == '\\':
+				esc = true
+			case c == '"':
+				inStr = false
+			}
+		case c == '"':
+			inStr = true
+		case c == '{' || c == '[':
+			if depth++; depth > MaxJSONDepth {
+				return true
+			}
+		case (c == '}' || c == ']') && depth > 0:
+			depth--
+		}
+	}
+	return false
+}
 
 // roleSystem marks trusted developer instructions.
 const roleSystem = "system"
@@ -102,8 +145,12 @@ type parsed struct {
 	skip    map[uintptr]bool // containers already turned into one segment
 	// origin is the origin of the strings being walked (walkOpts.origin).
 	origin string
-	// dupArgs: a call's arguments string repeats a key (ambiguousArgs).
-	dupArgs bool
+	// argsErr is set when a call's arguments string repeats a key or nests
+	// too deeply (ambiguousArgs): the message is refused.
+	argsErr error
+	// fields are the lower-cased names of a form body's fields and parts
+	// (B150), for the MCP rule on tokens in the body (B165).
+	fields map[string]bool
 }
 
 // DetectFormat picks the protocol from the body and the path. A JSON-RPC
@@ -138,7 +185,7 @@ func formatOf(path string, body []byte, doc any) Format {
 // peekJSON decodes the first JSON value of body the way a lenient server
 // does: after a byte order mark, whatever follows the value. nil: none.
 func peekJSON(body []byte) any {
-	if !looksJSON(body) {
+	if !looksJSON(body) || tooDeep(body) {
 		return nil
 	}
 	var doc any
@@ -345,10 +392,13 @@ func foldProtocolKey(k string) string {
 	return k
 }
 
-// decodeJSON decodes a JSON body, refusing malformed and ambiguous documents.
+// decodeJSON decodes a JSON body, refusing malformed, ambiguous and too
+// deeply nested documents.
 func decodeJSON(body []byte) (any, error) {
 	var doc any
-	if err := decodeNumbers(body, &doc); err != nil {
+	if err := decodeNumbers(body, &doc); errors.Is(err, errDepth) {
+		return nil, err
+	} else if err != nil {
 		return nil, errMalformed
 	}
 	if hasDuplicateKeys(body) {
@@ -754,23 +804,27 @@ func (p *parsed) parseArgs(v any) map[string]any {
 	case string:
 		// A repeated key is read differently by different executors (first
 		// or last wins), so the call is refused (B159, ambiguousArgs).
-		if hasDuplicateKeys([]byte(a)) {
-			p.dupArgs = true
+		if hasDuplicateKeys([]byte(a)) && p.argsErr == nil {
+			p.argsErr = errDuplicateKey
 		}
 		var m map[string]any
-		if decodeNumbers([]byte(a), &m) == nil && m != nil {
+		err := decodeNumbers([]byte(a), &m)
+		if err == nil && m != nil {
 			return m
+		}
+		if errors.Is(err, errDepth) && p.argsErr == nil {
+			p.argsErr = err // arguments the policy cannot see are refused (B151)
 		}
 		return map[string]any{"_raw": a}
 	}
 	return map[string]any{}
 }
 
-// ambiguousArgs is errDuplicateKey when a call's arguments string repeats a
-// key, as a body that repeats one is.
+// ambiguousArgs is the error of a call's arguments string that repeats a key
+// or nests too deeply, as a body that does so is refused.
 func (p *parsed) ambiguousArgs() error {
-	if p != nil && p.dupArgs {
-		return errDuplicateKey
+	if p != nil {
+		return p.argsErr
 	}
 	return nil
 }
@@ -779,7 +833,12 @@ func (p *parsed) ambiguousArgs() error {
 // json.Number: an integer above 2^53 keeps its digits in the arguments the
 // policy sees, in the approval hash and in a re-encoded body (B159). As with
 // json.Unmarshal, anything but white space after the value is an error.
+// Every document the guard walks is decoded here, so nesting past
+// MaxJSONDepth is refused (errDepth) before anything decodes or walks it.
 func decodeNumbers(b []byte, v any) error {
+	if tooDeep(b) {
+		return errDepth
+	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	if err := dec.Decode(v); err != nil {
@@ -926,15 +985,23 @@ func (p *parsed) findCalls(v any) {
 }
 
 // readRequest detects the format of a request and parses it, decoding the
-// body once.
-func readRequest(path string, body []byte) (Format, *parsed, error) {
+// body once. contentType is the request's Content-Type: on a route the guard
+// reads as text, a form or binary upload is split for inspection (B150).
+func readRequest(path, contentType string, body []byte) (Format, *parsed, error) {
 	if !looksJSON(body) {
 		f := formatOf(path, body, nil)
+		if f == FormatText {
+			p, err := parseUpload(contentType, body)
+			return f, p, err
+		}
 		p, err := parseRequest(f, body)
 		return f, p, err
 	}
 	var doc any
-	if decodeNumbers(body, &doc) != nil {
+	if err := decodeNumbers(body, &doc); err != nil {
+		if errors.Is(err, errDepth) {
+			return formatOf(path, body, nil), nil, err
+		}
 		// What a lenient server would still read decides the format, so a
 		// malformed JSON-RPC body is refused and not inspected as text.
 		return formatOf(path, body, peekJSON(body)), nil, errMalformed
@@ -950,7 +1017,7 @@ func readRequest(path string, body []byte) (Format, *parsed, error) {
 // parseRequest decodes a request body.
 func parseRequest(f Format, body []byte) (*parsed, error) {
 	if f == FormatText {
-		return &parsed{format: f, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}, nil
+		return textDoc(domain.DirectionPrompt, body)
 	}
 	doc, err := decodeJSON(body)
 	if err != nil {
@@ -1025,9 +1092,64 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
 		}
-		p.walk(doc, domain.DirectionPrompt, "", req)
+		p.walkRoot(doc, domain.DirectionPrompt, "", req)
 	}
 	return p, p.ambiguousArgs()
+}
+
+// walkRoot walks a decoded document. A document that is one JSON string is
+// text its reader decodes (B149): it is inspected like any other string, and
+// a redaction rewrites the document.
+func (p *parsed) walkRoot(doc any, dir domain.Direction, role string, o walkOpts) {
+	if s, ok := doc.(string); ok {
+		prev := p.origin
+		p.origin = o.origin
+		p.leaf(s, dir, role, func(v string) { p.doc = v })
+		p.origin = prev
+		return
+	}
+	p.walk(doc, dir, role, o)
+}
+
+// textDoc reads a body as text: the raw bytes as one segment, plus the
+// strings a JSON reader finds in them (addJSONText).
+func textDoc(dir domain.Direction, body []byte) (*parsed, error) {
+	p := &parsed{format: FormatText, segments: []segment{{dir: dir, text: string(body)}}}
+	return p, p.addJSONText(dir, body)
+}
+
+// addJSONText adds the strings of text that is one JSON document, or one per
+// line (NDJSON), as segments: a reader that decodes it sees "ignore" as
+// "ignore", so escapes in the raw bytes must not hide it (B149). The raw text
+// is inspected by the caller. Decoded strings get no setter: they cannot be
+// written back, so a redaction of them blocks. Text that is not JSON adds
+// nothing; JSON nested past the budget is an error (B151).
+func (p *parsed) addJSONText(dir domain.Direction, text []byte) error {
+	b := bytes.TrimSpace(bytes.TrimPrefix(text, utf8BOM))
+	if len(b) == 0 || (b[0] != '{' && b[0] != '[' && b[0] != '"') {
+		return nil
+	}
+	docs := [][]byte{b}
+	if events, ok := ndjsonEvents(b); ok {
+		docs = events
+	}
+	first, raw := len(p.segments), string(text)
+	for _, d := range docs {
+		var doc any
+		if err := decodeNumbers(d, &doc); errors.Is(err, errDepth) {
+			return err
+		} else if err != nil {
+			continue
+		}
+		if s, ok := doc.(string); ok && strings.Contains(raw, s) {
+			continue // no escapes: the raw text already holds it
+		}
+		p.walkRoot(doc, dir, "", walkOpts{strict: true})
+	}
+	for i := first; i < len(p.segments); i++ {
+		p.segments[i].set = nil
+	}
+	return nil
 }
 
 // hostedTools turns the provider-run tools a request offers that can send
@@ -1123,8 +1245,7 @@ func (p *parsed) rpcRequest(msgs []map[string]any, dir domain.Direction, each fu
 func parseResponse(f Format, body []byte) (*parsed, error) {
 	p := &parsed{format: f}
 	if f == FormatText {
-		p.segments = []segment{{dir: domain.DirectionResponse, text: string(body)}}
-		return p, nil
+		return textDoc(domain.DirectionResponse, body)
 	}
 	doc, err := decodeJSON(body)
 	if err != nil {
@@ -1184,7 +1305,7 @@ func (p *parsed) responseDoc(doc any) {
 		}
 	}
 	p.hostedResults(doc)
-	p.walk(doc, domain.DirectionResponse, "", walkOpts{strict: p.format == FormatJSON})
+	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: p.format == FormatJSON})
 }
 
 // hostedResultFields are the fields of an OpenAI Responses call item, for
@@ -1502,7 +1623,7 @@ func (s *stream) data(data []byte) error {
 	}
 	ev, err := decodeJSON(data)
 	switch {
-	case errors.Is(err, errDuplicateKey):
+	case fatalJSON(err):
 		return err
 	case err != nil:
 		s.raw.Write(data)
@@ -1709,10 +1830,13 @@ func (s *stream) fragment(sc *streamCall, fn map[string]any, nameKey, argsKey st
 }
 
 // collect concatenates every unclaimed string by JSON path, so text split
-// over any number of events is inspected as the client will see it.
+// over any number of events is inspected as the client will see it. An event
+// that is one JSON string is text at the root path (B149).
 func (s *stream) collect(v any, path string) {
 	p := s.p
 	switch t := v.(type) {
+	case string:
+		s.add(path, t)
 	case map[string]any:
 		ptr := ptrOf(t)
 		if p.skip[ptr] {

@@ -27,12 +27,8 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
-| 1 | Undecodable input is never passed through; content is inspected by default | Top-level JSON strings are not walked | B149 |
-| 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
 | 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
-| 4 | Bearer token only in the `Authorization` header | Query and body tokens are not refused | B165 |
-| 5 | Whatever credential the agent sent is removed | Body-less requests are not handled | B167 |
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
@@ -51,7 +47,7 @@ trusted from any caller that reaches it (B188–B191,
 ## 1. Runtime guard (inline path)
 
 `adapters/inbound/guard/` (`guard.go`, `parts.go`, `protocol.go`,
-`encoding.go`, `stream.go`, `budget.go`), `adapters/inbound/extproc/server.go`,
+`encoding.go`, `stream.go`, `budget.go`, `form.go`, `headers.go`), `adapters/inbound/extproc/server.go`,
 `adapters/inbound/proxy/`.
 
 - Anything that can act fails closed: tool calls, tool results, retrieval and
@@ -63,8 +59,18 @@ trusted from any caller that reaches it (B188–B191,
   as identity, not inspected as text.
 - Oversized content is split into windows; a detector that still fails on it
   blocks (T129, `core/app/window.go`, `runtime.rego`).
-- Budgets on bytes, decompressed bytes, ratio and depth apply before parsing;
-  over budget applies the failure mode (SEC-04).
+- Budgets on decompressed bytes, ratio, JSON depth (`MaxJSONDepth`, 128)
+  and form parts (`MaxFormParts`, 256) apply before inspection. Input over a
+  decode budget is refused whatever the failure mode: the guard cannot read
+  it as the upstream does (SEC-01, SEC-04). Oversized content that decodes
+  is windowed (below).
+- Every `Content-Encoding` line is read, joined as one list (RFC 9110 §5.3);
+  stacked or unknown codings are refused (415).
+- Every value the upstream reads is inspected: a body or event that is one
+  JSON string, and each field and file of a multipart or urlencoded form;
+  binary parts go to the extractors (`form.go`).
+- A request that would leave HTTP (`CONNECT`, extended CONNECT with
+  `:protocol`, `Upgrade`) is refused at request headers (`headers.go`).
 - Redaction never forwards the unredacted body: the guard masks the spans of
   fired detections itself, never forwards a plugin's redacted body, and
   blocks when a fired detection has no span (`core/app/inspect.go`,
@@ -152,12 +158,18 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
 
 `adapters/inbound/guard/mcpauth.go` (T134).
 
-- Bearer token only in the `Authorization` header (RFC 6750).
+- Bearer token only in the `Authorization` header (RFC 6750), sent once: a
+  credential in the query, an `access_token` form field or a repeated
+  `Authorization` line is refused with 400 `invalid_request`.
+- With `requireAtJwt`, the JOSE `typ` must be `at+jwt` (RFC 9068 §4).
 - Signature checked against configured issuer keys; the guard does not fetch
   keys on the request path.
 - `iss`, `exp`, `nbf` and the audience bound to this resource (RFC 8707) are
   all checked; a token for another resource is refused.
 - The client's token is never passed through to upstream APIs.
+
+Tests: `adapters/inbound/guard/mcpauth_test.go`,
+`adapters/inbound/extproc/server_test.go` (`TestRepeatedAuthorizationLinesAreRefused`).
 
 ## 5. Credentials
 
@@ -173,6 +185,8 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
   `authorization`, `proxy-authorization`, `x-api-key`, `api-key`,
   `x-goog-api-key`, `ocp-apim-subscription-key`, `cookie` and the SigV4
   headers); the minted one lives only in the forwarded request's headers.
+  The removal happens at request headers for every request, and a request
+  without a body is minted there (`headers.go`, `CredentialHeaders`).
 - Minting fails closed: no credential, no request (SEC-01). The agent gets
   the fixed reason "no upstream credential for this route"; the broker's
   error is logged with the route, agent and audience, never sent back.
@@ -180,7 +194,8 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
   or written to the audit log.
 
 Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`,
-`adapters/inbound/guard/credentials_test.go`.
+`adapters/inbound/guard/credentials_test.go`, `headers_test.go`,
+`adapters/inbound/extproc/server_test.go` (`TestBodylessCredentialRoute`).
 
 ## 6. Policy bundle
 

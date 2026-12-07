@@ -106,3 +106,24 @@ func TestScanAPIRouteAttribute(t *testing.T) {
 		t.Fatalf("route attribute = %q, want chat", seen["route"])
 	}
 }
+
+// B150: a request scanned with its content_type is read as the upstream
+// reads it: a urlencoded form is split and its values decoded, so a percent
+// escape does not hide text from the detectors.
+func TestScanMessageFormRequest(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	for ct, want := range map[string]string{"application/x-www-form-urlencoded": "block", "": "allow"} {
+		body := `{"path":"/upload","direction":"request","content_type":"` + ct + `","body":"note=an%61ttack"}`
+		resp, err := http.Post(srv.URL+"/v1/scan/message", "application/json", bytes.NewReader([]byte(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		_ = resp.Body.Close()
+		if out["action"] != want {
+			t.Fatalf("content type %q: action %v, want %s", ct, out["action"], want)
+		}
+	}
+}

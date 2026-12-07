@@ -109,10 +109,11 @@ func (s *stream) frame(kind, contentType string, payload []byte) error {
 		return nil
 	}
 	// Decoded as the non-streaming path decodes a reply: a repeated key
-	// is one the client could read differently, so the reply is refused.
+	// is one the client could read differently, and nesting past the budget
+	// is not walked, so the reply is refused.
 	doc, err := decodeJSON(payload)
 	switch {
-	case errors.Is(err, errDuplicateKey):
+	case fatalJSON(err):
 		return err
 	case err != nil && isText(payload):
 		// Not JSON: kept as text under the event type, still inspected.
