@@ -17,14 +17,15 @@
 | MCP runtime inspection | `tools/call` authorized and inspected, alone or in a JSON-RPC batch; every result field inspected (content, `structuredContent`, resources, prompts, tool and schema descriptions); streamable-HTTP (SSE) replies and server-to-client requests inspected | guard |
 | Tool calls in model replies | Authorized in JSON and in streams (SSE, NDJSON): OpenAI `tool_calls` and `function_call` (also Chat `custom` tools), Anthropic `tool_use`, Open Responses call items, Gemini `functionCall`, Bedrock `toolUse`, Ollama. The nameless Responses built-ins are authorized as `local_shell`, `shell`, `computer` and `apply_patch`, with their action as arguments, so allow rules name them that way | guard |
 | Host-level signals | Falco rules tagged with catalog ids: shell or network tool spawned by an AI workload → `CG-AG-006`; credential read → `CG-AG-004` | `deploy/falco/cigua-ai-rules.yaml` |
-| A2A authorization | `AgentPolicy.allowedPeers` (denial → `CG-AG-005`) **and** an allow rule for the A2A method (for example `{server: "*", tool: "message/*"}`): an allowed peer alone falls through to the policy's default action. All message parts are inspected | guard + Rego |
+| A2A authorization | `AgentPolicy.allowedPeers` (denial → `CG-AG-005`) **and** an allow rule for the A2A method (for example `{server: "*", tool: "message/*"}` for A2A 0.3, `SendMessage` and `SendStreamingMessage` for A2A 1.0.0): an allowed peer alone falls through to the policy's default action. All message parts are inspected | guard + Rego |
+| A2A context and task binding | A context or task id belongs to the agent identity that first used it, in a request or in a reply (A2A 1.0.0 and 0.3, camelCase and proto field names). Another identity's use is blocked and reported as `CG-AG-005`, a reply that names another identity's id is blocked, and an anonymous caller binds nothing and cannot use a bound id. The session is recorded, not enforced (ADR-0044). Bindings live 24 h after the owner's last use, per replica (`-a2a-max-bindings`, default 100,000 live, 10,000 per identity; a full store blocks an exchange that names a new id); `-a2a-bind=false` turns it off (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)) | `core/app/a2a.go`, `adapters/inbound/guard/a2a.go` |
 | Cigua MCP server | `cigua mcp`: scan_path, inspect_text, check_tool_call, catalog tools for AI coding assistants | `cmd/cigua/wire_mcp.go` |
 | Fleet configuration | Operator renders SecurityProfile/GatewayPolicy/AgentPolicy into the `cigua-guard-config` ConfigMap; guards hot-reload every 10 s and keep the last good config on errors | `adapters/inbound/k8s/guardconfig.go` |
 
 Approvals, runtime grants and runtime quarantines are stored per guard
 replica (in memory) unless `cigua-guard --state=kubernetes` keeps them in
-shared resources (ADR-0027). Flow provenance and plans are always per
-replica, behind ports (ADR-0040; the shared backend is ADR-0041, proposed):
+shared resources (ADR-0027). Flow provenance, plans and A2A bindings are always
+per replica, behind ports (ADR-0040; the shared backend is ADR-0041, proposed):
 route each session to one replica (hash on `X-Cigua-Session`) and set the
 chart's `guard.flowRouting: session-affine`; the install notes warn when the
 guard runs more than one replica without it.

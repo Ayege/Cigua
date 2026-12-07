@@ -93,6 +93,8 @@ type parsed struct {
 	rpcIDs   []any
 	usageIn  int
 	usageOut int
+	// a2aRefs are the A2A contexts and tasks the document names (B209).
+	a2aRefs []domain.A2ARef
 	// parts are images, audio and files found in the document. They are
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
@@ -120,7 +122,7 @@ func formatOf(path string, body []byte, doc any) Format {
 			return FormatA2A
 		}
 		for _, m := range msgs {
-			if method, _ := str(m["method"]); strings.HasPrefix(method, "message/") || strings.HasPrefix(method, "tasks/") {
+			if method, _ := str(m["method"]); isA2AMethod(method) {
 				return FormatA2A
 			}
 		}
@@ -1002,6 +1004,10 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		}
 		p.rpcRequest(rpcMessages(doc), dir, func(m map[string]any) {
 			params := obj(m["params"])
+			if f == FormatA2A {
+				method, _ := str(m["method"])
+				p.a2aRefs = append(p.a2aRefs, a2aRequestRefs(method, params)...)
+			}
 			switch {
 			case m["method"] == "tools/call":
 				// A tool call on either protocol: the tool policy decides it.
@@ -1187,6 +1193,9 @@ func (p *parsed) responseDoc(doc any) {
 				p.rpcID = m["id"]
 			}
 			p.rpcIDs = append(p.rpcIDs, m["id"])
+			if p.format == FormatA2A {
+				p.a2aRefs = append(p.a2aRefs, a2aReplyRefs(m)...)
+			}
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.

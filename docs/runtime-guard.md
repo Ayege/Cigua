@@ -264,6 +264,13 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   sessions; a new session's untrusted content is blocked when full, no live
   session is evicted) and `-flow-max-values` (default 50,000 values per
   session; past it every argument of a sensitive call counts as tainted).
+- A2A ids per replica (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
+  a context or task id belongs to the identity that first used it, and
+  another identity's use is blocked as `CG-AG-005`. `-a2a-bind` (default
+  on), `-a2a-max-bindings` (default 100,000 live bindings; a full store
+  blocks an exchange that names a new id, no live binding is evicted) and
+  `-a2a-binding-ttl` (default 24h after the owner's last use). Store errors
+  count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: `X-Cigua-Session` names the task;
   `X-Cigua-Parent-Session` names the task that started it (same identity), so
   the parent's flow state counts for a sub-agent's calls.

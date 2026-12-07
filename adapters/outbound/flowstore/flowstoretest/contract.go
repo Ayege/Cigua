@@ -1,6 +1,6 @@
-// Package flowstoretest is the contract every ports.ProvenanceStore and
-// ports.PlanStore implementation must pass (ADR-0040). Import it only from
-// tests.
+// Package flowstoretest is the contract every ports.ProvenanceStore,
+// ports.PlanStore and ports.A2ABindingStore implementation must pass
+// (ADR-0040). Import it only from tests.
 package flowstoretest
 
 import (
@@ -203,6 +203,82 @@ func Plans(t *testing.T, mk func() ports.PlanStore) {
 		}
 		if _, err := s.Create(ctx, plan("a", "3", t0.Add(61*time.Minute), "x"), t0.Add(61*time.Minute), lim); err != nil {
 			t.Fatalf("expired plans still count against the agent: %v", err)
+		}
+	})
+}
+
+// A2ABindings runs the A2ABindingStore contract (B209, ADR-0048) on stores
+// mk returns empty.
+func A2ABindings(t *testing.T, mk func() ports.A2ABindingStore) {
+	ctx := context.Background()
+	ctxRef := func(id string) domain.A2ARef { return domain.A2ARef{Kind: domain.A2AContext, ID: id} }
+	bind := func(agent string, ref domain.A2ARef, at time.Time) domain.A2ABinding {
+		return domain.A2ABinding{Ref: ref, Agent: agent, Session: "s-" + agent, Created: at, ExpiresAt: at.Add(time.Hour)}
+	}
+	lim := ports.A2ABindingLimits{Max: 3, PerAgent: 2}
+
+	t.Run("the first identity keeps the ref until it expires", func(t *testing.T) {
+		s := mk()
+		if got, err := s.Bind(ctx, bind("a", ctxRef("c1"), t0), t0, lim); err != nil || got.Agent != "a" {
+			t.Fatalf("first Bind: %+v %v", got, err)
+		}
+		got, err := s.Bind(ctx, bind("b", ctxRef("c1"), t0.Add(time.Minute)), t0.Add(time.Minute), lim)
+		if err != nil || got.Agent != "a" || got.Session != "s-a" || !got.ExpiresAt.Equal(t0.Add(time.Hour)) {
+			t.Fatalf("another identity must get the live binding unchanged, got %+v %v", got, err)
+		}
+		if b, ok, err := s.Get(ctx, ctxRef("c1"), t0.Add(time.Minute)); err != nil || !ok || b.Agent != "a" {
+			t.Fatalf("Get: %+v %v %v", b, ok, err)
+		}
+		// A context and a task with the same id are different refs.
+		if got, _ := s.Bind(ctx, bind("b", domain.A2ARef{Kind: domain.A2ATask, ID: "c1"}, t0), t0, lim); got.Agent != "b" {
+			t.Fatalf("a task named like a context is another ref: %+v", got)
+		}
+		if _, ok, _ := s.Get(ctx, ctxRef("c1"), t0.Add(time.Hour)); ok {
+			t.Fatal("an expired binding is live")
+		}
+		if got, err := s.Bind(ctx, bind("b", ctxRef("c1"), t0.Add(time.Hour)), t0.Add(time.Hour), lim); err != nil || got.Agent != "b" {
+			t.Fatalf("an expired binding must not hold the ref: %+v %v", got, err)
+		}
+	})
+	t.Run("the owner's use renews the binding", func(t *testing.T) {
+		s := mk()
+		_, _ = s.Bind(ctx, bind("a", ctxRef("c1"), t0), t0, lim)
+		got, err := s.Bind(ctx, bind("a", ctxRef("c1"), t0.Add(50*time.Minute)), t0.Add(50*time.Minute), lim)
+		if err != nil || !got.ExpiresAt.Equal(t0.Add(110*time.Minute)) || !got.Created.Equal(t0) {
+			t.Fatalf("renewal: %+v %v", got, err)
+		}
+		if _, ok, _ := s.Get(ctx, ctxRef("c1"), t0.Add(100*time.Minute)); !ok {
+			t.Fatal("a renewed binding expired at its first expiry")
+		}
+	})
+	t.Run("limits refuse new refs and never evict a live binding", func(t *testing.T) {
+		s := mk()
+		_, _ = s.Bind(ctx, bind("a", ctxRef("1"), t0), t0, lim)
+		_, _ = s.Bind(ctx, bind("a", ctxRef("2"), t0), t0, lim)
+		if _, err := s.Bind(ctx, bind("a", ctxRef("3"), t0), t0, lim); !errors.Is(err, ports.ErrLimit) {
+			t.Fatalf("want ErrLimit, got %v", err)
+		}
+		// The owner's use of a ref it holds is not a new ref.
+		if _, err := s.Bind(ctx, bind("a", ctxRef("1"), t0), t0, lim); err != nil {
+			t.Fatalf("renewal at the limit: %v", err)
+		}
+		at := t0.Add(30 * time.Minute)
+		_, _ = s.Bind(ctx, bind("b", ctxRef("4"), at), at, lim)
+		if _, err := s.Bind(ctx, bind("c", ctxRef("5"), at), at, lim); !errors.Is(err, ports.ErrCapacity) {
+			t.Fatalf("want ErrCapacity, got %v", err)
+		}
+		for _, id := range []string{"1", "2", "4"} {
+			if _, ok, _ := s.Get(ctx, ctxRef(id), at); !ok {
+				t.Fatalf("live binding %s evicted", id)
+			}
+		}
+		// Agent a's bindings expire at t0+1h: they make room.
+		later := t0.Add(61 * time.Minute)
+		if _, err := s.Bind(ctx, bind("c", ctxRef("5"), later), later, lim); err != nil {
+			t.Fatalf("expired bindings did not make room: %v", err)
+		}
+		if _, err := s.Bind(ctx, bind("a", ctxRef("6"), later), later, lim); err != nil {
+			t.Fatalf("expired bindings still count against the agent: %v", err)
 		}
 	})
 }

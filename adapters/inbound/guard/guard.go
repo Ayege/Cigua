@@ -63,6 +63,9 @@ type Engine struct {
 	// Quarantine is the kill switch (Phase 17.9): all traffic of a listed
 	// identity is blocked, requests and in-flight responses.
 	Quarantine *app.Quarantines
+	// A2A binds A2A contexts and tasks to the identity that first used
+	// them; another identity's use is blocked (B209, ADR-0048). Nil: off.
+	A2A *app.A2ABindings
 }
 
 // Meta describes one exchange.
@@ -184,6 +187,10 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
+	if out.Action != domain.ActionBlock {
+		// Only a request that may go on claims its A2A ids (B209).
+		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionPrompt, &out)
+	}
 	var prompt, system []string
 	for _, s := range p.segments {
 		if s.dir == domain.DirectionPrompt {
@@ -232,6 +239,11 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {
 		e.authorizeCalls(ctx, m, prof, p, &out)
+	}
+	if out.Action != domain.ActionBlock {
+		// A reply binds the new A2A ids it names to the caller, and is
+		// blocked when it names another identity's (B209).
+		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionResponse, &out)
 	}
 	if p.stream && out.Action == domain.ActionRedact {
 		// Cannot rewrite a reassembled stream faithfully: block instead.
