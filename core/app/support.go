@@ -1,11 +1,35 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
+
+// storeErrors are the errors a use case returns when a bounded store fails:
+// Full for ports.ErrCapacity, Limit for ports.ErrLimit and Failed, wrapping
+// the cause, for anything else.
+type storeErrors struct{ Full, Limit, Failed error }
+
+// wrap maps err to e. For an unexpected failure it first calls onError(op),
+// when set.
+func (e storeErrors) wrap(err error, op string, onError func(string)) error {
+	switch {
+	case errors.Is(err, ports.ErrCapacity):
+		return e.Full
+	case errors.Is(err, ports.ErrLimit):
+		return e.Limit
+	}
+	if onError != nil {
+		onError(op)
+	}
+	return fmt.Errorf("%w: %v", e.Failed, err)
+}
 
 // toStrings converts a policy output list to strings.
 func toStrings(v any) []string {
@@ -58,35 +82,13 @@ func excerpt(body []byte, spans []domain.Span, cat domain.Category) string {
 		return ""
 	}
 	if cat == domain.CategorySensitiveData {
-		return "[redacted " + itoa(s.End-s.Start) + " bytes]"
+		return "[redacted " + strconv.Itoa(s.End-s.Start) + " bytes]"
 	}
 	e := string(body[s.Start:s.End])
 	if len(e) > 80 {
 		e = e[:77] + "..."
 	}
 	return strings.ReplaceAll(e, "\n", " ")
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		b[i] = '-'
-	}
-	return string(b[i:])
 }
 
 func sortedKeys[V any](m map[string]V) []string {

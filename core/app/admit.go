@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -39,11 +40,11 @@ func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelop
 	for i, env := range envelopes {
 		st, err := uc.Signer.Verify(ctx, env)
 		if err != nil {
-			problems = append(problems, "attestation "+itoa(i)+": signature: "+err.Error())
+			problems = append(problems, "attestation "+strconv.Itoa(i)+": signature: "+err.Error())
 			continue
 		}
 		if !subjectMatches(st.Subjects, algo, hexd) {
-			problems = append(problems, "attestation "+itoa(i)+": subject does not match "+digest)
+			problems = append(problems, "attestation "+strconv.Itoa(i)+": subject does not match "+digest)
 			continue
 		}
 		pred := map[string]any{}

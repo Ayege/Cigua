@@ -268,9 +268,6 @@ func TestRunValidatesOptions(t *testing.T) {
 	if err := run(context.Background(), log, options{callers: []string{guardID}, config: cfg, audit: filepath.Join(dir, "a"), tls: credentials.TLSFiles{Cert: "/nonexistent"}}); err == nil {
 		t.Fatal("missing SVID must fail")
 	}
-	if got := splitList(" a, ,b "); len(got) != 2 || got[1] != "b" {
-		t.Fatalf("splitList %v", got)
-	}
 	if needsKube(credentials.Config{}) || !needsKube(credentials.Config{Sources: []credentials.Source{{Type: "kubernetesSecret"}}}) {
 		t.Fatal("needsKube")
 	}

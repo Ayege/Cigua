@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -267,7 +268,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	if call.Hosted {
 		return t.assessHosted(ctx, pol, call)
 	}
-	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
+	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
 	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
 	keys, parentSrc := parentKeys(call)
@@ -341,7 +342,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 // with no fixed destination (web search, web fetch, a connector) can reach
 // any host, which is never on the allowlist.
 func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
-	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
+	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
 	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
 	if len(f.Destinations) == 0 {

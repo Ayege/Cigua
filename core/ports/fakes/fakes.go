@@ -113,11 +113,8 @@ type Assets struct {
 func (a *Assets) Put(_ context.Context, as ...domain.Asset) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.byID == nil {
-		a.byID = map[string]domain.Asset{}
-	}
 	for _, x := range as {
-		a.byID[x.ID] = x
+		put(&a.byID, x.ID, x)
 	}
 	return nil
 }
@@ -125,12 +122,25 @@ func (a *Assets) Put(_ context.Context, as ...domain.Asset) error {
 func (a *Assets) List(context.Context) ([]domain.Asset, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := make([]domain.Asset, 0, len(a.byID))
-	for _, x := range a.byID {
-		out = append(out, x)
+	return sortedValues(a.byID, func(x domain.Asset) string { return x.ID }), nil
+}
+
+// put sets (*m)[k] = v, making the map on first use.
+func put[V any](m *map[string]V, k string, v V) {
+	if *m == nil {
+		*m = map[string]V{}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
+	(*m)[k] = v
+}
+
+// sortedValues returns the values of m sorted by key (never nil).
+func sortedValues[V any](m map[string]V, key func(V) string) []V {
+	out := make([]V, 0, len(m))
+	for _, v := range m {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
+	return out
 }
 
 // Source is a fake InventorySource.
@@ -172,22 +182,14 @@ func (t *Trust) Get(_ context.Context, digest string) (domain.TrustDecision, boo
 func (t *Trust) Put(_ context.Context, d domain.TrustDecision) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.m == nil {
-		t.m = map[string]domain.TrustDecision{}
-	}
-	t.m[d.Digest] = d
+	put(&t.m, d.Digest, d)
 	return nil
 }
 
 func (t *Trust) List(context.Context) ([]domain.TrustDecision, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := make([]domain.TrustDecision, 0, len(t.m))
-	for _, d := range t.m {
-		out = append(out, d)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Digest < out[j].Digest })
-	return out, nil
+	return sortedValues(t.m, func(d domain.TrustDecision) string { return d.Digest }), nil
 }
 
 // Signer is a fake AttestationSigner: "signs" by tagging; verifies the tag.
@@ -214,10 +216,7 @@ type Approvals struct {
 func (a *Approvals) Create(_ context.Context, x domain.Approval) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.m == nil {
-		a.m = map[string]domain.Approval{}
-	}
-	a.m[x.ID] = x
+	put(&a.m, x.ID, x)
 	return nil
 }
 
@@ -229,31 +228,22 @@ func (a *Approvals) Get(_ context.Context, id string) (domain.Approval, bool, er
 }
 
 func (a *Approvals) FindByHash(_ context.Context, h string) ([]domain.Approval, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	var out []domain.Approval
-	for _, x := range a.m {
-		if x.CallHash == h {
-			out = append(out, x)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].Created.Equal(out[j].Created) {
-			return out[i].Created.Before(out[j].Created)
-		}
-		return out[i].ID < out[j].ID // same instant: a stable order
-	})
-	return out, nil
+	return a.where(func(x domain.Approval) bool { return x.CallHash == h }), nil
 }
 
 func (a *Approvals) Update(ctx context.Context, x domain.Approval) error { return a.Create(ctx, x) }
 
 func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
+	return a.where(func(x domain.Approval) bool { return st == "" || x.Status == st }), nil
+}
+
+// where returns the approvals that match keep, oldest first.
+func (a *Approvals) where(keep func(domain.Approval) bool) []domain.Approval {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []domain.Approval
 	for _, x := range a.m {
-		if st == "" || x.Status == st {
+		if keep(x) {
 			out = append(out, x)
 		}
 	}
@@ -263,7 +253,7 @@ func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.
 		}
 		return out[i].ID < out[j].ID // same instant: a stable order
 	})
-	return out, nil
+	return out
 }
 
 // Scorecards is an in-memory ScorecardStore.

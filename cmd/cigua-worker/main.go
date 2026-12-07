@@ -34,6 +34,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -161,10 +162,7 @@ func main() {
 // (PyPI or npm; npm names may carry a @scope/).
 func parsePackages(s string) ([]domain.PackageRef, error) {
 	var out []domain.PackageRef
-	for _, f := range strings.Split(s, ",") {
-		if f = strings.TrimSpace(f); f == "" {
-			continue
-		}
+	for _, f := range commalist.Split(s) {
 		eco, name, ok := strings.Cut(f, ":")
 		name = strings.TrimSpace(name)
 		switch strings.ToLower(strings.TrimSpace(eco)) {

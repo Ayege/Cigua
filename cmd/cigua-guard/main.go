@@ -29,6 +29,7 @@ import (
 	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -161,7 +162,7 @@ func main() {
 		log.Warn("the Scan API is unauthenticated", "listen", *httpAddr)
 	}
 
-	lis, grpcOpts, trust, err := extprocListener(extprocOptions{Addr: *extprocAddr, GatewayIDs: splitList(*gatewayIDs),
+	lis, grpcOpts, trust, err := extprocListener(extprocOptions{Addr: *extprocAddr, GatewayIDs: commalist.Split(*gatewayIDs),
 		TLS: credentials.TLSFiles{Cert: *svidCert, Key: *svidKey, Bundle: *svidBundle}, InsecurePlaintext: *insecureExtproc})
 	if err != nil {
 		log.Error("listen ext_proc", "err", err)
@@ -251,17 +252,6 @@ func main() {
 	_ = apiSrv.Shutdown(sctx)
 	_ = metSrv.Shutdown(sctx)
 	gs.GracefulStop()
-}
-
-// splitList splits a comma-separated flag value, dropping empty items.
-func splitList(s string) []string {
-	var out []string
-	for _, v := range strings.Split(s, ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 type stringList []string

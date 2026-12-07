@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -247,10 +248,10 @@ func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Findi
 					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
 				}
 			case "docker", "podman":
-				if contains(args, "--privileged") {
+				if slices.Contains(args, "--privileged") {
 					add("CG-SC-004", sevCritical, "container runs --privileged"+via)
 				}
-				if contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
+				if slices.Contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
 					add("CG-SC-004", sevHigh, "container uses the host network"+via)
 				}
 				for _, a := range args {
@@ -258,7 +259,7 @@ func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Findi
 						add("CG-SC-004", sevCritical, "container mounts the host filesystem or Docker socket ("+a+")"+via)
 					}
 				}
-				if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && contains(args, "run") {
+				if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && slices.Contains(args, "run") {
 					add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest%s", img, via))
 				}
 			default:
@@ -342,15 +343,6 @@ func lastPositional(args []string) string {
 		}
 	}
 	return ""
-}
-
-func contains(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func containsPair(xs []string, k, v string) bool {

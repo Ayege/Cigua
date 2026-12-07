@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // Plugin mTLS (ADR-0046 decision 1). The guard reaches detector and
@@ -94,28 +95,7 @@ func PinnedClientTLS(f Files, identities []string) (*tls.Config, error) {
 	if err := CheckIdentities(identities); err != nil {
 		return nil, err
 	}
-	if _, _, err := f.load(); err != nil {
-		return nil, err
-	}
-	return &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			cert, _, err := f.load()
-			return &cert, err
-		},
-		// The peer is identified by MatchIdentity after the chain is
-		// verified against the bundle, in VerifyConnection, which also runs
-		// on resumed sessions. Not by the dialled host name: in-cluster
-		// SVIDs carry none.
-		InsecureSkipVerify: true, // #nosec G402 -- full chain and identity verification in VerifyConnection
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			_, pool, err := f.load()
-			if err != nil {
-				return err
-			}
-			return verifyPeer(cs.PeerCertificates, pool, x509.ExtKeyUsageServerAuth, identities)
-		},
-	}, nil
+	return clientTLS(f, identities, verifyPeer)
 }
 
 // PinnedServerTLS serves the certificate in f and requires a client
@@ -195,13 +175,7 @@ func ServerTLSFromEnv(getenv func(string) string) (*tls.Config, error) {
 	if f.Key == "" || f.Bundle == "" {
 		return nil, fmt.Errorf("%s is set: %s and %s are required too", EnvTLSCert, EnvTLSKey, EnvTLSBundle)
 	}
-	var clients []string
-	for _, c := range strings.Split(getenv(EnvTLSClients), ",") {
-		if c = strings.TrimSpace(c); c != "" {
-			clients = append(clients, c)
-		}
-	}
-	cfg, err := PinnedServerTLS(f, clients)
+	cfg, err := PinnedServerTLS(f, commalist.Split(getenv(EnvTLSClients)))
 	if err != nil {
 		return nil, fmt.Errorf("plugin TLS (%s, %s, %s, %s): %w", EnvTLSCert, EnvTLSKey, EnvTLSBundle, EnvTLSClients, err)
 	}

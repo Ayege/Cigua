@@ -30,6 +30,7 @@
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
 | [operations.md](operations.md) | Running in production: HA, SLOs, runbooks, key rotation, backups, air-gapped installs |
+| [test-suites.md](test-suites.md) | The end-to-end, chart and replay suites, and the claim each one proves |
 | [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |
 | [console-ux-spec.md](console-ux-spec.md) | Console UX specification: workflows, every screen with its layout, states, edge cases and on-screen text, component inventory, and what became of each proposed change |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |

@@ -21,6 +21,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -140,10 +141,8 @@ func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
 		decisions = &app.DecisionLog{Publisher: pubs, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	}
 	want := map[string]bool{}
-	for _, n := range strings.Split(*only, ",") {
-		if n = strings.TrimSpace(n); n != "" {
-			want[n] = true
-		}
+	for _, n := range commalist.Split(*only) {
+		want[n] = true
 	}
 	failed, errored := 0, 0
 	for _, c := range checks {

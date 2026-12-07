@@ -1,0 +1,15 @@
+# internal
+
+Code shared by more than one binary or adapter, kept in one place instead of
+copied. Go's `internal/` rule keeps it private to this module. The core may
+not import it: `hack/arch-lint` allows `core/` to import only `core/`.
+
+| Package | Purpose | May import |
+|---|---|---|
+| `wiring` | Shared composition root for `cmd/cigua`, `cmd/cigua-guard`, `cmd/cigua-operator` and `cmd/cigua-worker`: builds the guard, policy, alerts and session keys from configuration | everything except `cmd/` |
+| `commalist` | `Split` for comma-separated flag, environment and query values: trims spaces and drops empty entries | standard library only |
+
+Add a helper here only when two or more packages need it and the standard
+library has no equivalent (`cmp.Or`, `slices.Contains`, `strings.Cut`). A
+package under `internal/` other than `wiring` imports the standard library
+only, so any adapter, presenter or binary can use it without a cycle.

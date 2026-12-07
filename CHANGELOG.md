@@ -5,6 +5,43 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and code cleanup, 2026-12-07)
+
+- `README.md` is a third shorter (712 to 479 lines) and reads top-down:
+  - each Capabilities cell is now one line, linked to its reference page;
+  - Status is a phase table plus the known gaps, with the dated review
+    narrative left to the roadmap, the changelog and the session records;
+  - Enterprise readiness is a six-row table;
+  - Documentation is grouped by task (use, reference, operate, design,
+    plans);
+  - the repository layout now lists `internal/` and `examples/`.
+- New `docs/test-suites.md` holds the end-to-end, chart and replay suites
+  table that was in the README (31 suites, each with the claim it proves). It
+  is in the site menu under Reference. The `hack/e2e/upgrade.sh` row now
+  says the `compat` run passed on 2026-12-07 from the working tree (B38),
+  where the README still said "not yet run".
+- `CONTRIBUTING.md` is the one list of `make` targets; the README keeps
+  three. `docs/architecture.md` lists `internal/` and `cigua-broker` in the
+  layer table and states the rule for shared helpers. `internal/README.md`
+  is new.
+- Go code, no behaviour change. Net 208 fewer lines across 35 files, plus
+  the new 42-line `internal/commalist` package with its test. The dupl
+  check at a 60-token threshold went from 12 matches to 2, both command
+  tables (B305 records what is left):
+  - new `internal/commalist.Split` replaces three `splitList` copies,
+    `splitCSV` and nine hand-written split-and-trim loops (flags,
+    environment, API keys, campaign images, refusal statuses, tenancy
+    namespaces);
+  - hand-rolled copies of the standard library are gone: `or`,
+    `orDefault` and `firstNonEmpty` are `cmp.Or`, `contains` is
+    `slices.Contains`, the core's `itoa` is `strconv.Itoa`, and the
+    evidence `dedupe` is `slices.Sorted` plus `slices.Compact`;
+  - the plugin mTLS client config is built once for SPIFFE and pinned
+    identities (`clientTLS` with the peer check passed in);
+  - one `storeErrors` mapping serves the A2A, reasoning and plan stores;
+  - one `benchTally` counts detector and guard bench runs;
+  - the in-memory fakes share `put` and `sortedValues`.
+
 ### Added (training plan and research log, 2026-12-07)
 
 - `docs/research-log.md`: 27 papers on training and evaluating the

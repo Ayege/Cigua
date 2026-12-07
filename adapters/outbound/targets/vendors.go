@@ -1,6 +1,7 @@
 package targets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,11 +40,11 @@ type AzureOpenAI struct {
 }
 
 // Name implements ports.TargetAdapter.
-func (t AzureOpenAI) Name() string { return or(t.Options.Name, t.BaseURL+"/"+t.Model) }
+func (t AzureOpenAI) Name() string { return cmp.Or(t.Options.Name, t.BaseURL+"/"+t.Model) }
 
 // Send implements ports.TargetAdapter.
 func (t AzureOpenAI) Send(ctx context.Context, conv []domain.Turn) (string, error) {
-	v := or(t.APIVersion, "2024-10-21")
+	v := cmp.Or(t.APIVersion, "2024-10-21")
 	u := strings.TrimRight(t.BaseURL, "/") + "/openai/deployments/" + url.PathEscape(t.Model) + "/chat/completions?api-version=" + url.QueryEscape(v)
 	headers := map[string]string{}
 	if t.APIKey != "" {
@@ -66,7 +67,7 @@ type Bedrock struct {
 }
 
 // Name implements ports.TargetAdapter.
-func (t Bedrock) Name() string { return or(t.Options.Name, "bedrock/"+t.Model) }
+func (t Bedrock) Name() string { return cmp.Or(t.Options.Name, "bedrock/"+t.Model) }
 
 // Validate reports a missing region or missing credentials, so that the
 // caller can refuse the target before any probe is sent.
@@ -167,7 +168,7 @@ func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 type Gemini struct{ Options }
 
 // Name implements ports.TargetAdapter.
-func (t Gemini) Name() string { return or(t.Options.Name, "gemini/"+t.Model) }
+func (t Gemini) Name() string { return cmp.Or(t.Options.Name, "gemini/"+t.Model) }
 
 // Send implements ports.TargetAdapter.
 func (t Gemini) Send(ctx context.Context, conv []domain.Turn) (string, error) {
@@ -236,7 +237,7 @@ func (t Gemini) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 type Cohere struct{ Options }
 
 // Name implements ports.TargetAdapter.
-func (t Cohere) Name() string { return or(t.Options.Name, "cohere/"+t.Model) }
+func (t Cohere) Name() string { return cmp.Or(t.Options.Name, "cohere/"+t.Model) }
 
 // Send implements ports.TargetAdapter.
 func (t Cohere) Send(ctx context.Context, conv []domain.Turn) (string, error) {

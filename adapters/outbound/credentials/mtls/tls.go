@@ -91,6 +91,18 @@ func ServerTLS(f Files, allowed []string) (*tls.Config, error) {
 // ClientTLS presents the caller's SVID and accepts only a server whose
 // SPIFFE id matches serverIDs.
 func ClientTLS(f Files, serverIDs []string) (*tls.Config, error) {
+	return clientTLS(f, serverIDs, verifyChain)
+}
+
+// peerCheck verifies a peer's chain against pool for usage and checks that
+// the peer is one of allowed: verifyChain (SPIFFE ids) or verifyPeer
+// (SPIFFE ids or DNS names, MatchIdentity).
+type peerCheck func(certs []*x509.Certificate, pool *x509.CertPool, usage x509.ExtKeyUsage, allowed []string) error
+
+// clientTLS presents the caller's certificate in f and accepts only a
+// server that check accepts as one of allowed, for server auth. The files
+// are read again on every handshake.
+func clientTLS(f Files, allowed []string, check peerCheck) (*tls.Config, error) {
 	if _, _, err := f.load(); err != nil {
 		return nil, err
 	}
@@ -100,16 +112,17 @@ func ClientTLS(f Files, serverIDs []string) (*tls.Config, error) {
 			cert, _, err := f.load()
 			return &cert, err
 		},
-		// SVIDs carry no DNS name: the chain is verified against the bundle
-		// and the peer is identified by its SPIFFE id instead, in
-		// VerifyConnection, which also runs on resumed sessions.
-		InsecureSkipVerify: true, // #nosec G402 -- full chain and id verification in VerifyConnection
+		// The chain is verified against the bundle and the peer identified
+		// by check, in VerifyConnection, which also runs on resumed
+		// sessions. Not by the dialled host name: in-cluster SVIDs carry no
+		// DNS name.
+		InsecureSkipVerify: true, // #nosec G402 -- full chain and identity verification in VerifyConnection
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			_, pool, err := f.load()
 			if err != nil {
 				return err
 			}
-			return verifyChain(cs.PeerCertificates, pool, x509.ExtKeyUsageServerAuth, serverIDs)
+			return check(cs.PeerCertificates, pool, x509.ExtKeyUsageServerAuth, allowed)
 		},
 	}, nil
 }

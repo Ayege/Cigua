@@ -23,7 +23,9 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore`, `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `SessionStore`, `ProvenanceStore`, `PlanStore` ([ADR-0040](adr/0040-flow-state-behind-ports.md)), `A2ABindingStore` ([ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)), `ReasoningItemStore` ([ADR-0049](adr/0049-reasoning-items-bound-to-session.md)), `Clock`, `IDGen` | `core/domain` |
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF, CycloneDX, PolicyReport, CLI table/JSON | domain |
-| Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker` | everything (wiring only) |
+| Shared composition | `internal/wiring` | Builds runtime components from configuration for more than one binary (guard config, policy, alerts, session keys) | everything except `cmd/` |
+| Shared helpers | `internal/commalist` | Small standard-library helpers that two or more non-core packages need, kept once instead of copied | stdlib only |
+| Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker`, `cigua-broker` | everything (wiring only) |
 
 Enforcement:
 
@@ -38,8 +40,13 @@ Enforcement:
   Inbound adapters report facts (direction, role, `domain.Origin` kinds,
   attributes) instead ([ADR-0016](adr/0016-agent-information-flow-control.md),
   amendment of 2026-12-04).
-- Use cases receive ports through constructors; wiring is manual in
-  `cmd/*/wire.go` (no DI framework).
+- Use cases receive ports through constructors; wiring is manual in `cmd/*`
+  and `internal/wiring` (no DI framework).
+- A helper is written once. Before adding one, check the standard library
+  (`cmp.Or`, `slices.Contains`, `slices.Compact`) and `internal/`; a helper
+  that two non-core packages need goes in `internal/`, and the core keeps its
+  own (it may import only `core/`). The golangci-lint `dupl` check catches
+  copied blocks.
 - Entities are serialization-agnostic; OCSF mapping lives only in
   `adapters/present/ocsf`.
 - Tests: table-driven use-case tests with `core/ports/fakes`; adapter contract

@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -27,6 +26,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 var version = "0.0.0-dev"
@@ -45,7 +45,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, log, options{listen: *listen, metrics: *metricsAddr, config: *config, tls: credentials.TLSFiles{Cert: *cert, Key: *key, Bundle: *bundle},
-		callers: splitList(*callers), audit: *audit}); err != nil {
+		callers: commalist.Split(*callers), audit: *audit}); err != nil {
 		log.Error("cigua-broker", "err", err)
 		os.Exit(1)
 	}
@@ -128,16 +128,6 @@ func needsKube(c credentials.Config) bool {
 		}
 	}
 	return false
-}
-
-func splitList(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 var _ ports.CredentialBroker = (*app.MintCredential)(nil)

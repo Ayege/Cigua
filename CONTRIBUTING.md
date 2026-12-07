@@ -44,16 +44,31 @@ invariants each area must keep; review those pull requests with the
 ## Development
 
 ```sh
-make ci            # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
-make lint          # golangci-lint v2 (depguard, gosec)
-make policy-test   # Rego unit tests
-make generate      # protobuf stubs, deepcopy, CRDs
+make build           # build the binaries into bin/ (needs Go 1.21 or later; fetches the pinned toolchain)
+make ci              # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
+make lint            # golangci-lint v2 (depguard layer rules, gosec, dupl)
+make policy-test     # Rego unit tests
+make coverage        # coverage ratchet (core, adapters)
+make fuzz            # fuzz parsers of untrusted input
+make bench-gate      # Cigua Bench regression gate (Coraza + built-in scanners)
+make docs-test       # run every user guide end to end and check its output
+make docs-serve      # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
+make generate        # protobuf stubs, deepcopy, CRDs
+make proto           # regenerate gRPC stubs (buf)
+make proto-breaking  # buf breaking against the base branch
+make plugin-images   # build the modelscan and picklescan plugin images (Docker)
+make vuln            # govulncheck on the shipped binaries
+make build-fips      # FIPS 140-3 build (make test-fips runs the tests against it)
 ```
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).
   New Python detectors start from `cigua plugin new` ([guide 10](docs/guides/10-write-a-detector-plugin.md)).
-- End to end: the suites in `hack/e2e/` (some need Docker and kind).
+- End to end: the suites in `hack/e2e/` (some need Docker and kind); what
+  each one proves is in [docs/test-suites.md](docs/test-suites.md).
+- Shared helpers: before writing a small helper, check the standard library
+  (`cmp.Or`, `slices.Contains`, `strings.Cut`) and `internal/` first. A helper
+  two packages need goes in one place, not in both.
 - README visuals: `hack/demo/start-stack.sh`, then `vhs hack/demo/tapes/<name>.tape`.
 
 ## Proposing a design change

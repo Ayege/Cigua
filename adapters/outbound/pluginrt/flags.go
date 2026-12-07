@@ -2,9 +2,9 @@ package pluginrt
 
 import (
 	"flag"
-	"strings"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials/mtls"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // TransportFlags registers the flags that say how a command reaches one
@@ -21,12 +21,7 @@ func TransportFlags(fs *flag.FlagSet, prefix string) func(PluginSpec) PluginSpec
 	return func(sp PluginSpec) PluginSpec {
 		sp.TLS, sp.Plaintext = *useTLS, *plaintext
 		sp.ClientTLS = mtls.Files{Cert: *cert, Key: *key, Bundle: *bundle}
-		sp.Identity = nil
-		for _, id := range strings.Split(*identity, ",") {
-			if id = strings.TrimSpace(id); id != "" {
-				sp.Identity = append(sp.Identity, id)
-			}
-		}
+		sp.Identity = commalist.Split(*identity)
 		return sp
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -202,7 +203,7 @@ func checkVerdict(spec *Spec, s Schema) error {
 		switch p.Name {
 		case "action":
 			e := spec.schema(p.Type.Ref)
-			action = p.Required && e != nil && e.Kind == sEnum && contains(e.Enum, "allow")
+			action = p.Required && e != nil && e.Kind == sEnum && slices.Contains(e.Enum, "allow")
 		case "reasons":
 			reasons = p.Type.Kind == kArray && p.Type.Elem.Kind == kString
 		}
@@ -211,15 +212,6 @@ func checkVerdict(spec *Spec, s Schema) error {
 		return fmt.Errorf("x-cigua-verdict needs a required `action` (an enum with allow) and `reasons` (strings)")
 	}
 	return nil
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func (p *parser) schema(name string) (Schema, error) {
@@ -251,7 +243,7 @@ func (p *parser) schema(name string) (Schema, error) {
 			}
 		}
 		for _, n := range append(required, keys(props)...) {
-			req := contains(required, n)
+			req := slices.Contains(required, n)
 			if len(s.Props) >= len(required) && req {
 				continue // already added from `required`
 			}

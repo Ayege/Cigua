@@ -74,13 +74,8 @@ func (r *PlanRegistry) Submit(ctx context.Context, p domain.Plan, replacedBy str
 	case err == nil:
 	case errors.Is(err, ports.ErrExists):
 		return got, ErrPlanExists
-	case errors.Is(err, ports.ErrLimit):
-		return p, ErrPlanLimit
-	case errors.Is(err, ports.ErrCapacity):
-		return p, ErrPlansFull
 	default:
-		r.failed("submit")
-		return p, fmt.Errorf("%w: %v", ErrPlanStore, err)
+		return p, storeErrors{Full: ErrPlansFull, Limit: ErrPlanLimit, Failed: ErrPlanStore}.wrap(err, "submit", r.OnError)
 	}
 	r.Decisions.Record(ctx, domain.DecisionEvent{Kind: domain.KindPlanSubmitted, Action: domain.ActionAllow,
 		Control: domain.ControlPolicy, Agent: got.Agent, Session: got.Session, Actor: replacedBy, Reasons: got.Tools})

@@ -19,6 +19,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 func init() { registry = append(registry, findingsCommands) }
@@ -125,7 +126,7 @@ func localQuery(ctx context.Context, env *cli.Env, collection, query string, f q
 	if err != nil {
 		return nil, err
 	}
-	cols := splitCSV(f.columns)
+	cols := commalist.Split(f.columns)
 	if len(cols) == 0 {
 		cols = viewCols
 	}
@@ -150,7 +151,7 @@ func queryLocal[T any](ctx context.Context, fs *app.FieldSet[T], st ports.Record
 	if err != nil {
 		return nil, err
 	}
-	if facets := splitCSV(f.facets); len(facets) > 0 {
+	if facets := commalist.Split(f.facets); len(facets) > 0 {
 		counts, err := st.Facets(ctx, q, facets, 0)
 		if err != nil {
 			return nil, err
@@ -212,14 +213,4 @@ func remoteQuery(ctx context.Context, env *cli.Env, collection, query string, f 
 
 func cliProduct(env *cli.Env) ocsf.Product {
 	return ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version}
-}
-
-func splitCSV(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }

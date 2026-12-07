@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -91,9 +92,9 @@ func (o *OTLP) Discover(context.Context) ([]domain.Asset, error) {
 					for _, sp := range ss.Spans {
 						a := attrs(sp.Attributes)
 						host, p := a["server.address"], a["url.path"]
-						if full := firstNonEmpty(a["url.full"], a["http.url"]); full != "" {
+						if full := cmp.Or(a["url.full"], a["http.url"]); full != "" {
 							if u, err := url.Parse(full); err == nil {
-								host, p = firstNonEmpty(host, u.Hostname()), firstNonEmpty(p, u.Path)
+								host, p = cmp.Or(host, u.Hostname()), cmp.Or(p, u.Path)
 							}
 						}
 						system := a["gen_ai.system"]
@@ -107,7 +108,7 @@ func (o *OTLP) Discover(context.Context) ([]domain.Asset, error) {
 							seen[key] = g
 						}
 						g.calls++
-						if m := firstNonEmpty(a["gen_ai.request.model"], a["gen_ai.response.model"]); m != "" {
+						if m := cmp.Or(a["gen_ai.request.model"], a["gen_ai.response.model"]); m != "" {
 							g.models[m] = true
 						}
 					}
@@ -155,13 +156,4 @@ func isLLM(host, p string) bool {
 		}
 	}
 	return false
-}
-
-func firstNonEmpty(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
