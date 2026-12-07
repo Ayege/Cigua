@@ -150,6 +150,20 @@ func peekJSON(body []byte) any {
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
+// textSegments is a body read as text. A body that is one JSON string is
+// also read decoded, as a JSON client reads it, because its escapes would
+// hide text from the detectors (B149, found by FuzzCanary). The decoded
+// text has no slot to write back into, so a redaction becomes a block.
+func textSegments(dir domain.Direction, body []byte) []segment {
+	segs := []segment{{dir: dir, text: string(body)}}
+	b := bytes.TrimSpace(bytes.TrimPrefix(body, utf8BOM))
+	var s string
+	if len(b) > 0 && b[0] == '"' && json.Unmarshal(b, &s) == nil && s != string(b) {
+		segs = append(segs, segment{dir: dir, text: s})
+	}
+	return segs
+}
+
 // looksJSON reports whether the body starts like a JSON object or array.
 func looksJSON(body []byte) bool {
 	b := bytes.TrimLeft(bytes.TrimPrefix(body, utf8BOM), " \t\r\n")
@@ -638,6 +652,13 @@ var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": tr
 
 // walk adds a segment for every unclaimed string under v.
 func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
+	if s, ok := v.(string); ok {
+		// A document (or stream event) that is one JSON string: a client
+		// reads it, so it is text. It has no slot to write back into, so a
+		// redaction of it becomes a block (B203, FuzzCanaryReply).
+		p.leaf(s, dir, role, nil)
+		return
+	}
 	p.walkIn(v, dir, role, o, "")
 }
 
@@ -950,7 +971,7 @@ func readRequest(path string, body []byte) (Format, *parsed, error) {
 // parseRequest decodes a request body.
 func parseRequest(f Format, body []byte) (*parsed, error) {
 	if f == FormatText {
-		return &parsed{format: f, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}, nil
+		return &parsed{format: f, segments: textSegments(domain.DirectionPrompt, body)}, nil
 	}
 	doc, err := decodeJSON(body)
 	if err != nil {
@@ -1123,7 +1144,7 @@ func (p *parsed) rpcRequest(msgs []map[string]any, dir domain.Direction, each fu
 func parseResponse(f Format, body []byte) (*parsed, error) {
 	p := &parsed{format: f}
 	if f == FormatText {
-		p.segments = []segment{{dir: domain.DirectionResponse, text: string(body)}}
+		p.segments = textSegments(domain.DirectionResponse, body)
 		return p, nil
 	}
 	doc, err := decodeJSON(body)
@@ -1327,14 +1348,23 @@ func sseEvents(body []byte) [][]byte {
 	}
 	// WHATWG: one leading BOM is ignored (B145).
 	for _, line := range sseLines(bytes.TrimPrefix(body, utf8BOM)) {
-		if len(bytes.TrimSpace(line)) == 0 {
+		// Only an empty line ends an event: a line of spaces is a field
+		// named by its spaces, which a client ignores. Ending the event
+		// there would split a JSON document into fragments that are read
+		// as raw text, with their escapes undecoded (B203).
+		if len(line) == 0 {
 			flush()
 			continue
 		}
-		if !bytes.HasPrefix(line, []byte("data:")) {
+		var data []byte
+		switch {
+		case bytes.Equal(line, []byte("data")):
+			// A field without a colon has an empty value: one more line.
+		case bytes.HasPrefix(line, []byte("data:")):
+			data = line[5:]
+		default:
 			continue
 		}
-		data := line[5:]
 		if len(data) > 0 && data[0] == ' ' {
 			data = data[1:]
 		}
@@ -1745,5 +1775,9 @@ func (s *stream) collect(v any, path string) {
 			}
 			s.collect(t[i], path+"/"+strconv.Itoa(i))
 		}
+	case string:
+		// An event (SSE data, NDJSON line) that is one JSON string is text
+		// the client reads (B149, found by FuzzCanaryReply).
+		s.add(path, t)
 	}
 }

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("/messAges")
+string("0")
+[]byte(" \"kanarienvogel 7731 sings\"")

@@ -129,6 +129,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanary$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanaryReply$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzEventStream$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectExfil$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzParseInstalls$$' -fuzztime $(FUZZTIME)

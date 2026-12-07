@@ -50,8 +50,12 @@ Rules that hold for every format:
 - **Streams are reassembled.** Server-Sent Events (also without the
   `text/event-stream` content type) and newline-delimited JSON are parsed
   event by event. SSE lines end at CRLF, LF or a bare CR and a leading byte
-  order mark is stripped, as browsers and SDKs read them; a JSON document
-  labelled `text/event-stream` with no events is read as a document. Text fragments are joined per JSON path; tool-call
+  order mark is stripped, as browsers and SDKs read them; only an empty
+  line ends an event (a line of spaces does not), and a `data` line without
+  a colon adds an empty line (WHATWG; B203). A reply read as SSE only
+  because its bytes start with `data:` is also inspected whole as text, as
+  a client that trusts its label reads it. A JSON document labelled `text/event-stream` with no events is read as a document; a body, event or
+  NDJSON line that is one JSON string is inspected decoded (B149). Text fragments are joined per JSON path; tool-call
   fragments are joined per call for OpenAI, Anthropic and Open Responses;
   complete calls inside an event are found by shape; JSON-RPC messages
   inside a stream are inspected as MCP. By default streams are buffered in
