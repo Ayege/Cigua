@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -574,3 +575,24 @@ func TestGrantLedger(t *testing.T) {
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
+
+// B154: a hosted tool is egress unless a toolClasses entry names server
+// "hosted"; a catch-all written for client tools does not downgrade it.
+func TestHostedToolClass(t *testing.T) {
+	classes := []domain.ToolClass{{Tool: "*", Class: domain.ClassRead}, {Server: domain.HostedServer, Tool: "mcp", Class: domain.ClassWrite}}
+	if got := hostedClass(classes, "web_fetch"); got != domain.ClassEgress {
+		t.Errorf("web_fetch under a client catch-all: %s, want egress", got)
+	}
+	if got := hostedClass(classes, "mcp"); got != domain.ClassWrite {
+		t.Errorf("an entry naming server hosted applies: %s", got)
+	}
+	f := (&ProvenanceTracker{}).Assess(context.Background(), domain.AgentPolicy{EgressDestinations: []string{"mcp.acme.example"}},
+		domain.ToolCall{Server: domain.HostedServer, Tool: "mcp", Hosted: true, Arguments: map[string]any{"server_url": "https://mcp.acme.example/sse"}})
+	if len(f.OffAllowlist) != 0 || len(f.Destinations) != 1 {
+		t.Errorf("a remote MCP server on the allowlist: %+v", f)
+	}
+	f = (&ProvenanceTracker{}).Assess(context.Background(), domain.AgentPolicy{}, domain.ToolCall{Server: domain.HostedServer, Tool: "web_search", Hosted: true})
+	if len(f.OffAllowlist) != 1 || !strings.Contains(f.OffAllowlist[0], "any destination") {
+		t.Errorf("a tool with no fixed destination reaches any host: %+v", f)
+	}
+}

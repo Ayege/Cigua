@@ -228,6 +228,9 @@ type FlowFacts struct {
 
 // Assess returns the flow facts for a call.
 func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
+	if call.Hosted {
+		return t.assessHosted(ctx, pol, call)
+	}
 	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
 	allow := normalizeHosts(pol.EgressDestinations)
@@ -293,6 +296,45 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 				f.UnexplainedNumbers = append(f.UnexplainedNumbers, p.name)
 			}
 		}
+	}
+	return f
+}
+
+// assessHosted returns the flow facts for a hosted tool a request offers
+// (B154). The developer's request chose it, so its name and arguments are
+// not matched against untrusted content; what counts is whether the
+// session read untrusted content and where the tool can send data. A tool
+// with no fixed destination (web search, web fetch, a connector) can reach
+// any host, which is never on the allowlist.
+func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
+	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
+		NoSession: call.Session == ""}
+	allow := normalizeHosts(pol.EgressDestinations)
+	for _, d := range destinations(call.Arguments) {
+		f.Destinations = append(f.Destinations, d)
+		if !hostOnAllowlist(d, allow) {
+			f.OffAllowlist = append(f.OffAllowlist, d)
+		}
+	}
+	if len(f.Destinations) == 0 {
+		anywhere := "any destination (provider-run " + call.Tool + ")"
+		f.Destinations, f.OffAllowlist = []string{anywhere}, []string{anywhere}
+	}
+	if t == nil || t.Store == nil {
+		return f
+	}
+	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
+	if call.ParentAgent != "" || call.ParentSession != "" {
+		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
+	}
+	for _, k := range keys {
+		v, err := t.Store.Lookup(ctx, k, nil, t.Clock.Now())
+		if err != nil {
+			t.failed("lookup")
+			f.StoreError, f.Untrusted = true, true
+			return f
+		}
+		f.Untrusted = f.Untrusted || v.Live&domain.LabelUntrusted != 0
 	}
 	return f
 }
@@ -592,6 +634,19 @@ func ClassOf(classes []domain.ToolClass, server, tool string) domain.ToolClassNa
 		}
 	}
 	return domain.ClassPrivileged
+}
+
+// hostedClass is a hosted tool's class: egress, since adapters report only
+// provider-run tools that can send data out, unless a toolClasses entry
+// names server "hosted" itself (a catch-all for client tools does not
+// cover them).
+func hostedClass(classes []domain.ToolClass, tool string) domain.ToolClassName {
+	for _, c := range classes {
+		if c.Server == domain.HostedServer && domain.GlobMatch(orStar(c.Tool), tool) {
+			return c.Class
+		}
+	}
+	return domain.ClassEgress
 }
 
 // nsv is a value in a hash namespace.

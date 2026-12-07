@@ -37,6 +37,10 @@ type QuarantineReconciler struct {
 	TrustDomain string
 	Recorder    events.EventRecorder // optional
 	Now         func() time.Time
+	// PolicyNamespaces are the namespaces whose AgentQuarantines count
+	// (B193); empty means DefaultPolicyNamespace. The pods they label may
+	// be in any namespace.
+	PolicyNamespaces []string
 }
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=agentquarantines,verbs=get;list;watch
@@ -49,13 +53,14 @@ func (r *QuarantineReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (c
 	if r.Now != nil {
 		now = r.Now()
 	}
-	var qs v1alpha1.AgentQuarantineList
-	if err := r.Client.List(ctx, &qs); err != nil {
+	qs, err := inNamespaces(ctx, r.Client, policyNamespaces(r.PolicyNamespaces, DefaultPolicyNamespace),
+		func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
+	if err != nil {
 		return ctrl.Result{}, err
 	}
 	live := map[string]string{} // SPIFFE id -> quarantine name
 	var next time.Duration
-	for _, q := range qs.Items {
+	for _, q := range qs {
 		if q.Spec.Until != "" {
 			until, err := time.Parse(time.RFC3339, q.Spec.Until)
 			if err == nil && !now.Before(until) {

@@ -21,13 +21,14 @@ the area's invariant stays the target. On 2026-12-06 the small fixes were
 applied (B160, B161, B163, B164, B166, B169, B171, B172, B204, and parts of
 B188 and B203), and then the medium fixes (B144–B148, B155, B156, B159,
 B179, B180, B196–B198, and part of B154), so their gaps are gone from the
-table.
+table. On 2026-12-07 the maintainer decided questions Q1 and Q3: hosted
+egress tools are decided in the request (B154, ADR-0016 amendment 3), and
+policy objects count only in the policy namespaces (B193, ADR-0047).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
 | 1 | Undecodable input is never passed through; content is inspected by default | Top-level JSON strings are not walked | B149 |
 | 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
-| 2 | Labels are decided in the core, and untrusted content taints | Holds. A hosted egress tool still runs at the provider before the guard sees the reply; refusing it by policy is a maintainer decision | B154 |
 | 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
 | 4 | Bearer token only in the `Authorization` header | Query and body tokens are not refused | B165 |

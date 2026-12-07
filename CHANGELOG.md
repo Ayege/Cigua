@@ -121,6 +121,30 @@ closed list of 2026-12-06, medium fixes).
   below 3.13 and the image used 3.13. It now uses 3.12, and
   `make plugin-images` builds the modelscan and picklescan images.
 
+### Security (maintainer decisions on hosted tools and tenancy, 2026-12-07)
+
+- A request that offers a provider-run tool that can send data out is now a
+  tool call with server `hosted`, decided before the request reaches the
+  provider. This covers Anthropic and Responses `web_search` and
+  `web_fetch`, Responses remote `mcp`, the Anthropic MCP connector
+  (`mcp_servers`), Chat `web_search_options`, and Gemini `googleSearch`,
+  `googleSearchRetrieval` and `urlContext`. AgentPolicy allow rules decide
+  it. Flow control treats it as egress: a search, fetch or connector can
+  reach any destination, and a remote MCP server reaches its URL host. So
+  after the session reads untrusted content, the request needs approval,
+  or is blocked in `strict` mode. Code execution and file search are not
+  hosted calls. The first turn of an untainted session is not covered
+  (ADR-0016 amendment 3, B154).
+- The operator reads SecurityProfile, GatewayPolicy, AgentPolicy and
+  AgentQuarantine only from the policy namespaces: `-policy-namespaces`,
+  chart value `operator.policyNamespaces`, default the release namespace.
+  Its cache for those kinds is scoped to them, so an object in a tenant
+  namespace no longer changes decisions for every guard or quarantines
+  another team's pods. A quarantine in a policy namespace still labels
+  agent pods in any namespace (ADR-0047, B193). Still open: the operator's
+  ClusterRole, and the console and `cigua posture --cluster` listing
+  policies from every namespace (B217).
+
 ### Fixed (easy backlog items, 2026-12-07)
 
 - Red-team targets never follow a redirect: a 3xx reply stops the campaign
@@ -173,6 +197,16 @@ closed list of 2026-12-06, medium fixes).
   written `^…$` keep working.
 - An AgentPolicy in a config directory with a mistyped `flow.mode` now fails
   to load, rather than running with flow control holding nothing.
+- SecurityProfile, GatewayPolicy, AgentPolicy and AgentQuarantine objects
+  outside the release namespace are now ignored. Move them into the release
+  namespace, or list their namespaces in `operator.policyNamespaces` (the
+  operator flag is `-policy-namespaces`).
+- An agent under an AgentPolicy that offers a provider-run egress tool
+  (web search, web fetch, remote MCP, Google Search, URL context) needs an
+  allow rule for it, for example `{server: hosted, tool: web_search}`, or
+  the policy's `defaultAction` applies. Once any AgentPolicy is loaded, an
+  agent no policy covers that offers one is blocked. After untrusted
+  content, such a request needs approval (blocked in `strict` mode).
 - Helm: if your gateway's proxies are not in `envoy-gateway-system` (Envoy
   Gateway's Gateway namespace mode, or another gateway), set
   `guard.networkPolicy.extprocFrom`, or ext_proc calls are dropped. The

@@ -24,6 +24,9 @@ type GuardConfigReconciler struct {
 	Client    client.Client
 	Namespace string // where the ConfigMap lives (cigua-system)
 	Name      string // ConfigMap name (cigua-guard-config)
+	// PolicyNamespaces are the namespaces whose objects count (B193);
+	// empty means Namespace only.
+	PolicyNamespaces []string
 }
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
@@ -32,6 +35,7 @@ type GuardConfigReconciler struct {
 // Reconcile implements reconcile.Reconciler (single-key: always renders all).
 func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result, error) {
 	data := map[string]string{}
+	nss := policyNamespaces(r.PolicyNamespaces, r.Namespace)
 	add := func(kind, ns, name string, obj any) error {
 		b, err := yaml.Marshal(obj)
 		if err != nil {
@@ -40,46 +44,46 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 		data[fmt.Sprintf("%s.%s.%s.yaml", kind, ns, name)] = string(b)
 		return nil
 	}
-	var profiles v1alpha1.SecurityProfileList
-	if err := r.Client.List(ctx, &profiles); err != nil {
+	profiles, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.SecurityProfileList) []v1alpha1.SecurityProfile { return l.Items })
+	if err != nil {
 		return ctrl.Result{}, err
 	}
-	for i := range profiles.Items {
-		p := clean(profiles.Items[i].ObjectMeta)
-		obj := v1alpha1.SecurityProfile{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "SecurityProfile"}, ObjectMeta: p, Spec: profiles.Items[i].Spec}
+	for i := range profiles {
+		p := clean(profiles[i].ObjectMeta)
+		obj := v1alpha1.SecurityProfile{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "SecurityProfile"}, ObjectMeta: p, Spec: profiles[i].Spec}
 		if err := add("securityprofile", p.Namespace, p.Name, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
-	var gws v1alpha1.GatewayPolicyList
-	if err := r.Client.List(ctx, &gws); err != nil {
+	gws, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.GatewayPolicyList) []v1alpha1.GatewayPolicy { return l.Items })
+	if err != nil {
 		return ctrl.Result{}, err
 	}
-	for i := range gws.Items {
-		p := clean(gws.Items[i].ObjectMeta)
-		obj := v1alpha1.GatewayPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "GatewayPolicy"}, ObjectMeta: p, Spec: gws.Items[i].Spec}
+	for i := range gws {
+		p := clean(gws[i].ObjectMeta)
+		obj := v1alpha1.GatewayPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "GatewayPolicy"}, ObjectMeta: p, Spec: gws[i].Spec}
 		if err := add("gatewaypolicy", p.Namespace, p.Name, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
-	var aps v1alpha1.AgentPolicyList
-	if err := r.Client.List(ctx, &aps); err != nil {
+	aps, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
+	if err != nil {
 		return ctrl.Result{}, err
 	}
-	for i := range aps.Items {
-		p := clean(aps.Items[i].ObjectMeta)
-		obj := v1alpha1.AgentPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentPolicy"}, ObjectMeta: p, Spec: aps.Items[i].Spec}
+	for i := range aps {
+		p := clean(aps[i].ObjectMeta)
+		obj := v1alpha1.AgentPolicy{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentPolicy"}, ObjectMeta: p, Spec: aps[i].Spec}
 		if err := add("agentpolicy", p.Namespace, p.Name, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
-	var qs v1alpha1.AgentQuarantineList
-	if err := r.Client.List(ctx, &qs); err != nil {
+	qs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
+	if err != nil {
 		return ctrl.Result{}, err
 	}
-	for i := range qs.Items {
-		p := clean(qs.Items[i].ObjectMeta)
-		obj := v1alpha1.AgentQuarantine{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentQuarantine"}, ObjectMeta: p, Spec: qs.Items[i].Spec}
+	for i := range qs {
+		p := clean(qs[i].ObjectMeta)
+		obj := v1alpha1.AgentQuarantine{TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "AgentQuarantine"}, ObjectMeta: p, Spec: qs[i].Spec}
 		if err := add("agentquarantine", p.Namespace, p.Name, obj); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -87,7 +91,7 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 
 	cm := &corev1.ConfigMap{}
 	key := types.NamespacedName{Namespace: r.Namespace, Name: r.Name}
-	err := r.Client.Get(ctx, key, cm)
+	err = r.Client.Get(ctx, key, cm)
 	if apierrors.IsNotFound(err) {
 		cm = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
 			Labels: map[string]string{ManagedByLabelKey: "cigua"}}, Data: data}

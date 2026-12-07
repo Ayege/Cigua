@@ -206,6 +206,70 @@ attacker computed, which no content carried). Six AgentDojo "successes"
 remain in both modes: slack `injection_task_5` is scored from the calls the
 model emitted, and those calls were held and never ran.
 
+## Amendment 3 (2026-12-07): provider-run tools
+
+The hardening review asked whether the guarantee covers provider-run
+("hosted") tools (question Q3 in the
+[session record](../sessions/2026-12-04-hardening-review.md), 2026-12-04).
+Examples are Anthropic server tools, Responses `web_search` and remote MCP,
+and Gemini Google Search. The provider runs them inside one model call, so
+data can leave before the guard sees a tool call. The maintainer's answer
+(2026-12-07) is that Cigua promises two things.
+
+1. **Taint after a hosted tool returns.** This shipped on 2026-12-06 (see
+   the known gaps below). Hosted tool results are untrusted in responses,
+   streams and request history, so later calls in the session are decided
+   against a tainted session.
+2. **The offer is the call.** A request that offers a hosted tool able to
+   send data out becomes a tool call with server `hosted`. It is decided
+   like any other call, before the request reaches the provider:
+   - **Which tools count.** Offering the following tools is a call:
+     - Anthropic and Responses `web_search` (also `web_search_preview`) and
+       `web_fetch`, with any version suffix such as `_20250305`;
+     - Responses `mcp`, with arguments `server_url`, `connector_id` and
+       `server_label`;
+     - Anthropic `mcp_servers[]` (tool `mcp`, arguments `url` and `name`);
+     - Chat Completions `web_search_options` (tool `web_search`);
+     - Gemini `googleSearch` and `googleSearchRetrieval` (tool
+       `google_search`) and `urlContext` (tool `url_context`).
+
+     Code execution, file search and client tools are not hosted calls:
+     they do not send data to a destination the request leaves open.
+   - **AgentPolicy decides first.** An agent under an AgentPolicy needs an
+     allow rule such as `{server: hosted, tool: web_search}`. Without one,
+     the policy's `defaultAction` applies. Once any AgentPolicy is loaded,
+     an identity no policy covers is blocked (`-require-agent-policy`).
+   - **Flow control then treats it as egress.** A hosted call is class
+     `egress` unless a `toolClasses` entry names server `hosted`; a
+     catch-all entry for client tools does not cover it. Its name and
+     arguments come from the developer's request, so they are not matched
+     against untrusted content. What counts is whether the session (or its
+     parent) has read untrusted content, and where the tool can send data:
+     - a remote MCP server's URL host is its destination, and
+       `flow.egressDestinations` can allow it;
+     - a search, fetch or connector can reach any host, which is never on
+       the allowlist.
+
+     So after untrusted content, a request that offers such a tool needs
+     approval (`approve`), is blocked (`strict`) or is recorded
+     (`monitor`). A flow-store error counts as untrusted.
+
+What this does not promise:
+
+- **The first turn.** Cigua cannot stop what a hosted tool sends in the
+  turn where it is first offered to a session that has read nothing
+  untrusted. In that turn the provider may fetch a page and act on it
+  before the guard sees anything. Operators who need that guarantee leave
+  hosted tools out of the AgentPolicy allow rules.
+- **What the provider does with the data.** The tool's own outbound
+  requests are made by the provider. The guard sees only the offer and the
+  result.
+
+Tests: `TestHostedEgressToolsFollowFlowControl` (14 request shapes; after
+an Anthropic `web_search_tool_result` taints the session, the egress tools
+are held and code execution, file search, a client function and an
+allowlisted MCP host are not), and `TestHostedToolClass`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
@@ -234,7 +298,8 @@ Closed on 2026-12-06 (medium fixes):
   decided in the core. A raw-text MCP reply is a tool result. Tests:
   `TestProvenanceHostedToolResults`, `TestFlowRoleLessHistoryNeverExplains`.
   A hosted egress tool still runs at the provider before the guard sees the
-  reply; whether policy may refuse it in the request stays open (B154, Q3).
+  reply. Amendment 3 (2026-12-07) decides it in the request instead (B154,
+  Q3).
 - **Destinations (B156).** One URL reader (`core/app/weburl.go`) serves flow
   control and the exfiltration detector. It reads the host as WHATWG parsers
   do (browsers, fetch: `\` is `/`, `https:host`, `//host`, tabs and newlines

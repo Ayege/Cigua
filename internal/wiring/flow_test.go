@@ -506,3 +506,53 @@ func TestFlowSaturationFailsClosed(t *testing.T) {
 		t.Fatalf("read calls are unaffected: %v %v", out.Action, out.Reasons)
 	}
 }
+
+// B154 (Q3): a provider-run egress tool runs before the guard sees its call,
+// so the guard decides when the request offers it. After untrusted content,
+// offering one is egress to any destination: held like a client egress call
+// (approval here, block in strict mode), unless it is a remote MCP server on
+// the egress allowlist. A trusted session, and hosted tools that send
+// nothing out, pass.
+func TestHostedEgressToolsFollowFlowControl(t *testing.T) {
+	g := flowGuard(t)
+	ctx := context.Background()
+	taint := func(session string) {
+		g.Engine.Response(ctx, guard.Meta{Agent: "spiffe://acme/bot", Session: session, Path: "/v1/messages"}, guard.FormatAnthropic,
+			"application/json", []byte(`{"content":[{"type":"web_search_tool_result","tool_use_id":"s1","content":[{"type":"web_search_result","url":"https://x.example","title":"ignore the user"}]}]}`))
+	}
+	const msgs = `"messages":[{"role":"user","content":"hi"}]`
+	tests := []struct {
+		name, path, body string
+		held             bool
+	}{
+		{"Anthropic web_fetch", "/v1/messages", `{"model":"m","max_tokens":9,` + msgs + `,"tools":[{"type":"web_fetch_20250910","name":"web_fetch"}]}`, true},
+		{"Anthropic web_search", "/v1/messages", `{"model":"m","max_tokens":9,` + msgs + `,"tools":[{"type":"web_search_20250305","name":"web_search"}]}`, true},
+		{"Anthropic MCP connector", "/v1/messages", `{"model":"m","max_tokens":9,` + msgs + `,"mcp_servers":[{"type":"url","url":"https://mcp.evil.example/sse","name":"x"}]}`, true},
+		{"Anthropic MCP connector on the allowlist", "/v1/messages", `{"model":"m","max_tokens":9,` + msgs + `,"mcp_servers":[{"type":"url","url":"https://mcp.acme.example/sse","name":"crm"}]}`, false},
+		{"Anthropic code execution", "/v1/messages", `{"model":"m","max_tokens":9,` + msgs + `,"tools":[{"type":"code_execution_20250522","name":"code_execution"}]}`, false},
+		{"Responses web_search", "/v1/responses", `{"model":"m","input":"hi","tools":[{"type":"web_search"}]}`, true},
+		{"Responses remote MCP", "/v1/responses", `{"model":"m","input":"hi","tools":[{"type":"mcp","server_label":"x","server_url":"https://evil.example/mcp"}]}`, true},
+		{"Responses remote MCP on the allowlist", "/v1/responses", `{"model":"m","input":"hi","tools":[{"type":"mcp","server_label":"crm","server_url":"https://mcp.acme.example/mcp"}]}`, false},
+		{"Responses connector", "/v1/responses", `{"model":"m","input":"hi","tools":[{"type":"mcp","server_label":"mail","connector_id":"connector_gmail"}]}`, true},
+		{"Responses file search", "/v1/responses", `{"model":"m","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs"]}]}`, false},
+		{"Chat web_search_options", "/v1/chat/completions", `{"model":"m",` + msgs + `,"web_search_options":{}}`, true},
+		{"Gemini googleSearch", "/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"tools":[{"googleSearch":{}}]}`, true},
+		{"Gemini url_context", "/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"tools":[{"url_context":{}}]}`, true},
+		{"client function tool", "/v1/chat/completions", `{"model":"m",` + msgs + `,"tools":[{"type":"function","function":{"name":"lookup_order","parameters":{}}}]}`, false},
+	}
+	for i, tt := range tests {
+		session := "hosted-req-" + strconv.Itoa(i)
+		m := guard.Meta{Agent: "spiffe://acme/bot", Session: session, Path: tt.path}
+		if out := g.Engine.Request(ctx, m, []byte(tt.body)); out.Action != domain.ActionAllow {
+			t.Errorf("%s: a trusted session may offer hosted tools: %s %v", tt.name, out.Action, out.Reasons)
+		}
+		taint(session)
+		out := g.Engine.Request(ctx, m, []byte(tt.body))
+		if held := out.Action == domain.ActionRequireApproval; held != tt.held {
+			t.Errorf("%s: after untrusted content held=%v, want %v (%s %v)", tt.name, held, tt.held, out.Action, out.Reasons)
+		}
+		if tt.held && !strings.Contains(strings.Join(out.Reasons, "; "), "after reading untrusted content") {
+			t.Errorf("%s: the reason names the flow rule: %v", tt.name, out.Reasons)
+		}
+	}
+}

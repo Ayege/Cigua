@@ -125,7 +125,8 @@ func TestGuardConfigRendersConfigMap(t *testing.T) {
 	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "cigua-system"}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
 	ap := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "support", Namespace: "agents"}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://x/*"}}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(prof, ap).Build()
-	r := &GuardConfigReconciler{Client: c, Namespace: "cigua-system", Name: "cigua-guard-config"}
+	// "agents" is a second policy namespace (B193): its AgentPolicy counts.
+	r := &GuardConfigReconciler{Client: c, Namespace: "cigua-system", Name: "cigua-guard-config", PolicyNamespaces: []string{"cigua-system", "agents"}}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{}); err != nil {
 		t.Fatal(err)
 	}

@@ -49,3 +49,4 @@ new ADR that supersedes it and update the old one's status.
 | [0044](0044-session-identity.md) | Session identity the agent cannot choose | Proposed |
 | [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Proposed |
 | [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Proposed |
+| [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |

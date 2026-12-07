@@ -20,6 +20,8 @@ Closed on 2026-12-07 (follow-ups from the medium fixes): B211 the modelscan imag
 
 Closed on 2026-12-07 (easy backlog items): B72 red-team targets never follow a redirect (a 3xx stops the campaign as an unusable target, and the error shows the `Location` without its query string); B75 `cigua redteam profile` stops with exit 2 at the first unusable-target error; B84 guard shutdown waits up to 10 s for queued quarantine releases before the publishers close; B95 Model Armor no longer claims CG-PI-002; B100 the `kind` field lists `alert_delivered` and `alert_delivery_failed`; B101 the `AlertNotifier` comment describes per-channel retries and `domain.AlertDeliveryError`; B121 every HTTP server has a 2-minute `IdleTimeout`; B122 the Python `CiguaScan` has `close()` and works as a context manager; B124 the SIEM configs use the `webhook_event` receiver (the SIEM e2e passes on the pinned collector 0.166.0); B135 the credentials status box is current; B168 a broker error is logged and the agent gets a fixed reason; B175 `Admit` refuses a digest that is not `sha256:` and 64 lowercase hex characters; B215 the four unemitted event types are marked reserved in `ocsf.go` and the architecture page; B52 the admission e2e pins cosign v3.1.6. Already done: B77 (the chart's guard Role has `update` on `agentquarantines`). Stale notes closed: B63 (no caller of the old signatures is left), B70 (comment-only, already corrected), B76 (disk space on one machine), B107 and B110 (missing scratch files from an earlier run), B108 (the two commits are no longer in the history), B114 (a note that a file did not need changing). Narrowed: B133 (the repeated "scanner X failed" reason and the ignored table write error are fixed).
 
+Closed on 2026-12-07 (maintainer decisions Q1 and Q3 of the hardening review): B154 a request that offers a provider-run egress tool (web search, web fetch, remote MCP, Gemini Google Search and URL context) is a call with server `hosted`, decided by AgentPolicy and by flow control as egress (ADR-0016 amendment 3); B193 the operator reads SecurityProfile, GatewayPolicy, AgentPolicy and AgentQuarantine from the policy namespaces only, with a scoped cache (ADR-0047). The rest of B193 is B217.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -194,7 +196,7 @@ Suggested order:
 1. B188, the guard edge: mTLS (its NetworkPolicy shipped on 2026-12-06).
 2. B158, B162 and B191: client-set policy inputs.
 3. B178, B43 and B185: the rest of ADR-0046 (mTLS to plugins, `checked_ids`, `uninspected`).
-4. B154's open question (Q3) and B193, once decided.
+4. B217: the rest of the tenancy model (ADR-0047).
 5. The rest.
 
 | # | Item | Why it matters | Next step |
@@ -204,7 +206,6 @@ Suggested order:
 | B151 | No JSON depth budget (S-PAR-8, A) | SEC-04 names "decode depth", but the walkers recurse to `encoding/json`'s 10,000 levels | Add a depth limit that applies the failure mode, or drop "decode depth" from SEC-04 |
 | B152 | Only the first `Content-Encoding` header line is read (S-PAR-9) | `extproc/server.go:207-219` returns the first non-empty value (T100) | Merge repeated header lines, with a test |
 | B153 | Upgrade and CONNECT are not refused explicitly (S-PAR-10, A) | `extproc/server.go:103-126`; `proxy/proxy.go:41` | Refuse `Upgrade`, `:protocol` and CONNECT |
-| B154 | Hosted egress tools cannot be refused by policy (S-IFC-1, narrowed on 2026-12-06) | Provider-run tool results are now untrusted in responses, streams and request history (T193). A hosted tool that sends data out (web fetch, remote MCP) still runs on the provider before the guard sees the reply, so labelling cannot stop it. | Whether policy may refuse hosted egress tools in the request is a maintainer decision (session record, Q3) |
 | B157 | Argument keys are not hashed or parsed for destinations (S-IFC-4, A) | `flow.go:446-448`, `:993` | Walk the keys of free-form maps the same way as values |
 | B158 | The client picks the flow session and the grant budget's session (S-IFC-5, S-CON-2) | `x-cigua-session` (`extproc/server.go:181`) starts a clean session. `maxCalls` counts per (grant, agent, session) (`grants.go:207-208`; `kubestate.go:345`, A), so a new id resets it. The field doc (`agent_types.go:43`) and the `--max-calls` help say "maximum calls". | [ADR-0044](adr/0044-session-identity.md) (proposed) |
 | B162 | The MCP server name comes from a client header (S-ID-6) | `guard.go:451-455`, `protocol.go:875`: `tools/call` names no server, so the guard uses `x-cigua-peer` or `:authority`, and AgentPolicy matches on that | [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md) (proposed) |
@@ -228,7 +229,6 @@ Suggested order:
 | B190 | `guard.identityHeader` is on by default (S-ID-5) | `deploy/helm/cigua/values.yaml:39`, while T9 says to use it only when the gateway overwrites the header. Whether Envoy Gateway's `claimToHeaders` removes a client copy depends on the Envoy version (fixed in 1.40.0). | Maintainer decision: default off, or document the Envoy floor |
 | B191 | Client-set `x-cigua-*` headers steer policy (S-ID-12) | Route, session, parent session, peer and grounding come from the client unless the gateway overwrites them (`extproc/server.go:175-188`). The Envoy Gateway example sets `x-cigua-route` with an HTTPRoute filter, which may be applied after ext_proc (P). Extends B57. | ADR-0043 (proposed), plus an e2e test on every shipped gateway config |
 | B192 | SPIFFE ids are not validated (S-ID-7, A) | `core/domain/glob.go:9-24`, `internal/wiring/guard.go:370`: case, `.` and `..` segments, a trailing `/` and percent-encoding all pass, and an empty identity or `agents: []` is not refused | Validate at load and at match |
-| B193 | Namespaced objects apply cluster-wide (S-OP-1 to S-OP-3) | `adapters/inbound/k8s/guardconfig.go:44,55,66,77` lists policies from every namespace. `k8s/quarantine.go:52,71` labels pods in every namespace. The operator's ConfigMap, pod-patch and Workflow rights are cluster-wide (`files/role.yaml:7-64`, A), and its cache is not scoped (T200). | Maintainer decision on the tenancy model first. Then either read policies from the policy namespace only, or let an object match only identities in its own namespace |
 | B194 | One invalid object freezes config updates (S-OP-4, A) | `loadSnapshot` | Skip the invalid object and emit an event |
 | B195 | CRD fields lack length and item bounds (S-OP-5, A) | `api/v1alpha1/types.go` | Add `maxLength`, `maxItems` and CEL rules |
 | B199 | agent-config-scanner evasions (S-PLG-6, A) | The 5-match cap (`rules.go:215-218`), decoys in backticks, VS and U+3164 splits (`structure.go:407`), and `npx.cmd` and `cmd /c` launchers that are not unwrapped (`mcp.go:315-320`) | Keep the cap from hiding findings, unwrap launchers, and share the normalizer (B186) |
@@ -242,6 +242,7 @@ Suggested order:
 | B208 | Encrypted reasoning items are not bound to a model and session | They can be replayed into another model (research A38) | Maintainer decision (session record, Q5) |
 | B209 | A2A `contextId` and `taskId` are not bound to the caller | Research A26 | Bind them, with a test |
 | B210 | The catalog maps OWASP LLM 2025 only | The OWASP Top 10 for LLM Applications 2026 (2026-08-03) and new MITRE ATLAS techniques (AML.T0110 and others) are not mapped | Add 2026 columns, and keep 2025 for existing reports |
+| B217 | The rest of the tenancy model (S-OP-1 to S-OP-3, after ADR-0047) | Policy objects are read from the policy namespaces only since 2026-12-07, but the operator's ConfigMap, pod-patch and Workflow rights are still a ClusterRole (`files/role.yaml`, A). The console (`consoledata.go:224`) and `cigua posture --cluster` (`inventory/k8s.go:92`) still list `AgentPolicy` objects from every namespace, so their posture can count a policy that the guard ignores. | Scope the ConfigMap right to the release namespace with a Role, and read policies in the console and inventory through the same `-policy-namespaces` setting |
 
 ## C4 model review (2026-12-07)
 
