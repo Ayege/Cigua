@@ -48,8 +48,10 @@ func main() {
 	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only")
 	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
-	var policyDirs, credRoutes stringList
-	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
+	var policyDirs, policyKeys, credRoutes stringList
+	flag.Var(&policyDirs, "policy-dir", "extra Rego directory, signed with `cigua policy sign` (repeatable; reloaded when it changes)")
+	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign -policy-dir bundles (repeatable)")
+	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in /readyz)")
 	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")
 	brokerID := flag.String("broker-id", "", "SPIFFE id the broker must present")
 	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker)")
@@ -61,7 +63,7 @@ func main() {
 	auditKey := flag.String("audit-key", "", "private key PEM: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries")
 	auditEvery := flag.Duration("audit-checkpoint-every", 5*time.Minute, "how often the audit log is checkpointed (with -audit-key)")
 	rekorURL := flag.String("rekor", "", "Rekor URL: anchor every audit checkpoint in the transparency log")
-	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
+	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config and policy directories are checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
@@ -89,7 +91,8 @@ func main() {
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		StoreDir: *storeDir, Retention: *retention,
-		ConfigDir: *config, PluginsFile: *plugins, PolicyDirs: policyDirs, DefaultProfile: *profile,
+		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
+		PolicyDirs: policyDirs, PolicyTrust: wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned},
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
@@ -101,6 +104,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer g.Close()
+	for _, b := range g.PolicyStatus().Bundles {
+		if b.Signed {
+			log.Info("policy directory verified", "dir", b.Dir, "signer", b.Signer, "signed_at", b.SignedAt, "files", b.Files)
+		} else {
+			log.Warn("policy directory runs without a verified signature (coverage gap CG-POS-027)", "dir", b.Dir, "why", b.Unsigned)
+		}
+	}
 
 	if *brokerURL != "" {
 		if err := wireBroker(g.Engine, *brokerURL, *brokerID, credentials.TLSFiles{Cert: *svidCert, Key: *svidKey, Bundle: *svidBundle}, credRoutes); err != nil {
@@ -137,7 +147,7 @@ func main() {
 	}
 	go func() { _ = gs.Serve(lis) }()
 
-	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked}
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Ready: g.Readiness}
 	if g.Store != nil {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
 			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}
@@ -164,8 +174,9 @@ func main() {
 	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() { _ = metSrv.ListenAndServe() }()
 
-	// Hot reload: the operator renders CRDs into the ConfigMap mounted at --config.
-	if *config != "" {
+	// Hot reload: the operator renders CRDs into the ConfigMap mounted at
+	// --config, and signed policy bundles into the one at --policy-dir.
+	if *config != "" || len(policyDirs) > 0 {
 		go func() {
 			t := time.NewTicker(*reloadEvery)
 			defer t.Stop()
@@ -178,6 +189,13 @@ func main() {
 						log.Error("config reload rejected; keeping previous configuration", "err", err)
 					} else if changed {
 						log.Info("configuration reloaded", "profiles", len(g.Current().Profiles), "agent_policies", len(g.Current().AgentPolicies))
+					}
+					if changed, err := g.ReloadPolicy(); err != nil {
+						log.Error("policy reload rejected; keeping the policy bundles in effect", "reason", g.PolicyStatus().LastReason, "err", err)
+					} else if changed {
+						for _, b := range g.PolicyStatus().Bundles {
+							log.Info("policy directory reloaded", "dir", b.Dir, "signed", b.Signed, "signer", b.Signer, "signed_at", b.SignedAt, "unsigned", b.Unsigned)
+						}
 					}
 				}
 			}

@@ -21,9 +21,23 @@ const (
 
 // Posture ids for coverage gaps.
 const (
-	IDDetectionOnly domain.DetectionID = "CG-POS-020" // critical id relies on detection only
-	IDNotCovered    domain.DetectionID = "CG-POS-021" // enabled id not covered or below target
+	IDDetectionOnly  domain.DetectionID = "CG-POS-020" // critical id relies on detection only
+	IDNotCovered     domain.DetectionID = "CG-POS-021" // enabled id not covered or below target
+	IDUnsignedPolicy domain.DetectionID = "CG-POS-027" // policy directory runs without a verified signature
 )
+
+// UnsignedPolicyFinding is the coverage gap of a policy directory that runs
+// without a verified signature (--allow-unsigned-policy, ADR-0045): its
+// rules decide, and nothing shows they are the reviewed ones (T5). why says
+// what is missing.
+func UnsignedPolicyFinding(dir, why string) domain.Finding {
+	return domain.Finding{DetectionID: IDUnsignedPolicy, Title: "Policy directory runs without a verified signature",
+		Category: domain.CategoryPosture, Severity: domain.SeverityHigh, Source: "policy-loader",
+		Resource: domain.Resource{Kind: "policy-directory", Name: dir},
+		Message:  "policy directory " + dir + " runs without a verified signature (" + why + "; --allow-unsigned-policy)",
+		Remediation: "sign the directory with `cigua policy sign`, configure the trusted key (--policy-key, chart guard.policyBundle) " +
+			"and remove --allow-unsigned-policy"}
+}
 
 // CoverageSource is something that can produce a detection id: a detector
 // plugin, a built-in rule or a scanner, with the version that runs.

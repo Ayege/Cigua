@@ -80,7 +80,10 @@ violations contains {"message": sprintf("MCP server %q is not pinned", [f.attrib
 	f.detection_id == "CG-SC-010"
 }
 EOF
-run_expect 1 ./bin/cigua ci "$D" --policy-dir "$D/policies" --sarif "$D/cigua.sarif"
+run_expect 2 ./bin/cigua ci "$D" --policy-dir "$D/policies" --sarif "$D/cigua.sarif"
+contains "not signed: no bundle.dsse; sign it with \`cigua policy sign\` or pass --allow-unsigned-policy"
+run_expect 1 ./bin/cigua ci "$D" --policy-dir "$D/policies" --allow-unsigned-policy --sarif "$D/cigua.sarif"
+contains "WARNING: policy directory $D/policies runs without a verified signature (no bundle.dsse; --allow-unsigned-policy) (CG-POS-027)"
 contains "low       CG-SC-010  "
 contains ".mcp.json:7  agent-config  MCP server \"github\": image ghcr.io/github/github-mcp-server:v0.9.0 is not pinned by digest"
 contains "RESULT: FAIL"
@@ -111,15 +114,33 @@ contains "PASS data.cigua.custom_test.test_unpinned_server_is_a_violation"
 contains "PASS data.cigua.custom_test.test_other_findings_are_ignored"
 contains " tests, 0 failed"
 
+step "6b. sign the rules"
+K="$WORK/my-agent-keys"
+mkdir -p "$K"
+run_expect 0 ./bin/cigua keygen --out "$K/policy"
+run_expect 0 ./bin/cigua policy sign "$D/policies" --key "$K/policy.key"
+contains "signed $D/policies (2 files, manifest sha256:"
+contains "/policies/bundle.dsse"
+run_expect 0 ./bin/cigua policy verify "$D/policies" --key "$K/policy.pub"
+contains "OK $D/policies: 2 files signed by key "
+run_expect 1 ./bin/cigua ci "$D" --policy-dir "$D/policies" --policy-key "$K/policy.pub" --sarif ""
+lacks "WARNING"
+contains '  - custom rule: MCP server "github" is not pinned'
+cp "$D/policies/pin_mcp.rego" "$WORK/pin_mcp.rego.orig"
+sed -i.bak 's/not pinned/unpinned/' "$D/policies/pin_mcp.rego" && rm -f "$D/policies/pin_mcp.rego.bak"
+run_expect 2 ./bin/cigua ci "$D" --policy-dir "$D/policies" --policy-key "$K/policy.pub" --sarif ""
+contains "contents do not match the signed manifest: changed: pin_mcp.rego"
+cp "$WORK/pin_mcp.rego.orig" "$D/policies/pin_mcp.rego"
+
 step "7. choose your outputs"
-run_expect 0 bash -c "GITHUB_STEP_SUMMARY='$D/summary.md' ./bin/cigua ci '$D' --policy-dir '$D/policies' --sarif '' > /dev/null; cat '$D/summary.md'"
+run_expect 0 bash -c "GITHUB_STEP_SUMMARY='$D/summary.md' ./bin/cigua ci '$D' --policy-dir '$D/policies' --policy-key '$K/policy.pub' --sarif '' > /dev/null; cat '$D/summary.md'"
 contains "## Cigua scan ❌ failed"
 contains 'Profile `default`, fail on `high`.'
 contains "| 0 | 0 | 0 | 1 |"
 contains '- custom rule: MCP server "github" is not pinned'
 run_expect 0 ./bin/cigua scan --no-fail --format sarif -o "$D/report.sarif" "$D"
 [ -s "$D/report.sarif" ] || fail "scan -o wrote nothing"
-run_expect 1 ./bin/cigua ci "$D" --policy-dir "$D/policies" --sarif "" --ocsf "$D/findings.ocsf.jsonl"
+run_expect 1 ./bin/cigua ci "$D" --policy-dir "$D/policies" --policy-key "$K/policy.pub" --sarif "" --ocsf "$D/findings.ocsf.jsonl"
 [ "$(wc -l < "$D/findings.ocsf.jsonl" | tr -d ' ')" = 1 ] || fail "want one OCSF line"
 
 step "8. scan before each commit"
@@ -146,7 +167,7 @@ fi
 
 step "9. GitHub Actions wraps cigua ci"
 grep -q 'args=(ci "$IN_PATH" --sarif "$IN_SARIF")' actions/scan/action.yml || fail "actions/scan no longer runs cigua ci"
-for input in path profile plugins policy-dir sarif upload-sarif intel intel-fail-on; do
+for input in path profile plugins policy-dir policy-key allow-unsigned-policy sarif upload-sarif intel intel-fail-on; do
   grep -qE "^  ${input}:" actions/scan/action.yml || fail "actions/scan lacks input $input"
 done
 

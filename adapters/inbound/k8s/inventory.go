@@ -87,7 +87,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 			ns = l.Fallback
 		}
 		obj := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: assetName(a), Namespace: ns,
-			Labels: map[string]string{ManagedByLabelKey: "cigua", "cigua.dev/asset-kind": string(a.Kind)}},
+			Labels: map[string]string{ManagedByLabelKey: ManagedByValue, "cigua.dev/asset-kind": string(a.Kind)}},
 			Spec: v1alpha1.AIAssetSpec{Kind: string(a.Kind), Name: a.Name, Location: a.Location, Digest: a.Digest, Source: a.Source, Properties: a.Properties}}
 		keep[ns+"/"+obj.Name] = true
 		var cur v1alpha1.AIAsset
@@ -113,7 +113,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	}
 	// Remove assets that disappeared.
 	var all v1alpha1.AIAssetList
-	if err := l.Client.List(ctx, &all, client.MatchingLabels{ManagedByLabelKey: "cigua"}); err != nil {
+	if err := l.Client.List(ctx, &all, client.MatchingLabels{ManagedByLabelKey: ManagedByValue}); err != nil {
 		return err
 	}
 	for i := range all.Items {

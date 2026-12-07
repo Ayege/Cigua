@@ -201,7 +201,7 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "profile:", err)
 		return 2
 	}
-	uc, source, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	uc, source, err := scanEngine(env, sf.plugins, sf.policy)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

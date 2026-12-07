@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/conformance/verify"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func init() { registry = append(registry, coreCommands) }
@@ -27,6 +29,8 @@ func coreCommands() []cli.Command {
 		}},
 		{Name: "catalog", Summary: "list detection ids (OWASP / ATLAS / OCSF mappings)", Run: runCatalog},
 		{Name: "policy test", Summary: "run Rego unit tests (bundle + --policy-dir)", Run: runPolicyTest},
+		{Name: "policy sign", Summary: "sign a policy directory: write bundle.dsse over the digest of every file (ADR-0045)", Run: runPolicySign},
+		{Name: "policy verify", Summary: "verify a policy directory against its bundle.dsse and compile it, as the guard loads it", Run: runPolicyVerify},
 		{Name: "plugin verify", Summary: "run the conformance kit against a Detector plugin", Run: runPluginVerify},
 	}
 }
@@ -80,6 +84,68 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 	if failed > 0 {
 		return 1
 	}
+	return 0
+}
+
+// runPolicySign writes DIR/bundle.dsse: a DSSE envelope over the SHA-256 of
+// every other file in DIR, signed with an ECDSA P-256 key (`cigua keygen`).
+func runPolicySign(ctx context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "policy sign")
+	key := fs.String("key", "", "private key PEM (required)")
+	dirs, err := cli.Parse(fs, args)
+	if err != nil || len(dirs) != 1 || *key == "" {
+		fmt.Fprintln(env.Err, "usage: cigua policy sign DIR --key signing.key")
+		return 2
+	}
+	priv, err := loadPriv(*key)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	pd, err := attest.ReadPolicyDir(dirs[0])
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	st := attest.PolicyStatement(pd, time.Now().UTC().Truncate(time.Second))
+	e, err := (&attest.Signer{Private: priv}).Sign(ctx, st)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	out := filepath.Join(dirs[0], attest.PolicyEnvelopeFile)
+	if err := writeEnvelope(env, e, out); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	fmt.Fprintf(env.Out, "signed %s (%d files, manifest sha256:%s) -> %s\n", dirs[0], len(pd.Files), st.Subjects[0].Digest["sha256"][:12], out)
+	return 0
+}
+
+// runPolicyVerify checks DIR the way the guard loads it: the envelope
+// verifies with a trusted key, the files match it, and the rules compile.
+func runPolicyVerify(_ context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "policy verify")
+	var keys cli.StringList
+	fs.Var(&keys, "key", "trusted public key PEM (repeatable, required)")
+	dirs, err := cli.Parse(fs, args)
+	if err != nil || len(dirs) != 1 || len(keys) == 0 {
+		fmt.Fprintln(env.Err, "usage: cigua policy verify DIR --key signer.pub")
+		return 2
+	}
+	trust := wiring.PolicyTrust{Keys: keys}
+	if _, err := trust.Verifier(); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	d, err := wiring.LoadPolicy(dirs, trust)
+	if err != nil {
+		fmt.Fprintf(env.Out, "FAIL %s: %v\n", dirs[0], err)
+		return 1
+	}
+	b := d.Bundles()[0]
+	fmt.Fprintf(env.Out, "OK %s: %d files signed by %s at %s (manifest %s); the rules compile\n",
+		dirs[0], b.Files, b.Signer, b.SignedAt.UTC().Format(time.RFC3339), b.Digest)
 	return 0
 }
 

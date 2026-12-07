@@ -112,6 +112,21 @@ func TestLockedAPIRefusesCallsButAnswersHealth(t *testing.T) {
 	}
 }
 
+// TestReadyzDetails (ADR-0045): /readyz answers 200 without a key, with the
+// details the guard supplies; status is always "ready" and cannot be
+// overridden by a detail.
+func TestReadyzDetails(t *testing.T) {
+	srv, _ := approvalAPI(t, &API{Locked: true, Ready: func() map[string]any {
+		return map[string]any{"status": "broken", "policy": map[string]any{"last_rejected": map[string]any{"reason": "contents"}}}
+	}})
+	code, out := do(t, srv, "GET", "/readyz", "", "")
+	pol, _ := out["policy"].(map[string]any)
+	rej, _ := pol["last_rejected"].(map[string]any)
+	if code != http.StatusOK || out["status"] != "ready" || rej["reason"] != "contents" {
+		t.Fatalf("readyz: %d %v", code, out)
+	}
+}
+
 func TestAPIKeyRequired(t *testing.T) {
 	srv, _ := approvalAPI(t, &API{APIKeys: []string{"legacy"}})
 	if code, _ := do(t, srv, "POST", "/v1/scan", "", `{"content":"x"}`); code != http.StatusUnauthorized {

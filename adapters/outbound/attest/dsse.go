@@ -96,25 +96,33 @@ func (s *Signer) Sign(_ context.Context, st domain.Statement) (domain.Envelope, 
 // Verify implements ports.AttestationSigner: at least one signature must
 // verify against a trusted key.
 func (s *Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, error) {
-	if e.PayloadType != PayloadType {
-		return domain.Statement{}, fmt.Errorf("unexpected payload type %q", e.PayloadType)
-	}
 	keys := append([]*ecdsa.PublicKey{}, s.Trusted...)
 	if s.Private != nil {
 		keys = append(keys, &s.Private.PublicKey)
 	}
+	st, _, err := verifyKeys(e, keys)
+	return st, err
+}
+
+// verifyKeys checks that at least one signature of e verifies against one
+// of keys, and returns the statement and the key that verified.
+func verifyKeys(e domain.Envelope, keys []*ecdsa.PublicKey) (domain.Statement, *ecdsa.PublicKey, error) {
+	if e.PayloadType != PayloadType {
+		return domain.Statement{}, nil, fmt.Errorf("unexpected payload type %q", e.PayloadType)
+	}
 	if len(keys) == 0 {
-		return domain.Statement{}, errors.New("no trusted keys configured")
+		return domain.Statement{}, nil, errors.New("no trusted keys configured")
 	}
 	h := sha256.Sum256(PAE(e.PayloadType, e.Payload))
 	for _, sig := range e.Signatures {
 		for _, k := range keys {
 			if ecdsa.VerifyASN1(k, h[:], sig.Sig) {
-				return UnmarshalStatement(e.Payload)
+				st, err := UnmarshalStatement(e.Payload)
+				return st, k, err
 			}
 		}
 	}
-	return domain.Statement{}, errors.New("no signature verified against a trusted key")
+	return domain.Statement{}, nil, errors.New("no signature verified against a trusted key")
 }
 
 type envelopeJSON struct {
