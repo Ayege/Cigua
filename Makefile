@@ -131,6 +131,7 @@ fuzz:
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanary$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanaryReply$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzEventStream$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/extproc/ -run '^$$' -fuzz '^FuzzXFCC$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectExfil$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzParseInstalls$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDetectCodeSafety$$' -fuzztime $(FUZZTIME)

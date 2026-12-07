@@ -1,4 +1,7 @@
 # In-cluster network intercept e2e: Envoy Gateway -> ext_proc cigua-guard -> mock LLM.
+# Content inspection only. The route reaches the guard as the xds.route_name
+# attribute (ADR-0043), never as a header: an HTTPRoute RequestHeaderModifier
+# is applied in Envoy's router, after ext_proc has seen the request.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: mockllm, namespace: cigua-system}
@@ -32,9 +35,6 @@ spec:
   parentRefs: [{name: ai-gateway}]
   rules:
     - matches: [{path: {type: PathPrefix, value: /v1}}]
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier: {set: [{name: x-cigua-route, value: chat}, {name: x-cigua-agent, value: "spiffe://cluster.local/ns/ai/sa/bot"}]}
       backendRefs: [{name: mockllm, port: 8099}]
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -46,4 +46,4 @@ spec:
     - backendRefs: [{name: cigua-guard, port: 9002}]
       failOpen: false
       messageTimeout: 30s
-      processingMode: {request: {body: Buffered}, response: {body: Buffered}}
+      processingMode: {request: {body: Buffered, attributes: [xds.route_name]}, response: {body: Buffered}}

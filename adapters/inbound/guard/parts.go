@@ -85,7 +85,7 @@ func mediaOr(t string) string {
 
 func contentFor(m Meta) domain.Content {
 	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionToolCall, Protocol: domain.ProtocolMCP,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}}
+		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
 }
 
 // quarantined returns the refusal for a quarantined identity.

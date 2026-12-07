@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -36,7 +35,7 @@ import (
 var version = "0.0.0-dev"
 
 func main() {
-	extprocAddr := flag.String("extproc", ":9002", "Envoy ext_proc gRPC listen address")
+	extprocAddr := flag.String("extproc", ":9002", "Envoy ext_proc gRPC listen address (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext")
 	httpAddr := flag.String("http", ":8080", "Scan API listen address")
 	metricsAddr := flag.String("metrics", ":9090", "Prometheus metrics listen address")
 	config := flag.String("config", "", "directory of SecurityProfile/GatewayPolicy/AgentPolicy YAML")
@@ -47,12 +46,15 @@ func main() {
 	noResp := flag.Bool("no-response-inspection", false, "inspect requests only")
 	retain := flag.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only")
-	identityHeader := flag.String("identity-header", "", "trusted header with the caller identity when no mTLS/XFCC (gateway must set it)")
+	identityHeader := flag.String("identity-header", "", "header with the caller identity when no XFCC (the gateway must overwrite it); read only from the authenticated gateway")
+	gatewayIDs := flag.String("gateway-id", "", "SPIFFE id the gateway's client certificate must carry (comma-separated; a trailing * matches any suffix): ext_proc is served with mTLS using -svid-cert/-svid-key, client certificates are verified against -svid-bundle, and only that peer's identity and x-cigua-* headers are read (ADR-0042)")
+	insecureExtproc := flag.Bool("insecure-extproc-plaintext", false, "serve ext_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists")
+	trustGatewayHeaders := flag.Bool("trust-gateway-headers", false, "read x-cigua-route and x-cigua-peer from the authenticated gateway where Envoy sends no xds.route_name or xds.cluster_name attribute (ADR-0043)")
 	var policyDirs, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory (repeatable)")
 	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")
 	brokerID := flag.String("broker-id", "", "SPIFFE id the broker must present")
-	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker)")
+	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker, and ext_proc with -gateway-id)")
 	svidKey := flag.String("svid-key", "", "guard X.509-SVID key")
 	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle")
 	stateBackend := flag.String("state", "memory", "where approvals, runtime grants and runtime quarantines live: memory (one replica) or kubernetes (shared by every replica; needs RBAC)")
@@ -123,18 +125,30 @@ func main() {
 		log.Warn("the Scan API is unauthenticated", "listen", *httpAddr)
 	}
 
-	gs := grpc.NewServer()
-	ep := extproc.New(g.Engine, sys.IDGen{})
-	ep.InspectResponses = !*noResp
-	ep.IdentityHeader = *identityHeader
-	extprocv3.RegisterExternalProcessorServer(gs, ep)
-	hs := health.NewServer()
-	healthpb.RegisterHealthServer(gs, hs)
-	lis, err := net.Listen("tcp", *extprocAddr)
+	lis, grpcOpts, trust, err := extprocListener(extprocOptions{Addr: *extprocAddr, GatewayIDs: splitList(*gatewayIDs),
+		TLS: credentials.TLSFiles{Cert: *svidCert, Key: *svidKey, Bundle: *svidBundle}, InsecurePlaintext: *insecureExtproc})
 	if err != nil {
 		log.Error("listen ext_proc", "err", err)
 		os.Exit(1)
 	}
+	switch {
+	case len(trust.GatewayIDs) > 0:
+		log.Info("ext_proc uses mTLS; identity and x-cigua-* headers are read only from the gateway", "gateway_id", trust.GatewayIDs)
+	case trust.Local:
+		log.Info("ext_proc is plaintext on loopback (local mode); a peer on this host is the gateway")
+	default:
+		log.Warn("ext_proc is plaintext and trusts no peer: every request has no identity, x-cigua-* headers are ignored, and tool calls are blocked once an AgentPolicy exists; set -gateway-id for mTLS (ADR-0042)",
+			"identity_header_ignored", *identityHeader != "", "gateway_headers_ignored", *trustGatewayHeaders)
+	}
+	gs := grpc.NewServer(grpcOpts...)
+	ep := extproc.New(g.Engine, sys.IDGen{})
+	ep.InspectResponses = !*noResp
+	ep.IdentityHeader = *identityHeader
+	ep.Gateway = trust.Gateway
+	ep.TrustGatewayHeaders = *trustGatewayHeaders
+	extprocv3.RegisterExternalProcessorServer(gs, ep)
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(gs, hs)
 	go func() { _ = gs.Serve(lis) }()
 
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked}
@@ -192,6 +206,17 @@ func main() {
 	_ = apiSrv.Shutdown(sctx)
 	_ = metSrv.Shutdown(sctx)
 	gs.GracefulStop()
+}
+
+// splitList splits a comma-separated flag value, dropping empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 type stringList []string

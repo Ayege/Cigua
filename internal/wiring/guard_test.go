@@ -221,3 +221,34 @@ func TestMCPAuthRequireAtJWTIsWired(t *testing.T) {
 		})
 	}
 }
+
+// ADR-0043: the guard keys an Envoy Gateway route by "<ns>/<name>" of its
+// HTTPRoute (xds.route_name). A GatewayPolicy's targetRef names an
+// HTTPRoute in the policy's own namespace (Gateway API policy attachment),
+// so it is keyed by "<ns>/<targetRef>" as well as by the bare name a
+// standalone Envoy route carries. A namespaced targetRef is kept as it is,
+// and a policy in another namespace does not reach the route.
+func TestGatewayPolicyRouteKeys(t *testing.T) {
+	dir := t.TempDir()
+	y := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: strict\nspec: {}\n---\n" +
+		"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: chat\n  namespace: cigua-system\nspec:\n  targetRef: chat\n  profile: strict\n  tokensPerMinute: 10\n  credentialAudience: api.example\n---\n" +
+		"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: other\nspec:\n  targetRef: apps/mcp\n  profile: strict\n"
+	if err := os.WriteFile(filepath.Join(dir, "gp.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sn, err := loadSnapshot(GuardOptions{ConfigDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"chat", "cigua-system/chat", "apps/mcp"} {
+		if _, ok := sn.routeProfile[key]; !ok {
+			t.Errorf("no profile for route %q", key)
+		}
+	}
+	if _, ok := sn.routeProfile["tenant-a/chat"]; ok {
+		t.Error("a route in another namespace took the policy")
+	}
+	if sn.budget["cigua-system/chat"] != 10 || sn.credAud["cigua-system/chat"] != "api.example" {
+		t.Errorf("budget %v credential audiences %v", sn.budget, sn.credAud)
+	}
+}

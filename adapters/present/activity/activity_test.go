@@ -14,8 +14,14 @@ func TestDecisionAndColumns(t *testing.T) {
 	e := domain.DecisionEvent{ID: "d1", Time: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC), Kind: domain.KindToolCall, Action: domain.ActionBlock,
 		Control: "flow", Agent: "spiffe://a/b", Tool: "send_email", TaintedArgs: []string{"to"}, Detections: []domain.DetectionID{"CG-AG-001"}, ArgsDigest: "sha256:ab"}
 	m := Decision(e)
-	if m["tool"] != "send_email" || m["action"] != "block" || m["session"] != nil || m["untrusted"] != nil {
+	if m["tool"] != "send_email" || m["action"] != "block" || m["session"] != nil || m["untrusted"] != nil || m["untrusted_inputs"] != nil {
 		t.Fatalf("%v", m)
+	}
+	// ADR-0043: headers the guard did not read are shown as untrusted inputs.
+	e2 := e
+	e2.UntrustedInputs = []string{"x-cigua-peer=trusted"}
+	if got, _ := Decision(e2)["untrusted_inputs"].([]string); len(got) != 1 || got[0] != "x-cigua-peer=trusted" {
+		t.Fatalf("untrusted_inputs: %v", Decision(e2))
 	}
 	var b bytes.Buffer
 	fs := app.DecisionFields()

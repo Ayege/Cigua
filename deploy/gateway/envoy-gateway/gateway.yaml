@@ -1,7 +1,26 @@
 # Cigua AI gateway on Envoy Gateway (v1.10, CNCF Graduated Envoy).
 # M1: central policy, authN, provider routing + failover, rate limits, and the
 # Cigua guard attached as ext_proc (network intercept, fail closed).
-# Validated with `kubectl apply --dry-run=server` against Envoy Gateway v1.10.0 CRDs.
+# Validated with `kubectl apply --dry-run=server` against Envoy Gateway v1.10.0
+# CRDs; the guard edge below is tested on kind by hack/e2e/gateway-inputs.sh.
+#
+# The guard edge (ADR-0042, ADR-0043), with the chart's
+# guard.extprocTLS.enabled=true and
+# guard.extprocTLS.gatewayID=spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway:
+# - Envoy opens ext_proc with mTLS: EnvoyProxy cigua-gateway presents the
+#   client certificate cigua-gateway-client, and BackendTLSPolicy
+#   cigua-guard accepts only the guard's SPIFFE id.
+# - The guard reads the route from the xds.route_name attribute
+#   (EnvoyExtensionPolicy), not from a header a client can set. Envoy Gateway
+#   names an HTTPRoute's xDS route "httproute/<ns>/<name>/rule/...", and the
+#   guard keys it "<ns>/<name>": the GatewayPolicy for this route is
+#   targetRef chat in cigua-system, and AgentPolicy rules name the MCP
+#   server the same way (server: cigua-system/<HTTPRoute>).
+# - ClientTrafficPolicy cigua-edge removes client copies of x-cigua-route,
+#   x-cigua-peer and x-cigua-agent before routing and before every HTTP
+#   filter, and sets XFCC only from the listener's own mTLS (SanitizeSet).
+#   Route-level header modifiers are not used for policy inputs: Envoy
+#   applies them in the router, after ext_proc has seen the request.
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
 metadata:
@@ -16,12 +35,101 @@ metadata:
   namespace: cigua-system
 spec:
   gatewayClassName: cigua
+  # The proxy's settings, among them the client certificate it presents to
+  # the guard. (Envoy Gateway: attaching an EnvoyProxy to a Gateway needs
+  # mergeGateways off.)
+  infrastructure:
+    parametersRef: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: cigua-gateway}
   listeners:
     - name: http
       protocol: HTTP
       port: 80
 ---
-# Primary and fallback LLM providers (failover).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: cigua-gateway
+  namespace: cigua-system
+spec:
+  backendTLS:
+    # Offered to every TLS backend that asks for a client certificate, the
+    # guard's ext_proc among them. The Secret must be in this namespace.
+    #
+    # Envoy Gateway v1.10.0 sends this certificate to Envoy only when a route
+    # of the Gateway has a TLS backend (issue #9726, open on 2026-12-07: the
+    # ext_proc cluster names the Secret, but only route backends add it to
+    # xDS). Here the provider Backends are TLS, so it works. With plaintext
+    # backends only, Envoy waits for the Secret, the handshake with the
+    # guard fails, and ext_proc fails closed (500 on every request).
+    # hack/e2e/gateway-inputs.sh checks both cases.
+    clientCertificateRef: {kind: Secret, name: cigua-gateway-client}
+---
+# The gateway's client certificate. Its URI SAN is the guard's
+# guard.extprocTLS.gatewayID, and its issuer's CA must be in the bundle the
+# guard verifies clients against (ca.crt next to the guard's certificate).
+# Any kubernetes.io/tls Secret with such a certificate works; this one is
+# issued by cert-manager (CNCF Graduated) from a CA issuer you provide.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: cigua-gateway-client
+  namespace: cigua-system
+spec:
+  secretName: cigua-gateway-client
+  uris: ["spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway"]
+  usages: [client auth]
+  duration: 24h
+  renewBefore: 8h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: cigua-ca}   # replace with your CA issuer
+---
+# TLS from Envoy to the guard: verify the guard's certificate against the
+# trust bundle and accept only the guard's SPIFFE id (the chart's guard runs
+# as service account cigua-guard). hostname is the SNI; with subjectAltNames
+# set, it is not what the certificate is checked against.
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: cigua-guard
+  namespace: cigua-system
+spec:
+  targetRefs:
+    - {group: "", kind: Service, name: cigua-guard, sectionName: grpc-extproc}
+  validation:
+    caCertificateRefs:
+      - {group: "", kind: ConfigMap, name: cigua-ca}   # key ca.crt: the trust bundle (trust-manager can write it)
+    hostname: cigua-guard.cigua-system.svc
+    subjectAltNames:
+      - {type: URI, uri: "spiffe://cluster.local/ns/cigua-system/sa/cigua-guard"}
+---
+# Listener-level header rules for every route of the Gateway.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: cigua-edge
+  namespace: cigua-system
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: ai-gateway}
+  headers:
+    # Before routing and before any HTTP filter (HCM
+    # early_header_mutation_extensions): a client cannot name the route, the
+    # MCP server or the agent. JWT claimToHeaders sets x-cigua-agent again
+    # after this. x-cigua-session, x-cigua-parent-session and
+    # x-cigua-grounding are client inputs and pass (ADR-0044 decides how a
+    # session is trusted).
+    earlyRequestHeaders:
+      remove: [x-cigua-route, x-cigua-peer, x-cigua-agent]
+    # XFCC only from this listener's own client certificate; a client's copy
+    # is removed. Sanitize is the default; it is set here so the config does
+    # not depend on it (ADR-0042 decision 5).
+    xForwardedClientCert:
+      mode: SanitizeSet
+      certDetailsToAdd: [URI]
+---
+# Primary and fallback LLM providers (failover). Envoy Gateway reconciles
+# Backend resources only with extensionApis.enableBackend (off by default):
+# install it with --set config.envoyGateway.extensionApis.enableBackend=true.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: Backend
 metadata:
@@ -47,6 +155,7 @@ spec:
     sni: llm-fallback.internal.example
     wellKnownCACertificates: System
 ---
+# GatewayPolicy targetRef: chat (namespace cigua-system).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -56,11 +165,6 @@ spec:
   parentRefs: [{name: ai-gateway}]
   rules:
     - matches: [{path: {type: PathPrefix, value: /v1}}]
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            set:
-              - {name: x-cigua-route, value: chat}   # GatewayPolicy targetRef
       backendRefs:
         - {group: gateway.envoyproxy.io, kind: Backend, name: openai}
         - {group: gateway.envoyproxy.io, kind: Backend, name: openai-fallback}
@@ -83,7 +187,10 @@ spec:
         # Lets the guard switch an SSE response to Streamed for profiles
         # with streaming.mode=windowed (ADR-0031).
         allowModeOverride: true
-        request: {body: Buffered}
+        # Envoy's route name, sent with the request headers. Envoy Gateway
+        # v1.10 accepts only xds.route_* among the xds attributes, so the
+        # guard takes the MCP server from the route as well.
+        request: {body: Buffered, attributes: [xds.route_name]}
         response: {body: Buffered}
 ---
 # Authentication: JWT; the subject becomes the caller identity the guard and
@@ -94,7 +201,8 @@ spec:
 # Envoy 1.40.2, v1.9.x runs 1.39.x and must not be used with it. Keep
 # envoy.reloadable_features.jwt_authn_sanitize_payload_headers_filter_wide
 # at its default (true). The sub claim must be a SPIFFE id to match an
-# AgentPolicy (B192).
+# AgentPolicy (B192). ClientTrafficPolicy cigua-edge removes a client copy
+# early as well.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
