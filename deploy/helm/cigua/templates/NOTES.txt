@@ -1,4 +1,13 @@
 Cigua {{ .Chart.AppVersion }} is installed in {{ .Release.Namespace }}.
+{{- if and .Values.guard.enabled .Values.guard.policyBundle.configMap .Values.guard.policyBundle.allowUnsigned }}
+
+WARNING: guard.policyBundle.allowUnsigned is on. The policy bundle in
+ConfigMap {{ .Values.guard.policyBundle.configMap }} runs without a verified
+signature: anyone who can write that ConfigMap changes what the guard
+allows (T5). The guard reports coverage gap CG-POS-027 and shows it in
+/readyz. Sign the bundle (`cigua policy sign`), set
+guard.policyBundle.publicKey and turn allowUnsigned off (ADR-0045).
+{{- end }}
 {{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") }}
 
 WARNING: the guard runs more than one replica and guard.flowRouting is not
