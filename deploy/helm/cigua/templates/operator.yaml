@@ -43,6 +43,7 @@ spec:
             - --leader-elect={{ .Values.operator.leaderElect }}
             - --inventory-interval={{ .Values.operator.inventoryInterval }}
             - --trust-domain={{ .Values.operator.trustDomain }}
+            - --policy-namespaces={{ join "," (.Values.operator.policyNamespaces | default (list .Release.Namespace)) }}
           ports: [{name: metrics, containerPort: 8080}, {name: probes, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: probes}}
           readinessProbe: {httpGet: {path: /readyz, port: probes}}

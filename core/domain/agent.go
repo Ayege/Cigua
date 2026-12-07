@@ -26,7 +26,15 @@ type ToolCall struct {
 	// arguments (the guard inspects every TOOL_CALL segment), so the use
 	// case does not inspect them a second time.
 	ArgsInspected bool
+	// Hosted marks a provider-run tool (web search, web fetch, remote MCP)
+	// that a request offers the model. The provider runs it before the
+	// guard sees a call, so the offer is what policy decides (B154). Server
+	// is HostedServer.
+	Hosted bool
 }
+
+// HostedServer is the Server of a Hosted call.
+const HostedServer = "hosted"
 
 // Statement is an in-toto attestation statement (v1) in domain form.
 type Statement struct {

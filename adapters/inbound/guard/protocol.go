@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,6 +71,7 @@ type segment struct {
 type toolCall struct {
 	server, tool string
 	args         map[string]any
+	hosted       bool // a provider-run tool the request offers (B154)
 }
 
 // claim identifies one string slot (map key or slice index) in the document.
@@ -1020,9 +1022,70 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		// results, before the role-less item they sit in is read as the
 		// model's (B154, B155).
 		p.hostedResults(doc)
+		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
+			p.hostedTools(root)
+		}
 		p.walk(doc, domain.DirectionPrompt, "", req)
 	}
 	return p, p.ambiguousArgs()
+}
+
+// hostedTools turns the provider-run tools a request offers that can send
+// data out into calls for AgentPolicy and flow control (B154). The
+// provider runs them before the guard sees a call, so the request is the
+// last point to decide. Tools that send nothing out (code execution, file
+// search) and client tools are not listed.
+func (p *parsed) hostedTools(root map[string]any) {
+	add := func(tool string, args map[string]any) {
+		p.calls = append(p.calls, toolCall{server: domain.HostedServer, tool: tool, args: args, hosted: true})
+	}
+	mcp := func(m map[string]any, keys ...string) {
+		args := map[string]any{}
+		for _, k := range keys {
+			if v, _ := str(m[k]); v != "" {
+				args[k] = v
+			}
+		}
+		add("mcp", args)
+	}
+	for _, t := range arr(root["tools"]) {
+		m := obj(t)
+		ty, _ := str(m["type"])
+		switch name := toolVersion.ReplaceAllString(ty, ""); name {
+		case "web_search", "web_search_preview", "web_fetch": // Anthropic, OpenAI Responses
+			add(name, map[string]any{})
+		case "mcp": // Responses remote MCP server or connector
+			mcp(m, "server_url", "connector_id", "server_label")
+		}
+		for k, name := range geminiHostedTools { // Gemini: {"googleSearch": {}}
+			if _, ok := m[k]; ok {
+				add(name, map[string]any{})
+			}
+		}
+	}
+	for _, s := range arr(root["mcp_servers"]) { // Anthropic MCP connector
+		mcp(obj(s), "url", "name")
+	}
+	if _, ok := root["web_search_options"]; ok { // Chat Completions search models
+		add("web_search", map[string]any{})
+	}
+}
+
+// toolVersion is the date suffix of a versioned hosted tool type
+// (web_search_20250305, web_search_preview_2025_03_11).
+var toolVersion = regexp.MustCompile(`_\d{4}_?\d{2}_?\d{2}$`)
+
+// Hosted tool names for Gemini's web tools.
+const (
+	hostedGoogleSearch = "google_search"
+	hostedURLContext   = "url_context"
+)
+
+// geminiHostedTools are Gemini tool keys that reach the web.
+var geminiHostedTools = map[string]string{
+	"googleSearch": hostedGoogleSearch, "google_search": hostedGoogleSearch,
+	"googleSearchRetrieval": hostedGoogleSearch, "google_search_retrieval": hostedGoogleSearch,
+	"urlContext": hostedURLContext, "url_context": hostedURLContext,
 }
 
 // walkKey walks m[key], including when the value itself is a string.

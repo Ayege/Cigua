@@ -469,7 +469,11 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 	}
 	if !ok {
 		if e.RequireAgentPolicy && (e.HasAgentPolicies == nil || e.HasAgentPolicies()) {
-			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: m.Peer, Tool: p.calls[0].tool, Protocol: protocolOf(p.format)})
+			server := p.calls[0].server
+			if server == "" {
+				server = m.Peer
+			}
+			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format)})
 			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
 			out.Verdicts = append(out.Verdicts, v)
 			out.Reasons = append(out.Reasons, v.Reasons...)
@@ -485,7 +489,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
 			ParentAgent: parentAgent(m), ParentSession: m.ParentSession,
-			ArgsInspected: true,
+			ArgsInspected: true, Hosted: c.hosted,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {

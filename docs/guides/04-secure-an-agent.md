@@ -506,6 +506,8 @@ unset CIGUA_APPROVER_KEY
 | The approved call still needs approval | The arguments differ from the approved ones, or the approval was already used or expired. |
 | `cigua approvals` gets a 404 | You pointed `--api` at the local guard. Approvals are served by `cigua-guard` (step 9). |
 | A tool result with an injection is allowed | The detector didn't recognize it. Use a measured detector plugin and turn on information-flow control (see the note in step 6). |
+| A request that offers `web_search`, `web_fetch`, remote MCP or Google Search is blocked or needs approval | Provider-run tools are calls with server `hosted`. Add an allow rule such as `{server: hosted, tool: web_search}`. After untrusted content they need approval as egress ([Agent security](../agent-security.md#provider-run-tools)). |
+| An `AgentPolicy` applied in the cluster has no effect | The operator reads policies only from the policy namespaces: the release namespace, or the chart's `operator.policyNamespaces` ([ADR-0047](../adr/0047-policy-namespaces.md)). |
 
 ## What you learned
 

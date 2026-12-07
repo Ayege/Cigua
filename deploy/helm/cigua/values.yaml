@@ -14,6 +14,12 @@ operator:
   leaderElect: true
   inventoryInterval: 5m
   trustDomain: cluster.local
+  # Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and
+  # AgentQuarantines count (B193, ADR-0047). Empty: the release namespace
+  # only. Objects elsewhere are ignored, so list a namespace here only if
+  # everyone who can create Cigua objects in it may set policy for every
+  # agent.
+  policyNamespaces: []
   resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
 
 guard:

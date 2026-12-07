@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,11 +75,60 @@ func TestQuarantineLabelsOnlyTheAgentsPods(t *testing.T) {
 
 func TestQuarantineRequeuesAtExpiry(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	q := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: "q", Namespace: "x"},
+	q := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: "q", Namespace: DefaultPolicyNamespace},
 		Spec: v1alpha1.AgentQuarantineSpec{Agent: "spiffe://td/ns/a/sa/b", Until: now.Add(90 * time.Second).Format(time.RFC3339)}}
 	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(q).Build()
 	res, err := (&QuarantineReconciler{Client: c, TrustDomain: "td", Now: func() time.Time { return now }}).Reconcile(context.Background(), ctrl.Request{})
 	if err != nil || res.RequeueAfter != 90*time.Second {
 		t.Fatalf("requeue %v err %v", res.RequeueAfter, err)
+	}
+}
+
+// B193 (S-OP-1, S-OP-2): Cigua objects count only in the policy namespaces
+// (by default the operator's own). A tenant who can create objects in their
+// namespace cannot change guard decisions or quarantine other teams' pods.
+func TestOperatorHonoursPolicyNamespacesOnly(t *testing.T) {
+	in := func(ns string) metav1.ObjectMeta { return metav1.ObjectMeta{Name: "p", Namespace: ns} }
+	objs := []client.Object{agentPod("bot", "support", "bot"), agentPod("bill", "billing", "bot")}
+	for ns, target := range map[string]string{"cigua-system": "support", "team-a": "billing"} {
+		objs = append(objs,
+			&v1alpha1.SecurityProfile{ObjectMeta: in(ns), Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "allow"}},
+			&v1alpha1.GatewayPolicy{ObjectMeta: in(ns)},
+			&v1alpha1.AgentPolicy{ObjectMeta: in(ns), Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://acme.dev/*"}}},
+			&v1alpha1.AgentQuarantine{ObjectMeta: in(ns), Spec: v1alpha1.AgentQuarantineSpec{Agent: "spiffe://acme.dev/ns/" + target + "/sa/bot"}})
+	}
+	ctx := context.Background()
+	render := func(namespaces []string) map[string]string {
+		t.Helper()
+		c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(objs...).Build()
+		r := &GuardConfigReconciler{Client: c, Namespace: "cigua-system", Name: "cfg", PolicyNamespaces: namespaces}
+		if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
+			t.Fatal(err)
+		}
+		var cm corev1.ConfigMap
+		if err := c.Get(ctx, client.ObjectKey{Namespace: "cigua-system", Name: "cfg"}, &cm); err != nil {
+			t.Fatal(err)
+		}
+		return cm.Data
+	}
+	for k := range render(nil) {
+		if !strings.Contains(k, ".cigua-system.") {
+			t.Errorf("an object outside the policy namespace reached the guard config: %s", k)
+		}
+	}
+	if got := len(render([]string{"cigua-system", "team-a"})); got != 8 {
+		t.Errorf("a namespace named in PolicyNamespaces counts too: %d documents, want 8", got)
+	}
+
+	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(objs...).Build()
+	r := &QuarantineReconciler{Client: c, TrustDomain: "acme.dev"}
+	if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := labels(t, c, "support", "bot")[LabelQuarantined]; !got {
+		t.Error("a quarantine in the policy namespace labels the agent's pods")
+	}
+	if _, got := labels(t, c, "billing", "bill")[LabelQuarantined]; got {
+		t.Error("a quarantine in a tenant namespace must not label pods")
 	}
 }

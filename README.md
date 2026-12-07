@@ -547,8 +547,13 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   JSON and unparsed pickles. The pickle scanner reads numbers as the
   unpickler does (`I0x1` stopped the walk before a global) and walks a
   model file that starts with any pickle opcode. A broker error no longer reaches the agent,
-  and admission refuses a malformed digest. 43 items are open
-  ([backlog](docs/backlog.md) B149–B210). The most serious: the guard's
+  and admission refuses a malformed digest. Two maintainer decisions
+  followed on 2026-12-07: a request that offers a provider-run egress tool
+  (web search, web fetch, remote MCP) is decided by AgentPolicy and flow
+  control before it reaches the provider (ADR-0016 amendment 3), and the
+  operator reads policy objects only from the policy namespaces
+  ([ADR-0047](docs/adr/0047-policy-namespaces.md)). 42 items are open
+  ([backlog](docs/backlog.md) B149–B210, B217). The most serious: the guard's
   ext_proc port and the plugin connections still need mTLS
   ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
   [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). Five ADRs
