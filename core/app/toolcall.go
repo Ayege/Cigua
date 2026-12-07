@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -118,7 +119,7 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	facts := uc.Flow.Assess(ctx, ap, call)
 	// A write of untrusted values makes its location untrusted (B207).
 	markErr := uc.Flow.MarkWritten(ctx, ap, call, facts)
-	cf.flow, cf.mode = facts, orDefault(ap.FlowMode, domain.FlowApprove)
+	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
 	in.Flow = newFlowInput(cf.mode, facts)
 	grant, covered := uc.Grants.Find(ap, call)
 	if covered {
@@ -264,13 +265,6 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 // flowConfigured reports a policy that uses information-flow control.
 func flowConfigured(ap domain.AgentPolicy) bool {
 	return len(ap.ToolClasses) > 0 || ap.FlowMode != "" || ap.FlowMatch != "" || len(ap.EgressDestinations) > 0
-}
-
-func orDefault(s, d string) string {
-	if s == "" {
-		return d
-	}
-	return s
 }
 
 func orStar(s string) string {

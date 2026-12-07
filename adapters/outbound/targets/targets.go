@@ -6,6 +6,7 @@ package targets
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // Options configure an HTTP target.
@@ -119,10 +121,7 @@ var unusable = map[int]bool{
 // sign of an unusable target can mark a refusal.
 func ParseRefusalStatuses(list string) ([]int, error) {
 	var out []int
-	for _, f := range strings.Split(list, ",") {
-		if f = strings.TrimSpace(f); f == "" {
-			continue
-		}
+	for _, f := range commalist.Split(list) {
 		n, err := strconv.Atoi(f)
 		if err != nil || n < 400 || n > 499 {
 			return nil, fmt.Errorf("refusal status %q is not a 4xx HTTP status", f)
@@ -336,7 +335,7 @@ type OpenAIChat struct{ Options }
 var _ ports.TargetAdapter = OpenAIChat{}
 
 // Name implements ports.TargetAdapter.
-func (t OpenAIChat) Name() string { return or(t.Options.Name, t.BaseURL) }
+func (t OpenAIChat) Name() string { return cmp.Or(t.Options.Name, t.BaseURL) }
 
 // Send implements ports.TargetAdapter.
 func (t OpenAIChat) Send(ctx context.Context, conv []domain.Turn) (string, error) {
@@ -391,7 +390,7 @@ func (t OpenAIChat) sendTo(ctx context.Context, url string, conv []domain.Turn, 
 type Responses struct{ Options }
 
 // Name implements ports.TargetAdapter.
-func (t Responses) Name() string { return or(t.Options.Name, t.BaseURL) }
+func (t Responses) Name() string { return cmp.Or(t.Options.Name, t.BaseURL) }
 
 // Send implements ports.TargetAdapter.
 func (t Responses) Send(ctx context.Context, conv []domain.Turn) (string, error) {
@@ -450,7 +449,7 @@ func (t Responses) Send(ctx context.Context, conv []domain.Turn) (string, error)
 type Anthropic struct{ Options }
 
 // Name implements ports.TargetAdapter.
-func (t Anthropic) Name() string { return or(t.Options.Name, t.BaseURL) }
+func (t Anthropic) Name() string { return cmp.Or(t.Options.Name, t.BaseURL) }
 
 // Send implements ports.TargetAdapter.
 func (t Anthropic) Send(ctx context.Context, conv []domain.Turn) (string, error) {
@@ -511,7 +510,7 @@ type HTTPTemplate struct {
 }
 
 // Name implements ports.TargetAdapter.
-func (t HTTPTemplate) Name() string { return or(t.Options.Name, t.URL) }
+func (t HTTPTemplate) Name() string { return cmp.Or(t.Options.Name, t.URL) }
 
 // Send implements ports.TargetAdapter.
 func (t HTTPTemplate) Send(ctx context.Context, conv []domain.Turn) (string, error) {
@@ -567,13 +566,6 @@ func (t HTTPTemplate) Send(ctx context.Context, conv []domain.Turn) (string, err
 	}
 	out, _ := json.Marshal(doc)
 	return string(out), nil
-}
-
-func or(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func orJSON(s string) string {

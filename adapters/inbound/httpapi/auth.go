@@ -12,6 +12,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // Principal is an authenticated caller of the Scan API.
@@ -55,10 +56,7 @@ func ParsePrincipals(apiKeys, approverKeys string, queryKeys ...string) []Princi
 	var out []Principal
 	add := func(list, prefix string, kind keyKind) {
 		n := 0
-		for _, e := range strings.Split(list, ",") {
-			if e = strings.TrimSpace(e); e == "" {
-				continue
-			}
+		for _, e := range commalist.Split(list) {
 			n++
 			p := Principal{Name: prefix + "-" + strconv.Itoa(n), Token: e, Approver: kind == approverKey, Query: kind == queryKey}
 			if name, tok, ok := strings.Cut(e, "="); ok && name != "" && !strings.ContainsAny(name, "@/ ") {

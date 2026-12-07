@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -39,16 +38,7 @@ var (
 )
 
 func (uc *A2ABindings) failed(op string, err error) error {
-	switch {
-	case errors.Is(err, ports.ErrCapacity):
-		return ErrA2ABindingsFull
-	case errors.Is(err, ports.ErrLimit):
-		return ErrA2ABindingLimit
-	}
-	if uc.OnError != nil {
-		uc.OnError(op)
-	}
-	return fmt.Errorf("%w: %v", ErrA2ABindingStore, err)
+	return storeErrors{Full: ErrA2ABindingsFull, Limit: ErrA2ABindingLimit, Failed: ErrA2ABindingStore}.wrap(err, op, uc.OnError)
 }
 
 // Claim checks refs for agent and binds the free ones to it (with session,

@@ -2,7 +2,6 @@ package rules
 
 import (
 	"bytes"
-	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -163,12 +162,7 @@ func mask(s string) string {
 	if len(s) <= 6 {
 		return "****"
 	}
-	return s[:4] + "…(" + itoa(len(s)) + " chars)"
-}
-
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+	return s[:4] + "…(" + strconv.Itoa(len(s)) + " chars)"
 }
 
 func secrets(path string, b []byte, id string) []Finding {

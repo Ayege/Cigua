@@ -74,7 +74,7 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 	return 0, fmt.Errorf("flowstore: unknown provenance label %d", l)
 }
 
-func or(v, d int) int {
+func positive(v, d int) int {
 	if v <= 0 {
 		return d
 	}
@@ -98,9 +98,9 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		s = nil
 	}
 	if s == nil {
-		if len(p.sessions) >= or(p.MaxSessions, DefaultMaxSessions) {
+		if len(p.sessions) >= positive(p.MaxSessions, DefaultMaxSessions) {
 			p.sweep(now)
-			if len(p.sessions) >= or(p.MaxSessions, DefaultMaxSessions) {
+			if len(p.sessions) >= positive(p.MaxSessions, DefaultMaxSessions) {
 				return ports.ErrCapacity
 			}
 		}
@@ -117,7 +117,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 	}
 	l.expires = now.Add(ttl)
 	p.renewAgent(key.Agent, idx, l.expires, now)
-	maxV, maxT := or(p.MaxValues, DefaultMaxValues), or(p.MaxTotal, DefaultMaxTotal)
+	maxV, maxT := positive(p.MaxValues, DefaultMaxValues), positive(p.MaxTotal, DefaultMaxTotal)
 	swept := false
 	for _, h := range rec.Values {
 		if _, ok := l.values[h]; ok {
@@ -199,7 +199,7 @@ func (p *Provenance) renewAgent(agent string, idx int, expires, now time.Time) {
 	}
 	ag := p.agents[agent]
 	if ag == nil {
-		if len(p.agents) >= or(p.MaxSessions, DefaultMaxSessions) {
+		if len(p.agents) >= positive(p.MaxSessions, DefaultMaxSessions) {
 			p.sweepAgents(now) // live agents never outnumber live sessions
 		}
 		ag = &[labels]time.Time{}

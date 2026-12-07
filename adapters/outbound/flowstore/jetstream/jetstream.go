@@ -20,6 +20,7 @@ package jetstream
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -176,7 +177,7 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	if v := nc.ConnectedServerVersion(); !serverAtLeast(v, minServerMajor, minServerMinor) {
 		return nil, fmt.Errorf("flow store: NATS server %q; %d.%d or later is required (ADR-0041)", v, minServerMajor, minServerMinor)
 	}
-	bucket := or(cfg.Bucket, DefaultBucket)
+	bucket := cmp.Or(cfg.Bucket, DefaultBucket)
 	replicas := cfg.Replicas
 	if replicas <= 0 {
 		replicas = DefaultReplicas
@@ -267,13 +268,6 @@ func serverAtLeast(version string, major, minor int) bool {
 		return false
 	}
 	return ma > major || ma == major && mi >= minor
-}
-
-func or(v, d string) string {
-	if v == "" {
-		return d
-	}
-	return v
 }
 
 func orInt(v, d int) int {

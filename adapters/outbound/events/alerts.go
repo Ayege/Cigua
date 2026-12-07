@@ -1,6 +1,7 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -248,13 +249,13 @@ func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, 
 	case ChannelPagerDuty:
 		b, err := json.Marshal(map[string]any{
 			"routing_key": ch.RoutingKey, "event_action": "trigger", "dedup_key": a.DedupKey,
-			"payload": map[string]any{"summary": alertSummary(a), "source": orDefault(source, "cigua"), "severity": pagerDutySeverity(a.Severity),
+			"payload": map[string]any{"summary": alertSummary(a), "source": cmp.Or(source, "cigua"), "severity": pagerDutySeverity(a.Severity),
 				"custom_details": alertJSON(a)},
 			"links": links(a),
 		})
 		return b, jsonType, err
 	case ChannelCloudEvents:
-		b, err := json.Marshal(ocsf.CloudEvent(a.DedupKey, orDefault(source, "cigua"), ocsf.TypeAlertFired, a.Until, alertJSON(a)))
+		b, err := json.Marshal(ocsf.CloudEvent(a.DedupKey, cmp.Or(source, "cigua"), ocsf.TypeAlertFired, a.Until, alertJSON(a)))
 		return b, contentTypeCE, err
 	case ChannelTeams:
 		facts := []map[string]string{{"title": "Rule", "value": a.Rule}, {"title": "Count", "value": strconv.Itoa(a.Count) + " " + a.Collection},
@@ -270,12 +271,12 @@ func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, 
 		return b, jsonType, err
 	case ChannelOpsgenie:
 		b, err := json.Marshal(map[string]any{"message": truncate(alertTitle(a), 130), "alias": a.DedupKey, "description": alertSummary(a),
-			"priority": opsgeniePriority(a.Severity), "source": orDefault(source, "cigua"), "tags": append([]string{"cigua"}, ch.Labels...),
+			"priority": opsgeniePriority(a.Severity), "source": cmp.Or(source, "cigua"), "tags": append([]string{"cigua"}, ch.Labels...),
 			"details": map[string]string{"rule": a.Rule, "count": strconv.Itoa(a.Count), "query": a.Query, "link": a.Link}})
 		return b, jsonType, err
 	case ChannelJira:
 		b, err := json.Marshal(map[string]any{"fields": map[string]any{"project": map[string]string{"key": ch.Project},
-			"issuetype": map[string]string{"name": orDefault(ch.IssueType, "Task")}, "summary": alertTitle(a),
+			"issuetype": map[string]string{"name": cmp.Or(ch.IssueType, "Task")}, "summary": alertTitle(a),
 			"description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey, "labels": append([]string{"cigua"}, ch.Labels...)}})
 		return b, jsonType, err
 	case ChannelGitHub:
@@ -376,11 +377,4 @@ func links(a domain.Alert) []map[string]string {
 		return nil
 	}
 	return []map[string]string{{"href": a.Link, "text": "Matching " + a.Collection}}
-}
-
-func orDefault(s, d string) string {
-	if s == "" {
-		return d
-	}
-	return s
 }

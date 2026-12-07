@@ -7,6 +7,7 @@
 package evidence
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -150,17 +152,9 @@ func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners boo
 	return out, nil
 }
 
+// dedupe returns a sorted copy of ids without repeats (nil when ids is empty).
 func dedupe(ids []domain.DetectionID) []domain.DetectionID {
-	seen := map[domain.DetectionID]bool{}
-	var out []domain.DetectionID
-	for _, id := range ids {
-		if !seen[id] {
-			seen[id] = true
-			out = append(out, id)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
+	return slices.Compact(slices.Sorted(slices.Values(ids)))
 }
 
 // Policy reports the runtime policy configuration in a config directory and
@@ -323,7 +317,7 @@ func AIBOM(now time.Time, path string) (domain.Evidence, []domain.CardComponent,
 	for _, c := range f.Components {
 		cc := domain.CardComponent{Type: c.Type, Name: c.Name, Version: c.Version, Supplier: c.Supplier.Name}
 		for _, l := range c.Licenses {
-			cc.License = firstNonEmpty(cc.License, l.License.ID, l.License.Name)
+			cc.License = cmp.Or(cc.License, l.License.ID, l.License.Name)
 		}
 		for _, h := range c.Hashes {
 			cc.Hashes = append(cc.Hashes, strings.ToLower(strings.ReplaceAll(h.Alg, "-", ""))+":"+h.Content)
@@ -542,15 +536,6 @@ func passFail(b bool) string {
 		return "passed"
 	}
 	return "failed"
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 var idPattern = regexp.MustCompile(`"(CG-[A-Z]+-\d{3})"`)

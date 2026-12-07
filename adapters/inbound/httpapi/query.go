@@ -16,6 +16,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // QueryAPI serves search over findings and decisions (ADR-0028, ADR-0029):
@@ -165,7 +166,7 @@ func serveQuery[T any](w http.ResponseWriter, r *http.Request, q *QueryAPI, fs *
 }
 
 func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
-	fields := splitList(r.URL.Query().Get("fields"))
+	fields := commalist.Split(r.URL.Query().Get("fields"))
 	top, _ := strconv.Atoi(r.URL.Query().Get("top"))
 	if top <= 0 {
 		top = 10
@@ -258,7 +259,7 @@ func exportOf[T any](w http.ResponseWriter, r *http.Request, q *QueryAPI, fs *ap
 		queryError(w, err)
 		return
 	}
-	cols := splitList(r.URL.Query().Get("columns"))
+	cols := commalist.Split(r.URL.Query().Get("columns"))
 	if len(cols) == 0 {
 		cols = view.Columns
 	}
@@ -343,14 +344,4 @@ func quoteTerm(v string) string {
 		return `"` + strings.ReplaceAll(v, `"`, "") + `"`
 	}
 	return v
-}
-
-func splitList(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }

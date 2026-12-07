@@ -2,9 +2,10 @@ package v1alpha1
 
 import (
 	"context"
-	"strings"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // DefaultPolicyNamespace is where SecurityProfiles, GatewayPolicies,
@@ -23,8 +24,8 @@ func PolicyNamespaces(fallback string, configured ...string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, list := range configured {
-		for _, ns := range strings.Split(list, ",") {
-			if ns = strings.TrimSpace(ns); ns != "" && !seen[ns] {
+		for _, ns := range commalist.Split(list) {
+			if !seen[ns] {
 				seen[ns] = true
 				out = append(out, ns)
 			}

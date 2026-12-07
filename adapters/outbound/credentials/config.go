@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -193,19 +194,10 @@ func (c Config) GrantCheck() app.GrantCheck {
 	grants := c.Grants
 	return func(_ context.Context, r ports.MintRequest) error {
 		for _, g := range grants {
-			if MatchID(g.Agents, r.Agent) && contains(g.Audiences, r.Audience) && (len(g.Tools) == 0 || MatchID(g.Tools, r.Tool)) {
+			if MatchID(g.Agents, r.Agent) && slices.Contains(g.Audiences, r.Audience) && (len(g.Tools) == 0 || MatchID(g.Tools, r.Tool)) {
 				return nil
 			}
 		}
 		return errors.New("no grant matches agent, audience and tool")
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

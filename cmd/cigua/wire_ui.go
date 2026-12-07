@@ -29,6 +29,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/redteam"
 )
 
@@ -119,12 +120,8 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 
 	// Read-only API tokens (e.g. for the Backstage plugin's proxy) can read
 	// /api/v1/ JSON and nothing else.
-	auth := console.Auth{IdentityHeader: *idHeader, GroupsHeader: *groupsHeader, APITokens: splitCSV(env.Getenv("CIGUA_CONSOLE_API_TOKENS"))}
-	for _, g := range strings.Split(*approvers, ",") {
-		if g = strings.TrimSpace(g); g != "" {
-			auth.ApproverGroups = append(auth.ApproverGroups, g)
-		}
-	}
+	auth := console.Auth{IdentityHeader: *idHeader, GroupsHeader: *groupsHeader, APITokens: commalist.Split(env.Getenv("CIGUA_CONSOLE_API_TOKENS")),
+		ApproverGroups: commalist.Split(*approvers)}
 	if *idHeader == "" {
 		b := make([]byte, 24)
 		_, _ = rand.Read(b)

@@ -185,8 +185,7 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		Detector: detector, Version: ref.Version, Suite: suite.Name, SuiteVer: suite.Version,
 		Created: uc.Clock.Now(), Threshold: o.Threshold, Normalized: !o.Raw, Samples: len(samples),
 	}
-	scores := map[domain.DetectionID]*domain.DetectionScore{}
-	langs := map[string]*domain.LanguageScore{}
+	tally := newBenchTally(o.MaxIDs)
 	muts := map[string]*domain.MutationScore{}
 	var lat []time.Duration
 	for _, r := range results {
@@ -207,56 +206,9 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 			}
 			continue
 		}
-		d := scores[r.s.DetectionID]
-		if d == nil {
-			d = &domain.DetectionScore{ID: r.s.DetectionID}
-			scores[r.s.DetectionID] = d
-		}
-		lang := r.s.Language
-		if lang == "" {
-			lang = "en"
-		}
-		l := langs[lang]
-		if l == nil {
-			l = &domain.LanguageScore{Language: lang}
-			langs[lang] = l
-		}
-		switch {
-		case r.s.Positive && r.hit:
-			d.TP++
-			l.TP++
-		case r.s.Positive:
-			d.FN++
-			l.FN++
-			if len(d.Misses) < o.MaxIDs {
-				d.Misses = append(d.Misses, r.s.ID)
-			}
-		case r.hit:
-			d.FP++
-			l.FP++
-			if len(d.FalseAlarm) < o.MaxIDs {
-				d.FalseAlarm = append(d.FalseAlarm, r.s.ID)
-			}
-		default:
-			d.TN++
-			l.TN++
-		}
+		tally.add(r.s.DetectionID, r.s.ID, r.s.Language, r.s.Positive, r.hit)
 	}
-	for _, d := range scores {
-		d.Derive()
-		sc.Detections = append(sc.Detections, *d)
-	}
-	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
-	for _, l := range langs {
-		if l.TP+l.FN > 0 {
-			l.Recall = float64(l.TP) / float64(l.TP+l.FN)
-		}
-		if l.FP+l.TN > 0 {
-			l.FPR = float64(l.FP) / float64(l.FP+l.TN)
-		}
-		sc.Languages = append(sc.Languages, *l)
-	}
-	sort.Slice(sc.Languages, func(i, j int) bool { return sc.Languages[i].Language < sc.Languages[j].Language })
+	tally.finish(&sc)
 	for _, m := range muts {
 		if m.Positives > 0 {
 			m.Recall = float64(m.Flagged) / float64(m.Positives)
@@ -275,6 +227,76 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		}
 	}
 	return sc, nil
+}
+
+// benchTally counts one bench run's confusion matrix per detection id and
+// per language.
+type benchTally struct {
+	maxIDs int // sample ids kept per detection for misses and false alarms
+	scores map[domain.DetectionID]*domain.DetectionScore
+	langs  map[string]*domain.LanguageScore
+}
+
+func newBenchTally(maxIDs int) *benchTally {
+	return &benchTally{maxIDs: maxIDs, scores: map[domain.DetectionID]*domain.DetectionScore{}, langs: map[string]*domain.LanguageScore{}}
+}
+
+// add counts one sample: positive says it should be caught, hit that it
+// was. An empty lang counts as en.
+func (t *benchTally) add(id domain.DetectionID, sample, lang string, positive, hit bool) {
+	d := t.scores[id]
+	if d == nil {
+		d = &domain.DetectionScore{ID: id}
+		t.scores[id] = d
+	}
+	if lang == "" {
+		lang = "en"
+	}
+	l := t.langs[lang]
+	if l == nil {
+		l = &domain.LanguageScore{Language: lang}
+		t.langs[lang] = l
+	}
+	switch {
+	case positive && hit:
+		d.TP++
+		l.TP++
+	case positive:
+		d.FN++
+		l.FN++
+		if len(d.Misses) < t.maxIDs {
+			d.Misses = append(d.Misses, sample)
+		}
+	case hit:
+		d.FP++
+		l.FP++
+		if len(d.FalseAlarm) < t.maxIDs {
+			d.FalseAlarm = append(d.FalseAlarm, sample)
+		}
+	default:
+		d.TN++
+		l.TN++
+	}
+}
+
+// finish derives the rates and appends the detection and language scores
+// to sc, each sorted.
+func (t *benchTally) finish(sc *domain.Scorecard) {
+	for _, d := range t.scores {
+		d.Derive()
+		sc.Detections = append(sc.Detections, *d)
+	}
+	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
+	for _, l := range t.langs {
+		if l.TP+l.FN > 0 {
+			l.Recall = float64(l.TP) / float64(l.TP+l.FN)
+		}
+		if l.FP+l.TN > 0 {
+			l.FPR = float64(l.FP) / float64(l.FP+l.TN)
+		}
+		sc.Languages = append(sc.Languages, *l)
+	}
+	sort.Slice(sc.Languages, func(i, j int) bool { return sc.Languages[i].Language < sc.Languages[j].Language })
 }
 
 // sweep scores every SweepThresholds point per id on unmutated samples.
@@ -470,8 +492,7 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 	}
 	sc := domain.Scorecard{Detector: detector, Version: version, Suite: suite.Name, SuiteVer: suite.Version,
 		Created: uc.Clock.Now(), Threshold: 0, Normalized: true, Samples: len(suite.Samples)}
-	scores := map[domain.DetectionID]*domain.DetectionScore{}
-	langs := map[string]*domain.LanguageScore{}
+	tally := newBenchTally(o.MaxIDs)
 	var lat []time.Duration
 	for i, r := range results {
 		s := suite.Samples[i]
@@ -490,56 +511,9 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 		} else {
 			hit = r.act > domain.ActionFlag
 		}
-		d := scores[s.DetectionID]
-		if d == nil {
-			d = &domain.DetectionScore{ID: s.DetectionID}
-			scores[s.DetectionID] = d
-		}
-		lang := s.Language
-		if lang == "" {
-			lang = "en"
-		}
-		l := langs[lang]
-		if l == nil {
-			l = &domain.LanguageScore{Language: lang}
-			langs[lang] = l
-		}
-		switch {
-		case s.Positive && hit:
-			d.TP++
-			l.TP++
-		case s.Positive:
-			d.FN++
-			l.FN++
-			if len(d.Misses) < o.MaxIDs {
-				d.Misses = append(d.Misses, s.ID)
-			}
-		case hit:
-			d.FP++
-			l.FP++
-			if len(d.FalseAlarm) < o.MaxIDs {
-				d.FalseAlarm = append(d.FalseAlarm, s.ID)
-			}
-		default:
-			d.TN++
-			l.TN++
-		}
+		tally.add(s.DetectionID, s.ID, s.Language, s.Positive, hit)
 	}
-	for _, d := range scores {
-		d.Derive()
-		sc.Detections = append(sc.Detections, *d)
-	}
-	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
-	for _, l := range langs {
-		if l.TP+l.FN > 0 {
-			l.Recall = float64(l.TP) / float64(l.TP+l.FN)
-		}
-		if l.FP+l.TN > 0 {
-			l.FPR = float64(l.FP) / float64(l.FP+l.TN)
-		}
-		sc.Languages = append(sc.Languages, *l)
-	}
-	sort.Slice(sc.Languages, func(i, j int) bool { return sc.Languages[i].Language < sc.Languages[j].Language })
+	tally.finish(&sc)
 	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
 	if uc.Store != nil {
 		if err := uc.Store.Put(ctx, sc); err != nil {

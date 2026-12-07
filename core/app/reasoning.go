@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -47,16 +46,7 @@ var (
 )
 
 func (uc *ReasoningBindings) failed(op string, err error) error {
-	switch {
-	case errors.Is(err, ports.ErrCapacity):
-		return ErrReasoningFull
-	case errors.Is(err, ports.ErrLimit):
-		return ErrReasoningKeyFull
-	}
-	if uc.OnError != nil {
-		uc.OnError(op)
-	}
-	return fmt.Errorf("%w: %v", ErrReasoningStore, err)
+	return storeErrors{Full: ErrReasoningFull, Limit: ErrReasoningKeyFull, Failed: ErrReasoningStore}.wrap(err, op, uc.OnError)
 }
 
 func (uc *ReasoningBindings) limits() ports.ReasoningItemLimits {

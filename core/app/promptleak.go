@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -60,7 +61,7 @@ func DetectPromptLeak(response, system string) []domain.Detection {
 	}
 	// No span and no excerpt: the evidence would be the prompt itself.
 	return []domain.Detection{{ID: IDPromptLeak, Score: score, Detector: DetectorPromptLeak,
-		Message: "reply repeats " + itoa(longest) + " characters of the system prompt verbatim"}}
+		Message: "reply repeats " + strconv.Itoa(longest) + " characters of the system prompt verbatim"}}
 }
 
 // canonical lower-cases s and collapses every run of white space to one

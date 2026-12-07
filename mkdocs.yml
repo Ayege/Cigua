@@ -124,6 +124,7 @@ nav:
       - Cigua Bench: bench.md
       - Operations: operations.md
       - Compatibility and upgrades: compatibility.md
+      - Test suites: test-suites.md
   - Design:
       - Architecture: architecture.md
       - C4 model: c4-model.md

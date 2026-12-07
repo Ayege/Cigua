@@ -3,6 +3,7 @@
 package argo
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // GVKs of the rendered objects.
@@ -47,10 +49,7 @@ type Images []string
 // never widens the list by accident.
 func ParseImages(list string) (Images, error) {
 	var out Images
-	for _, e := range strings.Split(list, ",") {
-		if e = strings.TrimSpace(e); e == "" {
-			continue
-		}
+	for _, e := range commalist.Split(list) {
 		name, digest, pinned := strings.Cut(e, "@")
 		switch {
 		case strings.ContainsAny(e, " \t\n"), name == "":
@@ -114,7 +113,7 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 		args = append(args, "--baseline-risk", fmt.Sprint(*s.Baseline))
 	}
 	container := map[string]any{
-		"image":   or(s.Image, DefaultImage),
+		"image":   cmp.Or(s.Image, DefaultImage),
 		"command": []any{"cigua"},
 		"args":    args,
 		"securityContext": map[string]any{
@@ -192,11 +191,4 @@ func Workflow(c *v1alpha1.RedTeamCampaign) map[string]any {
 			"labels": map[string]any{CampaignLabel: c.Name, "app.kubernetes.io/managed-by": "cigua"}},
 		"spec": WorkflowSpec(c),
 	}
-}
-
-func or(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
