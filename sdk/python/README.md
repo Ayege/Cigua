@@ -105,6 +105,39 @@ text = cigua.check(user_text)          # redacted text, or raises CiguaBlocked
 def search(query: str) -> str: ...
 ```
 
+### Session identity (ADR-0044)
+
+The guard keeps flow state, plans, approvals and session-bound grants per
+agent and session. It does not take the session id from the agent: a hijacked
+agent could pick a new id and get a clean session. The hook signs the session
+instead, with a key the model cannot read:
+
+```python
+from cigua_sdk.session import SessionSigner
+
+signer = SessionSigner.from_env()      # CIGUA_SESSION_KEY (32+ bytes), CIGUA_SESSION_KEY_ID
+cigua = CiguaScan("http://cigua-guard:8080", api_key=KEY, agent="spiffe://acme.dev/ns/a/sa/bot",
+                  session=task_id, session_signer=signer)
+```
+
+Every request with a session then carries `X-Cigua-Session-Claim`: a compact
+JWS (RFC 7515) signed with HMAC-SHA256 (stdlib `hmac`; no new dependency)
+that names the agent (`sub`), the session (`sid`) and an expiry (`exp`,
+`ttl` seconds ahead, default 300, at most 24 hours). A fresh claim is signed
+for every request. The guard verifies it with the key file of the same id in
+its `-session-keys` directory, when the agent's AgentPolicy lists that id in
+`spec.sessionKeys`; a claim it cannot verify is refused (403, raised as
+`CiguaConfigError`). Every framework hook uses the client it is given, so
+build that client with `session_signer`.
+
+Without a signer the client still sends `X-Cigua-Session` and the session in
+the body. The guard counts them only when the AgentPolicy sets
+`sessionSource: client`; otherwise the call has no session, and once the
+agent has read untrusted content a privileged or egress call is held
+(`unknown_session`). `CiguaAgent(..., session_signer=signer).session_headers(task_id)`
+gives both headers for requests through the gateway; `CiguaAgent.headers`
+gives the client header only.
+
 The LiteLLM guardrail inspects string content and the text parts of
 multimodal (list) content; images, audio and files are not inspected here.
 The Scan API takes one text per request, so the texts of a call are scanned

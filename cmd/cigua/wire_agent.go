@@ -96,7 +96,7 @@ func runAgentGrant(ctx context.Context, env *cli.Env, args []string) int {
 	fs.Var(&tools, "tool", "server/tool glob (repeatable)")
 	agent := fs.String("agent", "", "SPIFFE id")
 	ttl := fs.String("ttl", "15m", "lifetime")
-	maxCalls := fs.Int("max-calls", 0, "maximum calls (0: unlimited)")
+	maxCalls := fs.Int("max-calls", 0, "calls the agent may make under the grant, counted across all its sessions (in the one session with --session); 0: unlimited")
 	session := fs.String("session", "", "bind to one session or task id")
 	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || len(tools) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua agent grant --agent spiffe://... --tool server/tool [--tool ...] [--ttl 15m] [--max-calls N] [--session ID] --api URL")

@@ -76,6 +76,14 @@ flow_hits contains sprintf("egress to %s after reading untrusted content; not in
 	some d in input.flow.off_allowlist
 }
 
+# A new session id must not start clean (ADR-0044 decision 2, B158): after
+# the agent read untrusted content in one session, a sensitive call in a
+# session the guard has never seen is held (approve) or blocked (strict).
+flow_hits contains sprintf("unknown_session: %s/%s in a session the guard has never seen, after this agent read untrusted content in another session (class %s)", [call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	input.flow.unknown_session
+}
+
 # Fail closed: when the flow state could not be read, a sensitive call is
 # held whatever its arguments.
 flow_hits contains sprintf("flow state for %s/%s could not be read (fail closed)", [call.server, call.tool]) if {

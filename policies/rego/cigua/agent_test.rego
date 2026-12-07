@@ -191,6 +191,29 @@ test_flow_store_error_holds_sensitive_calls if {
 	read.action == "allow"
 }
 
+# ADR-0044 decision 2 (B158): after the agent read untrusted content in
+# another session, a privileged or egress call in a session the guard has
+# never seen is held (approve) or blocked (strict). Reads pass, and monitor
+# mode only reports.
+test_flow_unknown_session_is_held if {
+	unknown := explained_flow({"match": "taint", "untrusted": false, "unknown_session": true})
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": unknown}
+	d.action == "require_approval"
+	d.control == "flow"
+	some r in d.reasons
+	contains(r, "unknown_session: mail/send_email")
+	strict := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(unknown, {"mode": "strict"})}
+	strict.action == "block"
+	strict.detection == "CG-AG-001"
+	read := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(unknown, {"class": "read"})}
+	read.action == "allow"
+	monitor := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(unknown, {"mode": "monitor"})}
+	monitor.action == "allow"
+	count(monitor.flow.hits) == 1
+	known := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"match": "taint", "untrusted": false, "unknown_session": false})}
+	known.action == "allow"
+}
+
 # B172: an argument pattern must match the whole value, not a part of it.
 pattern_pol(pattern) := {"name": "p", "agents": [], "allow": [{"server": "*", "tool": "lookup", "args": {"id": {"pattern": pattern, "enum": [], "max_length": 0, "deny": []}}}], "deny": [], "require_approval": [], "default_action": "block", "allowed_peers": []}
 

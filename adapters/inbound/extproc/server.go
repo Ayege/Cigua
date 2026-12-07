@@ -42,6 +42,10 @@ type Server struct {
 	// gateway authenticates callers itself (e.g. JWT claim -> header). Only
 	// enable it when the gateway strips the header from client input.
 	IdentityHeader string
+	// SessionHeader names a header carrying the session id when the gateway
+	// asserts it (a JWT sid claim it verified, ADR-0044). Only enable it when
+	// the gateway strips the header from client input.
+	SessionHeader string
 }
 
 // New returns a server inspecting requests and responses.
@@ -68,6 +72,7 @@ type exchange struct {
 	contentType string
 	groundingOn bool
 	stream      *guard.Stream // windowed inspection of a streamed response
+	sessionErr  error         // the session claim or id was refused (ADR-0044)
 }
 
 // inspectRequest runs request inspection on the body and records what the
@@ -151,6 +156,9 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	hm := h.GetHeaders()
 	s.requestHeaders(x, hm)
 	x.phase = phaseRequestHeaders
+	if x.sessionErr != nil {
+		return bodyResponse(s.Engine.RefuseSession(x.meta, x.sessionErr), true)
+	}
 	// Every Authorization line is read: two lines are refused, never one
 	// checked while the server reads the other (B165).
 	auth := s.Engine.AuthorizeHeaders(x.meta, x.meta.Method, header(hm, ":authority"), headerList(hm, "authorization"))
@@ -164,7 +172,7 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	if cred.Action == domain.ActionBlock {
 		return bodyResponse(cred, true)
 	}
-	var remove []string
+	remove := sessionClaimRemoval(hm)
 	if s.InspectResponses {
 		// Ask the upstream for identity-encoded responses so they stay
 		// inspectable; gzip/deflate are still decoded if sent (T100).
@@ -205,7 +213,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
 	if x.meta.Agent == "" && s.IdentityHeader != "" {
 		x.meta.Agent = header(hm, s.IdentityHeader)
 	}
-	x.meta.Session = header(hm, "x-cigua-session")
+	x.meta.Session, x.meta.SessionSource, x.sessionErr = s.Engine.Session(x.meta.Agent, s.sessionSources(hm))
 	x.meta.ParentSession = header(hm, "x-cigua-parent-session")
 	x.meta.Peer = header(hm, "x-cigua-peer")
 	if x.meta.Peer == "" {

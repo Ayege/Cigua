@@ -14,6 +14,7 @@ import (
 	"strconv"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -50,7 +51,18 @@ func (p *Proxy) Handler() http.Handler {
 		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
-			Session: r.Header.Get("X-Cigua-Session"), ParentSession: r.Header.Get("X-Cigua-Parent-Session")}
+			ParentSession: r.Header.Get("X-Cigua-Parent-Session")}
+		// The session comes from a signed claim, or from the client's header
+		// only under sessionSource: client (ADR-0044); the claim is for the
+		// guard, not the upstream.
+		var err error
+		m.Session, m.SessionSource, err = p.Engine.Session(p.Agent, app.SessionSources{
+			Claim: r.Header.Get(guard.SessionClaimHeader), Client: r.Header.Get(guard.ClientSessionHeader)})
+		if err != nil {
+			writeBlock(w, p.Engine.RefuseSession(m, err))
+			return
+		}
+		r.Header.Del(guard.SessionClaimHeader)
 		if auth := p.Engine.AuthorizeHeaders(m, r.Method, r.Host, guard.HeaderList(r.Header.Values("Authorization"))); auth.Refused {
 			for k, v := range auth.Headers {
 				w.Header().Set(k, v)

@@ -55,17 +55,24 @@ from disk. Indexed fields are answered from in-memory postings.
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
   `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
-  `provenance`, `provenance_error`.
+  `provenance`, `provenance_error`, `session_source`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
   `tainted_arg`, `unexplained_arg`, `destination`, `off_allowlist`,
-  `flow_hit`, `flow_saturated`, `no_session`, `grant`, `approval`, `args_digest`,
-  `request`, `uid`.
+  `flow_hit`, `flow_saturated`, `no_session`, `unknown_session`, `grant`,
+  `approval`, `args_digest`, `request`, `uid`.
 - Tool-call events record the flow facts in every flow mode: in `monitor`
   mode `flow_hit` lists what the rule would have held while `control` stays
   `policy`. `flow_saturated` marks a session past its value bound,
-  `no_session` a call under a flow policy without a session id, and
+  `no_session` a call under a flow policy without a session id,
+  `unknown_session` a call in a session the guard never saw after the agent
+  read untrusted content in another one (ADR-0044), and
   `provenance_error` (`record`, `lookup`) a flow store failure the core
-  failed closed on. Inspection events carry `provenance` (`trusted`, `user`,
+  failed closed on. `session_source` says where the session id came from:
+  `claim`, `gateway`, `key` or `client`; `unsigned` when the AgentPolicy
+  names session keys and no claim came; `client_ignored` when the client
+  named a session its AgentPolicy does not accept. Search
+  `session_source:client` for the calls whose session the agent chose.
+  Inspection events carry `provenance` (`trusted`, `user`,
   `model`, `untrusted`).
 
 **Decision kinds:**

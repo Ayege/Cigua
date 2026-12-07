@@ -49,7 +49,9 @@ type Grant struct {
 	// TTL bounds how long the grant lives after it is first used ("15m").
 	// +kubebuilder:validation:MaxLength=32
 	TTL string `json:"ttl,omitempty"`
-	// MaxCalls bounds matching calls (0: unlimited).
+	// MaxCalls bounds the matching calls each agent makes under the grant,
+	// counted across all of the agent's sessions; with Session set, the
+	// calls in that session (ADR-0044). 0: unlimited.
 	// +kubebuilder:validation:Minimum=0
 	MaxCalls int `json:"maxCalls,omitempty"`
 	// DataScopes are labels the broker and policies can check.

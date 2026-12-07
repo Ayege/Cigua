@@ -145,7 +145,7 @@ func (l *GrantLedger) findShared(pol domain.AgentPolicy, call domain.ToolCall, c
 		if (g.Session != "" && g.Session != call.Session) || !grantCovers(g, call) {
 			continue
 		}
-		calls, first, err := l.Store.Uses(ctx, ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: call.Session})
+		calls, first, err := l.Store.Uses(ctx, useOf(g, call))
 		if err != nil {
 			continue
 		}
@@ -177,7 +177,7 @@ func (l *GrantLedger) use(ctx context.Context, g domain.Grant, call domain.ToolC
 	if l.Store != nil {
 		sctx, cancel := context.WithTimeout(ctx, storeTimeout)
 		defer cancel()
-		ok, err := l.Store.Use(sctx, ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: call.Session}, g.MaxCalls, g.TTL, l.Clock.Now())
+		ok, err := l.Store.Use(sctx, useOf(g, call), g.MaxCalls, g.TTL, l.Clock.Now())
 		return err == nil && ok
 	}
 	l.mu.Lock()
@@ -209,10 +209,20 @@ func storeCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), storeTimeout)
 }
 
-// useKey counts policy grants per agent and session: the same grant in a
-// policy covers many agents, each with its own budget.
+// useOf names the counter a call spends (ADR-0044 decision 3): one per
+// grant and agent, since the same grant in a policy covers many agents, each
+// with its own budget. The session is the grant's own: a grant bound to a
+// session counts that session (the only one it covers), and any other grant
+// counts every session of the agent, so a new session id never resets
+// maxCalls or the TTL since first use (B158).
+func useOf(g domain.Grant, call domain.ToolCall) ports.GrantUse {
+	return ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: g.Session}
+}
+
+// useKey is useOf as a map key of the in-memory ledger.
 func (l *GrantLedger) useKey(g domain.Grant, call domain.ToolCall) string {
-	return g.ID + "\x00" + call.Agent + "\x00" + call.Session
+	u := useOf(g, call)
+	return u.GrantID + "\x00" + u.Agent + "\x00" + u.Session
 }
 
 func grantCovers(g domain.Grant, call domain.ToolCall) bool {

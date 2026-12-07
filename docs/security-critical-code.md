@@ -27,10 +27,12 @@ policy objects count only in the policy namespaces (B193, ADR-0047). The
 same day the rest of the review's code items were fixed (B149–B153, B157,
 B165, B167, B173, B174, B177, B181–B187, B190, B192, B194, B195, B199,
 B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
+ADR-0044, accepted the same day, closed B158: session ids come from a signed
+claim, the gateway or the key's task binding, and grant budgets count per
+grant and agent.
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
-| 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Closed in part on 2026-12-07 ([ADR-0045](adr/0045-signed-policy-bundles.md)): every policy directory and ConfigMap bundle is verified before it compiles (`adapters/outbound/attest/policy.go`, `opa.Load`, the operator's `PolicyBundleReconciler`). Still open: signing uses keys only, not keyless Sigstore. Rollback is checked in memory and against the bundle the operator rendered, so a guard that restarts with an older signed directory on disk loads it; rotating the key retires old bundles. `--allow-unsigned-policy` runs unverified rules, reported as CG-POS-027 | B170 (closed); keyless signing: follow-up |
@@ -124,7 +126,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   agent (§3), a token cannot be both an application and an approver key,
   and in keyless header mode an approver named like the agent is refused. The `tool_call` decision event records the
   final outcome after approval.
-- A grant's last call cannot be spent twice: the in-memory ledger rechecks
+- A grant's last call cannot be spent twice: budgets count per grant and
+  agent, or in the grant's own session, never per session the call names
+  (`TestGrantBudgetSpansSessions`, ADR-0044); the in-memory ledger rechecks
   the budget under the lock that spends it (`TestGrantLastCallIsSpentOnce`),
   and kubestate uses compare-and-swap. If its use cannot be recorded the call
   is blocked (SEC-01).

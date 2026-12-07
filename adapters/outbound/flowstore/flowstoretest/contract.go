@@ -73,6 +73,42 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 			}
 		}
 	})
+	t.Run("agent-wide labels span the agent's sessions", func(t *testing.T) {
+		// ADR-0044 decision 2: a session the store has never seen still
+		// learns that its agent read untrusted content in another session.
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0, h(1))
+		rec(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "s2"}, domain.LabelExplains, t0.Add(10*time.Minute), h(2))
+		fresh := domain.ProvenanceKey{Agent: a.Agent, Session: "never-seen"}
+		v := look(t, s, fresh, t0.Add(10*time.Minute), h(1), h(2))
+		if v.Live != 0 || len(v.Labels) != 0 || v.AgentLive != domain.LabelUntrusted|domain.LabelExplains {
+			t.Fatalf("a new session of the agent: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(10*time.Minute)); v.AgentLive != domain.LabelUntrusted|domain.LabelExplains {
+			t.Fatalf("the agent-wide labels include the session's own: %+v", v)
+		}
+		if v := look(t, s, domain.ProvenanceKey{Agent: "spiffe://x/b", Session: "never-seen"}, t0.Add(10*time.Minute)); v.AgentLive != 0 {
+			t.Fatalf("another agent sees this agent's labels: %+v", v)
+		}
+		// Each label expires ttl after its last record in any session.
+		if v := look(t, s, fresh, t0.Add(31*time.Minute)); v.AgentLive != domain.LabelExplains {
+			t.Fatalf("the untrusted label outlived its TTL: %+v", v)
+		}
+		if v := look(t, s, fresh, t0.Add(41*time.Minute)); v.AgentLive != 0 {
+			t.Fatalf("expired labels still live agent-wide: %+v", v)
+		}
+	})
+	t.Run("a refused record is not live agent-wide", func(t *testing.T) {
+		s := mk(1, 10)
+		rec(t, s, domain.ProvenanceKey{Agent: "spiffe://x/b", Session: "1"}, domain.LabelExplains, t0)
+		err := s.Record(ctx, a, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(3)}}, t0, ttl)
+		if !errors.Is(err, ports.ErrCapacity) {
+			t.Fatalf("want ErrCapacity, got %v", err)
+		}
+		if v := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "s9"}, t0); v.AgentLive != 0 {
+			t.Fatalf("refused untrusted content counts agent-wide: %+v", v)
+		}
+	})
 	t.Run("a label expires ttl after its last record and then starts empty", func(t *testing.T) {
 		s := mk(10, 10)
 		rec(t, s, a, domain.LabelUntrusted, t0, h(1))

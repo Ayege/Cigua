@@ -247,6 +247,14 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The session attribute is the caller's choice; the recorded session is
+	// the resolved one, and so is its source (a caller cannot set it).
+	sid, src, ok := a.session(w, r, attrs[app.AttrAgent], attrs[app.AttrSession])
+	if !ok {
+		return
+	}
+	setAttr(attrs, app.AttrSession, sid)
+	setAttr(attrs, app.AttrSessionSource, string(src))
 	if in.Route != "" {
 		// The route chose the profile; decision events and findings carry it
 		// (shadow disagreements, the route column of saved views).
@@ -292,7 +300,11 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
-	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: in.Session, System: []byte(in.System)}
+	sid, src, ok := a.session(w, r, in.Agent, in.Session)
+	if !ok {
+		return
+	}
+	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sid, SessionSource: src, System: []byte(in.System)}
 	var out guard.Outcome
 	if in.Direction == "response" {
 		out = a.Engine.Response(r.Context(), m, guard.DetectFormat(in.Path, body), in.ContentType, body)
@@ -360,6 +372,10 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"no AgentPolicy for " + in.Agent}})
 		return
 	}
+	sid, src, ok := a.session(w, r, in.Agent, in.Session)
+	if !ok {
+		return
+	}
 	proto := domain.ProtocolMCP
 	if in.Protocol != "" {
 		proto = domain.Protocol(in.Protocol)
@@ -370,14 +386,37 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
-		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: in.Session,
-		ParentAgent: in.ParentAgent, ParentSession: in.ParentSession,
+		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sid,
+		SessionSource: src, ParentAgent: in.ParentAgent, ParentSession: in.ParentSession,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, verdictJSON(v, time.Since(start)))
+}
+
+// session resolves the session id of a call by agent (ADR-0044): a session
+// claim in X-Cigua-Session-Claim, then the key's task binding; client, the
+// session the caller named in the body, counts only under its AgentPolicy's
+// sessionSource: client. A refused claim or id answers 403 and returns false.
+func (a *API) session(w http.ResponseWriter, r *http.Request, agent, client string) (string, domain.SessionOrigin, bool) {
+	p, _ := principalOf(r)
+	sid, src, err := a.Engine.Session(agent, app.SessionSources{Claim: r.Header.Get(guard.SessionClaimHeader), Task: p.Task, Client: client})
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
+		return "", "", false
+	}
+	return sid, src, true
+}
+
+// setAttr sets an attribute, or removes it for an empty value.
+func setAttr(attrs map[string]string, k, v string) {
+	if v == "" {
+		delete(attrs, k)
+		return
+	}
+	attrs[k] = v
 }
 
 // agentScope is the identity pattern the caller's key is bound to ("" for

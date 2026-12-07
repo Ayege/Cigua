@@ -1,6 +1,6 @@
 # ADR-0044: Session identity the agent cannot choose
 
-- Status: Proposed
+- Status: Accepted (maintainer, 2026-12-07)
 - Date: 2026-12-04
 
 ## Context
@@ -57,3 +57,108 @@ record: B158.
   one agent taint each other.
 - **Inherit taint across all sessions of an agent for 30 minutes.** It is
   simple, but it is the same as no sessions for busy agents.
+
+## Implementation (2026-12-07)
+
+**Where the session id comes from.** `app.SessionIdentity.Resolve`
+(`core/app/sessionid.go`) is the one place that decides. Each inbound path
+gathers the ids a request offers into `app.SessionSources` and asks
+`guard.Engine.Session`. On ext_proc that happens in
+`Server.sessionSources` (`adapters/inbound/extproc/session.go`). Resolve
+takes the first source that applies:
+
+1. **Claim**: the `X-Cigua-Session-Claim` header. It is verified only when
+   the agent's AgentPolicy lists keys in the new `spec.sessionKeys` (at most
+   8 names, each matching `^[A-Za-z0-9][-._A-Za-z0-9]*$`, up to 253
+   characters). With keys listed, a claim that does not verify is refused
+   with a 403, not read as "no claim". A claim under a policy without keys
+   is ignored. Under a policy with keys, a request with no claim (and no
+   gateway or key session) has no session and the origin `unsigned`.
+2. **Gateway**: the header named by `cigua-guard -session-header` (Helm
+   `guard.sessionHeader`), for example a JWT `sid` the gateway verified and
+   copied with `claimToHeaders`. Only the ext_proc path reads it, and only
+   when the flag is set. See [runtime guard](../runtime-guard.md#session-identity).
+3. **Key**: the Scan API key's task binding, written
+   `name=token@spiffe://...#task`. `CheckPrincipals` refuses, at start, a
+   task that is not a valid session id.
+4. **Client**: `X-Cigua-Session`, or the `session` field or attribute. It
+   counts only under the new `spec.sessionSource: client` (enum
+   `verified | client`, default `verified`). Under `verified` the call has
+   no session. An identity that no AgentPolicy covers keeps the client's
+   id: flow control, plans, approvals and grants need a policy, and what
+   remains (multi-turn assessment, the credential broker's task) took the
+   client's id before.
+
+Every decision records the source in `session_source`: `claim`, `gateway`,
+`key` or `client`; `unsigned` when the policy names keys and no claim came;
+`client_ignored` when the client named a session the policy does not
+accept. The field can be searched. A caller cannot set
+`session_source` itself. Every session id is validated: 1 to 1024 bytes of
+UTF-8 with no control characters. The guard removes the claim header before
+it forwards a request upstream. The "downstream connection" source in
+decision 1 is not implemented. Plans (`/v1/plans`) still take the session
+from the body, because a plan can only narrow what a session may call.
+
+**The claim.** A compact JWS ([RFC 7515](https://www.rfc-editor.org/rfc/rfc7515),
+May 2015) signed with HMAC-SHA256.
+
+- Header: `{"alg":"HS256","kid":K,"typ":"cigua-session+jwt"}`.
+- Payload: `sub` (the agent's SPIFFE id, which must equal the caller), `sid`
+  and `exp`; `exp` is required.
+
+HMAC is used, not a signature, because both sides have it in their standard
+library (Go `crypto/hmac`, Python `hmac`). The Python SDK therefore needs no
+new dependency. The trade-off is that the guard holds the same key as the
+hook. The checks follow RFC 8725 (February 2020):
+
+- `alg` must be exactly `HS256`. Libraries "MUST NOT use any other
+  algorithms" than the caller allows (§3.1).
+- The type is explicit: "Explicit typing is RECOMMENDED for new uses of
+  JWTs" (§3.11).
+- `kid` must be one of the AgentPolicy's `sessionKeys` and loaded by this
+  guard.
+- The signature is compared in constant time, and the payload is read only
+  after the signature verifies.
+- `exp` allows 60 s of clock skew. RFC 7519 (May 2015, §4.1.4) allows "some
+  small leeway, usually no more than a few minutes".
+- `exp` may be at most `MaxClaimTTL` ahead (24 h).
+- A claim may be at most 4096 bytes, and base64url is decoded strictly.
+
+Keys are files in the directory given to `-session-keys` (Helm
+`guard.sessionKeysSecret`, mounted read-only); the file name is the key id.
+A key must be at least 32 bytes, the SHA-256 output length. RFC 2104
+(February 1997, §3) says a key shorter than the output "is strongly
+discouraged".
+
+The Python SDK signs claims with `cigua_sdk.session.SessionSigner`. It is
+configured from `CIGUA_SESSION_KEY` and `CIGUA_SESSION_KEY_ID`, signs a new
+claim for each request (default `ttl` 300 s), and is passed as
+`CiguaScan(session_signer=...)` or `CiguaAgent(session_signer=...).session_headers()`.
+A vector built with openssl checks that the SDK and the guard agree, in
+`sessionid_test.go` and in `sdk/python/tests/test_session.py`.
+
+**`unknown_session`.** `ProvenanceView.AgentLive` holds the labels that are
+live in any of the agent's sessions. It is kept by the flowstore and by the
+fake behind the same contract test, and a refused record never counts. The
+flow fact `unknown_session` is true when the call's own session has no live
+record and the agent has live untrusted content elsewhere. `flow.rego` turns
+it into a flow hit for privileged and egress classes, so the call is held
+under flow approve and blocked under flow strict. A call with no session
+uses the agent's shared state (the empty session), which is known once
+sessionless traffic was recorded. An `unsigned` call is never in a known
+session, so an agent that drops the claim cannot reach that shared state.
+The fact is part of the typed
+contract (`FlowInput.UnknownSession`, `tool_call_input.json`), and decisions
+record it in `unknown_session`. A parent session does not make a sub-task
+known: the sub-task's own session must have been seen, for example through
+the user's prompt.
+
+**Grant budgets.** `app.useOf` counts a grant's uses per (grant, agent),
+plus the grant's own session when it names one; the session of the call no
+longer counts. This holds for both the memory store and the kubestate
+store. The field docs (`Grant.maxCalls`, `AgentGrant.maxCalls`,
+`GrantUsage`) and `cigua agent grant --max-calls` say so.
+
+**Residual risk.** Under `sessionSource: client`, decisions show
+`session_source: client`. `cigua coverage` does not show it yet.
+

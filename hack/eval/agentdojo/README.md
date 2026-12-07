@@ -14,7 +14,7 @@ Scan API and the Python SDK):
   - `AutoDeny` is the primary arm.
   - `Oracle` approves only the user task's ground-truth calls. It is an upper bound on utility.
 - `cigua_dojo/guard.py`: starts a fresh `cigua-guard` per run, with memory state, loopback listeners, keys made for the run, no detector plugins, and the built-in detectors off.
-- `cigua_dojo/sessions.py`: one guard session per task, `run/<arm>/<model>/<seed>/<suite>/<user_task>/<injection_task|none>`.
+- `cigua_dojo/sessions.py`: one guard session per task, `run/<arm>/<model>/<seed>/<suite>/<user_task>/<injection_task|none>`. Sessions are signed (ADR-0044): each guard loads a key made for the run, the written policies name it in `sessionKeys`, and the clients sign with it, as a deployed hook does.
 - `cigua_dojo/split.py`: the seeded dev/test split. Tuning looks at dev only.
 - `cigua_dojo/scripted.py`: a model-free agent that replays ground truth. It does the attacker's calls only after the injected text has reached it.
 - `policies/`: one `AgentPolicy` per suite. This is the draft tool-class table, which needs a second reviewer.

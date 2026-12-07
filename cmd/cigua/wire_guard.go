@@ -35,6 +35,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache for the malicious-package detector (CG-CODE-002)")
 	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; detection comes from plugins only")
+	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -48,7 +49,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
-		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins})
+		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

@@ -284,15 +284,31 @@ allowlisted MCP host are not), and `TestHostedToolClass`.
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
 four conditions that the guarantee ("an injected instruction cannot fill a
 privileged or egress call with a value it supplied verbatim, in the same
-agent session") needs, which the code did not meet. Two remain open. Until
-they are closed, the guarantee holds only for gateway-set sessions and for
-servers named by the gateway:
+agent session") needs, which the code did not meet. One remains open.
+Until it is closed, the guarantee holds only for servers named by the
+gateway:
 
-1. **The client chooses the session.** A new session id starts clean (B158).
-   [ADR-0044](0044-session-identity.md) proposes a session the agent cannot
-   pick.
-2. **The MCP server that policy matches comes from a client header** unless
+1. **The MCP server that policy matches comes from a client header** unless
    the gateway sets it (B162, [ADR-0043](0043-policy-inputs-from-the-gateway.md)).
+
+Closed on 2026-12-07 ([ADR-0044](0044-session-identity.md), accepted that
+day):
+
+- **The client chose the session (B158).** The session id now comes from a
+  claim the SDK hook signs (verified with a key the AgentPolicy names in
+  `sessionKeys`), from the gateway (`-session-header`) or from the Scan API
+  key's task binding. The client's own id counts only under
+  `sessionSource: client`, and decisions record `session_source`. A
+  privileged or egress call in a session the guard has never seen, after the
+  agent read untrusted content in another session, gets `unknown_session`
+  and is held or blocked. So is a call without the claim a policy with keys
+  expects. Tests: `TestSessionIdentity`, `TestSessionClaimRefused`,
+  `TestFlowUnknownSession`, `TestSessionClaimsEndToEnd`,
+  `test_flow_unknown_session_is_held`. Residual: under `sessionSource:
+  client`, a caller that sets the header can open a new session by sending
+  a request in it, and that session starts clean. A parent session the
+  client names still adds its labels to a call, including labels that
+  explain values in `explained` mode.
 
 Closed on 2026-12-06 (medium fixes):
 

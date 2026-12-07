@@ -277,7 +277,9 @@ type QuarantineStore interface {
 	List(ctx context.Context) ([]domain.Quarantine, error)
 }
 
-// GrantUse identifies one use counter: a grant used by an agent in a session.
+// GrantUse identifies one use counter: a grant used by an agent. Session is
+// the grant's own session (empty for a grant that covers every session), so
+// a budget is never per call session (ADR-0044).
 type GrantUse struct {
 	GrantID, Agent, Session string
 }
@@ -363,8 +365,9 @@ var (
 // A label that expired starts empty. A full value set keeps what it has and
 // reports the label as Saturated; a store full of live sessions refuses a
 // new session with ErrCapacity and never evicts a live one. Lookup reports
-// the session's live labels, the saturated ones, and the live labels each of
-// hashes was seen under.
+// the session's live labels, the saturated ones, the live labels each of
+// hashes was seen under, and the labels live in any session of the key's
+// agent (AgentLive; a refused record never counts).
 type ProvenanceStore interface {
 	Record(ctx context.Context, key domain.ProvenanceKey, rec domain.ProvenanceRecord, now time.Time, ttl time.Duration) error
 	Lookup(ctx context.Context, key domain.ProvenanceKey, hashes []domain.ValueHash, now time.Time) (domain.ProvenanceView, error)

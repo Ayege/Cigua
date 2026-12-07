@@ -275,7 +275,10 @@ spec:
                       maxItems: 64
                       type: array
                     maxCalls:
-                      description: 'MaxCalls bounds matching calls (0: unlimited).'
+                      description: |-
+                        MaxCalls bounds the matching calls each agent makes under the grant,
+                        counted across all of the agent's sessions; with Session set, the
+                        calls in that session (ADR-0044). 0: unlimited.
                       minimum: 0
                       type: integer
                     name:
@@ -410,6 +413,33 @@ spec:
                 description: RequireGrant denies any tool call no live grant covers
                   (Phase 17.5).
                 type: boolean
+              sessionKeys:
+                description: |-
+                  SessionKeys name the guard's session keys (files in the directory of
+                  cigua-guard -session-keys) a session claim of these agents may be
+                  signed with. A claim no named key verifies is refused. With keys
+                  named, a request without a claim (or a gateway or key session) is
+                  unsigned: it has no session, and flow control never counts its
+                  session as known.
+                items:
+                  maxLength: 253
+                  pattern: ^[A-Za-z0-9][-._A-Za-z0-9]*$
+                  type: string
+                maxItems: 8
+                type: array
+              sessionSource:
+                description: |-
+                  SessionSource says where these agents' session id may come from
+                  (ADR-0044). verified (the default): a session claim signed with one
+                  of SessionKeys, the gateway's session header, or the Scan API key's
+                  task binding. client: the client's own X-Cigua-Session header or
+                  session field counts too, and decisions record session_source client;
+                  a hijacked agent can then start a session the guard never saw, which
+                  flow control holds after untrusted content (unknown_session).
+                enum:
+                - verified
+                - client
+                type: string
               toolClasses:
                 description: ToolClasses classify tools for information-flow control
                   (ADR-0016).
@@ -707,7 +737,10 @@ spec:
                       maxItems: 64
                       type: array
                     maxCalls:
-                      description: 'MaxCalls bounds matching calls (0: unlimited).'
+                      description: |-
+                        MaxCalls bounds the matching calls each agent makes under the grant,
+                        counted across all of the agent's sessions; with Session set, the
+                        calls in that session (ADR-0044). 0: unlimited.
                       minimum: 0
                       type: integer
                     name:
@@ -842,6 +875,33 @@ spec:
                 description: RequireGrant denies any tool call no live grant covers
                   (Phase 17.5).
                 type: boolean
+              sessionKeys:
+                description: |-
+                  SessionKeys name the guard's session keys (files in the directory of
+                  cigua-guard -session-keys) a session claim of these agents may be
+                  signed with. A claim no named key verifies is refused. With keys
+                  named, a request without a claim (or a gateway or key session) is
+                  unsigned: it has no session, and flow control never counts its
+                  session as known.
+                items:
+                  maxLength: 253
+                  pattern: ^[A-Za-z0-9][-._A-Za-z0-9]*$
+                  type: string
+                maxItems: 8
+                type: array
+              sessionSource:
+                description: |-
+                  SessionSource says where these agents' session id may come from
+                  (ADR-0044). verified (the default): a session claim signed with one
+                  of SessionKeys, the gateway's session header, or the Scan API key's
+                  task binding. client: the client's own X-Cigua-Session header or
+                  session field counts too, and decisions record session_source client;
+                  a hijacked agent can then start a session the guard never saw, which
+                  flow control holds after untrusted content (unknown_session).
+                enum:
+                - verified
+                - client
+                type: string
               toolClasses:
                 description: ToolClasses classify tools for information-flow control
                   (ADR-0016).

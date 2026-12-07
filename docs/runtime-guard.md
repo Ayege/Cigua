@@ -347,9 +347,12 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   blocks an exchange that names a new id, no live binding is evicted) and
   `-a2a-binding-ttl` (default 24h after the owner's last use). Store errors
   count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
-- Sessions for flow control: `X-Cigua-Session` names the task;
-  `X-Cigua-Parent-Session` names the task that started it (same identity), so
-  the parent's flow state counts for a sub-agent's calls.
+- Sessions for flow control: the session id names the task, from a signed
+  claim, the gateway or `X-Cigua-Session` under `sessionSource: client`
+  ([session identity](#session-identity)); `X-Cigua-Parent-Session` names
+  the task that started it (same identity), so the parent's flow state
+  counts for a sub-agent's calls. `-session-keys` and `-session-header`
+  configure the verified sources.
 
 ## Shadow detectors
 
@@ -405,8 +408,8 @@ spec:
     - {id: CG-EXF-003, action: block}
 ```
 
-- **Sessions.** The key is the caller's identity plus `X-Cigua-Session`
-  (`session` on the Scan API). Without one, chat APIs get a conversation
+- **Sessions.** The key is the caller's identity plus its session id
+  ([session identity](#session-identity)). Without one, chat APIs get a conversation
   fingerprint: a hash of the route, identity, system prompt, first user
   message and first reply, so a conversation is recognized from its second
   turn. Probing is also counted per identity across sessions, because an
@@ -429,7 +432,7 @@ spec:
   identity_blocks, exfil) in the runtime decision.
 - Limits: state is per replica (use session affinity or accept partial
   views), and stateful APIs that keep the history at the provider
-  (`previous_response_id`) need `X-Cigua-Session`. Streaming window passes
+  (`previous_response_id`) need a session id ([session identity](#session-identity)). Streaming window passes
   record nothing; the final pass over the stream does.
 
 ## MCP authorization (OAuth 2.1)
@@ -529,7 +532,7 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
 
 | Variable | Meaning |
 |---|---|
-| `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for |
+| `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for. `name=token@spiffe://trust.domain/agent#task` also binds the key to session `task` ([session identity](#session-identity)) |
 | `CIGUA_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls, and grant or quarantine. The key's name is recorded as the approver. They cannot scan or act for an agent: `/v1/scan`, `/v1/scan/message` and `/v1/toolcall` answer 403 |
 
 - A token may appear only once across `CIGUA_API_KEYS`,
@@ -571,6 +574,70 @@ default) its tool calls are blocked as `CG-AG-004`. An A2A peer that is not a
 SPIFFE id is not an allowed peer. In a policy, `agents` and `allowedPeers`
 take SPIFFE ids, `*`, `spiffe://*`, or a SPIFFE id followed by `*` or `/*`.
 A glob is allowed only at the end. `agents: []` is refused.
+
+## Session identity
+
+Flow control, plans, approvals and session-bound grants are kept per agent
+and session, so the session id must not be the agent's choice: a hijacked
+agent could pick a new id and start clean (B158,
+[ADR-0044](adr/0044-session-identity.md)). The guard takes it from the
+first of these that applies:
+
+| Source | Where | Configure |
+|---|---|---|
+| Session claim | `X-Cigua-Session-Claim`, signed by the framework hook (`cigua_sdk.session.SessionSigner`) | AgentPolicy `spec.sessionKeys: [KEY_ID]`; the key file `KEY_ID` in `-session-keys DIR` (Helm `guard.sessionKeysSecret`) |
+| Gateway | the header `-session-header NAME` names (Helm `guard.sessionHeader`); ext_proc only | the gateway copies a verified JWT `sid` into it |
+| Key | the Scan API key's task binding (`name=token@spiffe://...#task`) | `CIGUA_API_KEYS` |
+| Client | `X-Cigua-Session`, the `session` field or attribute | AgentPolicy `spec.sessionSource: client` |
+
+- Under the default `sessionSource: verified` the client's own id is
+  ignored and the call has no session. An identity that no AgentPolicy
+  covers keeps the client's id (flow control, plans, approvals and grants
+  need a policy; multi-turn assessment keys on it). If the policy names `sessionKeys`,
+  a call without a claim is `unsigned`: its flow state is never known, so
+  dropping the claim gains nothing.
+- A claim the policy's keys cannot verify is refused with 403 on every
+  path (ext_proc, the local guard, the Scan API) and never read as "no
+  claim". The guard removes `X-Cigua-Session-Claim` before it forwards the
+  request upstream.
+- Every decision records `session_source`, and `unknown_session` when it
+  applies ([search](query.md#fields)).
+- After the agent has read untrusted content, a privileged or egress call in
+  a session the guard has never seen is held (flow `approve`) or blocked
+  (flow `strict`) as `unknown_session`. The session becomes known through
+  its own traffic, for example the user's prompt scanned in it. A parent
+  session does not make it known.
+
+A session key is at least 32 bytes and lives in a Secret, one entry per key;
+the entry name is the key id:
+
+```sh
+kubectl -n cigua-system create secret generic cigua-session-keys \
+  --from-literal=hook-2026="$(openssl rand -base64 48)"
+helm upgrade cigua deploy/helm/cigua --set guard.sessionKeysSecret=cigua-session-keys
+```
+
+Give the hook the same value as `CIGUA_SESSION_KEY` and the id as
+`CIGUA_SESSION_KEY_ID`, where the model cannot read them. To rotate a key,
+add a new key, list both ids in `sessionKeys`, move the hooks to the new
+key, then remove the old one. The guard reads the key directory at start,
+so restart it after a change.
+
+With a gateway, Envoy Gateway's `claimToHeaders` can copy the token's `sid`
+claim in the same `SecurityPolicy` that sets the identity header
+(`deploy/gateway/envoy-gateway/gateway.yaml`):
+
+```yaml
+claimToHeaders:
+  - {claim: sub, header: x-cigua-agent}
+  - {claim: sid, header: x-cigua-gateway-session}
+```
+
+and the guard reads it with `-session-header x-cigua-gateway-session`. The
+same rule applies as for `--identity-header` above: set it only when the
+gateway overwrites the header on every request, which with `claimToHeaders`
+needs Envoy 1.40.0 or later. Never name `x-cigua-session`, which clients
+set themselves.
 
 ## Other gateways (AAIF)
 

@@ -93,6 +93,11 @@ type GuardOptions struct {
 	NoA2ABinding   bool
 	A2AMaxBindings int
 	A2ABindingTTL  time.Duration
+	// SessionKeysDir holds the session keys AgentPolicies name in
+	// sessionKeys (LoadSessionKeys, ADR-0044): one file per key, as a
+	// mounted Secret. Empty: no keys, so a claim for a policy that names
+	// keys is refused.
+	SessionKeysDir string
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -341,6 +346,14 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		MaxPending: o.ApprovalMaxPending, Retention: o.ApprovalRetention}
 	// A2A contexts and tasks are bound to the identity that first used
 	// them, in this replica's memory like flow state (B209, ADR-0048).
+	// Session ids come from a source the agent does not control (ADR-0044).
+	sessions := &app.SessionIdentity{Clock: sys.Clock{}}
+	if o.SessionKeysDir != "" {
+		if sessions.Keys, err = LoadSessionKeys(o.SessionKeysDir); err != nil {
+			closeAll()
+			return nil, err
+		}
+	}
 	var a2a *app.A2ABindings
 	if !o.NoA2ABinding {
 		a2a = &app.A2ABindings{Store: &flowstore.A2ABindings{}, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
@@ -385,6 +398,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Extract:    &app.ExtractParts{Extractors: exts},
 		Quarantine: quarantines,
 		A2A:        a2a,
+		Sessions:   sessions,
 		MCPAuth: func(route string) *guard.MCPAuthPolicy {
 			return g.snap.Load().mcpAuth[route]
 		},

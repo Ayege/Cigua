@@ -221,6 +221,13 @@ type FlowFacts struct {
 	// NoSession: the call carries no session id, so its flow state is shared
 	// by every task of the agent.
 	NoSession bool
+	// UnknownSession: the guard holds no state for the call's own session
+	// (agent, session id, or the agent's shared state without one) while the
+	// agent has live untrusted content in another session. A new session id
+	// would otherwise start clean (ADR-0044 decision 2, B158). A parent
+	// session the caller names does not make the session known, and a call
+	// without the claim its policy expects is never in a known session.
+	UnknownSession bool
 }
 
 // Assess returns the flow facts for a call.
@@ -246,7 +253,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
 	}
 	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
-	for _, k := range keys {
+	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
@@ -254,6 +261,9 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 			f.TaintedArgs, f.UnexplainedArgs = probes.names(), probes.names()
 			f.UnexplainedNumbers = probes.numberNames()
 			return f
+		}
+		if i == 0 {
+			f.UnknownSession = unknownSession(call, v)
 		}
 		view.Live |= v.Live
 		view.Saturated |= v.Saturated
@@ -324,16 +334,30 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 	if call.ParentAgent != "" || call.ParentSession != "" {
 		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, nil, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
 			f.StoreError, f.Untrusted = true, true
 			return f
 		}
+		if i == 0 {
+			f.UnknownSession = unknownSession(call, v)
+		}
 		f.Untrusted = f.Untrusted || v.Live&domain.LabelUntrusted != 0
 	}
 	return f
+}
+
+// unknownSession reports, from the view of a call's own session, that the
+// guard never saw the session (or its state expired) while the agent has
+// live untrusted content elsewhere (FlowFacts.UnknownSession). A call that
+// lacks the session claim its policy expects (domain.SessionUnsigned) is
+// never in a known session: otherwise dropping the claim would reach the
+// agent's shared state, which unsigned traffic may have opened.
+func unknownSession(call domain.ToolCall, own domain.ProvenanceView) bool {
+	known := own.Live != 0 && call.SessionSource != domain.SessionUnsigned
+	return !known && own.AgentLive&domain.LabelUntrusted != 0
 }
 
 // callProbes are the hashes a call is assessed with.
