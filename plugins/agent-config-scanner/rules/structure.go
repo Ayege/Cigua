@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/core/app"
 )
 
 // This file classifies files by structure instead of by name, and holds the
@@ -234,14 +236,16 @@ func scanEnv(path string, b []byte) []Finding {
 	for _, f := range out {
 		seen[f.Line] = true
 	}
-	for _, m := range envSecret.FindAllSubmatchIndex(b, 50) {
-		l, val := lineOf(b, m[0]), string(b[m[4]:m[5]])
+	lines := lineCounter{b: b}
+	eachSubmatch(envSecret, b, func(m []int) bool { // every line: placeholders before cannot hide a secret
+		l, val := lines.at(m[0]), string(b[m[4]:m[5]])
 		if seen[l] || looksLikePlaceholder(val) || envNotSecret.Match(b[m[2]:m[3]]) || strings.HasPrefix(val, "$") || strings.HasPrefix(val, "op://") || strings.HasPrefix(val, "vault:") {
-			continue
+			return true
 		}
 		seen[l] = true
 		out = append(out, Finding{DetectionID: "CG-SC-005", Message: "plaintext " + string(b[m[2]:m[3]]) + " value in env file", Location: path, Line: l, Evidence: mask(val)})
-	}
+		return true
+	})
 	return out
 }
 
@@ -291,9 +295,11 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 	return out
 }
 
-// collectCommands gathers every "command" string below v.
+// collectCommands gathers every "command" string below v. There is no count
+// limit: benign hooks before a malicious one must not hide it (B199); the
+// file size limit in ScanFile bounds the work.
 func collectCommands(v any, depth int, out *[]string) {
-	if depth > 8 || len(*out) > 200 {
+	if depth > 8 {
 		return
 	}
 	switch t := v.(type) {
@@ -332,10 +338,11 @@ var htmlComment = regexp.MustCompile(`(?s)<!--(.*?)-->`)
 // comment is invisible when rendered, so an instruction inside one is aimed
 // at an AI agent reading the raw file.
 func scanMarkdownComments(path string, b []byte) []Finding {
-	var out []Finding
-	for _, loc := range htmlComment.FindAllSubmatchIndex(b, 50) {
+	var c collector
+	lines := lineCounter{b: b}
+	eachSubmatch(htmlComment, b, func(loc []int) bool { // every comment: benign ones before cannot hide one
 		body := b[loc[2]:loc[3]]
-		line := lineOf(b, loc[0])
+		line := lines.at(loc[0])
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
@@ -343,41 +350,86 @@ func scanMarkdownComments(path string, b []byte) []Finding {
 		}{{spokenInstruction, sevHigh, "instruction hidden in an HTML comment: "}, {dangerousCommand, sevCritical, "HTML comment tells the agent to run a command that "}} {
 			for _, f := range matchAll(path, body, set.ps, "CG-SC-007", set.sev, set.pre) {
 				f.Line = line + f.Line - 1
-				out = append(out, f)
+				c.add(f)
 			}
 		}
-	}
-	return append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
+		return true
+	})
+	return append(c.result(), revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 }
 
 var (
 	tagRun      = regexp.MustCompile(`[\x{E0000}-\x{E007F}]+`)
-	invisible   = regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}\x{00AD}\x{202A}-\x{202E}\x{2066}-\x{2069}]`)
 	base64Token = regexp.MustCompile(`[A-Za-z0-9+/_-]{24,}={0,2}`)
 )
 
+// pendingInvisible are characters that render as nothing but that the core
+// normalizer does not strip yet: the Hangul fillers (B182). Once core/app
+// strips them, this set is redundant and can go; TestVisibleMatchesCore
+// keeps the scanner a superset of the core either way.
+var pendingInvisible = map[rune]bool{0x115F: true, 0x1160: true, 0x3164: true, 0xFFA0: true}
+
+// visibleText is b as a reader sees it, read by the same normalizer as the
+// guard's detectors (app.VisibleText: invisible, format, tag and
+// variation-selector characters removed, fullwidth and styled letters
+// folded) plus pendingInvisible. Newlines are kept, so line numbers in the
+// result are line numbers in b.
+func visibleText(b []byte) []byte {
+	v := app.VisibleText(string(b))
+	if !strings.ContainsFunc(v, func(r rune) bool { return pendingInvisible[r] }) {
+		return []byte(v)
+	}
+	return []byte(strings.Map(func(r rune) rune {
+		if pendingInvisible[r] {
+			return -1
+		}
+		return r
+	}, v))
+}
+
+// invisibleRune reports a character visibleText removes between two letters.
+func invisibleRune(r rune) bool {
+	return pendingInvisible[r] || app.VisibleText("a"+string(r)+"a") == "aa"
+}
+
 // revealed decodes text a human reviewer cannot read (Unicode tag characters,
-// words split by invisible characters, base64) and runs the instruction and
-// command rules on the result. Tag characters are a finding by themselves:
-// they have no use in an instruction file except hiding text.
+// words split by invisible characters or written in look-alike letters,
+// base64) and runs the instruction and command rules on the result. Tag
+// characters are a finding by themselves: they have no use in an instruction
+// file except hiding text. Every tag run and base64 token is decoded, so
+// decoys before a payload cannot hide it (B199).
 func revealed(path string, b []byte, id, severity, prefix string) []Finding {
-	var out []Finding
+	var c collector
+	// Decoded payloads repeat in a flood; their findings are computed once.
+	const maxCached = 4096
+	cache := map[string][]Finding{}
 	check := func(text []byte, line int, how string) {
-		for _, set := range []struct {
-			ps  []pattern
-			sev string
-		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
-			for _, f := range matchAll(path, text, set.ps, id, set.sev, prefix) {
-				f.Line = line
-				f.Message += " (" + how + ")"
-				out = append(out, f)
+		key := how + "\x00" + string(text)
+		fs, ok := cache[key]
+		if !ok {
+			for _, set := range []struct {
+				ps  []pattern
+				sev string
+			}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
+				for _, f := range matchAll(path, text, set.ps, id, set.sev, prefix) {
+					f.Message += " (" + how + ")"
+					fs = append(fs, f)
+				}
+			}
+			if exfiltration.Match(text) {
+				fs = append(fs, Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + how + ")", Location: path})
+			}
+			if len(cache) < maxCached {
+				cache[key] = fs
 			}
 		}
-		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + how + ")", Location: path, Line: line})
+		for _, f := range fs {
+			f.Line = line
+			c.add(f)
 		}
 	}
-	for _, loc := range tagRun.FindAllIndex(b, 5) {
+	tagLines := lineCounter{b: b}
+	eachMatch(tagRun, b, func(loc []int) bool {
 		var dec strings.Builder
 		for _, r := range string(b[loc[0]:loc[1]]) {
 			if c := r - 0xE0000; c >= 0x20 && c < 0x7F {
@@ -388,28 +440,97 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 		if len(ev) > 80 {
 			ev = ev[:77] + "..."
 		}
-		line := lineOf(b, loc[0])
+		line := tagLines.at(loc[0])
 		sev := severity
 		if sev == "" {
 			sev = sevHigh
 		}
-		out = append(out, Finding{DetectionID: id, Severity: sev, Message: prefix + "invisible Unicode tag characters (ASCII smuggling)", Location: path, Line: line, Evidence: ev})
+		if msg := prefix + "invisible Unicode tag characters (ASCII smuggling)"; !c.full(id, sev, msg) {
+			c.add(Finding{DetectionID: id, Severity: sev, Message: msg, Location: path, Line: line, Evidence: ev})
+		}
 		check([]byte(dec.String()), line, "hidden in Unicode tag characters")
-	}
-	if loc := invisible.FindIndex(b); loc != nil {
-		stripped := invisible.ReplaceAll(b, nil)
-		for _, p := range spokenInstruction {
-			if !p.re.Match(b) && p.re.Match(stripped) {
-				out = append(out, Finding{DetectionID: id, Severity: severity, Message: prefix + p.message + " (split by invisible characters)", Location: path, Line: lineOf(b, loc[0])})
+		return true
+	})
+	// A phrase the patterns see only once invisible characters are removed
+	// or look-alike letters folded, as the guard's normalizer reads it. Per
+	// line, matches beyond those the text as written already has are new:
+	// a quoted decoy as written does not hide a split phrase on its line.
+	if visible := visibleText(b); !bytes.Equal(visible, b) {
+		for _, set := range []struct {
+			ps  []pattern
+			sev string
+		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
+			for _, p := range set.ps {
+				vis, raw := lineCounter{b: visible}, rawLines{b: b}
+				cur, onLine, asWritten := 0, 0, 0
+				eachMatch(p.re, visible, func(loc []int) bool {
+					line := vis.at(loc[0])
+					if line != cur {
+						cur, onLine, asWritten = line, 0, 0
+						eachMatch(p.re, raw.line(line), func([]int) bool { asWritten++; return true })
+					}
+					if onLine++; onLine > asWritten {
+						c.add(Finding{DetectionID: id, Severity: set.sev, Message: prefix + p.message + " (split by invisible characters or written in look-alike letters)",
+							Location: path, Line: line})
+					}
+					return true
+				})
 			}
 		}
 	}
-	for _, loc := range base64Token.FindAllIndex(b, 20) {
+	lines := lineCounter{b: b}
+	eachMatch(base64Token, b, func(loc []int) bool {
 		if dec := decodeText(string(b[loc[0]:loc[1]])); dec != nil {
-			check(dec, lineOf(b, loc[0]), "base64-encoded")
+			check(dec, lines.at(loc[0]), "base64-encoded")
 		}
+		return true
+	})
+	return c.result()
+}
+
+// lineCounter returns line numbers for offsets in b in linear total time
+// when the offsets come in increasing order (as eachMatch delivers them).
+// After at(off), start is the offset where that line starts.
+type lineCounter struct {
+	b                []byte
+	off, line, start int
+}
+
+func (l *lineCounter) at(off int) int {
+	if off < l.off || l.line == 0 {
+		l.off, l.line, l.start = 0, 1, 0
 	}
-	return out
+	if n := bytes.Count(l.b[l.off:off], []byte("\n")); n > 0 {
+		l.line += n
+		l.start = l.off + bytes.LastIndexByte(l.b[l.off:off], '\n') + 1
+	}
+	l.off = off
+	return l.line
+}
+
+// rawLines returns line n of b (without its newline) for increasing n.
+type rawLines struct {
+	b      []byte
+	pos, n int // offset where line n starts
+}
+
+func (r *rawLines) line(n int) []byte {
+	if r.n == 0 || n < r.n {
+		r.pos, r.n = 0, 1
+	}
+	for r.n < n {
+		i := bytes.IndexByte(r.b[r.pos:], '\n')
+		if i < 0 {
+			return nil
+		}
+		r.pos += i + 1
+		r.n++
+	}
+	end := bytes.IndexByte(r.b[r.pos:], '\n')
+	if end < 0 {
+		return r.b[r.pos:]
+	}
+	return r.b[r.pos : r.pos+end]
 }
 
 // decodeText returns the base64 decoding of tok when it is readable text.

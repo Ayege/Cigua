@@ -227,39 +227,53 @@ func scanMCPServers(path string, b []byte, servers map[string]mcpServer) []Findi
 			out = append(out, Finding{DetectionID: id, Severity: sev, Message: fmt.Sprintf("MCP server %q: %s", name, msg), Location: path, Line: line,
 				Attributes: map[string]string{"server": name}})
 		}
-		cmd := strings.ToLower(lastPathElem(s.Command))
-		args := s.Args
-		joined := strings.Join(append([]string{s.Command}, args...), " ")
-		switch cmd {
-		case "npx", "bunx", "pnpx":
-			if pkg := firstPositional(args); pkg != "" && !npmPinned.MatchString(pkg) {
-				add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)", pkg))
+		joined := strings.Join(append([]string{s.Command}, s.Args...), " ")
+		lines := []string{joined} // the launch line, and every command line unwrapped from it
+		shell := shells[commandName(s.Command)]
+		for _, l := range launches(s.Command, s.Args) {
+			lines = append(lines, l.line)
+			via := ""
+			if len(l.via) > 0 {
+				via = " (launched through " + strings.Join(l.via, ", then ") + ")"
 			}
-		case "uvx", "pipx":
-			if pkg := firstPositional(args); pkg != "" && pkg != "run" && !pyPinned.MatchString(pkg) {
-				add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version", pkg))
-			}
-		case "docker", "podman":
-			if contains(args, "--privileged") {
-				add("CG-SC-004", sevCritical, "container runs --privileged")
-			}
-			if contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
-				add("CG-SC-004", sevHigh, "container uses the host network")
-			}
-			for _, a := range args {
-				if strings.HasPrefix(a, "/:/") || strings.HasPrefix(a, "/var/run/docker.sock") || strings.Contains(a, ":/host") {
-					add("CG-SC-004", sevCritical, "container mounts the host filesystem or Docker socket ("+a+")")
+			args := l.args
+			switch l.cmd {
+			case "npx", "bunx", "pnpx":
+				if pkg := firstPositional(args); pkg != "" && !npmPinned.MatchString(pkg) {
+					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
 				}
+			case "uvx", "pipx":
+				if pkg := firstPositional(args); pkg != "" && pkg != "run" && !pyPinned.MatchString(pkg) {
+					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
+				}
+			case "docker", "podman":
+				if contains(args, "--privileged") {
+					add("CG-SC-004", sevCritical, "container runs --privileged"+via)
+				}
+				if contains(args, "--network=host") || containsPair(args, "--network", "host") || containsPair(args, "--net", "host") {
+					add("CG-SC-004", sevHigh, "container uses the host network"+via)
+				}
+				for _, a := range args {
+					if strings.HasPrefix(a, "/:/") || strings.HasPrefix(a, "/var/run/docker.sock") || strings.Contains(a, ":/host") {
+						add("CG-SC-004", sevCritical, "container mounts the host filesystem or Docker socket ("+a+")"+via)
+					}
+				}
+				if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && contains(args, "run") {
+					add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest%s", img, via))
+				}
+			default:
+				shell = shell || shells[l.cmd]
 			}
-			if img := lastPositional(args); img != "" && !dockerDigest.MatchString(img) && strings.Contains(joined, " run") {
-				add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest", img))
-			}
-		case "sh", "bash", "zsh", "cmd", "powershell", "pwsh":
+		}
+		if shell {
 			add("CG-SC-004", sevMedium, "server is launched through a shell")
 		}
 		for _, p := range dangerousCommand {
-			if p.re.MatchString(joined) {
-				add("CG-SC-004", sevCritical, "launch command "+p.message)
+			for _, line := range lines {
+				if p.re.MatchString(line) {
+					add("CG-SC-004", sevCritical, "launch command "+p.message)
+					break
+				}
 			}
 			if s.Helper != "" && p.re.MatchString(s.Helper) {
 				add("CG-SC-004", sevCritical, "headers helper command "+p.message)
@@ -310,14 +324,6 @@ func scanMCPTools(path string, b []byte) []Finding {
 		}
 	}
 	return out
-}
-
-func lastPathElem(s string) string {
-	s = strings.ReplaceAll(s, "\\", "/")
-	if i := strings.LastIndexByte(s, '/'); i >= 0 {
-		return strings.TrimSuffix(s[i+1:], ".exe")
-	}
-	return strings.TrimSuffix(s, ".exe")
 }
 
 func firstPositional(args []string) string {
