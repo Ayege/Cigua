@@ -5,6 +5,7 @@ package catalog
 import (
 	_ "embed"
 	"fmt"
+	"regexp"
 
 	"sigs.k8s.io/yaml"
 
@@ -22,10 +23,29 @@ type file struct {
 		Severity     string   `json:"severity"`
 		OCSFClass    int      `json:"ocsf_class"`
 		OWASPLLM     []string `json:"owasp_llm"`
+		OWASPLLM2026 []string `json:"owasp_llm_2026"`
 		OWASPAgentic []string `json:"owasp_agentic"`
 		ATLAS        []string `json:"atlas"`
 		Directions   []string `json:"directions"`
 	} `json:"detections"`
+}
+
+// Framework id formats, one per mapping column. Each column holds one
+// edition, so a 2026 id in the 2025 column (or a typo) fails the build.
+var (
+	reOWASPLLM2025 = regexp.MustCompile(`^LLM(0[1-9]|10):2025$`)
+	reOWASPLLM2026 = regexp.MustCompile(`^LLM(0[1-9]|10):2026$`)
+	reOWASPAgentic = regexp.MustCompile(`^ASI(0[1-9]|10)$`)
+	reATLAS        = regexp.MustCompile(`^AML\.T\d{4}(\.\d{3})?$`)
+)
+
+func checkIDs(id, column string, re *regexp.Regexp, values []string) error {
+	for _, v := range values {
+		if !re.MatchString(v) {
+			return fmt.Errorf("catalog %s: %s: %q is not a valid id", id, column, v)
+		}
+	}
+	return nil
 }
 
 // Default returns the embedded catalog. It panics only if the embedded file is
@@ -50,13 +70,27 @@ func Parse(b []byte) (*domain.Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("catalog %s: %w", d.ID, err)
 		}
+		for _, c := range []struct {
+			column string
+			re     *regexp.Regexp
+			values []string
+		}{
+			{"owasp_llm", reOWASPLLM2025, d.OWASPLLM},
+			{"owasp_llm_2026", reOWASPLLM2026, d.OWASPLLM2026},
+			{"owasp_agentic", reOWASPAgentic, d.OWASPAgentic},
+			{"atlas", reATLAS, d.ATLAS},
+		} {
+			if err := checkIDs(d.ID, c.column, c.re, c.values); err != nil {
+				return nil, err
+			}
+		}
 		dirs := make([]domain.Direction, 0, len(d.Directions))
 		for _, x := range d.Directions {
 			dirs = append(dirs, domain.Direction(x))
 		}
 		entries = append(entries, domain.CatalogEntry{
 			ID: domain.DetectionID(d.ID), Title: d.Title, Category: domain.Category(d.Category),
-			DefaultSeverity: sev, OCSFClass: d.OCSFClass, OWASPLLM: d.OWASPLLM,
+			DefaultSeverity: sev, OCSFClass: d.OCSFClass, OWASPLLM: d.OWASPLLM, OWASPLLM2026: d.OWASPLLM2026,
 			OWASPAgentic: d.OWASPAgentic, ATLAS: d.ATLAS, Directions: dirs,
 		})
 	}

@@ -132,7 +132,7 @@ func (v RecordView) Heading() string {
 
 // recordColumns are the columns a record page shows, per collection.
 var recordColumns = map[string][]string{
-	collFindings: {"severity", "detection", "category", "action", "source", "owasp", "agentic", "atlas", "agent", "route",
+	collFindings: {"severity", "detection", "category", "action", "source", "owasp", "owasp_2026", "agentic", "atlas", "agent", "route",
 		"tool", "server", "resource_kind", "resource", "location", "model", "score", "coverage", "request", "uid"},
 	collDecisions: {"kind", "action", "control", "agent", "session", "route", "tool", "server", "class", "detection",
 		"coverage", "untrusted", "off_plan", "tainted_arg", "off_allowlist", "grant", "approval", "args_digest", "actor", "request", "uid"},

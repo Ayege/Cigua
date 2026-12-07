@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,13 +30,136 @@ func TestDefault(t *testing.T) {
 }
 
 func TestParseRejectsBadInput(t *testing.T) {
+	const ok = "id: X, title: t, category: c, severity: high, ocsf_class: 2004"
 	for _, src := range []string{
 		"detections: [{id: X, title: t, category: c, severity: nope, ocsf_class: 2004}]",
 		"detections: [{id: X, title: t, category: c, severity: high, ocsf_class: 2004}, {id: X, title: t, category: c, severity: high, ocsf_class: 2004}]",
 		"detections: [{id: X, unknown_field: 1}]",
+		// Framework ids are checked per column, so a 2026 id cannot land in
+		// the 2025 column (or the other way round) and a typo fails the build.
+		"detections: [{" + ok + ", owasp_llm: [LLM01:2026]}]",
+		"detections: [{" + ok + ", owasp_llm: [LLM01]}]",
+		"detections: [{" + ok + ", owasp_llm: [LLM11:2025]}]",
+		"detections: [{" + ok + ", owasp_llm_2026: [LLM01:2025]}]",
+		"detections: [{" + ok + ", owasp_llm_2026: [LLM00:2026]}]",
+		"detections: [{" + ok + ", owasp_agentic: [ASI11]}]",
+		"detections: [{" + ok + ", atlas: [T0051]}]",
+		"detections: [{" + ok + ", atlas: [AML.T51]}]",
+		"detections: [{" + ok + ", atlas: [AML.T0051.1]}]",
 	} {
 		if _, err := Parse([]byte(src)); err == nil {
 			t.Errorf("Parse(%q) succeeded, want error", src)
+		}
+	}
+	c, err := Parse([]byte("detections: [{" + ok + ", owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026], owasp_agentic: [ASI10], atlas: [AML.T0110.000, AML.T0129]}]"))
+	if err != nil {
+		t.Fatalf("valid framework ids refused: %v", err)
+	}
+	if e, _ := c.Lookup("X"); !slices.Equal(e.OWASPLLM2026, []string{"LLM06:2026"}) {
+		t.Fatalf("owasp_llm_2026 not parsed: %+v", e)
+	}
+}
+
+// owasp2026 is the OWASP Top 10 for LLM Applications 2025 -> 2026
+// crosswalk, written by hand from the two official lists (2025:
+// https://genai.owasp.org/llm-top-10/; 2026: GenAI-Security-Project/
+// GenAI-LLM-Top10 2026/README.md, published 2026-08-03/04). The 2026
+// preface says no entry was removed or merged: entries moved, and LLM07:2025
+// System Prompt Leakage was renamed LLM08:2026 Hidden Context Exposure.
+var owasp2026 = map[string]string{
+	"LLM01:2025": "LLM01:2026", // Prompt Injection
+	"LLM02:2025": "LLM02:2026", // Sensitive Information Disclosure
+	"LLM03:2025": "LLM04:2026", // Supply Chain
+	"LLM04:2025": "LLM05:2026", // Data and Model Poisoning
+	"LLM05:2025": "LLM10:2026", // Improper Output Handling
+	"LLM06:2025": "LLM03:2026", // Excessive Agency
+	"LLM07:2025": "LLM08:2026", // System Prompt Leakage -> Hidden Context Exposure
+	"LLM08:2025": "LLM09:2026", // Vector and Embedding Weaknesses
+	"LLM09:2025": "LLM07:2026", // Misinformation
+	"LLM10:2025": "LLM06:2026", // Unbounded Consumption
+}
+
+// Every 2025 tag has its 2026 counterpart, and no entry has a 2026 tag
+// without the matching 2025 one: the 2025 column stays as it was for
+// existing reports, and the two columns cannot drift apart.
+func TestOWASP2026MatchesThe2025Mapping(t *testing.T) {
+	for _, e := range Default().All() {
+		want := []string{}
+		for _, tag := range e.OWASPLLM {
+			want = append(want, owasp2026[tag])
+		}
+		got := append([]string{}, e.OWASPLLM2026...)
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: owasp_llm %v needs owasp_llm_2026 %v, has %v", e.ID, e.OWASPLLM, want, got)
+		}
+	}
+	// Spot checks, hand-built from the two lists.
+	for id, want := range map[domain.DetectionID][]string{
+		"CG-PI-001":   {"LLM01:2026"},
+		"CG-AG-002":   {"LLM03:2026"},
+		"CG-SPL-001":  {"LLM08:2026"},
+		"CG-EXF-001":  {"LLM02:2026", "LLM10:2026"},
+		"CG-SC-001":   {"LLM04:2026", "LLM05:2026"},
+		"CG-POS-022":  {"LLM06:2026"},
+		"CG-CODE-004": {"LLM07:2026", "LLM04:2026"},
+		"CG-POS-008":  {"LLM05:2026", "LLM09:2026"},
+		"CG-TOX-001":  nil,
+	} {
+		e, ok := Default().Lookup(id)
+		if !ok || !slices.Equal(e.OWASPLLM2026, want) {
+			t.Errorf("%s: owasp_llm_2026 = %v, want %v", id, e.OWASPLLM2026, want)
+		}
+	}
+}
+
+// ATLAS ids follow MITRE ATLAS 2026.11 (atlas-data, 2026-11-27). Hand-built
+// expectations for the techniques added in 2026 and for the two ids ATLAS
+// moved in 2026.10 (2026-10-28): AML.T0056 to AML.T0085.003 and AML.T0057 to
+// AML.T0085.002.
+func TestATLAS2026Mappings(t *testing.T) {
+	cat := Default()
+	has := func(id domain.DetectionID, tech string) bool {
+		e, _ := cat.Lookup(id)
+		return slices.Contains(e.ATLAS, tech)
+	}
+	for _, c := range []struct {
+		id   domain.DetectionID
+		tech string
+	}{
+		{"CG-SC-008", "AML.T0110.000"},  // AI Agent Tool Poisoning: Definition and Instructions
+		{"CG-SC-006", "AML.T0110"},      // AI Agent Tool Poisoning (names agent skills)
+		{"CG-PI-004", "AML.T0129"},      // Triggers in Multimodal Inputs
+		{"CG-SC-001", "AML.T0148"},      // Embed Malicious Code in AI Artifacts
+		{"CG-SC-010", "AML.T0109"},      // AI Supply Chain Rug Pull
+		{"CG-POS-001", "AML.T0132"},     // Misconfigured or Publicly Exposed AI Services
+		{"CG-URL-001", "AML.T0067.001"}, // LLM Response Components Manipulation: Links
+		{"CG-AG-003", "AML.T0143"},      // LLM Prompt Propagation (persistent agent memory)
+		{"CG-AG-002", "AML.T0053"},      // AI Agent Tool Invocation
+		{"CG-DLP-001", "AML.T0136"},     // Exfiltration via AI User Interface
+		{"CG-DLP-002", "AML.T0136"},
+		{"CG-EXF-003", "AML.T0136"},
+		{"CG-SPL-001", "AML.T0085.003"}, // Data from AI Services: System Instructions
+		{"CG-DLP-001", "AML.T0085.002"}, // Data from AI Services: Conversation Context and Memory
+		{"CG-DLP-002", "AML.T0085.002"},
+		{"CG-DLP-003", "AML.T0085.002"},
+		{"CG-EXF-001", "AML.T0085.002"},
+		{"CG-EXF-003", "AML.T0085.002"},
+	} {
+		if !has(c.id, c.tech) {
+			t.Errorf("%s does not map to %s", c.id, c.tech)
+		}
+	}
+	// AML.T0053 is now AI Agent Tool Invocation, not tool poisoning.
+	if has("CG-SC-008", "AML.T0053") {
+		t.Error("CG-SC-008 still maps to AML.T0053")
+	}
+	for _, e := range cat.All() {
+		for _, moved := range []string{"AML.T0056", "AML.T0057"} {
+			if slices.Contains(e.ATLAS, moved) {
+				t.Errorf("%s maps to %s, which ATLAS 2026.10 moved", e.ID, moved)
+			}
 		}
 	}
 }

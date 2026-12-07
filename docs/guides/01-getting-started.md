@@ -79,15 +79,18 @@ scan:
 You should see:
 
 ```text
-CG-SC-001   critical  supply_chain     Unsafe deserialization in model file  [LLM03:2025 LLM04:2025 ASI04 AML.T0011.000 AML.T0010]
-CG-SC-008   critical  supply_chain     MCP tool poisoning (instructions hidden in tool metadata)  [LLM01:2025 ASI04 AML.T0053]
+CG-SC-001   critical  supply_chain     Unsafe deserialization in model file  [LLM03:2025 LLM04:2025 LLM04:2026 LLM05:2026 ASI04 AML.T0011.000 AML.T0010 AML.T0148]
+CG-SC-008   critical  supply_chain     MCP tool poisoning (instructions hidden in tool metadata)  [LLM01:2025 LLM01:2026 ASI04 AML.T0110.000]
 ```
 
 The brackets map each detection to public frameworks:
 
-- `LLM01:2025`: the OWASP Top 10 for LLM Applications 2025
+- `LLM01:2025`: the OWASP Top 10 for LLM Applications 2025, kept for
+  existing reports
+- `LLM01:2026`: the same risk in the OWASP Top 10 for LLM Applications 2026
 - `ASI04`: the OWASP Top 10 for Agentic Applications
-- `AML.T0053`: a MITRE ATLAS technique
+- `AML.T0110.000`: a MITRE ATLAS technique (AI Agent Tool Poisoning:
+  Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
 a control. Run `./bin/cigua catalog` without `grep` to list all 61 ids.

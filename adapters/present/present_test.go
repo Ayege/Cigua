@@ -3,6 +3,8 @@ package present_test
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +45,15 @@ func TestOCSF(t *testing.T) {
 	if det["unmapped"].(map[string]any)["owasp_llm"] == nil {
 		t.Error("OWASP mapping missing")
 	}
+	// Both OWASP LLM editions, under unmapped.cigua (ADR-0020): the 2025
+	// ids stay for existing consumers, the 2026 ids are added next to them.
+	th := det["unmapped"].(map[string]any)["cigua"].(map[string]any)
+	if got := th["owasp_llm"]; !reflect.DeepEqual(got, []string{"LLM01:2025"}) {
+		t.Errorf("unmapped.cigua.owasp_llm = %v", got)
+	}
+	if got := th["owasp_llm_2026"]; !reflect.DeepEqual(got, []string{"LLM01:2026"}) {
+		t.Errorf("unmapped.cigua.owasp_llm_2026 = %v", got)
+	}
 	ce := ocsf.FindingEvent(findings[0], cat, ocsf.DefaultProduct, "cigua/cli")
 	if ce["specversion"] != "1.0" || ce["type"] != "dev.cigua.finding.v1" || !strings.HasSuffix(ce["dataschema"].(string), "vulnerability_finding") {
 		t.Errorf("bad cloudevent %v", ce)
@@ -62,7 +73,12 @@ func TestSARIF(t *testing.T) {
 		Runs    []struct {
 			Tool struct {
 				Driver struct {
-					Rules []struct{ ID string } `json:"rules"`
+					Rules []struct {
+						ID         string
+						Properties struct {
+							Tags []string `json:"tags"`
+						} `json:"properties"`
+					} `json:"rules"`
 				} `json:"driver"`
 			} `json:"tool"`
 			Results []struct {
@@ -76,6 +92,21 @@ func TestSARIF(t *testing.T) {
 	}
 	if log.Version != "2.1.0" || len(log.Runs[0].Tool.Driver.Rules) != 3 || len(log.Runs[0].Results) != 3 || log.Runs[0].Results[0].Level != "error" {
 		t.Fatalf("unexpected SARIF: %s", b)
+	}
+	tags := map[string][]string{}
+	for _, r := range log.Runs[0].Tool.Driver.Rules {
+		tags[r.ID] = r.Properties.Tags
+	}
+	for id, want := range map[string][]string{
+		"CG-PI-001":  {"LLM01:2025", "LLM01:2026", "ASI01", "AML.T0051.000"},
+		"CG-SC-001":  {"LLM03:2025", "LLM04:2026", "LLM05:2026", "AML.T0148"},
+		"CG-POS-001": {"LLM10:2025", "LLM06:2026", "AML.T0132"},
+	} {
+		for _, w := range want {
+			if !slices.Contains(tags[id], w) {
+				t.Errorf("SARIF rule %s tags %v miss %s", id, tags[id], w)
+			}
+		}
 	}
 	empty, _ := sarif.Render(nil, catalog.Default(), "1")
 	if !bytes.Contains(empty, []byte(`"results": []`)) {

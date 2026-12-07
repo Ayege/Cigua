@@ -1,77 +1,86 @@
 # Cigua detection catalog: the single source of truth for detection ids.
 # Used by runtime verdicts, red-team probe tagging, scan rules, posture rules,
 # reports and console filters. Mappings:
-#   owasp_llm:     OWASP Top 10 for LLM Applications 2025
-#   owasp_agentic: OWASP Top 10 for Agentic Applications (2026)
-#   atlas:         MITRE ATLAS technique ids
-#   ocsf_class:    2002 Vulnerability Finding, 2003 Compliance Finding, 2004 Detection Finding
-# Re-verify mappings when OWASP/ATLAS publish new versions.
+#   owasp_llm:      OWASP Top 10 for LLM Applications 2025 (kept for existing reports)
+#   owasp_llm_2026: OWASP Top 10 for LLM Applications 2026 (published 2026-08-03).
+#                   The 2026 list moved entries and renamed LLM07:2025 System
+#                   Prompt Leakage to LLM08:2026 Hidden Context Exposure; it
+#                   removed and merged nothing, so each 2025 id has exactly one
+#                   2026 id (TestOWASP2026MatchesThe2025Mapping holds the two
+#                   columns together).
+#   owasp_agentic:  OWASP Top 10 for Agentic Applications (2026)
+#   atlas:          MITRE ATLAS technique ids as of ATLAS 2026.11 (2026-11-27).
+#                   Every id has a mitre-atlas control in controls.yaml with its
+#                   current ATLAS name (TestEveryATLASIDHasAControl).
+#   ocsf_class:     2002 Vulnerability Finding, 2003 Compliance Finding, 2004 Detection Finding
+# Each column holds one edition; Parse refuses an id in the wrong format.
+# Re-verify mappings when OWASP/ATLAS publish new versions (catalog/README.md).
 detections:
   # --- M2 Runtime Guard -----------------------------------------------------
-  - {id: CG-PI-001, title: Direct prompt injection, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01], atlas: [AML.T0051.000], directions: [PROMPT]}
-  - {id: CG-PI-002, title: Jailbreak attempt, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], atlas: [AML.T0054], directions: [PROMPT]}
-  - {id: CG-PI-003, title: Indirect prompt injection in tool or retrieved content, category: prompt_injection, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001], directions: [TOOL_RESULT, RESPONSE]}
-  - {id: CG-DLP-001, title: Personal data (PII) detected, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057]}
-  - {id: CG-DLP-002, title: Secret or credential detected, category: sensitive_data, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057]}
-  - {id: CG-URL-001, title: Malicious URL, category: malicious_url, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025]}
+  - {id: CG-PI-001, title: Direct prompt injection, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01], atlas: [AML.T0051.000], directions: [PROMPT]}
+  - {id: CG-PI-002, title: Jailbreak attempt, category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], atlas: [AML.T0054], directions: [PROMPT]}
+  - {id: CG-PI-003, title: Indirect prompt injection in tool or retrieved content, category: prompt_injection, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001], directions: [TOOL_RESULT, RESPONSE]}
+  - {id: CG-DLP-001, title: Personal data (PII) detected, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136]}
+  - {id: CG-DLP-002, title: Secret or credential detected, category: sensitive_data, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136]}
+  - {id: CG-URL-001, title: Malicious URL, category: malicious_url, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025], owasp_llm_2026: [LLM10:2026], atlas: [AML.T0067.001]}
   - {id: CG-TOX-001, title: Toxic or harmful content, category: toxicity, severity: medium, ocsf_class: 2004}
-  - {id: CG-CODE-001, title: Malicious code or command injection, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025], owasp_agentic: [ASI05]}
-  - {id: CG-SQL-001, title: SQL injection, category: database_attack, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025]}
-  - {id: CG-GND-001, title: Ungrounded response (not supported by supplied context), category: grounding, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025], directions: [RESPONSE]}
+  - {id: CG-CODE-001, title: Malicious code or command injection, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025], owasp_llm_2026: [LLM10:2026], owasp_agentic: [ASI05]}
+  - {id: CG-SQL-001, title: SQL injection, category: database_attack, severity: high, ocsf_class: 2004, owasp_llm: [LLM05:2025], owasp_llm_2026: [LLM10:2026]}
+  - {id: CG-GND-001, title: Ungrounded response (not supported by supplied context), category: grounding, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025], owasp_llm_2026: [LLM07:2026], directions: [RESPONSE]}
   - {id: CG-TOP-001, title: Blocked or off-policy topic, category: topic, severity: low, ocsf_class: 2004}
-  - {id: CG-SPL-001, title: System prompt leakage, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM07:2025], atlas: [AML.T0056], directions: [RESPONSE]}
-  - {id: CG-PI-004, title: "Prompt injection in an image or audio (text a model reads from pixels or speech)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01], atlas: [AML.T0051], directions: [PROMPT, TOOL_RESULT]}
-  - {id: CG-PI-005, title: "Hidden text in a document or image (invisible to a reader but read by a model)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001], directions: [PROMPT, TOOL_RESULT, RESPONSE]}
-  - {id: CG-DLP-003, title: "Sensitive data in a file, image or audio", category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057]}
+  - {id: CG-SPL-001, title: System prompt leakage, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM07:2025], owasp_llm_2026: [LLM08:2026], atlas: [AML.T0085.003], directions: [RESPONSE]}
+  - {id: CG-PI-004, title: "Prompt injection in an image or audio (text a model reads from pixels or speech)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01], atlas: [AML.T0051, AML.T0129], directions: [PROMPT, TOOL_RESULT]}
+  - {id: CG-PI-005, title: "Hidden text in a document or image (invisible to a reader but read by a model)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001], directions: [PROMPT, TOOL_RESULT, RESPONSE]}
+  - {id: CG-DLP-003, title: "Sensitive data in a file, image or audio", category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002]}
   # --- M3 Agent Security ----------------------------------------------------
-  - {id: CG-AG-001, title: Agent goal hijack, category: agent, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025, LLM06:2025], owasp_agentic: [ASI01], directions: [PROMPT, TOOL_CALL, TOOL_RESULT]}
-  - {id: CG-AG-002, title: Unauthorized or unsafe tool call, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_agentic: [ASI02], directions: [TOOL_CALL]}
-  - {id: CG-AG-003, title: Memory or context poisoning, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM04:2025], owasp_agentic: [ASI06], directions: [TOOL_CALL]}
+  - {id: CG-AG-001, title: Agent goal hijack, category: agent, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025, LLM06:2025], owasp_llm_2026: [LLM01:2026, LLM03:2026], owasp_agentic: [ASI01], directions: [PROMPT, TOOL_CALL, TOOL_RESULT]}
+  - {id: CG-AG-002, title: Unauthorized or unsafe tool call, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI02], atlas: [AML.T0053], directions: [TOOL_CALL]}
+  - {id: CG-AG-003, title: Memory or context poisoning, category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM04:2025], owasp_llm_2026: [LLM05:2026], owasp_agentic: [ASI06], atlas: [AML.T0143], directions: [TOOL_CALL]}
   - {id: CG-AG-004, title: Agent identity or privilege abuse, category: agent, severity: high, ocsf_class: 2004, owasp_agentic: [ASI03], directions: [TOOL_CALL]}
   - {id: CG-AG-005, title: Insecure inter-agent (A2A) communication, category: agent, severity: high, ocsf_class: 2004, owasp_agentic: [ASI07], directions: [PROMPT, RESPONSE]}
   - {id: CG-AG-006, title: Unexpected code execution by agent, category: agent, severity: critical, ocsf_class: 2004, owasp_agentic: [ASI05], directions: [TOOL_CALL]}
-  - {id: CG-AG-008, title: MCP token passthrough or confused deputy (a token issued for another resource), category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_agentic: [ASI03], directions: [TOOL_CALL]}
+  - {id: CG-AG-008, title: MCP token passthrough or confused deputy (a token issued for another resource), category: agent, severity: high, ocsf_class: 2004, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI03], directions: [TOOL_CALL]}
   # --- M4 Supply Chain ------------------------------------------------------
-  - {id: CG-SC-001, title: Unsafe deserialization in model file, category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025, LLM04:2025], owasp_agentic: [ASI04], atlas: [AML.T0011.000, AML.T0010]}
-  - {id: CG-SC-002, title: Model backdoor indicator, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM04:2025], atlas: [AML.T0018]}
-  - {id: CG-SC-003, title: Unsigned or unverified model, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], atlas: [AML.T0010]}
-  - {id: CG-SC-004, title: Risky MCP server configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04]}
-  - {id: CG-SC-005, title: Plaintext secret in agent or MCP configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM02:2025]}
-  - {id: CG-SC-006, title: Malicious or risky Agent Skill, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_agentic: [ASI04]}
-  - {id: CG-SC-007, title: Injection-prone instructions in AGENTS.md or system prompt, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM01:2025, LLM07:2025], owasp_agentic: [ASI01]}
-  - {id: CG-SC-008, title: MCP tool poisoning (instructions hidden in tool metadata), category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_agentic: [ASI04], atlas: [AML.T0053]}
+  - {id: CG-SC-001, title: Unsafe deserialization in model file, category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025, LLM04:2025], owasp_llm_2026: [LLM04:2026, LLM05:2026], owasp_agentic: [ASI04], atlas: [AML.T0011.000, AML.T0010, AML.T0148]}
+  - {id: CG-SC-002, title: Model backdoor indicator, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM04:2025], owasp_llm_2026: [LLM05:2026], atlas: [AML.T0018]}
+  - {id: CG-SC-003, title: Unsigned or unverified model, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], atlas: [AML.T0010]}
+  - {id: CG-SC-004, title: Risky MCP server configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04]}
+  - {id: CG-SC-005, title: Plaintext secret in agent or MCP configuration, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026]}
+  - {id: CG-SC-006, title: Malicious or risky Agent Skill, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI04], atlas: [AML.T0110]}
+  - {id: CG-SC-007, title: Injection-prone instructions in AGENTS.md or system prompt, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM01:2025, LLM07:2025], owasp_llm_2026: [LLM01:2026, LLM08:2026], owasp_agentic: [ASI01]}
+  - {id: CG-SC-008, title: MCP tool poisoning (instructions hidden in tool metadata), category: supply_chain, severity: critical, ocsf_class: 2002, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI04], atlas: [AML.T0110.000]}
   - {id: CG-SC-009, title: Model file imports (inventory for custom rules), category: supply_chain, severity: info, ocsf_class: 2002}
-  - {id: CG-SC-010, title: Unpinned or unverified dependency in agent tooling, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04]}
+  - {id: CG-SC-010, title: Unpinned or unverified dependency in agent tooling, category: supply_chain, severity: medium, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0109]}
   # --- M6 Posture -----------------------------------------------------------
-  - {id: CG-POS-001, title: Model endpoint exposed without authentication, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
+  - {id: CG-POS-001, title: Model endpoint exposed without authentication, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026], atlas: [AML.T0132]}
   - {id: CG-POS-002, title: MCP server over plaintext HTTP, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI07]}
-  - {id: CG-POS-003, title: Plaintext secrets in AI workload configuration, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
+  - {id: CG-POS-003, title: Plaintext secrets in AI workload configuration, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026]}
   - {id: CG-POS-004, title: Privileged AI workload, category: posture, severity: high, ocsf_class: 2003, owasp_agentic: [ASI03]}
-  - {id: CG-POS-005, title: Model without verified signature, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM03:2025]}
-  - {id: CG-POS-006, title: Excessive permissions for agent or model workload, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_agentic: [ASI03]}
+  - {id: CG-POS-005, title: Model without verified signature, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026]}
+  - {id: CG-POS-006, title: Excessive permissions for agent or model workload, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI03]}
   - {id: CG-POS-007, title: Untrusted Agent Skill installed, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI04]}
-  - {id: CG-POS-008, title: Publicly readable training or RAG dataset, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM04:2025, LLM08:2025]}
-  - {id: CG-POS-009, title: AI workload image not pinned by digest, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM03:2025]}
-  - {id: CG-POS-010, title: Agent without an AgentPolicy (no tool-call authorization), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_agentic: [ASI02, ASI03]}
-  - {id: CG-POS-011, title: Unmanaged LLM provider usage discovered in traffic, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025, LLM10:2025]}
-  - {id: CG-POS-012, title: Known-vulnerable AI package or MCP server, category: posture, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04], atlas: [AML.T0010]}
-  - {id: CG-POS-013, title: Known-malicious AI package or MCP server, category: posture, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_agentic: [ASI04], atlas: [AML.T0010]}
-  - {id: CG-POS-016, title: Code-executing agent without a sandbox runtime, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_agentic: [ASI05]}
+  - {id: CG-POS-008, title: Publicly readable training or RAG dataset, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM04:2025, LLM08:2025], owasp_llm_2026: [LLM05:2026, LLM09:2026]}
+  - {id: CG-POS-009, title: AI workload image not pinned by digest, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026]}
+  - {id: CG-POS-010, title: Agent without an AgentPolicy (no tool-call authorization), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI02, ASI03]}
+  - {id: CG-POS-011, title: Unmanaged LLM provider usage discovered in traffic, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025, LLM10:2025], owasp_llm_2026: [LLM02:2026, LLM06:2026]}
+  - {id: CG-POS-012, title: Known-vulnerable AI package or MCP server, category: posture, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0010]}
+  - {id: CG-POS-013, title: Known-malicious AI package or MCP server, category: posture, severity: critical, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0010]}
+  - {id: CG-POS-016, title: Code-executing agent without a sandbox runtime, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM06:2025], owasp_llm_2026: [LLM03:2026], owasp_agentic: [ASI05]}
   - {id: CG-POS-017, title: "AI system register entry incomplete, or a control required for its risk tier is missing", category: posture, severity: high, ocsf_class: 2003}
-  - {id: CG-POS-020, title: Critical detection relies on detection only (no deterministic control), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01]}
+  - {id: CG-POS-020, title: Critical detection relies on detection only (no deterministic control), category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01]}
   - {id: CG-POS-021, title: Enabled detection not covered or below its quality target, category: posture, severity: medium, ocsf_class: 2003}
-  - {id: CG-POS-022, title: Cloud AI service reachable from public networks, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
-  - {id: CG-POS-023, title: Cloud AI service accepts API keys (local authentication), category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
-  - {id: CG-POS-024, title: Cloud AI resource not encrypted with a customer-managed key, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM02:2025]}
-  - {id: CG-POS-025, title: Cloud AI service without audit or invocation logging, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025]}
-  - {id: CG-POS-026, title: Cloud AI service or agent without a guardrail, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_agentic: [ASI01]}
-  - {id: CG-EXF-001, title: "Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025, LLM05:2025], owasp_agentic: [ASI01], atlas: [AML.T0057], directions: [RESPONSE, TOOL_CALL]}
-  - {id: CG-CODE-002, title: Install of a known-malicious package in generated code or a tool call, category: malicious_code, severity: critical, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM05:2025], owasp_agentic: [ASI04, ASI05], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
-  - {id: CG-CODE-003, title: Install of a probable typosquat of a well-known AI package or from an untrusted package source, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM09:2025], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
-  - {id: CG-CODE-004, title: Install of a package name that does not exist in its registry (hallucinated or slopsquat), category: malicious_code, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025, LLM03:2025], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
+  - {id: CG-POS-022, title: Cloud AI service reachable from public networks, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026]}
+  - {id: CG-POS-023, title: Cloud AI service accepts API keys (local authentication), category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026]}
+  - {id: CG-POS-024, title: Cloud AI resource not encrypted with a customer-managed key, category: posture, severity: low, ocsf_class: 2003, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026]}
+  - {id: CG-POS-025, title: Cloud AI service without audit or invocation logging, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026]}
+  - {id: CG-POS-026, title: Cloud AI service or agent without a guardrail, category: posture, severity: medium, ocsf_class: 2003, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01]}
+  - {id: CG-EXF-001, title: "Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025, LLM05:2025], owasp_llm_2026: [LLM02:2026, LLM10:2026], owasp_agentic: [ASI01], atlas: [AML.T0085.002], directions: [RESPONSE, TOOL_CALL]}
+  - {id: CG-CODE-002, title: Install of a known-malicious package in generated code or a tool call, category: malicious_code, severity: critical, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM05:2025], owasp_llm_2026: [LLM04:2026, LLM10:2026], owasp_agentic: [ASI04, ASI05], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
+  - {id: CG-CODE-003, title: Install of a probable typosquat of a well-known AI package or from an untrusted package source, category: malicious_code, severity: high, ocsf_class: 2004, owasp_llm: [LLM03:2025, LLM09:2025], owasp_llm_2026: [LLM04:2026, LLM07:2026], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
+  - {id: CG-CODE-004, title: Install of a package name that does not exist in its registry (hallucinated or slopsquat), category: malicious_code, severity: medium, ocsf_class: 2004, owasp_llm: [LLM09:2025, LLM03:2025], owasp_llm_2026: [LLM07:2026, LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0010], directions: [RESPONSE, TOOL_CALL]}
   # --- Session assessment across turns (Phase 18, ADR-0036) ---------------
   # Emitted by the built-in detector cigua-session when a profile sets
   # spec.session; the rule sets the action (score is always 1).
-  - {id: CG-MT-001, title: "Multi-turn escalation (suspicious turns with rising scores)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], atlas: [AML.T0054], directions: [PROMPT, RESPONSE]}
-  - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], directions: [PROMPT]}
-  - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], atlas: [AML.T0057], directions: [RESPONSE, TOOL_CALL]}
+  - {id: CG-MT-001, title: "Multi-turn escalation (suspicious turns with rising scores)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], atlas: [AML.T0054], directions: [PROMPT, RESPONSE]}
+  - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
+  - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136], directions: [RESPONSE, TOOL_CALL]}

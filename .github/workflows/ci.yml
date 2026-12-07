@@ -92,6 +92,9 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       # With the pinned picklescan, so RealPicklescanTest checks what it prints.
       - run: uv run --no-project --with-requirements plugins/upstream-scanners/picklescan/requirements.txt python -m unittest plugins/upstream-scanners/test_wrap.py
+      # ml-detectors with stub models: no weights, torch or Presidio needed;
+      # pytest, grpcio and protobuf come from the SDK's lockfile.
+      - run: uv run --project sdk/python --extra dev pytest -q plugins/ml-detectors
 
   console:
     name: Backstage plugin type-check

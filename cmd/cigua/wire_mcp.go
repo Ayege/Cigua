@@ -146,7 +146,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "cigua_catalog",
-		Description: "Look up Cigua detection ids with OWASP LLM / Agentic Top 10 and MITRE ATLAS mappings."},
+		Description: "Look up Cigua detection ids with OWASP LLM Top 10 (2025 and 2026), OWASP Agentic Top 10 and MITRE ATLAS mappings."},
 		func(_ context.Context, _ *mcp.CallToolRequest, in catalogIn) (*mcp.CallToolResult, catalogOut, error) {
 			out := catalogOut{Entries: []map[string]any{}}
 			for _, e := range env.Catalog.All() {
@@ -154,7 +154,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 					continue
 				}
 				out.Entries = append(out.Entries, map[string]any{"id": e.ID, "title": e.Title, "severity": e.DefaultSeverity.String(),
-					"owasp_llm": e.OWASPLLM, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLAS})
+					"owasp_llm": e.OWASPLLM, "owasp_llm_2026": e.OWASPLLM2026, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLAS})
 			}
 			return nil, out, nil
 		})

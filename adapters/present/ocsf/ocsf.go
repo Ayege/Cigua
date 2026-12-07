@@ -166,6 +166,10 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	// the OCSF upstream proposal is accepted. The flat keys above stay for
 	// one minor release (deprecated) so existing consumers keep working.
 	th := map[string]any{"source": f.Source, "action": f.Action.String(), "detection_id": string(f.DetectionID)}
+	if known && len(e.OWASPLLM2026) > 0 {
+		// New keys go only under unmapped.cigua, not in the deprecated flat set.
+		th["owasp_llm_2026"] = e.OWASPLLM2026
+	}
 	for k, v := range unmapped {
 		switch k {
 		case "cigua_source", "cigua_action":
