@@ -993,6 +993,11 @@ components:
         system:
           description: The request's system prompt, for the prompt-leak rule when a response is scanned on its own.
           type: string
+        model:
+          description: >-
+            The request's model, for a response scanned on its own: its encrypted reasoning items
+            are bound to this model (CG-AG-009). Default: the model the response names.
+          type: string
 
     ToolCallRequest:
       type: object

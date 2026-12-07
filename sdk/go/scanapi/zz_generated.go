@@ -322,6 +322,8 @@ type MessageRequest struct {
 	ContentType string `json:"content_type,omitempty"`
 	// Default request.
 	Direction string `json:"direction,omitempty"`
+	// The request's model, for a response scanned on its own: its encrypted reasoning items are bound to this model (CG-AG-009). Default: the model the response names.
+	Model string `json:"model,omitempty"`
 	// The request path of the message, used to detect its format.
 	Path  string `json:"path,omitempty"`
 	Peer  string `json:"peer,omitempty"`

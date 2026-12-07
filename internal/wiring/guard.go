@@ -99,6 +99,15 @@ type GuardOptions struct {
 	// mounted Secret. Empty: no keys, so a claim for a policy that names
 	// keys is refused.
 	SessionKeysDir string
+	// NoReasoningBinding turns off the binding of encrypted reasoning items
+	// to the agent, session and model whose reply carried them (B208,
+	// ADR-0049; on by default). ReasoningMaxItems bounds the replica's live
+	// item hashes (default 200000; past it new items are not recorded, so a
+	// request that carries them is flagged); ReasoningTTL is how long an item
+	// is known after its last use (default 24h).
+	NoReasoningBinding bool
+	ReasoningMaxItems  int
+	ReasoningTTL       time.Duration
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -376,6 +385,19 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if !o.NoA2ABinding {
 		a2a = &app.A2ABindings{Store: &flowstore.A2ABindings{}, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
 	}
+	// Encrypted reasoning items are bound to the agent, session and model
+	// whose reply carried them, in this replica's memory and under a key of
+	// their own drawn at start (B208, ADR-0049).
+	var reasoning *app.ReasoningBindings
+	if !o.NoReasoningBinding {
+		key, err := sys.RandomKey(32)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		reasoning = &app.ReasoningBindings{Store: &flowstore.ReasoningItems{}, Clock: sys.Clock{}, Key: key,
+			TTL: o.ReasoningTTL, MaxItems: o.ReasoningMaxItems}
+	}
 	var metrics *guard.Metrics
 	if o.Registry != nil {
 		metrics = guard.NewMetrics(o.Registry)
@@ -386,6 +408,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
 		if a2a != nil {
 			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
+		}
+		if reasoning != nil {
+			reasoning.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("reasoning_" + op).Inc() }
 		}
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol}
@@ -417,6 +442,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Quarantine: quarantines,
 		A2A:        a2a,
 		Sessions:   sessions,
+		Reasoning:  reasoning,
 		MCPAuth: func(route string) *guard.MCPAuthPolicy {
 			return g.snap.Load().mcpAuth[route]
 		},

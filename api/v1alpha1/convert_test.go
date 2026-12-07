@@ -212,6 +212,23 @@ func TestAgentPolicySessionIdentity(t *testing.T) {
 	}
 }
 
+// B206: a scoped egress entry that could be read two ways is refused at
+// load; plain host entries load as before.
+func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{
+		EgressDestinations: []string{"*.corp.example", "huggingface.co/acme/", "api.example.com/v1/files?tenant=acme"}}}}
+	d, err := p.ToDomain()
+	if err != nil || len(d.EgressDestinations) != 3 {
+		t.Fatalf("valid entries: %+v, %v", d.EgressDestinations, err)
+	}
+	for _, bad := range []string{"https://huggingface.co/acme", "huggingface.co/acme/../x", "huggingface.co/ac%6De", "api.example.com/v1?tenant"} {
+		p.Spec.Flow.EgressDestinations = []string{"ok.example", bad}
+		if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "flow.egressDestinations[1]") {
+			t.Errorf("%q: want a flow.egressDestinations[1] error, got %v", bad, err)
+		}
+	}
+}
+
 // B172: an argument pattern that does not compile on its own is refused at
 // load; Rego anchors it, and wrapping an invalid pattern could change it.
 func TestAgentPolicyArgPatternMustCompile(t *testing.T) {

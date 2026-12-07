@@ -26,12 +26,16 @@ egress tools are decided in the request (B154, ADR-0016 amendment 3), and
 policy objects count only in the policy namespaces (B193, ADR-0047). The
 same day the rest of the review's code items were fixed (B149–B153, B157,
 B165, B167, B173, B174, B177, B181–B187, B190, B192, B194, B195, B199,
-B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
+B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part). Its
 Wave 2 the same day implemented ADR-0042 to ADR-0046: B158 (session ids
 from a signed claim, the gateway or the key's task binding; grant budgets
 per grant and agent), B162, B188, B189 and B191 (the authenticated guard
 edge and gateway-set inputs), B170 (signed policy bundles, with keys),
 B178 and B223 (plugin mTLS and coverage).
+three design items were closed too: egress entries scoped to a path or
+tenant (B206, ADR-0016 amendment 4), locations the agent writes (B207,
+amendment 5) and encrypted reasoning items bound to the agent, session and
+model (B208, ADR-0049).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
@@ -89,14 +93,27 @@ later.
   reaches the client; tool-call fragments are held until complete and
   authorized (ADR-0031).
 - A quarantined agent is blocked before any other decision.
+- Encrypted reasoning items (B208, ADR-0049, `reasoning.go`,
+  `core/app/reasoning.go`):
+  - every item of a reply the guard reads is recorded as issued to the
+    request's agent, session and model, whatever the reply's verdict;
+  - only an HMAC under a key drawn at start is kept, and no record carries
+    the value;
+  - a request that carries an item not issued there gets `CG-AG-009`. A
+    profile that sets a blocking action for it blocks, and also blocks when
+    the store fails;
+  - a full store records no new item and evicts no live one.
 
 Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test.go`,
-`hack/e2e/phase4-guard.sh`, `hack/e2e/streaming.sh`, fuzz targets in the Makefile.
+`internal/wiring/reasoning_test.go`, `hack/e2e/phase4-guard.sh`,
+`hack/e2e/streaming.sh`, fuzz targets in the Makefile.
 
 ## 2. Tool-call authorization and human approval
 
-`core/app/toolcall.go`, `flow.go`, `contract.go`, `plan.go`, `grants.go`,
-`approvals.go`, `quarantine.go`, `a2a.go`; `adapters/outbound/flowstore/`;
+`core/app/toolcall.go`, `flow.go`, `egress.go`, `flowfiles.go`,
+`weburl.go`, `contract.go`, `plan.go`, `grants.go`, `approvals.go`,
+`quarantine.go`, `a2a.go`; `core/domain/egress.go`;
+`adapters/outbound/flowstore/`;
 `adapters/inbound/guard/a2a.go`; `policies/rego/cigua/agent.rego`,
 `flow.rego`.
 
@@ -117,6 +134,17 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   tainted and unexplained; a saturated session taints every argument; a full
   store refuses a new session and never evicts a live one; an unreadable plan
   is an empty plan. A store adapter must pass `flowstoretest`.
+- A scoped egress entry (B206, ADR-0016 amendment 4) allows its host only
+  in a URL in one argument that has no user info and the same host for
+  WHATWG and RFC 3986. Every reading of its path must stay under the prefix:
+  raw with `%2e` as a dot, decoded, decoded without `;parameters`, and
+  decoded with slashes merged. A path still escaped after one decoding is
+  outside. Every case variant of a required key must have the required
+  value. An entry that could be read two ways is refused at load
+  (`FuzzEgressScope`, a `net/url` differential).
+- A write with untrusted values to a `writesTo` location makes the
+  location an untrusted value of the session. If it cannot be recorded,
+  the write is blocked (B207, amendment 5).
 - An A2A context or task id belongs to the identity that first used it
   (B209, ADR-0048): another identity's request or reply that names it is
   blocked (`CG-AG-005`), a refused request binds none of its ids, an
@@ -145,8 +173,10 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   a redact verdict becomes block.
 
 Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
+`egress_test.go`, `flowfiles_test.go`, `core/domain/egress_test.go`,
 `plan_test.go`, `quarantine_test.go`, `a2a_test.go`, `adapters/outbound/flowstore/`,
 `adapters/inbound/guard/a2a_test.go`, `internal/wiring/flow_test.go`,
+`internal/wiring/flowscope_test.go`,
 `internal/wiring/a2a_test.go`, `policies/rego/cigua/*_test.rego`,
 `hack/e2e/phase5-agents.sh`, `hack/e2e/phase17-containment.sh`.
 

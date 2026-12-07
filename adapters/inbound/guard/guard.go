@@ -69,6 +69,11 @@ type Engine struct {
 	// Sessions resolves session ids (ADR-0044; see Session). Nil: no session
 	// keys, so claims are refused for a policy that names keys.
 	Sessions *app.SessionIdentity
+	// Reasoning binds encrypted reasoning items to the agent, session and
+	// model whose reply carried them; a request that carries another is
+	// flagged, or blocked when the profile says so (B208, ADR-0049). Nil:
+	// off.
+	Reasoning *app.ReasoningBindings
 }
 
 // Meta describes one exchange.
@@ -104,6 +109,10 @@ type Meta struct {
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
 	Untrusted []string
+	// Model is the model the request named (Outcome.Model of the request):
+	// the encrypted reasoning items of the reply are bound to it, not to the
+	// dated name a reply may give (B208). Empty: the reply's model.
+	Model string
 }
 
 // Outcome is the decision for one message.
@@ -206,6 +215,11 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
 	if out.Action != domain.ActionBlock {
+		// Encrypted reasoning issued to another agent, session or model
+		// (B208).
+		e.checkReasoning(ctx, m, prof, p, &out)
+	}
+	if out.Action != domain.ActionBlock {
 		// Only a request that may go on claims its A2A ids (B209).
 		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionPrompt, &out)
 	}
@@ -263,6 +277,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 		// blocked when it names another identity's (B209).
 		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionResponse, &out)
 	}
+	e.issueReasoning(ctx, m, p, &out) // B208, whatever the verdict
 	if p.stream && out.Action == domain.ActionRedact {
 		// Cannot rewrite a reassembled stream faithfully: block instead.
 		out.Action = domain.ActionBlock

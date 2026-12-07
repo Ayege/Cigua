@@ -284,6 +284,10 @@ type messageReq struct {
 	// System is the request's system prompt, for the prompt-leak rule when
 	// a response is scanned on its own.
 	System string `json:"system"`
+	// Model is the request's model, for a response scanned on its own: its
+	// encrypted reasoning items are bound to it (B208). Default: the model
+	// the response names.
+	Model string `json:"model"`
 }
 
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
@@ -304,7 +308,8 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sid, SessionSource: src, System: []byte(in.System)}
+	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sid, SessionSource: src,
+		System: []byte(in.System), Model: in.Model}
 	var out guard.Outcome
 	if in.Direction == "response" {
 		out = a.Engine.Response(r.Context(), m, guard.DetectFormat(in.Path, body), in.ContentType, body)

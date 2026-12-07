@@ -138,7 +138,10 @@ kubectl apply -f scanpolicy.yaml >/dev/null
 for i in $(seq 60); do
   kubectl get imagevalidatingpolicy cigua-modelcars >/dev/null 2>&1 && break; sleep 2
 done
-kubectl wait --for=condition=Ready imagevalidatingpolicy/cigua-modelcars --timeout=120s >/dev/null || kubectl get imagevalidatingpolicy cigua-modelcars -o yaml | tail -20
+# Kyverno 1.20 reports readiness as status.conditionStatus.ready, not as a
+# condition of type Ready: waiting for condition=Ready always ran out (120 s).
+kubectl wait --for=jsonpath='{.status.conditionStatus.ready}'=true imagevalidatingpolicy/cigua-modelcars --timeout=120s >/dev/null ||
+  kubectl get imagevalidatingpolicy cigua-modelcars -o yaml | tail -20
 kubectl get scanpolicy modelcars -o jsonpath='{.status.generatedPolicy}{"\n"}'
 kubectl create namespace models --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 sleep 5

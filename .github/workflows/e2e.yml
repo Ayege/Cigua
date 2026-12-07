@@ -32,6 +32,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # One runner holds the host Go and cosign builds, a kind node with
+      # Kyverno and Envoy Gateway, four image builds and their copies in the
+      # node. It ran out of disk in phase8's kind load on every scheduled run
+      # (2026-12-04 to 07, "no space left on device"). Remove preinstalled
+      # SDKs this job never uses (Android, .NET, Haskell, Swift, CodeQL).
+      - name: free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
@@ -40,6 +50,9 @@ jobs:
       - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace --wait
       - run: hack/e2e/phase7-posture.sh
       - run: hack/e2e/phase8-helm.sh
+      - name: disk usage (headroom for the steps above)
+        if: always()
+        run: df -h / && docker system df
   siem:
     name: findings reach Splunk, Elastic and Datadog intake (OTel Collector)
     runs-on: ubuntu-latest

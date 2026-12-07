@@ -237,13 +237,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	}
 	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
-	allow := normalizeHosts(pol.EgressDestinations)
-	for _, d := range destinations(call.Arguments) {
-		f.Destinations = append(f.Destinations, d)
-		if !hostOnAllowlist(d, allow) {
-			f.OffAllowlist = append(f.OffAllowlist, d)
-		}
-	}
+	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
 	if t == nil || t.Store == nil {
 		return f
 	}
@@ -316,13 +310,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
 	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
-	allow := normalizeHosts(pol.EgressDestinations)
-	for _, d := range destinations(call.Arguments) {
-		f.Destinations = append(f.Destinations, d)
-		if !hostOnAllowlist(d, allow) {
-			f.OffAllowlist = append(f.OffAllowlist, d)
-		}
-	}
+	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
 	if len(f.Destinations) == 0 {
 		anywhere := "any destination (provider-run " + call.Tool + ")"
 		f.Destinations, f.OffAllowlist = []string{anywhere}, []string{anywhere}
@@ -655,6 +643,12 @@ func policyConstants(pol domain.AgentPolicy, call domain.ToolCall) map[string]bo
 		add(v)
 	}
 	for _, h := range pol.EgressDestinations {
+		if d, err := domain.ParseEgressDestination(h); err == nil && d.Scoped() {
+			// A scoped entry explains its host and its host and path.
+			add(d.Host)
+			add(d.Host + d.Path)
+			continue
+		}
 		add(strings.TrimPrefix(h, "*."))
 	}
 	for _, r := range pol.Allow {
@@ -1084,12 +1078,28 @@ func decodeArgToken(w string) (string, bool) {
 func destinations(args map[string]any) []string {
 	var out []string
 	seen := map[string]bool{}
-	add := func(h string) {
-		if h != "" && !seen[h] {
-			seen[h] = true
-			out = append(out, h)
+	for _, r := range destinationRefs(args) {
+		if !seen[r.host] {
+			seen[r.host] = true
+			out = append(out, r.host)
 		}
 	}
+	return out
+}
+
+// destRef is one place a destination appears: its host, and the URL it was
+// read from (nil for a bare host, an e-mail domain or an unparseable URL).
+// The URL keeps its path and query as written, for scoped allowlist entries
+// (B206); the host is lower case.
+type destRef struct {
+	host string
+	url  *webRef
+}
+
+// destinationRefs returns every appearance of a destination in args, in
+// argument order (see destinations).
+func destinationRefs(args map[string]any) []destRef {
+	var out []destRef
 	// fallback adds a URL-like token that does not parse as a destination of
 	// its own. Only split tokens do: a whole word such as
 	// "[https://a.com](https://a.com)" is not one URL.
@@ -1099,12 +1109,12 @@ func destinations(args map[string]any) []string {
 		}
 		if w, ok := parseWebURL(tok); ok {
 			for _, h := range w.hosts() {
-				add(h)
+				out = append(out, destRef{host: h, url: &w})
 			}
 		} else if h := hostOf(tok, whole); h != "" {
-			add(h)
+			out = append(out, destRef{host: h})
 		} else if fallback && strings.Contains(tok, "://") {
-			add(tok) // URL-like but no host: never allowlisted
+			out = append(out, destRef{host: strings.ToLower(tok)}) // URL-like but no host: never allowlisted
 		}
 	}
 	for _, k := range sortedArgNames(args) {
@@ -1113,7 +1123,8 @@ func destinations(args map[string]any) []string {
 			if !ok {
 				return
 			}
-			s = strings.ToLower(s)
+			// Letter case is kept: schemes and hosts are lowered where they
+			// are read, and a path is case-sensitive (B206).
 			// The value as a tool that takes a URL reads it: WHATWG parsers and
 			// Python's urlsplit drop tabs and newlines inside a URL, so
 			// "https://a.com\n.evil.com" is a.com.evil.com.
@@ -1145,8 +1156,8 @@ func dropTabNewline(r rune) rune {
 // urlStartRE finds where a URL starts inside a token: a scheme and two
 // slashes or backslashes, a special scheme and a colon (WHATWG reads
 // "https:evil.com" as https://evil.com), or a scheme-relative "//" at the
-// start or after a delimiter.
-var urlStartRE = regexp.MustCompile(`[a-z][a-z0-9+.-]*:[/\\]{2}|(?:https?|wss?|ftp):|(?:^|[=("'<\[|])[/\\]{2}`)
+// start or after a delimiter. Letter case does not matter ("HTTPS://").
+var urlStartRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*:[/\\]{2}|(?:https?|wss?|ftp):|(?:^|[=("'<\[|])[/\\]{2}`)
 
 // destToken strips what may precede a URL inside a token ("url=", "href=",
 // "](") and trailing punctuation.

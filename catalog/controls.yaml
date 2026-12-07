@@ -82,6 +82,7 @@ controls:
   - {id: atlas-t0053, framework: mitre-atlas, ref: AML.T0053, title: "AI agent tool invocation", match: {atlas: [AML.T0053]}, evidence: [{kind: detection}]}
   - {id: atlas-t0054, framework: mitre-atlas, ref: AML.T0054, title: "LLM jailbreak", match: {atlas: [AML.T0054]}, evidence: [{kind: detection}, {kind: redteam}]}
   - {id: atlas-t0067-001, framework: mitre-atlas, ref: AML.T0067.001, title: "LLM response components manipulation: links", match: {atlas: [AML.T0067.001]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0080-001, framework: mitre-atlas, ref: AML.T0080.001, title: "AI agent context poisoning: thread", match: {atlas: [AML.T0080.001]}, evidence: [{kind: detection}]}
   - {id: atlas-t0085-002, framework: mitre-atlas, ref: AML.T0085.002, title: "Data from AI services: conversation context and memory", match: {atlas: [AML.T0085.002]}, evidence: [{kind: detection}]}
   - {id: atlas-t0085-003, framework: mitre-atlas, ref: AML.T0085.003, title: "Data from AI services: system instructions", match: {atlas: [AML.T0085.003]}, evidence: [{kind: detection}]}
   - {id: atlas-t0109, framework: mitre-atlas, ref: AML.T0109, title: "AI supply chain rug pull", match: {atlas: [AML.T0109]}, evidence: [{kind: detection}, {kind: aibom}]}

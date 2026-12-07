@@ -164,6 +164,24 @@ func TestATLAS2026Mappings(t *testing.T) {
 	}
 }
 
+// CG-AG-009 (B208, ADR-0049): an encrypted reasoning item the guard did not
+// issue for the agent, session and model. Replayed reasoning steers the
+// model (LLM01 in both editions), poisons the agent's context (ASI06) and
+// introduces content into a chat thread (ATLAS AML.T0080.001 Thread, ATLAS
+// 2026.11). Hand-built expectations.
+func TestReasoningReplayEntry(t *testing.T) {
+	e, ok := Default().Lookup("CG-AG-009")
+	if !ok {
+		t.Fatal("CG-AG-009 is not in the catalog")
+	}
+	if e.Category != "agent" || e.DefaultSeverity != domain.SeverityMedium || e.OCSFClass != 2004 ||
+		!slices.Equal(e.OWASPLLM, []string{"LLM01:2025"}) || !slices.Equal(e.OWASPLLM2026, []string{"LLM01:2026"}) ||
+		!slices.Equal(e.OWASPAgentic, []string{"ASI06"}) || !slices.Equal(e.ATLAS, []string{"AML.T0080.001"}) ||
+		!slices.Equal(e.Directions, []domain.Direction{domain.DirectionPrompt}) {
+		t.Fatalf("CG-AG-009: %+v", e)
+	}
+}
+
 func TestAIPackages(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range AIPackages() {
