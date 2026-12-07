@@ -46,17 +46,22 @@ spec:
             properties:
               command:
                 items:
+                  maxLength: 4096
                   type: string
+                maxItems: 64
                 type: array
               endpoint:
+                maxLength: 1024
                 type: string
               env:
                 additionalProperties:
                   type: string
+                maxProperties: 128
                 type: object
               image:
                 description: Image must be pinned by digest (enforced by the maturity
                   gate and admission).
+                maxLength: 1024
                 pattern: '@sha256:[a-f0-9]{64}$'
                 type: string
               kind:
@@ -68,11 +73,14 @@ spec:
                 type: string
               kinds:
                 items:
+                  maxLength: 64
                   type: string
+                maxItems: 32
                 type: array
               replaces:
                 description: Replaces names the live Detector a shadow plugin is a
                   candidate for.
+                maxLength: 253
                 type: string
               replicas:
                 format: int32
@@ -201,17 +209,22 @@ spec:
             properties:
               command:
                 items:
+                  maxLength: 4096
                   type: string
+                maxItems: 64
                 type: array
               endpoint:
+                maxLength: 1024
                 type: string
               env:
                 additionalProperties:
                   type: string
+                maxProperties: 128
                 type: object
               image:
                 description: Image must be pinned by digest (enforced by the maturity
                   gate and admission).
+                maxLength: 1024
                 pattern: '@sha256:[a-f0-9]{64}$'
                 type: string
               kind:
@@ -223,11 +236,14 @@ spec:
                 type: string
               kinds:
                 items:
+                  maxLength: 64
                   type: string
+                maxItems: 32
                 type: array
               replaces:
                 description: Replaces names the live Detector a shadow plugin is a
                   candidate for.
+                maxLength: 253
                 type: string
               replicas:
                 format: int32

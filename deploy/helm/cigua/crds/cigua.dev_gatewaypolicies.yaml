@@ -47,6 +47,7 @@ spec:
                 description: |-
                   CredentialAudience makes the guard inject a broker-minted credential
                   for this upstream audience (Phase 17.1).
+                maxLength: 2048
                 type: string
               failureMode:
                 enum:
@@ -59,7 +60,9 @@ spec:
                 properties:
                   authorizationServers:
                     items:
+                      maxLength: 2048
                       type: string
+                    maxItems: 16
                     type: array
                   issuers:
                     items:
@@ -67,13 +70,16 @@ spec:
                         (JSON, inline).
                       properties:
                         issuer:
+                          maxLength: 2048
                           type: string
                         jwks:
+                          maxLength: 65536
                           type: string
                       required:
                       - issuer
                       - jwks
                       type: object
+                    maxItems: 16
                     type: array
                   keepToken:
                     type: boolean
@@ -85,20 +91,26 @@ spec:
                     type: boolean
                   requiredScopes:
                     items:
+                      maxLength: 256
                       type: string
+                    maxItems: 64
                     type: array
                   resource:
+                    maxLength: 2048
                     type: string
                 required:
                 - issuers
                 - resource
                 type: object
               profile:
+                maxLength: 253
                 type: string
               protocols:
                 description: 'Protocols inspected on this route: LLM_CHAT, MCP, A2A.'
                 items:
+                  maxLength: 32
                   type: string
+                maxItems: 8
                 type: array
               providers:
                 items:
@@ -107,12 +119,16 @@ spec:
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.
+                      maxLength: 32
                       type: string
                     costPer1kOutput:
+                      maxLength: 32
                       type: string
                     host:
+                      maxLength: 512
                       type: string
                     name:
+                      maxLength: 253
                       type: string
                     priority:
                       type: integer
@@ -120,12 +136,14 @@ spec:
                   - host
                   - name
                   type: object
+                maxItems: 32
                 type: array
               requestsPerMinute:
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
                   agentgateway, Agent Router).
+                maxLength: 253
                 type: string
               tokensPerMinute:
                 type: integer
@@ -172,6 +190,7 @@ spec:
                 description: |-
                   CredentialAudience makes the guard inject a broker-minted credential
                   for this upstream audience (Phase 17.1).
+                maxLength: 2048
                 type: string
               failureMode:
                 enum:
@@ -184,7 +203,9 @@ spec:
                 properties:
                   authorizationServers:
                     items:
+                      maxLength: 2048
                       type: string
+                    maxItems: 16
                     type: array
                   issuers:
                     items:
@@ -192,13 +213,16 @@ spec:
                         (JSON, inline).
                       properties:
                         issuer:
+                          maxLength: 2048
                           type: string
                         jwks:
+                          maxLength: 65536
                           type: string
                       required:
                       - issuer
                       - jwks
                       type: object
+                    maxItems: 16
                     type: array
                   keepToken:
                     type: boolean
@@ -210,20 +234,26 @@ spec:
                     type: boolean
                   requiredScopes:
                     items:
+                      maxLength: 256
                       type: string
+                    maxItems: 64
                     type: array
                   resource:
+                    maxLength: 2048
                     type: string
                 required:
                 - issuers
                 - resource
                 type: object
               profile:
+                maxLength: 253
                 type: string
               protocols:
                 description: 'Protocols inspected on this route: LLM_CHAT, MCP, A2A.'
                 items:
+                  maxLength: 32
                   type: string
+                maxItems: 8
                 type: array
               providers:
                 items:
@@ -232,12 +262,16 @@ spec:
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.
+                      maxLength: 32
                       type: string
                     costPer1kOutput:
+                      maxLength: 32
                       type: string
                     host:
+                      maxLength: 512
                       type: string
                     name:
+                      maxLength: 253
                       type: string
                     priority:
                       type: integer
@@ -245,12 +279,14 @@ spec:
                   - host
                   - name
                   type: object
+                maxItems: 32
                 type: array
               requestsPerMinute:
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
                   agentgateway, Agent Router).
+                maxLength: 253
                 type: string
               tokensPerMinute:
                 type: integer

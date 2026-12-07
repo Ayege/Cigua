@@ -14,8 +14,10 @@ metadata:
   name: cigua-console
   labels: {{- include "cigua.labels" . | nindent 4 }}
 rules:
+  # The four policy kinds are read only in the policy namespaces, as the
+  # operator reads them (cigua.policyReader below, B217).
   - apiGroups: [cigua.dev]
-    resources: [securityprofiles, agentpolicies, redteamcampaigns, aiassets, agentquarantines, agentgrants, gatewaypolicies, scanpolicies, ciguaplugins, skilltrusts]
+    resources: [redteamcampaigns, aiassets, agentgrants, scanpolicies, ciguaplugins, skilltrusts]
     verbs: [get, list]
   - apiGroups: [wgpolicyk8s.io]
     resources: [policyreports, clusterpolicyreports]
@@ -28,6 +30,7 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cigua-console}
 subjects: [{kind: ServiceAccount, name: cigua-console, namespace: {{ .Release.Namespace }}}]
+{{- include "cigua.policyReader" (dict "root" . "name" "cigua-console" "verbs" (list "get" "list")) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -52,6 +55,7 @@ spec:
           args:
             - ui
             - --cluster
+            - --policy-namespaces={{ include "cigua.policyNamespaces" . }}
             - --listen=:8090
             - --identity-header={{ .Values.console.identityHeader }}
             - --groups-header={{ .Values.console.groupsHeader }}

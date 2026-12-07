@@ -18,6 +18,33 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cigua-op
 subjects:
   - {kind: ServiceAccount, name: cigua-operator, namespace: {{ .Release.Namespace }}}
 ---
+# The guard ConfigMap and the leader-election lease live in the release
+# namespace: the operator gets them there only, not cluster-wide (B217).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-operator
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, get, list, update, watch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create, delete, get, list, patch, update, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-operator
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-operator}
+subjects:
+  - {kind: ServiceAccount, name: cigua-operator, namespace: {{ .Release.Namespace }}}
+{{- include "cigua.policyReader" (dict "root" . "name" "cigua-operator" "verbs" (list "get" "list" "watch")) }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -43,7 +70,7 @@ spec:
             - --leader-elect={{ .Values.operator.leaderElect }}
             - --inventory-interval={{ .Values.operator.inventoryInterval }}
             - --trust-domain={{ .Values.operator.trustDomain }}
-            - --policy-namespaces={{ join "," (.Values.operator.policyNamespaces | default (list .Release.Namespace)) }}
+            - --policy-namespaces={{ include "cigua.policyNamespaces" . }}
           ports: [{name: metrics, containerPort: 8080}, {name: probes, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: probes}}
           readinessProbe: {httpGet: {path: /readyz, port: probes}}

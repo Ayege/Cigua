@@ -49,15 +49,21 @@ spec:
                   AllowedRenderDomains are hosts whose markdown images and links in
                   responses are trusted by the exfiltration detector (CG-EXF-001).
                 items:
+                  maxLength: 512
                   type: string
+                maxItems: 256
                 type: array
               allowedTopics:
                 items:
+                  maxLength: 256
                   type: string
+                maxItems: 256
                 type: array
               blockedTopics:
                 items:
+                  maxLength: 256
                   type: string
+                maxItems: 256
                 type: array
               defaultAction:
                 enum:
@@ -83,6 +89,7 @@ spec:
                       default: true
                       type: boolean
                     id:
+                      maxLength: 64
                       type: string
                     minDetectors:
                       description: |-
@@ -94,10 +101,12 @@ spec:
                       type: integer
                     threshold:
                       description: Threshold is a decimal string 0..1 (e.g. "0.7").
+                      maxLength: 32
                       type: string
                   required:
                   - id
                   type: object
+                maxItems: 256
                 type: array
               detectorTimeoutMs:
                 type: integer
@@ -114,10 +123,13 @@ spec:
                   type: string
                 description: 'FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL,
                   TOOL_RESULT): open|closed.'
+                maxProperties: 8
                 type: object
               languages:
                 items:
+                  maxLength: 64
                   type: string
+                maxItems: 64
                 type: array
               maxRiskRegression:
                 type: integer
@@ -181,6 +193,7 @@ spec:
                     description: |-
                       Floor is the score (0..1, default "0.2") at or above which a turn is
                       suspicious and personal data counts toward slow exfiltration.
+                    maxLength: 32
                     type: string
                   maxBlocks:
                     description: |-
@@ -192,6 +205,7 @@ spec:
                     minimum: 1
                     type: integer
                   minRise:
+                    maxLength: 32
                     type: string
                   minTurns:
                     description: |-
@@ -209,6 +223,10 @@ spec:
                     minimum: 2
                     type: integer
                 type: object
+                x-kubernetes-validations:
+                - message: minTurns must not exceed window
+                  rule: '!has(self.minTurns) || !has(self.window) || self.minTurns
+                    <= self.window'
               streaming:
                 description: Streaming selects how streamed (SSE) responses are inspected
                   (ADR-0031).
@@ -268,15 +286,21 @@ spec:
                   AllowedRenderDomains are hosts whose markdown images and links in
                   responses are trusted by the exfiltration detector (CG-EXF-001).
                 items:
+                  maxLength: 512
                   type: string
+                maxItems: 256
                 type: array
               allowedTopics:
                 items:
+                  maxLength: 256
                   type: string
+                maxItems: 256
                 type: array
               blockedTopics:
                 items:
+                  maxLength: 256
                   type: string
+                maxItems: 256
                 type: array
               defaultAction:
                 enum:
@@ -302,6 +326,7 @@ spec:
                       default: true
                       type: boolean
                     id:
+                      maxLength: 64
                       type: string
                     minDetectors:
                       description: |-
@@ -313,10 +338,12 @@ spec:
                       type: integer
                     threshold:
                       description: Threshold is a decimal string 0..1 (e.g. "0.7").
+                      maxLength: 32
                       type: string
                   required:
                   - id
                   type: object
+                maxItems: 256
                 type: array
               detectorTimeoutMs:
                 type: integer
@@ -333,10 +360,13 @@ spec:
                   type: string
                 description: 'FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL,
                   TOOL_RESULT): open|closed.'
+                maxProperties: 8
                 type: object
               languages:
                 items:
+                  maxLength: 64
                   type: string
+                maxItems: 64
                 type: array
               maxRiskRegression:
                 type: integer
@@ -400,6 +430,7 @@ spec:
                     description: |-
                       Floor is the score (0..1, default "0.2") at or above which a turn is
                       suspicious and personal data counts toward slow exfiltration.
+                    maxLength: 32
                     type: string
                   maxBlocks:
                     description: |-
@@ -411,6 +442,7 @@ spec:
                     minimum: 1
                     type: integer
                   minRise:
+                    maxLength: 32
                     type: string
                   minTurns:
                     description: |-
@@ -428,6 +460,10 @@ spec:
                     minimum: 2
                     type: integer
                 type: object
+                x-kubernetes-validations:
+                - message: minTurns must not exceed window
+                  rule: '!has(self.minTurns) || !has(self.window) || self.minTurns
+                    <= self.window'
               streaming:
                 description: Streaming selects how streamed (SSE) responses are inspected
                   (ADR-0031).

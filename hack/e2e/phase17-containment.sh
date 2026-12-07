@@ -22,6 +22,15 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-p17}
 TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
+# SPIRE charts (helm-charts-hardened), pinned (B176). spire 0.31.1
+# (2026-11-27) installs SPIRE 1.16.0 (2026-11-05); spire-crds 0.6.1 is from
+# 2026-08-23. SPIRE 1.16.0's go.mod has cosign v3.1.4, below the v3.1.6
+# floor (GHSA-m887-h3mp-ww97 and three more, 2026-12-03). SPIRE uses cosign
+# only when the k8s or docker workload attestor has a sigstore block, which
+# this test and deploy/spire do not set. Raise the pin to the first release
+# with cosign v3.1.6 or later (none as of 2026-12-07; main has v3.1.5).
+SPIRE_CHART_VERSION=${SPIRE_CHART_VERSION:-0.31.1}
+SPIRE_CRDS_CHART_VERSION=${SPIRE_CRDS_CHART_VERSION:-0.6.1}
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
@@ -158,11 +167,11 @@ EOF
     --set spire-server.controllerManager.watchClassless=true)
   # Pull the chart's images on the host and load them into kind: pulls from
   # inside kind nodes are slower and flakier.
-  for img in $(helm template spire spiffe/spire -n spire-system "${SPIRE_SET[@]}" | awk '/^ *image:/ {gsub(/"/,"",$2); print $2}' | sort -u); do
+  for img in $(helm template spire spiffe/spire --version "$SPIRE_CHART_VERSION" -n spire-system "${SPIRE_SET[@]}" | awk '/^ *image:/ {gsub(/"/,"",$2); print $2}' | sort -u); do
     docker pull -q "$img" >/dev/null && kind load docker-image "$img" --name "$CLUSTER" >/dev/null 2>&1 || true
   done
-  helm upgrade --install spire-crds spiffe/spire-crds -n spire-system --create-namespace --wait >/dev/null
-  helm upgrade --install spire spiffe/spire -n spire-system --wait --timeout 8m "${SPIRE_SET[@]}" >/dev/null
+  helm upgrade --install spire-crds spiffe/spire-crds --version "$SPIRE_CRDS_CHART_VERSION" -n spire-system --create-namespace --wait >/dev/null
+  helm upgrade --install spire spiffe/spire --version "$SPIRE_CHART_VERSION" -n spire-system --wait --timeout 8m "${SPIRE_SET[@]}" >/dev/null
   kubectl apply -f deploy/spire/agent-identities.yaml >/dev/null
   kubectl apply -f deploy/helm/cigua/crds >/dev/null
   kubectl create namespace cigua-system --dry-run=client -o yaml | kubectl apply -f - >/dev/null

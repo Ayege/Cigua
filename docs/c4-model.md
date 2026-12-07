@@ -509,11 +509,11 @@ Data stores:
 | I11 | Console → guard Scan API | HTTP `:8080` | Bearer approver key | `GET /v1/approvals`, `POST /v1/approvals/{id}/{approve,deny}`, `GET /v1/quarantine` |
 | I12 | Console → store | HTTP `:8080` | Bearer query key | `GET /v1/export`, `/v1/facets`, `/v1/activity`, `/v1/alerts`, `/v1/suppressions` |
 | I13 | Gateway → console | HTTP `:8090` | Trusted identity and groups headers from gateway OIDC; NetworkPolicy `console.allowFrom`; CSRF HMAC and Origin check on POST | Pages; API tokens only on `/api/v1/*` |
-| I14 | Console → Kubernetes API, Prometheus | HTTPS; HTTP | ClusterRole `cigua-console` (get, list) | CRDs, PolicyReports; `cigua_verdicts_total`, `cigua_detections_total` |
+| I14 | Console → Kubernetes API, Prometheus | HTTPS; HTTP | ClusterRole `cigua-console` (get, list); Role `cigua-console-policies` in each policy namespace for the four policy kinds (B217) | CRDs, PolicyReports; `cigua_verdicts_total`, `cigua_detections_total` |
 | I15 | Knative Broker → worker | HTTP CloudEvents (Trigger) | NetworkPolicy | `scan.requested.v1`, `scanner.output.v1` |
 | I16 | Worker → OSV, PyPI, npm | HTTPS | None | `POST /v1/querybatch`; name lists |
 | I17 | Store → alert channels | HTTPS (HTTP only for loopback or in-cluster webhook and CloudEvents) | Channel secrets via `envFrom` | Alerts; retried 30 s doubling to 15 min, 6 attempts |
-| I18 | Operator → Kubernetes API | HTTPS | ClusterRole `cigua-operator` | CRDs, ConfigMap, ImageValidatingPolicy, Workflows, AIAsset, PolicyReports, pod patches |
+| I18 | Operator → Kubernetes API | HTTPS | ClusterRole `cigua-operator`; Role `cigua-operator` in the release namespace (ConfigMap, lease); Role `cigua-operator-policies` in each policy namespace (B217) | CRDs, ConfigMap, ImageValidatingPolicy, Workflows, AIAsset, PolicyReports, pod patches, Events |
 | I19 | Red-team runner → targets | HTTPS; gRPC `TargetAdapter/Send` | Target credentials | Probes and replies |
 | I20 | Prometheus → guard, broker, operator | HTTP scrape | NetworkPolicy | Metrics. KEDA's trigger for the worker reads `http_requests_total{service="cigua-worker"}`, which the worker does not export itself |
 
@@ -878,7 +878,7 @@ flowchart LR
 | `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (Rendered, InvalidSpec), `status.generatedPolicy` |
 | `SkillTrustReconciler` | `SkillTrust` | Status only, through `domain.TrustDecision.Transition`; actor from annotation `cigua.dev/actor` | `state`, `reason`, `actor`, `history` |
 | `RedTeamCampaignReconciler` | `RedTeamCampaign`; Argo Workflows by campaign label | CronWorkflow (scheduled) or Workflow `cigua-rt-<name>` running `cigua redteam run`; deletes the stale kind | `Ready`, `LastRunSucceeded`, `riskScore`, `passed`, `attempted`, `succeeded`, `lastRun` |
-| `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object | — |
+| `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object. An invalid object keeps its last valid key and gets a Warning Event `InvalidConfig` (checks: `wiring.ConfigChecks`, B194) | — |
 | `QuarantineReconciler` | `AgentQuarantine` in the policy namespaces, Pods in every namespace | Patches the quarantined label and annotation on agent pods matched by SPIFFE id; Events; requeues at `until` | — |
 | `InventoryLoop` | Timer (`--inventory-interval`) | `AIAsset` CRs from Deployments, StatefulSets, Services, ServiceAccounts, Namespaces, Ingresses, ClusterRoleBindings, KServe InferenceServices and Cigua policies; PolicyReports from `cigua.posture` | — |
 
@@ -1550,7 +1550,7 @@ boundaries. This is where each sits in the model.
 | 3 | Guard ↔ OPA | In process | Bundle embedded in the binary and compiled at load; extra `-policy-dir`. Signed bundles are proposed ([ADR-0045](adr/0045-signed-policy-bundles.md)) |
 | 4 | Guard ↔ upstreams | I9, response path | Replies and tool results are inspected; values from tool results are labelled untrusted and tracked by `ProvenanceTracker` |
 | 5 | CI or laptop ↔ registry ↔ admission | Model admission view | Signatures and in-toto attestations; generated `ImageValidatingPolicy` |
-| 6 | Operator ↔ Kubernetes API | I18 | ClusterRole `cigua-operator`; generated policy, never hand-written |
+| 6 | Operator ↔ Kubernetes API | I18 | ClusterRole `cigua-operator` for what needs the whole cluster; Roles for the ConfigMap, lease and policy kinds (B217); generated policy, never hand-written |
 | 7 | Cigua ↔ SIEM and bus | I8, I17 | CloudEvents to `K_SINK`; the SIEM collector needs an `Authorization` header and queues on disk |
 
 The model also shows boundaries the numbered list does not name: guard ↔

@@ -9,3 +9,14 @@ to one replica (hash on X-Cigua-Session) and set
 guard.flowRouting=session-affine, or run one replica. To run without
 affinity knowingly, set guard.flowRouting=accept-split.
 {{- end }}
+{{- if and .Values.guard.enabled .Values.guard.identityHeader }}
+
+NOTE: the guard trusts the {{ .Values.guard.identityHeader }} header as the
+caller's identity (guard.identityHeader). The gateway must overwrite it on
+every request, including requests whose token lacks the claim. Envoy
+Gateway's claimToHeaders needs Envoy 1.40.0 or later (Envoy Gateway v1.10
+or later): with an older Envoy, a request that skips JWT verification, or
+that another provider authenticates, keeps the caller's own copy, and the
+caller can act as any agent. The value must be a SPIFFE id to match an
+AgentPolicy.
+{{- end }}

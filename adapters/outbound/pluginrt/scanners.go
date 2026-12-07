@@ -30,7 +30,8 @@ type ScannerFinding struct {
 }
 
 // ProcessScanners implements ports.ScannerRunner by running scanner plugins
-// as local commands (CLI/CI) or containers (`docker run --network none`).
+// as local commands (CLI/CI) or containers (`docker run --network none`,
+// non-root and resource-bounded: see Sandbox).
 type ProcessScanners struct {
 	specs map[string]PluginSpec
 	refs  []ports.ScannerRef
@@ -46,6 +47,9 @@ func NewProcessScanners(specs []PluginSpec) (*ProcessScanners, error) {
 	for _, s := range specs {
 		if len(s.Command) == 0 && s.Image == "" {
 			return nil, fmt.Errorf("scanner %s: command or image required", s.Name)
+		}
+		if err := checkSandbox(s); err != nil {
+			return nil, err
 		}
 		p.specs[s.Name] = s
 		p.refs = append(p.refs, ports.ScannerRef{Name: s.Name, Kinds: s.Kinds})
@@ -82,27 +86,16 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	reportedRoot := target
 	if s.Image != "" && len(s.Command) == 0 && isURL {
 		// Endpoint scanners (red teaming) need the network but no filesystem.
-		args := []string{"run", "--rm", "--read-only", "--tmpfs", "/tmp", "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
-			"-e", "CIGUA_TARGET=" + target, "-e", "CIGUA_CONFIG=" + string(cfg)}
-		for k, v := range s.Env {
-			args = append(args, "-e", k+"="+v)
-		}
-		cmd = exec.CommandContext(ctx, p.ContainerRuntime, append(args, s.Image)...) // #nosec G204 -- plugin spec is operator config
+		cmd = exec.CommandContext(ctx, p.ContainerRuntime, containerArgs(s, "", target, cfg)...) // #nosec G204 -- plugin spec is operator config
 	} else if s.Image != "" && len(s.Command) == 0 {
-		// Sandboxed: no network, read-only target, no new privileges.
+		// Sandboxed: no network, read-only target, non-root, bounded.
 		mount := target
 		inside := "/target"
 		if fi, err := os.Stat(target); err == nil && !fi.IsDir() {
 			mount = filepath.Dir(target)
 			inside = "/target/" + filepath.Base(target)
 		}
-		args := []string{"run", "--rm", "--network", "none", "--read-only", "--security-opt", "no-new-privileges",
-			"--cap-drop", "ALL", "-v", mount + ":/target:ro", "-e", "CIGUA_TARGET=" + inside, "-e", "CIGUA_CONFIG=" + string(cfg)}
-		for k, v := range s.Env {
-			args = append(args, "-e", k+"="+v)
-		}
-		args = append(args, s.Image)
-		cmd = exec.CommandContext(ctx, p.ContainerRuntime, args...) // #nosec G204 -- plugin spec is operator config
+		cmd = exec.CommandContext(ctx, p.ContainerRuntime, containerArgs(s, mount, inside, cfg)...) // #nosec G204 -- plugin spec is operator config
 		reportedRoot = "/target"
 		target = mount
 	} else {

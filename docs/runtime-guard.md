@@ -474,8 +474,28 @@ findings `CG-POS-020` (critical id with detection only) and `CG-POS-021`.
 
 The guard reads the caller's SPIFFE id from Envoy's `x-forwarded-client-cert`
 (mTLS). Without mTLS, `--identity-header` names a header the gateway sets
-from authentication (e.g. Envoy Gateway JWT `claimToHeaders`). Only enable it
-when the gateway overwrites that header.
+from authentication (e.g. Envoy Gateway JWT `claimToHeaders`). The chart
+leaves it off: `guard.identityHeader` is empty by default (B190). Set it only
+when the gateway overwrites that header on every request, including requests
+whose token lacks the claim. With Envoy Gateway's `claimToHeaders` that needs
+Envoy 1.40.0 or later. Before 1.40.0, `jwt_authn` removed `claim_to_headers`
+headers "only inside the matched verifier". A request that skipped
+verification, or that another provider authenticated, kept the client's own
+value (Envoy 1.40.0 changelog, 2026-10-13). Keep the runtime guard
+`envoy.reloadable_features.jwt_authn_sanitize_payload_headers_filter_wide`
+at its default, `true`. Envoy Gateway v1.10.0 (2026-11-06) runs Envoy
+1.40.2. Do not use the header with an older Envoy Gateway.
+
+An identity matches an AgentPolicy only when it is a SPIFFE id as the SPIFFE
+ID standard defines it (B192): the `spiffe://` scheme in lower case, a lower
+case trust domain, path segments of letters, digits, `.`, `-` and `_`, no
+empty, `.` or `..` segment, no trailing `/`, no percent-encoding, and at
+most 2048 bytes. Any other identity, an empty one included, matches no
+policy, not even `agents: ["*"]`. Under `-require-agent-policy` (the
+default) its tool calls are blocked as `CG-AG-004`. An A2A peer that is not a
+SPIFFE id is not an allowed peer. In a policy, `agents` and `allowedPeers`
+take SPIFFE ids, `*`, `spiffe://*`, or a SPIFFE id followed by `*` or `/*`.
+A glob is allowed only at the end. `agents: []` is refused.
 
 ## Other gateways (AAIF)
 

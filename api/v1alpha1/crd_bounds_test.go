@@ -1,0 +1,291 @@
+package v1alpha1
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// B195: the CRD schemas the API server enforces. These tests read the
+// generated CRDs (make crds), so a marker removed from the Go types fails here.
+
+const crdDir = "../../deploy/helm/cigua/crds"
+
+// crdSpec returns the openAPIV3Schema of .spec in the stored version.
+func crdSpec(t *testing.T, file string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(crdDir, file)) // #nosec G304 -- test fixture
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd struct {
+		Spec struct {
+			Versions []struct {
+				Name   string
+				Schema struct {
+					OpenAPIV3Schema map[string]any `json:"openAPIV3Schema"`
+				}
+			}
+		}
+	}
+	if err := yaml.Unmarshal(b, &crd); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range crd.Spec.Versions {
+		if v.Name == GroupVersion.Version {
+			return child(v.Schema.OpenAPIV3Schema, "spec")
+		}
+	}
+	t.Fatalf("%s: no %s schema", file, GroupVersion.Version)
+	return nil
+}
+
+func child(s map[string]any, name string) map[string]any {
+	props, _ := s["properties"].(map[string]any)
+	c, _ := props[name].(map[string]any)
+	return c
+}
+
+func items(s map[string]any) map[string]any {
+	c, _ := s["items"].(map[string]any)
+	return c
+}
+
+// TestCRDIdentityPatternsAgreeWithTheGoValidation checks the API server's
+// patterns for agents, allowedPeers and AgentQuarantine.spec.agent against
+// hand-built expectations, and that the guard's own validation agrees.
+func TestCRDIdentityPatternsAgreeWithTheGoValidation(t *testing.T) {
+	ap := crdSpec(t, "cigua.dev_agentpolicies.yaml")
+	agents, _ := items(child(ap, "agents"))["pattern"].(string)
+	peers, _ := items(child(ap, "allowedPeers"))["pattern"].(string)
+	if agents == "" || agents != peers {
+		t.Fatalf("agents pattern %q, allowedPeers pattern %q: want one non-empty pattern", agents, peers)
+	}
+	if n, _ := child(ap, "agents")["minItems"].(float64); n != 1 {
+		t.Fatalf("agents minItems = %v, want 1", child(ap, "agents")["minItems"])
+	}
+	exact, _ := child(crdSpec(t, "cigua.dev_agentquarantines.yaml"), "agent")["pattern"].(string)
+	if exact == "" {
+		t.Fatal("AgentQuarantine spec.agent has no pattern")
+	}
+	patternRE, exactRE := regexp.MustCompile(agents), regexp.MustCompile(exact)
+
+	longTD := "spiffe://" + strings.Repeat("a", 256) + "/x"
+	cases := []struct {
+		in          string
+		pattern, id bool // valid as an AgentPolicy pattern, as an exact id
+	}{
+		{"spiffe://acme.dev/ns/support/sa/bot", true, true},
+		{"spiffe://acme.dev", true, true},
+		{"spiffe://acme.dev/ns/...", true, true},
+		{"spiffe://acme.dev/.well-known/x_y-z", true, true},
+		{"spiffe://acme.dev/..x", true, true},
+		{"*", true, false},
+		{"spiffe://*", true, false},
+		{"spiffe://acme.dev/*", true, false},
+		{"spiffe://acme.dev/ns/support/*", true, false},
+		{"spiffe://acme.dev/ns/sup*", true, false},
+		{"spiffe://acme.dev*", true, false},
+		{"", false, false},
+		{"spiffe://", false, false},
+		{"spiffe:///x", false, false},
+		{"SPIFFE://acme.dev/x", false, false},
+		{"spiffe://Acme.dev/x", false, false},
+		{"spiffe://acme.dev/ns/", false, false},
+		{"spiffe://acme.dev//x", false, false},
+		{"spiffe://acme.dev/./x", false, false},
+		{"spiffe://acme.dev/ns/../x", false, false},
+		{"spiffe://acme.dev/ns/..", false, false},
+		{"spiffe://acme.dev/ns/.*", false, false},
+		{"spiffe://acme.dev/a%2Fb", false, false},
+		{"spiffe://acme.dev/x?y=1", false, false},
+		{"spiffe://acme.dev/x#f", false, false},
+		{"spiffe://user@acme.dev/x", false, false},
+		{"spiffe://acme.dev:443/x", false, false},
+		{"spiffe://acme.dev/*/x", false, false},
+		{"spiffe://acme.dev/a?", false, false},
+		{"spiffe://acme.dev/[ab]", false, false},
+		{"**", false, false},
+		{"spiffe://acme.dev/x y", false, false},
+		{longTD, false, false},
+	}
+	for _, c := range cases {
+		if got := patternRE.MatchString(c.in); got != c.pattern {
+			t.Errorf("CRD agents pattern on %q = %v, want %v", c.in, got, c.pattern)
+		}
+		if got := domain.ValidateSPIFFEPattern(c.in) == nil; got != c.pattern {
+			t.Errorf("domain.ValidateSPIFFEPattern(%q) ok = %v, want %v", c.in, got, c.pattern)
+		}
+		if got := exactRE.MatchString(c.in); got != c.id {
+			t.Errorf("CRD quarantine agent pattern on %q = %v, want %v", c.in, got, c.id)
+		}
+		if got := domain.ValidSPIFFEID(c.in); got != c.id {
+			t.Errorf("domain.ValidSPIFFEID(%q) = %v, want %v", c.in, got, c.id)
+		}
+	}
+}
+
+// userKinds are the CRDs people write. AIAsset and the guard state kinds
+// (ToolApproval, AgentGrant, GrantUsage) are written by Cigua itself and are
+// not bounded here, so a long discovered value never fails a write.
+var userKinds = []string{
+	"cigua.dev_agentpolicies.yaml", "cigua.dev_agentquarantines.yaml", "cigua.dev_ciguaplugins.yaml",
+	"cigua.dev_gatewaypolicies.yaml", "cigua.dev_redteamcampaigns.yaml", "cigua.dev_scanpolicies.yaml",
+	"cigua.dev_securityprofiles.yaml", "cigua.dev_skilltrusts.yaml",
+}
+
+// TestCRDFieldsAreBounded: every string in the spec of a user-written kind
+// has a maxLength or an enum, every list a maxItems, and every map a
+// maxProperties (B195), so the API server refuses an oversized object before
+// the operator renders it into the guard ConfigMap.
+func TestCRDFieldsAreBounded(t *testing.T) {
+	for _, f := range userKinds {
+		var missing []string
+		walkBounds(crdSpec(t, f), "spec", &missing)
+		if len(missing) > 0 {
+			sort.Strings(missing)
+			t.Errorf("%s: unbounded fields:\n  %s", f, strings.Join(missing, "\n  "))
+		}
+	}
+}
+
+func walkBounds(s map[string]any, path string, missing *[]string) {
+	switch s["type"] {
+	case "string":
+		_, hasMax := s["maxLength"]
+		_, hasEnum := s["enum"]
+		_, hasFormat := s["format"]
+		if !hasMax && !hasEnum && !hasFormat {
+			*missing = append(*missing, path+": maxLength")
+		}
+	case "array":
+		if _, ok := s["maxItems"]; !ok {
+			*missing = append(*missing, path+": maxItems")
+		}
+		walkBounds(items(s), path+"[]", missing)
+	case "object":
+		if ap, ok := s["additionalProperties"].(map[string]any); ok {
+			if _, ok := s["maxProperties"]; !ok {
+				*missing = append(*missing, path+": maxProperties")
+			}
+			if ap["type"] == "object" {
+				walkBounds(ap, path+"{}", missing)
+			}
+		}
+		props, _ := s["properties"].(map[string]any)
+		for name, p := range props {
+			walkBounds(p.(map[string]any), path+"."+name, missing)
+		}
+	}
+}
+
+// TestExamplesFitTheCRDBounds checks every cigua.dev document in the repo
+// (examples, deploy, e2e manifests, test data) against the length, item and
+// pattern bounds of its CRD, so the bounds stay generous enough for them.
+func TestExamplesFitTheCRDBounds(t *testing.T) {
+	schemas := map[string]map[string]any{}
+	files, _ := filepath.Glob(filepath.Join(crdDir, "*.yaml"))
+	for _, f := range files {
+		b, err := os.ReadFile(f) // #nosec G304 -- test fixture
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crd struct {
+			Spec struct{ Names struct{ Kind string } }
+		}
+		if err := yaml.Unmarshal(b, &crd); err != nil {
+			t.Fatal(err)
+		}
+		schemas[crd.Spec.Names.Kind] = crdSpec(t, filepath.Base(f))
+	}
+	checked := 0
+	err := filepath.WalkDir("../..", func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "bin", ".claude", "site", "vendor", "crds":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".yaml") && !strings.HasSuffix(p, ".yml") {
+			return nil
+		}
+		raw, err := os.ReadFile(p) // #nosec G304 -- repository file
+		if err != nil {
+			return err
+		}
+		for _, doc := range docSep.Split(string(raw), -1) {
+			var obj struct {
+				APIVersion string         `json:"apiVersion"`
+				Kind       string         `json:"kind"`
+				Spec       map[string]any `json:"spec"`
+			}
+			if yaml.Unmarshal([]byte(doc), &obj) != nil || !strings.HasPrefix(obj.APIVersion, GroupVersion.Group+"/") {
+				continue
+			}
+			s, ok := schemas[obj.Kind]
+			if !ok || obj.Spec == nil {
+				continue
+			}
+			checked++
+			for _, e := range fitBounds(s, obj.Spec, "spec") {
+				t.Errorf("%s %s: %s", p, obj.Kind, e)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 10 {
+		t.Fatalf("only %d cigua.dev documents found", checked)
+	}
+}
+
+func fitBounds(s map[string]any, v any, path string) []string {
+	var errs []string
+	num := func(k string) (int, bool) { f, ok := s[k].(float64); return int(f), ok }
+	switch x := v.(type) {
+	case string:
+		if n, ok := num("maxLength"); ok && len(x) > n {
+			errs = append(errs, fmt.Sprintf("%s: %d bytes, maxLength %d", path, len(x), n))
+		}
+		if p, ok := s["pattern"].(string); ok && !regexp.MustCompile(p).MatchString(x) {
+			errs = append(errs, fmt.Sprintf("%s: %q does not match %s", path, x, p))
+		}
+	case []any:
+		if n, ok := num("maxItems"); ok && len(x) > n {
+			errs = append(errs, fmt.Sprintf("%s: %d items, maxItems %d", path, len(x), n))
+		}
+		if n, ok := num("minItems"); ok && len(x) < n {
+			errs = append(errs, fmt.Sprintf("%s: %d items, minItems %d", path, len(x), n))
+		}
+		for i, e := range x {
+			errs = append(errs, fitBounds(items(s), e, fmt.Sprintf("%s[%d]", path, i))...)
+		}
+	case map[string]any:
+		if n, ok := num("maxProperties"); ok && len(x) > n {
+			errs = append(errs, fmt.Sprintf("%s: %d keys, maxProperties %d", path, len(x), n))
+		}
+		ap, _ := s["additionalProperties"].(map[string]any)
+		for k, e := range x {
+			if c := child(s, k); c != nil {
+				errs = append(errs, fitBounds(c, e, path+"."+k)...)
+			} else if ap != nil {
+				errs = append(errs, fitBounds(ap, e, path+"."+k)...)
+			}
+		}
+	}
+	return errs
+}

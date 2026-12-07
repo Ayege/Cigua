@@ -17,6 +17,15 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 export COSIGN_PASSWORD=""
 # Pinned like the Makefile tool versions; v3.1.6 is the version this test last passed with.
 COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
+# Kyverno chart, pinned (B176). Kyverno verifies the attestations with the
+# cosign it vendors, so the pin decides which cosign checks admission. The
+# floor is cosign v3.1.6 (GHSA-m887-h3mp-ww97 and three more advisories,
+# 2026-12-03). Chart 3.10.0 (2026-11-11) installs Kyverno v1.20.0
+# (2026-11-12), whose go.mod has cosign v3.1.3: below the floor. No Kyverno
+# release meets it as of 2026-12-07 (main still has v3.1.3); raise the pin
+# to the first release that does and update KYVERNO_COSIGN.
+KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0}
+KYVERNO_COSIGN=v3.1.3
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 cleanup() {
@@ -59,10 +68,13 @@ done
 docker network connect kind "$REG_NAME" 2>/dev/null || true
 kubectl config use-context "kind-$CLUSTER" >/dev/null
 
-log "install Kyverno"
+log "install Kyverno (chart $KYVERNO_CHART_VERSION)"
+if [ "$KYVERNO_CHART_VERSION" = 3.10.0 ]; then
+  echo "  NOTE Kyverno chart 3.10.0 vendors cosign $KYVERNO_COSIGN, below the v3.1.6 floor (B176)"
+fi
 helm repo add kyverno https://kyverno.github.io/kyverno/ >/dev/null 2>&1 || true
 helm repo update kyverno >/dev/null
-helm upgrade --install kyverno kyverno/kyverno -n kyverno --create-namespace --wait --timeout 6m \
+helm upgrade --install kyverno kyverno/kyverno --version "$KYVERNO_CHART_VERSION" -n kyverno --create-namespace --wait --timeout 6m \
   --set 'admissionController.container.extraArgs.allowInsecureRegistry=true' \
   --set 'admissionController.replicas=1' >/dev/null
 kubectl -n kyverno rollout status deploy/kyverno-admission-controller --timeout=180s

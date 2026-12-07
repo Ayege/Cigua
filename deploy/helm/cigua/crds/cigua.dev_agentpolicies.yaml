@@ -43,9 +43,15 @@ spec:
               identities.
             properties:
               agents:
-                description: Agents are SPIFFE ids or globs.
+                description: |-
+                  Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
+                  followed by "*" or "/*" (a glob only at the end; B192).
                 items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
                   type: string
+                maxItems: 256
+                minItems: 1
                 type: array
               allow:
                 items:
@@ -58,11 +64,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -73,26 +83,38 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               allowedPeers:
-                description: AllowedPeers are A2A agents (SPIFFE ids/globs) these
-                  agents may call.
+                description: |-
+                  AllowedPeers are A2A agents (SPIFFE ids or patterns, as Agents)
+                  these agents may call.
                 items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
                   type: string
+                maxItems: 256
                 type: array
               containment:
                 description: Containment is rendered into node-level controls (Phase
@@ -101,7 +123,9 @@ spec:
                   egress:
                     description: 'Egress are allowed destinations: CIDRs or "cidr:port".'
                     items:
+                      maxLength: 64
                       type: string
+                    maxItems: 256
                     type: array
                   enforce:
                     description: |-
@@ -112,17 +136,22 @@ spec:
                     description: Exec are binaries the agent may execute (absolute
                       paths).
                     items:
+                      maxLength: 4096
                       type: string
+                    maxItems: 256
                     type: array
                   selector:
                     additionalProperties:
                       type: string
                     description: Selector picks the agent pods (matchLabels).
+                    maxProperties: 32
                     type: object
                   writablePaths:
                     description: WritablePaths are path prefixes the agent may write.
                     items:
+                      maxLength: 4096
                       type: string
+                    maxItems: 128
                     type: array
                 required:
                 - selector
@@ -145,11 +174,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -160,20 +193,28 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               flow:
                 description: Flow configures information-flow control (default mode
@@ -184,7 +225,9 @@ spec:
                       EgressDestinations are hosts (globs) that egress tools may send data
                       to after the agent read untrusted content.
                     items:
+                      maxLength: 512
                       type: string
+                    maxItems: 256
                     type: array
                   match:
                     description: |-
@@ -210,7 +253,9 @@ spec:
                       TrustedValues are constants that explain an argument in explained
                       mode (the company's own account, a fixed recipient).
                     items:
+                      maxLength: 1024
                       type: string
+                    maxItems: 256
                     type: array
                 type: object
               grants:
@@ -225,16 +270,21 @@ spec:
                       description: DataScopes are labels the broker and policies can
                         check.
                       items:
+                        maxLength: 253
                         type: string
+                      maxItems: 64
                       type: array
                     maxCalls:
                       description: 'MaxCalls bounds matching calls (0: unlimited).'
+                      minimum: 0
                       type: integer
                     name:
+                      maxLength: 253
                       type: string
                     session:
                       description: Session binds the grant to one task or session
                         id.
+                      maxLength: 1024
                       type: string
                     tools:
                       items:
@@ -247,11 +297,15 @@ spec:
                               properties:
                                 deny:
                                   items:
+                                    maxLength: 1024
                                     type: string
+                                  maxItems: 256
                                   type: array
                                 enum:
                                   items:
+                                    maxLength: 1024
                                     type: string
+                                  maxItems: 256
                                   type: array
                                 explain:
                                   description: |-
@@ -262,31 +316,42 @@ spec:
                                   - exempt
                                   type: string
                                 maxLength:
+                                  minimum: 0
                                   type: integer
                                 pattern:
                                   description: |-
                                     Pattern is an RE2 regexp that the whole value must match (it is
                                     anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                                     string is matched as its JSON text.
+                                  maxLength: 4096
                                   type: string
                               type: object
+                            maxProperties: 64
                             type: object
                           server:
+                            description: Server is an MCP server name or, for A2A,
+                              a peer SPIFFE id.
+                            maxLength: 2048
                             type: string
                           tool:
+                            maxLength: 256
                             type: string
                         type: object
+                      maxItems: 64
                       type: array
                     ttl:
                       description: TTL bounds how long the grant lives after it is
                         first used ("15m").
+                      maxLength: 32
                       type: string
                   required:
                   - name
                   - tools
                   type: object
+                maxItems: 128
                 type: array
               profile:
+                maxLength: 253
                 type: string
               requireApproval:
                 items:
@@ -299,11 +364,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -314,20 +383,28 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               requireGrant:
                 description: RequireGrant denies any tool call no live grant covers
@@ -349,13 +426,16 @@ spec:
                       - privileged
                       type: string
                     server:
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   required:
                   - class
                   - tool
                   type: object
+                maxItems: 512
                 type: array
             required:
             - agents
@@ -395,9 +475,15 @@ spec:
               identities.
             properties:
               agents:
-                description: Agents are SPIFFE ids or globs.
+                description: |-
+                  Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
+                  followed by "*" or "/*" (a glob only at the end; B192).
                 items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
                   type: string
+                maxItems: 256
+                minItems: 1
                 type: array
               allow:
                 items:
@@ -410,11 +496,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -425,26 +515,38 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               allowedPeers:
-                description: AllowedPeers are A2A agents (SPIFFE ids/globs) these
-                  agents may call.
+                description: |-
+                  AllowedPeers are A2A agents (SPIFFE ids or patterns, as Agents)
+                  these agents may call.
                 items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
                   type: string
+                maxItems: 256
                 type: array
               containment:
                 description: Containment is rendered into node-level controls (Phase
@@ -453,7 +555,9 @@ spec:
                   egress:
                     description: 'Egress are allowed destinations: CIDRs or "cidr:port".'
                     items:
+                      maxLength: 64
                       type: string
+                    maxItems: 256
                     type: array
                   enforce:
                     description: |-
@@ -464,17 +568,22 @@ spec:
                     description: Exec are binaries the agent may execute (absolute
                       paths).
                     items:
+                      maxLength: 4096
                       type: string
+                    maxItems: 256
                     type: array
                   selector:
                     additionalProperties:
                       type: string
                     description: Selector picks the agent pods (matchLabels).
+                    maxProperties: 32
                     type: object
                   writablePaths:
                     description: WritablePaths are path prefixes the agent may write.
                     items:
+                      maxLength: 4096
                       type: string
+                    maxItems: 128
                     type: array
                 required:
                 - selector
@@ -497,11 +606,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -512,20 +625,28 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               flow:
                 description: Flow configures information-flow control (default mode
@@ -536,7 +657,9 @@ spec:
                       EgressDestinations are hosts (globs) that egress tools may send data
                       to after the agent read untrusted content.
                     items:
+                      maxLength: 512
                       type: string
+                    maxItems: 256
                     type: array
                   match:
                     description: |-
@@ -562,7 +685,9 @@ spec:
                       TrustedValues are constants that explain an argument in explained
                       mode (the company's own account, a fixed recipient).
                     items:
+                      maxLength: 1024
                       type: string
+                    maxItems: 256
                     type: array
                 type: object
               grants:
@@ -577,16 +702,21 @@ spec:
                       description: DataScopes are labels the broker and policies can
                         check.
                       items:
+                        maxLength: 253
                         type: string
+                      maxItems: 64
                       type: array
                     maxCalls:
                       description: 'MaxCalls bounds matching calls (0: unlimited).'
+                      minimum: 0
                       type: integer
                     name:
+                      maxLength: 253
                       type: string
                     session:
                       description: Session binds the grant to one task or session
                         id.
+                      maxLength: 1024
                       type: string
                     tools:
                       items:
@@ -599,11 +729,15 @@ spec:
                               properties:
                                 deny:
                                   items:
+                                    maxLength: 1024
                                     type: string
+                                  maxItems: 256
                                   type: array
                                 enum:
                                   items:
+                                    maxLength: 1024
                                     type: string
+                                  maxItems: 256
                                   type: array
                                 explain:
                                   description: |-
@@ -614,31 +748,42 @@ spec:
                                   - exempt
                                   type: string
                                 maxLength:
+                                  minimum: 0
                                   type: integer
                                 pattern:
                                   description: |-
                                     Pattern is an RE2 regexp that the whole value must match (it is
                                     anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                                     string is matched as its JSON text.
+                                  maxLength: 4096
                                   type: string
                               type: object
+                            maxProperties: 64
                             type: object
                           server:
+                            description: Server is an MCP server name or, for A2A,
+                              a peer SPIFFE id.
+                            maxLength: 2048
                             type: string
                           tool:
+                            maxLength: 256
                             type: string
                         type: object
+                      maxItems: 64
                       type: array
                     ttl:
                       description: TTL bounds how long the grant lives after it is
                         first used ("15m").
+                      maxLength: 32
                       type: string
                   required:
                   - name
                   - tools
                   type: object
+                maxItems: 128
                 type: array
               profile:
+                maxLength: 253
                 type: string
               requireApproval:
                 items:
@@ -651,11 +796,15 @@ spec:
                         properties:
                           deny:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           enum:
                             items:
+                              maxLength: 1024
                               type: string
+                            maxItems: 256
                             type: array
                           explain:
                             description: |-
@@ -666,20 +815,28 @@ spec:
                             - exempt
                             type: string
                           maxLength:
+                            minimum: 0
                             type: integer
                           pattern:
                             description: |-
                               Pattern is an RE2 regexp that the whole value must match (it is
                               anchored: "[0-9]+" admits "42", not "42; rm"). A value that is not a
                               string is matched as its JSON text.
+                            maxLength: 4096
                             type: string
                         type: object
+                      maxProperties: 64
                       type: object
                     server:
+                      description: Server is an MCP server name or, for A2A, a peer
+                        SPIFFE id.
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   type: object
+                maxItems: 512
                 type: array
               requireGrant:
                 description: RequireGrant denies any tool call no live grant covers
@@ -701,13 +858,16 @@ spec:
                       - privileged
                       type: string
                     server:
+                      maxLength: 2048
                       type: string
                     tool:
+                      maxLength: 256
                       type: string
                   required:
                   - class
                   - tool
                   type: object
+                maxItems: 512
                 type: array
             required:
             - agents

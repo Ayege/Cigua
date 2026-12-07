@@ -1,7 +1,12 @@
 # SPIFFE identities for AI agents and MCP servers (SPIRE, CNCF Graduated).
-# Install SPIRE first:
-#   helm upgrade --install spire-crds spiffe/spire-crds -n spire-system --create-namespace
-#   helm upgrade --install spire spiffe/spire -n spire-system --set global.spire.trustDomain=acme.dev
+# Install SPIRE first, with the chart versions hack/e2e/phase17-containment.sh
+# tests (B176; repo https://spiffe.github.io/helm-charts-hardened/):
+#   helm upgrade --install spire-crds spiffe/spire-crds --version 0.6.1 -n spire-system --create-namespace
+#   helm upgrade --install spire spiffe/spire --version 0.31.1 -n spire-system --set global.spire.trustDomain=acme.dev
+# spire 0.31.1 (2026-11-27) runs SPIRE 1.16.0, which vendors cosign v3.1.4,
+# below the v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03). SPIRE uses cosign
+# only if a workload attestor has a sigstore block; do not add one until a
+# SPIRE release ships cosign v3.1.6 or later.
 # Each agent pod gets spiffe://acme.dev/ns/<namespace>/sa/<serviceaccount>, the
 # identity AgentPolicy.spec.agents matches. With Istio ambient or Envoy SDS,
 # mTLS carries it to the gateway, which forwards it in x-forwarded-client-cert.
