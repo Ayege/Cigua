@@ -22,6 +22,10 @@ type Content struct {
 	// Origins mark ranges of Body another author wrote (model history in a
 	// prompt). Information-flow control reads them; detectors do not.
 	Origins []Origin
+	// UntrustedInputs are request headers the inbound adapter did not read
+	// because no authenticated gateway set them ("name=value", ADR-0043).
+	// The decision event records them; they are never sent to plugins.
+	UntrustedInputs []string
 }
 
 // Detection is what a detector plugin reports for one catalog id.

@@ -25,6 +25,7 @@ import (
 	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/core/domain"
@@ -42,7 +43,29 @@ type Server struct {
 	// gateway authenticates callers itself (e.g. JWT claim -> header). Only
 	// enable it when the gateway strips the header from client input.
 	IdentityHeader string
+	// Gateway reports whether a stream's peer is the authenticated gateway
+	// (PeerTrust.Gateway, ADR-0042). Identity headers (XFCC,
+	// IdentityHeader) and x-cigua-* headers are read only from it; another
+	// peer's request has no identity. Nil trusts no peer.
+	Gateway func(context.Context) bool
+	// TrustGatewayHeaders lets the authenticated gateway name the route and
+	// the MCP server with x-cigua-route and x-cigua-peer where Envoy sends
+	// no xds attribute for them (ADR-0043). Off, those headers are
+	// recorded as untrusted and never matched.
+	TrustGatewayHeaders bool
 }
+
+// Envoy's request attributes (request_attributes on the ext_proc filter):
+// one Struct under the filter's name, keyed by attribute name (Envoy
+// 1.40.2, source/extensions/filters/http/ext_proc/ext_proc.cc).
+const (
+	attributesKey   = "envoy.filters.http.ext_proc"
+	attrRouteName   = "xds.route_name"
+	attrClusterName = "xds.cluster_name"
+	attrVirtualHost = "xds.virtual_host_name"
+	// maxUntrusted bounds the headers one decision records as untrusted.
+	maxUntrusted = 8
+)
 
 // New returns a server inspecting requests and responses.
 func New(e *guard.Engine, ids ports.IDGen) *Server {
@@ -62,6 +85,7 @@ const (
 )
 
 type exchange struct {
+	gateway     bool // the stream's peer is the authenticated gateway
 	phase       phase
 	meta        guard.Meta
 	format      guard.Format
@@ -87,7 +111,9 @@ func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) g
 // Process implements the bidirectional ext_proc stream for one HTTP exchange.
 func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error {
 	ctx := stream.Context()
-	x := &exchange{}
+	// One stream is one HTTP exchange on one connection: whether its peer
+	// is the gateway is decided once.
+	x := &exchange{gateway: s.Gateway != nil && s.Gateway(ctx)}
 	for {
 		req, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -102,7 +128,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		var resp *extprocv3.ProcessingResponse
 		switch r := req.Request.(type) {
 		case *extprocv3.ProcessingRequest_RequestHeaders:
-			resp = s.onRequestHeaders(ctx, x, r.RequestHeaders)
+			resp = s.onRequestHeaders(ctx, x, r.RequestHeaders, req.GetAttributes())
 		case *extprocv3.ProcessingRequest_RequestBody:
 			resp = bodyResponse(s.inspectRequest(ctx, x, r.RequestBody.GetBody()), true)
 		case *extprocv3.ProcessingRequest_ResponseHeaders:
@@ -147,9 +173,9 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 // MCP authorization, tunnels (refused), and the credential of a credential
 // route. A request with no body gets no body message in BUFFERED mode, so
 // this is the only decision it gets on the way up.
-func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3.HttpHeaders) *extprocv3.ProcessingResponse {
+func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3.HttpHeaders, attrs map[string]*structpb.Struct) *extprocv3.ProcessingResponse {
 	hm := h.GetHeaders()
-	s.requestHeaders(x, hm)
+	s.requestHeaders(x, hm, attrs, x.gateway)
 	x.phase = phaseRequestHeaders
 	// Every Authorization line is read: two lines are refused, never one
 	// checked while the server reads the other (B165).
@@ -190,45 +216,106 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestHeaders{RequestHeaders: hr}}
 }
 
-func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap) {
+// requestHeaders reads the request's metadata. gateway says whether the
+// stream's peer is the authenticated gateway: only then are identity and
+// x-cigua-* headers read (ADR-0042). The route and the MCP server come from
+// Envoy's xds attributes (ADR-0043); headers fill in for a missing
+// attribute only with TrustGatewayHeaders. A header the guard does not
+// read is recorded as untrusted in the decision.
+func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[string]*structpb.Struct, gateway bool) {
 	x.meta.Path = header(hm, ":path")
 	x.meta.Method = header(hm, ":method")
 	x.meta.RequestID = header(hm, "x-request-id")
 	if x.meta.RequestID == "" && s.IDs != nil {
 		x.meta.RequestID = s.IDs.NewID()
 	}
-	x.meta.Route = header(hm, "x-cigua-route")
-	if x.meta.Route == "" {
-		x.meta.Route = header(hm, ":authority")
-	}
-	x.meta.Agent = SPIFFEFromXFCC(header(hm, "x-forwarded-client-cert"))
-	if x.meta.Agent == "" && s.IdentityHeader != "" {
-		x.meta.Agent = header(hm, s.IdentityHeader)
-	}
-	x.meta.Session = header(hm, "x-cigua-session")
-	x.meta.ParentSession = header(hm, "x-cigua-parent-session")
-	x.meta.Peer = header(hm, "x-cigua-peer")
-	if x.meta.Peer == "" {
-		x.meta.Peer = header(hm, ":authority")
-	}
-	x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
 	x.meta.RequestEncoding = headerList(hm, "content-encoding")
 	x.meta.ContentType = header(hm, "content-type")
-}
 
-// SPIFFEFromXFCC extracts the client SPIFFE id from Envoy's
-// x-forwarded-client-cert header (URI=spiffe://...).
-func SPIFFEFromXFCC(xfcc string) string {
-	// Multiple certs are comma-separated; the last one is the immediate client.
-	certs := strings.Split(xfcc, ",")
-	last := certs[len(certs)-1]
-	for _, kv := range strings.Split(last, ";") {
-		k, v, ok := strings.Cut(strings.TrimSpace(kv), "=")
-		if ok && strings.EqualFold(k, "URI") && strings.HasPrefix(strings.Trim(v, `"`), "spiffe://") {
-			return strings.Trim(v, `"`)
+	// Attributes are Envoy's own routing result. They select a profile
+	// and name a server, never an identity, so they are read from any
+	// peer: another peer's request has no identity, and no identity gets
+	// no agent policy, approval, grant or credential.
+	a := attrs[attributesKey].GetFields()
+	x.meta.Route = routeKey(a[attrRouteName].GetStringValue())
+	if x.meta.Route == "" {
+		x.meta.Route = routeKey(a[attrVirtualHost].GetStringValue())
+	}
+	x.meta.Peer = routeKey(a[attrClusterName].GetStringValue())
+
+	read := map[string]bool{} // headers whose value the guard used
+	if gateway {
+		if lines := headerLines(hm, "x-forwarded-client-cert"); len(lines) == 1 {
+			x.meta.Agent = SPIFFEFromXFCC(lines[0])
+		}
+		read["x-forwarded-client-cert"] = true
+		if x.meta.Agent == "" && s.IdentityHeader != "" {
+			if lines := headerLines(hm, s.IdentityHeader); len(lines) == 1 {
+				x.meta.Agent = lines[0]
+			}
+		}
+		read[strings.ToLower(s.IdentityHeader)] = true
+		x.meta.Session = header(hm, "x-cigua-session")
+		x.meta.ParentSession = header(hm, "x-cigua-parent-session")
+		x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
+		read["x-cigua-session"], read["x-cigua-parent-session"], read["x-cigua-grounding"] = true, true, true
+		if s.TrustGatewayHeaders {
+			// Read where an attribute is missing; where Envoy sent one, the
+			// gateway's header is not used but was not a client's either.
+			if x.meta.Route == "" {
+				x.meta.Route = header(hm, "x-cigua-route")
+			}
+			if x.meta.Peer == "" {
+				x.meta.Peer = header(hm, "x-cigua-peer")
+			}
+			read["x-cigua-route"], read["x-cigua-peer"] = true, true
 		}
 	}
-	return ""
+	if x.meta.Peer == "" {
+		// The upstream Envoy routes to names the server; without a cluster
+		// (Envoy Gateway sends only xds.route_* attributes) the route does.
+		x.meta.Peer = x.meta.Route
+	}
+	x.meta.Untrusted = untrustedHeaders(hm, s.IdentityHeader, read)
+}
+
+// untrustedHeaders lists, as "name=value", the identity and x-cigua-*
+// headers of a request that the guard did not read (at most maxUntrusted).
+// They are recorded in the decision so a client's attempt to name an
+// identity, route or server is visible, and are never matched.
+func untrustedHeaders(hm *corev3.HeaderMap, identityHeader string, read map[string]bool) []string {
+	var out []string
+	for _, h := range hm.GetHeaders() {
+		name := strings.ToLower(h.GetKey())
+		if read[name] || !policyInput(name, identityHeader) {
+			continue
+		}
+		if len(out) == maxUntrusted {
+			break
+		}
+		out = append(out, name+"="+headerValue(h))
+	}
+	return out
+}
+
+// policyInput reports whether a header (lower case) is one a client could
+// use to name an identity, a route or a server.
+func policyInput(name, identityHeader string) bool {
+	return strings.HasPrefix(name, "x-cigua-") || name == "x-forwarded-client-cert" ||
+		(identityHeader != "" && strings.EqualFold(name, identityHeader))
+}
+
+// routeKey is the name the guard matches for an xds route or cluster name.
+// Envoy Gateway generates "<kind>route/<ns>/<name>/rule/<i>[/match/<j>/<host>]"
+// for routes and "<kind>route/<ns>/<name>/rule/<i>" for clusters
+// (internal/gatewayapi/helpers.go, v1.10.0): both become "<ns>/<name>", the
+// HTTPRoute a GatewayPolicy targets. Any other name is used as it is.
+func routeKey(name string) string {
+	parts := strings.SplitN(name, "/", 5)
+	if len(parts) >= 4 && strings.HasSuffix(parts[0], "route") && parts[1] != "" && parts[2] != "" && parts[3] == "rule" {
+		return parts[1] + "/" + parts[2]
+	}
+	return name
 }
 
 // header returns the first line of a header. Use headerList for a header
@@ -245,13 +332,19 @@ func header(hm *corev3.HeaderMap, name string) string {
 // headerList returns every line of a header joined into one field value
 // (guard.HeaderList): Envoy passes repeated lines as repeated entries (B152).
 func headerList(hm *corev3.HeaderMap, name string) string {
+	return guard.HeaderList(headerLines(hm, name))
+}
+
+// headerLines returns each line of a header. A header that names one
+// identity must have one line: two name no single caller.
+func headerLines(hm *corev3.HeaderMap, name string) []string {
 	var lines []string
 	for _, h := range hm.GetHeaders() {
 		if strings.EqualFold(h.GetKey(), name) {
 			lines = append(lines, headerValue(h))
 		}
 	}
-	return guard.HeaderList(lines)
+	return lines
 }
 
 func headerValue(h *corev3.HeaderValue) string {

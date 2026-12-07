@@ -276,5 +276,5 @@ func orStar(s string) string {
 // tool call (one place for the attributes every report carries).
 func toolCallContent(call domain.ToolCall, body []byte) domain.Content {
 	return domain.Content{RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol, Body: body,
-		Attributes: map[string]string{AttrAgent: call.Agent, "tool": call.Tool, "server": call.Server}}
+		Attributes: map[string]string{AttrAgent: call.Agent, "tool": call.Tool, "server": call.Server}, UntrustedInputs: call.UntrustedInputs}
 }

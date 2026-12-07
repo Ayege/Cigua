@@ -64,6 +64,7 @@ func Decision(e domain.DecisionEvent) map[string]any {
 	put("unexplained_args", e.UnexplainedArgs)
 	put("flow_saturated", e.FlowSaturated)
 	put("no_session", e.NoSession)
+	put("untrusted_inputs", e.UntrustedInputs)
 	put("provenance_error", e.ProvenanceError)
 	put("off_plan", e.OffPlan)
 	put("grant", e.GrantID)

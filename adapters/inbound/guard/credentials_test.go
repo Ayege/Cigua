@@ -55,6 +55,18 @@ func TestUpstreamCredentialIsInjected(t *testing.T) {
 	}
 }
 
+// T189 (ADR-0042): a request without an identity (a peer that is not the
+// authenticated gateway, or no identity header) gets no credential, and the
+// broker is not asked.
+func TestNoCredentialWithoutIdentity(t *testing.T) {
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	e := brokerEngine(t, b)
+	out := e.Request(context.Background(), Meta{Route: "crm", Path: "/mcp", Session: "t1"}, []byte(lookupCall))
+	if out.Action != domain.ActionBlock || b.Calls != 0 || len(out.SetHeaders) != 0 || !strings.Contains(strings.Join(out.Reasons, ";"), "no authenticated identity") {
+		t.Fatalf("action %v calls %d set %v reasons %v", out.Action, b.Calls, out.SetHeaders, out.Reasons)
+	}
+}
+
 // TestAgentCredentialHeadersAreAllDropped: every header that can carry the
 // agent's own credential is removed on a credential route (critical-code §5),
 // including cookies and Azure API Management keys (B166).

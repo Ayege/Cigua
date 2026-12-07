@@ -95,6 +95,10 @@ type Meta struct {
 	// ContentType is the request's Content-Type: a form body is split into
 	// its fields and files for inspection (B150).
 	ContentType string
+	// Untrusted lists, as "name=value", identity and x-cigua-* headers the
+	// guard did not read because no authenticated gateway set them
+	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
+	Untrusted []string
 }
 
 // Outcome is the decision for one message.
@@ -408,7 +412,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System = m.Grounding, m.System
 		}
@@ -505,7 +509,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			if server == "" {
 				server = m.Peer
 			}
-			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format)})
+			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format), UntrustedInputs: m.Untrusted})
 			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
 			out.Verdicts = append(out.Verdicts, v)
 			out.Reasons = append(out.Reasons, v.Reasons...)
@@ -521,7 +525,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
 			ParentAgent: parentAgent(m), ParentSession: m.ParentSession,
-			ArgsInspected: true, Hosted: c.hosted,
+			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {

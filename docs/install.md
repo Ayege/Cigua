@@ -71,12 +71,43 @@ count only in the release namespace, unless you list other namespaces in
 read them through a Role in each of those namespaces, so create every listed
 namespace before the install (B217).
 
+### Guard edge (mTLS)
+
+By default the guard serves ext_proc in plaintext and trusts no peer, so
+`helm install` works on a fresh cluster with no certificate source. Content
+inspection works, but no request has an identity: once an AgentPolicy
+exists, every tool call is blocked (`CG-AG-004`), and a route with a
+credential audience refuses to inject one. The install notes say so.
+
+To use agent identity, serve ext_proc with mTLS
+([ADR-0042](adr/0042-authenticated-guard-edge.md)):
+
+1. Give the guard a certificate with its SPIFFE id
+   (`spiffe://<trust domain>/ns/<namespace>/sa/cigua-guard`). By default the
+   chart mounts the cert-manager csi-driver-spiffe volume of `broker.tls`;
+   for a Secret with `tls.crt`, `tls.key` and `ca.crt`, set
+   `--set-json 'guard.extprocTLS.volume={"secret":{"secretName":"cigua-guard-tls"}}'`.
+2. Give the gateway a client certificate from a CA in that `ca.crt`, with
+   the gateway's SPIFFE id as URI SAN. For Envoy Gateway,
+   `deploy/gateway/envoy-gateway/gateway.yaml` shows the EnvoyProxy,
+   cert-manager Certificate and BackendTLSPolicy.
+3. Install with
+   `--set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway`.
+   The chart refuses `enabled` without a `gatewayID`.
+
+The guard then reads identity and `x-cigua-*` headers only from a peer with
+that certificate. It reads the route from Envoy's `xds.route_name`
+attribute, so the gateway config must request it
+([runtime-guard.md](runtime-guard.md#guard-edge-ext_proc)). Envoy
+Gateway's route names are keyed `<namespace>/<HTTPRoute>`, and AgentPolicy
+rules name the MCP server that way.
+
 The guard identifies callers by mTLS (`x-forwarded-client-cert`). To identify
 them by a header that the gateway sets from a JWT claim instead, set
 `guard.identityHeader` (off by default, B190). Read
 [runtime-guard.md](runtime-guard.md#identity) first: the gateway must
 overwrite the header on every request, and Envoy Gateway needs Envoy 1.40.0
-or later for that.
+or later for that. Either way, it needs `guard.extprocTLS.enabled`.
 
 Production setup, high availability and air-gapped installs are in
 [operations](operations.md).

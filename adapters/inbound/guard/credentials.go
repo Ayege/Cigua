@@ -48,6 +48,15 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}})
 		return
 	}
+	if m.Agent == "" {
+		// No identity: a peer that is not the authenticated gateway, or a
+		// request the gateway did not identify. The broker would refuse it;
+		// the guard does not ask (T189, ADR-0042).
+		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
+		out.Reasons = append(out.Reasons, noIdentityReason)
+		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{noIdentityReason}})
+		return
+	}
 	tool := ""
 	if len(p.calls) > 0 {
 		tool = p.calls[0].tool
@@ -86,6 +95,9 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 
 // mintFailedReason is all an agent learns about a failed mint.
 const mintFailedReason = "no upstream credential for this route"
+
+// noIdentityReason refuses a credential route to a request with no identity.
+const noIdentityReason = "the request has no authenticated identity; this route injects the upstream credential"
 
 // keepSetHeaders drops removals of headers that are also set: a header must
 // not appear in both lists of one mutation, whose order Envoy does not fix.

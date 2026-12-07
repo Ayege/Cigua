@@ -31,8 +31,6 @@ B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
 | 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
-| 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
-| 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | The Kyverno and SPIRE charts are pinned (2026-12-07), but no release meets the cosign v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03): Kyverno v1.20.0 vendors cosign v3.1.3, and SPIRE 1.16.0 vendors v3.1.4 (used only with a sigstore attestor) | B176 |
 | 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. An empty reply reads as clean | B178, B43 |

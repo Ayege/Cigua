@@ -12,6 +12,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/pki.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
@@ -47,18 +48,21 @@ log "start Coraza, mock LLM (40 ms per event), guard"
 bin/coraza-detector -listen 127.0.0.1:50171 >"$WORK/coraza.log" 2>&1 & PIDS+=($!)
 bin/mockllm -listen 0.0.0.0:8099 -stream-delay 40ms >"$WORK/llm.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/coraza.log" listening
-bin/cigua-guard -extproc 0.0.0.0:9002 -http 127.0.0.1:8088 -metrics 127.0.0.1:9099 \
+# ext_proc with mTLS: Envoy presents the gateway certificate (ADR-0042).
+extproc_pki "$WORK/pki"
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+bin/cigua-guard -extproc 0.0.0.0:9002 -http 127.0.0.1:8088 -metrics 127.0.0.1:9099 $(guard_tls_flags "$WORK/pki") \
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -identity-header x-cigua-agent >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "cigua-guard ready"
 
 if [[ -n "$ENVOY_BIN" ]]; then
   log "start Envoy ($("$ENVOY_BIN" --version | grep -o '1\.[0-9.]*' | head -1), local binary) with ext_proc (allow_mode_override)"
-  sed 's/host\.docker\.internal/127.0.0.1/g' deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
+  sed -e 's/host\.docker\.internal/127.0.0.1/g' -e "s|/etc/envoy/cigua-tls|$WORK/pki|g" deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
   "$ENVOY_BIN" -c "$WORK/envoy.yaml" --base-id 71 -l warning >"$WORK/envoy.log" 2>&1 & PIDS+=($!)
 else
   log "start Envoy ($ENVOY_IMAGE) with ext_proc (allow_mode_override)"
   docker run -d --name cigua-envoy-stream --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10000:10000 \
-    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" >/dev/null
+    -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "$ENVOY_IMAGE" >/dev/null
 fi
 for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && break; sleep 1; done
 

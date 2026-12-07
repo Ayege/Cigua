@@ -173,6 +173,22 @@ The local guard reads every body, empty or not, before it forwards, so it
 mints in one place. A SigV4 route signs a body-less request over the empty
 body.
 
+## Only for an authenticated agent
+
+The minted credential is returned in the ext_proc header mutation, so it
+goes to whoever sent the ext_proc request. The guard mints only for an
+identity it read from the trusted gateway peer: ext_proc served with mTLS
+and `-gateway-id`, or the loopback listener in local mode
+([ADR-0042](adr/0042-authenticated-guard-edge.md),
+[runtime-guard.md](runtime-guard.md#guard-edge-ext_proc)). A request on a
+credential route without an identity is blocked before the broker is
+called ("the request has no authenticated identity"). With the chart's
+default plaintext ext_proc no request has an identity, so credential routes
+need `guard.extprocTLS.enabled`. The route that selects the audience is
+Envoy's route name (`xds.route_name`), not a header. The guard's
+certificate serves both edges: the broker's mTLS client and the ext_proc
+server (one set of `-svid-*` flags). Test: `TestNoCredentialWithoutIdentity`.
+
 ## Credentials in the query string
 
 On a route with a credential audience the guard replaces the credential

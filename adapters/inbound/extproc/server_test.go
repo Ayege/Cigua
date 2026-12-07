@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	filterv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/core/app"
@@ -113,7 +116,9 @@ func newServer(t *testing.T) (*Server, *string) {
 	insp := &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}
 	eng := &guard.Engine{Inspect: insp, ToolCalls: &app.DecideToolCall{Policy: pol, Inspect: insp},
 		AgentPolicy: func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{Name: "p"}, true }}
-	return New(eng, &fakes.IDGen{}), agent
+	srv := New(eng, &fakes.IDGen{})
+	srv.Gateway = func(context.Context) bool { return true } // the tests stand in for the authenticated gateway
+	return srv, agent
 }
 
 func run(t *testing.T, s *Server, in ...*extprocv3.ProcessingRequest) []*extprocv3.ProcessingResponse {
@@ -219,28 +224,204 @@ func TestUndecodableBodyIsRefused(t *testing.T) {
 	}
 }
 
+// withAttributes adds Envoy's request attributes (request_attributes on the
+// ext_proc filter) to the first message, as Envoy 1.40.2 sends them: one
+// Struct under the filter name, keyed by attribute name.
+func withAttributes(r *extprocv3.ProcessingRequest, kv ...string) *extprocv3.ProcessingRequest {
+	if len(kv) == 0 {
+		return r
+	}
+	fields := map[string]any{}
+	for i := 0; i < len(kv); i += 2 {
+		fields[kv[i]] = kv[i+1]
+	}
+	st, err := structpb.NewStruct(fields)
+	if err != nil {
+		panic(err)
+	}
+	r.Attributes = map[string]*structpb.Struct{"envoy.filters.http.ext_proc": st}
+	return r
+}
+
+const credAgent = "spiffe://acme.dev/ns/support/sa/bot"
+
+// ADR-0042 decision 3 (B188, B189): identity headers are read only from
+// the authenticated gateway. Another peer's request has no identity, and
+// what it claimed is recorded as untrusted.
 func TestIdentity(t *testing.T) {
 	xfcc := `By=spiffe://a/guard;Hash=x;URI=spiffe://old/first,By=spiffe://a/guard;Hash=y;Subject="CN=x";URI=spiffe://acme.dev/ns/support/sa/bot`
 	cases := []struct {
 		name, idHeader string
+		gateway        bool
 		hdr            []string
 		want           string
+		untrusted      []string
 	}{
-		{"last XFCC element is the immediate client", "", []string{"x-forwarded-client-cert", xfcc}, "spiffe://acme.dev/ns/support/sa/bot"},
-		{"XFCC wins over the identity header", "x-agent", []string{"x-forwarded-client-cert", xfcc, "x-agent", "spiffe://evil/x"}, "spiffe://acme.dev/ns/support/sa/bot"},
-		{"identity header when enabled", "x-agent", []string{"x-agent", "spiffe://jwt/sub"}, "spiffe://jwt/sub"},
-		{"identity header ignored unless enabled", "", []string{"x-agent", "spiffe://evil/x", "x-cigua-agent", "spiffe://evil/y"}, ""},
-		{"non-SPIFFE URI ignored", "", []string{"x-forwarded-client-cert", "URI=https://evil"}, ""},
+		{"last XFCC element is the immediate client", "", true, []string{"x-forwarded-client-cert", xfcc}, "spiffe://acme.dev/ns/support/sa/bot", nil},
+		{"XFCC wins over the identity header", "x-agent", true, []string{"x-forwarded-client-cert", xfcc, "x-agent", "spiffe://evil/x"}, "spiffe://acme.dev/ns/support/sa/bot", nil},
+		{"identity header when enabled", "x-agent", true, []string{"x-agent", "spiffe://jwt/sub"}, "spiffe://jwt/sub", nil},
+		{"identity header ignored unless enabled", "", true, []string{"x-agent", "spiffe://evil/x", "x-cigua-agent", "spiffe://evil/y"}, "", []string{"x-cigua-agent=spiffe://evil/y"}},
+		{"non-SPIFFE URI ignored", "", true, []string{"x-forwarded-client-cert", "URI=https://evil"}, "", nil},
+		{"two XFCC lines name no single client", "", true, []string{"x-forwarded-client-cert", "URI=spiffe://acme.dev/a", "x-forwarded-client-cert", "URI=spiffe://acme.dev/b"}, "", nil},
+		{"two identity header lines name no single client", "x-agent", true, []string{"x-agent", "spiffe://jwt/a", "x-agent", "spiffe://jwt/b"}, "", nil},
+		{"XFCC from a peer that is not the gateway", "", false, []string{"x-forwarded-client-cert", xfcc}, "",
+			[]string{"x-forwarded-client-cert=" + xfcc}},
+		{"identity header from a peer that is not the gateway", "x-agent", false, []string{"x-agent", "spiffe://jwt/sub"}, "",
+			[]string{"x-agent=spiffe://jwt/sub"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s, agent := newServer(t)
 			s.IdentityHeader = c.idHeader
+			s.Gateway = func(context.Context) bool { return c.gateway }
 			run(t, s, reqHeaders(append([]string{":path", chatPath}, c.hdr...)...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))
 			if *agent != c.want {
 				t.Fatalf("agent %q, want %q", *agent, c.want)
 			}
+			x := &exchange{}
+			s.requestHeaders(x, headers(append([]string{":path", chatPath}, c.hdr...)...), nil, c.gateway)
+			if !slices.Equal(x.meta.Untrusted, c.untrusted) {
+				t.Fatalf("untrusted %q, want %q", x.meta.Untrusted, c.untrusted)
+			}
 		})
+	}
+	t.Run("no Gateway function trusts no peer", func(t *testing.T) {
+		s, agent := newServer(t)
+		s.Gateway = nil
+		run(t, s, reqHeaders(":path", chatPath, "x-forwarded-client-cert", xfcc), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))
+		if *agent != "" {
+			t.Fatalf("agent %q from an unauthenticated stream", *agent)
+		}
+	})
+}
+
+// ADR-0043 (B162, B191): the route and the MCP server come from Envoy's
+// xds attributes. x-cigua-route and x-cigua-peer are read only with
+// TrustGatewayHeaders, only from the authenticated gateway, and only where
+// Envoy sent no attribute; a value that is not read is recorded as
+// untrusted. :authority is never a fallback.
+func TestGatewayInputs(t *testing.T) {
+	const egRoute, egCluster = "httproute/cigua-system/chat/rule/0/match/0/*", "httproute/cigua-system/mcp/rule/1"
+	client := []string{"x-cigua-route", "admin", "x-cigua-peer", "trusted", ":authority", "trusted"}
+	cases := []struct {
+		name                  string
+		gateway, trustHeaders bool
+		attrs, hdr            []string
+		route, peer           string
+		untrusted             []string
+	}{
+		{"attributes, client headers ignored", true, false,
+			[]string{"xds.route_name", "chat", "xds.cluster_name", "github-mcp", "xds.virtual_host_name", "llm"}, client,
+			"chat", "github-mcp", []string{"x-cigua-route=admin", "x-cigua-peer=trusted"}},
+		{"Envoy Gateway route name is the HTTPRoute", true, false, []string{"xds.route_name", egRoute}, nil, "cigua-system/chat", "cigua-system/chat", nil},
+		{"Envoy Gateway cluster name is the HTTPRoute", true, false, []string{"xds.route_name", egRoute, "xds.cluster_name", egCluster}, nil, "cigua-system/chat", "cigua-system/mcp", nil},
+		{"virtual host when the route has no name", true, false, []string{"xds.virtual_host_name", "llm", "xds.cluster_name", "openai"}, nil, "llm", "openai", nil},
+		{"no attributes: no route and no server", true, false, nil, client, "", "", []string{"x-cigua-route=admin", "x-cigua-peer=trusted"}},
+		{"trusted gateway headers fill in for missing attributes", true, true, nil, client, "admin", "trusted", nil},
+		{"attributes win over trusted gateway headers", true, true, []string{"xds.route_name", "chat", "xds.cluster_name", "github-mcp"}, client, "chat", "github-mcp", nil},
+		{"trusted peer header beside a route attribute", true, true, []string{"xds.route_name", "chat"}, client, "chat", "trusted", nil},
+		{"gateway headers from a peer that is not the gateway", false, true, nil, client, "", "", []string{"x-cigua-route=admin", "x-cigua-peer=trusted"}},
+		{"attributes from a peer that is not the gateway still route", false, false, []string{"xds.route_name", "chat"}, nil, "chat", "chat", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newServer(t)
+			s.TrustGatewayHeaders = c.trustHeaders
+			r := withAttributes(reqHeaders(append([]string{":path", "/mcp"}, c.hdr...)...), c.attrs...)
+			x := &exchange{}
+			s.requestHeaders(x, r.GetRequestHeaders().GetHeaders(), r.GetAttributes(), c.gateway)
+			if x.meta.Route != c.route || x.meta.Peer != c.peer {
+				t.Fatalf("route %q peer %q, want %q %q", x.meta.Route, x.meta.Peer, c.route, c.peer)
+			}
+			if !slices.Equal(x.meta.Untrusted, c.untrusted) {
+				t.Fatalf("untrusted %q, want %q", x.meta.Untrusted, c.untrusted)
+			}
+		})
+	}
+	t.Run("session, parent session and grounding only from the gateway", func(t *testing.T) {
+		s, _ := newServer(t)
+		hm := headers(":path", chatPath, "x-cigua-session", "s1", "x-cigua-parent-session", "p1", "x-cigua-grounding", "prompt")
+		x := &exchange{}
+		s.requestHeaders(x, hm, nil, true)
+		if x.meta.Session != "s1" || x.meta.ParentSession != "p1" || !x.groundingOn || len(x.meta.Untrusted) != 0 {
+			t.Fatalf("gateway: %+v grounding %v", x.meta, x.groundingOn)
+		}
+		x = &exchange{}
+		s.requestHeaders(x, hm, nil, false)
+		want := []string{"x-cigua-session=s1", "x-cigua-parent-session=p1", "x-cigua-grounding=prompt"}
+		if x.meta.Session != "" || x.meta.ParentSession != "" || x.groundingOn || !slices.Equal(x.meta.Untrusted, want) {
+			t.Fatalf("other peer: %+v grounding %v", x.meta, x.groundingOn)
+		}
+	})
+	t.Run("at most eight untrusted headers are recorded", func(t *testing.T) {
+		s, _ := newServer(t)
+		var kv []string
+		for i := 0; i < 20; i++ {
+			kv = append(kv, "x-cigua-h"+strconv.Itoa(i), "v")
+		}
+		x := &exchange{}
+		s.requestHeaders(x, headers(kv...), nil, false)
+		if len(x.meta.Untrusted) != 8 {
+			t.Fatalf("%d recorded", len(x.meta.Untrusted))
+		}
+	})
+}
+
+// Envoy Gateway names an HTTPRoute's xDS route
+// "httproute/<ns>/<name>/rule/<i>/match/<j>/<host>" and its cluster
+// "httproute/<ns>/<name>/rule/<i>" (internal/gatewayapi/helpers.go,
+// v1.10.0); the guard keys both by "<ns>/<name>". Other names are kept.
+func TestRouteKey(t *testing.T) {
+	cases := map[string]string{
+		"httproute/cigua-system/chat/rule/0/match/0/*":               "cigua-system/chat",
+		"httproute/cigua-system/chat/rule/0/match/0/api_example_com": "cigua-system/chat",
+		"httproute/cigua-system/mcp/rule/2":                          "cigua-system/mcp",
+		"grpcroute/apps/svc/rule/0/match/-1/*":                       "apps/svc",
+		"httproute/cigua-system/chat":                                "httproute/cigua-system/chat",
+		"httproute//chat/rule/0":                                     "httproute//chat/rule/0",
+		"somethingelse/ns/name/rule/0":                               "somethingelse/ns/name/rule/0",
+		"chat":                                                       "chat",
+		"":                                                           "",
+	}
+	for in, want := range cases {
+		if got := routeKey(in); got != want {
+			t.Errorf("routeKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// ADR-0042 decision 3 end to end: a tool call on a stream that is not the
+// gateway's has no identity, so zero trust blocks it even with the agent's
+// XFCC; the gateway's stream with the same headers is decided by policy.
+func TestUntrustedPeerToolCallIsBlocked(t *testing.T) {
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{}}}`
+	for _, gw := range []bool{true, false} {
+		s, _ := newServer(t)
+		s.Gateway = func(context.Context) bool { return gw }
+		s.Engine.RequireAgentPolicy = true
+		s.Engine.AgentPolicy = func(id string) (domain.AgentPolicy, bool) {
+			return domain.AgentPolicy{Name: "support", Agents: []string{credAgent}}, id == credAgent
+		}
+		out := run(t, s, withAttributes(reqHeaders(":path", "/mcp", ":method", "POST", "x-forwarded-client-cert", "URI="+credAgent), "xds.route_name", "mcp"), reqBody(call))
+		blocked := out[1].GetImmediateResponse() != nil
+		if blocked == gw {
+			t.Fatalf("gateway=%v: blocked=%v (%v)", gw, blocked, out[1])
+		}
+	}
+}
+
+// T189: the guard asks the broker for nothing on a request without an
+// identity; the broker would refuse it, and the guard must not depend on it.
+func TestNoCredentialWithoutIdentity(t *testing.T) {
+	s, _ := newServer(t)
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	s.Engine.Broker = b
+	s.Engine.CredentialRoute = func(string) (guard.CredentialRoute, bool) {
+		return guard.CredentialRoute{Audience: "https://crm.example"}, true
+	}
+	out := run(t, s, withAttributes(reqHeadersOnly(":method", "GET", ":path", "/v1/items"), "xds.route_name", "crm"))
+	if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || b.Calls != 0 {
+		t.Fatalf("want 403 and no mint, got %v (calls %d)", out[0], b.Calls)
 	}
 }
 
@@ -262,7 +443,7 @@ func TestMCPAuthorizationAtHeaders(t *testing.T) {
 		}
 		return nil
 	}
-	out := run(t, s, reqHeaders(":path", "/mcp", ":method", "GET", ":authority", "mcp.example", "x-cigua-route", "mcp"))
+	out := run(t, s, withAttributes(reqHeaders(":path", "/mcp", ":method", "GET", ":authority", "mcp.example"), "xds.route_name", "mcp"))
 	ir := out[0].GetImmediateResponse()
 	if ir == nil || ir.GetStatus().GetCode() != 401 {
 		t.Fatalf("GET without a token must be refused at headers: %v", out[0])
@@ -454,6 +635,7 @@ func TestRepeatedAuthorizationLinesAreRefused(t *testing.T) {
 func TestBodylessCredentialRoute(t *testing.T) {
 	newCredServer := func(t *testing.T, b *fakes.Broker) *Server {
 		s, _ := newServer(t)
+		s.IdentityHeader = "x-agent"
 		s.Engine.Broker = b
 		s.Engine.CredentialRoute = func(r string) (guard.CredentialRoute, bool) {
 			return guard.CredentialRoute{Audience: "https://crm.example"}, r == "crm"
@@ -476,8 +658,8 @@ func TestBodylessCredentialRoute(t *testing.T) {
 	}
 	t.Run("GET is minted at headers", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
-		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-cigua-route", "crm",
-			"authorization", "Bearer agent-own-key", "cookie", "session=agent"))
+		out := run(t, newCredServer(t, b), withAttributes(reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-agent", credAgent,
+			"authorization", "Bearer agent-own-key", "cookie", "session=agent"), "xds.route_name", "crm"))
 		set, rm := mutation(out[0])
 		if b.Calls != 1 || set["authorization"] != "Bearer tok-1" || !rm["cookie"] || !rm["x-api-key"] || rm["authorization"] {
 			t.Fatalf("calls %d set %v remove %v", b.Calls, set, rm)
@@ -485,21 +667,21 @@ func TestBodylessCredentialRoute(t *testing.T) {
 	})
 	t.Run("GET with a credential in the query is refused", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
-		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items?key=agent-own-key", "x-cigua-route", "crm"))
+		out := run(t, newCredServer(t, b), withAttributes(reqHeadersOnly(":method", "GET", ":path", "/v1/items?key=agent-own-key", "x-agent", credAgent), "xds.route_name", "crm"))
 		if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || b.Calls != 0 {
 			t.Fatalf("want 403 and no mint, got %v (calls %d)", out[0], b.Calls)
 		}
 	})
 	t.Run("GET whose mint fails is refused", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New("no grant")}
-		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-cigua-route", "crm"))
+		out := run(t, newCredServer(t, b), withAttributes(reqHeadersOnly(":method", "GET", ":path", "/v1/items", "x-agent", credAgent), "xds.route_name", "crm"))
 		if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
 			t.Fatalf("want 403, got %v", out[0])
 		}
 	})
 	t.Run("POST: stripped at headers, minted at the body", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
-		out := run(t, newCredServer(t, b), reqHeaders(":method", "POST", ":path", "/mcp", "x-cigua-route", "crm", "authorization", "Bearer agent-own-key"),
+		out := run(t, newCredServer(t, b), withAttributes(reqHeaders(":method", "POST", ":path", "/mcp", "x-agent", credAgent, "authorization", "Bearer agent-own-key"), "xds.route_name", "crm"),
 			reqBody(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{}}}`))
 		set, rm := mutation(out[0])
 		if len(set) != 0 || !rm["authorization"] || !rm["cookie"] {

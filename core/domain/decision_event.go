@@ -50,6 +50,11 @@ type DecisionEvent struct {
 	UnexplainedArgs []string
 	FlowSaturated   bool
 	NoSession       bool
+	// UntrustedInputs are request headers the guard did not read because
+	// no authenticated gateway set them, as "name=value" (ADR-0042,
+	// ADR-0043): a client's x-cigua-route or x-cigua-peer, or identity
+	// headers from a peer that is not the gateway. Nothing matched them.
+	UntrustedInputs []string
 	// Provenance is the label of inspected content (inspection events):
 	// trusted, user, model or untrusted.
 	Provenance string
