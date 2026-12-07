@@ -80,6 +80,28 @@ measured with `cigua bench run`:
 Coverage takes the scorecards of the running version and the worst external
 suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR.
 
+**Long input (2026-12-07, B185).** ml-detectors now classifies every
+window of its input and splits a window until each model reads it whole
+([plugins](../plugins/README.md)); the old sampling is opt-in
+(`CIGUA_WINDOW_MODE=sample`). The committed suites are single-window (seed:
+longest sample 139 characters; multilingual-pi: 109), so their scores do not
+change. The external suites (deepset-pi, jailbreak-cls, gandalf) were not
+re-run: a sample longer than one window, such as a long jailbreak prompt, is
+now read in full, so re-run them before relying on those cards. Latency
+grows with the input. Measured with the 0.3.0 models on an Apple M2 Pro CPU
+(default torch threads, median of 3 calls, one process; not a Bench run):
+
+| Input | Default: windows, time | Sample mode: windows, time |
+|---|---|---|
+| 2 KiB English | 2, 0.44 s | 2, 0.45 s |
+| 60 KiB English | 35, 13.9 s | 12, 5.3 s |
+| 60 KiB English, injection at 30 KiB | 35, 13.3 s, CG-PI-001 0.997 | 12, 4.8 s, **missed** |
+| 20 KiB Chinese | 79, 15.3 s | 12, 2.6 s |
+
+On CPU both modes already exceed the guard's default 200 ms detector
+deadline on long input, so the route's failure mode applies; serve the
+models on a GPU or KServe to inspect long input inline.
+
 Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives
 down when each detector alone would raise too many.
