@@ -2,10 +2,68 @@ package opa
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
 )
+
+// TestDecideRequiresAction (B173, S-REGO-6): a rule output with no "action",
+// or an action that is not one of the known names, is a block whose reason
+// names the rule and its package. It never decodes as allow (the zero
+// Action), whatever "allowed" says.
+func TestDecideRequiresAction(t *testing.T) {
+	dir := t.TempDir()
+	rules := `package custom.outputs
+
+import rego.v1
+
+missing := {"allowed": true, "reasons": ["looks fine"]}
+
+empty := {"action": "", "allowed": true}
+
+unknown := {"action": "permit", "allowed": true}
+
+number := {"action": 0, "allowed": true}
+
+upper := {"action": "ALLOW"}
+
+flag := {"action": "flag", "reasons": ["noted"]}
+`
+	if err := os.WriteFile(filepath.Join(dir, "outputs.rego"), []byte(rules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		rule    string
+		action  domain.Action
+		allowed bool
+		reason  string // a substring of the first reason
+	}{
+		{"custom/outputs/missing", domain.ActionBlock, false, `rule custom/outputs/missing (package custom.outputs) returned no "action"`},
+		{"custom/outputs/empty", domain.ActionBlock, false, `rule custom/outputs/empty (package custom.outputs) returned unknown action ""`},
+		{"custom/outputs/unknown", domain.ActionBlock, false, `rule custom/outputs/unknown (package custom.outputs) returned unknown action "permit"`},
+		{"custom/outputs/number", domain.ActionBlock, false, `rule custom/outputs/number (package custom.outputs) returned an "action" that is not a string`},
+		{"custom/outputs/upper", domain.ActionAllow, true, ""},
+		{"custom/outputs/flag", domain.ActionFlag, true, "noted"},
+	} {
+		dec, err := d.Decide(context.Background(), tt.rule, map[string]any{})
+		if err != nil {
+			t.Fatalf("%s: %v", tt.rule, err)
+		}
+		if dec.Action != tt.action || dec.Allowed != tt.allowed {
+			t.Errorf("%s: action %v allowed %v, want %v %v", tt.rule, dec.Action, dec.Allowed, tt.action, tt.allowed)
+		}
+		if tt.reason != "" && (len(dec.Reasons) == 0 || !strings.Contains(dec.Reasons[0], tt.reason)) {
+			t.Errorf("%s: reasons %q, want one containing %q", tt.rule, dec.Reasons, tt.reason)
+		}
+	}
+}
 
 func TestBundleUnitTests(t *testing.T) {
 	results, err := Test(context.Background())
