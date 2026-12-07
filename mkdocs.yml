@@ -18,6 +18,7 @@ exclude_docs: |
   sessions/
   cncf-sandbox-application.md
   backlog.md
+  backlog-prompts.md
   expansion-plan.md
   javascripts/vendor/mermaid.min.js.*
 

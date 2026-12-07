@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog decisions and prompts, 2026-12-07)
+
+- `docs/backlog-prompts.md`: a recommendation for each decision the backlog
+  waits on, checked against upstream releases and research on 2026-12-07,
+  and one work prompt per piece of backlog work. Two recommendations
+  changed: CRS 4.25.2 is tagged under the new `lts/v4` module path (B201),
+  and session affinity to ext_proc must be tested before ADR-0041 is
+  accepted (B24, B138).
+
 ### Removed (stale planning docs, 2026-12-07)
 
 - `docs/maturity-plan.md`, `docs/completion-plan.md`,
