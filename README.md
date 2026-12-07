@@ -622,7 +622,9 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   client. Profiles that cannot accept this keep the default, buffered mode.
 
 Open decisions are in the
-[backlog](docs/backlog.md#decisions-needed-as-of-2026-12-07).
+[backlog](docs/backlog.md#decisions-needed-as-of-2026-12-07); a
+recommendation for each, and a work prompt per backlog item group, is in
+[backlog-prompts](docs/backlog-prompts.md).
 
 **Next:**
 - The [backlog](docs/backlog.md): open items deferred with context, such as

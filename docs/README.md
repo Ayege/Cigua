@@ -13,6 +13,7 @@
 | [security-critical-code.md](security-critical-code.md) | Security-critical code map: the files where a bug lets an attack through, with the invariants each must keep and the tests that hold them |
 | [review-checklist.md](review-checklist.md) | Review checklist for pull requests that touch security-critical code |
 | [backlog.md](backlog.md) | Open items found while building, deferred with context and a next step (model quality, detector lifecycle, runtime guard, the 2026-12-04 hardening review) |
+| [backlog-prompts.md](backlog-prompts.md) | The decisions the backlog waits on, each with a recommendation checked against upstream state on 2026-12-07, and one work prompt per piece of backlog work |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20 (SEC-21…SEC-27 proposed), open-source component register, per-phase work packages |
 | [multimodal.md](multimodal.md) | Multimodal inspection: Extractor contract, media sniffing, budgets, unresolved parts, extractor plugins |
 | [runtime-guard.md](runtime-guard.md) | Runtime guard modes, inspect-by-default protocol handling, streams, large content, Content-Encoding, normalization, built-in detectors, Scan API authentication, actions, limits, gateways |
