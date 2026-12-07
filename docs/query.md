@@ -45,9 +45,10 @@ from disk. Indexed fields are answered from in-memory postings.
 `GET /v1/fields`.
 
 **Findings:**
-- Indexed: `detection`, `category`, `severity`, `action`, `source`, `owasp`,
-  `agentic`, `atlas`, `agent`, `route`, `tool`, `server`, `direction`,
-  `protocol`, `control`, `coverage`, `resource_kind`.
+- Indexed: `detection`, `category`, `severity`, `action`, `source`, `owasp`
+  (OWASP LLM Top 10 2025 id), `owasp_2026` (2026 id), `agentic`, `atlas`,
+  `agent`, `route`, `tool`, `server`, `direction`, `protocol`, `control`,
+  `coverage`, `resource_kind`.
 - Not indexed: `resource`, `location`, `model`, `request`, `uid`, `score`.
 
 **Decisions:**

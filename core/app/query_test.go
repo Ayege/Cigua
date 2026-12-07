@@ -67,6 +67,36 @@ func TestParseAndMatch(t *testing.T) {
 	}
 }
 
+// The catalog's OWASP LLM editions are separate fields: `owasp` keeps the
+// 2025 ids, so saved queries, alerts and facets do not change, and
+// `owasp_2026` holds the 2026 ids.
+func TestFindingFieldsOWASPEditions(t *testing.T) {
+	cat, err := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-AG-002", Title: "tool call", Category: domain.CategoryAgent,
+		DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004, OWASPLLM: []string{"LLM06:2025"}, OWASPLLM2026: []string{"LLM03:2026"},
+		ATLAS: []string{"AML.T0053"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := FindingFields(cat)
+	f := sampleFinding()
+	f.DetectionID = "CG-AG-002"
+	for q, want := range map[string]bool{
+		"owasp:LLM06:2025":      true,
+		"owasp:LLM03:2026":      false,
+		"owasp_2026:LLM03:2026": true,
+		"owasp_2026:LLM06:2025": false,
+		"atlas:AML.T0053":       true,
+	} {
+		p, err := fs.Parse(q, qnow)
+		if err != nil {
+			t.Fatalf("%q: %v", q, err)
+		}
+		if got := fs.Match(p, f); got != want {
+			t.Errorf("%q matched %v, want %v", q, got, want)
+		}
+	}
+}
+
 func TestParseErrorsAndOptions(t *testing.T) {
 	fs := DecisionFields()
 	for _, bad := range []string{"bogus:x", "kind:", `"unterminated`, "severity:high", "action>=nonsense", "limit:0", "limit:99999", "sort:size", "since:yesterday",

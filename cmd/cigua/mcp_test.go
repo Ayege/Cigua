@@ -47,7 +47,7 @@ func TestMCPServer(t *testing.T) {
 		t.Fatalf("catalog call: %v %+v", err, res)
 	}
 	b, _ := json.Marshal(res.StructuredContent)
-	if !bytes.Contains(b, []byte("LLM01:2025")) {
+	if !bytes.Contains(b, []byte("LLM01:2025")) || !bytes.Contains(b, []byte(`"owasp_llm_2026":["LLM01:2026"]`)) {
 		t.Fatalf("catalog result missing OWASP mapping: %s", b)
 	}
 }

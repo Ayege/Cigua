@@ -34,6 +34,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 		}
 		tags := []string{"security", "ai"}
 		tags = append(tags, e.OWASPLLM...)
+		tags = append(tags, e.OWASPLLM2026...)
 		tags = append(tags, e.OWASPAgentic...)
 		tags = append(tags, e.ATLAS...)
 		ruleIdx[id] = len(rules)

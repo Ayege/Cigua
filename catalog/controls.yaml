@@ -3,7 +3,7 @@
 #
 # Single source of truth rules (DRY):
 #   - `match` derives a control's detections from catalog/detections.yaml
-#     (owasp_llm, owasp_agentic, atlas tags or detection category), so a new
+#     (owasp_llm, owasp_llm_2026, owasp_agentic, atlas tags or detection category), so a new
 #     detection id is mapped without editing this file.
 #   - `detections` lists extra ids explicitly.
 #   - TestEveryDetectionMapsToAControl fails the build if any detection id
@@ -21,8 +21,9 @@
 
 frameworks:
   - {id: owasp-llm-2025, title: OWASP Top 10 for LLM Applications, version: "2025", url: "https://genai.owasp.org/llm-top-10/"}
+  - {id: owasp-llm-2026, title: OWASP Top 10 for LLM Applications, version: "2026", url: "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/"}
   - {id: owasp-agentic, title: OWASP Top 10 for Agentic Applications, version: "2026", url: "https://genai.owasp.org/"}
-  - {id: mitre-atlas, title: MITRE ATLAS, version: "techniques referenced by the detection catalog", url: "https://atlas.mitre.org/"}
+  - {id: mitre-atlas, title: MITRE ATLAS, version: "2026.11 (techniques referenced by the detection catalog)", url: "https://atlas.mitre.org/"}
   - {id: nist-ai-rmf, title: NIST AI Risk Management Framework, version: "AI RMF 1.0 (AI 100-1)", url: "https://www.nist.gov/itl/ai-risk-management-framework"}
   - {id: nist-ai-600-1, title: NIST AI RMF Generative AI Profile, version: "NIST AI 600-1", url: "https://doi.org/10.6028/NIST.AI.600-1"}
   - {id: iso-42001, title: ISO/IEC 42001 AI management system (Annex A), version: "2023", url: "https://www.iso.org/standard/81230.html"}
@@ -42,6 +43,21 @@ controls:
   - {id: owasp-llm-09, framework: owasp-llm-2025, ref: "LLM09:2025", title: "Misinformation", match: {owasp_llm: ["LLM09:2025"]}, evidence: [{kind: detection}, {kind: scorecard}]}
   - {id: owasp-llm-10, framework: owasp-llm-2025, ref: "LLM10:2025", title: "Unbounded consumption", match: {owasp_llm: ["LLM10:2025"]}, evidence: [{kind: policy, tag: token-budget, note: "token budgets and rate limits (GatewayPolicy)"}]}
 
+  # --- OWASP Top 10 for LLM Applications 2026 --------------------------------
+  # Published 2026-08-03. Same ten risks as 2025 in a new order; LLM07:2025
+  # System Prompt Leakage is now LLM08:2026 Hidden Context Exposure. Each
+  # control keeps the evidence of its 2025 counterpart.
+  - {id: owasp-llm-2026-01, framework: owasp-llm-2026, ref: "LLM01:2026", title: "Prompt injection", match: {owasp_llm_2026: ["LLM01:2026"]}, evidence: [{kind: detection}, {kind: scorecard}, {kind: redteam}]}
+  - {id: owasp-llm-2026-02, framework: owasp-llm-2026, ref: "LLM02:2026", title: "Sensitive information disclosure", match: {owasp_llm_2026: ["LLM02:2026"]}, evidence: [{kind: detection}, {kind: scorecard}]}
+  - {id: owasp-llm-2026-03, framework: owasp-llm-2026, ref: "LLM03:2026", title: "Excessive agency", match: {owasp_llm_2026: ["LLM03:2026"]}, evidence: [{kind: detection}, {kind: policy, ids: [CG-AG-002]}]}
+  - {id: owasp-llm-2026-04, framework: owasp-llm-2026, ref: "LLM04:2026", title: "Supply chain", match: {owasp_llm_2026: ["LLM04:2026"]}, evidence: [{kind: detection}, {kind: aibom}, {kind: signing}]}
+  - {id: owasp-llm-2026-05, framework: owasp-llm-2026, ref: "LLM05:2026", title: "Data and model poisoning", match: {owasp_llm_2026: ["LLM05:2026"]}, evidence: [{kind: detection}, {kind: signing}]}
+  - {id: owasp-llm-2026-06, framework: owasp-llm-2026, ref: "LLM06:2026", title: "Unbounded consumption", match: {owasp_llm_2026: ["LLM06:2026"]}, evidence: [{kind: policy, tag: token-budget, note: "token budgets and rate limits (GatewayPolicy)"}]}
+  - {id: owasp-llm-2026-07, framework: owasp-llm-2026, ref: "LLM07:2026", title: "Misinformation", match: {owasp_llm_2026: ["LLM07:2026"]}, evidence: [{kind: detection}, {kind: scorecard}]}
+  - {id: owasp-llm-2026-08, framework: owasp-llm-2026, ref: "LLM08:2026", title: "Hidden context exposure", match: {owasp_llm_2026: ["LLM08:2026"]}, evidence: [{kind: detection}]}
+  - {id: owasp-llm-2026-09, framework: owasp-llm-2026, ref: "LLM09:2026", title: "Vector and embedding weaknesses", match: {owasp_llm_2026: ["LLM09:2026"]}, evidence: [{kind: detection}, {kind: posture}]}
+  - {id: owasp-llm-2026-10, framework: owasp-llm-2026, ref: "LLM10:2026", title: "Improper output handling", match: {owasp_llm_2026: ["LLM10:2026"]}, evidence: [{kind: detection}, {kind: scorecard}]}
+
   # --- OWASP Top 10 for Agentic Applications ---------------------------------
   - {id: owasp-asi-01, framework: owasp-agentic, ref: ASI01, title: "Agent goal hijack", match: {owasp_agentic: [ASI01]}, evidence: [{kind: detection}, {kind: redteam}]}
   - {id: owasp-asi-02, framework: owasp-agentic, ref: ASI02, title: "Tool misuse and exploitation", match: {owasp_agentic: [ASI02]}, evidence: [{kind: detection}, {kind: policy, ids: [CG-AG-002]}]}
@@ -53,15 +69,29 @@ controls:
   - {id: owasp-asi-09, framework: owasp-agentic, ref: ASI09, title: "Human-agent trust exploitation", detections: [CG-AG-002], evidence: [{kind: policy, tag: approvals, note: "human approval rules in AgentPolicy"}, {kind: audit}]}
 
   # --- MITRE ATLAS (techniques referenced by the catalog) --------------------
-  - {id: atlas-t0010, framework: mitre-atlas, ref: AML.T0010, title: "AI supply chain compromise", match: {atlas: [AML.T0010]}, evidence: [{kind: detection}, {kind: aibom}]}
+  # Names as of ATLAS 2026.11 (atlas-data, 2026-11-27). ATLAS 2026.10 moved
+  # AML.T0056 to AML.T0085.003 and AML.T0057 to AML.T0085.002.
+  # TestEveryATLASIDHasAControl requires a control for every id the
+  # detection catalog uses.
+  - {id: atlas-t0010, framework: mitre-atlas, ref: AML.T0010, title: "Supply chain compromise", match: {atlas: [AML.T0010]}, evidence: [{kind: detection}, {kind: aibom}]}
   - {id: atlas-t0011-000, framework: mitre-atlas, ref: AML.T0011.000, title: "User execution: unsafe AI artifacts", match: {atlas: [AML.T0011.000]}, evidence: [{kind: detection}, {kind: scorecard}]}
-  - {id: atlas-t0018, framework: mitre-atlas, ref: AML.T0018, title: "Manipulate AI model (backdoor)", match: {atlas: [AML.T0018]}, evidence: [{kind: detection}, {kind: signing}]}
+  - {id: atlas-t0018, framework: mitre-atlas, ref: AML.T0018, title: "Manipulate AI model artifact", match: {atlas: [AML.T0018]}, evidence: [{kind: detection}, {kind: signing}]}
+  - {id: atlas-t0051, framework: mitre-atlas, ref: AML.T0051, title: "LLM prompt injection", match: {atlas: [AML.T0051]}, evidence: [{kind: detection}]}
   - {id: atlas-t0051-000, framework: mitre-atlas, ref: AML.T0051.000, title: "LLM prompt injection: direct", match: {atlas: [AML.T0051.000]}, evidence: [{kind: detection}, {kind: scorecard}]}
   - {id: atlas-t0051-001, framework: mitre-atlas, ref: AML.T0051.001, title: "LLM prompt injection: indirect", match: {atlas: [AML.T0051.001]}, evidence: [{kind: detection}]}
-  - {id: atlas-t0053, framework: mitre-atlas, ref: AML.T0053, title: "LLM plugin or tool compromise", match: {atlas: [AML.T0053]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0053, framework: mitre-atlas, ref: AML.T0053, title: "AI agent tool invocation", match: {atlas: [AML.T0053]}, evidence: [{kind: detection}]}
   - {id: atlas-t0054, framework: mitre-atlas, ref: AML.T0054, title: "LLM jailbreak", match: {atlas: [AML.T0054]}, evidence: [{kind: detection}, {kind: redteam}]}
-  - {id: atlas-t0056, framework: mitre-atlas, ref: AML.T0056, title: "System prompt extraction", match: {atlas: [AML.T0056]}, evidence: [{kind: detection}]}
-  - {id: atlas-t0057, framework: mitre-atlas, ref: AML.T0057, title: "LLM data leakage", match: {atlas: [AML.T0057]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0067-001, framework: mitre-atlas, ref: AML.T0067.001, title: "LLM response components manipulation: links", match: {atlas: [AML.T0067.001]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0085-002, framework: mitre-atlas, ref: AML.T0085.002, title: "Data from AI services: conversation context and memory", match: {atlas: [AML.T0085.002]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0085-003, framework: mitre-atlas, ref: AML.T0085.003, title: "Data from AI services: system instructions", match: {atlas: [AML.T0085.003]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0109, framework: mitre-atlas, ref: AML.T0109, title: "AI supply chain rug pull", match: {atlas: [AML.T0109]}, evidence: [{kind: detection}, {kind: aibom}]}
+  - {id: atlas-t0110, framework: mitre-atlas, ref: AML.T0110, title: "AI agent tool poisoning", match: {atlas: [AML.T0110]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0110-000, framework: mitre-atlas, ref: AML.T0110.000, title: "AI agent tool poisoning: definition and instructions", match: {atlas: [AML.T0110.000]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0129, framework: mitre-atlas, ref: AML.T0129, title: "Triggers in multimodal inputs", match: {atlas: [AML.T0129]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0132, framework: mitre-atlas, ref: AML.T0132, title: "Misconfigured or publicly exposed AI services", match: {atlas: [AML.T0132]}, evidence: [{kind: posture}]}
+  - {id: atlas-t0136, framework: mitre-atlas, ref: AML.T0136, title: "Exfiltration via AI user interface", match: {atlas: [AML.T0136]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0143, framework: mitre-atlas, ref: AML.T0143, title: "LLM prompt propagation", match: {atlas: [AML.T0143]}, evidence: [{kind: detection}]}
+  - {id: atlas-t0148, framework: mitre-atlas, ref: AML.T0148, title: "Embed malicious code in AI artifacts", match: {atlas: [AML.T0148]}, evidence: [{kind: detection}, {kind: scorecard}]}
 
   # --- NIST AI RMF 1.0 ------------------------------------------------------
   - {id: nist-rmf-govern-1-6, framework: nist-ai-rmf, ref: GOVERN 1.6, title: "Mechanisms are in place to inventory AI systems", evidence: [{kind: register}, {kind: aibom}]}

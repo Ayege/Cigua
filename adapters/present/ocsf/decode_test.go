@@ -11,7 +11,7 @@ import (
 
 func TestDecodeRoundTrip(t *testing.T) {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
-		{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004, OWASPLLM: []string{"LLM01:2025"}},
+		{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004, OWASPLLM: []string{"LLM01:2025"}, OWASPLLM2026: []string{"LLM01:2026"}, ATLAS: []string{"AML.T0051.000"}},
 		{ID: "CG-SC-001", Title: "Pickle", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2002},
 		{ID: "CG-POS-001", Title: "Posture", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003},
 	})
