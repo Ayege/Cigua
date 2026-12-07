@@ -63,6 +63,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-guard, app.kubernetes.io/part-of: cigua}
+      {{- if and $pb.configMap $pb.publicKey }}
+      # The guard reads the trusted key at start: a new key (rotation) rolls it.
+      annotations: {cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}}
+      {{- end }}
     spec:
       serviceAccountName: cigua-guard
       {{- include "cigua.spread" "cigua-guard" | nindent 6 }}

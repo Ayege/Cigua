@@ -316,7 +316,11 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   `cigua_shadow_evaluations_total`, `cigua_approval_store_errors_total{op}`
   (the call stays held), `cigua_decision_publish_errors_total` (a decision
   event was lost; the decision stood), `cigua_flow_store_errors_total{op}`
-  (a flow or plan store failed; the core failed closed, ADR-0040).
+  (a flow or plan store failed; the core failed closed, ADR-0040),
+  `cigua_policy_bundle_rejected_total{reason}` (a policy directory reload
+  was refused; the bundle in effect still decides) and
+  `cigua_policy_bundles_unsigned` (directories running without a verified
+  signature, ADR-0045).
 - Request values in records (B174): the model, agent, session, peer, route,
   request id, tool and server names a request carries, and the token issuer,
   key id, algorithm and audience in an MCP authorization refusal, are capped
@@ -480,6 +484,47 @@ below target. Targets are in `catalog/targets.yaml`. Gaps are posture
 findings `CG-POS-020` (critical id with detection only) and `CG-POS-021`.
 `cigua ci --require-coverage critical` fails a pipeline on gaps.
 
+## Policy bundles (signed)
+
+The guard decides with the Rego bundle embedded in its signed binary. Extra
+rules come from `-policy-dir` (repeatable), and each directory must be signed
+([ADR-0045](adr/0045-signed-policy-bundles.md), B170):
+
+| Flag | Meaning |
+|---|---|
+| `-policy-dir DIR` | A directory of Rego rules with a `bundle.dsse` written by `cigua policy sign` |
+| `-policy-key FILE` | PEM of the trusted ECDSA P-256 public keys (repeatable; a file may hold several keys, as during a rotation) |
+| `-allow-unsigned-policy` | Load a directory that has no `bundle.dsse`, or when no key is set. Each directory loaded this way is coverage gap `CG-POS-027` (posture, high) |
+
+- The guard reads each directory once and checks the bytes it read: the
+  envelope's signature, then that the directory holds exactly the files the
+  signed manifest lists, with the same SHA-256. It compiles those same
+  bytes, so a file swapped after the check is never compiled. A missing,
+  extra or changed file, or a signature no trusted key made, stops the
+  guard at start.
+- With a key set, `-allow-unsigned-policy` does not excuse a bad
+  signature: a directory that has a `bundle.dsse` must verify.
+- The guard checks policy directories for changes every
+  `-reload-interval` (default 2s). A refused reload keeps the bundles in
+  effect. It is logged
+  (`policy reload rejected; keeping the policy bundles in effect`), counted
+  in `cigua_policy_bundle_rejected_total{reason}` (`read`, `unsigned`,
+  `signature`, `contents`, `rollback`) and shown in `/readyz`. The same
+  contents are not checked again until they change. A bundle signed before
+  the one in effect is refused (`rollback`).
+- `GET /readyz` (no key) answers 200 with `status`, the embedded bundle,
+  each directory (`signed`, `signer`, `signed_at`, `digest`, `files`, or
+  `unsigned` with the reason), `allow_unsigned`, the last refused reload
+  (`last_rejected`: `reason`, `error`, `at`) and the open coverage gaps
+  (`coverage_gaps`). It
+  does not fail readiness on a refused reload, because every replica would
+  fail at once and stop all traffic while the last good bundle still
+  decides. Alert on `cigua_policy_bundle_rejected_total` and
+  `cigua_policy_bundles_unsigned` (directories running unsigned) instead.
+- In Kubernetes the operator renders the bundle (chart
+  `guard.policyBundle`; see [install](install.md#on-kubernetes) and the
+  [runbook](operations.md#a-policy-bundle-is-refused)).
+
 ## Scan API authentication
 
 | Variable | Meaning |
@@ -492,7 +537,8 @@ findings `CG-POS-020` (critical id with detection only) and `CG-POS-021`.
   worker) refuses to start.
 - With no key configured, the Scan API refuses every `/v1` call unless it
   listens on a loopback address or the guard runs with
-  `-allow-unauthenticated-scan-api`. `/healthz` always answers.
+  `-allow-unauthenticated-scan-api`. `/healthz` and `/readyz` always
+  answer.
 - An application key cannot decide approvals, so the credential an agent
   holds never approves the agent's own action. `X-Cigua-Approver` is read
   only when the API has no keys at all (local use).

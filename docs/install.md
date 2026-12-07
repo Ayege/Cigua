@@ -78,6 +78,31 @@ them by a header that the gateway sets from a JWT claim instead, set
 overwrite the header on every request, and Envoy Gateway needs Envoy 1.40.0
 or later for that.
 
+The guard runs the policy bundle embedded in its signed binary. To add your
+own Rego rules, sign the directory and give the chart its ConfigMap and the
+public key ([ADR-0045](adr/0045-signed-policy-bundles.md)):
+
+```sh
+cigua keygen --out policy                  # policy.key stays in CI; policy.pub goes to the chart
+cigua policy sign my-rules/ --key policy.key
+kubectl -n cigua-system create configmap my-rules --from-file=my-rules/
+helm upgrade --install cigua deploy/helm/cigua -n cigua-system \
+  --set guard.policyBundle.configMap=my-rules \
+  --set-file guard.policyBundle.publicKey=policy.pub
+```
+
+Keep the rule directory flat: `kubectl create configmap --from-file=DIR`
+packages regular files only, and "Any directory entries except regular
+files are ignored (e.g. subdirectories, symlinks ...)" (kubectl reference,
+kubernetes.io, read 2026-12-07), so a signed file in a subdirectory would be
+reported missing.
+The operator copies the ConfigMap into `cigua-guard-policy` only when its
+`bundle.dsse` verifies and the rules compile, and records a
+`PolicyBundleRefused` event otherwise. The guard verifies the copy again and
+keeps its last good bundle when a reload fails. An unsigned bundle needs
+`guard.policyBundle.allowUnsigned=true`, which the guard reports as coverage
+gap CG-POS-027.
+
 Production setup, high availability and air-gapped installs are in
 [operations](operations.md).
 

@@ -22,7 +22,8 @@ import (
 // the guard and the operator build it from the same flags.
 type PolicyTrust struct {
 	// Keys are PEM files of the trusted ECDSA P-256 public keys
-	// (--policy-key; `cigua keygen` writes them).
+	// (--policy-key; `cigua keygen` writes them). A file may hold several
+	// keys, the old and the new one during a rotation.
 	Keys []string
 	// AllowUnsigned runs a directory without a verified signature
 	// (--allow-unsigned-policy). Each one is a coverage gap (CG-POS-027).
@@ -40,11 +41,11 @@ func (t PolicyTrust) Verifier() (attest.EnvelopeVerifier, error) {
 		if err != nil {
 			return nil, fmt.Errorf("policy key: %w", err)
 		}
-		k, err := attest.ParsePublicKey(b)
+		ks, err := attest.ParsePublicKeys(b)
 		if err != nil {
 			return nil, fmt.Errorf("policy key %s: %w", p, err)
 		}
-		keys = append(keys, k)
+		keys = append(keys, ks...)
 	}
 	return attest.KeyVerifier{Keys: keys}, nil
 }

@@ -63,7 +63,7 @@ func main() {
 	auditKey := flag.String("audit-key", "", "private key PEM: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries")
 	auditEvery := flag.Duration("audit-checkpoint-every", 5*time.Minute, "how often the audit log is checkpointed (with -audit-key)")
 	rekorURL := flag.String("rekor", "", "Rekor URL: anchor every audit checkpoint in the transparency log")
-	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config directory is checked for changes")
+	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config and policy directories are checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")

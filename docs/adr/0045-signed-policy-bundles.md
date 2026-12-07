@@ -1,6 +1,7 @@
 # ADR-0045: Signed policy bundles
 
-- Status: Proposed
+- Status: Accepted (2026-12-07). Implemented with keys; keyless signing is a
+  follow-up (see Implementation)
 - Date: 2026-12-04
 
 ## Context
@@ -47,3 +48,184 @@ envelopes for attestations (`adapters/outbound/attest`).
 - **Rely on Kubernetes RBAC for ConfigMaps.** That covers who may write the
   ConfigMap, but not a policy directory on disk, a GitOps pipeline compromise
   or a hub pushing to spokes (T125).
+
+## Implementation (2026-12-07)
+
+The maintainer accepted the ADR on 2026-12-07, and it closes B170 for key
+signing. Keyless signing is not built yet (see the last subsection).
+
+### Format
+
+- `cigua policy sign DIR --key policy.key` writes `DIR/bundle.dsse`. The
+  file is a DSSE envelope with payload type `application/vnd.in-toto+json`,
+  signed with ECDSA P-256 (the keys `cigua keygen` writes). DSSE signs
+  `PAE(type, body) = "DSSEv1" + SP + LEN(type) + SP + type + SP + LEN(body)
+  + SP + body` (DSSE protocol, version 1.0.2, 2024-05-10,
+  github.com/secure-systems-lab/dsse/blob/master/protocol.md, read
+  2026-12-07).
+- The payload is an in-toto Statement v1 (`_type`
+  `https://in-toto.io/Statement/v1`; in-toto attestation framework v1.0,
+  released 2023-03-22, github.com/in-toto/attestation/spec/v1, read
+  2026-12-07). It has one subject and predicate type
+  `https://cigua.dev/attestation/policy-bundle/v1`:
+  - `files`: `[{name, digest: {sha256}}]` for every file in the directory
+    except `bundle.dsse`, as slash-separated relative names in name order;
+  - `signed_at`: RFC 3339, UTC.
+- The subject digest is the SHA-256 of the `name\0hex\n` lines in name
+  order, the layout Cigua's model signatures use. The subject name (the
+  directory's base name) is informational: a ConfigMap mounted under another
+  name still verifies.
+- Verification is strict. The statement must have the policy-bundle
+  predicate type, one subject, unique clean relative names, no entry for
+  `bundle.dsse`, and `signed_at`. A model signature or a compliance
+  attestation from the same key is refused.
+
+### Loading (`adapters/outbound/attest`, `adapters/outbound/opa`)
+
+- `attest.ReadPolicyDir` reads the directory once, through `os.Root`, with
+  a 32 MiB cap. A symlink is followed only when it stays inside the
+  directory and names a regular file. Entries starting with `..` are skipped,
+  because a ConfigMap volume keeps its files under `..<timestamp>/`, behind
+  a `..data` link: "The visible files in this volume are symlinks to files
+  in the writer's data directory" (kubernetes `pkg/volume/util/atomic_writer.go`,
+  master, read 2026-12-07).
+- `attest.VerifyPolicyDir` verifies the envelope, then compares the
+  manifest with the files read. The error names every missing, extra and
+  changed file.
+- `opa.Load` compiles the same bytes it verified. DSSE asks for this:
+  "Implementations MUST ensure that the same SERIALIZED_BODY that is
+  verified is the same sent to the application layer" (protocol 1.0.2, as
+  above). Nothing is read again from disk between the check and the
+  compile.
+- `opa.New` loads only the embedded bundle and needs no flag. Each
+  directory comes back as an `opa.Bundle`: signed, signer, signed_at,
+  digest, file count, or the reason it runs unsigned. A refusal is an
+  `opa.BundleError` with one of these reasons: `read`, `unsigned`,
+  `signature`, `contents`, `rollback`.
+- `--allow-unsigned-policy` loads a directory only when it has no
+  `bundle.dsse`, or when no key is configured. With a key configured, an
+  envelope that does not verify still stops the load.
+
+### Guard, CLI, operator, chart
+
+- **Guard** (`cmd/cigua-guard`): `-policy-dir` (repeatable), `-policy-key`
+  (repeatable; one file may hold several PEM keys), and
+  `-allow-unsigned-policy`.
+  - At start, a directory that does not verify stops the guard.
+  - The reload loop also watches the policy directories.
+  - A refused reload keeps the last good decider. It is logged and counted
+    in `cigua_policy_bundle_rejected_total{reason}`, and it shows in
+    `GET /readyz` under `policy.last_rejected`. The same contents are not
+    retried until they change.
+  - `/readyz` always answers 200. A failed reload is the same on every
+    replica, so failing readiness would stop all traffic while the last
+    good bundle still decides.
+- **Rollback**: a reload refuses a bundle whose `signed_at` is earlier
+  than that of the bundle in effect.
+- **Coverage gap**: each directory running unsigned is `CG-POS-027`
+  (posture, high; ADR-0018). It is published as a posture finding, counted
+  in `cigua_policy_bundles_unsigned`, and listed in `/readyz` under
+  `coverage_gaps`. `cigua scan`/`ci` print it as a warning.
+- **CLI**:
+  - `cigua policy verify DIR --key policy.pub` checks the signature and
+    compiles the rules.
+  - `cigua scan`/`ci --policy-dir` take `--policy-key` and
+    `--allow-unsigned-policy`.
+  - The GitHub Action has the inputs `policy-key` and
+    `allow-unsigned-policy`.
+  - `cigua policy test` does not need a signature, because it runs before
+    signing.
+- **Operator** (`adapters/inbound/k8s/policybundle.go`): it watches the
+  `--policy-bundle` ConfigMap and renders it into `--policy-bundle-render`
+  (default `cigua-guard-policy`) only when both checks pass:
+  - the guard's own check: signature, files and compile;
+  - the rollback check against the `bundle.dsse` it rendered before, which
+    counts only when that envelope itself verifies.
+
+  A refused bundle gets a Warning event `PolicyBundleRefused` on the source
+  ConfigMap, and the rendered ConfigMap stays as it was. A rendered bundle
+  gets a Normal event `PolicyBundleRendered`. If someone edits the rendered
+  ConfigMap directly, it is rendered again from the source.
+- **Chart**: `guard.policyBundle.{configMap, publicKey, allowUnsigned}`.
+  - `allowUnsigned` is off by default.
+  - A `configMap` without `publicKey` fails the install unless
+    `allowUnsigned` is set. When it is set, the install notes warn.
+  - The guard mounts `cigua-guard-policy` as a required volume, so a guard
+    never starts without the bundle it was configured for.
+  - A pod annotation carries the key's SHA-256, so a key change rolls the
+    guard and the operator.
+- **Tests**:
+  - `adapters/outbound/attest/policy_test.go` (a changed byte, a missing
+    file, an extra file, a wrong key, no trusted key, no envelope, a
+    tampered payload, a model signature in place of the bundle, a replayed
+    older envelope, bad manifest entries, the ConfigMap layout, symlink
+    escapes, key files for rotation);
+  - `adapters/outbound/opa/bundle_test.go`;
+  - `adapters/inbound/k8s/policybundle_test.go`;
+  - `internal/wiring/policy_test.go`;
+  - `cmd/cigua/policy_test.go`;
+  - `hack/chart-policy-bundle-test.sh`;
+  - `hack/docs/guides/02-scan-in-ci.sh` (guide 02 signs its rules, and a
+    tampered rule stops the scan).
+
+### Key rotation
+
+The trust value may hold the old and the new public key. The steps:
+
+1. Add the new key and upgrade.
+2. Sign with the new key and update the ConfigMap.
+3. Once `PolicyBundleRendered` shows the new bundle, remove the old key and
+   upgrade again.
+
+Removing a key also retires every bundle it signed, including an old one
+replayed into a restarted guard. The runbook entries are in
+[operations](../operations.md#key-rotation) and
+[a policy bundle is refused](../operations.md#a-policy-bundle-is-refused).
+
+### Residual gaps
+
+- Rollback state lives in the guard's memory and in the rendered
+  ConfigMap. A guard that starts with an older signed directory on disk (no
+  operator) loads it. Rotating the key is the control for this. A persisted
+  high-water mark would need state the guard does not keep today.
+- Anyone who can write `cigua-guard-policy` can put back an older bundle
+  that is still validly signed. The operator renders the source again on
+  its next reconcile, and the guard refuses the older bundle while it runs,
+  but a guard that restarts in between loads it. RBAC on that ConfigMap
+  and key rotation cover this.
+
+### Keyless signing: follow-up
+
+The maturity gate is not the blocker. `github.com/sigstore/` is Tier F in
+`hack/maturity-gate/allowlist.txt`, and sigstore-go v1.3.0 (2026-07-30,
+`go 1.25.8`) builds within Cigua's `go 1.26.0` module. v1.4.1 (2026-11-22)
+would need `go 1.27.0` (both from proxy.golang.org `.info` and `.mod`, read
+2026-12-07). Three things are not decided yet:
+
+1. **Where the guard gets the Sigstore trusted root.** Verifying a keyless
+   signature needs the Fulcio CA, the Rekor keys and the timestamp keys
+   (sigstore-go lists "TUF support for fetching trusted root certificates
+   and log keys"; github.com/sigstore/sigstore-go, read 2026-12-07). There
+   are two options:
+   - fetch them over TUF at start, which needs egress from every guard and
+     operator pod to the Sigstore CDN;
+   - ship a `trusted_root.json` in a ConfigMap, which someone must refresh
+     whenever Sigstore rotates its keys.
+
+   This ADR does not choose.
+2. **What the guard binary would carry.** A verify-only use of sigstore-go
+   links 32 modules Cigua does not have today into the guard, which sits on
+   the request path. They include rekor, rekor-tiles, timestamp-authority,
+   certificate-transparency-go, go-tuf/v2, in-toto-golang,
+   go-containerregistry and nine go-openapi modules (measured 2026-12-07
+   with `go list -deps`). The gate checks direct requires only, so none of
+   them would be reviewed.
+3. **How keyless signing works.** It needs an OIDC token, a Fulcio
+   certificate and a Rekor entry, so it cannot run offline. The identity to
+   pin is an issuer plus an exact subject, as cosign's
+   `--certificate-identity` and `--certificate-oidc-issuer` do
+   (docs.sigstore.dev/cosign/verifying/verify, read 2026-12-07).
+
+`attest.EnvelopeVerifier` is the extension point. A Sigstore verifier would
+return the same statement and a `keyless <issuer> <subject>` signer.
+Nothing else in the format, the loader or the operator changes.
