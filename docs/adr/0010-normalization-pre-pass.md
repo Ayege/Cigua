@@ -121,20 +121,70 @@ traffic pays nothing extra (`core/app/cipher.go`).
   mutations.
 
 
+## Amendment (2026-12-07): Unicode-defined sets, JSON values, one normalizer
+
+The [hardening review](../sessions/2026-12-04-hardening-review.md) found the
+hand-written character lists incomplete and two normalizers in the code
+(S-NRM-1, S-NRM-2, S-NRM-3, S-NRM-5). Decisions:
+
+- **Invisible characters are defined by Unicode** (B182). The strip set is
+  the `Default_Ignorable_Code_Point` property, generated into
+  `core/app/unicode_tables.go` from `DerivedCoreProperties.txt` (Unicode
+  17.0.0, dated 2025-07-30) by `hack/unicodegen`. It includes the Hangul
+  fillers, U+206A-206F, the Khmer inherent vowels, the Mongolian variation
+  selectors and the musical format characters the old list missed. The
+  format characters (Cf) that Unicode leaves out of the property are
+  stripped too, except the prepended concatenation marks, which render:
+  that adds interlinear annotation U+FFF9-FFFB and the Egyptian hieroglyph
+  format controls. `TestDefaultIgnorableTable` derives the property from
+  Go's unicode tables with the formula in the file's header and fails on a
+  difference, so a Go upgrade to a newer Unicode version cannot leave the
+  table stale unnoticed.
+- **Braille pattern blank (U+2800) is read as a space**, not stripped. It is
+  a symbol (So), not a default-ignorable character, and renders as an empty
+  cell; a reader takes it for a word gap, and removing it would join the
+  words it separates.
+- **Look-alike letters come from UTS #39** (B183). The table is generated
+  from `confusables.txt` (Unicode 17.0.0, dated 2025-07-22): every
+  upper- or lower-case Armenian, Cyrillic and Greek letter whose prototype
+  is one ASCII letter, or a Latin small capital or kra that reads as one. A
+  capital whose prototype is `l` reads as `I`. Two extras are listed with
+  their reasons in the generator: Greek chi (no entry in the file) and Greek
+  epsilon (prototype U+A793, folded to `e` as before). Folding still applies
+  to words that mix scripts. A word of two or more letters made only of
+  look-alikes is folded too when the text around it is mostly Latin (Latin
+  letters at least four times the letters of those scripts that have no
+  look-alike), so genuine Russian, Greek or Armenian text stays as it is.
+  Taint matching (flow control) keeps the mixed-word rule only, so the two
+  sides of a match never fold differently.
+- **Encoded text inside JSON and `data:` URIs is decoded** (B184). Tokens are
+  split at JSON and URI punctuation (`" ' , ; : ( ) [ ] { } < >`, none of
+  which is a base64, base32 or hex character), so `{"k":"<base64>"}` and
+  `data:text/plain;base64,<base64>` reach the decoder. JSON and JavaScript
+  `\u0069` and `\u{69}` escapes are decoded in place anywhere; an escape of
+  a lone surrogate or a control character is kept.
+- **Decoded text is folded again**, once: appended text goes through the
+  normalizer a second time, inside the existing budget (appended text at
+  most twice the input), so the work stays linear.
+- **One normalizer** (B186). The agent-config scanner runs each line of an
+  instruction file, skill or tool description through `core/app.Normalize`
+  instead of its own list of invisible characters and base64 regex, and
+  Bench sends samples through `detectWindowed`, the guard's windowing and
+  normalization. Tag characters stay a scanner finding by themselves.
+
+Cost: text without encodings or look-alikes pays nothing extra. Text with
+JSON `\u` escapes, compact JSON holding base64, or a fully look-alike
+word in Latin text now counts as changed and costs the second detector call.
+The Bench gates (`make bench-gate`: guard bypass and residual suites,
+scanners, built-ins, agent flow, multimodal) all passed on 2026-12-07.
+
 ## Known gaps (2026-12-04 hardening review)
 
-Found by the [hardening review](../sessions/2026-12-04-hardening-review.md):
+Found by the [hardening review](../sessions/2026-12-04-hardening-review.md).
+B182, B183, B184 and B186 are closed by the amendment of 2026-12-07 above.
 
-- The set of stripped format characters is a hand-written list. It misses
-  the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), U+206A–206F,
-  U+FFF9–FFFB and others (B182). Planned: define the set as Unicode
-  `Default_Ignorable_Code_Point`, plus explicit extras, with a drift test.
-- Look-alike folding has no Armenian, and misses some Greek letters (B183).
-- Base64 is decoded only as a separate word, not inside compact JSON
-  values or `data:` URIs, and decoded text is not folded again (B184).
-- The agent-config scanner has a normalizer of its own, and Bench does not
-  window content the way the guard does. So "the guard and Bench see the
-  same text" does not hold yet (B186).
 - Item 3 holds for variant detections. Redaction can still miss PII through
   plugin output, which is covered by [ADR-0046](0046-plugin-output-is-untrusted.md)
   (B179, B180).
+- Look-alikes are folded for Armenian, Cyrillic and Greek only; Cherokee,
+  Coptic and Lisu letters that resemble Latin are not.

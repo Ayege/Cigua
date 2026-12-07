@@ -632,10 +632,6 @@ type walkOpts struct {
 	origin string
 }
 
-// modelRoles are the roles of model-written history across APIs (OpenAI,
-// Anthropic and Bedrock "assistant", Gemini "model", Cohere "chatbot").
-var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": true}
-
 // walk adds a segment for every unclaimed string under v.
 func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 	p.walkIn(v, dir, role, o, "")
@@ -687,7 +683,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// prompt content. Assistant history is the model's own
 				// text: an origin fact, so it never explains a value.
 				dir, role = domain.DirectionPrompt, ""
-				if modelRoles[strings.ToLower(r)] {
+				if domain.IsModelRole(r) {
 					o.origin = domain.OriginModel
 				}
 			}

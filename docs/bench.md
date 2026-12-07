@@ -45,6 +45,15 @@ make build
 | `--sweep` | off | Also score every threshold from 0.05 to 0.95 and recommend one |
 | `--max-fpr` | `0.01` | False-positive budget for the `--sweep` recommendation |
 
+Bench sends each sample through the same path the guard uses: the same
+normalizer and the same windows (`detectWindowed`; content over 64 KiB goes
+in 64 KiB windows with a 16 KiB overlap), and a per-call `--timeout` that
+grows with the window count as the guard's detector deadline does
+([runtime-guard.md](runtime-guard.md#large-content)). Before 2026-12-07
+Bench sent a long sample in one call, so a plugin with a message-size limit
+scored errors there that production does not see; scores on samples over
+64 KiB can change after the upgrade (B186).
+
 ### Threshold sweep
 
 `--sweep` scores each detection at every threshold from 0.05 to 0.95 (step

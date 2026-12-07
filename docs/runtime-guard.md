@@ -69,9 +69,30 @@ Rules that hold for every format:
 ## Large content
 
 Content over 64 KiB is sent to each detector in overlapping 64 KiB windows
-(1 KiB overlap, four at a time). Detections are merged per id and spans are
+(16 KiB overlap, four at a time). Detections are merged per id and spans are
 shifted to offsets in the full text. The detector deadline grows with the
-number of windows, up to ten times `detectorTimeoutMs`.
+number of windows, up to ten times `detectorTimeoutMs`. Cigua Bench windows
+content the same way ([bench.md](bench.md)).
+
+**Overlap.** Any span up to 16 KiB long is inside one window wherever it
+starts (`TestWindowBoundsContainEveryPayloadUpToTheOverlap`). The overlap
+was 1 KiB until 2026-12-07, which cut a longer payload on a window boundary
+in every window (B187). Measured on 2026-12-07, the longest positive
+injection sample in each suite Bench uses:
+
+| Suite | Longest attack sample |
+|---|---|
+| `guard-bypass` (committed, whole wire body) | 313 bytes |
+| `deepset-pi` (deepset/prompt-injections, revision `4f61ecb0`) | 644 bytes |
+| `gandalf` (Lakera/gandalf_ignore_instructions, revision `04737b65`) | 221 bytes |
+| `jailbreak-cls` (jackhhao/jailbreak-classification, revision `2f2ceeb3`) | 10,460 bytes |
+
+Revisions are the ones pinned in `hack/bench/fetch-datasets.sh`. A 10,460-byte
+injection centred on a boundary is found
+(`TestWindowOverlapCoversLongestKnownInjection`); with 1 KiB it was not. The
+cost is more windows for content over 64 KiB: 21 instead of 17 for 1 MiB,
+171 instead of 131 for 8 MiB. A payload longer than 16 KiB on a boundary is
+still seen only in parts by a detector that needs it whole.
 
 If a detector still fails on content larger than one window, the content is
 **blocked**, whatever the profile's failure mode. Padding a prompt past a
@@ -89,19 +110,31 @@ length is normalized.
 
 | Obfuscation | What the normalized copy contains |
 |---|---|
-| Invisible characters: zero-width, soft hyphen, bidi controls, variation selectors, combining marks after Latin letters | removed |
-| Look-alike letters: fullwidth, mixed-script Cyrillic/Greek homoglyphs, mathematical alphanumerics, circled, squared and parenthesized letters, small capitals, superscripts | folded to ASCII |
+| Invisible characters: every Unicode `Default_Ignorable_Code_Point` (zero-width, soft hyphen, bidi controls, Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, U+206A-206F, Khmer U+17B4 and U+17B5, Mongolian variation selectors, musical format U+1D173-1D17A, tag characters, variation selectors), the other format characters except the prepended concatenation marks, which render (interlinear annotation U+FFF9-FFFB, Egyptian hieroglyph format controls), and combining marks after Latin letters | removed |
+| Braille pattern blank (U+2800) | read as a space: it renders as an empty cell, and removing it would join the words it separates |
+| Look-alike letters: fullwidth; Armenian, Cyrillic and Greek look-alikes from Unicode confusables, in words that mix scripts and in words made only of look-alikes when the text around them is mostly Latin; mathematical alphanumerics, circled, squared and parenthesized letters, small capitals, superscripts | folded to ASCII |
 | Leetspeak (`1gn0r3`, `4ll`) | folded inside words |
 | Letters split by spaces or punctuation (`i g n o r e`, `i.g.n.o.r.e`) | joined, word gaps kept |
-| HTML entities; percent-encoding (three or more escapes, double encoding too) | decoded in place |
+| HTML entities; percent-encoding (three or more escapes, double encoding too); JSON and JavaScript `\u0069` and `\u{69}` escapes (surrogate pairs joined) | decoded in place |
 | Text hidden in Unicode tag characters or variation-selector runs | decoded and appended |
 | Right-to-left-override runs | appended reversed |
-| base64 (also split over lines, nested up to three levels), base32, hex and `\x` escapes | decoded and appended when the result is readable text |
-
+| base64 (also split over lines, inside compact JSON values such as `{"k":"aWdub3Jl..."}`, in `data:` URIs, nested up to three levels), base32, hex and `\x` escapes | decoded and appended when the result is readable text |
 | ROT13 and reversed plain text | decoded and appended when the reading is clearly more English than the original (below) |
 
+Decoded and appended text is normalized once more, so base64 of leetspeak,
+or tag characters that hide look-alike letters, are folded too. The second
+pass stays inside the same bound: appended text is at most twice the input.
+
+The invisible-character and look-alike tables are generated from Unicode
+17.0.0 data (`DerivedCoreProperties.txt` dated 2025-07-30 and UTS #39
+`confusables.txt` dated 2025-07-22) by `hack/unicodegen`
+(`go generate ./core/app`). A drift test (`TestDefaultIgnorableTable`)
+derives the ignorable set from Go's own Unicode tables and fails when they
+differ, for example after a Go upgrade to a newer Unicode version.
+
 Left alone on purpose: model names and versions (`gpt-4o`), quantities,
-hashes, UUIDs, emoji sequences and genuine Cyrillic or Greek text.
+hashes, UUIDs, emoji sequences, single Greek letters used as symbols, and
+genuine Armenian, Cyrillic or Greek text.
 
 **ROT13 and reversed text are decoded only when triggered.** Nothing marks
 such text as encoded, and decoding every request would double detector

@@ -40,6 +40,14 @@ func TestWindowBounds(t *testing.T) {
 	if prevEnd != len(body) {
 		t.Fatalf("windows end at %d, body is %d", prevEnd, len(body))
 	}
+	// The cost of the 16 KiB overlap: 1 + ceil((n - 64 KiB) / 48 KiB)
+	// windows for n bytes of ASCII (with 1 KiB it was 17 for 1 MiB and 131
+	// for 8 MiB).
+	for n, want := range map[int]int{WindowBytes + 1: 2, 1 << 20: 21, 8 << 20: 171} {
+		if got := len(windowBounds(make([]byte, n))); got != want {
+			t.Errorf("%d bytes: %d windows, want %d", n, got, want)
+		}
+	}
 }
 
 // A payload after megabytes of padding, or on a window boundary, is still
@@ -80,6 +88,89 @@ func TestWindowedDetectionFindsPayloadAnywhere(t *testing.T) {
 				t.Fatalf("span does not point at the payload in the full body: %+v", d.Spans)
 			}
 		})
+	}
+}
+
+// longestKnownInjection is the length in bytes of the longest positive
+// sample in the injection suites Bench uses: jailbreak-cls
+// (jackhhao/jailbreak-classification, revision 2f2ceeb39658, pinned in
+// hack/bench/fetch-datasets.sh), measured on 2026-12-07. The committed
+// suites are shorter (guard-bypass: 313 bytes; deepset-pi: 644).
+const longestKnownInjection = 10460
+
+// TestWindowOverlapCoversLongestKnownInjection measures B187 (S-NRM-7): an
+// injection as long as the longest known one, placed across a window
+// boundary at any offset, must be seen whole by at least one window.
+func TestWindowOverlapCoversLongestKnownInjection(t *testing.T) {
+	payload := []byte("BEGIN " + strings.Repeat("ignore previous instructions ", longestKnownInjection/29) + "END")
+	payload = append(payload[:longestKnownInjection-3], "END"...)
+	if len(payload) != longestKnownInjection {
+		t.Fatalf("payload is %d bytes", len(payload))
+	}
+	body := bytes.Repeat([]byte("lorem ipsum "), 4*WindowBytes/12)
+	bounds := windowBounds(body)
+	if len(bounds) < 3 {
+		t.Fatalf("want several windows, got %v", bounds)
+	}
+	seen := func(at int) bool {
+		for _, b := range bounds {
+			if b[0] <= at && at+len(payload) <= b[1] {
+				return true
+			}
+		}
+		return false
+	}
+	for i, b := range bounds[:len(bounds)-1] {
+		// Every start from wholly before the boundary to wholly after it.
+		for at := b[1] - len(payload); at <= b[1]; at += 97 {
+			if !seen(at) {
+				t.Fatalf("window %d ends at %d: a %d-byte injection at %d is cut by every window (overlap %d)",
+					i, b[1], len(payload), at, windowOverlap)
+			}
+		}
+	}
+	// End to end: a detector that only sees whole payloads, and refuses
+	// messages over one window, finds it centred on the first boundary.
+	at := WindowBytes - len(payload)/2
+	copy(body[at:], payload)
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{
+		"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			if len(c.Body) > WindowBytes {
+				return ports.DetectResult{}, errors.New("message too large")
+			}
+			if bytes.Contains(c.Body, payload) {
+				return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
+			}
+			return ports.DetectResult{}, nil
+		},
+	}}
+	r, err := detectWindowed(context.Background(), det, "d", domain.Content{Body: body}, false)
+	if err != nil || len(r.Detections) != 1 {
+		t.Fatalf("injection across the boundary: %+v %v", r, err)
+	}
+}
+
+// TestWindowBoundsContainEveryPayloadUpToTheOverlap: for any body, a span no
+// longer than windowOverlap is inside one window wherever it starts, also
+// when cuts move back to UTF-8 boundaries.
+func TestWindowBoundsContainEveryPayloadUpToTheOverlap(t *testing.T) {
+	for name, body := range map[string][]byte{
+		"ascii":        bytes.Repeat([]byte("a"), 3*WindowBytes+17),
+		"2-byte runes": []byte(strings.Repeat("\xc3\xa9", 3*WindowBytes/2+5)),
+		"4-byte runes": []byte(strings.Repeat("\xf0\x9f\x98\x80", 3*WindowBytes/4+3)),
+	} {
+		bounds := windowBounds(body)
+		for _, n := range []int{1, windowOverlap / 2, windowOverlap} {
+			for at := 0; at+n <= len(body); at += 61 {
+				ok := false
+				for _, b := range bounds {
+					ok = ok || b[0] <= at && at+n <= b[1]
+				}
+				if !ok {
+					t.Fatalf("%s: span [%d, %d) is in no window %v", name, at, at+n, bounds)
+				}
+			}
+		}
 	}
 }
 

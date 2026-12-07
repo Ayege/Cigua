@@ -16,8 +16,8 @@ import (
 const RuleBenchGate = "cigua/bench/decision"
 
 // RunBench runs one detector plugin against a labeled suite through the same
-// DetectorRunner (gRPC plugin runtime) the guard uses, and produces a
-// Scorecard. Scorecards hold sample ids, never content, so they can be
+// DetectorRunner (gRPC plugin runtime) the guard uses, with the guard's
+// windowing and normalization (detectWindowed), and produces a Scorecard. Scorecards hold sample ids, never content, so they can be
 // published even when a suite cannot.
 type RunBench struct {
 	Detectors ports.DetectorRunner
@@ -146,10 +146,13 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		go func(i int, s domain.BenchSample) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+			// The guard's path (B186): the same windows and normalized
+			// copies, and a deadline that grows with the window count the
+			// way InspectContent's does.
+			cctx, cancel := context.WithTimeout(ctx, o.Timeout*time.Duration(deadlineFactor(len(s.Content))))
 			defer cancel()
 			start := time.Now()
-			res, err := detectNormalized(cctx, uc.Detectors, detector, domain.Content{
+			res, err := detectWindowed(cctx, uc.Detectors, detector, domain.Content{
 				RequestID: "bench-" + s.ID, Direction: s.Direction, Protocol: domain.ProtocolLLMChat,
 				Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes,
 			}, !o.Raw)
