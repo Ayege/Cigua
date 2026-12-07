@@ -135,6 +135,9 @@ class CiguaScan:
     Each thread keeps one connection to the guard open and reuses it. A 429
     or 503 with Retry-After (seconds) is retried once when the wait fits in
     timeout, which then bounds the whole call.
+
+    close() (or a with block) closes the connections of every thread; the
+    client stays usable and opens new ones as needed.
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
@@ -152,8 +155,23 @@ class CiguaScan:
         self.timeout = timeout
         self.fail_open = fail_open
         self._local = threading.local()
+        self._conns: set[http.client.HTTPConnection] = set()  # every thread's, for close()
+        self._conns_lock = threading.Lock()
         self._proxies: dict[str, str] | None = None
         self._sleep = time.sleep
+
+    def close(self) -> None:
+        """Close the connection each thread holds to the guard."""
+        with self._conns_lock:
+            conns, self._conns = self._conns, set()
+        for conn in conns:
+            conn.close()
+
+    def __enter__(self) -> "CiguaScan":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def _post(self, path: str, body: dict[str, Any]) -> Verdict:
         url, data, headers = self.api + path, json.dumps(body).encode(), {"Content-Type": "application/json"}
@@ -196,9 +214,13 @@ class CiguaScan:
         if conn is None or self._local.to != to:
             if conn is not None:
                 conn.close()
+                with self._conns_lock:
+                    self._conns.discard(conn)
             kind = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
             conn = self._local.conn = kind(u.hostname, u.port)
             self._local.to = to
+        with self._conns_lock:
+            self._conns.add(conn)  # again after a close(): the connection reopens on its next request
         target = (u.path or "/") + ("?" + u.query if u.query else "")
         for reused in (conn.sock is not None, False):
             conn.timeout = timeout

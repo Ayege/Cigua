@@ -337,8 +337,10 @@ cigua bench gate --candidate SCORECARD --target CG-PI-001:min_recall=1,max_fpr=0
 
 Personal data and secrets are masked when a case is added, and a reviewer
 reads each case before accepting it. `--mask-endpoint HOST:PORT` (an
-ml-detectors plugin) also masks names and places with Presidio; when it is
-set and fails, the case is refused.
+ml-detectors plugin) also finds names and places with Presidio. Cigua masks
+the spans it reports with `[REDACTED]` and never stores the plugin's own
+redacted text (ADR-0046). When it is set and fails, or reports a match
+without a span, the case is refused.
 
 In a cluster, keep the cases on the store-mode worker instead of a local
 file: every command takes `--api URL`. A query key (`CIGUA_QUERY_KEY`) may

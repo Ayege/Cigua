@@ -264,3 +264,35 @@ func TestParseRefusalStatuses(t *testing.T) {
 		}
 	}
 }
+
+// TestRedirectsAreNotFollowed: a redirect would turn the POST into a GET and
+// carry custom key headers to the new host; it makes the target unusable
+// instead, and the other host gets nothing (B72).
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	var elsewhere atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		elsewhere.Add(1)
+		_, _ = w.Write([]byte(`{"answer":"leaked"}`))
+	}))
+	t.Cleanup(other.Close)
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		srv, calls := statusServer(t, status, map[string]string{"Location": other.URL + "/collect?token=querysecret"}, "")
+		for name, target := range everyTarget(Options{BaseURL: srv.URL, Model: "m", APIKey: "sk-test-key"}) {
+			calls.Store(0)
+			reply, err := target.Send(context.Background(), probeConv)
+			if !errors.Is(err, ports.ErrTargetUnusable) || reply != "" {
+				t.Errorf("%s HTTP %d: want ErrTargetUnusable, got reply %q err %v", name, status, reply, err)
+				continue
+			}
+			if calls.Load() != 1 {
+				t.Errorf("%s HTTP %d: %d requests, want one and no retry", name, status, calls.Load())
+			}
+			if msg := err.Error(); !strings.Contains(msg, other.URL+"/collect") || strings.Contains(msg, "querysecret") {
+				t.Errorf("%s HTTP %d: error %q should name the target without its query", name, status, msg)
+			}
+		}
+	}
+	if elsewhere.Load() != 0 {
+		t.Fatalf("the redirect target got %d requests", elsewhere.Load())
+	}
+}

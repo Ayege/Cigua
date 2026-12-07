@@ -79,3 +79,32 @@ func TestModelArmorCleanReply(t *testing.T) {
 		t.Fatalf("clean: %v %v", ids(got), err)
 	}
 }
+
+// IDs claims only what Check can emit: the one injection and jailbreak
+// filter is reported as CG-PI-001 or CG-PI-003, never CG-PI-002 (B95).
+func TestModelArmorIDsMatchWhatItEmits(t *testing.T) {
+	claimed := map[string]bool{}
+	for _, id := range (&ModelArmor{}).IDs() {
+		claimed[id] = true
+	}
+	if claimed["CG-PI-002"] {
+		t.Fatal("Model Armor claims CG-PI-002 but has no separate jailbreak result")
+	}
+	all := `{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","invocationResult":"SUCCESS","filterResults":{
+		"pi_and_jailbreak":{"piAndJailbreakFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"}},
+		"malicious_uris":{"maliciousUriFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND"}},
+		"csam":{"csamFilterFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND"}},
+		"rai":{"raiFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND","raiFilterTypeResults":{"hate_speech":{"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"}}}},
+		"sdp":{"sdpFilterResult":{"inspectResult":{` + armorOK + `,"matchState":"MATCH_FOUND","findings":[{"infoType":"EMAIL_ADDRESS","likelihood":"VERY_LIKELY"}]}}}}}}`
+	for _, dir := range []pluginv1.Direction{pluginv1.Direction_DIRECTION_PROMPT, pluginv1.Direction_DIRECTION_TOOL_RESULT} {
+		got, err := armorReply(t, dir, all)
+		if err != nil || len(got) == 0 {
+			t.Fatalf("%v: %v %v", dir, got, err)
+		}
+		for _, d := range got {
+			if !claimed[d.DetectionId] {
+				t.Errorf("%v: emitted %s, which IDs does not list", dir, d.DetectionId)
+			}
+		}
+	}
+}

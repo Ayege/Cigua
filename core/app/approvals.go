@@ -130,7 +130,14 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 // covers the same call in another. Without a session the hash is what it
 // was before sessions were bound, so stored approvals stay valid.
 func CallHash(c domain.ToolCall) string {
-	args, _ := json.Marshal(c.Arguments) // encoding/json sorts map keys; no raw NUL in JSON
+	// encoding/json sorts map keys and writes a json.Number's digits as they
+	// came, so integers above 2^53 do not collide (B159). No raw NUL in JSON.
+	args, err := json.Marshal(c.Arguments)
+	if err != nil {
+		// Not encodable (a NaN from an in-process caller): hash the Go value,
+		// so such calls never share the hash of empty arguments.
+		args = fmt.Appendf(nil, "\x01%#v", c.Arguments)
+	}
 	s := c.Agent + "\x00" + c.Server + "\x00" + c.Tool + "\x00" + string(args)
 	if c.Session != "" {
 		s += "\x00session\x00" + c.Session

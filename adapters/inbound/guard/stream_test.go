@@ -172,7 +172,9 @@ func TestStreamWindowedSelection(t *testing.T) {
 }
 
 func TestLastEventEnd(t *testing.T) {
-	for in, want := range map[string]int{"": 0, "data: a": 0, "data: a\n\n": 9, "data: a\n\ndata: b": 9, "data: a\r\n\r\ndata": 11} {
+	for in, want := range map[string]int{"": 0, "data: a": 0, "data: a\n\n": 9, "data: a\n\ndata: b": 9, "data: a\r\n\r\ndata": 11,
+		// B145: WHATWG line ends are CRLF, LF or a bare CR, in any mix.
+		"data: a\r\rdata": 9, "data: a\n\r\ndata": 10, "data: a\r\n\ndata": 10} {
 		if got := lastEventEnd([]byte(in)); got != want {
 			t.Errorf("lastEventEnd(%q) = %d, want %d", in, got, want)
 		}

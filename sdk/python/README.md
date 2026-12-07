@@ -27,6 +27,16 @@ class MyDetector(Detector):
 serve(MyDetector(), "0.0.0.0:50051")
 ```
 
+A `Span(start, end)` is a pair of UTF-8 byte offsets into `req.content`,
+the unit of the plugin contract (ADR-0046). A bytes regex on `req.content`
+gives them directly. If you match on `req.text` (str indexes), convert with
+`req.text_spans(spans)`, or the guard masks the wrong bytes after non-ASCII
+text; `cigua plugin verify` checks this (`span.utf8.<id>`). A span outside
+the content fails the call. The guard checks every reply (declared ids,
+span bounds, score and message limits) and masks the spans itself: it never
+forwards `redacted_content`, and it blocks content it cannot mask (a fired
+detection with no span).
+
 Check it with `cigua plugin verify --endpoint localhost:50051`.
 
 Generated stubs (`src/cigua/plugin/v1`) come from `contracts/proto` via `make proto-python`. Tests: `uv run --extra dev pytest`.
@@ -55,7 +65,9 @@ more. With a proxy configured for the URL (`http_proxy`, `https_proxy`,
 `no_proxy`) every request goes through the proxy on its own connection. A 429
 or 503 that carries `Retry-After` in seconds is retried once when the wait
 fits in `timeout`, which then bounds the whole call; otherwise it is an
-outage as above.
+outage as above. `close()`, or a `with CiguaScan(...) as scan:` block, closes
+every thread's connection; the client stays usable. The guard closes a
+connection that has been idle for two minutes.
 
 A redact verdict is never read as allow. `Verdict.passes` is true for allow
 and flag only; `Verdict.apply(text)` (and `CiguaScan.check`) returns the text

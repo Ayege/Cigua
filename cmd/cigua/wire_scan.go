@@ -4,7 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
@@ -81,10 +83,18 @@ func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths 
 		if !rep.Passed {
 			passed = false
 		}
-		for s, msg := range rep.FailedScanners {
-			reasons = append(reasons, fmt.Sprintf("scanner %s failed on %s: %s", s, path, msg))
+		said := map[string]bool{}
+		for _, s := range slices.Sorted(maps.Keys(rep.FailedScanners)) {
+			reasons = append(reasons, fmt.Sprintf("scanner %s failed on %s: %s", s, path, rep.FailedScanners[s]))
+			// The gate's own "scanner X failed" says the same without the
+			// path and cause, so it is not repeated (B133).
+			said[fmt.Sprintf("scanner %s failed", s)] = true
 		}
-		reasons = append(reasons, rep.Reasons...)
+		for _, r := range rep.Reasons {
+			if !said[r] {
+				reasons = append(reasons, r)
+			}
+		}
 	}
 	return findings, passed, dedupe(reasons), nil
 }
@@ -166,7 +176,10 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	fmt.Fprintf(env.Out, "Cigua %s | profile %s | plugins %s | fail on %s\n\n", env.Version, profile.Name, source, profile.FailOn)
-	_ = cli.WriteFindings(env, "table", "", visible(findings))
+	if err := cli.WriteFindings(env, "table", "", visible(findings)); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
 	if *sarifPath != "" {
 		if err := cli.WriteFindings(env, "sarif", *sarifPath, visible(findings)); err != nil {
 			fmt.Fprintln(env.Err, err)

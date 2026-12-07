@@ -39,10 +39,19 @@ Rules that hold for every format:
 - **Unreadable bodies are refused.** Malformed JSON on a JSON API, or any
   object with a duplicate key, is blocked (400 for a request, 502 for an
   upstream reply), whatever the failure mode: the guard and the upstream
-  could read it differently.
+  could read it differently. A key that repeats a protocol key in another
+  case (`Method`, `param\u017f`) or with a NUL is a duplicate, and so is a
+  repeated key inside a tool call's `arguments` string. A reply that claims
+  JSON (it starts with `{` or `[`, or is UTF-16/32) but is not strict JSON
+  (`NaN`, trailing bytes) is refused with 502, not inspected as text; one
+  leading byte order mark is skipped, as lenient clients skip it. A raw-text
+  reply on an MCP route is a tool result for flow control. Numbers keep the
+  digits they were written with, so an approval names one exact call.
 - **Streams are reassembled.** Server-Sent Events (also without the
   `text/event-stream` content type) and newline-delimited JSON are parsed
-  event by event. Text fragments are joined per JSON path; tool-call
+  event by event. SSE lines end at CRLF, LF or a bare CR and a leading byte
+  order mark is stripped, as browsers and SDKs read them; a JSON document
+  labelled `text/event-stream` with no events is read as a document. Text fragments are joined per JSON path; tool-call
   fragments are joined per call for OpenAI, Anthropic and Open Responses;
   complete calls inside an event are found by shape; JSON-RPC messages
   inside a stream are inspected as MCP. By default streams are buffered in
@@ -211,7 +220,8 @@ that is not acceptable, for example strict DLP. End-to-end test:
 ## Actions
 
 `allow`, `flag`, `redact` (spans replaced by `[REDACTED]` inside the original
-JSON), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
+JSON; the guard masks the spans itself, never forwards a plugin's redacted
+body, and blocks when a fired detection has no span to mask), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
 Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).

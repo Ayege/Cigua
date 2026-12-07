@@ -16,6 +16,6 @@ exporters:
 service:
   pipelines:
     logs/datadog:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter]
       exporters: [datadog]

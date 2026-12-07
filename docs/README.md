@@ -5,7 +5,8 @@
 | [install.md](install.md) | Install Cigua: from source, with `go install`, on Kubernetes |
 | [faq.md](faq.md) | Frequently asked questions: what Cigua needs, what it sends, how good detection is, how it compares to other tools |
 | [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, write a detector plugin |
-| [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, C4 container view, repo layout |
+| [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, contracts, repo layout |
+| [c4-model.md](c4-model.md) | C4 model checked against the code: system context, containers (ports, protocols, keys, events), components of the engine and each binary, the decision path in code, dynamic views, deployment, trust boundaries |
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |
 | [roadmap.md](roadmap.md) | Phases 0–22, exit criteria and current status |
 | [query.md](query.md) | Search over findings and decisions: query language, fields, saved views, CLI and Scan API, store and retention |

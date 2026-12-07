@@ -63,9 +63,14 @@ message DetectRequest {
   map<string, string> attributes = 6; // spiffe_id, model, tool, tenant, language, format
 }
 
+// Span is where a detection is: UTF-8 byte offsets into
+// DetectRequest.content, half-open [start, end), 0 <= start <= end <=
+// len(content). Not characters: SDKs convert from their string indexes
+// (ADR-0046). The guard treats a span outside the content as a plugin
+// failure.
 message Span {
-  int32 start = 1;
-  int32 end = 2;
+  int32 start = 1; // first byte, inclusive
+  int32 end = 2;   // last byte, exclusive
 }
 
 message Detection {

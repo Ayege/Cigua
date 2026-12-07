@@ -30,9 +30,10 @@ type Feedback struct {
 	Clock   ports.Clock
 	IDs     ports.IDGen
 	// Masker, if set, runs MaskDetector (the ml-detectors Presidio plugin)
-	// after the pattern mask, with the attribute mask_only=true, and stores
-	// its redacted content: it also masks names and places. When it is set
-	// and fails, the case is refused rather than stored less masked.
+	// after the pattern mask, with the attribute mask_only=true, and masks
+	// the spans it reports: it also finds names and places. Its redacted
+	// text is never stored. When it is set and fails, or reports a match
+	// without a span, the case is refused rather than stored less masked.
 	Masker       ports.DetectorRunner
 	MaskDetector string
 }
@@ -66,8 +67,19 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 		if err != nil {
 			return c, fmt.Errorf("masking detector %s: %w", uc.MaskDetector, err)
 		}
-		if r.Redacted != nil {
-			c.Content = string(r.Redacted)
+		// Mask the plugin's spans here and never store its redacted text,
+		// which could rewrite the case (ADR-0046, B212). A match it cannot
+		// place is refused, like a failure.
+		fired := map[string]bool{}
+		for _, d := range r.Detections {
+			fired[string(d.ID)] = true
+		}
+		spans, all := firedSpans([]byte(c.Content), r.Detections, fired)
+		if !all {
+			return c, fmt.Errorf("masking detector %s reported a match without a span", uc.MaskDetector)
+		}
+		if masked := maskSpans([]byte(c.Content), spans); masked != nil {
+			c.Content = string(masked)
 			for _, d := range r.Detections {
 				c.Masked += len(d.Spans)
 			}

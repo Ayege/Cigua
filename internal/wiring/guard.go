@@ -315,6 +315,12 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions}
+	// Record the releases still queued before the publishers close: in memory
+	// mode they would be lost (B84). The wait is capped so a slow store cannot
+	// hold shutdown; a store entry stays and another replica or the next start
+	// expires it.
+	closePubs := closeAll
+	closeAll = func() { waitAtMost(quarantines.Wait, quarantineDrainLimit); closePubs() }
 	if sh := o.Shared; sh != nil {
 		if sh.Approvals != nil {
 			approvals = sh.Approvals
@@ -453,6 +459,26 @@ func publishers(o GuardOptions, cat *domain.Catalog) (guardPublishers, error) {
 		p.findings, p.decisions = fs, ds
 	}
 	return p, nil
+}
+
+// quarantineDrainLimit bounds how long Close waits for queued quarantine
+// releases: within the 30 s Kubernetes grace period, next to the 10 s the
+// servers get to shut down.
+const quarantineDrainLimit = 10 * time.Second
+
+// waitAtMost runs wait and returns when it does or after limit, whichever
+// comes first; false when the limit was reached.
+func waitAtMost(wait func(), limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() { wait(); close(done) }()
+	t := time.NewTimer(limit)
+	defer t.Stop()
+	select {
+	case <-done:
+		return true
+	case <-t.C:
+		return false
+	}
 }
 
 func withStoreClose(closeAll func(), st *findingstore.Store) func() {

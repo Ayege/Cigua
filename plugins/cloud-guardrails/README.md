@@ -53,7 +53,9 @@ A reply the plugin cannot read as a full inspection is a backend failure
 **Google Model Armor.** Every filter result is read: prompt injection and
 jailbreak, malicious URI, CSAM, responsible AI, and Sensitive Data Protection
 (inspect, de-identify and redact results; the detection names the info types,
-never the data). The backend fails when `invocationResult` is not `SUCCESS`,
+never the data). Prompt injection and jailbreak are one filter, reported as
+`CG-PI-001` (`CG-PI-003` for tool results), so Model Armor does not claim
+`CG-PI-002` and coverage does not count it for that id. The backend fails when `invocationResult` is not `SUCCESS`,
 when a filter reports anything but `EXECUTION_SUCCESS` (for example "Detection
 skipped as token limit exceeded", or a language a region does not support),
 or when the reply says a filter matched that the plugin cannot map.

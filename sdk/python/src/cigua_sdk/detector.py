@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import logging
 from concurrent import futures
 from dataclasses import dataclass, field
@@ -25,6 +26,15 @@ PROTOCOLS = {pb.PROTOCOL_LLM_CHAT: "LLM_CHAT", pb.PROTOCOL_MCP: "MCP", pb.PROTOC
 
 @dataclass
 class Span:
+    """Where a match is: ``[start, end)`` as UTF-8 byte offsets into
+    ``Request.content``, the unit of the plugin contract (ADR-0046).
+
+    A bytes regex on ``req.content`` gives these offsets directly. A match
+    on ``req.text`` gives str indexes: convert them with
+    :meth:`Request.text_spans`, or the guard masks the wrong bytes after
+    non-ASCII text. A span outside the content fails the call.
+    """
+
     start: int
     end: int
 
@@ -49,6 +59,20 @@ class Request:
     @property
     def text(self) -> str:
         return self.content.decode("utf-8", errors="replace")
+
+    def text_spans(self, spans: list[Span]) -> list[Span]:
+        """Convert spans given as str indexes into :attr:`text` to UTF-8 byte
+        offsets into :attr:`content`, the unit a :class:`Span` has on the wire.
+
+        Raises ``ValueError`` for a span outside the text.
+        """
+        to_bytes = _byte_offsets(self.content, {i for s in spans for i in (s.start, s.end)})
+        out = []
+        for s in spans:
+            if s.start > s.end or s.start not in to_bytes or s.end not in to_bytes:
+                raise ValueError(f"span {s.start}-{s.end} is outside the text")
+            out.append(Span(to_bytes[s.start], to_bytes[s.end]))
+        return out
 
 
 @dataclass
@@ -87,6 +111,38 @@ class Detector:
         )
 
 
+def _byte_offsets(content: bytes, indexes: set[int]) -> dict[int, int]:
+    """Map str indexes into ``Request.text`` to UTF-8 byte offsets into ``content``.
+
+    ``Request.text`` reads each invalid byte sequence as one U+FFFD, so the
+    content is walked run by run: valid text is measured by encoding it
+    again, and a replaced sequence is one index that stands for its own
+    bytes. Indexes below 0 or past the end of the text are left out.
+    """
+    want = sorted(i for i in indexes if i >= 0)
+    out: dict[int, int] = {}
+    view = memoryview(content)
+    k = index = pos = 0  # next index to map; index and byte offset where the run starts
+    while k < len(want):
+        try:
+            run, _ = codecs.utf_8_decode(view[pos:], "strict", True)
+            bad_end = None
+        except UnicodeDecodeError as e:
+            run, _ = codecs.utf_8_decode(view[pos : pos + e.start], "strict", True)
+            bad_end = pos + e.end
+        at, at_pos = 0, pos
+        while k < len(want) and want[k] - index <= len(run):
+            i = want[k] - index
+            at_pos += len(run[at:i].encode("utf-8"))
+            at = i
+            out[want[k]] = at_pos
+            k += 1
+        if bad_end is None:
+            break
+        index, pos = index + len(run) + 1, bad_end
+    return out
+
+
 class _Servicer(pbg.DetectorServicer):
     def __init__(self, detector: Detector) -> None:
         self._d = detector
@@ -113,6 +169,9 @@ class _Servicer(pbg.DetectorServicer):
         for d in res.detections:
             if d.detection_id not in allowed:
                 raise ValueError(f"{d.detection_id} not declared in detection_ids")
+            for s in d.spans:
+                if not 0 <= s.start <= s.end <= len(request.content):
+                    raise ValueError(f"span {s.start}-{s.end} of {d.detection_id} is outside the {len(request.content)}-byte content")
             out.detections.append(
                 pb.Detection(
                     detection_id=d.detection_id,

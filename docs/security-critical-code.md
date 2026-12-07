@@ -19,25 +19,25 @@ written. Each gap has a backlog item
 ([backlog](backlog.md#hardening-review-2026-12-04)) with file and line, and
 the area's invariant stays the target. On 2026-12-06 the small fixes were
 applied (B160, B161, B163, B164, B166, B169, B171, B172, B204, and parts of
-B188 and B203), so their gaps are gone from the table.
+B188 and B203), and then the medium fixes (B144–B148, B155, B156, B159,
+B179, B180, B196–B198, and part of B154), so their gaps are gone from the
+table.
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
-| 1 | Undecodable input is never passed through; content is inspected by default | A reply that fails strict JSON parsing is inspected as raw text. SSE framing drops events after a BOM or with bare-CR line ends. A JSON reply labelled as a stream is not read. Some tool-call shapes are never authorized. Case-variant duplicate keys pass. Top-level JSON strings are not walked | B144–B149 |
+| 1 | Undecodable input is never passed through; content is inspected by default | Top-level JSON strings are not walked | B149 |
 | 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
-| 2 | Labels are decided in the core, and untrusted content taints | Provider-run tool results in responses are labelled `model`. Role-less Responses history items are labelled user | B154, B155 |
-| 2 | Egress after untrusted content goes only to allowlisted destinations | The destination parser disagrees with URL parsers (comma userinfo, backslash, `//host`, bare IP, IDN, unlisted TLDs) | B156 |
-| 2 | An approval authorizes exactly one identical call | Hash collisions (integers above 2^53, duplicate keys in `arguments`) | B159 |
+| 2 | Labels are decided in the core, and untrusted content taints | Holds. A hosted egress tool still runs at the provider before the guard sees the reply; refusing it by policy is a maintainer decision | B154 |
 | 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
 | 4 | Bearer token only in the `Authorization` header | Query and body tokens are not refused | B165 |
-| 5 | Whatever credential the agent sent is removed | Body-less requests are not handled. The broker error text reaches the agent | B167, B168 |
+| 5 | Whatever credential the agent sent is removed | Body-less requests are not handled | B167 |
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
 | 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | Kyverno and SPIRE charts are unpinned | B176 |
 | 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
-| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Replies are not validated. Redacted text is forwarded verbatim. Span units differ. A sampling plugin reports clean | B178–B181, B185, B43 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone. A sampling plugin reports clean, and an empty reply reads as clean | B178, B181, B185, B43 |
 | 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
 | Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
 
@@ -64,8 +64,11 @@ trusted from any caller that reaches it (B188–B191,
   blocks (T129, `core/app/window.go`, `runtime.rego`).
 - Budgets on bytes, decompressed bytes, ratio and depth apply before parsing;
   over budget applies the failure mode (SEC-04).
-- Redaction never forwards the unredacted body: if no detector can redact,
-  the request is blocked (`core/app/inspect.go`).
+- Redaction never forwards the unredacted body: the guard masks the spans of
+  fired detections itself, never forwards a plugin's redacted body, and
+  blocks when a fired detection has no span (`core/app/inspect.go`,
+  ADR-0046). Plugin replies with an undeclared id or a span outside the
+  content are plugin failures (`adapters/outbound/pluginrt/detectors.go`).
 - Windowed streaming releases only complete events and holds back the newest
   window, so an attack shorter than a window is seen whole before any of it
   reaches the client; tool-call fragments are held until complete and
@@ -169,7 +172,9 @@ Tests: `adapters/inbound/httpapi/auth_test.go`, `query_test.go`.
   `authorization`, `proxy-authorization`, `x-api-key`, `api-key`,
   `x-goog-api-key`, `ocp-apim-subscription-key`, `cookie` and the SigV4
   headers); the minted one lives only in the forwarded request's headers.
-- Minting fails closed: no credential, no request (SEC-01).
+- Minting fails closed: no credential, no request (SEC-01). The agent gets
+  the fixed reason "no upstream credential for this route"; the broker's
+  error is logged with the route, agent and audience, never sent back.
 - Credential values, subject tokens and SVIDs are never logged, put in errors
   or written to the audit log.
 
@@ -228,7 +233,9 @@ Tests: `core/app/audit_test.go`, `adapters/outbound/audit/*_test.go`,
   generated Kyverno policies enforce the same rule in the cluster.
   `admission.rego` denies when no attestation is required, when any is
   missing, when a verification problem is reported, and when a scan or
-  red-team attestation lacks `passed: true`.
+  red-team attestation lacks `passed: true`. `Admit` refuses a digest that
+  is not `sha256:` and 64 lowercase hex characters before anything is
+  verified.
 - Keyless signers are pinned by an exact issuer and an exact `subject`, or
   a `subjectRegExp` that the renderer anchors so it must match the whole
   certificate subject. An empty issuer, or both or neither subject field, is
@@ -241,7 +248,7 @@ Tests: `core/app/audit_test.go`, `adapters/outbound/audit/*_test.go`,
   namespace) and refuses to render with an empty list. The Scan API port is
   open to the cluster unless `scanAPIFrom` narrows it; metrics stay open.
 
-Tests: `make policy-test` (`admission_test.rego`),
+Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
 `adapters/outbound/kyverno/render_test.go`, `hack/chart-netpol-test.sh`,
 `hack/e2e/phase3-admission.sh` (with `hack/e2e/crd-rules.sh`).
 

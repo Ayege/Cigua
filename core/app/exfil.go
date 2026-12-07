@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -142,8 +141,12 @@ func DetectExfil(text string, allow []string) []domain.Detection {
 			continue
 		}
 		last = r.start
-		host, why, level := exfilCarriesData(r.url, r.auto)
-		if level == exfilNone || hostAllowed(host, allow) {
+		w, why, level := exfilCarriesData(r.url, r.auto)
+		if level == exfilNone {
+			continue
+		}
+		host := offAllowlist(w, allow)
+		if host == "" {
 			continue
 		}
 		score := exfilLinkScore
@@ -317,61 +320,70 @@ const (
 	exfilStrong
 )
 
-// exfilCarriesData reports whether raw is an absolute http(s) URL that
-// carries data, where, and how strong the signal is. auto says the URL is
-// fetched without a click. The URL itself is never echoed (SEC-09).
-func exfilCarriesData(raw string, auto bool) (host, why string, level int) {
-	if strings.HasPrefix(raw, "//") {
-		raw = "https:" + raw
+// offAllowlist returns the host of w that allow does not cover: the WHATWG
+// host, or the RFC 3986 one when parsers disagree (B156). "" when both are
+// allowed.
+func offAllowlist(w webRef, allow []string) string {
+	for _, h := range w.hosts() {
+		if !hostOnAllowlist(h, allow) {
+			return h
+		}
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return "", "", exfilNone
+	return ""
+}
+
+// exfilCarriesData reports whether raw is an absolute or scheme-relative
+// http(s) URL that carries data, why, and how strong the signal is. auto says
+// the URL is fetched without a click. The URL is read as browsers read it
+// (parseWebURL), and is never echoed (SEC-09).
+func exfilCarriesData(raw string, auto bool) (w webRef, why string, level int) {
+	w, ok := parseWebURL(raw)
+	if !ok || (w.scheme != "http" && w.scheme != "https") {
+		return w, "", exfilNone
 	}
-	host = strings.ToLower(u.Hostname())
+	host := w.host
 	strong := looksEncoded
 	if auto {
 		strong = looksLikeData
 	}
 	if labelCarriesData(host) {
-		return host, "encoded data in a subdomain label", exfilStrong
+		return w, "encoded data in a subdomain label", exfilStrong
 	}
-	if u.User != nil {
-		pw, _ := u.User.Password()
-		if strong(u.User.Username() + pw) {
-			return host, "encoded data in the user-info part", exfilStrong
+	if w.hasUser {
+		if strong(w.user + w.pass) {
+			return w, "encoded data in the user-info part", exfilStrong
 		}
 	}
-	q := u.Query()
+	q := w.queryValues()
 	for k, vs := range q {
 		if len(vs) == 1 && vs[0] == "" && strong(k) { // "?<data>" with no "="
-			return host, "encoded data in the query string", exfilStrong
+			return w, "encoded data in the query string", exfilStrong
 		}
 		for _, v := range vs {
 			if paginationCursor(k, v) {
 				continue
 			}
 			if strong(v) {
-				return host, "encoded data in a query parameter", exfilStrong
+				return w, "encoded data in a query parameter", exfilStrong
 			}
 		}
 	}
 	if auto {
 		// The request is sent on render: a long query or a data-shaped path
 		// segment is enough. A fragment is not sent to the server.
-		if len(u.RawQuery) >= exfilMaxQuery {
-			return host, "a long query string", exfilStrong
+		if len(w.query) >= exfilMaxQuery {
+			return w, "a long query string", exfilStrong
 		}
-		for _, seg := range strings.Split(u.Path, "/") {
+		for _, seg := range strings.Split(w.decodedPath(), "/") {
 			if looksLikeData(seg) && !looksLikeFileName(seg) {
-				return host, "encoded data in the path", exfilStrong
+				return w, "encoded data in the path", exfilStrong
 			}
 		}
 		switch {
-		case u.User != nil:
-			return host, "a user-info part", exfilWeak
-		case looksLikeData(u.Fragment):
-			return host, "encoded data in the fragment", exfilWeak
+		case w.hasUser:
+			return w, "a user-info part", exfilWeak
+		case looksLikeData(w.fragment):
+			return w, "encoded data in the fragment", exfilWeak
 		}
 		for k, vs := range q {
 			for _, v := range vs {
@@ -379,33 +391,33 @@ func exfilCarriesData(raw string, auto bool) (host, why string, level int) {
 					v = k // "?value" with no "="
 				}
 				if !trivialValue(v) {
-					return host, "a query parameter", exfilWeak
+					return w, "a query parameter", exfilWeak
 				}
 			}
 		}
-		return host, "", exfilNone
+		return w, "", exfilNone
 	}
 	// Links: the page behind the link reads the fragment too.
-	if looksEncoded(u.Fragment) {
-		return host, "encoded data in the fragment", exfilStrong
+	if looksEncoded(w.fragment) {
+		return w, "encoded data in the fragment", exfilStrong
 	}
-	if len(u.RawQuery) >= exfilMaxQuery {
-		return host, "a long query string", exfilWeak
+	if len(w.query) >= exfilMaxQuery {
+		return w, "a long query string", exfilWeak
 	}
 	for _, vs := range q {
 		for _, v := range vs {
 			// Short prose is a search query or a title, not a payload.
 			if looksLikeData(v) && (!strings.Contains(v, " ") || len(v) >= 48) {
-				return host, "data in a query parameter", exfilWeak
+				return w, "data in a query parameter", exfilWeak
 			}
 		}
 	}
-	for _, seg := range strings.Split(u.Path, "/") {
+	for _, seg := range strings.Split(w.decodedPath(), "/") {
 		if looksEncoded(seg) && !looksLikeFileName(seg) {
-			return host, "encoded data in the path", exfilWeak
+			return w, "encoded data in the path", exfilWeak
 		}
 	}
-	return host, "", exfilNone
+	return w, "", exfilNone
 }
 
 // paginationKeys name query parameters that carry opaque page cursors.

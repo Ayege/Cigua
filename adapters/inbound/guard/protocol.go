@@ -27,6 +27,9 @@ import (
 // Format identifies a wire protocol.
 type Format string
 
+// keyFunctionCall is the OpenAI function-call key and Responses item type.
+const keyFunctionCall = "function_call"
+
 const (
 	FormatChatCompletions Format = "openai.chat"        // POST /v1/chat/completions
 	FormatResponses       Format = "openresponses"      // POST /v1/responses (Open Responses, AAIF)
@@ -97,6 +100,8 @@ type parsed struct {
 	skip    map[uintptr]bool // containers already turned into one segment
 	// origin is the origin of the strings being walked (walkOpts.origin).
 	origin string
+	// dupArgs: a call's arguments string repeats a key (ambiguousArgs).
+	dupArgs bool
 }
 
 // DetectFormat picks the protocol from the body and the path. A JSON-RPC
@@ -290,6 +295,10 @@ func hasDuplicateKeys(body []byte) bool {
 		}
 		if top.wantKey {
 			k, _ := tok.(string)
+			if strings.IndexByte(k, 0) >= 0 {
+				return true // "name\u0000": some parsers stop at NUL and read "name" (B148)
+			}
+			k = foldProtocolKey(k)
 			if top.keys[k] {
 				return true
 			}
@@ -301,10 +310,43 @@ func hasDuplicateKeys(body []byte) bool {
 	}
 }
 
+// protocolKeys are field names that clients decode into structs. Go's
+// encoding/json matches them case-insensitively (also folding U+017F to s
+// and U+212A to k), with the last match winning, so a case variant of one
+// is a duplicate (B148). Other keys are compared exactly: user data may
+// hold both "id" and "ID".
+var protocolKeys = func() map[string]bool {
+	m := map[string]bool{}
+	for k := range structuralKeys {
+		m[strings.ToLower(k)] = true
+	}
+	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
+		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
+		"function", keyFunctionCall, "functionCall", "toolUse", "custom", "output", "choices",
+		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
+		m[strings.ToLower(k)] = true
+	}
+	return m
+}()
+
+// foldProtocolKey returns the form under which k counts for duplicates.
+func foldProtocolKey(k string) string {
+	f := strings.ToLower(strings.Map(func(r rune) rune {
+		if r == '\u017f' { // LATIN SMALL LETTER LONG S folds to s
+			return 's'
+		}
+		return r
+	}, k))
+	if protocolKeys[f] {
+		return f
+	}
+	return k
+}
+
 // decodeJSON decodes a JSON body, refusing malformed and ambiguous documents.
 func decodeJSON(body []byte) (any, error) {
 	var doc any
-	if err := json.Unmarshal(body, &doc); err != nil {
+	if err := decodeNumbers(body, &doc); err != nil {
 		return nil, errMalformed
 	}
 	if hasDuplicateKeys(body) {
@@ -357,10 +399,26 @@ var resultTypes = map[string]bool{
 // content blocks {toolResult: {toolUseId, content}}.
 var resultKeys = map[string]bool{"functionResponse": true, "function_response": true, "toolResult": true}
 
+// modelItemTypes are OpenAI Responses items the model wrote. In request
+// history they carry no role.
+var modelItemTypes = map[string]bool{
+	keyFunctionCall: true, "custom_tool_call": true, "mcp_call": true, "reasoning": true,
+	"local_shell_call": true, "shell_call": true, "computer_call": true, "apply_patch_call": true,
+	"web_search_call": true, "file_search_call": true, "code_interpreter_call": true,
+	"image_generation_call": true, "mcp_approval_request": true,
+}
+
+// namelessCallTypes are OpenAI Responses calls of built-in tools that run
+// on the client and carry no name: policy sees them under the tool type.
+var namelessCallTypes = map[string]string{
+	"local_shell_call": "local_shell", "shell_call": "shell",
+	"computer_call": "computer", "apply_patch_call": "apply_patch",
+}
+
 // call block types: {type, name, arguments|input} tool invocations.
 var callTypes = map[string]bool{
 	"tool_use": true, "server_tool_use": true, "mcp_tool_use": true,
-	"function_call": true, "mcp_call": true, "custom_tool_call": true,
+	keyFunctionCall: true, "mcp_call": true, "custom_tool_call": true,
 }
 
 func (p *parsed) isClaimed(c claim) bool { return p.claimed[c] }
@@ -614,6 +672,11 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			switch {
 			case resultTypes[ty], resultKeys[parentKey], hasRole && (r == "tool" || r == "function"):
 				dir, role, o.result, o.origin = domain.DirectionToolResult, "", true, ""
+			case !hasRole && modelItemTypes[ty]:
+				// Responses history items without a role (calls, reasoning)
+				// are the model's: an origin fact, so their text never
+				// explains a value (B155).
+				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
 				dir, role = domain.DirectionPrompt, roleSystem
 			case hasRole:
@@ -682,13 +745,18 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 	}
 }
 
-func parseArgs(v any) map[string]any {
+func (p *parsed) parseArgs(v any) map[string]any {
 	switch a := v.(type) {
 	case map[string]any:
 		return a
 	case string:
-		m := map[string]any{}
-		if json.Unmarshal([]byte(a), &m) == nil {
+		// A repeated key is read differently by different executors (first
+		// or last wins), so the call is refused (B159, ambiguousArgs).
+		if hasDuplicateKeys([]byte(a)) {
+			p.dupArgs = true
+		}
+		var m map[string]any
+		if decodeNumbers([]byte(a), &m) == nil && m != nil {
 			return m
 		}
 		return map[string]any{"_raw": a}
@@ -696,10 +764,35 @@ func parseArgs(v any) map[string]any {
 	return map[string]any{}
 }
 
+// ambiguousArgs is errDuplicateKey when a call's arguments string repeats a
+// key, as a body that repeats one is.
+func (p *parsed) ambiguousArgs() error {
+	if p != nil && p.dupArgs {
+		return errDuplicateKey
+	}
+	return nil
+}
+
+// decodeNumbers decodes one JSON value from b into v, with numbers as
+// json.Number: an integer above 2^53 keeps its digits in the arguments the
+// policy sees, in the approval hash and in a re-encoded body (B159). As with
+// json.Unmarshal, anything but white space after the value is an error.
+func decodeNumbers(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if len(bytes.TrimLeft(b[dec.InputOffset():], " \t\r\n")) != 0 {
+		return errMalformed
+	}
+	return nil
+}
+
 // addCall records a tool call and its arguments as one TOOL_CALL segment.
 // holder[key] is the arguments value (a JSON string or an object).
 func (p *parsed) addCall(server, name string, holder map[string]any, key string) {
-	p.calls = append(p.calls, toolCall{server: server, tool: name, args: parseArgs(holder[key])})
+	p.calls = append(p.calls, toolCall{server: server, tool: name, args: p.parseArgs(holder[key])})
 	p.claimToolName(holder)
 	switch a := holder[key].(type) {
 	case string:
@@ -758,11 +851,14 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{"function", "function_call", "functionCall", "toolUse"} {
+		for _, k := range []string{"function", keyFunctionCall, "functionCall", "toolUse", "custom"} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
 				continue
+			}
+			if _, has := fn["input"]; k == "custom" && !has {
+				continue // a Chat custom tool definition, not a call
 			}
 			if _, def := fn["parameters"]; def {
 				continue // a tool definition echoed back, not a call
@@ -777,6 +873,22 @@ func (p *parsed) findCalls(v any) {
 			if !handled[k] {
 				p.calls = append(p.calls, toolCall{tool: name, args: map[string]any{}})
 				handled[k] = true
+			}
+		}
+		if tool := namelessCallTypes[strOf(t["type"])]; tool != "" {
+			// B147: built-in tools carry no name; their action or operation
+			// is the arguments.
+			key := ""
+			for _, ak := range []string{"action", "operation", "arguments", "input"} {
+				if _, has := t[ak]; has {
+					key = ak
+					break
+				}
+			}
+			if key != "" {
+				p.addCall("", tool, t, key)
+			} else {
+				p.calls = append(p.calls, toolCall{tool: tool, args: map[string]any{}})
 			}
 		}
 		if ty, _ := str(t["type"]); callTypes[ty] {
@@ -820,7 +932,7 @@ func readRequest(path string, body []byte) (Format, *parsed, error) {
 		return f, p, err
 	}
 	var doc any
-	if json.Unmarshal(body, &doc) != nil {
+	if decodeNumbers(body, &doc) != nil {
 		// What a lenient server would still read decides the format, so a
 		// malformed JSON-RPC body is refused and not inspected as text.
 		return formatOf(path, body, peekJSON(body)), nil, errMalformed
@@ -904,9 +1016,13 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 				}
 			}
 		}
+		// Results of provider-run tools replayed in history are tool
+		// results, before the role-less item they sit in is read as the
+		// model's (B154, B155).
+		p.hostedResults(doc)
 		p.walk(doc, domain.DirectionPrompt, "", req)
 	}
-	return p, nil
+	return p, p.ambiguousArgs()
 }
 
 // walkKey walks m[key], including when the value itself is a string.
@@ -958,11 +1074,11 @@ func parseResponse(f Format, body []byte) (*parsed, error) {
 		for _, c := range chunks {
 			s.event(c)
 		}
-		return s.finish(), nil
+		return s.finish()
 	}
 	p.doc = doc
 	p.responseDoc(doc)
-	return p, nil
+	return p, p.ambiguousArgs()
 }
 
 // responseDoc inspects one decoded response document (also one stream event).
@@ -1004,7 +1120,70 @@ func (p *parsed) responseDoc(doc any) {
 			}
 		}
 	}
+	p.hostedResults(doc)
 	p.walk(doc, domain.DirectionResponse, "", walkOpts{strict: p.format == FormatJSON})
+}
+
+// hostedResultFields are the fields of an OpenAI Responses call item, for
+// a tool the provider runs, that hold what the tool returned.
+var hostedResultFields = map[string][]string{
+	"mcp_call":              {"output", "error"},
+	"file_search_call":      {"results"},
+	"code_interpreter_call": {"outputs"},
+}
+
+// hostedResults labels what provider-run tools returned inside a reply as
+// tool results (B154): Anthropic result blocks (web search and fetch, code
+// execution, MCP), the result fields of Responses call items, and Gemini
+// grounding chunks. The provider already ran the tool, so this cannot stop
+// that call; labelling its output untrusted holds the later calls that use
+// it (ADR-0016). Claimed and skipped, so the reply walk does not label the
+// same text as the model's.
+func (p *parsed) hostedResults(v any) {
+	switch t := v.(type) {
+	case []any:
+		if len(t) == 0 || p.skip[ptrOf(t)] {
+			return
+		}
+		for _, e := range t {
+			p.hostedResults(e)
+		}
+	case map[string]any:
+		if p.skip[ptrOf(t)] {
+			return
+		}
+		ty, _ := str(t["type"])
+		if resultTypes[ty] {
+			p.walk(t, domain.DirectionToolResult, "", walkOpts{result: true})
+			p.skipTree(t)
+			return
+		}
+		for _, k := range hostedResultFields[ty] {
+			switch r := t[k].(type) {
+			case string:
+				if c := (claim{ptrOf(t), k}); r != "" && !p.isClaimed(c) {
+					p.claimSlot(c)
+					p.leaf(r, domain.DirectionToolResult, "", func(v string) { t[k] = v })
+				}
+			case map[string]any, []any:
+				p.walk(r, domain.DirectionToolResult, "", walkOpts{result: true})
+				p.skipTree(r)
+			}
+		}
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if k == "groundingMetadata" {
+				p.walk(t[k], domain.DirectionToolResult, "", walkOpts{result: true})
+				p.skipTree(t[k])
+				continue
+			}
+			p.hostedResults(t[k])
+		}
+	}
 }
 
 func (p *parsed) addUsage(u map[string]any) {
@@ -1028,8 +1207,17 @@ func usageOf(u map[string]any) (in, out int) {
 }
 
 func intOf(v any) int {
-	f, _ := v.(float64)
-	return int(f)
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+		f, _ := n.Float64()
+		return int(f)
+	}
+	return 0
 }
 
 // --- streams ---------------------------------------------------------------
@@ -1041,6 +1229,24 @@ func isSSE(contentType string, body []byte) bool {
 	}
 	b := bytes.TrimLeft(bytes.TrimPrefix(body, utf8BOM), " \t\r\n")
 	return bytes.HasPrefix(b, []byte("data:")) || bytes.HasPrefix(b, []byte("event:"))
+}
+
+// sseLines splits an event stream into lines. WHATWG ends a line with CRLF,
+// LF or a bare CR; browsers and SDKs read all three (B145).
+func sseLines(b []byte) [][]byte {
+	var out [][]byte
+	start := 0
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\n' && b[i] != '\r' {
+			continue
+		}
+		out = append(out, b[start:i])
+		if b[i] == '\r' && i+1 < len(b) && b[i+1] == '\n' {
+			i++
+		}
+		start = i + 1
+	}
+	return append(out, b[start:])
 }
 
 // sseEvents returns the data payload of every event. Per the SSE format, the
@@ -1056,8 +1262,8 @@ func sseEvents(body []byte) [][]byte {
 		}
 		doc = sseDoc{}
 	}
-	for _, line := range bytes.Split(body, []byte("\n")) {
-		line = bytes.TrimRight(line, "\r")
+	// WHATWG: one leading BOM is ignored (B145).
+	for _, line := range sseLines(bytes.TrimPrefix(body, utf8BOM)) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			flush()
 			continue
@@ -1221,7 +1427,7 @@ func parseStream(f Format, events [][]byte) (*parsed, error) {
 			return nil, err
 		}
 	}
-	return s.finish(), nil
+	return s.finish()
 }
 
 // data adds one event as it arrived: a JSON document, or text. An event
@@ -1245,7 +1451,7 @@ func (s *stream) data(data []byte) error {
 }
 
 // finish turns what the events added up to into segments and calls.
-func (s *stream) finish() *parsed {
+func (s *stream) finish() (*parsed, error) {
 	p := s.p
 	for _, path := range s.order {
 		if t := s.text[path].String(); strings.TrimSpace(t) != "" {
@@ -1263,13 +1469,13 @@ func (s *stream) finish() *parsed {
 			continue
 		}
 		a := c.args.String()
-		b, _ := json.Marshal(parseArgs(a))
+		b, _ := json.Marshal(p.parseArgs(a))
 		if k := c.server + "\x00" + c.name + "\x00" + string(b); seen[k] {
 			continue // also present as a complete call in a final event
 		} else {
 			seen[k] = true
 		}
-		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, args: parseArgs(a)})
+		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, args: p.parseArgs(a)})
 		if a != "" {
 			p.segments = append(p.segments, segment{dir: domain.DirectionToolCall, text: a})
 		}
@@ -1277,7 +1483,7 @@ func (s *stream) finish() *parsed {
 	if s.raw.Len() > 0 {
 		p.segments = append(p.segments, segment{dir: s.dir(), text: s.raw.String()})
 	}
-	return p
+	return p, p.ambiguousArgs()
 }
 
 // usage keeps the largest counts seen. The events of one stream report the
@@ -1308,6 +1514,7 @@ func (s *stream) event(ev any) {
 		p.responseDoc(ev)
 		return
 	}
+	p.hostedResults(ev) // B154: provider-run tool results in the event
 	m := obj(ev)
 	if m == nil {
 		p.findCalls(ev)
@@ -1332,14 +1539,17 @@ func (s *stream) event(ev any) {
 		ci := strconv.Itoa(intOf(cm["index"]))
 		for _, tc := range arr(delta["tool_calls"]) {
 			tm := obj(tc)
-			fn := obj(tm["function"])
+			fn, argsKey := obj(tm["function"]), "arguments"
+			if fn == nil {
+				fn, argsKey = obj(tm["custom"]), "input" // B147: {"type":"custom","custom":{name,input}}
+			}
 			sc := s.call("chat/" + ci + "/" + strconv.Itoa(intOf(tm["index"])))
-			s.fragment(sc, fn, "name", "arguments")
+			s.fragment(sc, fn, "name", argsKey)
 			p.skipTree(tc)
 		}
-		if fc := obj(delta["function_call"]); fc != nil {
+		if fc := obj(delta[keyFunctionCall]); fc != nil {
 			s.fragment(s.call("chat/"+ci+"/fc"), fc, "name", "arguments")
-			p.skipTree(delta["function_call"])
+			p.skipTree(delta[keyFunctionCall])
 		}
 	}
 	// Anthropic: tool_use blocks start with a name; input arrives as JSON deltas.

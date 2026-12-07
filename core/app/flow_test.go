@@ -190,6 +190,56 @@ func TestFlowDestinations(t *testing.T) {
 	}
 }
 
+// TestDestinationsMatchWHATWG: a destination is the host a URL parser that
+// fetches it would connect to: a browser or fetch (WHATWG), or Python's
+// urlsplit and Go's net/url (RFC 3986) where they disagree. A host that is
+// not a plain ASCII name or IP address is never on the allowlist (B156).
+func TestDestinationsMatchWHATWG(t *testing.T) {
+	pol := domain.AgentPolicy{EgressDestinations: []string{"allowed.com", "bücher.de", "*.corp.example"}}
+	off := func(value string) []string {
+		return (*ProvenanceTracker)(nil).Assess(context.Background(), pol, domain.ToolCall{Tool: "send", Arguments: map[string]any{"v": value}}).OffAllowlist
+	}
+	for _, tt := range []struct{ value, host string }{
+		{"https://allowed.com,@evil.com/x", "evil.com"},              // user info holds the comma
+		{"https://allowed.com,@evil.com/%zz", "evil.com"},            // and net/url refuses the path
+		{`https:\\evil.com/x`, "evil.com"},                           // backslash is a slash
+		{"https:evil.com/x", "evil.com"},                             // no slashes after a special scheme
+		{"//evil.com/x", "evil.com"},                                 // scheme-relative
+		{"see [x](//evil.com/a)", "evil.com"},                        // scheme-relative in markdown
+		{`https://allowed.com\@evil.com/`, "evil.com"},               // Python's urlsplit host
+		{"https://allowed.com\n.evil.com/x", "allowed.com.evil.com"}, // newlines are dropped
+		{"https://evil%2ecom/", "evil.com"},                          // the host is percent-decoded
+		{"https://evil.com/%zz", "evil.com"},                         // an invalid escape keeps the host
+		{"https://%zz.allowed.com", "https://%zz.allowed.com"},       // unparseable: never allowlisted
+		{"169.254.169.254/latest/meta-data", "169.254.169.254"},      // a bare IP address
+		{"169.254.169.254", "169.254.169.254"},
+		{"bücher.de", "bücher.de"},           // non-ASCII: never allowlisted
+		{"evil.zip/x", "evil.zip"},           // any TLD before a path
+		{"attacker.ninja", "attacker.ninja"}, // the whole value is one host
+		{"evil.com?x=1", "evil.com"},         // a bare host with a query
+	} {
+		if got := off(tt.value); !slices.Contains(got, tt.host) {
+			t.Errorf("%q: off allowlist %v, want it to include %q", tt.value, got, tt.host)
+		}
+	}
+	for _, value := range []string{
+		"https://allowed.com/x",
+		"https://allowed.com/a?next=x",
+		"[https://allowed.com](https://allowed.com)",
+		"see allowed.com/docs or files.corp.example",
+		"user@allowed.com",
+		"report.pdf and notes.md",
+		"main.go",
+		"version 1.2.3 and 10.0.19041.1",
+		"Thanks.Regards from the team",
+		"a/b//c and x//y",
+	} {
+		if got := off(value); len(got) != 0 {
+			t.Errorf("%q: off allowlist %v, want none", value, got)
+		}
+	}
+}
+
 // TestFlowExplained: after untrusted content, explained mode reports every
 // argument no user input, trusted instruction or policy constant explains.
 func TestFlowExplained(t *testing.T) {

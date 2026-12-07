@@ -178,18 +178,25 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	return ev
 }
 
-// CloudEvent event types (docs/architecture.md).
+// CloudEvent event types (docs/architecture.md, docs/c4-model.md#events).
 const (
 	TypeFinding = "dev.cigua.finding.v1"
-	TypeVerdict = "dev.cigua.verdict.v1"
 	// TypeDecision carries a domain.DecisionEvent (ADR-0029) from the guard
 	// to the worker's store. It is internal to Cigua, not an interchange
 	// format (ADR-0020): findings stay OCSF.
-	TypeDecision          = "dev.cigua.decision.v1"
+	TypeDecision      = "dev.cigua.decision.v1"
+	TypeScanRequested = "dev.cigua.scan.requested.v1"
+	TypeAlertFired    = "dev.cigua.alert.fired.v1" // a domain.Alert (ADR-0030)
+)
+
+// Reserved event types: the names are kept so no other meaning takes them,
+// but nothing emits them yet, so a consumer that subscribes gets nothing.
+// Emitting one is a contract change: update docs/architecture.md and
+// docs/c4-model.md in the same change.
+const (
+	TypeVerdict           = "dev.cigua.verdict.v1"
 	TypeAssetDiscovered   = "dev.cigua.asset.discovered.v1"
-	TypeScanRequested     = "dev.cigua.scan.requested.v1"
 	TypeCampaignCompleted = "dev.cigua.campaign.completed.v1"
-	TypeAlertFired        = "dev.cigua.alert.fired.v1" // a domain.Alert (ADR-0030)
 	TypeTrustChanged      = "dev.cigua.trust.changed.v1"
 )
 

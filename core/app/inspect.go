@@ -111,15 +111,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 
 	var dets []domain.Detection
 	var failed []string
-	byDetector := map[string]ports.DetectResult{}
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
 			if !errors.Is(o.err, errLateAnswer) {
 				continue
 			}
-		} else {
-			byDetector[o.name] = o.result
 		}
 		for _, d := range o.result.Detections {
 			if d.Detector == "" {
@@ -191,14 +188,17 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		}
 	}
 	if v.Action == domain.ActionRedact {
-		v.Redacted = maskSpans(c.Body, dets, fired)
-		if v.Redacted == nil {
-			v.Redacted = pickRedaction(byDetector, fired)
+		// Redaction is the guard's (ADR-0046): it masks the fired spans
+		// itself and never forwards a detector's redacted body. A fired
+		// detection with no span cannot be masked, and a body a plugin
+		// rewrote cannot show it removed the match, so the content is blocked.
+		if spans, all := firedSpans(c.Body, dets, fired); all {
+			v.Redacted = maskSpans(c.Body, spans)
 		}
 		if v.Redacted == nil {
-			// No detector could redact: never pass unredacted content through.
+			// The redaction cannot be honoured: never pass unredacted content through.
 			v.Action = domain.ActionBlock
-			v.Reasons = append(v.Reasons, "redaction requested but no detector returned redacted content")
+			v.Reasons = append(v.Reasons, "redaction requested but a fired detection has no span the guard can mask")
 		}
 	}
 	if err := uc.Sessions.Record(ctx, turn, c, dets, v); err != nil {
@@ -335,21 +335,6 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 	}
 }
 
-func pickRedaction(byDetector map[string]ports.DetectResult, fired map[string]bool) []byte {
-	for _, name := range sortedKeys(byDetector) {
-		r := byDetector[name]
-		if len(r.Redacted) == 0 {
-			continue
-		}
-		for _, d := range r.Detections {
-			if fired[string(d.ID)] {
-				return r.Redacted
-			}
-		}
-	}
-	return nil
-}
-
 // withProfileAttributes returns a copy of attrs with the attributes the
 // profile owns: topics (a caller-supplied value wins, for per-request topic
 // checks) and the exfiltration allowlist (always the profile's, so a caller
@@ -380,27 +365,40 @@ func attrs(m map[string]string) map[string]any {
 	return out
 }
 
-// maskSpans replaces the spans of fired detections with "[REDACTED]". It
-// returns nil when a fired detection has no spans (cannot be localized).
-func maskSpans(body []byte, dets []domain.Detection, fired map[string]bool) []byte {
-	mask := make([]bool, len(body))
-	any := false
+// firedSpans returns the non-empty spans of the fired detections, clipped
+// to the body, and whether every fired detection has one (can be masked).
+// Spans are UTF-8 byte offsets into the body, [start, end).
+func firedSpans(body []byte, dets []domain.Detection, fired map[string]bool) ([]domain.Span, bool) {
+	var spans []domain.Span
+	all := true
 	for _, d := range dets {
 		if !fired[string(d.ID)] {
 			continue
 		}
-		if len(d.Spans) == 0 {
-			return nil
-		}
+		has := false
 		for _, s := range d.Spans {
-			for i := max(0, s.Start); i < min(len(body), s.End); i++ {
-				mask[i] = true
-				any = true
+			s.Start, s.End = max(0, s.Start), min(len(body), s.End)
+			if s.Start < s.End {
+				spans = append(spans, s)
+				has = true
 			}
 		}
+		all = all && has
 	}
-	if !any {
+	return spans, all
+}
+
+// maskSpans replaces the spans with "[REDACTED]". It returns nil when there
+// is no span (nothing can be masked).
+func maskSpans(body []byte, spans []domain.Span) []byte {
+	if len(spans) == 0 {
 		return nil
+	}
+	mask := make([]bool, len(body))
+	for _, s := range spans {
+		for i := s.Start; i < s.End; i++ {
+			mask[i] = true
+		}
 	}
 	out := make([]byte, 0, len(body))
 	in := false

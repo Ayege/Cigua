@@ -147,8 +147,11 @@ type SuppressionStore interface {
 }
 
 // AlertNotifier delivers a fired alert to one configured channel (webhook,
-// Slack, PagerDuty, CloudEvents). An alert that no channel accepted is
-// retried at the next evaluation.
+// Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow, CloudEvents).
+// A failed delivery is retried per channel with backoff, up to a fixed number
+// of attempts. Notify returns a *domain.AlertDeliveryError to say the channel
+// may hold the alert anyway (Unknown: it is not sent again) or how long to
+// wait (RetryAfter); any other error is retried.
 type AlertNotifier interface {
 	Notify(ctx context.Context, channel string, a domain.Alert) error
 }

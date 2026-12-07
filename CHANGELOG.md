@@ -47,6 +47,113 @@ closed list of 2026-12-06).
   now escapes, and `TestEscEscapes` checks that it does (B203). CI runs
   `hack/chart-netpol-test.sh`.
 
+### Security (hardening review medium fixes, 2026-12-06)
+
+Each fix has a test that fails without it ([backlog](docs/backlog.md),
+closed list of 2026-12-06, medium fixes).
+
+- Replies: a reply that claims JSON but is not strict JSON (`NaN`, trailing
+  bytes, UTF-16/32) is refused with 502 instead of being inspected as text;
+  one leading BOM is skipped. A raw-text MCP reply is a tool result (B144).
+  SSE lines end at CRLF, LF or a bare CR and a leading BOM is stripped, in
+  the parser and in the windowed boundary finder (B145). A JSON document
+  labelled `text/event-stream` is read as a document (B146).
+- Tool calls: Chat `custom` tool calls, streamed or not, are authorized. The
+  nameless Responses built-ins are authorized as `local_shell`, `shell`,
+  `computer` and `apply_patch` (B147). A protocol key repeated in another
+  case or with a NUL is a duplicate and the body is refused (B148).
+- Flow control: provider-run tool results (Anthropic `*_tool_result`,
+  Responses `mcp_call`, `file_search_call` and `code_interpreter_call`
+  output, Gemini grounding metadata) are untrusted in responses, streams and
+  history (B154, labelling part). Role-less Responses history items carry
+  the model origin and never explain a value (B155).
+- Destinations: one URL reader for flow control and the exfiltration
+  detector reads hosts as WHATWG and RFC 3986 parsers do, so
+  `https://a.com,@evil.com`, `https:\\evil.com`, `//evil.com`, bare IPv4
+  addresses and `evil.zip/x` are seen, and a host that is not a plain ASCII
+  name or IP address never matches an allowlist (B156). `FuzzDestinations`
+  runs in `make fuzz`.
+- Approvals: numbers keep their digits (`json.Number`) in the guard and the
+  Scan API, so integers above 2^53 no longer share an approval hash; an
+  `arguments` string with a repeated key is refused (B159).
+- Plugins: replies with an undeclared id or a span outside the content are
+  plugin failures; scores are clamped and messages capped at 512 bytes. The
+  guard masks spans itself and never forwards a plugin's redacted body
+  (B179). Spans are UTF-8 byte offsets; `cigua plugin verify` checks the unit
+  (`span.utf8.<id>`), and the Python SDK adds `Request.text_spans` (B180,
+  [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md) amendment).
+- Model scanning: the pickle scanner models the stack and memo, so a decoy
+  string no longer hides a global (B196). What it cannot read (oversize,
+  encrypted or broken members and archives, cut streams, deep nesting,
+  unreadable files, a missing target) is a high "not scanned" finding;
+  raw tensor storage too large to read is still skipped (B197). The
+  modelscan wrapper reports skipped files, errors and unexpected exit codes,
+  and picklescan runs with `--strict` (B198).
+
+### Security (follow-ups to the medium fixes, 2026-12-07)
+
+- The modelscan plugin image installs `modelscan[h5py,tensorflow]==0.8.8`
+  with TensorFlow 2.22.0 and h5py 3.14.0, so `.h5`, `.keras` and SavedModel
+  files are scanned (a Keras Lambda layer is reported) instead of failing as
+  DEPENDENCY errors (B211).
+- Feedback with a masking detector masks the detector's spans itself and
+  refuses a case where a match has no span; the plugin's redacted text is
+  never stored (B212).
+- The pickle scanner reads every concatenated gzip, zlib, bz2 and xz
+  stream, as `gzip.open`, `bz2.open`, `lzma.open` and joblib do, so a benign
+  first stream no longer hides the next, and the decompression bound covers
+  all of them. `.json` files of any size are checked for Keras Lambda layers
+  (a config padded past 16 MiB was skipped). The picklescan wrapper reports
+  "could not parse" for a file a pickle loader reads (pickle, joblib,
+  NumPy or PyTorch extension, or a protocol 2+ header) and an unreadable zip
+  member as high "not scanned"; other unparsed files (ONNX external data,
+  GGML `.bin`) are one info record (B213).
+- Found while closing B211–B213. `pickletools` reads INT and LONG
+  arguments in base 10 and `pickle.loads` in base 0, so a pickle that
+  starts with `I0x1` stopped both Cigua's walk and picklescan before a
+  global that loading reaches. The pickle scanner reads those numbers as
+  the unpickler does (`ParserParityTest` checks the walk accepts what
+  `pickle.loads` accepts), and walks a model file whose first byte is any
+  opcode that can start a pickle, counting only named globals there (none
+  in 30,000 synthetic weight files). The picklescan wrapper fails closed
+  on that error, and CI runs its tests against the pinned picklescan.
+- The modelscan image could not be built: modelscan 0.8.8 requires Python
+  below 3.13 and the image used 3.13. It now uses 3.12, and
+  `make plugin-images` builds the modelscan and picklescan images.
+
+### Fixed (easy backlog items, 2026-12-07)
+
+- Red-team targets never follow a redirect: a 3xx reply stops the campaign
+  as an unusable target, so a probe, its signature and custom key headers
+  (`api-key`, `x-api-key`, `x-goog-api-key`) never reach a host you did not
+  name. The error shows the `Location` without its query string (B72).
+- `cigua redteam profile` stops with `target unusable` and exit code 2 when
+  the target answers 401, 404, 405, 407, 410 or a redirect, instead of
+  asking every question and exiting 0 (B75).
+- A broker error no longer reaches the agent: the guard logs it with the
+  route, agent and audience and returns the fixed reason "no upstream
+  credential for this route" (B168).
+- `Admit` refuses an artifact digest that is not `sha256:` followed by 64
+  lowercase hex characters (B175).
+- Every HTTP server Cigua runs (guard, broker, worker and store, console)
+  closes idle keep-alive connections after 2 minutes (B121). The Python `CiguaScan`
+  client has `close()` and works in a `with` block (B122).
+- On shutdown the guard records quarantine releases still queued, waiting
+  at most 10 seconds, before the publishers close (B84).
+- The cloud-guardrails Model Armor backend no longer claims CG-PI-002
+  (jailbreak): its one injection and jailbreak filter is reported as
+  CG-PI-001, or CG-PI-003 for tool results (B95).
+- `cigua scan` and `cigua ci` name a failed scanner once, with the path and
+  the cause, and `cigua ci` exits 2 when the findings table cannot be
+  written (B133, in part).
+- The admission e2e pins cosign v3.1.6 instead of `@latest` (B52).
+- Docs and comments: the `kind` field lists `alert_delivered` and
+  `alert_delivery_failed` (B100); the `AlertNotifier` comment describes
+  per-channel retries and `AlertDeliveryError` (B101); the credentials status
+  box is current (B135); the event types nothing emits yet
+  (`verdict.v1`, `asset.discovered.v1`, `campaign.completed.v1`,
+  `trust.changed.v1`) are marked reserved (B215).
+
 ### Changed (may need action on upgrade)
 
 - An application that called the Scan API with an approver key must use an
@@ -70,6 +177,64 @@ closed list of 2026-12-06).
   Gateway's Gateway namespace mode, or another gateway), set
   `guard.networkPolicy.extprocFrom`, or ext_proc calls are dropped. The
   chart fails when that list is empty.
+- Upstream replies that are not strict JSON (`NaN`, trailing bytes, UTF-16)
+  now get 502. A body or `arguments` string with a case-variant or repeated
+  protocol key is refused.
+- The nameless Responses built-in tools are authorized as `local_shell`,
+  `shell`, `computer` and `apply_patch`: add allow rules under these names
+  if your agents use them.
+- After a provider-run tool (web fetch, code execution, remote MCP) returns,
+  the session is untrusted, so egress and privileged calls may need approval.
+- Egress after untrusted content: more destinations are seen (bare IPs,
+  `//host`, any TLD before a path), and a host written in Unicode never
+  matches `flow.egressDestinations`.
+- An approval no longer covers a call whose numbers are written differently
+  (`98.70` and `98.7`), and approvals pending at upgrade for such calls are
+  asked again.
+- A detector that returns `redacted_content` without spans now gets the
+  content blocked, not forwarded. A plugin reply with an id it did not
+  declare in `Describe`, or a bad span, fails the call and applies the
+  route's failure mode. Python plugins that match on `req.text` must convert
+  spans with `req.text_spans`; plugins that match `req.content` bytes need no
+  change.
+- Model scans fail on files the scanner could not read, which passed before.
+  Build the modelscan image with `make plugin-images`. It now uses Python
+  3.12 (it could not be built on 3.13) and installs TensorFlow: the arm64
+  image is 2.3 GB (the x86_64 TensorFlow wheel alone is 606 MiB), and
+  Keras, HDF5 and SavedModel files are scanned instead of failing. The
+  picklescan plugin now fails on a `.pkl`, `.joblib`, `.npy`, `.pt`,
+  `.pth` or `.ckpt` file, or a pickle-headed file, that picklescan could
+  not parse, and on any file where it stopped at a number only the
+  unpickler reads (`I0x10`).
+- A feedback masking detector must report spans for its matches; a match
+  without a span refuses the case.
+- A red-team target behind a redirect now fails as unusable: point
+  `--target` at the final URL.
+- The SIEM collector configs name the receiver `webhook_event` (collector
+  0.166.0 deprecates `webhookevent`). A config of your own layered on
+  `deploy/otel/siem/base.yaml` must use `receivers: [webhook_event]`.
+- With Model Armor as the only cloud backend, `--require-coverage` no
+  longer counts CG-PI-002 as covered; enable another detector for it.
+
+### Documentation (C4 model, 2026-12-07)
+
+- New [C4 model](docs/c4-model.md), checked against the code: system
+  context; containers with ports, protocols, keys and the CloudEvents each
+  emits; components of the engine (every port with its adapters) and of the
+  guard, broker, operator, store, worker, console and CLI; the runtime
+  decision path as a class diagram; dynamic views (inline request, tool call
+  driven by untrusted content, model admission, red-team campaign, finding to
+  alert and SIEM, credential minting); the Helm deployment with its
+  NetworkPolicies; and the threat model's trust boundaries placed on it.
+- `docs/architecture.md` links to it in place of the old container view,
+  which was wrong in places: OPA runs in process rather than as a container,
+  the operator consumes no events, `cigua-store` is the `cigua-worker` binary
+  with `-store-dir`, and the guard reaches the store only through `K_SINK`.
+  The CRD list now names the guard-state kinds, and the events list says
+  which types are emitted.
+- Backlog B214 to B216: `ports.AssetStore` has no adapter, four declared
+  event types are never emitted, and the chart cannot turn on the guard's
+  audit log.
 
 ### Documentation (hardening review, 2026-12-04)
 

@@ -18,6 +18,6 @@ exporters:
 service:
   pipelines:
     logs/sentinel:
-      receivers: [webhookevent]
+      receivers: [webhook_event]
       processors: [memory_limiter]
       exporters: [azuremonitor]

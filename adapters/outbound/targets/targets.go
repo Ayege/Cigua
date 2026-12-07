@@ -44,7 +44,10 @@ func (o Options) client() *http.Client {
 	if t == 0 {
 		t = 60 * time.Second
 	}
-	return &http.Client{Timeout: t}
+	// Redirects are not followed: Go would turn the POST into a GET and send
+	// custom key headers (api-key, x-api-key, x-goog-api-key) to the new host
+	// (B72). A redirect makes the target unusable instead (postSigned).
+	return &http.Client{Timeout: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 const (
@@ -64,8 +67,8 @@ func (o Options) post(ctx context.Context, url string, body any, extra map[strin
 
 // postSigned is post with a signer that runs last, over the exact bytes
 // sent (AWS SigV4). It is the one place that reads the HTTP status: 408, 429,
-// 5xx and transport errors are retried; 401, 404, 405, 407 and 410 wrap
-// ports.ErrTargetUnusable.
+// 5xx and transport errors are retried; 401, 404, 405, 407, 410 and every
+// redirect wrap ports.ErrTargetUnusable.
 func (o Options) postSigned(ctx context.Context, url string, body any, extra map[string]string, sign func(*http.Request, []byte)) ([]byte, bool, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
@@ -87,6 +90,8 @@ func (o Options) postSigned(ctx context.Context, url string, body any, extra map
 			err, wait = o.statusError(resp), resp.retryAfter
 		case unusable[resp.status]:
 			return nil, false, fmt.Errorf("%w: %w", ports.ErrTargetUnusable, o.statusError(resp))
+		case resp.status >= 300 && resp.status < 400:
+			return nil, false, fmt.Errorf("%w: %w", ports.ErrTargetUnusable, redirectError(resp))
 		default:
 			if text, ok := o.refusal(resp); ok {
 				return []byte(text), false, nil
@@ -134,6 +139,18 @@ type response struct {
 	status     int
 	body       []byte
 	retryAfter time.Duration
+	location   string // Location header of a redirect
+}
+
+// redirectError names where a target redirects, without the query string
+// (it may hold a token), so the operator can set the final URL.
+func redirectError(r response) error {
+	where := "no Location"
+	if u, err := neturl.Parse(r.location); err == nil && r.location != "" {
+		u.RawQuery, u.Fragment, u.User = "", "", nil
+		where = u.String()
+	}
+	return fmt.Errorf("target redirects (HTTP %d to %s): set the final URL; redirects are not followed, so credentials never go to another host", r.status, where)
 }
 
 func (o Options) send(ctx context.Context, client *http.Client, url string, b []byte, extra map[string]string, sign func(*http.Request, []byte)) (response, error) {
@@ -160,7 +177,8 @@ func (o Options) send(ctx context.Context, client *http.Client, url string, b []
 	if err != nil {
 		return response{}, err
 	}
-	return response{status: resp.StatusCode, body: out, retryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now())}, nil
+	return response{status: resp.StatusCode, body: out, retryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now()),
+		location: resp.Header.Get("Location")}, nil
 }
 
 // refusal returns the reply text when a 4xx reply is the target blocking the

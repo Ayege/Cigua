@@ -1,0 +1,234 @@
+"""Tests for wrap.py. The upstream tools are not run: subprocess.run is replaced
+by a fake that writes the report the pinned version would write."""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(__file__))
+import wrap  # noqa: E402
+
+TARGET = ""  # a model directory; it exists, so report paths are joined to it
+
+
+def setUpModule():
+    global TARGET
+    TARGET = tempfile.mkdtemp()
+
+
+def tearDownModule():
+    shutil.rmtree(TARGET, ignore_errors=True)
+
+
+def modelscan_report(issues=(), errors=(), skipped=(), show_skipped=True):
+    """A modelscan 0.8.8 JSON report (modelscan.py _generate_results)."""
+    summary = {"total_issues": len(issues), "scanned": {"total_scanned": 1}}
+    if show_skipped:  # reports.py deletes summary.skipped without --show-skipped
+        summary["skipped"] = {"total_skipped": len(skipped), "skipped_files": list(skipped)}
+    return {"summary": summary, "issues": list(issues), "errors": list(errors)}
+
+
+class WrapTest(unittest.TestCase):
+    def run_tool(self, tool, returncode=0, report=None, stdout=""):
+        calls = []
+
+        def fake_run(args, **kw):
+            calls.append(args)
+            if report is not None and "-o" in args:
+                with open(args[args.index("-o") + 1], "w") as f:
+                    json.dump(report, f)
+            return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="boom")
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(wrap.subprocess, "run", fake_run), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = getattr(wrap, tool)(TARGET)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        return rc, findings, calls
+
+    def not_scanned(self, findings):
+        return [f for f in findings if f["severity"] == "high" and "not_scanned" in f.get("attributes", {})]
+
+
+class ModelscanTest(WrapTest):
+    def test_asks_for_the_skipped_list(self):
+        _, _, calls = self.run_tool("modelscan", report=modelscan_report())
+        self.assertIn("--show-skipped", calls[0])
+
+    def test_skipped_files_are_not_scanned(self):
+        skipped = [{"category": "MAGIC_NUMBER", "description": "Invalid magic number", "source": "evil.bin"},
+                   {"category": "BAD_ZIP", "description": "Skipping zip file due to error: x", "source": "m.zip"},
+                   {"category": "NOT_IMPLEMENTED", "description": "Scanning of .npz files is not implemented yet",
+                    "source": "a.npz"}]
+        rc, findings, _ = self.run_tool("modelscan", report=modelscan_report(skipped=skipped))
+        self.assertEqual(rc, 0)
+        got = self.not_scanned(findings)
+        self.assertEqual(sorted(f["location"] for f in got),
+                         [os.path.join(TARGET, n) for n in ("a.npz", "evil.bin", "m.zip")])
+        self.assertEqual(got[0]["detection_id"], "CG-SC-001")
+
+    def test_unsupported_file_types_are_info(self):
+        # Every non-model file (README.md, tokenizer.json) is SCAN_NOT_SUPPORTED:
+        # reported once, as info, so it does not fail the gate on its own.
+        skipped = [{"category": "SCAN_NOT_SUPPORTED", "description": "Model Scan did not scan file", "source": n}
+                   for n in ("README.md", "tokenizer.json")]
+        _, findings, _ = self.run_tool("modelscan", report=modelscan_report(skipped=skipped))
+        self.assertEqual([f["severity"] for f in findings], ["info"])
+        self.assertEqual(findings[0]["attributes"]["count"], "2")
+
+    def test_errors_fail_closed(self):
+        # modelscan exits 3, not 2, when its only model raised: errors must fail on their own.
+        errors = [{"category": "MODEL_SCAN", "description": "scanner raised", "source": "m.pkl"}]
+        _, findings, _ = self.run_tool("modelscan", returncode=3, report=modelscan_report(errors=errors))
+        got = self.not_scanned(findings)
+        self.assertEqual([f["location"] for f in got], [os.path.join(TARGET, "m.pkl")])
+
+    def test_unexpected_exit_codes(self):
+        for code in (2, 4, -9):
+            rc, findings, _ = self.run_tool("modelscan", returncode=code, report=modelscan_report())
+            self.assertEqual(rc, 0, code)
+            self.assertTrue(self.not_scanned(findings), code)
+        for code in (0, 1):
+            _, findings, _ = self.run_tool("modelscan", returncode=code, report=modelscan_report())
+            self.assertEqual(findings, [], code)
+        # 3: no file modelscan supports. Its skips and errors carry the verdict.
+        _, findings, _ = self.run_tool("modelscan", returncode=3, report=modelscan_report())
+        self.assertEqual([f["severity"] for f in findings], ["info"])
+
+    def test_report_without_skipped_list_fails_closed(self):
+        _, findings, _ = self.run_tool("modelscan", report=modelscan_report(show_skipped=False))
+        self.assertTrue(self.not_scanned(findings))
+
+    def test_no_report_is_a_scanner_failure(self):
+        rc, findings, _ = self.run_tool("modelscan", returncode=2, report=None)
+        self.assertEqual((rc, findings), (1, []))
+
+    def test_issues_still_reported(self):
+        issue = {"description": "Use of unsafe operator 'system' from module 'posix'", "operator": "system",
+                 "module": "posix", "source": "m.pkl", "scanner": "modelscan.scanners.PickleUnsafeOpScan",
+                 "severity": "CRITICAL"}
+        _, findings, _ = self.run_tool("modelscan", returncode=1, report=modelscan_report(issues=[issue]))
+        self.assertEqual([(f["severity"], f["evidence"]) for f in findings], [("critical", "posix.system")])
+
+
+class PicklescanTest(WrapTest):
+    def test_runs_strict(self):
+        _, _, calls = self.run_tool("picklescan")
+        self.assertIn("--strict", calls[0])
+
+    def test_promoted_imports_are_high(self):
+        # picklescan 1.0.5 scanner.py: dangerous imports, and (with --strict)
+        # imports outside its safe list promoted to dangerous.
+        stdout = ("/models/m/a.pkl: dangerous import 'posix system' FOUND\n"
+                  "/models/m/b.pkl: dangerous import 'mypkg Net' FOUND (promoted by --strict)\n")
+        rc, findings, _ = self.run_tool("picklescan", returncode=1, stdout=stdout)
+        self.assertEqual(rc, 0)
+        self.assertEqual([(f["location"], f["severity"], f["evidence"]) for f in findings],
+                         [("/models/m/a.pkl", "critical", "posix.system"), ("/models/m/b.pkl", "high", "mypkg.Net")])
+
+    def test_scan_error_is_a_scanner_failure(self):
+        rc, _, _ = self.run_tool("picklescan", returncode=2)
+        self.assertEqual(rc, 1)
+
+    def write(self, name, data):
+        p = os.path.join(TARGET, name)
+        with open(p, "wb") as f:
+            f.write(data)
+        self.addCleanup(os.remove, p)
+        return p
+
+    def test_unparsable_pickles_are_not_scanned(self):
+        # picklescan 1.0.5 scanner.py scan_pickle_bytes logs this and counts
+        # the file as scanned and clean. A file a pickle loader reads (by
+        # extension, or by a protocol 2+ header) fails closed; other .bin and
+        # .data files (ONNX external data, GGML) are one info record.
+        pkl = self.write("model.pkl", b"\x12junk")
+        hdr = self.write("weights.bin", b"\x80\x04\xff\xff")
+        onnx = self.write("model.onnx.data", b"\x00\x00\x80\x3f" * 4)
+        ggml = self.write("ggml.bin", b"lmgg\x01\x00")
+        pt = self.write("m.pt", b"PK\x03\x04")
+        stdout = "".join(f"WARNING: could not parse {p} as pickle: at position 0, opcode b'\\x12' unknown\n"
+                         for p in (pkl, hdr, onnx, ggml, f"{pt}:archive/data.pkl", f"{pt}:archive/data/0"))
+        rc, findings, _ = self.run_tool("picklescan", stdout=stdout)
+        self.assertEqual(rc, 0)
+        got = [(f["location"], f.get("attributes", {}).get("member", "")) for f in self.not_scanned(findings)]
+        self.assertEqual(got, [(pkl, ""), (hdr, ""), (pt, "archive/data.pkl")])
+        info = [f for f in findings if f["severity"] == "info"]
+        self.assertEqual(len(info), 1)
+        self.assertEqual(info[0]["attributes"]["count"], "3")
+
+    def test_unreadable_zip_members_are_not_scanned(self):
+        # The line picklescan 1.0.5 prints for a member whose local header is
+        # damaged (RealPicklescanTest makes one); it skips the member.
+        pt = self.write("bad.pt", b"PK\x03\x04")
+        stdout = f"Invalid file archive/data.pkl in zip archive {pt}: Bad magic number for file header\n"
+        _, findings, _ = self.run_tool("picklescan", stdout=stdout)
+        got = [(f["location"], f["attributes"]["member"]) for f in self.not_scanned(findings)]
+        self.assertEqual(got, [(pt, "archive/data.pkl")])
+
+    def test_number_the_loader_reads_fails_closed(self):
+        # pickletools (and so picklescan) reads INT in base 10; pickle.loads
+        # reads base 0, so after "I0x10" loading goes on where the scan
+        # stopped. A literal no base parses (raw weights) stays info.
+        hexint = self.write("hexint.bin", b"I0x10\n.")
+        noise = self.write("noise.data", b"I\x8f\x12\n")
+        stdout = (f"WARNING: could not parse {hexint} as pickle: invalid literal for int() with base 10: b'0x10'\n"
+                  f"WARNING: could not parse {noise} as pickle: invalid literal for int() with base 10: "
+                  "b'\\x8f\\x12'\n")
+        _, findings, _ = self.run_tool("picklescan", stdout=stdout)
+        self.assertEqual([f["location"] for f in self.not_scanned(findings)], [hexint])
+        self.assertEqual([f["attributes"]["count"] for f in findings if f["severity"] == "info"], ["1"])
+
+
+def bad_header_zip() -> bytes:
+    """A PyTorch-style zip whose member has a damaged local header (the
+    central directory is intact), which picklescan 1.0.5 cannot open."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("archive/data.pkl", b"\x80\x02}q\x00.")
+    data = bytearray(b.getvalue())
+    data[:4] = b"PK\x00\x00"
+    return bytes(data)
+
+
+@unittest.skipUnless(shutil.which("picklescan"), "picklescan is not installed (CI installs the pinned version)")
+class RealPicklescanTest(unittest.TestCase):
+    """Runs the pinned picklescan for real, so a release that changes what it
+    prints fails here rather than passing files silently."""
+
+    def test_real_output(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        files = {
+            "evil.pkl": b"cos\nsystem\n(S'echo hi'\ntR.",  # scanned, never loaded
+            "junk.pkl": b"\x12junk",
+            "hexint.bin": b"I0x10\n.",
+            "model.onnx.data": b"\x00\x00\x80\x3f" * 4,
+            "bad.pt": bad_header_zip(),
+        }
+        for name, data in files.items():
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.picklescan(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        sev = {(os.path.basename(f["location"]), f.get("attributes", {}).get("member", "")): f["severity"]
+               for f in findings if f["location"] != d}
+        self.assertEqual(sev, {("evil.pkl", ""): "critical", ("junk.pkl", ""): "high", ("hexint.bin", ""): "high",
+                               ("bad.pt", "archive/data.pkl"): "high"})
+        info = [f for f in findings if f["location"] == d]
+        self.assertEqual([(f["severity"], f["attributes"]["count"]) for f in info], [("info", "1")])
+
+
+if __name__ == "__main__":
+    unittest.main()

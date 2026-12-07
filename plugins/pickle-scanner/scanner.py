@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Cigua reference model-file scanner (Scanner plugin, stdlib only).
 
-Walks pickle opcodes with ``pickletools.genops`` and NEVER unpickles or loads
-a model. Files are selected by content, not by name:
+Walks pickle opcodes with ``pickletools``' opcode table (INT and LONG read in
+base 0, as the unpickler reads them) and NEVER unpickles or loads a model.
+The unpickler's stack and memo are modelled from the opcodes' stack
+effects, so STACK_GLOBAL names what is really on the stack; a global it cannot
+resolve is recorded as ``<unknown>``. Files are selected by content, not by name:
 
 * every regular file is sniffed for a protocol 2+ pickle header; protocol 0/1
-  heuristics apply only to model extensions (text files look like protocol 0)
-* gzip, zlib, bz2 and xz/lzma streams are unwrapped (bounded) and sniffed again
+  heuristics apply only to model extensions (text files look like protocol 0),
+  and a model file whose first byte is any opcode that can start a pickle is
+  walked too, counting only named globals
+* gzip, zlib, bz2 and xz/lzma streams are unwrapped (bounded) and sniffed
+  again, every concatenated stream included (as gzip.open and joblib read them)
 * every member of zip archives (PyTorch, Keras) and tar archives (legacy
   ``torch.save``) is scanned the same way
 * NumPy ``.npy`` object arrays (a pickle after the header)
@@ -17,7 +23,10 @@ a model. Files are selected by content, not by name:
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       GGUF template escape
-  CG-SC-001 high      import outside the known-safe list; ONNX path traversal
+  CG-SC-001 high      import outside the known-safe list (including <unknown>);
+                      ONNX path traversal; not scanned (attributes.not_scanned:
+                      too large, encrypted, unreadable, nested too deep): an
+                      unscanned file fails the gate, it is never read as clean
   CG-SC-001 medium    unparseable pickle
   CG-SC-009 info      every import found (input for custom Rego rules)
 
@@ -123,6 +132,9 @@ _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.a
                    "numpy.random.", "numpy.dtypes")
 
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
+MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
+UNKNOWN = "<unknown>"
+_MARK = object()        # a MARK on the modelled stack; None is any value that is not a str
 
 
 def is_dangerous(module: str, name: str) -> bool:
@@ -153,34 +165,115 @@ def is_safe(module: str, name: str) -> bool:
     return False
 
 
-def pickle_globals(data: bytes) -> tuple[list[str], str | None]:
-    """Return (imports, error). Handles concatenated pickles (multiple STOPs)."""
+def _top(stack: list):
+    return stack[-1] if stack and stack[-1] is not _MARK else None
+
+
+def _pop(stack: list):
+    # Real unpicklers never pop through a MARK for a value; underflow (which
+    # they reject) yields an unknown value so the walk goes on looking.
+    return stack.pop() if stack and stack[-1] is not _MARK else None
+
+
+def _effect(op) -> tuple[bool, int, tuple]:
+    """(pops to a MARK, values popped below it or in all, values pushed) from
+    the opcode's documented stack effect (pickletools stack_before/after)."""
+    before, mark = op.stack_before, pickletools.markobject
+    return (mark in before, before.index(mark) if mark in before else len(before),
+            tuple(_MARK if s is mark else None for s in op.stack_after))
+
+
+_EFFECTS = {op.name: _effect(op) for op in pickletools.opcodes}
+
+
+def _stack_effect(stack: list, op) -> None:
+    to_mark, values, pushed = _EFFECTS.get(op.name) or _effect(op)
+    if to_mark:
+        while stack and stack.pop() is not _MARK:  # everything above the topmost MARK, and the MARK
+            pass
+    for _ in range(values):  # with a MARK: the items below it (APPENDS, SETITEMS)
+        _pop(stack)
+    stack.extend(pushed)
+
+
+def _read_number_line(f, long: bool = False):
+    """An INT or LONG argument as the unpickler reads it. pickle.loads parses
+    base 0 (0x10, 0o17, 0b1); pickletools parses base 10 and raises, so a walk
+    on pickletools alone stopped where loading goes on (ParserParityTest)."""
+    s = pickletools.read_stringnl(f, decode=False, stripquotes=False)
+    if long and s.endswith(b"L"):
+        s = s[:-1]
+    if not long and s in (b"00", b"01"):
+        return s == b"01"
+    try:
+        return int(s)
+    except ValueError:
+        return int(s, 0)
+
+
+_READERS = {"decimalnl_short": _read_number_line, "decimalnl_long": lambda f: _read_number_line(f, True)}
+
+
+def genops(stream):
+    """pickletools.genops, with the unpickler's reading of INT and LONG."""
+    while True:
+        pos = stream.tell()
+        code = stream.read(1)
+        op = pickletools.code2op.get(code.decode("latin-1"))
+        if op is None:
+            raise ValueError(f"at position {pos}, opcode {code!r} unknown" if code
+                             else "pickle exhausted before seeing STOP")
+        arg = None if op.arg is None else _READERS.get(op.arg.name, op.arg.reader)(stream)
+        yield op, arg, pos
+        if code == b".":
+            return
+
+
+def pickle_globals(data) -> tuple[list[str], str | None]:
+    """Return (imports, error) for bytes or an mmap (walked in place, any
+    size). Handles concatenated pickles (multiple STOPs).
+
+    The unpickler's stack and memo are modelled, so STACK_GLOBAL names the two
+    values really on the stack. An operand that is not a known str (computed at
+    load time, say) is recorded as <unknown>, which is never on the safe list."""
     found: list[str] = []
-    stream = io.BytesIO(data)
+    stream = data if isinstance(data, mmap.mmap) else io.BytesIO(data)
+    stream.seek(0)
     while stream.tell() < len(data):
-        strings: list[str] = []
-        memo: dict[int, str] = {}
-        memo_next = 0
+        stack: list = []
+        memo: dict[int, object] = {}
         try:
-            for op, arg, _pos in pickletools.genops(stream):
+            for op, arg, _pos in genops(stream):
                 name = op.name
-                if name in STRING_OPS and isinstance(arg, (str, bytes)):
-                    strings.append(arg.decode("latin-1") if isinstance(arg, bytes) else arg)
-                elif name == "MEMOIZE" and strings:
-                    memo[memo_next] = strings[-1]
-                    memo_next += 1
-                elif name in ("PUT", "BINPUT", "LONG_BINPUT") and strings:
-                    memo[int(arg)] = strings[-1]
-                elif name in ("GET", "BINGET", "LONG_BINGET") and int(arg) in memo:
-                    strings.append(memo[int(arg)])
+                if op.proto > MODELLED_PROTOCOL:
+                    found.append(f"{UNKNOWN}.{UNKNOWN}")
+                    _stack_effect(stack, op)
+                elif name in STRING_OPS and isinstance(arg, (str, bytes)):
+                    stack.append(arg.decode("latin-1") if isinstance(arg, bytes) else arg)
+                elif name == "MEMOIZE":  # the index always advances, whatever is on top
+                    memo[len(memo)] = _top(stack)
+                elif name in ("PUT", "BINPUT", "LONG_BINPUT"):
+                    memo[int(arg)] = _top(stack)
+                elif name in ("GET", "BINGET", "LONG_BINGET"):
+                    stack.append(memo.get(int(arg)))
+                elif name == "DUP":
+                    stack.append(_top(stack))
+                elif name == "POP":  # pops a MARK too, as both unpicklers do
+                    if stack:
+                        stack.pop()
                 elif name in ("GLOBAL", "INST"):
                     mod, _, attr = str(arg).partition(" ")
                     found.append(f"{mod}.{attr}")
+                    _stack_effect(stack, op)
                 elif name == "STACK_GLOBAL":
-                    if len(strings) >= 2:
-                        found.append(f"{strings[-2]}.{strings[-1]}")
-                    else:
-                        found.append("<unknown>.<unknown>")
+                    attr, mod = _pop(stack), _pop(stack)
+                    found.append(f"{mod if isinstance(mod, str) else UNKNOWN}.{attr if isinstance(attr, str) else UNKNOWN}")
+                    stack.append(None)
+                elif name in ("EXT1", "EXT2", "EXT4"):  # a global from the copyreg extension registry
+                    found.append(f"<extension>.{arg}")
+                    stack.append(None)
+                else:
+                    _stack_effect(stack, op)
                 if name == "STOP":
                     break
         except Exception as exc:  # malformed or truncated: suspicious by itself
@@ -198,10 +291,18 @@ def split(full: str) -> tuple[str, str]:
     return mod, name
 
 
-def findings_for(location: str, data: bytes, strict: bool = True, member: str = "") -> list[dict]:
+def findings_for(location: str, data, strict: bool = True, member: str = "", named_only: bool = False) -> list[dict]:
     """Findings for one pickle stream. With strict=False (a file selected by
-    sniffing only) a stream that does not parse and imports nothing is ignored."""
+    sniffing only) a stream that does not parse and imports nothing is ignored.
+    With named_only (a model file whose first byte merely could start a
+    pickle), only globals named by known strings count: an extension code or a
+    computed operand fails at load time unless a named global ran first, and
+    raw weights produce them by chance."""
     imports, err = pickle_globals(data)
+    if named_only:
+        imports = [i for i in imports if "<" not in i]
+        if not imports:
+            return []
     if not strict and err and not imports:
         return []
     where = f" (in {member})" if member else ""
@@ -230,9 +331,22 @@ def findings_for(location: str, data: bytes, strict: bool = True, member: str = 
     return out
 
 
+def not_scanned(location: str, reason: str, member: str = "") -> dict:
+    """Content the scanner could not read in full. An unscanned file is not a
+    clean one: high severity fails the default gate (fail closed)."""
+    attrs = {"not_scanned": reason}
+    if member:
+        attrs["member"] = member
+    return {"detection_id": "CG-SC-001", "severity": "high", "location": location,
+            "message": f"not scanned: {reason}" + (f" (in {member})" if member else ""), "attributes": attrs}
+
+
 # --- content sniffing -------------------------------------------------------
 
 LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
+# Every opcode the unpickler accepts first (it takes nothing from the stack),
+# protocol 2+ opcodes without a PROTO header included.
+START_OPS = frozenset(op.code.encode("latin-1") for op in pickletools.opcodes if not op.stack_before and op.code != ".")
 LAMBDA = re.compile(rb'"class_name"\s*:\s*"Lambda"|__lambda__')
 GGUF_TEMPLATE = re.compile(rb"chat_template")
 GGUF_ESCAPE = re.compile(rb"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
@@ -261,29 +375,55 @@ def looks_like_pickle(head: bytes, legacy_ok: bool) -> bool:
     return legacy_ok and head[:1] in LEGACY_FIRST
 
 
-def bounded(decomp, data: bytes):
-    """Decompress at most MAX_DECOMPRESSED bytes; None when it is not a valid stream."""
-    try:
-        out = decomp.decompress(data, MAX_DECOMPRESSED)
-    except Exception:
-        return None
-    return out or None
+def bounded(make, data: bytes, pad: bytes = b"") -> tuple[bytes | None, bool]:
+    """Decompress every concatenated stream, as gzip.open, bz2.open,
+    lzma.open and joblib do, up to MAX_DECOMPRESSED bytes in all. make
+    returns a fresh decompressor; pad is skipped between streams (gzip's zero
+    padding). Returns (output, cut): output is None when data does not start
+    with a valid stream; cut is True when there is more than MAX_DECOMPRESSED
+    bytes, so only the start is scanned. Leftover bytes that are not another
+    stream are ignored, as those loaders ignore or refuse them."""
+    out, rest, first = bytearray(), data, True
+    while rest:
+        room = MAX_DECOMPRESSED - len(out)
+        if room <= 0:
+            return bytes(out), True
+        decomp = make()
+        try:
+            out += decomp.decompress(rest, room)
+        except Exception:
+            if first:
+                return None, False
+            break
+        if not decomp.eof:  # cut at the bound, or a truncated stream
+            return bytes(out) or None, len(out) >= MAX_DECOMPRESSED
+        first = False
+        rest = decomp.unused_data.lstrip(pad) if pad else decomp.unused_data
+    return bytes(out) or None, False
 
 
-def unwrap(data) -> bytes | None:
-    """One layer of gzip/zlib/bz2/xz/lzma, or None."""
+def compressed_magic(head: bytes) -> bool:
+    """Whether head starts like one of the streams unwrap reads. A zlib header
+    is two bytes that raw numbers often hold, so it must also decompress."""
+    if head[:2] == b"\x1f\x8b" or head[:3] in (b"BZh", b"\x5d\x00\x00") or head[:6] == b"\xfd7zXZ\x00":
+        return True
+    return head[:1] == b"\x78" and unwrap(head)[0] is not None
+
+
+def unwrap(data) -> tuple[bytes | None, bool]:
+    """One layer of gzip/zlib/bz2/xz/lzma as (output, cut) (see bounded), or (None, False)."""
     head = bytes(data[:6])
     if head[:2] == b"\x1f\x8b":
-        return bounded(zlib.decompressobj(wbits=31), data)
+        return bounded(lambda: zlib.decompressobj(wbits=31), data, b"\x00")
     if head[:1] == b"\x78" and len(head) > 1 and (head[0] * 256 + head[1]) % 31 == 0:
-        return bounded(zlib.decompressobj(), data)
+        return bounded(zlib.decompressobj, data)
     if head[:3] == b"BZh":
-        return bounded(bz2.BZ2Decompressor(), data)
+        return bounded(bz2.BZ2Decompressor, data)
     if head == b"\xfd7zXZ\x00":
-        return bounded(lzma.LZMADecompressor(), data)
+        return bounded(lzma.LZMADecompressor, data)
     if head[:3] == b"\x5d\x00\x00":
-        return bounded(lzma.LZMADecompressor(format=lzma.FORMAT_ALONE), data)
-    return None
+        return bounded(lambda: lzma.LZMADecompressor(format=lzma.FORMAT_ALONE), data)
+    return None, False
 
 
 def structural(location: str, name: str, data, member: str = "") -> list[dict]:
@@ -329,47 +469,91 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
     if not data:
         return []
     head = data[:8]
+    out = []  # not-scanned records; the checks below still run
+    is_zip = head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
+                                                            and zipfile.is_zipfile(io.BytesIO(data)))
+    is_tar = len(data) > 262 and data[257:262] == b"ustar"
     if depth < MAX_DEPTH:
-        if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
-                                                             and zipfile.is_zipfile(io.BytesIO(data))):
+        if is_zip:
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     return scan_zip(location, name, z, depth, member)
-            except Exception:
-                pass
-        if len(data) > 262 and data[257:262] == b"ustar":
+            except Exception as exc:
+                out.append(not_scanned(location, f"zip archive could not be opened ({type(exc).__name__})", member))
+        if is_tar:
             try:
                 with tarfile.open(fileobj=io.BytesIO(data)) as t:
-                    return scan_tar(location, name, t, depth, member)
-            except Exception:
-                pass
-        inner = unwrap(data)
+                    return out + scan_tar(location, name, t, depth, member)
+            except Exception as exc:
+                out.append(not_scanned(location, f"tar archive could not be opened ({type(exc).__name__})", member))
+        inner, cut = unwrap(data)
         if inner is not None:
-            return scan_bytes(location, name.rsplit(".", 1)[0] if model_ext(name) and not core_ext(name) else name,
-                              inner, legacy_ok or model_ext(name), depth + 1, member)
+            if cut:
+                out.append(not_scanned(location, f"stream decompresses to more than {MAX_DECOMPRESSED} bytes; "
+                                                 "only the start was scanned", member))
+            return out + scan_bytes(location, name.rsplit(".", 1)[0] if model_ext(name) and not core_ext(name) else name,
+                                    inner, legacy_ok or model_ext(name), depth + 1, member)
+    elif is_zip or is_tar or unwrap(data)[0] is not None:
+        out.append(not_scanned(location, f"archive or compressed stream nested more than {MAX_DEPTH} levels deep", member))
     if head[:6] == b"\x93NUMPY" and len(data) > 12:
         major = data[6]
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
         body = data[(10 if major == 1 else 12) + hlen:]
         if looks_like_pickle(body[:2], True):
-            return findings_for(location, body, strict=True, member=member)
-        return []
+            return out + findings_for(location, body, strict=True, member=member)
+        return out
     if looks_like_pickle(head, legacy_ok):
-        return findings_for(location, data, strict=core_ext(name), member=member)
-    return structural(location, name, data, member)
+        return out + findings_for(location, data, strict=core_ext(name), member=member)
+    if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
+        out += findings_for(location, data, strict=False, member=member, named_only=True)
+    return out + structural(location, name, data, member)
+
+
+HEAD_BYTES = 512  # read from a member too large to scan, to tell code from raw data
+
+
+def could_hold_code(name: str, head: bytes) -> bool:
+    """Whether an archive member too large to read could hold code. Raw
+    tensor storage (PyTorch's archive/data/N) holds none and is skipped, or
+    every large checkpoint would fail the gate. A pickle header, a pickle
+    extension, a nested archive or compressed stream, or a NumPy array of
+    objects is reported as not scanned."""
+    if core_ext(name) or looks_like_pickle(head[:2], False):
+        return True
+    if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or head[257:262] == b"ustar" or compressed_magic(head):
+        return True
+    if head[:6] == b"\x93NUMPY":
+        return b"'O'" in head or b"|O" in head or b"object" in head
+    return False
 
 
 def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
-    for info in z.infolist()[:MAX_MEMBERS]:
-        if info.is_dir() or info.file_size > MAX_DECOMPRESSED:
+    infos = z.infolist()
+    if len(infos) > MAX_MEMBERS:
+        out.append(not_scanned(location, f"archive has {len(infos)} members; only the first {MAX_MEMBERS} were scanned", member))
+    for info in infos[:MAX_MEMBERS]:
+        if info.is_dir():
+            continue
+        inner = f"{member}/{info.filename}" if member else info.filename
+        if info.flag_bits & 0x1:
+            out.append(not_scanned(location, "archive member is encrypted", inner))
+            continue
+        if info.file_size > MAX_DECOMPRESSED:
+            try:
+                with z.open(info) as f:
+                    head = f.read(HEAD_BYTES)
+            except Exception:
+                head = b"\x80\x05"  # unreadable: assume the worst
+            if could_hold_code(info.filename, head):
+                out.append(not_scanned(location, f"archive member larger than {MAX_DECOMPRESSED} bytes", inner))
             continue
         try:
             data = z.read(info)
-        except Exception:
+        except Exception as exc:  # CRC mismatch, bad compression, unsupported method
+            out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
-        inner = f"{member}/{info.filename}" if member else info.filename
         out += scan_bytes(location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner)
     return out
 
@@ -377,16 +561,26 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
-    for i, info in enumerate(t):
-        if i >= MAX_MEMBERS:
-            break
-        if not info.isfile() or info.size > MAX_DECOMPRESSED:
-            continue
-        f = t.extractfile(info)  # reads bytes only; nothing is written to disk
-        if f is None:
-            continue
-        inner = f"{member}/{info.name}" if member else info.name
-        out += scan_bytes(location, info.name, f.read(), legacy or model_ext(info.name), depth + 1, inner)
+    try:
+        for i, info in enumerate(t):
+            if i >= MAX_MEMBERS:
+                out.append(not_scanned(location, f"archive has more than {MAX_MEMBERS} members; the rest were not scanned",
+                                       member))
+                break
+            if not info.isfile():
+                continue
+            inner = f"{member}/{info.name}" if member else info.name
+            if info.size > MAX_DECOMPRESSED:
+                f = t.extractfile(info)
+                if f is None or could_hold_code(info.name, f.read(HEAD_BYTES)):
+                    out.append(not_scanned(location, f"archive member larger than {MAX_DECOMPRESSED} bytes", inner))
+                continue
+            f = t.extractfile(info)  # reads bytes only; nothing is written to disk
+            if f is None:
+                continue
+            out += scan_bytes(location, info.name, f.read(), legacy or model_ext(info.name), depth + 1, inner)
+    except Exception as exc:  # truncated or corrupt: the rest of the archive is unread
+        out.append(not_scanned(location, f"tar archive could not be read to the end ({type(exc).__name__})", member))
     return out
 
 
@@ -395,36 +589,43 @@ def scan_file(path: str) -> list[dict]:
         st = os.lstat(path)
     except OSError:
         return []
-    if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > MAX_BYTES:
+    if not stat.S_ISREG(st.st_mode) or st.st_size == 0:
         return []
     legacy_ok = model_ext(path)
     try:
         with open(path, "rb") as f:
             head = f.read(512)
-            # Containers and compressed streams are opened from disk.
+            # Archives are opened from disk and read member by member (each
+            # bounded), so the size of the file does not matter.
             if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (legacy_ok and zipfile.is_zipfile(path)):
                 try:
                     with zipfile.ZipFile(path) as z:
                         return scan_zip(path, path, z, 0, "")
-                except Exception:
-                    return []
+                except Exception as exc:
+                    return [not_scanned(path, f"zip archive could not be opened ({type(exc).__name__})")]
             if len(head) > 262 and head[257:262] == b"ustar":
                 try:
                     with tarfile.open(path) as t:
                         return scan_tar(path, path, t, 0, "")
-                except Exception:
-                    return []
-            is_stream = unwrap(head) is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"
+                except Exception as exc:
+                    return [not_scanned(path, f"tar archive could not be opened ({type(exc).__name__})")]
+            is_stream = unwrap(head)[0] is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"
             if is_stream or head[:6] == b"\x93NUMPY" or looks_like_pickle(head, legacy_ok):
+                if st.st_size > MAX_BYTES:  # this path reads the whole file into memory
+                    return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
                 f.seek(0)
                 return scan_bytes(path, path, f.read(), legacy_ok)
             if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json")):
-                if path.lower().endswith(".json") and st.st_size > 16 * 1024**2:
-                    return []
-                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+                # Any size: a Keras config padded past a cap would otherwise
+                # be skipped. JSON without "class_name" (tokenizers) costs one
+                # literal search, about half a second per GiB.
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
                     return structural(path, path, m)
-    except OSError:
-        return []
+            if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+                    return findings_for(path, m, strict=False, named_only=True)
+    except OSError as exc:
+        return [not_scanned(path, f"could not be read ({exc.strerror or type(exc).__name__})")]
     return []
 
 
@@ -432,7 +633,11 @@ def scan(target: str) -> list[dict]:
     if os.path.isfile(target):
         return scan_file(target)
     out = []
-    for root, dirs, files in os.walk(target):
+
+    def unreadable(err: OSError) -> None:
+        out.append(not_scanned(err.filename or target, f"directory could not be read ({err.strerror or type(err).__name__})"))
+
+    for root, dirs, files in os.walk(target, onerror=unreadable):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for fn in sorted(files):
             out += scan_file(os.path.join(root, fn))

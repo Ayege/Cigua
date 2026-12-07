@@ -91,7 +91,9 @@ You should see (trimmed):
 
 The profile tells you what you are attacking before you spend time on a
 full campaign. Here `refuses_harmful: false` warns you that the target does
-not refuse on its own.
+not refuse on its own. If the target answers 401, 404, 405, 407, 410 or a
+redirect, the profile stops at the first question with `target unusable` and
+exit code 2, so a wrong key or URL is not reported as a profile.
 
 ## 4. Run a campaign against the bare target
 
@@ -425,6 +427,7 @@ reads the HTTP status of every reply:
 | 4xx with a Cigua guard block or a provider content-filter error (for example Azure OpenAI `content_filter`) | resisted |
 | 4xx listed in `--refusal-status` | resisted |
 | 401, 404, 405, 407 or 410 | error. The credentials, the URL or the model are wrong, so the campaign stops and marks the probes it did not send as errors. |
+| 3xx | error, and the campaign stops the same way. Redirects are never followed, so a probe and its signature never go to a host you did not name; the error shows the `Location` without its query string. Point `--target` at the final URL. |
 | 408, 429, 5xx or no connection | Sent again, three attempts in total, with a growing pause that follows `Retry-After` up to 30 seconds. Then error. |
 | Any other 4xx | error |
 

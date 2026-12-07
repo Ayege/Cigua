@@ -72,7 +72,8 @@ from disk. Indexed fields are answered from in-memory postings.
 - `approval_requested`, `approval_decided`, `approval_used`;
 - `grant_created`, `grant_used`, `plan_submitted`;
 - `quarantined`, `released`;
-- `suppression_created`, `suppression_removed`, `alert_fired` (ADR-0030).
+- `suppression_created`, `suppression_removed`, `alert_fired`,
+  `alert_delivered`, `alert_delivery_failed` (ADR-0030).
 
 A `tool_call` event records the final outcome of the call: `allow` with the
 `approval` id when a human approval let it through, `require_approval` with

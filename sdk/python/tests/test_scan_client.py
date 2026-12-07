@@ -153,6 +153,24 @@ def test_scans_on_a_thread_share_one_connection(base, monkeypatch):
     assert len(set(PORTS)) == 2  # a connection is never shared between threads
 
 
+def test_close_releases_every_threads_connection(base, monkeypatch):
+    monkeypatch.setenv("no_proxy", "*")
+    with CiguaScan(f"{base}/flag") as c:
+        assert c.scan("x").action == "flag"
+        t = threading.Thread(target=c.scan, args=("x",))
+        t.start()
+        t.join()
+        conns = list(c._conns)
+        assert len(conns) == 2 and all(conn.sock is not None for conn in conns)
+    assert all(conn.sock is None for conn in conns)  # the with block closed both
+    assert not c._conns
+    del PORTS[:]
+    assert c.scan("x").action == "flag"  # still usable: a new connection
+    assert len(PORTS) == 1
+    c.close()
+    assert all(conn.sock is None for conn in conns + list(c._conns))
+
+
 def test_connection_the_guard_closed_while_idle_is_replaced(base, monkeypatch):
     monkeypatch.setenv("no_proxy", "*")
     c = CiguaScan(f"{base}/hangup")

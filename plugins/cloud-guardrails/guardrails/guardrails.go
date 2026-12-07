@@ -30,7 +30,6 @@ const Version = "0.1.0"
 // Catalog ids the backends map onto.
 const (
 	idInjection = "CG-PI-001"
-	idJailbreak = "CG-PI-002"
 	idIndirect  = "CG-PI-003"
 	idPII       = "CG-DLP-001"
 	idURL       = "CG-URL-001"

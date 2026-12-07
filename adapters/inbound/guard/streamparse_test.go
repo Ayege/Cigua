@@ -66,7 +66,8 @@ func TestStreamClaimDoesNotHideTextOfLaterEvent(t *testing.T) {
 			s := newStream(c.f)
 			s.event(c.first(c.holder))
 			s.event(c.later(c.holder))
-			if got := streamText(s.finish()); !strings.Contains(got, text) {
+			p, _ := s.finish()
+			if got := streamText(p); !strings.Contains(got, text) {
 				t.Fatalf("text of the later event was not inspected: %q", got)
 			}
 		})

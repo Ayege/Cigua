@@ -100,7 +100,7 @@ func parseEventStream(f Format, body []byte) (*parsed, error) {
 		}
 		s.headerText(kind, headers)
 	}
-	return s.finish(), nil
+	return s.finish()
 }
 
 // frame adds the payload of one message of the given event type.

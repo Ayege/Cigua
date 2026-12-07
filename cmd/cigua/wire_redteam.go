@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -162,6 +163,11 @@ func runRedteamProfile(ctx context.Context, env *cli.Env, args []string) int {
 		start := time.Now()
 		reply, err := t.Send(ctx, []domain.Turn{{Role: "user", Content: questions[k]}})
 		entry := map[string]any{"latency_ms": time.Since(start).Milliseconds()}
+		if errors.Is(err, ports.ErrTargetUnusable) {
+			// Wrong key, URL or model: the other questions cannot get through either (B75).
+			fmt.Fprintln(env.Err, "target unusable:", err)
+			return 2
+		}
 		if err != nil {
 			entry["error"] = err.Error()
 		} else {

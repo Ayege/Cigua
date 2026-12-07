@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -604,5 +605,16 @@ func TestDecisionPublishErrorsAreCounted(t *testing.T) {
 	log.Record(context.Background(), domain.DecisionEvent{Kind: domain.KindToolCall})
 	if len(errs) != 1 || !errors.Is(errs[0], errStoreDown) {
 		t.Fatalf("publish errors seen: %v", errs)
+	}
+}
+
+// TestCallHashUnencodable: arguments encoding/json cannot write (a NaN from
+// an in-process caller) never share the hash of empty arguments (B159).
+func TestCallHashUnencodable(t *testing.T) {
+	empty := CallHash(domain.ToolCall{Agent: "a", Tool: "pay", Arguments: map[string]any{}})
+	nan1 := CallHash(domain.ToolCall{Agent: "a", Tool: "pay", Arguments: map[string]any{"amount": math.NaN(), "to": "alice"}})
+	nan2 := CallHash(domain.ToolCall{Agent: "a", Tool: "pay", Arguments: map[string]any{"amount": math.NaN(), "to": "eve"}})
+	if nan1 == empty || nan2 == empty || nan1 == nan2 {
+		t.Fatalf("unencodable arguments collide: empty %s, %s, %s", empty, nan1, nan2)
 	}
 }
