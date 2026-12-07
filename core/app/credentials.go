@@ -190,7 +190,7 @@ func (uc *MintCredential) audit(ctx context.Context, r ports.MintRequest, now ti
 	}
 	err := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "cigua-broker", Action: action, Subject: r.Agent,
 		Detail: map[string]string{"audience": r.Audience, "tool": r.Tool, "task": r.Task, "credential_id": c.ID,
-			"expires_at": c.ExpiresAt.UTC().Format(time.RFC3339), "cached": strconv.FormatBool(cached)}})
+			"expires_at": c.ExpiresAt.UTC().Format(time.RFC3339), "cached": strconv.FormatBool(cached)}}.Capped())
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrMintAudit, err)
 	}
@@ -202,7 +202,7 @@ func (uc *MintCredential) audit(ctx context.Context, r ports.MintRequest, now ti
 func (uc *MintCredential) deny(ctx context.Context, r ports.MintRequest, now time.Time, err error) error {
 	if uc.Auditor != nil {
 		if aerr := uc.Auditor.Record(ctx, domain.AuditRecord{Time: now, Actor: "cigua-broker", Action: "credential.deny",
-			Subject: r.Agent, Detail: map[string]string{"audience": r.Audience, "tool": r.Tool, "task": r.Task, "reason": err.Error()}}); aerr != nil {
+			Subject: r.Agent, Detail: map[string]string{"audience": r.Audience, "tool": r.Tool, "task": r.Task, "reason": err.Error()}}.Capped()); aerr != nil {
 			return errors.Join(err, fmt.Errorf("%w: %v", ErrMintAudit, aerr))
 		}
 	}

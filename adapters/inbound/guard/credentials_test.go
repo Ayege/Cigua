@@ -1,8 +1,11 @@
 package guard
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -116,14 +119,28 @@ func TestMintErrorStaysOutOfTheReply(t *testing.T) {
 	}
 }
 
-func TestLogValueCapsOnARuneBoundary(t *testing.T) {
-	long := strings.Repeat("é", 200) // 400 bytes
-	got := logValue(long)
-	if len(got) > 256+3 || !utf8.ValidString(got) {
-		t.Fatalf("len %d valid %v", len(got), utf8.ValidString(got))
+// TestMintFailureLogCapsRequestValues (B174): the log line of a failed mint
+// names the route, agent and request id the request carried, capped by
+// domain.CapField.
+func TestMintFailureLogCapsRequestValues(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+	e := brokerEngine(t, &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New("denied")})
+	e.CredentialRoute = func(string) (CredentialRoute, bool) { return CredentialRoute{Audience: "https://crm.example"}, true }
+	forged := strings.Repeat("é", 200) + "\nlevel=INFO msg=forged"
+	e.Request(context.Background(), Meta{Route: forged, Path: "/mcp", Agent: forged, RequestID: forged}, []byte(lookupCall))
+	var rec map[string]any
+	line, _, _ := strings.Cut(buf.String(), "\n")
+	if err := json.Unmarshal([]byte(line), &rec); err != nil {
+		t.Fatalf("log line %q: %v", line, err)
 	}
-	if logValue("short") != "short" {
-		t.Fatal("short values pass unchanged")
+	for _, k := range []string{"route", "agent", "request_id"} {
+		s, _ := rec[k].(string)
+		if s == "" || len(s) > domain.MaxFieldBytes || strings.Contains(s, "\n") || !utf8.ValidString(s) {
+			t.Errorf("%s: %q (%d bytes)", k, s, len(s))
+		}
 	}
 }
 

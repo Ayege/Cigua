@@ -174,7 +174,7 @@ func (p *MCPAuthPolicy) Verify(authorization string, now time.Time) (string, *MC
 		}
 	}
 	if issuer == nil {
-		return "", &MCPAuthError{Reason: fmt.Sprintf("untrusted issuer %q", iss)}
+		return "", &MCPAuthError{Reason: fmt.Sprintf("untrusted issuer %q", domain.CapField(iss))}
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
@@ -202,7 +202,7 @@ func (p *MCPAuthPolicy) Verify(authorization string, now time.Time) (string, *MC
 		// A valid token from a trusted issuer, minted for another resource:
 		// a client passing on a token it holds for something else, or a
 		// server being used as a confused deputy.
-		return "", &MCPAuthError{Reason: fmt.Sprintf("token audience %v is not this resource %s", aud, p.Resource), Misuse: true}
+		return "", &MCPAuthError{Reason: fmt.Sprintf("token audience %s is not this resource %s", domain.CapField(fmt.Sprint(aud)), p.Resource), Misuse: true}
 	}
 	if len(p.RequiredScopes) > 0 {
 		have := strings.Fields(fmt.Sprint(claims["scope"]))
@@ -265,7 +265,7 @@ func verifySignature(keys map[string]crypto.PublicKey, alg, kid string, signed, 
 		}
 	}
 	if len(cands) == 0 {
-		return fmt.Errorf("no key %q", kid)
+		return fmt.Errorf("no key %q", domain.CapField(kid))
 	}
 	var h crypto.Hash
 	switch alg {
@@ -276,7 +276,7 @@ func verifySignature(keys map[string]crypto.PublicKey, alg, kid string, signed, 
 	case "RS512", "PS512", "ES512":
 		h = crypto.SHA512
 	default:
-		return fmt.Errorf("algorithm %q not accepted", alg)
+		return fmt.Errorf("algorithm %q not accepted", domain.CapField(alg))
 	}
 	digest := hashOf(h, signed)
 	for _, k := range cands {

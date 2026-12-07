@@ -12,6 +12,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
@@ -56,7 +57,7 @@ func (s *server) handleMint(w http.ResponseWriter, r *http.Request) {
 	// misconfigured listener can never serve mints.
 	if caller == "" || !credentials.MatchID(s.callers, caller) {
 		s.reply(w, http.StatusForbidden, credentials.MintResponseJSON{Error: "caller is not allowed to request credentials"})
-		s.log.Warn("mint refused: caller not allowed", "caller", caller)
+		s.log.Warn("mint refused: caller not allowed", "caller", domain.CapField(caller))
 		return
 	}
 	var in credentials.MintRequestJSON
@@ -84,12 +85,20 @@ func (s *server) handleMint(w http.ResponseWriter, r *http.Request) {
 	default:
 		status, result = http.StatusBadGateway, "error"
 	}
-	s.mints.WithLabelValues(result, in.Audience).Inc()
+	// An audience the broker has no source for is counted as "unknown": a
+	// caller cannot add metric series.
+	label := domain.CapField(in.Audience)
+	if errors.Is(err, app.ErrUnknownAudience) {
+		label = "unknown"
+	}
+	s.mints.WithLabelValues(result, label).Inc()
 	// Never log credential values, subject tokens or source error bodies
-	// (sources already strip them from errors).
-	attrs := []any{"caller", caller, "agent", in.Agent, "audience", in.Audience, "tool", in.Tool, "task", in.Task, "result", result}
+	// (sources already strip them from errors). Tool and task names come
+	// from the agent's request: every request value is capped (B174).
+	attrs := []any{"caller", domain.CapField(caller), "agent", domain.CapField(in.Agent), "audience", domain.CapField(in.Audience),
+		"tool", domain.CapField(in.Tool), "task", domain.CapField(in.Task), "result", result}
 	if err != nil {
-		s.log.Warn("mint refused", append(attrs, "err", err.Error())...)
+		s.log.Warn("mint refused", append(attrs, "err", domain.CapFieldN(err.Error(), domain.MaxTextBytes))...)
 		s.reply(w, status, credentials.MintResponseJSON{Error: err.Error()})
 		return
 	}

@@ -150,6 +150,7 @@ func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
 			f.ID = rc.IDs.NewID()
 		}
 		f.Time = now
+		*f = f.Capped() // a scanner's output names what it scanned (B174)
 	}
 	if rc.Publisher == nil || len(fs) == 0 {
 		return nil
@@ -166,7 +167,8 @@ func (rc *Receiver) storeFinding(ctx context.Context, ev event) error {
 	if err != nil {
 		return badEvent{err}
 	}
-	return rc.Findings.Publish(ctx, f)
+	// Capped as the core sinks cap it: the sender may be old or forged (B174).
+	return rc.Findings.Publish(ctx, f.Capped())
 }
 
 // storeDecision stores a decision event (ADR-0029).
@@ -178,7 +180,7 @@ func (rc *Receiver) storeDecision(ctx context.Context, ev event) error {
 	if err := json.Unmarshal(ev.Data, &d); err != nil || d.ID == "" || d.Time.IsZero() {
 		return badEvent{fmt.Errorf("decision event needs an id and a time: %v", err)}
 	}
-	return rc.Decisions.PublishDecisions(ctx, d)
+	return rc.Decisions.PublishDecisions(ctx, d.Capped()) // as storeFinding (B174)
 }
 
 // badEvent marks a malformed event: 400, so the broker does not retry it.

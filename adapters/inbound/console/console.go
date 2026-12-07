@@ -601,10 +601,9 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	id := r.PathValue("id")
-	reason := strings.TrimSpace(r.PostFormValue("reason"))
-	if len(reason) > 500 {
-		reason = reason[:500]
-	}
+	// The form field allows 500 characters; at most 500 bytes are kept, cut
+	// on a UTF-8 boundary (B174).
+	reason := domain.CapFieldN(strings.TrimSpace(r.PostFormValue("reason")), 500)
 	// Watch mode survives a decision; the target is one of two fixed paths.
 	back := "/approvals"
 	if r.PostFormValue("watch") == "1" {
@@ -628,7 +627,8 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	_, err := s.Data.Decide(r.Context(), id, d == decisionApprove, u.Name, reason)
 	// Every decision attempt is logged with the human who made it (SEC-12).
-	s.Log.Info("console approval decision", "approval", id, "decision", d, "user", u.Name, "ok", err == nil)
+	// The id comes from the URL path and the name from a header: capped (B174).
+	s.Log.Info("console approval decision", "approval", domain.CapField(id), "decision", d, "user", domain.CapField(u.Name), "ok", err == nil)
 	s.setFlash(w, u, decisionFlash(d, id, err))
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
