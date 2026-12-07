@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -155,14 +154,11 @@ func queryCredential(path string) (name string, found bool) {
 		return "", false
 	}
 	raw, _, _ = strings.Cut(raw, "#")
-	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == '&' || r == ';' }) {
-		k, _, _ := strings.Cut(part, "=")
-		k, err := url.QueryUnescape(k)
-		if err != nil {
+	for _, kv := range formPairs(raw) {
+		if kv.badName {
 			return "", true
 		}
-		k = strings.ToLower(strings.TrimSpace(k))
-		if queryCredentials[k] {
+		if k := strings.ToLower(strings.TrimSpace(kv.name)); queryCredentials[k] {
 			return k, true
 		}
 	}

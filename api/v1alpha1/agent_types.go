@@ -98,6 +98,10 @@ type MCPAuthSpec struct {
 	AuthorizationServers []string    `json:"authorizationServers,omitempty"`
 	RequiredScopes       []string    `json:"requiredScopes,omitempty"`
 	KeepToken            bool        `json:"keepToken,omitempty"`
+	// RequireAtJWT refuses tokens whose JOSE typ is not "at+jwt" (RFC 9068),
+	// so an ID token from the same issuer is not taken as an access token.
+	// Off by default: issuers that predate RFC 9068 send "JWT" or no typ.
+	RequireAtJWT bool `json:"requireAtJwt,omitempty"`
 }
 
 // MCPIssuer is a trusted token issuer with its JWKS (JSON, inline).

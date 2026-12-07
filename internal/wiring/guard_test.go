@@ -120,3 +120,34 @@ func TestWaitAtMostReturnsWhenTheWaitEndsOrTheLimitPasses(t *testing.T) {
 		t.Fatalf("waitAtMost held for %v past a 20ms limit", d)
 	}
 }
+
+// B165: the GatewayPolicy key requireAtJwt reaches the guard's MCP OAuth
+// policy, and it stays off when the key is absent (RFC 9068 typ check).
+func TestMCPAuthRequireAtJWTIsWired(t *testing.T) {
+	for _, c := range []struct {
+		name, key string
+		want      bool
+	}{
+		{"absent", "", false},
+		{"on", "    requireAtJwt: true\n", true},
+	} {
+		// The P-256 base point (SEC 2 v2, 2010, §2.4.2): a valid public key.
+		jwks := `{"keys":[{"kty":"EC","crv":"P-256","x":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY","y":"T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}]}`
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			y := "apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: mcp\nspec:\n  targetRef: mcp\n  mcpAuth:\n" +
+				"    resource: https://mcp.acme.example\n    issuers:\n      - issuer: https://auth.acme.example\n        jwks: '" + jwks + "'\n" + c.key
+			if err := os.WriteFile(filepath.Join(dir, "gp.yaml"), []byte(y), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sn, err := loadSnapshot(GuardOptions{ConfigDir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pol := sn.mcpAuth["mcp"]
+			if pol == nil || pol.RequireATJWT != c.want {
+				t.Fatalf("policy %+v, want RequireATJWT %v", pol, c.want)
+			}
+		})
+	}
+}
