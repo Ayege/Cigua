@@ -138,6 +138,10 @@ type parsed struct {
 	usageOut int
 	// a2aRefs are the A2A contexts and tasks the document names (B209).
 	a2aRefs []domain.A2ARef
+	// reasoning are the encrypted reasoning items the document carries,
+	// once each (B208).
+	reasoning     []domain.ReasoningItem
+	reasoningSeen map[domain.ReasoningItem]bool
 	// parts are images, audio and files found in the document. They are
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
@@ -1101,6 +1105,7 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
 		}
+		p.addReasoning(doc) // B208
 		p.walkRoot(doc, domain.DirectionPrompt, "", req)
 	}
 	return p, p.ambiguousArgs()
@@ -1305,6 +1310,7 @@ func (p *parsed) responseDoc(doc any) {
 		p.walk(doc, dir, "", walkOpts{})
 		return
 	}
+	p.addReasoning(doc) // B208
 	p.findCalls(doc)
 	if p.format == FormatResponses && root != nil {
 		// The Responses API echoes the request's own instructions and tool
@@ -1589,6 +1595,9 @@ type stream struct {
 	calls  map[string]*streamCall
 	corder []string
 	raw    strings.Builder // data lines that are not JSON
+	// sigs are streamed thinking signatures by content block (B208).
+	sigs     map[string]*strings.Builder
+	sigOrder []string
 }
 
 func (s *stream) call(key string) *streamCall {
@@ -1612,7 +1621,8 @@ func (s *stream) add(path, v string) {
 }
 
 func newStream(f Format) *stream {
-	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{}}
+	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{},
+		sigs: map[string]*strings.Builder{}}
 }
 
 // maxStreamEvents bounds the events of one response. No model stream comes
@@ -1658,6 +1668,7 @@ func (s *stream) data(data []byte) error {
 // finish turns what the events added up to into segments and calls.
 func (s *stream) finish() (*parsed, error) {
 	p := s.p
+	s.finishSignatures()
 	for _, path := range s.order {
 		if t := s.text[path].String(); strings.TrimSpace(t) != "" {
 			p.leaf(t, s.dir(), "", nil)
@@ -1720,6 +1731,7 @@ func (s *stream) event(ev any) {
 		return
 	}
 	p.hostedResults(ev) // B154: provider-run tool results in the event
+	p.addReasoning(ev)  // B208: whole reasoning items and redacted blocks
 	m := obj(ev)
 	if m == nil {
 		p.findCalls(ev)
@@ -1774,6 +1786,9 @@ func (s *stream) event(ev any) {
 		if pj, ok := str(d["partial_json"]); ok {
 			s.call("block/" + idx).args.WriteString(pj)
 			p.claimSlot(claim{ptrOf(d), "partial_json"})
+		}
+		if sg, ok := str(d["signature"]); ok && strOf(d["type"]) == "signature_delta" {
+			s.signature(idx, sg) // B208: a thinking block's signature
 		}
 	}
 	// Bedrock ConverseStream: a tool use starts with its name in

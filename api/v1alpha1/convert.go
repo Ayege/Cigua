@@ -159,7 +159,7 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	conv := ToolRulesToDomain
 	out.Allow, out.Deny, out.RequireApproval = conv(p.Spec.Allow), conv(p.Spec.Deny), conv(p.Spec.RequireApproval)
 	for _, c := range p.Spec.ToolClasses {
-		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class)})
+		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class), WritesTo: c.WritesTo})
 	}
 	out.FlowMode = domain.FlowApprove
 	if f := p.Spec.Flow; f != nil {
@@ -171,6 +171,13 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 			// The CRD enum refuses it too; config files and the CLI come here
 			// without the API server, and Rego would hold nothing.
 			return out, fmt.Errorf("flow.mode: %q is not approve, strict or monitor", f.Mode)
+		}
+		for i, e := range f.EgressDestinations {
+			// A scoped entry that could be read two ways would allow
+			// nothing at runtime; refuse it at load instead (B206).
+			if _, err := domain.ParseEgressDestination(e); err != nil {
+				return out, fmt.Errorf("flow.egressDestinations[%d]: %w", i, err)
+			}
 		}
 		out.EgressDestinations = f.EgressDestinations
 		switch f.Match {

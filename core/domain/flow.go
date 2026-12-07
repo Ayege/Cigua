@@ -22,6 +22,11 @@ const (
 type ToolClass struct {
 	Server, Tool string
 	Class        ToolClassName
+	// WritesTo names the arguments that hold a location the tool writes (a
+	// file path, a key): when such a call carries untrusted values, the
+	// location becomes an untrusted value of the session (ADR-0016
+	// amendment 5, B207).
+	WritesTo []string
 }
 
 // Flow modes.

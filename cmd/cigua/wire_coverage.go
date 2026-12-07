@@ -222,6 +222,9 @@ func coverageReport(ctx context.Context, o coverageOpts) (app.CoverageReport, er
 		}
 		in.Deterministic["CG-AG-001"] = "flow (ADR-0016)"
 	}
+	// The guard binds encrypted reasoning items by default (-reasoning-bind,
+	// B208, ADR-0049).
+	in.Deterministic["CG-AG-009"] = "reasoning binding (guard)"
 	for _, gp := range bundle.GatewayPolicies {
 		if gp.Spec.MCPAuth != nil {
 			in.Deterministic["CG-AG-008"] = "mcp-auth (OAuth 2.1)"

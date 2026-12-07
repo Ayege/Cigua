@@ -343,6 +343,32 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   blocks an exchange that names a new id, no live binding is evicted) and
   `-a2a-binding-ttl` (default 24h after the owner's last use). Store errors
   count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
+- Encrypted reasoning items per replica (B208,
+  [ADR-0049](adr/0049-reasoning-items-bound-to-session.md)). The guard
+  reads OpenAI Responses `reasoning` items (`encrypted_content`) and
+  Anthropic `thinking` (`signature`) and `redacted_thinking` (`data`)
+  blocks in whole and streamed replies, and records a keyed hash of each as
+  issued to the request's agent, session and model. A request that carries
+  an item not issued to its agent, session and model is flagged as
+  `CG-AG-009`. To block it, add a profile rule:
+
+  ```yaml
+  spec:
+    detections:
+      - {id: CG-AG-009, action: block}   # a store error then blocks too
+  ```
+
+  `enabled: false` turns the check off for the profile. The flags are
+  `-reasoning-bind` (default on), `-reasoning-max-items` (default 200,000
+  live items, 4,096 per agent, session and model; past it new items are not
+  recorded, so a request that carries one is flagged, and no live item is
+  evicted) and `-reasoning-ttl` (default 24h after the item's last use).
+  Store errors count in
+  `cigua_flow_store_errors_total{op="reasoning_record"|"reasoning_known"}`.
+  A restart or another replica does not know earlier items, which is why
+  the default is `flag`. The shared store is ADR-0041 (proposed). On the
+  Scan API, `POST /v1/scan/message` takes `model` for a response scanned on
+  its own; the items bind to it (default: the model the response names).
 - Sessions for flow control: `X-Cigua-Session` names the task;
   `X-Cigua-Parent-Session` names the task that started it (same identity), so
   the parent's flow state counts for a sub-agent's calls.
