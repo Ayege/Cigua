@@ -520,7 +520,9 @@ func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction
 	if e.Metrics == nil {
 		return
 	}
-	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), route).Inc()
+	// The route can come from a request header: the label is capped (B174;
+	// its cardinality is B57).
+	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), domain.CapField(route)).Inc()
 	e.Metrics.Latency.WithLabelValues(string(d)).Observe(v.Latency.Seconds())
 	for _, f := range v.Findings {
 		e.Metrics.Detections.WithLabelValues(string(f.DetectionID), string(d)).Inc()
@@ -551,6 +553,7 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	pr, priced := price(model)
 	// The model name is the client's: the label is bounded (MaxModelLabels).
 	label := e.Metrics.modelLabel(model, priced)
+	route = domain.CapField(route) // as in observe (B174)
 	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
 	if priced {

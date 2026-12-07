@@ -27,7 +27,6 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|
-| 1 | Undecodable input is never passed through; content is inspected by default | Top-level JSON strings are not walked | B149 |
 | 1 | Budgets on decode depth; every Content-Encoding decoded | No depth budget. Only the first `Content-Encoding` line is read | B151, B152 |
 | 2 | A grant's last call cannot be spent twice | Budgets are per client-chosen session, so a new session id starts a fresh budget | B158 |
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
@@ -35,12 +34,10 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 | 5 | Whatever credential the agent sent is removed | Body-less requests are not handled | B167 |
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
-| 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | Kyverno and SPIRE charts are unpinned | B176 |
 | 9 | Sandboxed scanners run non-root with resource limits (SEC-02) | The local container runner sets no user or limits | B177 |
-| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone. A sampling plugin reports clean, and an empty reply reads as clean | B178, B181, B185, B43 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. A sampling plugin reports clean, and an empty reply reads as clean | B178, B185, B43 |
 | 11 | Shared by the guard and Bench so both see the same text | Separate normalizers and windowing. Missing invisible characters and confusables. Base64 inside compact JSON is not decoded | B182–B186 |
-| Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
 
 The guard's own edge is not one of the areas above, but every area depends
 on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
@@ -212,8 +209,14 @@ Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 - The WORM store never overwrites: `PutIfAbsent` keyed by sequence number, so
   two writers cannot both take a position.
 - No secret or content is written to the audit log.
+- No unbounded request values in records (B174): a value a client chose is
+  capped by `domain.CapField` (256 bytes, cut on a UTF-8 boundary, control
+  characters replaced by U+FFFD) where it enters a finding, a decision event,
+  an audit record (before hashing) or a log line. Reasons and messages are
+  capped at 1024 bytes; a finding message keeps line feeds and tabs.
 
-Tests: `core/app/audit_test.go`, `adapters/outbound/audit/*_test.go`,
+Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
+`core/domain/capfield_test.go`, `adapters/outbound/audit/*_test.go`,
 `hack/e2e/phase20-compliance.sh`.
 
 ## 8. Shared guard state
@@ -260,6 +263,11 @@ Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
 - A detector that is unreachable stays listed, so calls to it fail and the
   route's failure mode applies; it is never silently dropped.
 - Degraded plugins are reported (ADR-0019) and shown in coverage.
+- Failures are counted per cause (timeout, unavailable, bad reply, other
+  error), so one cause cannot add to another's count. A timeout on input
+  larger than the plugin's `maxInputBytes` (default 64 KiB) and a refusal
+  of the input do not count: a client cannot degrade a plugin for everyone
+  by choosing its input (B181).
 
 ## 11. Content normalization and decoding
 

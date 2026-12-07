@@ -34,6 +34,10 @@ func (l *DecisionLog) Record(ctx context.Context, e domain.DecisionEvent) {
 	if e.Time.IsZero() && l.Clock != nil {
 		e.Time = l.Clock.Now()
 	}
+	// Agent, session, route, tool and server names and the reasons that
+	// embed them come from requests: capped here, where every event enters
+	// the log (B174).
+	e = e.Capped()
 	if err := l.Publisher.PublishDecisions(ctx, e); err != nil && l.OnError != nil {
 		l.OnError(err)
 	}
