@@ -308,6 +308,18 @@ class QuarantineRequest(_QuarantineRequestRequired, total=False):
     until: str
 
 
+class _ReadinessRequired(TypedDict):
+    # `ready`.
+    status: str
+
+
+class Readiness(_ReadinessRequired, total=False):
+    # Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
+    coverage_gaps: list[dict[str, Any]]
+    # The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload.
+    policy: dict[str, Any]
+
+
 class Released(TypedDict):
     agent: str
     released_by: str
@@ -442,6 +454,13 @@ class Client(Transport):
         GET /healthz
         """
         return self._request("GET", "/healthz", raw=True)
+
+    def readiness(self) -> Readiness:
+        """Readiness details. Never needs a key.
+
+        GET /readyz
+        """
+        return self._request("GET", "/readyz")
 
     def agent_activity(self, *, agent: str, session: str | None = None, since: str | None = None) -> Activity:
         """One agent's timeline, its decisions joined with the findings of the same requests, newest first.

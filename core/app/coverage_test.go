@@ -1,10 +1,27 @@
 package app
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
 )
+
+// TestUnsignedPolicyFinding (ADR-0045, ADR-0018): a policy directory loaded
+// with --allow-unsigned-policy is a high posture gap that names the
+// directory, why it is unsigned and how to close the gap.
+func TestUnsignedPolicyFinding(t *testing.T) {
+	f := UnsignedPolicyFinding("/etc/cigua/policy", "no bundle.dsse")
+	want := domain.Finding{DetectionID: "CG-POS-027", Title: "Policy directory runs without a verified signature",
+		Category: domain.CategoryPosture, Severity: domain.SeverityHigh, Source: "policy-loader",
+		Resource: domain.Resource{Kind: "policy-directory", Name: "/etc/cigua/policy"},
+		Message:  "policy directory /etc/cigua/policy runs without a verified signature (no bundle.dsse; --allow-unsigned-policy)",
+		Remediation: "sign the directory with `cigua policy sign`, configure the trusted key (--policy-key, chart guard.policyBundle) " +
+			"and remove --allow-unsigned-policy"}
+	if !reflect.DeepEqual(f, want) {
+		t.Fatalf("finding\n got %+v\nwant %+v", f, want)
+	}
+}
 
 func TestComputeCoverage(t *testing.T) {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{

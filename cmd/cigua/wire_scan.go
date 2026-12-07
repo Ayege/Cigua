@@ -16,6 +16,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 func init() { registry = append(registry, scanCommands) }
@@ -29,19 +30,46 @@ func scanCommands() []cli.Command {
 
 type scanFlags struct {
 	profile, plugins, format, output, kind string
-	policyDirs                             cli.StringList
+	policy                                 policyFlags
 	noFail                                 bool
 }
 
 func (s *scanFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML (default: built-in default profile)")
 	fs.StringVar(&s.plugins, "plugins", "", "plugins file (default: .cigua/plugins.yaml or built-in scanners)")
-	fs.Var(&s.policyDirs, "policy-dir", "extra Rego directory, e.g. custom rules (repeatable)")
+	s.policy.register(fs)
 	fs.StringVar(&s.kind, "kind", "path", "target kind: path (files) or endpoint (URL for red-team scanners such as garak)")
 }
 
+// policyFlags are the policy directories and how they are trusted
+// (ADR-0045): each --policy-dir must carry a bundle.dsse that a --policy-key
+// verifies, unless --allow-unsigned-policy.
+type policyFlags struct {
+	dirs, keys    cli.StringList
+	allowUnsigned bool
+}
+
+func (p *policyFlags) register(fs *flag.FlagSet) {
+	fs.Var(&p.dirs, "policy-dir", "extra Rego directory, e.g. custom rules, signed with `cigua policy sign` (repeatable)")
+	fs.Var(&p.keys, "policy-key", "public key PEM trusted to sign --policy-dir bundles (repeatable)")
+	fs.BoolVar(&p.allowUnsigned, "allow-unsigned-policy", false, "load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027)")
+}
+
+// load loads the embedded bundle and the directories; each one that runs
+// unsigned is reported on stderr as a coverage gap.
+func (p policyFlags) load(env *cli.Env) (*opa.Decider, error) {
+	d, err := wiring.LoadPolicy(p.dirs, wiring.PolicyTrust{Keys: p.keys, AllowUnsigned: p.allowUnsigned})
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range wiring.PolicyGaps(d.Bundles()) {
+		fmt.Fprintf(env.Err, "WARNING: %s (%s)\n", f.Message, f.DetectionID)
+	}
+	return d, nil
+}
+
 // scanEngine wires the ScanArtifact use case.
-func scanEngine(env *cli.Env, pluginsFile string, policyDirs []string) (*app.ScanArtifact, string, error) {
+func scanEngine(env *cli.Env, pluginsFile string, policy policyFlags) (*app.ScanArtifact, string, error) {
 	cfg, source, err := pluginrt.ResolveConfig(pluginsFile)
 	if err != nil {
 		return nil, "", err
@@ -50,7 +78,7 @@ func scanEngine(env *cli.Env, pluginsFile string, policyDirs []string) (*app.Sca
 	if err != nil {
 		return nil, "", err
 	}
-	pol, err := opa.New(policyDirs...)
+	pol, err := policy.load(env)
 	if err != nil {
 		return nil, "", err
 	}
@@ -118,7 +146,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "profile:", err)
 		return 2
 	}
-	uc, _, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	uc, _, err := scanEngine(env, sf.plugins, sf.policy)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -165,7 +193,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "profile:", err)
 		return 2
 	}
-	uc, source, err := scanEngine(env, sf.plugins, sf.policyDirs)
+	uc, source, err := scanEngine(env, sf.plugins, sf.policy)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
