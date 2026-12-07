@@ -39,14 +39,20 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels: {{- include "cigua.labels" . | nindent 4 }}
 data:
+  # Plugin transport (ADR-0046 decision 1): mTLS with each plugin's identity
+  # pinned, or plaintext stated per plugin with plugins.tls=false.
   plugins.yaml: |
+    {{- if .Values.plugins.tls }}
+    tls: {{ include "cigua.svidFiles" . }}
+    {{- end }}
     plugins:
     {{- range .Values.guard.detectors }}
-      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}}
+      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}}
     {{- end }}
     {{- range $name, $x := .Values.extractors }}
     {{- if $x.enabled }}
-      - {name: {{ $name }}, kind: Extractor, endpoint: "cigua-{{ $name }}:{{ $x.port }}"}
+    {{- $ep := printf "cigua-%s:%v" $name $x.port }}
+      - {name: {{ $name }}, kind: Extractor, endpoint: {{ $ep | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" $ep) }}}
     {{- end }}
     {{- end }}
 ---
@@ -157,6 +163,9 @@ spec:
             {{- if .Values.guard.sessionKeysSecret }}
             - {name: session-keys, mountPath: /var/run/cigua/session-keys, readOnly: true}
             {{- end }}
+            {{- if .Values.plugins.tls }}
+            {{- include "cigua.svidMount" . | nindent 12 }}
+            {{- end }}
           resources: {{- toYaml .Values.guard.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
@@ -182,6 +191,9 @@ spec:
         {{- end }}
         {{- if .Values.guard.sessionKeysSecret }}
         - {name: session-keys, secret: {secretName: {{ .Values.guard.sessionKeysSecret }}}}
+        {{- end }}
+        {{- if .Values.plugins.tls }}
+        {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-guard") | nindent 8 }}
         {{- end }}
 ---
 apiVersion: v1

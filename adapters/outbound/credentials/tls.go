@@ -3,140 +3,28 @@ package credentials
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
-	"fmt"
-	"os"
-	"strings"
+
+	"github.com/ayege/cigua/adapters/outbound/credentials/mtls"
 )
 
-// SPIFFEID returns the SPIFFE id in a certificate's URI SANs ("" if none or
-// more than one: an X.509-SVID carries exactly one).
-func SPIFFEID(cert *x509.Certificate) string {
-	id := ""
-	for _, u := range cert.URIs {
-		if u.Scheme != "spiffe" {
-			continue
-		}
-		if id != "" {
-			return ""
-		}
-		id = u.String()
-	}
-	return id
-}
+// The mTLS helpers live in package mtls, which the plugin transport and Go
+// plugins share; these names keep the broker's callers unchanged.
 
-// MatchID matches a SPIFFE id against patterns where a trailing "*" matches
-// any suffix ("spiffe://acme.dev/ns/cigua/*").
-func MatchID(patterns []string, id string) bool {
-	for _, p := range patterns {
-		if p == id || (strings.HasSuffix(p, "*") && strings.HasPrefix(id, strings.TrimSuffix(p, "*"))) {
-			return true
-		}
-	}
-	return false
-}
+// TLSFiles names an X.509-SVID, its key and the trust bundle (mtls.Files).
+type TLSFiles = mtls.Files
 
-// TLSFiles names an X.509-SVID, its key and the trust bundle, as written by
-// spiffe-helper or the SPIFFE CSI driver.
-type TLSFiles struct {
-	Cert, Key, Bundle string
-}
+// SPIFFEID returns the SPIFFE id in a certificate's URI SANs (mtls.SPIFFEID).
+func SPIFFEID(cert *x509.Certificate) string { return mtls.SPIFFEID(cert) }
 
-func (f TLSFiles) load() (tls.Certificate, *x509.CertPool, error) {
-	cert, err := tls.LoadX509KeyPair(f.Cert, f.Key)
-	if err != nil {
-		return tls.Certificate{}, nil, fmt.Errorf("load SVID: %w", err)
-	}
-	b, err := os.ReadFile(f.Bundle) // #nosec G304 -- operator-configured path
-	if err != nil {
-		return tls.Certificate{}, nil, fmt.Errorf("load trust bundle: %w", err)
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(b) {
-		return tls.Certificate{}, nil, errors.New("trust bundle holds no certificate")
-	}
-	return cert, pool, nil
-}
+// MatchID matches a SPIFFE id against patterns (mtls.MatchID).
+func MatchID(patterns []string, id string) bool { return mtls.MatchID(patterns, id) }
 
-// ServerTLS requires a client certificate from the bundle whose SPIFFE id
-// matches allowed (mTLS, SEC-07). The files are read again on each
-// handshake so rotated SVIDs need no restart.
-func ServerTLS(f TLSFiles, allowed []string) (*tls.Config, error) {
-	if _, _, err := f.load(); err != nil {
-		return nil, err
-	}
-	return &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		ClientAuth: tls.RequireAndVerifyClientCert,
-		// Per-handshake config so rotated SVIDs and bundles are picked up.
-		GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-			cert, pool, err := f.load()
-			if err != nil {
-				return nil, err
-			}
-			// VerifyConnection (not VerifyPeerCertificate) also runs on
-			// resumed sessions, so a resumption cannot skip the id check.
-			return &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAndVerifyClientCert,
-				ClientCAs: pool, VerifyConnection: verifyClient(allowed)}, nil
-		},
-	}, nil
-}
+// ServerTLS requires a client SVID whose SPIFFE id matches allowed
+// (mtls.ServerTLS).
+func ServerTLS(f TLSFiles, allowed []string) (*tls.Config, error) { return mtls.ServerTLS(f, allowed) }
 
 // ClientTLS presents the caller's SVID and accepts only a server whose
-// SPIFFE id matches serverIDs.
+// SPIFFE id matches serverIDs (mtls.ClientTLS).
 func ClientTLS(f TLSFiles, serverIDs []string) (*tls.Config, error) {
-	if _, _, err := f.load(); err != nil {
-		return nil, err
-	}
-	return &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			cert, _, err := f.load()
-			return &cert, err
-		},
-		// SVIDs carry no DNS name: the chain is verified against the bundle
-		// and the peer is identified by its SPIFFE id instead, in
-		// VerifyConnection, which also runs on resumed sessions.
-		InsecureSkipVerify: true, // #nosec G402 -- full chain and id verification in VerifyConnection
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			_, pool, err := f.load()
-			if err != nil {
-				return err
-			}
-			return verifyChain(cs.PeerCertificates, pool, x509.ExtKeyUsageServerAuth, serverIDs)
-		},
-	}, nil
-}
-
-// verifyClient checks the SPIFFE id of a client whose chain the TLS stack
-// has already verified against the bundle.
-func verifyClient(allowed []string) func(tls.ConnectionState) error {
-	return func(cs tls.ConnectionState) error {
-		if len(cs.VerifiedChains) == 0 || len(cs.VerifiedChains[0]) == 0 {
-			return errors.New("no verified client certificate")
-		}
-		id := SPIFFEID(cs.VerifiedChains[0][0])
-		if id == "" || !MatchID(allowed, id) {
-			return fmt.Errorf("client %q is not allowed", id)
-		}
-		return nil
-	}
-}
-
-func verifyChain(certs []*x509.Certificate, pool *x509.CertPool, usage x509.ExtKeyUsage, allowed []string) error {
-	if len(certs) == 0 {
-		return errors.New("no peer certificate")
-	}
-	inter := x509.NewCertPool()
-	for _, c := range certs[1:] {
-		inter.AddCert(c)
-	}
-	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
-		return err
-	}
-	id := SPIFFEID(certs[0])
-	if id == "" || !MatchID(allowed, id) {
-		return fmt.Errorf("peer %q is not allowed", id)
-	}
-	return nil
+	return mtls.ClientTLS(f, serverIDs)
 }

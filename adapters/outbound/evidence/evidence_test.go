@@ -43,7 +43,7 @@ func TestDetectionAndPolicy(t *testing.T) {
 	}
 	disabled["CG-DLP-001"] = true
 	dir := t.TempDir()
-	plugins := write(t, dir, "plugins.yaml", "plugins:\n  - {name: toy-detector, kind: Detector, endpoint: \"x:1\"}\n  - {name: mystery, kind: Detector, endpoint: \"x:2\"}\n")
+	plugins := write(t, dir, "plugins.yaml", "plugins:\n  - {name: toy-detector, kind: Detector, endpoint: \"x:1\", plaintext: true}\n  - {name: mystery, kind: Detector, endpoint: \"x:2\", plaintext: true}\n")
 	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, true, []domain.DetectionID{"CG-EXF-001"}, disabled)
 	if err != nil {
 		t.Fatal(err)

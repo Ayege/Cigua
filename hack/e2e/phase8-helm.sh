@@ -21,10 +21,16 @@ for i in cigua:dev cigua-worker:dev cigua-coraza:dev cigua-mockllm:dev; do kind 
 
 log "helm install"
 helm lint deploy/helm/cigua >/dev/null
+# PLUGIN_TLS=true needs cert-manager and csi-driver-spiffe with its CA
+# bundle in the cluster (docs/install.md); the default kind cluster has
+# neither, so the run uses the development opt-out plugins.tls=false
+# (ADR-0046 decision 1): plaintext to coraza inside the namespace.
+PLUGIN_TLS=${PLUGIN_TLS:-false}
 helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wait --timeout 5m \
   --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag=dev \
   --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag=dev \
+  --set plugins.tls="$PLUGIN_TLS" \
   --set guard.identityHeader=x-cigua-agent >/dev/null # off by default (B190); the e2e route sets it (gateway-e2e.yaml)
 kubectl -n "$NS" rollout restart deploy >/dev/null
 fail=0

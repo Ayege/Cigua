@@ -22,7 +22,7 @@ import grpc
 import pytest
 
 import detector as d
-from cigua_sdk import Request
+from cigua_sdk import Request, Span
 from cigua_sdk.detector import _Servicer
 from cigua.plugin.v1 import plugin_pb2 as pb
 
@@ -356,11 +356,19 @@ def test_dlp_covers_every_window():
 def test_oversized_input_is_not_inspected():
     cov = d.Coverage(max_chars=10000)
     det, _ = make(cov)
-    det.detect(req("a " * 5000))  # exactly 10,000 characters: inspected
+    assert det.detect(req("a " * 5000)).uninspected is None  # exactly 10,000 characters: inspected
     with pytest.raises(d.Uninspected) as e:
-        det.detect(req("a " * 5000 + "b"))
+        det._detect_text(req("a " * 5000 + "b"))
     assert str(e.value).startswith("not inspected:")
     assert e.value.ranges == [(0, 10001)]
+    # The SDK result carries it (ADR-0046 decision 4) in UTF-8 byte offsets:
+    # 10,001 one-byte characters, then 100 two-byte ones in a second case.
+    res = det.detect(req("a " * 5000 + "b"))
+    assert not res.detections
+    assert res.uninspected.reason == "10001 characters, over CIGUA_MAX_INPUT_CHARS=10000"
+    assert res.uninspected.spans == [Span(0, 10001)]
+    small, _ = make(d.Coverage(max_chars=99))
+    assert small.detect(req("é" * 100)).uninspected.spans == [Span(0, 200)]
 
 
 def test_default_bound_covers_the_guard_window_and_its_normalized_copy():
@@ -379,12 +387,20 @@ class _Ctx:
         raise _Aborted
 
 
-def test_not_inspected_reaches_the_guard_as_an_error():
+def test_not_inspected_reaches_the_guard():
     det, _ = make(d.Coverage(max_chars=100))
+    # A guard that reads coverage gets the uninspected field: the whole
+    # 101-byte content, and no error, so the plugin is not marked degraded.
+    r = _Servicer(det).Detect(pb.DetectRequest(request_id="r", direction=pb.DIRECTION_PROMPT, content=b"q" * 101,
+                                               reads_coverage=True), _Ctx())
+    assert r.uninspected.reason == "101 characters, over CIGUA_MAX_INPUT_CHARS=100"
+    assert [(s.start, s.end) for s in r.uninspected.spans] == [(0, 101)]
+    # An older guard reads no such field: it gets an error, as before, with
+    # the code the guard treats as the input's doing.
     ctx = _Ctx()
     with pytest.raises(_Aborted):
         _Servicer(det).Detect(pb.DetectRequest(request_id="r", direction=pb.DIRECTION_PROMPT, content=b"q" * 101), ctx)
-    assert ctx.code == grpc.StatusCode.INTERNAL
+    assert ctx.code == grpc.StatusCode.RESOURCE_EXHAUSTED
     assert "not inspected" in ctx.details
 
 

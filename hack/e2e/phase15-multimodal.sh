@@ -113,8 +113,10 @@ if [ -n "${P15_CLUSTER:-}" ]; then
     docker save "cigua-$x-extractor:dev" -o "$WORK/$x.tar" && kind load image-archive "$WORK/$x.tar" --name "$CLUSTER" >/dev/null && rm -f "$WORK/$x.tar"
   done
   kubectl --context "kind-$CLUSTER" create namespace $NS --dry-run=client -o yaml | kubectl --context "kind-$CLUSTER" apply -f - >/dev/null
+  # plugins.tls=false: no csi-driver-spiffe on kind, and the kit dials
+  # through a port-forward without a client certificate (ADR-0046 decision 1).
   sets=(--set defaultProfile.create=false --set guard.enabled=false --set operator.enabled=false --set worker.enabled=false
-        --set coraza.enabled=false --set image.pullPolicy=Never)
+        --set coraza.enabled=false --set image.pullPolicy=Never --set plugins.tls=false)
   for x in doc ocr asr; do
     sets+=(--set "extractors.$x-extractor.enabled=true" --set "extractors.$x-extractor.image.repository=cigua-$x-extractor" --set "extractors.$x-extractor.image.tag=dev")
   done

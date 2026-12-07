@@ -9,6 +9,8 @@ import (
 	"os"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/adapters/outbound/credentials/mtls"
 )
 
 // PluginSpec mirrors the spec of the CiguaPlugin CRD so one file works
@@ -21,7 +23,23 @@ type PluginSpec struct {
 	Image    string            `json:"image,omitempty"`
 	Kinds    []string          `json:"kinds,omitempty"` // scanner target kinds
 	Env      map[string]string `json:"env,omitempty"`
-	TLS      bool              `json:"tls,omitempty"`
+	// TLS turns on mTLS to a gRPC plugin (ADR-0046 decision 1): the caller
+	// presents the certificate of the plugins file's tls block and accepts
+	// only a plugin that is Identity. Off, the endpoint must be on loopback
+	// or a Unix socket, or Plaintext must be set.
+	TLS bool `json:"tls,omitempty"`
+	// Identity pins who the plugin is: SPIFFE id patterns
+	// ("spiffe://cluster.local/ns/cigua/sa/cigua-coraza"; a trailing "*"
+	// matches any suffix) or, for a certificate without a SPIFFE id, DNS
+	// names. Required with tls.
+	Identity []string `json:"identity,omitempty"`
+	// Plaintext allows plaintext to an endpoint that is not on loopback or
+	// a Unix socket. Development only: anything on the path can read the
+	// content and answer for the plugin.
+	Plaintext bool `json:"plaintext,omitempty"`
+	// ClientTLS is the caller's certificate for mTLS, from the plugins
+	// file's tls block (or the CLI's --tls-* flags).
+	ClientTLS mtls.Files `json:"-"`
 	// TimeoutSeconds bounds batch scanners (default 300).
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 	// Shadow runs a Detector in shadow mode (ADR-0035): it never changes a
@@ -45,7 +63,20 @@ type PluginSpec struct {
 
 // Config is a plugins file (cigua-plugins.yaml).
 type Config struct {
-	Plugins []PluginSpec `json:"plugins"`
+	// TLS is the caller's certificate for mTLS to the plugins with tls: true
+	// (ADR-0046 decision 1).
+	TLS     *TLSFilesSpec `json:"tls,omitempty"`
+	Plugins []PluginSpec  `json:"plugins"`
+}
+
+// TLSFilesSpec names the caller's certificate, its key and the trust
+// bundle that signs the plugins' certificates: an X.509-SVID written by
+// the SPIFFE CSI driver or spiffe-helper, or a cert-manager Certificate's
+// Secret. The files are read again on every handshake.
+type TLSFilesSpec struct {
+	Cert   string `json:"cert"`
+	Key    string `json:"key"`
+	Bundle string `json:"bundle"`
 }
 
 // LoadConfig reads a plugins file. A missing path returns an empty config.
@@ -60,6 +91,14 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if err := yaml.UnmarshalStrict(b, &c); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if t := c.TLS; t != nil && (t.Cert == "" || t.Key == "" || t.Bundle == "") {
+		return c, fmt.Errorf("%s: tls needs cert, key and bundle", path)
+	}
+	for i := range c.Plugins {
+		if c.Plugins[i].TLS && c.TLS != nil {
+			c.Plugins[i].ClientTLS = mtls.Files{Cert: c.TLS.Cert, Key: c.TLS.Key, Bundle: c.TLS.Bundle}
+		}
 	}
 	for i, p := range c.Plugins {
 		if p.Name == "" || p.Kind == "" {
@@ -82,6 +121,11 @@ func LoadConfig(path string) (Config, error) {
 		}
 		if err := checkSandbox(p); err != nil {
 			return c, fmt.Errorf("%s: %w", path, err)
+		}
+		if p.Endpoint != "" || p.TLS || p.Plaintext || len(p.Identity) > 0 {
+			if err := checkTransport(p); err != nil {
+				return c, fmt.Errorf("%s: %w", path, err)
+			}
 		}
 	}
 	return c, nil

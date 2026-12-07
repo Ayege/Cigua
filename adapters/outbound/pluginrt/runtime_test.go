@@ -207,7 +207,7 @@ func TestParseScannerOutputErrors(t *testing.T) {
 func TestLoadConfig(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "p.yaml")
-	if err := os.WriteFile(good, []byte("plugins:\n- {name: a, kind: Detector, endpoint: 'x:1'}\n- {name: b, kind: Scanner, command: [b]}\n"), 0o600); err != nil {
+	if err := os.WriteFile(good, []byte("plugins:\n- {name: a, kind: Detector, endpoint: '127.0.0.1:1'}\n- {name: b, kind: Scanner, command: [b]}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c, err := LoadConfig(good)

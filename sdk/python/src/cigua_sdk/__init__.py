@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 _EXPORTS = {
     "Detection": ".detector", "Detector": ".detector", "Request": ".detector", "Result": ".detector",
-    "Span": ".detector", "serve": ".detector",
+    "Span": ".detector", "Uninspected": ".detector", "serve": ".detector",
     "ExtractError": ".extractor", "ExtractRequest": ".extractor", "ExtractResult": ".extractor",
     "Extractor": ".extractor", "Limits": ".extractor", "Segment": ".extractor", "run_isolated": ".extractor",
     "run_python_worker": ".extractor", "serve_extractor": ".extractor",
@@ -29,7 +29,7 @@ __all__ = sorted(_EXPORTS)
 __version__ = "0.1.0"
 
 if TYPE_CHECKING:
-    from .detector import Detection, Detector, Request, Result, Span, serve
+    from .detector import Detection, Detector, Request, Result, Span, Uninspected, serve
     from .extractor import (
         ExtractError,
         ExtractRequest,

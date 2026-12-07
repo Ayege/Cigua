@@ -13,7 +13,7 @@ import (
 
 func serveExtractor(t *testing.T, srv pluginv1.ExtractorServer) pluginv1.ExtractorClient {
 	t.Helper()
-	conn, err := pluginrt.Dial(serveWith(t, func(s *grpc.Server) { pluginv1.RegisterExtractorServer(s, srv) }), false)
+	conn, err := pluginrt.Dial(pluginrt.PluginSpec{Endpoint: serveWith(t, func(s *grpc.Server) { pluginv1.RegisterExtractorServer(s, srv) })})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -44,6 +44,11 @@ func TestShadowDetectors(t *testing.T) {
 		{"broken shadow is an error, not a disagreement", detector(nil, 0, ""), func(context.Context, domain.Content) (ports.DetectResult, error) {
 			return ports.DetectResult{}, errors.New("boom")
 		}, "pg", domain.ActionAllow, 0, ShadowError, 0},
+		// A gap in the candidate would apply the failure mode if it were
+		// live (ADR-0046): the comparison says so.
+		{"candidate with a coverage gap would flag", detector(nil, 0, ""), func(context.Context, domain.Content) (ports.DetectResult, error) {
+			return ports.DetectResult{Unchecked: inj}, nil
+		}, "pg", domain.ActionAllow, domain.ActionFlag, ShadowDisagree, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/opa"
@@ -31,14 +32,21 @@ func init() {
 
 // benchChecksFile is the --config file of `cigua bench check` (ADR-0035).
 type benchChecksFile struct {
-	Checks []benchCheckSpec `json:"checks"`
+	// TLS is this job's certificate for mTLS to plugins with tls: true
+	// (ADR-0046 decision 1), as in the plugins file.
+	TLS    *pluginrt.TLSFilesSpec `json:"tls,omitempty"`
+	Checks []benchCheckSpec       `json:"checks"`
 }
 
 type benchCheckSpec struct {
-	Name      string  `json:"name"`
-	Detector  string  `json:"detector"`
-	Endpoint  string  `json:"endpoint,omitempty"`
-	TLS       bool    `json:"tls,omitempty"`
+	Name     string `json:"name"`
+	Detector string `json:"detector"`
+	Endpoint string `json:"endpoint,omitempty"`
+	TLS      bool   `json:"tls,omitempty"`
+	// Identity and Plaintext are the plugins file's (ADR-0046 decision 1).
+	Identity  []string `json:"identity,omitempty"`
+	Plaintext bool     `json:"plaintext,omitempty"`
+	clientTLS credentials.TLSFiles
 	Builtin   bool    `json:"builtin,omitempty"`
 	Suite     string  `json:"suite"`
 	Baseline  string  `json:"baseline,omitempty"`
@@ -69,7 +77,15 @@ func loadBenchChecks(path string) ([]benchCheckSpec, error) {
 	if err := yaml.UnmarshalStrict(b, &f); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	if t := f.TLS; t != nil && (t.Cert == "" || t.Key == "" || t.Bundle == "") {
+		return nil, fmt.Errorf("%s: tls needs cert, key and bundle", path)
+	}
 	seen := map[string]bool{}
+	for i := range f.Checks {
+		if f.Checks[i].TLS && f.TLS != nil {
+			f.Checks[i].clientTLS = credentials.TLSFiles{Cert: f.TLS.Cert, Key: f.TLS.Key, Bundle: f.TLS.Bundle}
+		}
+	}
 	for i, c := range f.Checks {
 		switch {
 		case c.Name == "" || c.Detector == "" || c.Suite == "":
@@ -173,7 +189,8 @@ func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.
 	if c.Builtin {
 		dets = wiring.BuiltinDetectors(intelDir)
 	} else {
-		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: c.Detector, Kind: "Detector", Endpoint: c.Endpoint, TLS: c.TLS}})
+		g, err := pluginrt.NewGRPCDetectors(ctx, []pluginrt.PluginSpec{{Name: c.Detector, Kind: "Detector", Endpoint: c.Endpoint,
+			TLS: c.TLS, Identity: c.Identity, Plaintext: c.Plaintext, ClientTLS: c.clientTLS}})
 		if err != nil {
 			return app.BenchCheckResult{}, err
 		}

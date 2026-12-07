@@ -229,6 +229,106 @@ func TestOversizedTimeoutsDoNotDegrade(t *testing.T) {
 	}
 }
 
+// An uninspected report is about the input (ADR-0046): it neither counts
+// against the plugin nor resets the counts of a cause that does.
+func TestUninspectedRepliesDoNotDegrade(t *testing.T) {
+	srv := &replier{}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "r", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	g.health.DegradeAfter = 3
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("payload")}
+	skipped := &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: "over the limit"}}
+	srv.answer(skipped, nil)
+	for i := range 6 {
+		if res, err := g.Detect(context.Background(), "r", c); err != nil || len(res.Uninspected) != 1 {
+			t.Fatalf("call %d: %+v %v", i, res, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("uninspected reports degraded the plugin: %v", d)
+	}
+	boom := status.Error(codes.Internal, "boom")
+	for _, step := range []struct {
+		resp *pluginv1.DetectResponse
+		err  error
+	}{{nil, boom}, {nil, boom}, {skipped, nil}, {nil, boom}} {
+		srv.answer(step.resp, step.err)
+		_, _ = g.Detect(context.Background(), "r", c)
+	}
+	if d := g.Degraded(); len(d) != 1 || d[0] != "r" {
+		t.Fatalf("an uninspected report between errors reset their count: degraded=%v", d)
+	}
+}
+
+// B226: the plugin declares its input budget in Describe; maxInputBytes in
+// the plugin config overrides it. Timeouts on content past the budget do
+// not degrade the plugin.
+func TestDescribeDeclaresTheInputBudget(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		declared int64
+		config   int
+		want     int
+	}{
+		{"declared", 8, 0, 8},
+		{"config overrides", 8, 4, 4},
+		{"neither: the guard window", 0, 0, 0},
+		{"a negative declaration is ignored", -5, 0, 0},
+	} {
+		srv := &replier{budget: tt.declared}
+		addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+		g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "r", Endpoint: addr, MaxInputBytes: tt.config}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := g.Detectors()[0].MaxInputBytes; got != tt.want {
+			t.Errorf("%s: budget %d, want %d", tt.name, got, tt.want)
+		}
+		g.Close()
+	}
+
+	srv := &hungBudget{hung: hung{entered: make(chan struct{}, 16)}, budget: 8}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "h", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	g.health.DegradeAfter = 2
+	call := func(body string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		_, _ = g.Detect(ctx, "h", domain.Content{Direction: domain.DirectionPrompt, Body: []byte(body)})
+	}
+	for range 4 {
+		call("123456789") // 9 bytes, declared budget 8
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("timeouts past the declared budget degraded the plugin: %v", d)
+	}
+	call("12345678")
+	call("12345678")
+	if d := g.Degraded(); len(d) != 1 {
+		t.Fatalf("timeouts within the declared budget must degrade: %v", d)
+	}
+}
+
+// hungBudget is hung with an input budget in Describe.
+type hungBudget struct {
+	hung
+	budget int64
+}
+
+func (h *hungBudget) Describe(ctx context.Context, r *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	d, _ := h.hung.Describe(ctx, r)
+	d.MaxInputBytes = h.budget
+	return d, nil
+}
+
 // refusing answers every call with one gRPC status.
 type refusing struct {
 	pluginv1.DetectorClient

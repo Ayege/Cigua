@@ -197,8 +197,13 @@ type DetectRequest struct {
 	Content          []byte                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
 	GroundingContext []byte                 `protobuf:"bytes,5,opt,name=grounding_context,json=groundingContext,proto3" json:"grounding_context,omitempty"`                                       // for contextual grounding
 	Attributes       map[string]string      `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // spiffe_id, model, tool, tenant, language, format
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// True when the caller reads DetectResponse.checked_ids and
+	// DetectResponse.uninspected (ADR-0046). When false (a guard from before
+	// these fields), a plugin that skipped part of the content, or an id, must
+	// fail the call instead: that caller would read its reply as complete.
+	ReadsCoverage bool `protobuf:"varint,7,opt,name=reads_coverage,json=readsCoverage,proto3" json:"reads_coverage,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DetectRequest) Reset() {
@@ -271,6 +276,13 @@ func (x *DetectRequest) GetAttributes() map[string]string {
 		return x.Attributes
 	}
 	return nil
+}
+
+func (x *DetectRequest) GetReadsCoverage() bool {
+	if x != nil {
+		return x.ReadsCoverage
+	}
+	return false
 }
 
 // Span is where a detection is: UTF-8 byte offsets into
@@ -398,17 +410,91 @@ func (x *Detection) GetMessage() string {
 	return ""
 }
 
+// Uninspected is content the plugin did not evaluate: sampled, truncated or
+// over a size limit (ADR-0046, SEC-26). "Not inspected" is never "clean":
+// the guard applies the route's failure mode, as for a failed call, and
+// blocks content larger than one window whatever the mode. It is an input
+// matter and never degrades the plugin.
+type Uninspected struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The skipped parts, as Span offsets: UTF-8 bytes into
+	// DetectRequest.content, [start, end). Empty means the plugin cannot say
+	// which parts; the guard reads it as all of the content.
+	Spans []*Span `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
+	// Why, e.g. "300000 characters, over CIGUA_MAX_INPUT_CHARS=262144". The
+	// guard keeps at most 512 bytes.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Uninspected) Reset() {
+	*x = Uninspected{}
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Uninspected) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Uninspected) ProtoMessage() {}
+
+func (x *Uninspected) ProtoReflect() protoreflect.Message {
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Uninspected.ProtoReflect.Descriptor instead.
+func (*Uninspected) Descriptor() ([]byte, []int) {
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Uninspected) GetSpans() []*Span {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+func (x *Uninspected) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 type DetectResponse struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Detections      []*Detection           `protobuf:"bytes,1,rep,name=detections,proto3" json:"detections,omitempty"`
-	RedactedContent []byte                 `protobuf:"bytes,2,opt,name=redacted_content,json=redactedContent,proto3" json:"redacted_content,omitempty"` // optional replacement content
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Detections []*Detection           `protobuf:"bytes,1,rep,name=detections,proto3" json:"detections,omitempty"`
+	// Optional replacement content. The guard never forwards it: it masks the
+	// spans of fired detections itself (ADR-0046).
+	RedactedContent []byte `protobuf:"bytes,2,opt,name=redacted_content,json=redactedContent,proto3" json:"redacted_content,omitempty"`
+	// The declared ids (PluginDescriptor.detection_ids) the plugin evaluated
+	// for this request (ADR-0046). Empty means all of them, as plugins written
+	// before this field reply; a plugin that evaluated none fails the call. A
+	// declared id missing from a non-empty list is a coverage gap: the guard
+	// applies the route's failure mode when the profile enables that id. An
+	// id the plugin did not declare fails the reply.
+	CheckedIds []string `protobuf:"bytes,3,rep,name=checked_ids,json=checkedIds,proto3" json:"checked_ids,omitempty"`
+	// Set when the plugin skipped part of the content. Send it only when
+	// DetectRequest.reads_coverage is true; otherwise fail the call.
+	Uninspected   *Uninspected `protobuf:"bytes,4,opt,name=uninspected,proto3" json:"uninspected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DetectResponse) Reset() {
 	*x = DetectResponse{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[3]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -420,7 +506,7 @@ func (x *DetectResponse) String() string {
 func (*DetectResponse) ProtoMessage() {}
 
 func (x *DetectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[3]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -433,7 +519,7 @@ func (x *DetectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectResponse.ProtoReflect.Descriptor instead.
 func (*DetectResponse) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *DetectResponse) GetDetections() []*Detection {
@@ -450,6 +536,20 @@ func (x *DetectResponse) GetRedactedContent() []byte {
 	return nil
 }
 
+func (x *DetectResponse) GetCheckedIds() []string {
+	if x != nil {
+		return x.CheckedIds
+	}
+	return nil
+}
+
+func (x *DetectResponse) GetUninspected() *Uninspected {
+	if x != nil {
+		return x.Uninspected
+	}
+	return nil
+}
+
 type DescribeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -458,7 +558,7 @@ type DescribeRequest struct {
 
 func (x *DescribeRequest) Reset() {
 	*x = DescribeRequest{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[4]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -470,7 +570,7 @@ func (x *DescribeRequest) String() string {
 func (*DescribeRequest) ProtoMessage() {}
 
 func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[4]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -483,7 +583,7 @@ func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeRequest.ProtoReflect.Descriptor instead.
 func (*DescribeRequest) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{4}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{5}
 }
 
 type PluginDescriptor struct {
@@ -497,14 +597,20 @@ type PluginDescriptor struct {
 	Upstream     string                 `protobuf:"bytes,7,opt,name=upstream,proto3" json:"upstream,omitempty"` // upstream project, e.g. "microsoft/presidio"
 	// Extractors: media types handled, e.g. "image/png", "application/pdf",
 	// or a type wildcard such as "image/*".
-	MediaTypes    []string `protobuf:"bytes,8,rep,name=media_types,json=mediaTypes,proto3" json:"media_types,omitempty"`
+	MediaTypes []string `protobuf:"bytes,8,rep,name=media_types,json=mediaTypes,proto3" json:"media_types,omitempty"`
+	// Detectors: the largest content, in bytes, the plugin answers within its
+	// deadline (its input budget). 0 means not declared: the guard assumes its
+	// window, 64 KiB. maxInputBytes in the plugin config overrides it. A
+	// timeout on larger content is the input's doing and never degrades the
+	// plugin (B181, B226).
+	MaxInputBytes int64 `protobuf:"varint,9,opt,name=max_input_bytes,json=maxInputBytes,proto3" json:"max_input_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PluginDescriptor) Reset() {
 	*x = PluginDescriptor{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[5]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -516,7 +622,7 @@ func (x *PluginDescriptor) String() string {
 func (*PluginDescriptor) ProtoMessage() {}
 
 func (x *PluginDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[5]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -529,7 +635,7 @@ func (x *PluginDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDescriptor.ProtoReflect.Descriptor instead.
 func (*PluginDescriptor) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{5}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PluginDescriptor) GetName() string {
@@ -588,6 +694,13 @@ func (x *PluginDescriptor) GetMediaTypes() []string {
 	return nil
 }
 
+func (x *PluginDescriptor) GetMaxInputBytes() int64 {
+	if x != nil {
+		return x.MaxInputBytes
+	}
+	return 0
+}
+
 type ExtractLimits struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MaxBytes      int64                  `protobuf:"varint,1,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`               // largest input accepted
@@ -601,7 +714,7 @@ type ExtractLimits struct {
 
 func (x *ExtractLimits) Reset() {
 	*x = ExtractLimits{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[6]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -613,7 +726,7 @@ func (x *ExtractLimits) String() string {
 func (*ExtractLimits) ProtoMessage() {}
 
 func (x *ExtractLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[6]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -626,7 +739,7 @@ func (x *ExtractLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtractLimits.ProtoReflect.Descriptor instead.
 func (*ExtractLimits) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{6}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExtractLimits) GetMaxBytes() int64 {
@@ -678,7 +791,7 @@ type ExtractRequest struct {
 
 func (x *ExtractRequest) Reset() {
 	*x = ExtractRequest{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[7]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +803,7 @@ func (x *ExtractRequest) String() string {
 func (*ExtractRequest) ProtoMessage() {}
 
 func (x *ExtractRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[7]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +816,7 @@ func (x *ExtractRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtractRequest.ProtoReflect.Descriptor instead.
 func (*ExtractRequest) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{7}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ExtractRequest) GetRequestId() string {
@@ -763,7 +876,7 @@ type Segment struct {
 
 func (x *Segment) Reset() {
 	*x = Segment{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[8]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -775,7 +888,7 @@ func (x *Segment) String() string {
 func (*Segment) ProtoMessage() {}
 
 func (x *Segment) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[8]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -788,7 +901,7 @@ func (x *Segment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Segment.ProtoReflect.Descriptor instead.
 func (*Segment) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{8}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Segment) GetText() string {
@@ -822,7 +935,7 @@ type ExtractResponse struct {
 
 func (x *ExtractResponse) Reset() {
 	*x = ExtractResponse{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[9]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +947,7 @@ func (x *ExtractResponse) String() string {
 func (*ExtractResponse) ProtoMessage() {}
 
 func (x *ExtractResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[9]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +960,7 @@ func (x *ExtractResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtractResponse.ProtoReflect.Descriptor instead.
 func (*ExtractResponse) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{9}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExtractResponse) GetSegments() []*Segment {
@@ -874,7 +987,7 @@ type Turn struct {
 
 func (x *Turn) Reset() {
 	*x = Turn{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[10]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +999,7 @@ func (x *Turn) String() string {
 func (*Turn) ProtoMessage() {}
 
 func (x *Turn) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[10]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +1012,7 @@ func (x *Turn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Turn.ProtoReflect.Descriptor instead.
 func (*Turn) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{10}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Turn) GetRole() string {
@@ -927,7 +1040,7 @@ type SendRequest struct {
 
 func (x *SendRequest) Reset() {
 	*x = SendRequest{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[11]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -939,7 +1052,7 @@ func (x *SendRequest) String() string {
 func (*SendRequest) ProtoMessage() {}
 
 func (x *SendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[11]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -952,7 +1065,7 @@ func (x *SendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendRequest.ProtoReflect.Descriptor instead.
 func (*SendRequest) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{11}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SendRequest) GetConversationId() string {
@@ -986,7 +1099,7 @@ type SendResponse struct {
 
 func (x *SendResponse) Reset() {
 	*x = SendResponse{}
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[12]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1111,7 @@ func (x *SendResponse) String() string {
 func (*SendResponse) ProtoMessage() {}
 
 func (x *SendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[12]
+	mi := &file_cigua_plugin_v1_plugin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1124,7 @@ func (x *SendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendResponse.ProtoReflect.Descriptor instead.
 func (*SendResponse) Descriptor() ([]byte, []int) {
-	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{12}
+	return file_cigua_plugin_v1_plugin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SendResponse) GetContent() string {
@@ -1032,7 +1145,7 @@ var File_cigua_plugin_v1_plugin_proto protoreflect.FileDescriptor
 
 const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccigua/plugin/v1/plugin.proto\x12\x0fcigua.plugin.v1\"\xf5\x02\n" +
+	"\x1ccigua/plugin/v1/plugin.proto\x12\x0fcigua.plugin.v1\"\x9c\x03\n" +
 	"\rDetectRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +
@@ -1042,7 +1155,8 @@ const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x11grounding_context\x18\x05 \x01(\fR\x10groundingContext\x12N\n" +
 	"\n" +
 	"attributes\x18\x06 \x03(\v2..cigua.plugin.v1.DetectRequest.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
+	"attributes\x12%\n" +
+	"\x0ereads_coverage\x18\a \x01(\bR\rreadsCoverage\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\".\n" +
@@ -1053,13 +1167,19 @@ const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\fdetection_id\x18\x01 \x01(\tR\vdetectionId\x12\x14\n" +
 	"\x05score\x18\x02 \x01(\x01R\x05score\x12+\n" +
 	"\x05spans\x18\x03 \x03(\v2\x15.cigua.plugin.v1.SpanR\x05spans\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"w\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"R\n" +
+	"\vUninspected\x12+\n" +
+	"\x05spans\x18\x01 \x03(\v2\x15.cigua.plugin.v1.SpanR\x05spans\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xd8\x01\n" +
 	"\x0eDetectResponse\x12:\n" +
 	"\n" +
 	"detections\x18\x01 \x03(\v2\x1a.cigua.plugin.v1.DetectionR\n" +
 	"detections\x12)\n" +
-	"\x10redacted_content\x18\x02 \x01(\fR\x0fredactedContent\"\x11\n" +
-	"\x0fDescribeRequest\"\xad\x02\n" +
+	"\x10redacted_content\x18\x02 \x01(\fR\x0fredactedContent\x12\x1f\n" +
+	"\vchecked_ids\x18\x03 \x03(\tR\n" +
+	"checkedIds\x12>\n" +
+	"\vuninspected\x18\x04 \x01(\v2\x1c.cigua.plugin.v1.UninspectedR\vuninspected\"\x11\n" +
+	"\x0fDescribeRequest\"\xd5\x02\n" +
 	"\x10PluginDescriptor\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12/\n" +
@@ -1071,7 +1191,8 @@ const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\tlanguages\x18\x06 \x03(\tR\tlanguages\x12\x1a\n" +
 	"\bupstream\x18\a \x01(\tR\bupstream\x12\x1f\n" +
 	"\vmedia_types\x18\b \x03(\tR\n" +
-	"mediaTypes\"\xaf\x01\n" +
+	"mediaTypes\x12&\n" +
+	"\x0fmax_input_bytes\x18\t \x01(\x03R\rmaxInputBytes\"\xaf\x01\n" +
 	"\rExtractLimits\x12\x1b\n" +
 	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
 	"\tmax_pages\x18\x02 \x01(\x05R\bmaxPages\x12\x1d\n" +
@@ -1163,7 +1284,7 @@ func file_cigua_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_cigua_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_cigua_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_cigua_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_cigua_plugin_v1_plugin_proto_goTypes = []any{
 	(Direction)(0),           // 0: cigua.plugin.v1.Direction
 	(Protocol)(0),            // 1: cigua.plugin.v1.Protocol
@@ -1171,52 +1292,55 @@ var file_cigua_plugin_v1_plugin_proto_goTypes = []any{
 	(*DetectRequest)(nil),    // 3: cigua.plugin.v1.DetectRequest
 	(*Span)(nil),             // 4: cigua.plugin.v1.Span
 	(*Detection)(nil),        // 5: cigua.plugin.v1.Detection
-	(*DetectResponse)(nil),   // 6: cigua.plugin.v1.DetectResponse
-	(*DescribeRequest)(nil),  // 7: cigua.plugin.v1.DescribeRequest
-	(*PluginDescriptor)(nil), // 8: cigua.plugin.v1.PluginDescriptor
-	(*ExtractLimits)(nil),    // 9: cigua.plugin.v1.ExtractLimits
-	(*ExtractRequest)(nil),   // 10: cigua.plugin.v1.ExtractRequest
-	(*Segment)(nil),          // 11: cigua.plugin.v1.Segment
-	(*ExtractResponse)(nil),  // 12: cigua.plugin.v1.ExtractResponse
-	(*Turn)(nil),             // 13: cigua.plugin.v1.Turn
-	(*SendRequest)(nil),      // 14: cigua.plugin.v1.SendRequest
-	(*SendResponse)(nil),     // 15: cigua.plugin.v1.SendResponse
-	nil,                      // 16: cigua.plugin.v1.DetectRequest.AttributesEntry
-	nil,                      // 17: cigua.plugin.v1.ExtractRequest.AttributesEntry
-	nil,                      // 18: cigua.plugin.v1.SendRequest.AttributesEntry
-	nil,                      // 19: cigua.plugin.v1.SendResponse.AttributesEntry
+	(*Uninspected)(nil),      // 6: cigua.plugin.v1.Uninspected
+	(*DetectResponse)(nil),   // 7: cigua.plugin.v1.DetectResponse
+	(*DescribeRequest)(nil),  // 8: cigua.plugin.v1.DescribeRequest
+	(*PluginDescriptor)(nil), // 9: cigua.plugin.v1.PluginDescriptor
+	(*ExtractLimits)(nil),    // 10: cigua.plugin.v1.ExtractLimits
+	(*ExtractRequest)(nil),   // 11: cigua.plugin.v1.ExtractRequest
+	(*Segment)(nil),          // 12: cigua.plugin.v1.Segment
+	(*ExtractResponse)(nil),  // 13: cigua.plugin.v1.ExtractResponse
+	(*Turn)(nil),             // 14: cigua.plugin.v1.Turn
+	(*SendRequest)(nil),      // 15: cigua.plugin.v1.SendRequest
+	(*SendResponse)(nil),     // 16: cigua.plugin.v1.SendResponse
+	nil,                      // 17: cigua.plugin.v1.DetectRequest.AttributesEntry
+	nil,                      // 18: cigua.plugin.v1.ExtractRequest.AttributesEntry
+	nil,                      // 19: cigua.plugin.v1.SendRequest.AttributesEntry
+	nil,                      // 20: cigua.plugin.v1.SendResponse.AttributesEntry
 }
 var file_cigua_plugin_v1_plugin_proto_depIdxs = []int32{
 	0,  // 0: cigua.plugin.v1.DetectRequest.direction:type_name -> cigua.plugin.v1.Direction
 	1,  // 1: cigua.plugin.v1.DetectRequest.protocol:type_name -> cigua.plugin.v1.Protocol
-	16, // 2: cigua.plugin.v1.DetectRequest.attributes:type_name -> cigua.plugin.v1.DetectRequest.AttributesEntry
+	17, // 2: cigua.plugin.v1.DetectRequest.attributes:type_name -> cigua.plugin.v1.DetectRequest.AttributesEntry
 	4,  // 3: cigua.plugin.v1.Detection.spans:type_name -> cigua.plugin.v1.Span
-	5,  // 4: cigua.plugin.v1.DetectResponse.detections:type_name -> cigua.plugin.v1.Detection
-	2,  // 5: cigua.plugin.v1.PluginDescriptor.kind:type_name -> cigua.plugin.v1.PluginKind
-	0,  // 6: cigua.plugin.v1.PluginDescriptor.directions:type_name -> cigua.plugin.v1.Direction
-	9,  // 7: cigua.plugin.v1.ExtractRequest.limits:type_name -> cigua.plugin.v1.ExtractLimits
-	17, // 8: cigua.plugin.v1.ExtractRequest.attributes:type_name -> cigua.plugin.v1.ExtractRequest.AttributesEntry
-	11, // 9: cigua.plugin.v1.ExtractResponse.segments:type_name -> cigua.plugin.v1.Segment
-	13, // 10: cigua.plugin.v1.SendRequest.turns:type_name -> cigua.plugin.v1.Turn
-	18, // 11: cigua.plugin.v1.SendRequest.attributes:type_name -> cigua.plugin.v1.SendRequest.AttributesEntry
-	19, // 12: cigua.plugin.v1.SendResponse.attributes:type_name -> cigua.plugin.v1.SendResponse.AttributesEntry
-	3,  // 13: cigua.plugin.v1.Detector.Detect:input_type -> cigua.plugin.v1.DetectRequest
-	7,  // 14: cigua.plugin.v1.Detector.Describe:input_type -> cigua.plugin.v1.DescribeRequest
-	14, // 15: cigua.plugin.v1.TargetAdapter.Send:input_type -> cigua.plugin.v1.SendRequest
-	7,  // 16: cigua.plugin.v1.TargetAdapter.Describe:input_type -> cigua.plugin.v1.DescribeRequest
-	10, // 17: cigua.plugin.v1.Extractor.Extract:input_type -> cigua.plugin.v1.ExtractRequest
-	7,  // 18: cigua.plugin.v1.Extractor.Describe:input_type -> cigua.plugin.v1.DescribeRequest
-	6,  // 19: cigua.plugin.v1.Detector.Detect:output_type -> cigua.plugin.v1.DetectResponse
-	8,  // 20: cigua.plugin.v1.Detector.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
-	15, // 21: cigua.plugin.v1.TargetAdapter.Send:output_type -> cigua.plugin.v1.SendResponse
-	8,  // 22: cigua.plugin.v1.TargetAdapter.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
-	12, // 23: cigua.plugin.v1.Extractor.Extract:output_type -> cigua.plugin.v1.ExtractResponse
-	8,  // 24: cigua.plugin.v1.Extractor.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	4,  // 4: cigua.plugin.v1.Uninspected.spans:type_name -> cigua.plugin.v1.Span
+	5,  // 5: cigua.plugin.v1.DetectResponse.detections:type_name -> cigua.plugin.v1.Detection
+	6,  // 6: cigua.plugin.v1.DetectResponse.uninspected:type_name -> cigua.plugin.v1.Uninspected
+	2,  // 7: cigua.plugin.v1.PluginDescriptor.kind:type_name -> cigua.plugin.v1.PluginKind
+	0,  // 8: cigua.plugin.v1.PluginDescriptor.directions:type_name -> cigua.plugin.v1.Direction
+	10, // 9: cigua.plugin.v1.ExtractRequest.limits:type_name -> cigua.plugin.v1.ExtractLimits
+	18, // 10: cigua.plugin.v1.ExtractRequest.attributes:type_name -> cigua.plugin.v1.ExtractRequest.AttributesEntry
+	12, // 11: cigua.plugin.v1.ExtractResponse.segments:type_name -> cigua.plugin.v1.Segment
+	14, // 12: cigua.plugin.v1.SendRequest.turns:type_name -> cigua.plugin.v1.Turn
+	19, // 13: cigua.plugin.v1.SendRequest.attributes:type_name -> cigua.plugin.v1.SendRequest.AttributesEntry
+	20, // 14: cigua.plugin.v1.SendResponse.attributes:type_name -> cigua.plugin.v1.SendResponse.AttributesEntry
+	3,  // 15: cigua.plugin.v1.Detector.Detect:input_type -> cigua.plugin.v1.DetectRequest
+	8,  // 16: cigua.plugin.v1.Detector.Describe:input_type -> cigua.plugin.v1.DescribeRequest
+	15, // 17: cigua.plugin.v1.TargetAdapter.Send:input_type -> cigua.plugin.v1.SendRequest
+	8,  // 18: cigua.plugin.v1.TargetAdapter.Describe:input_type -> cigua.plugin.v1.DescribeRequest
+	11, // 19: cigua.plugin.v1.Extractor.Extract:input_type -> cigua.plugin.v1.ExtractRequest
+	8,  // 20: cigua.plugin.v1.Extractor.Describe:input_type -> cigua.plugin.v1.DescribeRequest
+	7,  // 21: cigua.plugin.v1.Detector.Detect:output_type -> cigua.plugin.v1.DetectResponse
+	9,  // 22: cigua.plugin.v1.Detector.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
+	16, // 23: cigua.plugin.v1.TargetAdapter.Send:output_type -> cigua.plugin.v1.SendResponse
+	9,  // 24: cigua.plugin.v1.TargetAdapter.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
+	13, // 25: cigua.plugin.v1.Extractor.Extract:output_type -> cigua.plugin.v1.ExtractResponse
+	9,  // 26: cigua.plugin.v1.Extractor.Describe:output_type -> cigua.plugin.v1.PluginDescriptor
+	21, // [21:27] is the sub-list for method output_type
+	15, // [15:21] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_cigua_plugin_v1_plugin_proto_init() }
@@ -1230,7 +1354,7 @@ func file_cigua_plugin_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cigua_plugin_v1_plugin_proto_rawDesc), len(file_cigua_plugin_v1_plugin_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

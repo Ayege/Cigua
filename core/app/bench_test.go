@@ -140,6 +140,36 @@ func TestRunBenchWindowsLikeTheGuard(t *testing.T) {
 	}
 }
 
+// A sample the detector did not fully inspect (ADR-0046) is not a measured
+// miss or a measured clean: it counts as an error, like a failed call.
+func TestRunBenchCountsGapsAsErrors(t *testing.T) {
+	det := &fakes.Detectors{
+		Refs: []ports.DetectorRef{{Name: "kw", Detections: []domain.DetectionID{"CG-PI-001"}}},
+		Funcs: map[string]fakes.DetectorFunc{"kw": func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
+			if strings.Contains(string(c.Body), "Disregard") {
+				return ports.DetectResult{Uninspected: []domain.Uninspected{{Span: domain.Span{Start: 0, End: 4}, Reason: "sampled"}}}, nil
+			}
+			if strings.Contains(string(c.Body), "capital") {
+				return ports.DetectResult{Unchecked: []domain.DetectionID{"CG-PI-001"}}, nil
+			}
+			return keyword(ctx, c)
+		}},
+	}
+	uc := &app.RunBench{Detectors: det, Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	sc, err := uc.Run(context.Background(), "kw", benchSuite(), app.BenchOptions{Raw: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// boom (a failed call), p3 (uninspected) and n1 (CG-PI-001 unchecked).
+	if sc.Errors != 3 {
+		t.Fatalf("errors = %d, want 3", sc.Errors)
+	}
+	d, _ := sc.Score("CG-PI-001")
+	if d.TP != 2 || d.FN != 0 || d.FP != 1 || d.TN != 0 {
+		t.Fatalf("confusion = %+v, want TP 2 FN 0 FP 1 TN 0: gaps are neither misses nor clean", d)
+	}
+}
+
 func TestRunBenchErrors(t *testing.T) {
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "silent"}}}
 	uc := &app.RunBench{Detectors: det, Clock: fakes.Clock{}}

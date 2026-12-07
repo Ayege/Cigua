@@ -14,9 +14,10 @@ import (
 
 // Serve serves srv and the gRPC health service on lis until ctx ends. It
 // then reports NOT_SERVING, lets calls in flight finish for up to grace, and
-// cuts what is left.
-func Serve(ctx context.Context, lis net.Listener, srv *Server, grace time.Duration) error {
-	s := grpc.NewServer()
+// cuts what is left. opts are the server's options, such as TLS
+// (pluginserve.Options).
+func Serve(ctx context.Context, lis net.Listener, srv *Server, grace time.Duration, opts ...grpc.ServerOption) error {
+	s := grpc.NewServer(opts...)
 	pluginv1.RegisterDetectorServer(s, srv)
 	hs := health.NewServer()
 	healthpb.RegisterHealthServer(s, hs)
