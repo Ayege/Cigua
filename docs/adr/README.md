@@ -21,7 +21,7 @@ new ADR that supersedes it and update the old one's status.
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
 | [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
-| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice) |
+| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations) |
 | [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
 | [0019](0019-plugin-lifecycle.md) | Plugin lifecycle: support tiers, deprecation, quarantine | Accepted |
@@ -51,3 +51,4 @@ new ADR that supersedes it and update the old one's status.
 | [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Accepted |
 | [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |
 | [0048](0048-a2a-ids-bound-to-identity.md) | A2A contexts and tasks are bound to the identity that created them | Accepted |
+| [0049](0049-reasoning-items-bound-to-session.md) | Encrypted reasoning items are bound to the agent, session and model | Accepted |

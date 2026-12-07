@@ -417,6 +417,23 @@ type A2ABindingStore interface {
 	Get(ctx context.Context, ref domain.A2ARef, now time.Time) (domain.A2ABinding, bool, error)
 }
 
+// ReasoningItemLimits bound a ReasoningItemStore: live item hashes in all
+// (Max) and per key (PerKey).
+type ReasoningItemLimits struct{ Max, PerKey int }
+
+// ReasoningItemStore keeps keyed hashes of the encrypted reasoning items the
+// guard saw in replies, per agent, session and model (B208, ADR-0049),
+// under the store rules of ADR-0040. Record adds hashes under key, each live
+// until now+ttl; a hash already live under key is renewed. It stops at the
+// first new hash that does not fit and returns ErrCapacity (the store holds
+// lim.Max live hashes) or ErrLimit (key holds lim.PerKey); the hashes before
+// it are kept, expired hashes make room, and a live hash is never evicted.
+// Known reports, for each of hashes, whether it is live under key.
+type ReasoningItemStore interface {
+	Record(ctx context.Context, key domain.ReasoningKey, hashes []domain.ValueHash, now time.Time, ttl time.Duration, lim ReasoningItemLimits) error
+	Known(ctx context.Context, key domain.ReasoningKey, hashes []domain.ValueHash, now time.Time) ([]bool, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

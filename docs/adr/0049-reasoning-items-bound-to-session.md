@@ -1,0 +1,158 @@
+# ADR-0049: Encrypted reasoning items are bound to the agent, session and model
+
+- Status: Accepted
+- Date: 2026-12-07
+
+## Context
+
+Providers keep a reasoning model's hidden reasoning out of the reply. They
+return it as an opaque, encrypted value that the client sends back in its
+next request:
+
+- **OpenAI Responses.** When `store` is false, or the organization uses Zero
+  Data Retention, reasoning items in `output` "will include an
+  `encrypted_content` property" that the client passes back in `input`, in
+  their original order (developers.openai.com/api/docs/guides/reasoning,
+  read 2026-12-07; the page shows no date).
+- **Anthropic Messages.** Each `thinking` block carries a `signature`, "an
+  encrypted copy of the full reasoning", and a safety-redacted part arrives
+  as a `redacted_thinking` block whose `data` field is encrypted. Both must
+  be passed back unchanged. In a stream, the signature arrives as one
+  `signature_delta` just before `content_block_stop`, and "`signature`
+  values are compatible across platforms"
+  (platform.claude.com/docs/en/build-with-claude/thinking, read
+  2026-12-07; the page shows no date).
+
+Panfilov et al., "Stealing Reasoning Traces from Proprietary LLM APIs"
+(arXiv:2608.09867, 2026-08-10), show that these values can be swapped
+between sessions, users and models of one provider. A weaker model can be
+made to decrypt and print a stronger model's reasoning. The authors also
+use replayed blocks to hide prompt injections in agent transcripts. Among
+their mitigations (§5.5) they propose binding a user or conversation
+identifier into the envelope, and gateways that reject an envelope made by
+another model version. Both are provider-side proposals. A deployment
+cannot change the provider's envelope, but its gateway sees every value the
+provider issues and every value a client sends back.
+
+The hardening review asked whether Cigua should do this (question Q5,
+research A38, [session record](../sessions/2026-12-04-hardening-review.md),
+2026-12-04). On 2026-12-07 the maintainer decided to bind the items and
+flag a mismatch (B208).
+
+## Decision
+
+1. **What is an item.** The guard reads three kinds of encrypted reasoning
+   item, wherever the JSON object appears in a request or reply body:
+   - `{"type": "reasoning", "encrypted_content": "..."}` (OpenAI
+     Responses);
+   - `{"type": "thinking", "signature": "..."}` (Anthropic);
+   - `{"type": "redacted_thinking", "data": "..."}` (Anthropic).
+
+   Only objects with a non-empty value count. An item's JSON quoted inside
+   a string is text, not an item. Replies are read whole and streamed:
+   Responses stream events carry each item whole, and Anthropic
+   `signature_delta` fragments are joined per content block. Other
+   platforms that serve the same Anthropic blocks in a JSON body are read
+   the same way. The tests cover the OpenAI and Anthropic API shapes only.
+2. **Issued means seen in a reply.** Each item of a reply the guard reads
+   is recorded as issued to the request's agent identity, session
+   (`X-Cigua-Session`) and model. The model is the one the request named.
+   The reply's own `model` field is used only when the request named none.
+   The model string a reply names need not be the one the request named
+   (an alias and a dated snapshot are two strings; the wiring test's
+   upstream answers a `gpt-5` request as `gpt-5-2026-08-07`), and the
+   client names its own string again in the next request. The guard
+   records a reply's items whatever its verdict, because a windowed stream
+   may already have reached the client before the final pass.
+3. **Only keyed hashes are kept.** The guard stores an HMAC-SHA256 of each
+   item's kind and value, under a key drawn when the guard starts. It never
+   stores, logs or reports the value. A finding's reason names how many
+   items there were and their kind.
+4. **A request with an item the guard did not issue there is flagged.**
+   Each item a request carries is looked up under its agent, session and
+   model. An unknown item is reported as `CG-AG-009` ("Encrypted reasoning
+   item not issued to this agent, session and model"). The catalog maps it
+   to `LLM01:2025`, `LLM01:2026`, `ASI06` and ATLAS `AML.T0080.001`
+   (Thread: content introduced into a chat thread to change behavior; ATLAS
+   2026.11, 2026-11-27). The default action is `flag`. A known item is
+   renewed: it lives for the TTL after its last use.
+5. **Blocking is opt-in.** A SecurityProfile rule for `CG-AG-009` sets the
+   action:
+   - with no rule, the request is flagged;
+   - `enabled: false` turns the check off;
+   - `action: flag` or `allow` applies as given;
+   - any stricter action (`redact`, `require_approval`, `block`) blocks the
+     request.
+
+   When the check cannot be made (a store error), the profile's action
+   applies without a finding. A blocking profile therefore fails closed,
+   and a flagging profile flags.
+6. **State behind a port, per replica until ADR-0041.** The items sit
+   behind `ports.ReasoningItemStore`. The memory adapter
+   (`flowstore.ReasoningItems`) passes the `flowstoretest` contract and
+   follows the rules of [ADR-0040](0040-flow-state-behind-ports.md):
+   - it holds at most 200,000 item hashes per replica
+     (`-reasoning-max-items`) and 4,096 per (agent, session, model);
+   - an item lives 24 hours after its last use (`-reasoning-ttl`);
+   - a full store records no new item and never evicts a live one. The
+     reply goes through with a reason that says so, and a request that
+     carries the unrecorded items gets `CG-AG-009`;
+   - store errors count in
+     `cigua_flow_store_errors_total{op="reasoning_record"|"reasoning_known"}`.
+
+   A shared store ([ADR-0041](0041-shared-flow-state.md), proposed) will
+   need a key shared by the deployment's replicas instead of one per
+   process.
+7. **On by default.** `cigua-guard -reasoning-bind=false` turns it off.
+   The Scan API's `POST /v1/scan/message` takes the request's `model` for a
+   response scanned on its own, so SDK users bind items to the same model
+   as the proxy does.
+
+## Consequences
+
+- An item replayed from another session, another agent identity or another
+  model of the same provider is flagged, and blocked where the profile says
+  so. This covers the swaps the paper describes, as long as the replayed
+  value passes through the same guard deployment.
+- **Per replica.** A restart, or a request that reaches another replica,
+  does not know the items issued before. That is why the default is `flag`.
+  Behind more than one replica, use the session-affine routing that flow
+  state needs (`guard.flowRouting: session-affine`). Until ADR-0041, a
+  blocking profile breaks a live conversation after a restart.
+- **Legitimate moves are flagged too.** A client that starts a new session
+  with an old history, or switches model mid-conversation, carries items
+  issued elsewhere. The provider may accept the switch, but the guard
+  cannot tell it from a replay. Teams that do this on purpose keep the
+  default `flag`.
+- **Sessionless traffic.** Without `X-Cigua-Session`, every task of an agent
+  shares one key per model, so a replay between those tasks is not seen.
+  ADR-0044 (proposed) gives sessions the agent cannot pick.
+- **A windowed stream the guard ends early** records none of its items. The
+  client may hold items from the events already released, and its next
+  request that carries them is flagged.
+- **Not covered:**
+  - Gemini thought signatures, which sit on content parts
+    (aistudio.google.com/docs/thought-signatures, read 2026-12-07);
+  - Bedrock Converse reasoning blocks (`ReasoningContentBlock`, whose
+    `redactedContent` is "encrypted by the model provider"; Bedrock API
+    reference, read 2026-12-07). Both are a new backlog row;
+  - items the guard never saw (a client that talks to the provider
+    directly);
+  - replay within one (agent, session, model).
+
+## Alternatives considered
+
+- **Block by default.** Rejected while state is per replica. A restart or
+  a missed reply would break every live conversation that uses reasoning.
+- **Bind to the agent identity only.** Simpler, but it does not see a swap
+  between two sessions of one agent, which is the paper's leaked-transcript
+  case.
+- **Hash the conversation into the key,** as the paper suggests for
+  providers. The guard would have to choose which history counts. Clients
+  trim and compact history, so the binding would break often. The provider
+  is the right place for that.
+- **Strip unknown items from the request.** Anthropic says the thinking
+  blocks of the latest assistant message cannot be rearranged, edited or
+  partly dropped (same Anthropic source), so stripping one would break the
+  turn in a way the user cannot see. Flagging or blocking says what
+  happened.

@@ -116,6 +116,8 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		in.Plan = &PlanInput{Tools: list(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ctx, ap, call)
+	// A write of untrusted values makes its location untrusted (B207).
+	markErr := uc.Flow.MarkWritten(ctx, ap, call, facts)
 	cf.flow, cf.mode = facts, orDefault(ap.FlowMode, domain.FlowApprove)
 	in.Flow = newFlowInput(cf.mode, facts)
 	grant, covered := uc.Grants.Find(ap, call)
@@ -141,6 +143,12 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	}
 	if facts.StoreError {
 		v.Reasons = append(v.Reasons, "flow state could not be read; every argument counts as untrusted (fail closed)")
+	}
+	if markErr != nil {
+		// The written location could not be recorded: using it later would
+		// launder the untrusted values written there.
+		v.Action = domain.ActionBlock
+		v.Reasons = append(v.Reasons, "flow state could not record the location this call writes; blocked (fail closed)")
 	}
 	if facts.Saturated && (facts.Class == domain.ClassPrivileged || facts.Class == domain.ClassEgress) {
 		v.Reasons = append(v.Reasons, "this session's flow state is full (-flow-max-values); every argument counts as untrusted (fail closed)")
