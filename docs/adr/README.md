@@ -48,6 +48,6 @@ new ADR that supersedes it and update the old one's status.
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Proposed |
 | [0044](0044-session-identity.md) | Session identity the agent cannot choose | Accepted |
 | [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Accepted |
-| [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Proposed |
+| [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Accepted |
 | [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |
 | [0048](0048-a2a-ids-bound-to-identity.md) | A2A contexts and tasks are bound to the identity that created them | Accepted |

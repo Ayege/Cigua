@@ -413,6 +413,13 @@ checks:
     targets: {CG-PI-001: {minRecall: 1}}
 ```
 
+Under `plugins.tls` (the default) the chart adds the job's certificate files
+and each plugin's pinned `identity` to these checks
+([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). A checks file you run
+yourself against a plugin that is not on loopback needs a top-level
+`tls: {cert, key, bundle}` block and `tls: true` with `identity: [...]` on
+each check, or `plaintext: true`.
+
 A candidate detector runs in shadow mode before it replaces a live one; see
 [runtime-guard.md](runtime-guard.md#shadow-detectors).
 

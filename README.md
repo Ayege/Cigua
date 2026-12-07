@@ -230,6 +230,8 @@ hack/demo/agent-demo.sh       # MCP goal hijack, AgentPolicy, zero trust
 **Install on Kubernetes:**
 
 ```sh
+# plugins.tls is on: install cert-manager and csi-driver-spiffe first (docs/install.md#plugin-mtls),
+# or add --set plugins.tls=false on a development cluster
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml    # Envoy Gateway + ext_proc guard
 # optional console behind your gateway's OIDC (only the gateway may reach it):
@@ -438,6 +440,8 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 | `go test ./internal/wiring -run TestChaos` | A real gRPC detector made slow, failing, killed and restarted: tool calls block, chat does not, every inspection ends within 2 s, detection resumes |
 | `actions/tests/install_test.sh` · `actions/tests/templates_test.sh` | The installer installs nothing when the checksum or its signature does not verify; the CI templates check the installer against a pinned SHA-256 (no network) |
 | `hack/chart-crd-guard-test.sh` | The chart refuses `helm upgrade` over CRDs that do not serve `v1beta1` and prints the fix |
+| `hack/chart-policy-bundle-test.sh` | The chart refuses a policy bundle ConfigMap without a public key (unless `allowUnsigned`), mounts the bundle the operator verified, and rolls the guard and operator when the key changes (ADR-0045) |
+| `hack/chart-plugin-tls-test.sh` | Plugins get their own service account and X.509-SVID, the guard pins each plugin's SPIFFE id, plugins accept only the guard and the Bench job, and the guard's egress is limited (ADR-0046) |
 | `hack/chart-netpol-test.sh` | The guard's NetworkPolicy admits ext_proc only from the gateway's proxies, narrows the Scan API when asked, and the chart refuses an empty gateway list |
 | `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
 | `hack/eval/agentdojo` (`uv run python replay.py`, `make agentdojo-gate`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny leaves 6 of 152 replayable attacks scored as successes (all from calls held but never run), against 142 of 152 with no guard; `--flow-match explained` lets no attacker privileged or egress call run; two replays write the same bytes; the gate fails on any regression against the committed baseline |
@@ -562,13 +566,17 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   and `guard.identityHeader` off by default. Wave 2 started the same day:
   policy directories and ConfigMap bundles are verified against a signed
   manifest before they compile
-  ([ADR-0045](docs/adr/0045-signed-policy-bundles.md)). 27 items are open
-  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 16 of them new
-  follow-ups (B218–B233); the decisions they wait on are listed there. The most serious: the guard's
-  ext_proc port and the plugin connections still need mTLS
-  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md),
-  [ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). ADR-0045 is accepted;
-  ADR-0042 to ADR-0044, ADR-0046 and SEC-21 to SEC-27 are proposed.
+  ([ADR-0045](docs/adr/0045-signed-policy-bundles.md)); the session id comes
+  from a signed SDK claim, the gateway or the API key, not from the agent
+  ([ADR-0044](docs/adr/0044-session-identity.md)); and plugins are reached
+  over mTLS by default and can report what they did not inspect
+  ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)). 31 items are open
+  ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 23 of them new
+  follow-ups (B218–B240); the decisions they wait on are listed there. The
+  most serious: the guard's ext_proc port still needs mTLS
+  ([ADR-0042](docs/adr/0042-authenticated-guard-edge.md)). ADR-0044 to
+  ADR-0046 are accepted; ADR-0042, ADR-0043 and SEC-21 to SEC-27 are
+  proposed.
 - Phase 14, v1.0 hardening
   ([ADR-0038](docs/adr/0038-api-versions-and-compatibility.md)):
   - CRDs at `cigua.dev/v1beta1` (`v1alpha1` still served);

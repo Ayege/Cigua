@@ -498,8 +498,8 @@ Data stores:
 | # | From → to | Protocol, port | Authentication | Payload |
 |---|---|---|---|---|
 | I1 | Agent → Envoy Gateway | HTTPS | mTLS with the agent's SVID; JWT through `SecurityPolicy` | LLM, MCP, A2A |
-| I2 | Envoy → guard | gRPC ext_proc, `:9002` | NetworkPolicy admits only `guard.networkPolicy.extprocFrom`; mTLS proposed ([ADR-0042](adr/0042-authenticated-guard-edge.md)) | `ProcessingRequest` / `ProcessingResponse`; identity from XFCC; `x-cigua-route`, `x-cigua-session`, `x-cigua-parent-session`, `x-cigua-peer`, `x-cigua-grounding` |
-| I3 | Guard → detector plugin | gRPC `Detector/Detect` | Plaintext or TLS; NetworkPolicy `cigua-plugins` | `DetectRequest` / `DetectResponse`; per-detector deadline (default 200 ms) |
+| I2 | Envoy → guard | gRPC ext_proc, `:9002` | NetworkPolicy admits only `guard.networkPolicy.extprocFrom`; mTLS proposed ([ADR-0042](adr/0042-authenticated-guard-edge.md)) | `ProcessingRequest` / `ProcessingResponse`; identity from XFCC; `x-cigua-route`, `x-cigua-session-claim` (a signed session claim) or the `-session-header` the gateway sets ([ADR-0044](adr/0044-session-identity.md)), `x-cigua-session` (only under `sessionSource: client`), `x-cigua-parent-session`, `x-cigua-peer`, `x-cigua-grounding` |
+| I3 | Guard → detector plugin | gRPC `Detector/Detect` | mTLS by default (TLS 1.3, the plugin's SPIFFE id pinned; plaintext only on loopback, Unix sockets or with `plaintext: true`, [ADR-0046](adr/0046-plugin-output-is-untrusted.md)); NetworkPolicy `cigua-plugins` | `DetectRequest` / `DetectResponse`; per-detector deadline (default 200 ms) |
 | I4 | Guard → extractor plugin | gRPC `Extractor/Extract` | As I3 | One media part in, text segments out |
 | I5 | Guard → broker | HTTPS `POST /v1/mint`, `:8443` | mTLS with X.509-SVIDs; the guard pins `-broker-id`; the broker allows only `-allowed-callers` | `{agent, audience, tool, task, ttl_seconds, subject_token}` → `{id, audience, header, value, fields, expires_at}` |
 | I6 | Broker → credential sources | HTTPS; Kubernetes API | Broker JWT-SVID; Role limited by `resourceNames` | Token exchange, STS, Secrets |
@@ -1240,7 +1240,7 @@ sequenceDiagram
   participant S as K_SINK
 
   A->>G: HTTPS request (mTLS, SVID)
-  G->>X: request headers (XFCC, x-cigua-route, x-cigua-session)
+  G->>X: request headers (XFCC, x-cigua-route, session claim)
   X->>E: AuthorizeHeaders: quarantine, MCP OAuth 2.1
   X-->>G: continue
   G->>X: request body (buffered)
@@ -1547,7 +1547,7 @@ boundaries. This is where each sits in the model.
 | # | Boundary | Where in the model | Control today |
 |---|---|---|---|
 | 1 | Client ↔ gateway and guard | I1, I2, I10 | Gateway JWT and mTLS; guard NetworkPolicy on 9002; Scan API keys with roles. ext_proc mTLS is proposed ([ADR-0042](adr/0042-authenticated-guard-edge.md)); client-set `x-cigua-*` headers are B191 ([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)) |
-| 2 | Guard ↔ plugins | I3, I4; worker and CLI to scanners | Out of process; `cigua-plugins` NetworkPolicy (guard ingress only, no egress); replies validated, and only the guard redacts. mTLS to plugins is proposed ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)) |
+| 2 | Guard ↔ plugins | I3, I4; worker and CLI to scanners | Out of process; `cigua-plugins` NetworkPolicy (guard ingress only, no egress); replies validated, and only the guard redacts; mTLS by default with each plugin's identity pinned, and a plugin reports the ids and ranges it did not cover, which the route's failure mode decides ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)) |
 | 3 | Guard ↔ OPA | In process | Bundle embedded in the binary and compiled at load; an extra `-policy-dir` or ConfigMap bundle compiles only after its DSSE-signed manifest verifies ([ADR-0045](adr/0045-signed-policy-bundles.md)); unsigned only with `--allow-unsigned-policy` (CG-POS-027) |
 | 4 | Guard ↔ upstreams | I9, response path | Replies and tool results are inspected; values from tool results are labelled untrusted and tracked by `ProvenanceTracker` |
 | 5 | CI or laptop ↔ registry ↔ admission | Model admission view | Signatures and in-toto attestations; generated `ImageValidatingPolicy` |
