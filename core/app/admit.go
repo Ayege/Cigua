@@ -30,7 +30,7 @@ var ErrBadDigest = errors.New("artifact digest must be sha256: followed by 64 lo
 // malformed digest is an error, never a decision: a short or empty hex part
 // could match a subject it does not name (B175).
 func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelopes []domain.Envelope, required []string) (domain.Decision, error) {
-	if !validDigest(digest) {
+	if !domain.ValidDigest(digest) {
 		return domain.Decision{}, ErrBadDigest
 	}
 	algo, hexd, _ := strings.Cut(digest, ":")
@@ -69,19 +69,4 @@ func subjectMatches(subs []domain.Subject, algo, hexd string) bool {
 		}
 	}
 	return false
-}
-
-// validDigest accepts "sha256:" and exactly 64 lowercase hex characters, the
-// form OCI registries and in-toto subjects use.
-func validDigest(d string) bool {
-	algo, hexd, ok := strings.Cut(d, ":")
-	if !ok || algo != "sha256" || len(hexd) != 64 {
-		return false
-	}
-	for i := 0; i < len(hexd); i++ {
-		if c := hexd[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }

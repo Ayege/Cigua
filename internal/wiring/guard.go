@@ -108,6 +108,11 @@ type GuardOptions struct {
 	NoReasoningBinding bool
 	ReasoningMaxItems  int
 	ReasoningTTL       time.Duration
+	// FlowStores, when set, replaces process memory for flow state and plans
+	// with stores every replica shares (cigua-guard -flow-store=jetstream,
+	// ADR-0041). Those stores key the value hashes with the deployment's
+	// key, so the core hashes without a key of its own.
+	FlowStores *FlowStores
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -117,6 +122,20 @@ type SharedState struct {
 	Quarantines ports.QuarantineStore
 	Grants      ports.GrantStore
 }
+
+// FlowStores are flow-state and plan stores shared across replicas
+// (ADR-0041).
+type FlowStores struct {
+	Provenance ports.ProvenanceStore
+	Plans      ports.PlanStore
+}
+
+// FlowTTL is how long a provenance label lives after its last content, and
+// PlanTTL how long a plan lives; a shared store sizes its buckets by them.
+const (
+	FlowTTL = 30 * time.Minute
+	PlanTTL = 8 * time.Hour
+)
 
 // Guard is a built runtime guard.
 type Guard struct {
@@ -341,17 +360,22 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	inspect.Decisions = decisions
 	// One tracker: every inspection records values into it (InspectContent),
 	// and tool-call decisions read it (ADR-0016). Flow state and plans live
-	// in this replica's memory behind ports (ADR-0040); the hashes are keyed
-	// with a secret drawn at start, so they mean nothing outside the process.
+	// behind ports (ADR-0040): in this replica's memory, with hashes keyed
+	// by a secret drawn at start so they mean nothing outside the process,
+	// or in shared stores that key them with the deployment's key (ADR-0041).
 	flowKey, err := sys.RandomKey(32)
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
-	inspect.Flow = &app.ProvenanceTracker{Store: &flowstore.Provenance{MaxSessions: o.FlowMaxSessions, MaxValues: o.FlowMaxValues},
-		Clock: sys.Clock{}, Key: flowKey}
+	var prov ports.ProvenanceStore = &flowstore.Provenance{MaxSessions: o.FlowMaxSessions, MaxValues: o.FlowMaxValues}
+	var plans ports.PlanStore = &flowstore.Plans{}
+	if fs := o.FlowStores; fs != nil {
+		prov, plans, flowKey = fs.Provenance, fs.Plans, nil
+	}
+	inspect.Flow = &app.ProvenanceTracker{Store: prov, Clock: sys.Clock{}, Key: flowKey, TTL: FlowTTL}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect,
-		Plans: &app.PlanRegistry{Store: &flowstore.Plans{}, Clock: sys.Clock{}, Decisions: decisions},
+		Plans: &app.PlanRegistry{Store: plans, Clock: sys.Clock{}, Decisions: decisions, TTL: PlanTTL},
 		Flow:  inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}

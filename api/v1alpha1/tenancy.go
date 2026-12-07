@@ -17,7 +17,8 @@ const DefaultPolicyNamespace = "cigua-system"
 // names in configured, each a comma-separated list, trimmed, without empty
 // or repeated names; fallback when there are none. The operator, the console
 // and `cigua posture --cluster` read the four kinds only from these, so
-// posture never counts a policy the guard ignores (B217).
+// posture never counts a policy the guard ignores (B217). The operator reads
+// its campaign namespaces (-campaign-namespaces, ADR-0051) the same way.
 func PolicyNamespaces(fallback string, configured ...string) []string {
 	var out []string
 	seen := map[string]bool{}

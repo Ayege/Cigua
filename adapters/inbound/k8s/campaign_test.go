@@ -2,6 +2,8 @@ package k8s
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,7 +44,7 @@ func newCampaignEnv(t *testing.T, c *v1alpha1.RedTeamCampaign, build func(*fake.
 		build(b)
 	}
 	cl := b.Build()
-	return &campaignEnv{t: t, cl: cl, r: &RedTeamCampaignReconciler{Client: cl}, key: client.ObjectKeyFromObject(c)}
+	return &campaignEnv{t: t, cl: cl, r: &RedTeamCampaignReconciler{Client: cl, Namespaces: []string{"ai"}}, key: client.ObjectKeyFromObject(c)}
 }
 
 func (e *campaignEnv) reconcile() ctrl.Result {
@@ -553,6 +555,181 @@ func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
 			e.wantNoResult("without Argo")
 			if got := e.condition("LastRunSucceeded"); got.Reason != "Pending" {
 				t.Fatalf("nothing ran, got %+v", got)
+			}
+		})
+	}
+}
+
+// ADR-0051 (B221, B222): a campaign runs only in the campaign namespaces and
+// only with the default image or an image on the operator's list, by digest.
+
+const (
+	chartRepo   = "ghcr.io/ayege/cigua"
+	digestA     = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	digestB     = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	defaultTest = chartRepo + "@" + digestB
+)
+
+// scopedEnv is a campaign env whose operator allows the chart repository and
+// runs campaigns in "ai" only, with events recorded.
+func scopedEnv(t *testing.T, c *v1alpha1.RedTeamCampaign, build func(*fake.ClientBuilder), objs ...client.Object) (*campaignEnv, *eventLog) {
+	t.Helper()
+	e := newCampaignEnv(t, c, build, objs...)
+	ev := &eventLog{}
+	e.r.Images, e.r.DefaultImage, e.r.Recorder = argo.Images{chartRepo}, defaultTest, ev
+	return e, ev
+}
+
+// wantRefused checks Ready=False with reason, one Warning InvalidConfig
+// event saying want, and no Argo object.
+func (e *campaignEnv) wantRefused(ev *eventLog, reason, want string) {
+	e.t.Helper()
+	if got := e.condition("Ready"); got.Status != metav1.ConditionFalse || got.Reason != reason || !strings.Contains(got.Message, want) {
+		e.t.Fatalf("want Ready=False/%s saying %q, got %+v", reason, want, got)
+	}
+	es := ev.about(e.key.Name)
+	if len(es) != 1 || !strings.Contains(es[0], "Warning InvalidConfig") || !strings.Contains(es[0], want) {
+		e.t.Fatalf("want one Warning InvalidConfig event saying %q, got %v", want, es)
+	}
+	for _, gvk := range []schema.GroupVersionKind{argo.WorkflowGVK, argo.CronWorkflowGVK} {
+		if _, ok := e.argoObject(gvk); ok {
+			e.t.Fatalf("a refused campaign has a %s", gvk.Kind)
+		}
+	}
+}
+
+func TestCampaignRefusesAnImageWithoutDigest(t *testing.T) {
+	// The CRD refuses this form too; an operator over older CRDs (Helm
+	// never upgrades crds/) still must not run it.
+	for _, img := range []string{chartRepo, chartRepo + ":0.5.0", chartRepo + "@sha256:abc", chartRepo + "@" + strings.ToUpper(digestA)} {
+		t.Run(img, func(t *testing.T) {
+			c := oneShotCampaign("tagged")
+			c.Spec.Image = img
+			e, ev := scopedEnv(t, c, nil)
+			e.reconcile()
+			e.wantRefused(ev, "ImageNotAllowed", "not pinned by digest")
+			e.reconcile() // the same refusal is not reported twice
+			if es := ev.about("tagged"); len(es) != 1 {
+				t.Fatalf("a repeated refusal must not add events: %v", es)
+			}
+		})
+	}
+}
+
+func TestCampaignRefusesAnImageOffTheList(t *testing.T) {
+	c := scheduledCampaign("other")
+	c.Spec.Image = "registry.example/tools/shell@" + digestA
+	// A schedule rendered before the check (an upgrade) is stopped.
+	prior := &unstructured.Unstructured{}
+	prior.SetGroupVersionKind(argo.CronWorkflowGVK)
+	prior.SetNamespace("ai")
+	prior.SetName("cigua-rt-other")
+	prior.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: v1alpha1.GroupVersion.String(), Kind: "RedTeamCampaign",
+		Name: c.Name, UID: c.UID, Controller: ptr(true)}})
+	e, ev := scopedEnv(t, c, nil, prior)
+	e.reconcile()
+	e.wantRefused(ev, "ImageNotAllowed", "not on the operator's campaign image list")
+
+	// A pinned entry allows that digest only.
+	c2 := oneShotCampaign("pinned")
+	c2.Spec.Image = chartRepo + "@" + digestA
+	e2, ev2 := scopedEnv(t, c2, nil)
+	e2.r.Images = argo.Images{chartRepo + "@" + digestB}
+	e2.reconcile()
+	e2.wantRefused(ev2, "ImageNotAllowed", "not on the operator's campaign image list")
+}
+
+func TestCampaignRefusesANamespaceOffTheList(t *testing.T) {
+	// The operator has no rights on Workflows outside the campaign
+	// namespaces: any Argo call there fails, as RBAC would.
+	forbidden := func(b *fake.ClientBuilder) {
+		deny := func(obj any) error {
+			if _, ok := obj.(*unstructured.Unstructured); ok {
+				return fmt.Errorf("forbidden: workflows in namespace ai")
+			}
+			return nil
+		}
+		b.WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := deny(obj); err != nil {
+					return err
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+			Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+				if err := deny(obj); err != nil {
+					return err
+				}
+				return cl.Create(ctx, obj, opts...)
+			},
+			Delete: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+				if err := deny(obj); err != nil {
+					return err
+				}
+				return cl.Delete(ctx, obj, opts...)
+			},
+		})
+	}
+	for name, c := range map[string]*v1alpha1.RedTeamCampaign{"default image": oneShotCampaign("elsewhere"), "scheduled": scheduledCampaign("elsewhere")} {
+		t.Run(name, func(t *testing.T) {
+			e, ev := scopedEnv(t, c, forbidden)
+			e.r.Namespaces = []string{"cigua-system", "red-team"}
+			if _, err := e.r.Reconcile(context.Background(), ctrl.Request{NamespacedName: e.key}); err != nil {
+				t.Fatalf("a refusal is reported in status, not retried: %v", err)
+			}
+			if got := e.condition("Ready"); got.Status != metav1.ConditionFalse || got.Reason != "NamespaceNotAllowed" || !strings.Contains(got.Message, `"ai"`) {
+				t.Fatalf("want Ready=False/NamespaceNotAllowed, got %+v", got)
+			}
+			if es := ev.about("elsewhere"); len(es) != 1 || !strings.Contains(es[0], "Warning InvalidConfig") || !strings.Contains(es[0], "campaign namespaces") {
+				t.Fatalf("want one Warning InvalidConfig event, got %v", es)
+			}
+		})
+	}
+	// No namespace configured: nothing runs.
+	e, ev := scopedEnv(t, oneShotCampaign("none"), nil)
+	e.r.Namespaces = nil
+	e.reconcile()
+	e.wantRefused(ev, "NamespaceNotAllowed", "campaign namespaces")
+}
+
+func TestCampaignAllowedImagesRunWithoutAToken(t *testing.T) {
+	for name, tc := range map[string]struct{ image, entry, want string }{
+		"default image":       {"", chartRepo, defaultTest},
+		"listed repository":   {chartRepo + "@" + digestA, chartRepo, chartRepo + "@" + digestA},
+		"tag and digest":      {chartRepo + ":0.5.0@" + digestA, chartRepo, chartRepo + ":0.5.0@" + digestA},
+		"listed digest":       {chartRepo + "@" + digestA, chartRepo + "@" + digestA, chartRepo + "@" + digestA},
+		"registry with port":  {"localhost:5000/cigua@" + digestA, "localhost:5000/cigua", "localhost:5000/cigua@" + digestA},
+		"empty list, default": {"", "", defaultTest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := oneShotCampaign("ok")
+			c.Spec.Image = tc.image
+			e, ev := scopedEnv(t, c, nil)
+			e.r.Images = nil
+			if tc.entry != "" {
+				e.r.Images = argo.Images{tc.entry}
+			}
+			e.reconcile()
+			wf, ok := e.argoObject(argo.WorkflowGVK)
+			if !ok {
+				t.Fatalf("allowed campaign not run: %+v, events %v", e.condition("Ready"), ev.about("ok"))
+			}
+			spec := wf.Object["spec"].(map[string]any)
+			tmpl := spec["templates"].([]any)[0].(map[string]any)
+			if got := tmpl["container"].(map[string]any)["image"]; got != tc.want {
+				t.Errorf("image %v, want %s", got, tc.want)
+			}
+			if spec["automountServiceAccountToken"] != false || spec["serviceAccountName"] != argo.ServiceAccount {
+				t.Errorf("the campaign pod must run as %s without a token: %v", argo.ServiceAccount, spec)
+			}
+			if ex, _ := spec["executor"].(map[string]any); ex["serviceAccountName"] != argo.ExecutorServiceAccount {
+				t.Errorf("Argo needs the executor service account when the token is off: %v", spec["executor"])
+			}
+			if got := e.condition("Ready"); got.Status != metav1.ConditionTrue {
+				t.Errorf("Ready: %+v", got)
+			}
+			if es := ev.about("ok"); len(es) != 0 {
+				t.Errorf("an allowed campaign gets no events: %v", es)
 			}
 		})
 	}

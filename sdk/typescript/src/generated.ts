@@ -232,15 +232,18 @@ export interface Plan {
   expires_at: string;
   /** The approver that replaced the plan; empty otherwise. */
   replaced_by: string;
+  /** Where the plan's session came from (claim, key, client); empty when an approver replaced the plan. */
+  session_source?: string;
 }
 
 export interface PlanRequest {
   agent: string;
-  session: string;
   /** `server/tool` globs. */
   tools: string[];
   /** Replace the session's plan. Needs an approver. */
   replace?: boolean;
+  /** Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). Without a session the plan is refused (400). An approver that replaces a plan names its session here. */
+  session?: string;
 }
 
 export interface Quarantine {
@@ -333,9 +336,9 @@ export interface ToolCallRequest {
   agent: string;
   tool: string;
   arguments?: Record<string, unknown>;
-  /** Agent of parent_session (default the agent itself). The key must be allowed to act for it. */
+  /** Agent of parent_session (default the agent itself). The key must be allowed to act for it. Another agent's parent counts only under `sessionSource: client` or in a signed claim. */
   parent_agent?: string;
-  /** Session of the task that started this one (a sub-agent): its flow state counts for this call. */
+  /** Session of the task that started this one (a sub-agent): its flow state counts for this call under the AgentPolicy's `sessionSource: client`, or with the key's task binding when the agent was already recorded in it. Otherwise it is ignored (`parent_source`); a signed claim's `act` takes its place. */
   parent_session?: string;
   /** Default MCP. */
   protocol?: string;

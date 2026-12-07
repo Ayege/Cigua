@@ -5,7 +5,7 @@
 # deploy/helm/cigua/crds). Run by phase3-admission.sh; it creates nothing, so
 # it can run on any test cluster.
 set -euo pipefail
-kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev crd/agentpolicies.cigua.dev crd/agentquarantines.cigua.dev --timeout=60s >/dev/null
+kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev crd/agentpolicies.cigua.dev crd/agentquarantines.cigua.dev crd/redteamcampaigns.cigua.dev --timeout=60s >/dev/null
 fail=0
 I='issuer: https://token.actions.githubusercontent.com'
 S='https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main'
@@ -21,6 +21,9 @@ ap() { # name, spec lines: an AgentPolicy in default
 }
 aq() { # name, agent: an AgentQuarantine in default
   printf 'apiVersion: cigua.dev/v1beta1\nkind: AgentQuarantine\nmetadata: {name: %s, namespace: default}\nspec: {agent: "%s", reason: e2e}\n' "$1" "$2"
+}
+rt() { # name, image: a RedTeamCampaign in default
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: RedTeamCampaign\nmetadata: {name: %s, namespace: default}\nspec: {target: "http://t.example/v1", image: "%s"}\n' "$1" "$2"
 }
 gp() { # name, targetRef: a GatewayPolicy in default
   printf 'apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata: {name: %s, namespace: default}\nspec: {targetRef: "%s", profile: default}\n' "$1" "$2"
@@ -65,5 +68,11 @@ expect accept aq-exact "$(aq aq-exact spiffe://acme.dev/ns/support/sa/bot)"
 expect refuse aq-glob "$(aq aq-glob 'spiffe://acme.dev/ns/support/*')" "should match"
 expect accept gp-253 "$(gp gp-253 "$(printf 'r%.0s' $(seq 1 253))")"
 expect refuse gp-254 "$(gp gp-254 "$(printf 'r%.0s' $(seq 1 254))")" "Too long"
+# ADR-0051: a campaign image is pinned by digest (the operator also checks its list).
+DG=sha256:$(printf 'a%.0s' $(seq 1 64))
+expect accept rt-digest "$(rt rt-digest "ghcr.io/ayege/cigua@$DG")"
+expect accept rt-no-image "$(rt rt-no-image "")"
+expect refuse rt-tag "$(rt rt-tag ghcr.io/ayege/cigua:latest)" "pinned by digest"
+expect refuse rt-short-digest "$(rt rt-short-digest ghcr.io/ayege/cigua@sha256:abc)" "pinned by digest"
 [ $fail -eq 0 ] || { echo "==> CRD rules: FAIL"; exit 1; }
 echo "==> CRD rules: PASS"

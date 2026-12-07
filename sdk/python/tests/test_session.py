@@ -13,7 +13,7 @@ import pytest
 
 from cigua_sdk.agent import CiguaAgent
 from cigua_sdk.scan import CiguaScan
-from cigua_sdk.session import CLAIM_HEADER, SessionSigner
+from cigua_sdk.session import CLAIM_HEADER, PARENT_HEADER, SessionSigner
 
 KEY = "0123456789abcdef0123456789abcdef"
 AGENT = "spiffe://acme.dev/ns/support/sa/bot"
@@ -23,6 +23,13 @@ VECTOR = (
     "eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0."
     "veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
 )
+# A sub-agent's claim, also built with openssl (B235): the payload adds
+# {"act":{"sid":"task-41","sub":AGENT}} and {"txn":"task-41"}.
+PARENT_VECTOR = (
+    "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ."
+    "eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0."
+    "YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
+)
 
 
 def test_claim_matches_the_openssl_vector():
@@ -31,6 +38,25 @@ def test_claim_matches_the_openssl_vector():
     # The key may be bytes, and is used without surrounding white space,
     # as the guard reads a key file.
     assert SessionSigner(("  " + KEY + "\n").encode(), "k1").claim(AGENT, "task-42", now=ISSUED + 0.9) == VECTOR
+
+
+def test_parent_claim_matches_the_openssl_vector():
+    s = SessionSigner(KEY, "k1", ttl=300)
+    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41") == PARENT_VECTOR
+    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", parent_agent=AGENT, root="task-41") == PARENT_VECTOR
+    # Without a parent the claim is the one older guards verify.
+    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="") == VECTOR
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"parent_session": "a\tb"},
+    {"parent_agent": AGENT},  # a parent agent without a parent session
+    {"root": "task-1"},
+    {"parent_session": "p", "root": "x" * 1025},
+])
+def test_parent_claim_refuses_what_the_guard_would(kwargs):
+    with pytest.raises(ValueError):
+        SessionSigner(KEY, "k1").claim(AGENT, "task-42", now=ISSUED, **kwargs)
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -107,3 +133,25 @@ def test_agent_session_headers():
     a = CiguaAgent("http://guard", agent=AGENT, session_signer=signer)
     assert a.session_headers("task-42") == {"X-Cigua-Session": "task-42", CLAIM_HEADER: VECTOR}
     assert CiguaAgent("http://guard", agent=AGENT).session_headers("t1") == {"X-Cigua-Session": "t1"}
+    # A sub-agent's parent is signed into the claim (B235).
+    assert a.session_headers("task-42", parent_session="task-41") == {
+        "X-Cigua-Session": "task-42", PARENT_HEADER: "task-41", CLAIM_HEADER: PARENT_VECTOR}
+
+
+def test_scan_client_signs_its_parent(base):
+    signer = SessionSigner(KEY, "k1")
+    signer._now = lambda: ISSUED  # type: ignore[method-assign]
+    SEEN.clear()
+    with CiguaScan(base, agent=AGENT, session="task-42", parent_session="task-41", session_signer=signer) as c:
+        c.toolcall("lookup", {}, server="crm")
+    assert SEEN[0].get(CLAIM_HEADER) == PARENT_VECTOR
+
+
+def test_plan_carries_the_claim(base):
+    # The guard takes a plan's session from the claim, not the body (B235).
+    signer = SessionSigner(KEY, "k1")
+    signer._now = lambda: ISSUED  # type: ignore[method-assign]
+    SEEN.clear()
+    CiguaAgent(base, agent=AGENT, session_signer=signer).submit_plan("task-42", ["crm/*"])
+    CiguaAgent(base, agent=AGENT).submit_plan("task-42", ["crm/*"])
+    assert [h.get(CLAIM_HEADER) for h in SEEN] == [VECTOR, None]

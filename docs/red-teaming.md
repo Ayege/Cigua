@@ -11,6 +11,7 @@
 | Gates | Rego `cigua.redteam`: `maxRiskScore`, `maxRiskRegression` vs. baseline |
 | PR / preview gate | `actions/redteam`, `examples/workflows/redteam-pr-gate.yml` |
 | Scheduled campaigns | `RedTeamCampaign` → operator → Argo CronWorkflow (validated on Argo v4.1.7); finished runs' reports flow back into status. Without `schedule` a campaign is one-shot (an Argo Workflow) and runs again when its spec changes; removing `schedule` deletes the CronWorkflow |
+| Campaign scope | Campaigns run only in `operator.campaignNamespaces` (default the release namespace), and `spec.image` must be a digest on `operator.campaignImages` (default the chart's image). Anything else gets a Warning event `InvalidConfig` and `Ready=False`, and no Workflow. The campaign pod has no service account token ([ADR-0051](adr/0051-campaign-images-and-namespaces.md)) |
 | Feedback loop | `--retain-blocked-prompts FILE` on the guard writes blocked prompts as regression probes; `--suite regression --probes FILE` replays them |
 | Attestation | `--attest-key` signs a `https://cigua.dev/attestation/redteam/v1` attestation admission can require |
 | garak | `plugins/garak-scanner` (garak 0.17.1, verified): `cigua scan --kind endpoint URL --plugins examples/redteam/garak-plugins.yaml` |

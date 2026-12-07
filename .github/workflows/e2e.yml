@@ -26,6 +26,10 @@ jobs:
       - run: hack/e2e/sdk-flow.sh
       - run: make agentdojo-gate
       - run: hack/e2e/phase6-redteam.sh
+      # Real binaries, no containers: only go, curl and python3.
+      - run: hack/e2e/lifecycle.sh
+      - run: hack/e2e/phase18-session.sh
+      - run: hack/e2e/query.sh
   cluster:
     name: admission, posture, Helm on kind
     if: github.event_name != 'push'
@@ -53,6 +57,20 @@ jobs:
       - name: disk usage (headroom for the steps above)
         if: always()
         run: df -h / && docker system df
+  gateway-inputs:
+    name: guard edge on standalone Envoy and Envoy Gateway (kind)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # Docker, kind, helm and kubectl are on the runner image. The script
+      # makes its own kind cluster and kubeconfig, and holds the canary for
+      # Envoy Gateway #9726: it fails once upstream ships the fix (v1.11.0 at
+      # the earliest); then drop the caveat (B242).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: hack/e2e/gateway-inputs.sh
   siem:
     name: findings reach Splunk, Elastic and Datadog intake (OTel Collector)
     runs-on: ubuntu-latest

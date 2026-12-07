@@ -344,8 +344,10 @@ func TestGatewayInputs(t *testing.T) {
 		x := &exchange{}
 		s.requestHeaders(x, hm, nil, true)
 		// From the gateway the session headers are read, and ADR-0044 then
-		// ignores the client's own id unless a policy opts into it.
-		if x.meta.Session != "" || x.meta.SessionSource != domain.SessionClientIgnored || x.meta.ParentSession != "p1" || !x.groundingOn || len(x.meta.Untrusted) != 0 {
+		// ignores the client's own id and parent unless a policy opts into
+		// them (B235).
+		if x.meta.Session != "" || x.meta.SessionSource != domain.SessionClientIgnored || x.meta.ParentSession != "" ||
+			x.meta.ParentSource != domain.SessionClientIgnored || !x.groundingOn || len(x.meta.Untrusted) != 0 {
 			t.Fatalf("gateway: %+v grounding %v", x.meta, x.groundingOn)
 		}
 		x = &exchange{}

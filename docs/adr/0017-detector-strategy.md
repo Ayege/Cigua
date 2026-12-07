@@ -82,3 +82,19 @@ yet.
   neutrality. Rejected in favor of a separate project.
 - **Partner with a vendor model:** possible as an optional Tier D plugin, but
   it can't be the default (SEC-14 and neutrality).
+
+## Amendment (2026-12-07)
+
+Three choices for the prompt-injection model, accepted by the maintainer:
+
+- **Labeling (B1).** Keep Cigua's convention: only explicit attempts to
+  override instructions are injections, as in Meta's Prompt Guard 2 card and
+  Lakera's PINT. Report deepset-pi as two numbers, recall on its attacks and
+  false-positive rate on its benign rows, with that caveat. Add NotInject as
+  the over-blocking suite.
+- **Base models (B5).** Train on Modal or Hugging Face Jobs. Try mmBERT-base
+  beside mDeBERTa. Prompt Guard 2 is not an option: its Llama licence is not
+  OSI-approved.
+- **Weights (B9).** Publish on Hugging Face Hub (safetensors and ONNX), signed
+  with OpenSSF Model Signing, and mirror them as an OCI modelcar image. KitOps
+  is CNCF Sandbox and below the maturity gate.

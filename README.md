@@ -400,6 +400,10 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
   - guard replicas share approvals, grants, grant counters and the kill
     switch through Kubernetes resources, with compare-and-swap so nothing is
     used twice ([ADR-0027](docs/adr/0027-shared-guard-state.md));
+  - with `guard.flowStore.backend: jetstream`, they share information-flow
+    state and plans through NATS JetStream key-value (NATS 2.14 or later;
+    [ADR-0041](docs/adr/0041-shared-flow-state.md)). The default is memory,
+    which needs one replica;
   - PodDisruptionBudgets, topology spread and optional autoscaling;
   - fail closed when no guard answers.
 
@@ -447,6 +451,7 @@ Details: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 | `hack/chart-policy-bundle-test.sh` | The chart refuses a policy bundle ConfigMap without a public key (unless `allowUnsigned`), mounts the bundle the operator verified, and rolls the guard and operator when the key changes (ADR-0045) |
 | `hack/chart-plugin-tls-test.sh` | Plugins get their own service account and X.509-SVID, the guard pins each plugin's SPIFFE id, plugins accept only the guard and the Bench job, and the guard's egress is limited (ADR-0046) |
 | `hack/chart-netpol-test.sh` | The guard's NetworkPolicy admits ext_proc only from the gateway's proxies, narrows the Scan API when asked, and the chart refuses an empty gateway list |
+| `hack/chart-flow-store-test.sh` · `go test ./adapters/outbound/flowstore/jetstream` | `guard.flowStore.backend: jetstream` renders the flags, Secrets and NATS egress, and the chart refuses it without a URL or HMAC key; the JetStream store passes the flow-store contract against an embedded NATS server, two replicas' concurrent records union, and a lost, older or forged record fails closed (ADR-0041) |
 | `go test ./adapters/inbound/console` | Console: sign-in, CSRF and approver checks; a denial needs a reason; a privileged call takes two steps; values in copied commands are quoted for the shell; downloads never carry arguments or credentials |
 | `hack/eval/agentdojo` (`uv run python replay.py`, `make agentdojo-gate`, `uv run --group dev pytest`) | AgentDojo replay through a real guard with no detectors: a scripted, fully hijacked agent replays each task's ground truth through the Scan API path; on the dev split, flow control with auto-deny leaves 6 of 152 replayable attacks scored as successes (all from calls held but never run), against 142 of 152 with no guard; `--flow-match explained` lets no attacker privileged or egress call run; two replays write the same bytes; the gate fails on any regression against the committed baseline |
 | `hack/e2e/lifecycle.sh` | Detector lifecycle with real binaries: a shadow disagreement is recorded with no prompt content, `shadowPercent` samples, `bench check` records a regression, feedback on the worker is masked, reviewed by an approver and exported as a failing suite (16 checks) |
@@ -466,7 +471,10 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   closed and kept as regression tests
   ([ADR-0015](docs/adr/0015-inspect-by-default.md)).
 - Shared guard state across replicas: approvals, grants and quarantines
-  ([ADR-0027](docs/adr/0027-shared-guard-state.md)).
+  ([ADR-0027](docs/adr/0027-shared-guard-state.md)). Flow state and plans are
+  shared through NATS JetStream when you opt in
+  ([ADR-0041](docs/adr/0041-shared-flow-state.md), built 2026-12-07; off by
+  default).
 - Windowed inspection of streamed replies, opt-in per profile
   ([ADR-0031](docs/adr/0031-windowed-streaming-inspection.md)), tested end to
   end through Envoy.
@@ -525,8 +533,8 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   test through Envoy.
 - Phase 17, agent credentials and containment, including information-flow
   control. Open: the end-to-end test on kind with SPIRE, Tetragon and the
-  broker; flow state shared across guard replicas
-  ([ADR-0041](docs/adr/0041-shared-flow-state.md), proposed).
+  broker; an end-to-end test of flow state shared across guard replicas on
+  a NATS cluster (B301; the store is built, [ADR-0041](docs/adr/0041-shared-flow-state.md)).
 - The AgentDojo readiness plan: information-flow control works on the SDK
   path; approvals are bound to the session; flow state and plans sit behind
   ports and fail closed ([ADR-0040](docs/adr/0040-flow-state-behind-ports.md));
@@ -571,7 +579,8 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   policy directories and ConfigMap bundles are verified against a signed
   manifest before they compile
   ([ADR-0045](docs/adr/0045-signed-policy-bundles.md)); the session id comes
-  from a signed SDK claim, the gateway or the API key, not from the agent
+  from a signed SDK claim, the gateway or the API key, not from the agent,
+  and so does a sub-agent's parent session and a plan's session
   ([ADR-0044](docs/adr/0044-session-identity.md)); and plugins are reached
   over mTLS by default and can report what they did not inspect
   ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md)); the guard's
@@ -581,7 +590,10 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   ([ADR-0043](docs/adr/0043-policy-inputs-from-the-gateway.md)); egress
   entries can be scoped to a path or tenant, written files carry taint,
   and encrypted reasoning items are bound to their session
-  ([ADR-0049](docs/adr/0049-reasoning-items-bound-to-session.md)). Of the
+  ([ADR-0049](docs/adr/0049-reasoning-items-bound-to-session.md)); a
+  red-team campaign runs only listed images by digest, in listed
+  namespaces, without a service account token
+  ([ADR-0051](docs/adr/0051-campaign-images-and-namespaces.md)). Of the
   review's 67 gaps, two remain, both waiting on upstream releases (B176,
   B201). 31 items are open
   ([backlog](docs/backlog.md#hardening-review-2026-12-04)), 29 of them
@@ -622,7 +634,7 @@ Progress per phase, with evidence, is in the [roadmap](docs/roadmap.md).
   client. Profiles that cannot accept this keep the default, buffered mode.
 
 Open decisions are in the
-[backlog](docs/backlog.md#decisions-needed-as-of-2026-12-07); a
+[backlog](docs/backlog.md#decisions-decided-2026-12-07); a
 recommendation for each, and a work prompt per backlog item group, is in
 [backlog-prompts](docs/backlog-prompts.md).
 

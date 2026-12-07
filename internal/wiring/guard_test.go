@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func TestGlobMatch(t *testing.T) {
@@ -250,5 +252,31 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 	}
 	if sn.budget["cigua-system/chat"] != 10 || sn.credAud["cigua-system/chat"] != "api.example" {
 		t.Errorf("budget %v credential audiences %v", sn.budget, sn.credAud)
+	}
+}
+
+// ADR-0041: shared flow stores replace the memory stores, and the core then
+// hashes without a key of its own (the stores key with the deployment's).
+func TestSharedFlowStores(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "plugins.yaml")
+	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
+	prov, plans := &fakes.Provenance{}, &flowstore.Plans{}
+	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
+		FlowStores: &FlowStores{Provenance: prov, Plans: plans}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	f := g.Inspect.Flow
+	if f.Store != prov || g.ToolCalls.Plans.Store != plans || f.Key != nil || f.TTL != FlowTTL || g.ToolCalls.Plans.TTL != PlanTTL {
+		t.Fatalf("shared stores not wired: %+v", f)
+	}
+	mem, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mem.Close()
+	if _, ok := mem.Inspect.Flow.Store.(*flowstore.Provenance); !ok || len(mem.Inspect.Flow.Key) != 32 {
+		t.Fatal("the memory store keeps a per-process key")
 	}
 }

@@ -21,10 +21,13 @@ type ToolCall struct {
 	// events record it.
 	SessionSource SessionOrigin
 	// ParentAgent and ParentSession name the task that started this one (a
-	// sub-agent): the parent's flow state counts for this call too. Inbound
-	// adapters set them only after checking that the caller may act for
-	// ParentAgent.
+	// sub-agent): the parent's flow state counts for this call too. They
+	// come from app.SessionIdentity.Resolve, which sets them only for a
+	// parent that counts (or ParentIfSeen); inbound adapters set them only
+	// after checking that the caller may act for ParentAgent. ParentSource
+	// says where the parent came from, or why it was ignored (B235).
 	ParentAgent, ParentSession string
+	ParentSource               SessionOrigin
 	// ArgsInspected is set when the adapter already ran the detectors on the
 	// arguments (the guard inspects every TOOL_CALL segment), so the use
 	// case does not inspect them a second time.

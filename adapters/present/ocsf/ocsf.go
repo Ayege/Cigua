@@ -148,7 +148,8 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 			unmapped["owasp_agentic"] = e.OWASPAgentic
 		}
 		if len(e.ATLAS) > 0 {
-			unmapped["mitre_atlas"] = e.ATLAS
+			unmapped["mitre_atlas"] = e.ATLASIDs()
+			unmapped["mitre_atlas_version"] = e.ATLASVersion
 		}
 	}
 	for k, v := range f.Attributes {

@@ -47,14 +47,14 @@ func runCatalog(_ context.Context, env *cli.Env, args []string) int {
 		for _, e := range entries {
 			out = append(out, map[string]any{"id": e.ID, "title": e.Title, "category": e.Category,
 				"severity": e.DefaultSeverity.String(), "ocsf_class": e.OCSFClass,
-				"owasp_llm": e.OWASPLLM, "owasp_llm_2026": e.OWASPLLM2026, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLAS})
+				"owasp_llm": e.OWASPLLM, "owasp_llm_2026": e.OWASPLLM2026, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLASIDs(), "atlas_version": e.ATLASVersion})
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Fprintln(env.Out, string(b))
 		return 0
 	}
 	for _, e := range entries {
-		std := strings.Join(slices.Concat(e.OWASPLLM, e.OWASPLLM2026, e.OWASPAgentic, e.ATLAS), " ")
+		std := strings.Join(slices.Concat(e.OWASPLLM, e.OWASPLLM2026, e.OWASPAgentic, e.ATLASIDs()), " ")
 		fmt.Fprintf(env.Out, "%-11s %-9s %-16s %s  [%s]\n", e.ID, e.DefaultSeverity, e.Category, e.Title, std)
 	}
 	return 0

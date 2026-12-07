@@ -32,6 +32,14 @@ TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
 # with cosign v3.1.6 or later (none as of 2026-12-07; main has v3.1.5).
 SPIRE_CHART_VERSION=${SPIRE_CHART_VERSION:-0.31.1}
 SPIRE_CRDS_CHART_VERSION=${SPIRE_CRDS_CHART_VERSION:-0.6.1}
+# Deadline (B176, decision D8): chart 0.31.1 (SPIRE 1.16.0, cosign v3.1.4) is
+# the last one checked. After 2027-01-31 a pin at 0.31.1 or older fails unless
+# SPIRE_PIN_VERIFIED=1 says someone checked that the pinned chart vendors
+# cosign v3.1.6 or later (set it only with a newer pin, and update the comment above).
+. "$ROOT/hack/lib/pin-deadline.sh"
+if [ -z "${SPIRE_PIN_VERIFIED:-}" ] && ! version_lt 0.31.1 "$SPIRE_CHART_VERSION"; then
+  pin_deadline_fail 20270131 "SPIRE chart $SPIRE_CHART_VERSION (0.31.1 or older) vendors cosign below v3.1.6; raise SPIRE_CHART_VERSION or set SPIRE_PIN_VERIFIED=1 after checking (B176)"
+fi
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done

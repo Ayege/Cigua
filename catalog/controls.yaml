@@ -83,6 +83,10 @@ controls:
   - {id: atlas-t0054, framework: mitre-atlas, ref: AML.T0054, title: "LLM jailbreak", match: {atlas: [AML.T0054]}, evidence: [{kind: detection}, {kind: redteam}]}
   - {id: atlas-t0067-001, framework: mitre-atlas, ref: AML.T0067.001, title: "LLM response components manipulation: links", match: {atlas: [AML.T0067.001]}, evidence: [{kind: detection}]}
   - {id: atlas-t0080-001, framework: mitre-atlas, ref: AML.T0080.001, title: "AI agent context poisoning: thread", match: {atlas: [AML.T0080.001]}, evidence: [{kind: detection}]}
+  # Deprecated for one minor release (catalog/atlas-aliases.yaml): they match
+  # the same detections as their replacements and carry a `deprecated` prop in OSCAL.
+  - {id: atlas-t0056, framework: mitre-atlas, ref: AML.T0056, title: "Extract LLM system prompt (deprecated: now AML.T0085.003)", match: {atlas: [AML.T0085.003]}, deprecated: {replaced_by: atlas-t0085-003, since: "2026.10"}, evidence: [{kind: detection}]}
+  - {id: atlas-t0057, framework: mitre-atlas, ref: AML.T0057, title: "LLM data leakage (deprecated: now AML.T0085.002)", match: {atlas: [AML.T0085.002]}, deprecated: {replaced_by: atlas-t0085-002, since: "2026.10"}, evidence: [{kind: detection}]}
   - {id: atlas-t0085-002, framework: mitre-atlas, ref: AML.T0085.002, title: "Data from AI services: conversation context and memory", match: {atlas: [AML.T0085.002]}, evidence: [{kind: detection}]}
   - {id: atlas-t0085-003, framework: mitre-atlas, ref: AML.T0085.003, title: "Data from AI services: system instructions", match: {atlas: [AML.T0085.003]}, evidence: [{kind: detection}]}
   - {id: atlas-t0109, framework: mitre-atlas, ref: AML.T0109, title: "AI supply chain rug pull", match: {atlas: [AML.T0109]}, evidence: [{kind: detection}, {kind: aibom}]}

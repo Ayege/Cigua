@@ -19,8 +19,23 @@ type CatalogEntry struct {
 	OWASPLLM        []string // OWASP Top 10 for LLM Applications 2025, e.g. LLM01:2025 (kept for existing reports)
 	OWASPLLM2026    []string // OWASP Top 10 for LLM Applications 2026, e.g. LLM03:2026
 	OWASPAgentic    []string // OWASP Top 10 for Agentic Applications, e.g. ASI01
-	ATLAS           []string // MITRE ATLAS technique ids, e.g. AML.T0051
+	ATLAS           []string // MITRE ATLAS technique ids, e.g. AML.T0051 (current ids only)
+	// ATLASDeprecated maps a current ATLAS id to the older ids ATLAS renamed
+	// to it, kept for one minor release (catalog/atlas-aliases.yaml).
+	ATLASDeprecated map[string][]string
+	ATLASVersion    string // ATLAS release the mapping follows, e.g. 2026.11
 	Directions      []Direction
+}
+
+// ATLASIDs lists the ATLAS ids of the entry for reports: each current id
+// first, then the deprecated ids it replaced.
+func (e CatalogEntry) ATLASIDs() []string {
+	out := make([]string, 0, len(e.ATLAS))
+	for _, id := range e.ATLAS {
+		out = append(out, id)
+		out = append(out, e.ATLASDeprecated[id]...)
+	}
+	return out
 }
 
 // Catalog is an immutable, validated set of catalog entries.

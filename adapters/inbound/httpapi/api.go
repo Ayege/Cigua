@@ -249,12 +249,12 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	}
 	// The session attribute is the caller's choice; the recorded session is
 	// the resolved one, and so is its source (a caller cannot set it).
-	sid, src, ok := a.session(w, r, attrs[app.AttrAgent], attrs[app.AttrSession])
+	sess, ok := a.session(w, r, attrs[app.AttrAgent], app.SessionSources{Client: attrs[app.AttrSession]})
 	if !ok {
 		return
 	}
-	setAttr(attrs, app.AttrSession, sid)
-	setAttr(attrs, app.AttrSessionSource, string(src))
+	setAttr(attrs, app.AttrSession, sess.ID)
+	setAttr(attrs, app.AttrSessionSource, string(sess.Origin))
 	if in.Route != "" {
 		// The route chose the profile; decision events and findings carry it
 		// (shadow disagreements, the route column of saved views).
@@ -304,11 +304,11 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
-	sid, src, ok := a.session(w, r, in.Agent, in.Session)
+	sess, ok := a.session(w, r, in.Agent, app.SessionSources{Client: in.Session})
 	if !ok {
 		return
 	}
-	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sid, SessionSource: src,
+	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sess.ID, SessionSource: sess.Origin,
 		System: []byte(in.System), Model: in.Model}
 	var out guard.Outcome
 	if in.Direction == "response" {
@@ -338,8 +338,10 @@ type toolReq struct {
 	Protocol  string         `json:"protocol"`
 	Session   string         `json:"session"`
 	// ParentSession (and ParentAgent, default the agent itself) name the
-	// task that started this one: its flow state counts for this call. The
-	// key must be allowed to act for the parent agent too.
+	// task that started this one: its flow state counts for this call where
+	// app.SessionIdentity.Resolve accepts it (a signed claim's act takes
+	// its place; B235). The key must be allowed to act for the parent agent
+	// too.
 	ParentAgent   string `json:"parent_agent"`
 	ParentSession string `json:"parent_session"`
 }
@@ -359,9 +361,6 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
-	if in.ParentSession != "" && in.ParentAgent == "" {
-		in.ParentAgent = in.Agent
-	}
 	if in.ParentAgent != "" && (in.ParentSession == "" || refuseActingFor(w, r, in.ParentAgent)) {
 		if in.ParentSession == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "parent_agent needs parent_session"})
@@ -377,8 +376,8 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"no AgentPolicy for " + in.Agent}})
 		return
 	}
-	sid, src, ok := a.session(w, r, in.Agent, in.Session)
-	if !ok {
+	sess, ok := a.session(w, r, in.Agent, app.SessionSources{Client: in.Session, ParentClient: in.ParentSession, ParentAgentClient: in.ParentAgent})
+	if !ok || (sess.ParentAgent != "" && sess.ParentAgent != in.Agent && refuseActingFor(w, r, sess.ParentAgent)) {
 		return
 	}
 	proto := domain.ProtocolMCP
@@ -391,8 +390,8 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
-		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sid,
-		SessionSource: src, ParentAgent: in.ParentAgent, ParentSession: in.ParentSession,
+		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,
+		SessionSource: sess.Origin, ParentAgent: sess.ParentAgent, ParentSession: sess.Parent, ParentSource: sess.ParentOrigin,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -401,18 +400,21 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, verdictJSON(v, time.Since(start)))
 }
 
-// session resolves the session id of a call by agent (ADR-0044): a session
-// claim in X-Cigua-Session-Claim, then the key's task binding; client, the
-// session the caller named in the body, counts only under its AgentPolicy's
-// sessionSource: client. A refused claim or id answers 403 and returns false.
-func (a *API) session(w http.ResponseWriter, r *http.Request, agent, client string) (string, domain.SessionOrigin, bool) {
+// session resolves the session of a call by agent (ADR-0044): a session
+// claim in X-Cigua-Session-Claim, then the key's task binding. in holds
+// what the caller named in the body (session, parent): the session counts
+// only under its AgentPolicy's sessionSource: client, the parent as
+// app.SessionIdentity.Resolve says (B235). A refused claim or id answers
+// 403 and returns false.
+func (a *API) session(w http.ResponseWriter, r *http.Request, agent string, in app.SessionSources) (app.Session, bool) {
 	p, _ := principalOf(r)
-	sid, src, err := a.Engine.Session(agent, app.SessionSources{Claim: r.Header.Get(guard.SessionClaimHeader), Task: p.Task, Client: client})
+	in.Claim, in.Task = r.Header.Get(guard.SessionClaimHeader), p.Task
+	s, err := a.Engine.Session(agent, in)
 	if err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
-		return "", "", false
+		return app.Session{}, false
 	}
-	return sid, src, true
+	return s, true
 }
 
 // setAttr sets an attribute, or removes it for an empty value.
@@ -612,15 +614,31 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
-	replacedBy := ""
+	var replacedBy string
+	var sess app.Session
 	if in.Replace {
 		by, ok := a.approver(w, r) // only an approver replaces a plan
 		if !ok {
 			return
 		}
-		replacedBy = by
+		// The approver, not the agent, names the session whose plan it
+		// replaces.
+		replacedBy, sess.ID = by, in.Session
+	} else {
+		// The agent's plan takes its session as a call does (ADR-0044,
+		// B235): a signed claim or the key's task binding, the body's
+		// session only under sessionSource: client. A plan needs one.
+		var ok bool
+		if sess, ok = a.session(w, r, in.Agent, app.SessionSources{Client: in.Session}); !ok {
+			return
+		}
+		if sess.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "a plan needs a session from a session claim or the key's task binding (session_source " +
+				string(sess.Origin) + "); the body's session counts only under the AgentPolicy's sessionSource: client"})
+			return
+		}
 	}
-	plan, err := a.Engine.ToolCalls.Plans.Submit(r.Context(), domain.Plan{Agent: in.Agent, Session: in.Session, Tools: in.Tools}, replacedBy)
+	plan, err := a.Engine.ToolCalls.Plans.Submit(r.Context(), domain.Plan{Agent: in.Agent, Session: sess.ID, Tools: in.Tools}, replacedBy)
 	switch {
 	case errors.Is(err, app.ErrPlanExists):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
@@ -632,6 +650,6 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"agent": plan.Agent, "session": plan.Session, "tools": plan.Tools,
+	writeJSON(w, http.StatusCreated, map[string]any{"agent": plan.Agent, "session": plan.Session, "session_source": string(sess.Origin), "tools": plan.Tools,
 		"expires_at": plan.ExpiresAt, "replaced_by": plan.ReplacedBy})
 }

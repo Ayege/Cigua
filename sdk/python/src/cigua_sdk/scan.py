@@ -146,6 +146,10 @@ class CiguaScan:
     SessionSigner holding a key the AgentPolicy names in sessionKeys) every
     request carries a signed claim for agent and session; without one the
     session counts only under the AgentPolicy's sessionSource: client.
+    parent_session (and parent_agent) name the task that started this one;
+    with session_signer the claim carries them (B235), and without one the
+    guard counts them only under sessionSource: client, or in a key session
+    the agent was already recorded in.
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
@@ -192,7 +196,9 @@ class CiguaScan:
         if self.session:
             headers["X-Cigua-Session"] = self.session
             if self.session_signer is not None:
-                headers[CLAIM_HEADER] = self.session_signer.claim(self.agent, self.session)
+                headers[CLAIM_HEADER] = self.session_signer.claim(
+                    self.agent, self.session, parent_session=self.parent_session,
+                    parent_agent=self.parent_agent if self.parent_session else "")
         deadline = time.monotonic() + self.timeout
         try:
             status, reply, raw = self._send(url, data, headers, self.timeout)

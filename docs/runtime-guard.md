@@ -384,6 +384,11 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   sessions; a new session's untrusted content is blocked when full, no live
   session is evicted) and `-flow-max-values` (default 50,000 values per
   session; past it every argument of a sensitive call counts as tainted).
+  `-flow-store=jetstream` shares flow state and plans across replicas
+  through NATS JetStream 2.14 or later (`-flow-store-url`,
+  `-flow-store-keys`, `-flow-store-creds`, `-flow-store-bucket`,
+  `-flow-store-replicas`, `-flow-store-max-bytes`; [ADR-0041](adr/0041-shared-flow-state.md),
+  [operations](operations.md#flow-state-across-replicas-nats-jetstream)).
 - A2A ids per replica (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
   a context or task id belongs to the identity that first used it, and
   another identity's use is blocked as `CG-AG-005`. `-a2a-bind` (default
@@ -393,10 +398,11 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: the session id names the task, from a signed
   claim, the gateway or `X-Cigua-Session` under `sessionSource: client`
-  ([session identity](#session-identity)); `X-Cigua-Parent-Session` names
-  the task that started it (same identity), so the parent's flow state
-  counts for a sub-agent's calls. `-session-keys` and `-session-header`
-  configure the verified sources.
+  ([session identity](#session-identity)). The parent session (the task
+  that started a sub-agent) counts when the claim signs it, under
+  `sessionSource: client`, or in a gateway session when the same identity
+  was already recorded in it (`X-Cigua-Parent-Session`). `-session-keys`
+  and `-session-header` configure the verified sources.
 - Encrypted reasoning items per replica (B208,
   [ADR-0049](adr/0049-reasoning-items-bound-to-session.md)). The guard
   reads OpenAI Responses `reasoning` items (`encrypted_content`) and
@@ -420,12 +426,13 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   Store errors count in
   `cigua_flow_store_errors_total{op="reasoning_record"|"reasoning_known"}`.
   A restart or another replica does not know earlier items, which is why
-  the default is `flag`. The shared store is ADR-0041 (proposed). On the
+  the default is `flag`. The shared store of ADR-0041 does not hold these
+  items yet (B227). On the
   Scan API, `POST /v1/scan/message` takes `model` for a response scanned on
   its own; the items bind to it (default: the model the response names).
 - Sessions for flow control: `X-Cigua-Session` names the task;
-  `X-Cigua-Parent-Session` names the task that started it (same identity), so
-  the parent's flow state counts for a sub-agent's calls.
+  `X-Cigua-Parent-Session` names the task that started it, and counts as
+  [session identity](#session-identity) says.
 
 ## Shadow detectors
 
@@ -772,6 +779,14 @@ first of these that applies:
   (flow `strict`) as `unknown_session`. The session becomes known through
   its own traffic, for example the user's prompt scanned in it. A parent
   session does not make it known.
+- A sub-agent's parent session counts when the claim signs it (`act`, with
+  the root session in `txn`), under `sessionSource: client`, or in a
+  gateway or key session when the caller's identity was already recorded
+  in it. A claim's parent of another identity needs that identity's
+  AgentPolicy to list the claim's key. A client-named parent is otherwise
+  ignored. Decisions record `parent_source`: `claim`, `client`, `seen`, or
+  `unsigned`, `client_ignored`, `unseen` (B235). `/v1/plans` takes its
+  session like `/v1/toolcall`.
 
 A session key is at least 32 bytes and lives in a Secret, one entry per key;
 the entry name is the key id:

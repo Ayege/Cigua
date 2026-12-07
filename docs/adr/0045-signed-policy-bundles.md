@@ -229,3 +229,11 @@ would need `go 1.27.0` (both from proxy.golang.org `.info` and `.mod`, read
 `attest.EnvelopeVerifier` is the extension point. A Sigstore verifier would
 return the same statement and a `keyless <issuer> <subject>` signer.
 Nothing else in the format, the loader or the operator changes.
+
+## Amendment (2026-12-07)
+
+Policy bundles stay key-only (B231). OPA signs bundles with keys only, and
+sigstore-go v1.4.1 needs Go 1.27 while Cigua is on 1.26. If keyless signing
+is wanted later, follow Flux: the trusted root is replaceable configuration,
+because Flux does not detect trusted-root rotation. `attest.EnvelopeVerifier`
+remains the extension point. Nothing is built for this.

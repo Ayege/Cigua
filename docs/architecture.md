@@ -144,8 +144,12 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   per session and reports saturation; `PlanStore` keeps declared plans. The
   memory adapter (`adapters/outbound/flowstore`) refuses a new session when
   full of live ones and never evicts; the contract suite
-  (`flowstoretest`) is what a shared backend must pass (ADR-0041,
-  proposed). Every store error fails closed in the core.
+  (`flowstoretest`) is what a shared backend must pass. The JetStream
+  adapter (`adapters/outbound/flowstore/jetstream`, `-flow-store=jetstream`,
+  ADR-0041) passes it and shares the state across replicas. It writes with
+  compare-and-swap, keys names and hashes with the deployment's HMAC key,
+  and returns an error for a lost or forged record. Every store error fails
+  closed in the core.
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`, and the guard-state kinds `ToolApproval`, `AgentGrant`,

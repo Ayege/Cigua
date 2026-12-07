@@ -32,7 +32,10 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   hashes of issued encrypted reasoning items in memory, behind
   `ports.ProvenanceStore`, `ports.PlanStore`, `ports.A2ABindingStore` and
   `ports.ReasoningItemStore`, with a contract suite in `flowstoretest`;
-  ADR-0040, ADR-0048, ADR-0049). `opa` type-checks the Rego bundle against
+  ADR-0040, ADR-0048, ADR-0049), flowstore/jetstream (flow provenance and
+  plans in NATS JetStream key-value shared by every guard replica, with
+  compare-and-swap writes, deployment-keyed names and hashes, and fail
+  closed on a lost or forged record; ADR-0041). `opa` type-checks the Rego bundle against
   the JSON Schemas generated from the use cases' input types, and turns a
   rule output without a known `action` into a block that names the rule
   (B173).

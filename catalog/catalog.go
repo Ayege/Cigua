@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"sigs.k8s.io/yaml"
 
@@ -14,6 +15,40 @@ import (
 
 //go:embed detections.yaml
 var detectionsYAML []byte
+
+//go:embed atlas-aliases.yaml
+var atlasAliasesYAML []byte
+
+// ATLASAlias is an ATLAS id that ATLAS renumbered.
+type ATLASAlias struct {
+	Old     string `json:"old"`
+	New     string `json:"new"`
+	MovedIn string `json:"moved_in"` // ATLAS release that moved it
+}
+
+type atlasAliasFile struct {
+	Version string       `json:"atlas_version"`
+	Aliases []ATLASAlias `json:"aliases"`
+}
+
+func loadATLASAliases() atlasAliasFile {
+	var f atlasAliasFile
+	if err := yaml.UnmarshalStrict(atlasAliasesYAML, &f); err != nil {
+		panic(err) // embedded file; TestATLASRenamesHaveAliases guards it
+	}
+	for _, a := range f.Aliases {
+		if !reATLAS.MatchString(a.Old) || !reATLAS.MatchString(a.New) || a.MovedIn == "" {
+			panic(fmt.Sprintf("catalog: bad ATLAS alias %+v", a))
+		}
+	}
+	return f
+}
+
+// ATLASAliases returns the renamed ATLAS ids (catalog/atlas-aliases.yaml).
+func ATLASAliases() []ATLASAlias { return loadATLASAliases().Aliases }
+
+// ATLASVersion is the ATLAS release the catalog follows.
+func ATLASVersion() string { return loadATLASAliases().Version }
 
 type file struct {
 	Detections []struct {
@@ -64,6 +99,7 @@ func Parse(b []byte) (*domain.Catalog, error) {
 	if err := yaml.UnmarshalStrict(b, &f); err != nil {
 		return nil, fmt.Errorf("catalog: %w", err)
 	}
+	al := loadATLASAliases()
 	entries := make([]domain.CatalogEntry, 0, len(f.Detections))
 	for _, d := range f.Detections {
 		sev, err := domain.ParseSeverity(d.Severity)
@@ -88,7 +124,16 @@ func Parse(b []byte) (*domain.Catalog, error) {
 		for _, x := range d.Directions {
 			dirs = append(dirs, domain.Direction(x))
 		}
-		entries = append(entries, domain.CatalogEntry{
+		var dep map[string][]string
+		for _, a := range al.Aliases {
+			if slices.Contains(d.ATLAS, a.New) {
+				if dep == nil {
+					dep = map[string][]string{}
+				}
+				dep[a.New] = append(dep[a.New], a.Old)
+			}
+		}
+		entries = append(entries, domain.CatalogEntry{ATLASDeprecated: dep, ATLASVersion: al.Version,
 			ID: domain.DetectionID(d.ID), Title: d.Title, Category: domain.Category(d.Category),
 			DefaultSeverity: sev, OCSFClass: d.OCSFClass, OWASPLLM: d.OWASPLLM, OWASPLLM2026: d.OWASPLLM2026,
 			OWASPAgentic: d.OWASPAgentic, ATLAS: d.ATLAS, Directions: dirs,

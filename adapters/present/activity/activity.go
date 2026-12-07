@@ -66,6 +66,7 @@ func Decision(e domain.DecisionEvent) map[string]any {
 	put("no_session", e.NoSession)
 	put("unknown_session", e.UnknownSession)
 	put("session_source", string(e.SessionSource))
+	put("parent_source", string(e.ParentSource))
 	put("untrusted_inputs", e.UntrustedInputs)
 	put("provenance_error", e.ProvenanceError)
 	put("off_plan", e.OffPlan)

@@ -40,6 +40,21 @@ static_resources:
                         - name: chat
                           match: {prefix: "/"}
                           route: {cluster: llm, timeout: 120s}
+                          # Session affinity with several guard replicas. A
+                          # hash_policy with ring_hash or maglev on the
+                          # cigua cluster does NOT work: ext_proc's side
+                          # call carries no hash (hack/e2e/affinity.sh,
+                          # Envoy 1.40.2: 10 of 10 sessions reached both
+                          # replicas). The one measured way is static: one
+                          # route per agent or session, each overriding the
+                          # ext_proc cluster, placed above this route:
+                          #   - match: {prefix: "/", headers: [{name: x-cigua-agent, string_match: {exact: "spiffe://acme.dev/ns/support/sa/bot"}}]}
+                          #     route: {cluster: llm}
+                          #     typed_per_filter_config:
+                          #       envoy.filters.http.ext_proc:
+                          #         "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                          #         overrides: {grpc_service: {envoy_grpc: {cluster_name: cigua-1}}}
+                          # with one cigua-N cluster per guard replica.
                 http_filters:
                   # Runs before ext_proc: a client cannot name the route, the
                   # server or the agent (ADR-0043 decision 2). x-cigua-session,

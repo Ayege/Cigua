@@ -269,7 +269,6 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 		// The session's sources (ADR-0044) are read from the gateway's
 		// stream only, like the identity they belong to.
 		sessions = s.sessionSources(hm)
-		x.meta.ParentSession = header(hm, "x-cigua-parent-session")
 		x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
 		read["x-cigua-session"], read["x-cigua-parent-session"], read["x-cigua-grounding"] = true, true, true
 		read[strings.ToLower(guard.SessionClaimHeader)] = true
@@ -288,7 +287,9 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 			read["x-cigua-route"], read["x-cigua-peer"] = true, true
 		}
 	}
-	x.meta.Session, x.meta.SessionSource, x.sessionErr = s.Engine.Session(x.meta.Agent, sessions)
+	sess, err := s.Engine.Session(x.meta.Agent, sessions)
+	x.meta.SetSession(sess)
+	x.sessionErr = err
 	if x.meta.Peer == "" {
 		// The upstream Envoy routes to names the server; without a cluster
 		// (Envoy Gateway sends only xds.route_* attributes) the route does.

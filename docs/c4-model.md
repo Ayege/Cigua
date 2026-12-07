@@ -292,9 +292,12 @@ flowchart LR
   and the Rego bundle compiled into the binary from `policies/`
   (`policies/embed.go`), plus any `-policy-dir`, which must carry a signed
   `bundle.dsse` ([ADR-0045](adr/0045-signed-policy-bundles.md)).
-- Flow state, session features and token budgets are kept per guard replica
-  in memory. `guard.flowRouting` records how traffic meets more than one
-  replica (`session-affine` or `accept-split`,
+- Session features and token budgets are kept per guard replica in memory.
+  Flow state and plans are too, unless `guard.flowStore.backend: jetstream`
+  shares them through NATS JetStream key-value
+  ([ADR-0041](adr/0041-shared-flow-state.md)); with memory,
+  `guard.flowRouting` records how traffic meets more than one replica
+  (`session-affine` or `accept-split`,
   [ADR-0040](adr/0040-flow-state-behind-ports.md)). Approvals, grants and
   runtime quarantines are shared through CRs when `-state=kubernetes` (the
   chart default, [ADR-0027](adr/0027-shared-guard-state.md)).
@@ -470,7 +473,7 @@ audit log. The local guard's route is `local` and its agent comes from
 | **cigua-store** | The `cigua-worker` binary with `-store-dir`; StatefulSet, one replica; `store.enabled` | `:8080` CloudEvents and query API | Stores findings and decisions; search, export, alerts, suppressions, feedback ([ADR-0028](adr/0028-findings-store-and-query.md)) | PVC at `/var/lib/cigua/store` | `templates/store.yaml`, `internal/wiring/alerts.go` |
 | **cigua-console** | `cigua ui --cluster`; Deployment; `console.enabled` | `:8090` HTTP | Server-rendered pages and read-only `/api/v1/` JSON ([ADR-0025](adr/0025-built-in-console.md), [ADR-0033](adr/0033-console-pages-and-api-tokens.md)) | None | `cmd/cigua/wire_ui.go`, `adapters/inbound/console/` |
 | **cigua-bench** | `cigua bench check`; CronJob, `concurrencyPolicy: Forbid`; `bench.enabled` | None | Nightly detector quality checks; publishes `bench_regression` decisions ([ADR-0035](adr/0035-detector-lifecycle.md)) | emptyDir | `templates/bench.yaml`, `cmd/cigua/wire_bench_check.go` |
-| **Red-team runner** | `cigua redteam run` in an Argo Workflow pod, service account `cigua-redteam`; created by the operator | None | Runs a campaign, scores risk, applies the gate | Workflow output parameter `report` | `adapters/inbound/k8s/campaign.go`, [red teaming](red-teaming.md) |
+| **Red-team runner** | `cigua redteam run` in an Argo Workflow pod, service account `cigua-redteam` with no token (Argo's executor uses `cigua-redteam-executor`); created by the operator only in a campaign namespace, from a listed image by digest ([ADR-0051](adr/0051-campaign-images-and-namespaces.md)) | None | Runs a campaign, scores risk, applies the gate | Workflow output parameter `report` | `adapters/inbound/k8s/campaign.go`, [red teaming](red-teaming.md) |
 | **Detector plugins** | gRPC containers, label `cigua.dev/plugin=detector`. Coraza + CRS ships in the chart; others from `plugins/index.yaml` | gRPC `cigua.plugin.v1.Detector` | Detect; return detections and spans | None; no egress | `plugins/`, `templates/coraza.yaml` |
 | **Extractor plugins** | gRPC containers, label `cigua.dev/plugin=extractor` | gRPC `cigua.plugin.v1.Extractor` | Turn images, audio and documents into text ([ADR-0014](adr/0014-multimodal-extraction.md)) | Memory-backed emptyDir; no egress | `templates/extractors.yaml` |
 | **Scanner plugins** | Processes or containers run by the worker or the CLI | stdout JSON lines, or CloudEvents to `K_SINK` | Batch scans of models, MCP configs, skills, endpoints | None | `plugins/index.yaml`, `adapters/outbound/pluginrt` |
@@ -636,7 +639,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `ApprovalStore` (+ `ApprovalSelector`, `ApprovalPruner`) | `ApproveToolCalls` | `store.MemoryApprovals` *(memory)*; `kubestate.Store` | `ToolApproval` CRs |
 | `QuarantineStore` | `Quarantines` | `kubestate.Store.QuarantineStore()`; a runtime map in `Quarantines` *(memory)* | `AgentQuarantine` CRs |
 | `GrantStore` | `GrantLedger` | `kubestate.Store.GrantStore()`; the ledger's runtime list *(memory)* | `AgentGrant`, `GrantUsage` CRs |
-| `ProvenanceStore`, `PlanStore` | `ProvenanceTracker`, `PlanRegistry` | `flowstore.Provenance`, `flowstore.Plans` *(memory)*; contract suite `flowstoretest` | NATS JetStream KV proposed ([ADR-0041](adr/0041-shared-flow-state.md)) |
+| `ProvenanceStore`, `PlanStore` | `ProvenanceTracker`, `PlanRegistry` | `flowstore.Provenance`, `flowstore.Plans` *(memory)*; `jetstream.Provenance`, `jetstream.Plans` (NATS JetStream KV, `-flow-store=jetstream`, [ADR-0041](adr/0041-shared-flow-state.md)); contract suite `flowstoretest` | — |
 | `SessionStore` | `AssessSession` | `sessionstore.Memory` *(memory)* | — |
 | `CredentialBroker` | `MintCredential` (broker); guard engine | Broker sources: `KubernetesSecret`, `TokenExchange`, `AWSWebIdentity`, `GCPWorkloadIdentity`, `AzureFederated`. Guard side: `credentials.Client` | STS, Secrets; cigua-broker |
 | `MintAuditor` | `MintCredential` (required) | `credentials.FileAuditor` | JSON lines on stdout |
@@ -703,7 +706,7 @@ flowchart TB
       gd["pluginrt.GRPCDetectors"]:::component
       ge["pluginrt.GRPCExtractors"]:::component
       opa["opa.Decider<br/>embedded Rego"]:::component
-      fs["flowstore<br/>Provenance, Plans"]:::component
+      fs["flowstore or flowstore/jetstream<br/>Provenance, Plans"]:::component
       ss["sessionstore.Memory"]:::component
       ks["kubestate.Store or<br/>store.MemoryApprovals"]:::component
       ce["events.CloudEvents"]:::component
@@ -1565,7 +1568,6 @@ query or approver keys).
 
 | ADR | Change to the model |
 |---|---|
-| [ADR-0041](adr/0041-shared-flow-state.md) | `ProvenanceStore` and `PlanStore` on NATS JetStream key-value, so flow state is shared by every guard replica instead of kept per replica |
 | [ADR-0042](adr/0042-authenticated-guard-edge.md) | Decisions 2 to 5: ext_proc over mTLS with the gateway's identity (`--gateway-id`); identity headers read only from an authenticated gateway peer; XFCC parsed per Envoy's grammar. Decision 1 (the NetworkPolicy) shipped |
 | [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md) | Route, session, peer and grounding set by the gateway, not the client |
 | [ADR-0044](adr/0044-session-identity.md) | A session identity the agent cannot choose |

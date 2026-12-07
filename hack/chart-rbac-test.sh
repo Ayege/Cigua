@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Operator and console RBAC (B217, ADR-0047): ConfigMaps and leases by a Role
 # in the release namespace, the four policy kinds by a Role in each policy
-# namespace, and none of them in a ClusterRole. The console reads the policy
-# kinds from the same namespaces as the operator. Needs helm and python3.
+# namespace, Argo Workflows by a Role in each campaign namespace (ADR-0051),
+# and none of them in a ClusterRole. The console reads the policy kinds from
+# the same namespaces as the operator. Needs helm and python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -46,7 +47,35 @@ for k in securityprofiles gatewaypolicies agentpolicies agentquarantines; do
   check "operator ClusterRole has no $k" "! has $k \"\$op\""
 done
 check "operator ClusterRole keeps pods (quarantine labels in any namespace, ADR-0047)" 'has pods "$op"'
-check "operator ClusterRole keeps workflows (next to each RedTeamCampaign)" 'has workflows "$op"'
+check "operator ClusterRole has no workflows or cronworkflows (ADR-0051)" '! has workflows "$op" && ! has cronworkflows "$op"'
+check "operator ClusterRole reads redteamcampaigns (a campaign elsewhere is refused with an event)" 'has redteamcampaigns "$op"'
+
+camp=$(rbac Role cigua-operator-campaigns)
+check "operator Workflow Role in the release namespace by default" '[ "$camp" = "cigua-system:cronworkflows,workflows" ]'
+camp=$(rbac Role cigua-operator-campaigns --set 'operator.campaignNamespaces={red-team,ai-apps}')
+check "one operator Workflow Role per campaign namespace" '[ "$(echo "$camp" | cut -d: -f1 | sort | tr "\n" " ")" = "ai-apps red-team " ] && [ "$(echo "$camp" | cut -d: -f2 | sort -u)" = "cronworkflows,workflows" ]'
+camp=$(rbac Role cigua-operator-campaigns --set 'operator.campaignNamespaces=red-team\, ai-apps\,red-team')
+check "a comma-separated campaign list gives one Workflow Role per namespace" '[ "$(echo "$camp" | cut -d: -f1 | sort | tr "\n" " ")" = "ai-apps red-team " ]'
+exe=$(rbac Role cigua-redteam-executor --set 'operator.campaignNamespaces={red-team,ai-apps}')
+check "the campaign executor may only write task results, per campaign namespace" '[ "$(echo "$exe" | sort | tr "\n" " ")" = "ai-apps:workflowtaskresults red-team:workflowtaskresults " ]'
+# The campaign container's account mounts no token and has no Role.
+sa=$(helm template t "$C" -n cigua-system | python3 -I -c '
+import sys, re
+for d in sys.stdin.read().split("\n---\n"):
+    if re.search(r"(?m)^kind: ServiceAccount$", d) and re.search(r"(?m)^  name: cigua-redteam$", d):
+        print(re.search(r"(?m)^  namespace: (\S+)$", d).group(1), "automount=false" if re.search(r"(?m)^automountServiceAccountToken: false$", d) else "automount=default")')
+check "cigua-redteam has no token mounted" '[ "$sa" = "cigua-system automount=false" ]'
+check "cigua-redteam has no Role" '[ -z "$(rbac Role cigua-redteam)" ]'
+
+# Operator flags: the campaign namespaces, the image list (the chart image
+# by digest; the repository while the chart has no digest) and the default.
+flag() { helm template t "$C" -n cigua-system "${@:2}" | grep -o -- "--$1=[^\"' ]*" | head -1; }
+D=sha256:$(printf 'a%.0s' {1..64})
+check "campaign namespaces default to the release namespace" '[ "$(flag campaign-namespaces)" = "--campaign-namespaces=cigua-system" ]'
+check "campaign images default to the chart repository without a digest" '[ "$(flag campaign-images)" = "--campaign-images=ghcr.io/ayege/cigua" ]'
+check "campaign images default to the chart image by digest" '[ "$(flag campaign-images --set image.digest=$D)" = "--campaign-images=ghcr.io/ayege/cigua@$D" ]'
+check "the default campaign image is the chart image" '[ "$(flag campaign-default-image --set image.digest=$D)" = "--campaign-default-image=ghcr.io/ayege/cigua@$D" ]'
+check "campaign images can be set" '[ "$(flag campaign-images --set "operator.campaignImages={reg.example/rt,ghcr.io/ayege/cigua@$D}")" = "--campaign-images=reg.example/rt,ghcr.io/ayege/cigua@$D" ]'
 
 role=$(rbac Role cigua-operator)
 check "operator Role in the release namespace: configmaps and leases" '[[ $role == cigua-system:* ]] && has configmaps "$(strip "$role")" && has leases "$(strip "$role")"'

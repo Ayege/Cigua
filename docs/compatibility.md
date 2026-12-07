@@ -29,6 +29,10 @@ What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
 Deprecations are listed in the CHANGELOG under **Deprecated** and announced
 one release before they take effect.
 
+Deprecated now, removed in the next minor release: the ATLAS ids `AML.T0056`
+(now `AML.T0085.003`) and `AML.T0057` (now `AML.T0085.002`) listed beside the
+new ids in findings, and the OSCAL controls `atlas-t0056` and `atlas-t0057`.
+
 ## Upgrading
 
 1. Read the CHANGELOG between your version and the target.

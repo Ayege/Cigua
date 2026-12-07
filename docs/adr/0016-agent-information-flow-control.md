@@ -197,7 +197,10 @@ or made explicit here. The state now sits behind ports (ADR-0040).
    (`parent_session` and `parent_agent` on `/v1/toolcall`,
    `X-Cigua-Parent-Session` on the proxy for the same identity); the
    parent's flow state counts for the call. The Scan API checks that the
-   key may act for the parent agent.
+   key may act for the parent agent. Since ADR-0044's amendment (B235) the
+   parent counts only when the session claim signs it, under
+   `sessionSource: client`, or when the caller's own identity was already
+   recorded in it (gateway and key sessions).
 5. **Failure.** A store that cannot record untrusted content blocks it; one
    that cannot be read holds every privileged or egress call (all
    arguments tainted and unexplained, `store_error`); a session whose

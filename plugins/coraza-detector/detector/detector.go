@@ -15,9 +15,11 @@ import (
 	"strconv"
 	"strings"
 
-	coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
+	corazaconf "github.com/corazawaf/coraza-coreruleset/coraza/v3"
+	lts "github.com/corazawaf/coraza-coreruleset/lts/v4"
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/types"
+	"github.com/jcchavezs/mergefs"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -52,7 +54,7 @@ var limitRules = map[string]bool{"200004": true, "200005": true}
 
 // limitRule is Coraza's rule 200005, which the plugin needs because every
 // argument it adds is a body argument. The plugin includes the copy of
-// coraza.conf-recommended in coraza-coreruleset v4.25.0, which predates the
+// coraza.conf-recommended in coraza-coreruleset coraza/v3 v3.8.1, if it predates the
 // rule and SecArgumentsLimit (its 200004 and 200005 are commented out, with
 // other meanings). New adds the rule when the included file does not define
 // it; a later file that does keeps its own, with no duplicate id.
@@ -77,12 +79,17 @@ type Server struct {
 	waf coraza.WAF
 }
 
+// rulesFS is the CRS LTS line (lts/v4, v4.25.x) merged with Coraza's
+// coraza.conf-recommended (coraza/v3), the two modules coraza-coreruleset
+// split into in 2026 (B201).
+var rulesFS = mergefs.Merge(lts.FS, corazaconf.FS)
+
 // New builds the WAF with CRS at the given paranoia level (1-4).
 func New(paranoia int) (*Server, error) {
 	if paranoia < 1 || paranoia > 4 {
 		paranoia = 1
 	}
-	conf, err := fs.ReadFile(coreruleset.FS, "@coraza.conf-recommended")
+	conf, err := fs.ReadFile(rulesFS, "@coraza.conf-recommended")
 	if err != nil {
 		return nil, err
 	}
@@ -91,15 +98,15 @@ func New(paranoia int) (*Server, error) {
 		extra = limitRule
 	}
 	cfg := coraza.NewWAFConfig().
-		WithRootFS(coreruleset.FS).
+		WithRootFS(rulesFS).
 		WithDirectives(fmt.Sprintf(`
 Include @coraza.conf-recommended
 SecArgumentsLimit %d
 %s
-Include @crs-setup.conf.example
+Include @crs-setup-lts.conf.example
 SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d"
 SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
-Include @owasp_crs/*.conf
+Include @owasp_crs_lts/*.conf
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecResponseBodyAccess Off
@@ -114,7 +121,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.3.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.3.1", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil

@@ -22,7 +22,7 @@ cigua compliance frameworks --controls # and every control
 | `owasp-llm-2025` | OWASP Top 10 for LLM Applications 2025 |
 | `owasp-llm-2026` | OWASP Top 10 for LLM Applications 2026 (published 2026-08-03) |
 | `owasp-agentic` | OWASP Top 10 for Agentic Applications |
-| `mitre-atlas` | MITRE ATLAS techniques referenced by the detection catalog, as of ATLAS 2026.11 |
+| `mitre-atlas` | MITRE ATLAS techniques referenced by the detection catalog, as of ATLAS 2026.11. `atlas-t0056` and `atlas-t0057` are deprecated (ATLAS 2026.10 moved them to `AML.T0085.003` and `AML.T0085.002`): OSCAL marks them with `deprecated` and `replaced-by` props, and they go in the next minor release |
 | `nist-ai-rmf` | NIST AI RMF 1.0 |
 | `nist-ai-600-1` | NIST AI 600-1 Generative AI profile |
 | `iso-42001` | ISO/IEC 42001:2023 Annex A |

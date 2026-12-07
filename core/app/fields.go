@@ -53,7 +53,7 @@ func FindingFields(cat *domain.Catalog) *FieldSet[domain.Finding] {
 		F{Name: "owasp", Desc: "OWASP LLM Top 10 2025 id (LLM01:2025)", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).OWASPLLM }},
 		F{Name: "owasp_2026", Desc: "OWASP LLM Top 10 2026 id (LLM03:2026)", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).OWASPLLM2026 }},
 		F{Name: "agentic", Desc: "OWASP Agentic Top 10 id (ASI01)", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).OWASPAgentic }},
-		F{Name: "atlas", Desc: "MITRE ATLAS technique", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).ATLAS }},
+		F{Name: "atlas", Desc: "MITRE ATLAS technique", Indexed: true, Get: func(f domain.Finding) []string { return entry(f).ATLASIDs() }},
 		F{Name: "agent", Desc: "workload identity (SPIFFE id)", Indexed: true, Get: attr(AttrAgent)},
 		F{Name: "route", Desc: "gateway route", Indexed: true, Get: func(f domain.Finding) []string {
 			if r := f.Attributes["route"]; r != "" {
@@ -129,6 +129,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "no_session", Desc: "true for a tool call without a session id", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.NoSession) })},
 		F{Name: "unknown_session", Desc: "true for a call in a session the guard never saw, after the agent read untrusted content in another session", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.UnknownSession) })},
 		F{Name: "session_source", Desc: "where the session id came from: claim, gateway, key, client; unsigned when its AgentPolicy names session keys and no claim came; client_ignored when the client named one its AgentPolicy does not accept", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.SessionSource) })},
+		F{Name: "parent_source", Desc: "where a tool call's parent session came from: claim, client, seen (the caller's identity was recorded in it, gateway and key sessions); or why it was ignored: unsigned, client_ignored, unseen", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.ParentSource) })},
 		F{Name: "provenance_error", Desc: "flow state could not be recorded or read: record, lookup", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.ProvenanceError })},
 		F{Name: "grant", Desc: "grant id used", Get: str(func(d domain.DecisionEvent) string { return d.GrantID })},
 		F{Name: "approval", Desc: "approval id", Get: str(func(d domain.DecisionEvent) string { return d.ApprovalID })},

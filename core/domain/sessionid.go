@@ -39,6 +39,26 @@ const (
 	SessionUnsigned SessionOrigin = "unsigned"
 )
 
+// Parent session origins (ToolCall.ParentSource; decision field
+// parent_source). A parent counts when it comes from the signed claim
+// (SessionFromClaim), from the client under sessionSource client
+// (SessionFromClient), or from the client in a gateway or key session when
+// the caller's identity was already recorded in it (ParentSeen). It is
+// ignored as SessionUnsigned (the policy names session keys and the claim
+// names no parent), SessionClientIgnored (the policy does not accept
+// client ids) or ParentUnseen (B235, ADR-0044 amendment).
+const (
+	// ParentIfSeen marks a parent the client named in a gateway or key
+	// session, for the caller's own identity. The flow tracker counts it
+	// only if that identity was recorded in it, and records ParentSeen or
+	// ParentUnseen; decisions never carry ParentIfSeen.
+	ParentIfSeen SessionOrigin = "if_seen"
+	ParentSeen   SessionOrigin = "seen"
+	// ParentUnseen: the caller's identity was never recorded in the parent
+	// session (or the parent is another identity's); the parent is ignored.
+	ParentUnseen SessionOrigin = "unseen"
+)
+
 // MaxSessionIDLen bounds a session id from any source (the AgentPolicy CRD
 // bounds a grant's session the same way).
 const MaxSessionIDLen = 1024

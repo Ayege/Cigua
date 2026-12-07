@@ -1,7 +1,7 @@
 // Package flowstore keeps the state of information-flow control (ADR-0016)
 // and task plans (Phase 17.6) in process memory, behind ports.ProvenanceStore
 // and ports.PlanStore (ADR-0040). State is per replica: run one replica, or
-// route each session to one replica, until a shared backend exists (ADR-0041).
+// share it across replicas with flowstore/jetstream (ADR-0041).
 package flowstore
 
 import (

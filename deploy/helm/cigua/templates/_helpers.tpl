@@ -45,11 +45,43 @@ The policy namespaces (ADR-0047), comma-separated: operator.policyNamespaces
 operator and the console read the four policy kinds from these only (B217).
 */}}
 {{- define "cigua.policyNamespaces" -}}
-{{- $ns := .Values.operator.policyNamespaces | default (list .Release.Namespace) -}}
+{{- include "cigua.namespaceList" (dict "root" . "list" .Values.operator.policyNamespaces) -}}
+{{- end }}
+
+{{/*
+The campaign namespaces (ADR-0051), comma-separated, read like the policy
+namespaces: operator.campaignNamespaces, else the release namespace.
+RedTeamCampaigns run only there; the operator gets Workflows there by a Role.
+*/}}
+{{- define "cigua.campaignNamespaces" -}}
+{{- include "cigua.namespaceList" (dict "root" . "list" .Values.operator.campaignNamespaces) -}}
+{{- end }}
+
+{{/* A namespace list value (a list, or a comma-separated string), trimmed, without repeats; empty: the release namespace. Arguments: root, list. */}}
+{{- define "cigua.namespaceList" -}}
+{{- $ns := .list | default (list .root.Release.Namespace) -}}
 {{- if kindIs "string" $ns }}{{ $ns = splitList "," $ns }}{{ end -}}
 {{- $out := list -}}
 {{- range $ns }}{{ $t := trim (toString .) }}{{ if $t }}{{ $out = append $out $t }}{{ end }}{{ end -}}
-{{- join "," (($out | default (list .Release.Namespace)) | uniq) -}}
+{{- join "," (($out | default (list .root.Release.Namespace)) | uniq) -}}
+{{- end }}
+
+{{/*
+The images a campaign's spec.image may name (ADR-0051), comma-separated:
+operator.campaignImages (a list, or a comma-separated string), else the
+chart's image by digest (image.repository@image.digest), else, while the
+chart has no digest, image.repository: spec.image must still be in digest
+form, which the CRD and the operator require.
+*/}}
+{{- define "cigua.campaignImages" -}}
+{{- $l := .Values.operator.campaignImages | default list -}}
+{{- if kindIs "string" $l }}{{ $l = splitList "," $l }}{{ end -}}
+{{- $out := list -}}
+{{- range $l }}{{ $t := trim (toString .) }}{{ if $t }}{{ $out = append $out $t }}{{ end }}{{ end -}}
+{{- if not $out -}}
+{{- if .Values.image.digest }}{{ $out = list (printf "%s@%s" .Values.image.repository .Values.image.digest) }}{{ else }}{{ $out = list .Values.image.repository }}{{ end -}}
+{{- end -}}
+{{- join "," ($out | uniq) -}}
 {{- end }}
 
 {{/*

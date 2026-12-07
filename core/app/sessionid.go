@@ -38,7 +38,18 @@ import (
 // SDK needs no new dependency. Its header is
 // {"alg":"HS256","kid":KEY,"typ":"cigua-session+jwt"}: the alg is checked
 // exactly and the type is explicit (RFC 8725 §3.1, §3.11). Its payload names
-// the agent (sub), the session (sid) and an expiry (exp).
+// the agent (sub), the session (sid) and an expiry (exp). A sub-agent's
+// claim also names its parent (B235): act, the RFC 8693 (§4.1) actor
+// claim, holds the parent's agent (sub) and session (sid), and txn, the
+// transaction id of OAuth Transaction Tokens, the root session. Only the
+// outermost act counts; a nested act names an earlier actor and, as RFC
+// 8693 says, is informational, like txn.
+//
+// A parent the client names (X-Cigua-Parent-Session, parent_session)
+// counts under sessionSource client; in a gateway or key session, only if
+// the caller's identity was already recorded in it (domain.ParentIfSeen,
+// decided by the flow tracker); otherwise it is ignored and the origin says
+// why.
 
 // SessionSources are the session ids one request offers, by source.
 // Inbound adapters fill them; SessionIdentity.Resolve decides which counts.
@@ -53,6 +64,22 @@ type SessionSources struct {
 	Task string
 	// Client is the session id the client chose itself.
 	Client string
+	// ParentClient is the parent session the client named
+	// (X-Cigua-Parent-Session, parent_session), and ParentAgentClient its
+	// agent (parent_agent on the Scan API; empty for the caller itself).
+	ParentClient, ParentAgentClient string
+}
+
+// Session is a request's resolved session.
+type Session struct {
+	ID     string
+	Origin domain.SessionOrigin
+	// ParentAgent and Parent are the parent session whose flow state counts
+	// (set only when it counts, or may count: domain.ParentIfSeen);
+	// ParentOrigin says where it came from, or why a parent the client
+	// named was ignored. Empty when no parent was named.
+	ParentAgent, Parent string
+	ParentOrigin        domain.SessionOrigin
 }
 
 // SessionIdentity resolves a request's session id.
@@ -87,19 +114,28 @@ const (
 	MinSessionKeyLen = 32
 )
 
-// Resolve returns the session id of a request from agent under pol, and
-// where it came from. A claim is verified only when pol names session
-// keys; a claim they cannot verify is an ErrSessionClaim error. An empty id
-// comes with origin domain.SessionUnsigned when pol names session keys and
-// no source gave a session, and domain.SessionClientIgnored when the client
-// named one the policy does not accept. A nil SessionIdentity has no keys.
-func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in SessionSources) (string, domain.SessionOrigin, error) {
+// Resolve returns the session of a request from agent under pol: its id,
+// where it came from, and the parent session that counts for its tool
+// calls. A claim is verified only when pol names session keys; a claim they
+// cannot verify is an ErrSessionClaim error. An empty id comes with origin
+// domain.SessionUnsigned when pol names session keys and no source gave a
+// session, and domain.SessionClientIgnored when the client named one the
+// policy does not accept. policyOf returns another identity's AgentPolicy:
+// a claim whose parent is another agent is accepted only when that agent's
+// policy names the claim's key too (nil: never). A nil SessionIdentity has
+// no keys.
+func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in SessionSources, policyOf func(string) (domain.AgentPolicy, bool)) (Session, error) {
 	if in.Claim != "" && len(pol.SessionKeys) > 0 {
-		sid, err := s.verifyClaim(pol, agent, in.Claim)
+		c, err := s.verifyClaim(pol, agent, in.Claim, policyOf)
 		if err != nil {
-			return "", "", err
+			return Session{}, err
 		}
-		return sid, domain.SessionFromClaim, nil
+		out := Session{ID: c.Sid, Origin: domain.SessionFromClaim}
+		if c.Act != nil {
+			out.ParentAgent, out.Parent, out.ParentOrigin = c.Act.Sub, c.Act.Sid, domain.SessionFromClaim
+			return out, nil
+		}
+		return clientParent(out, pol, agent, in)
 	}
 	for _, c := range []struct {
 		id     string
@@ -107,24 +143,64 @@ func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in Sessi
 	}{{in.Gateway, domain.SessionFromGateway}, {in.Task, domain.SessionFromKey}} {
 		if c.id != "" {
 			if err := ValidSessionID(c.id); err != nil {
-				return "", "", fmt.Errorf("%w (%s): %v", ErrSessionID, c.origin, err)
+				return Session{}, fmt.Errorf("%w (%s): %v", ErrSessionID, c.origin, err)
 			}
-			return c.id, c.origin, nil
+			return clientParent(Session{ID: c.id, Origin: c.origin}, pol, agent, in)
 		}
 	}
-	if in.Client == "" || pol.SessionSource != domain.SessionSourceClient {
-		switch {
-		case len(pol.SessionKeys) > 0:
-			return "", domain.SessionUnsigned, nil
-		case in.Client != "":
-			return "", domain.SessionClientIgnored, nil
+	var out Session
+	switch {
+	case in.Client != "" && pol.SessionSource == domain.SessionSourceClient:
+		if err := ValidSessionID(in.Client); err != nil {
+			return Session{}, fmt.Errorf("%w (client): %v", ErrSessionID, err)
 		}
-		return "", "", nil
+		out = Session{ID: in.Client, Origin: domain.SessionFromClient}
+	case len(pol.SessionKeys) > 0:
+		out.Origin = domain.SessionUnsigned
+	case in.Client != "":
+		out.Origin = domain.SessionClientIgnored
 	}
-	if err := ValidSessionID(in.Client); err != nil {
-		return "", "", fmt.Errorf("%w (client): %v", ErrSessionID, err)
+	return clientParent(out, pol, agent, in)
+}
+
+// clientParent applies the rule for a parent the client named (B235) to a
+// session resolved from any source but a claim's act. It counts under
+// sessionSource client. In a gateway or key session it may count, for the
+// caller's own identity only, if that identity was recorded in it
+// (domain.ParentIfSeen); another identity's parent was never seen by the
+// caller. Otherwise it is ignored: unsigned when the policy names session
+// keys, client_ignored when it does not. A parent that is used must be a
+// valid session id; an ignored one is not checked.
+func clientParent(out Session, pol domain.AgentPolicy, agent string, in SessionSources) (Session, error) {
+	if in.ParentClient == "" {
+		return out, nil
 	}
-	return in.Client, domain.SessionFromClient, nil
+	parentAgent := in.ParentAgentClient
+	if parentAgent == "" {
+		parentAgent = agent
+	}
+	origin := domain.SessionClientIgnored
+	switch {
+	case pol.SessionSource == domain.SessionSourceClient:
+		origin = domain.SessionFromClient
+	case out.Origin == domain.SessionFromGateway || out.Origin == domain.SessionFromKey:
+		if parentAgent != agent {
+			out.ParentOrigin = domain.ParentUnseen
+			return out, nil
+		}
+		origin = domain.ParentIfSeen
+	case len(pol.SessionKeys) > 0:
+		origin = domain.SessionUnsigned
+	}
+	out.ParentOrigin = origin
+	if origin != domain.SessionFromClient && origin != domain.ParentIfSeen {
+		return out, nil
+	}
+	if err := ValidSessionID(in.ParentClient); err != nil {
+		return Session{}, fmt.Errorf("%w (parent): %v", ErrSessionID, err)
+	}
+	out.ParentAgent, out.Parent = parentAgent, in.ParentClient
+	return out, nil
 }
 
 // claimHeader and claimPayload are the parts of a session claim the guard
@@ -139,74 +215,117 @@ type claimPayload struct {
 	Sub string `json:"sub"`
 	Sid string `json:"sid"`
 	Exp *int64 `json:"exp"`
+	// Txn is the root session (Transaction Tokens' txn); Act the parent
+	// (RFC 8693 act). Both are optional.
+	Txn *string     `json:"txn"`
+	Act *claimActor `json:"act"`
+}
+
+// claimActor is the outermost act: the parent's agent and session. A
+// nested act (an earlier actor) is not read.
+type claimActor struct {
+	Sub string `json:"sub"`
+	Sid string `json:"sid"`
 }
 
 func claimError(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrSessionClaim, fmt.Sprintf(format, a...))
 }
 
-// verifyClaim checks a session claim and returns its session id. The
-// header is read first only to find the key; nothing in the payload is
-// read before the signature is verified.
-func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token string) (string, error) {
+// verifyClaim checks a session claim and returns its payload. The header is
+// read first only to find the key; nothing in the payload is read before
+// the signature is verified.
+func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token string, policyOf func(string) (domain.AgentPolicy, bool)) (claimPayload, error) {
+	var p claimPayload
 	if len(token) > maxClaimLen {
-		return "", claimError("too long (%d bytes, at most %d)", len(token), maxClaimLen)
+		return p, claimError("too long (%d bytes, at most %d)", len(token), maxClaimLen)
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return "", claimError("malformed: not a compact JWS")
+		return p, claimError("malformed: not a compact JWS")
 	}
 	enc := base64.RawURLEncoding.Strict()
 	var hdr claimHeader
 	if err := decodeClaimPart(enc, parts[0], &hdr); err != nil {
-		return "", err
+		return p, err
 	}
 	if hdr.Alg != "HS256" {
-		return "", claimError("alg %q: only HS256 is accepted", hdr.Alg)
+		return p, claimError("alg %q: only HS256 is accepted", hdr.Alg)
 	}
 	if hdr.Typ != SessionClaimType {
-		return "", claimError("typ %q: want %s", hdr.Typ, SessionClaimType)
+		return p, claimError("typ %q: want %s", hdr.Typ, SessionClaimType)
 	}
 	if !slices.Contains(pol.SessionKeys, hdr.Kid) {
-		return "", claimError("key %q is not one of the AgentPolicy's sessionKeys", hdr.Kid)
+		return p, claimError("key %q is not one of the AgentPolicy's sessionKeys", hdr.Kid)
 	}
 	var key []byte
 	if s != nil {
 		key = s.Keys[hdr.Kid]
 	}
 	if len(key) == 0 {
-		return "", claimError("session key %q is not loaded by this guard (-session-keys)", hdr.Kid)
+		return p, claimError("session key %q is not loaded by this guard (-session-keys)", hdr.Kid)
 	}
 	sig, err := enc.DecodeString(parts[2])
 	if err != nil {
-		return "", claimError("malformed signature")
+		return p, claimError("malformed signature")
 	}
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(parts[0] + "." + parts[1]))
 	if !hmac.Equal(sig, m.Sum(nil)) {
-		return "", claimError("signature does not verify with key %q", hdr.Kid)
+		return p, claimError("signature does not verify with key %q", hdr.Kid)
 	}
-	var p claimPayload
 	if err := decodeClaimPart(enc, parts[1], &p); err != nil {
-		return "", err
+		return claimPayload{}, err
 	}
 	if p.Sub != agent {
-		return "", claimError("the claim is for another agent")
+		return claimPayload{}, claimError("the claim is for another agent")
 	}
 	if err := ValidSessionID(p.Sid); err != nil {
-		return "", claimError("session id: %v", err)
+		return claimPayload{}, claimError("session id: %v", err)
 	}
 	if p.Exp == nil {
-		return "", claimError("no exp")
+		return claimPayload{}, claimError("no exp")
 	}
 	now, exp := s.Clock.Now(), time.Unix(*p.Exp, 0)
 	if !now.Before(exp.Add(claimLeeway)) {
-		return "", claimError("expired at %s", exp.UTC().Format(time.RFC3339))
+		return claimPayload{}, claimError("expired at %s", exp.UTC().Format(time.RFC3339))
 	}
 	if exp.After(now.Add(positive(s.MaxClaimTTL, 24*time.Hour) + claimLeeway)) {
-		return "", claimError("exp %s is too far ahead", exp.UTC().Format(time.RFC3339))
+		return claimPayload{}, claimError("exp %s is too far ahead", exp.UTC().Format(time.RFC3339))
 	}
-	return p.Sid, nil
+	if p.Txn != nil {
+		if err := ValidSessionID(*p.Txn); err != nil {
+			return claimPayload{}, claimError("txn: %v", err)
+		}
+	}
+	if p.Act != nil {
+		if err := checkClaimParent(*p.Act, agent, hdr.Kid, policyOf); err != nil {
+			return claimPayload{}, err
+		}
+	}
+	return p, nil
+}
+
+// checkClaimParent checks a claim's act: a parent agent and a valid parent
+// session. The parent may be another agent only when that agent's
+// AgentPolicy names the claim's key too, so the owners of both agents trust
+// the hook that signed it.
+func checkClaimParent(act claimActor, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
+	if act.Sub == "" {
+		return claimError("act names no parent agent (sub)")
+	}
+	if err := ValidSessionID(act.Sid); err != nil {
+		return claimError("act session id: %v", err)
+	}
+	if act.Sub == agent {
+		return nil
+	}
+	if policyOf != nil {
+		if pp, ok := policyOf(act.Sub); ok && slices.Contains(pp.SessionKeys, kid) {
+			return nil
+		}
+	}
+	return claimError("the parent agent's AgentPolicy does not name key %q", kid)
 }
 
 func decodeClaimPart(enc *base64.Encoding, part string, v any) error {

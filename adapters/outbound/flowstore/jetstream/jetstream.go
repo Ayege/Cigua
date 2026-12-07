@@ -1,0 +1,413 @@
+// Package jetstream keeps information-flow state and task plans in NATS
+// JetStream key-value buckets that every guard replica shares (ADR-0041),
+// behind ports.ProvenanceStore and ports.PlanStore. It needs NATS server 2.14
+// or later.
+//
+//   - Every update is a compare-and-swap on the key's revision, so records
+//     from two replicas union instead of overwriting each other.
+//   - Keys and value hashes are HMAC-SHA256 under a per-deployment key, with a
+//     grace window in which the previous key is looked up too. Every record
+//     carries a MAC under the key, so a record written without it fails
+//     closed (ErrTampered).
+//   - The buckets use file storage, three replicas by default and
+//     allow_direct off, so reads go to the stream leader.
+//   - Each record carries a write counter, and each replica remembers the
+//     counters it wrote or read. A record that is gone, or holds fewer writes,
+//     while it should still be live means the store lost acknowledged writes:
+//     Lookup and Get then return ErrStateLost, which the core fails closed on
+//     like any store error (amendment 3).
+package jetstream
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+// Errors that fail closed in the core.
+var (
+	// ErrStateLost reports a record this replica wrote or read that the
+	// store no longer holds while it should still be live (ADR-0041
+	// amendment 3).
+	ErrStateLost = errors.New("flow store: a live record is gone or older than this replica saw it; the store lost acknowledged writes")
+	// ErrTampered reports a record whose MAC verifies under none of the
+	// deployment's keys: someone without the key wrote it.
+	ErrTampered = errors.New("flow store: a record does not verify under the deployment's keys")
+)
+
+// Defaults.
+const (
+	DefaultBucket   = "cigua-flow"
+	DefaultReplicas = 3
+	DefaultTimeout  = time.Second
+	// MinKeyLen is the shortest HMAC key accepted, in bytes.
+	MinKeyLen = 32
+	// minServerMajor and minServerMinor: NATS server 2.14 or later
+	// (ADR-0041 amendment 1, after Jepsen's analysis of 2.12.1).
+	minServerMajor, minServerMinor = 2, 14
+)
+
+// Keys are the per-deployment HMAC keys. Records are written under Current;
+// lookups also read what was written under Previous, the rotation grace
+// window. Keep Previous for at least the plan TTL after a rotation.
+type Keys struct{ Current, Previous []byte }
+
+// LoadKeys reads the files "current" (required) and "previous" (optional)
+// from dir, a mounted Secret. Each key holds at least MinKeyLen bytes;
+// surrounding white space is dropped.
+func LoadKeys(dir string) (Keys, error) {
+	read := func(name string, required bool) ([]byte, error) {
+		b, err := os.ReadFile(filepath.Join(dir, name)) // #nosec G304 -- the operator-configured key directory
+		if errors.Is(err, os.ErrNotExist) && !required {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("flow store key %s: %w", name, err)
+		}
+		k := bytes.TrimSpace(b)
+		if len(k) < MinKeyLen {
+			return nil, fmt.Errorf("flow store key %s: %d bytes, need at least %d", name, len(k), MinKeyLen)
+		}
+		return k, nil
+	}
+	cur, err := read("current", true)
+	if err != nil {
+		return Keys{}, err
+	}
+	prev, err := read("previous", false)
+	return Keys{Current: cur, Previous: prev}, err
+}
+
+func (k Keys) all() [][]byte {
+	if len(k.Previous) == 0 || bytes.Equal(k.Previous, k.Current) {
+		return [][]byte{k.Current}
+	}
+	return [][]byte{k.Current, k.Previous}
+}
+
+// Config configures the stores.
+type Config struct {
+	URL       string // nats://host:4222, or tls://host:4222
+	CredsFile string // NATS user credentials (JWT and NKey seed); optional
+	CAFile    string // CA of the server certificate for tls://; optional
+	// Bucket names the flow-state bucket; plans live in Bucket+"-plans".
+	Bucket   string
+	Replicas int // JetStream replicas of each bucket (default 3)
+	Keys     Keys
+	// LabelTTL and PlanTTL are the core's label and plan TTLs. Each bucket's
+	// TTL is its TTL plus two renewal slacks (ttl/40 each: one for the
+	// counted session and agent expiries, one for clock skew between the
+	// guards and NATS), so a key outlives its last write's expiry.
+	LabelTTL, PlanTTL time.Duration
+	// MaxBytes limits each bucket (0: the server's limits). A full bucket
+	// refuses new records, which then fail closed.
+	MaxBytes int64
+	// MaxSessions and MaxValues bound flow state as in the memory store.
+	// MaxPlans is the core's plan bound (default 10000); it sets how many
+	// keys the plan index spans. Every replica must use the same bounds.
+	MaxSessions, MaxValues, MaxPlans int
+	// Timeout bounds every store operation (default 1s).
+	Timeout time.Duration
+}
+
+// Stores are the shared flow-state stores.
+type Stores struct {
+	Provenance *Provenance
+	Plans      *Plans
+	close      func()
+}
+
+// Close closes the NATS connection Open made.
+func (s *Stores) Close() {
+	if s != nil && s.close != nil {
+		s.close()
+	}
+}
+
+// Open connects to NATS and attaches the stores (Attach).
+func Open(ctx context.Context, cfg Config) (*Stores, error) {
+	if cfg.URL == "" {
+		return nil, errors.New("flow store: no NATS URL")
+	}
+	opts := []nats.Option{nats.Name("cigua-guard"), nats.MaxReconnects(-1), nats.ReconnectWait(time.Second), nats.Timeout(5 * time.Second)}
+	if cfg.CredsFile != "" {
+		opts = append(opts, nats.UserCredentials(cfg.CredsFile))
+	}
+	if cfg.CAFile != "" {
+		opts = append(opts, nats.RootCAs(cfg.CAFile))
+	}
+	nc, err := nats.Connect(cfg.URL, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("flow store: connect: %w", err)
+	}
+	s, err := Attach(ctx, nc, cfg)
+	if err != nil {
+		nc.Close()
+		return nil, err
+	}
+	s.close = nc.Close
+	return s, nil
+}
+
+// Attach checks the server version, creates or updates both buckets on nc
+// and returns the stores. Each call is one replica: it has its own memory of
+// the write counters it saw.
+func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
+	if len(cfg.Keys.Current) < MinKeyLen {
+		return nil, fmt.Errorf("flow store: the current HMAC key needs at least %d bytes", MinKeyLen)
+	}
+	if cfg.LabelTTL <= 0 || cfg.PlanTTL <= 0 {
+		return nil, errors.New("flow store: label and plan TTLs must be set")
+	}
+	if v := nc.ConnectedServerVersion(); !serverAtLeast(v, minServerMajor, minServerMinor) {
+		return nil, fmt.Errorf("flow store: NATS server %q; %d.%d or later is required (ADR-0041)", v, minServerMajor, minServerMinor)
+	}
+	bucket := or(cfg.Bucket, DefaultBucket)
+	replicas := cfg.Replicas
+	if replicas <= 0 {
+		replicas = DefaultReplicas
+	}
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return nil, fmt.Errorf("flow store: %w", err)
+	}
+	flowKV, err := ensure(ctx, js, bucket, bucketTTL(cfg.LabelTTL), replicas, cfg.MaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	planKV, err := ensure(ctx, js, bucket+"-plans", bucketTTL(cfg.PlanTTL), replicas, cfg.MaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	maxSessions := orInt(cfg.MaxSessions, defaultMaxSessions)
+	// A value set is one key: it must fit the server's message size.
+	maxValues := min(orInt(cfg.MaxValues, defaultMaxValues), int((nc.MaxPayload()-labelHeader-tagLen)/hashLen))
+	return &Stores{
+		Provenance: newProvenance(&bucketKV{kv: flowKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
+		Plans:      newPlans(&bucketKV{kv: planKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
+	}, nil
+}
+
+// slack is the renewal slack for ttl: counted expiries are written ttl/40
+// past what is needed, so a busy session or agent rewrites them at most
+// once per slack instead of on every record.
+func slack(ttl time.Duration) time.Duration { return ttl / 40 }
+
+func bucketTTL(ttl time.Duration) time.Duration { return ttl + 2*slack(ttl) }
+
+// streamConfig is a key-value bucket as nats.go creates one, with
+// allow_direct off (ADR-0041 amendment 2) and file storage.
+func streamConfig(bucket string, ttl time.Duration, replicas int, maxBytes int64) jetstream.StreamConfig {
+	if maxBytes <= 0 {
+		maxBytes = -1
+	}
+	return jetstream.StreamConfig{
+		Name:              "KV_" + bucket,
+		Description:       "Cigua flow state (ADR-0041)",
+		Subjects:          []string{"$KV." + bucket + ".>"},
+		MaxMsgsPerSubject: 1,
+		MaxBytes:          maxBytes,
+		MaxAge:            ttl,
+		MaxMsgSize:        -1,
+		MaxMsgs:           -1,
+		MaxConsumers:      -1,
+		Storage:           jetstream.FileStorage,
+		Replicas:          replicas,
+		AllowRollup:       true,
+		DenyDelete:        true,
+		Duplicates:        min(ttl, 2*time.Minute),
+		AllowDirect:       false,
+		Discard:           jetstream.DiscardNew,
+	}
+}
+
+func ensure(ctx context.Context, js jetstream.JetStream, bucket string, ttl time.Duration, replicas int, maxBytes int64) (jetstream.KeyValue, error) {
+	s, err := js.CreateOrUpdateStream(ctx, streamConfig(bucket, ttl, replicas, maxBytes))
+	if err != nil {
+		return nil, fmt.Errorf("flow store: bucket %s: %w", bucket, err)
+	}
+	if s.CachedInfo().Config.AllowDirect {
+		return nil, fmt.Errorf("flow store: bucket %s has allow_direct on; reads must go to the leader (ADR-0041)", bucket)
+	}
+	kv, err := js.KeyValue(ctx, bucket)
+	if err != nil {
+		return nil, fmt.Errorf("flow store: bucket %s: %w", bucket, err)
+	}
+	return kv, nil
+}
+
+// serverAtLeast reports whether version ("2.15.3", "2.14.0-RC.1") is at
+// least major.minor.
+func serverAtLeast(version string, major, minor int) bool {
+	parts := strings.SplitN(version, ".", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	ma, err1 := strconv.Atoi(parts[0])
+	mi, err2 := strconv.Atoi(strings.SplitN(parts[1], "-", 2)[0])
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return ma > major || ma == major && mi >= minor
+}
+
+func or(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
+}
+
+func orInt(v, d int) int {
+	if v <= 0 {
+		return d
+	}
+	return v
+}
+
+// mac is HMAC-SHA256 under k of the length-prefixed parts.
+func mac(k []byte, parts ...string) []byte {
+	m := hmac.New(sha256.New, k)
+	var n [binary.MaxVarintLen64]byte
+	for _, p := range parts {
+		m.Write(n[:binary.PutUvarint(n[:], uint64(len(p)))])
+		m.Write([]byte(p))
+	}
+	return m.Sum(nil)
+}
+
+// keyID is a key-value key part: the first 16 bytes of mac, in hex.
+func keyID(sum []byte) string { return hex.EncodeToString(sum[:16]) }
+
+// leaseID is an index entry id: the first 8 bytes of mac.
+func leaseID(sum []byte) [8]byte {
+	var id [8]byte
+	copy(id[:], sum)
+	return id
+}
+
+// bucketKV is one key-value bucket. Values are sealed: a MAC over the key
+// name and the value, under the current key, verified under any key.
+type bucketKV struct {
+	kv      jetstream.KeyValue
+	timeout time.Duration
+	keys    Keys
+}
+
+// tagLen is the length of a record's MAC.
+const tagLen = 16
+
+func tag(k []byte, key string, val []byte) []byte {
+	m := hmac.New(sha256.New, k)
+	m.Write([]byte("record\x00" + key + "\x00"))
+	m.Write(val)
+	return m.Sum(nil)[:tagLen]
+}
+
+func (b *bucketKV) seal(key string, val []byte) []byte {
+	return append(val[:len(val):len(val)], tag(b.keys.Current, key, val)...)
+}
+
+func (b *bucketKV) open(key string, sealed []byte) ([]byte, error) {
+	if len(sealed) < tagLen {
+		return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
+	}
+	val, t := sealed[:len(sealed)-tagLen], sealed[len(sealed)-tagLen:]
+	for _, k := range b.keys.all() {
+		if hmac.Equal(t, tag(k, key, val)) {
+			return val, nil
+		}
+	}
+	return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
+}
+
+// maxRetries bounds compare-and-swap retries on one key.
+const maxRetries = 32
+
+// get returns key's value and revision; ok is false when the key is absent.
+func (b *bucketKV) get(ctx context.Context, key string) (val []byte, rev uint64, ok bool, err error) {
+	e, err := b.kv.Get(ctx, key)
+	if errors.Is(err, jetstream.ErrKeyNotFound) {
+		return nil, 0, false, nil
+	}
+	if err != nil {
+		return nil, 0, false, err
+	}
+	val, err = b.open(key, e.Value())
+	return val, e.Revision(), err == nil, err
+}
+
+type got struct {
+	val []byte
+	ok  bool
+	err error
+}
+
+// getAll reads keys concurrently.
+func (b *bucketKV) getAll(ctx context.Context, keys []string) []got {
+	out := make([]got, len(keys))
+	var wg sync.WaitGroup
+	for i, k := range keys {
+		wg.Go(func() {
+			v, _, ok, err := b.get(ctx, k)
+			out[i] = got{val: v, ok: ok, err: err}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// put writes val under key with compare-and-swap on rev (create when !ok).
+// conflict reports a concurrent write: read again and retry.
+func (b *bucketKV) put(ctx context.Context, key string, val []byte, rev uint64, ok bool) (conflict bool, err error) {
+	val = b.seal(key, val)
+	if ok {
+		_, err = b.kv.Update(ctx, key, val, rev)
+	} else {
+		_, err = b.kv.Create(ctx, key, val)
+	}
+	if errors.Is(err, jetstream.ErrKeyRevisionMismatch) || errors.Is(err, jetstream.ErrKeyExists) {
+		return true, nil
+	}
+	return false, err
+}
+
+// update applies fn to key's current value (nil and false when absent) and
+// writes what fn returns with compare-and-swap on the revision read, so a
+// concurrent write from another replica is merged, never overwritten. fn may
+// run more than once; a nil value writes nothing.
+func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, ok bool) ([]byte, error)) error {
+	for range maxRetries {
+		cur, rev, ok, err := b.get(ctx, key)
+		if err != nil {
+			return err
+		}
+		next, err := fn(cur, ok)
+		if err != nil || next == nil {
+			return err
+		}
+		conflict, err := b.put(ctx, key, next, rev, ok)
+		if !conflict {
+			return err
+		}
+	}
+	return fmt.Errorf("flow store: key %s: %d concurrent writes in a row", key, maxRetries)
+}

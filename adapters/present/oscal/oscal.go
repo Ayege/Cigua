@@ -281,6 +281,11 @@ func Render(r domain.ComplianceReport, toolVersion string) ([]byte, error) {
 			f.Target.Status = status{State: "not-satisfied", Reason: "fail"}
 			f.Description = text("Gaps: "+strings.Join(cr.Gaps, "; ")+".", "Gap.")
 		}
+		if cr.Control.ReplacedBy != "" {
+			f.Props = append(f.Props, prop{Name: "deprecated", NS: NS, Value: "true"},
+				prop{Name: "replaced-by", NS: NS, Value: cr.Control.ReplacedBy},
+				prop{Name: "deprecated-since", NS: NS, Value: text(cr.Control.DeprecatedSince, "unknown")})
+		}
 		for _, e := range cr.Evidence {
 			f.RelatedObservations = append(f.RelatedObservations, relatedObs{ObservationUUID: addEvidence(e)})
 		}

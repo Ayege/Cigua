@@ -20,15 +20,19 @@ const (
 	// ClientSessionHeader is the session id the client chose itself; it
 	// counts only under AgentPolicy sessionSource: client.
 	ClientSessionHeader = "X-Cigua-Session"
+	// ClientParentHeader is the parent session the client named; it counts
+	// as app.SessionIdentity.Resolve says (B235).
+	ClientParentHeader = "X-Cigua-Parent-Session"
 )
 
-// Session resolves the session id of a request from agent under the
-// agent's AgentPolicy (app.SessionIdentity.Resolve with e.Sessions). An
-// identity no AgentPolicy covers keeps the client's session id (origin
-// client): flow control, plans, approvals and grants all need a policy, and
-// what remains (multi-turn assessment, the broker's task) took the client's
-// id before ADR-0044 too.
-func (e *Engine) Session(agent string, in app.SessionSources) (string, domain.SessionOrigin, error) {
+// Session resolves the session of a request from agent under the agent's
+// AgentPolicy (app.SessionIdentity.Resolve with e.Sessions), and the parent
+// session that counts for its tool calls. An identity no AgentPolicy covers
+// keeps the client's session id and parent (origin client): flow control,
+// plans, approvals and grants all need a policy, and what remains
+// (multi-turn assessment, the broker's task) took the client's id before
+// ADR-0044 too.
+func (e *Engine) Session(agent string, in app.SessionSources) (app.Session, error) {
 	pol, ok := domain.AgentPolicy{}, false
 	if e.AgentPolicy != nil {
 		pol, ok = e.AgentPolicy(agent)
@@ -36,7 +40,13 @@ func (e *Engine) Session(agent string, in app.SessionSources) (string, domain.Se
 	if !ok {
 		pol = domain.AgentPolicy{SessionSource: domain.SessionSourceClient}
 	}
-	return e.Sessions.Resolve(pol, agent, in)
+	return e.Sessions.Resolve(pol, agent, in, e.AgentPolicy)
+}
+
+// SetSession records a resolved session (Engine.Session) in m.
+func (m *Meta) SetSession(s app.Session) {
+	m.Session, m.SessionSource = s.ID, s.Origin
+	m.ParentAgent, m.ParentSession, m.ParentSource = s.ParentAgent, s.Parent, s.ParentOrigin
 }
 
 // RefuseSession is the outcome for a request whose session claim or id

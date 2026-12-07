@@ -14,15 +14,19 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// The session-claim vector of core/app (sessionid_test.go), built with
+// The session-claim vectors of core/app (sessionid_test.go), built with
 // openssl: agent spiffe://acme.dev/ns/support/sa/bot, session task-42, key
-// k1, issued 2026-12-08T12:00:00Z, valid 5 minutes.
+// k1, issued 2026-12-08T12:00:00Z, valid 5 minutes; vectorParentClaim
+// also names the parent session task-41 of the same agent (act, txn).
 const (
 	vectorKey   = "0123456789abcdef0123456789abcdef"
 	vectorAgent = "spiffe://acme.dev/ns/support/sa/bot"
 	vectorClaim = "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ." +
 		"eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0." +
 		"veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
+	vectorParentClaim = "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ." +
+		"eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0." +
+		"YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
 )
 
 // decisionsSeen records decision events.
@@ -62,7 +66,8 @@ func sessionAPI(t *testing.T, pol *domain.AgentPolicy) (*httptest.Server, *decis
 	cat, _ := domain.NewCatalog(nil)
 	insp := &app.InspectContent{Detectors: &fakes.Detectors{}, Policy: allow, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}, Decisions: log}
 	a := &API{IDs: &fakes.IDGen{}, Principals: ParsePrincipals("bot=apptok@"+vectorAgent+",task=tasktok@"+vectorAgent+"#ticket-9", ""),
-		Engine: &guard.Engine{Inspect: insp, ToolCalls: &app.DecideToolCall{Policy: allow, Inspect: insp, Decisions: log},
+		Engine: &guard.Engine{Inspect: insp, ToolCalls: &app.DecideToolCall{Policy: allow, Inspect: insp, Decisions: log,
+			Plans: &app.PlanRegistry{Store: &fakes.Plans{}, Clock: fakes.Clock{T: time.Unix(0, 0)}}},
 			AgentPolicy: func(string) (domain.AgentPolicy, bool) { return *pol, true },
 			Sessions:    &app.SessionIdentity{Keys: map[string][]byte{"k1": []byte(vectorKey)}, Clock: fakes.Clock{T: time.Unix(1796731200, 0)}}}}
 	srv := httptest.NewServer(a.Handler())
@@ -118,6 +123,79 @@ func TestScanAPISessionIdentity(t *testing.T) {
 			t.Fatalf("%s under sessionSource client: %d", tt.path, code)
 		}
 		check(tt.path+" under sessionSource client", tt.kind, "chosen", domain.SessionFromClient)
+	}
+}
+
+// TestScanAPIParentSession (B235, ADR-0044 amendment): on /v1/toolcall the
+// parent session comes from the signed claim (act). Under a policy with
+// session keys the body's parent_session is ignored and recorded as
+// unsigned; in a key session it counts only if the caller was recorded in
+// it (no flow store here: unseen); under sessionSource client it counts.
+func TestScanAPIParentSession(t *testing.T) {
+	pol := domain.AgentPolicy{Name: "p", SessionKeys: []string{"k1"}}
+	srv, seen := sessionAPI(t, &pol)
+	call := func(parent string) string {
+		return `{"agent":"` + vectorAgent + `","session":"chosen","parent_session":"` + parent + `","server":"crm","tool":"lookup","arguments":{}}`
+	}
+	for _, tt := range []struct {
+		name, token, body string
+		hdr               []string
+		want              domain.SessionOrigin
+	}{
+		{"a signed parent", "apptok", call(""), []string{"X-Cigua-Session-Claim", vectorParentClaim}, domain.SessionFromClaim},
+		{"the claim's parent wins over the body's", "apptok", call("elsewhere"), []string{"X-Cigua-Session-Claim", vectorParentClaim}, domain.SessionFromClaim},
+		{"a body parent next to a claim without one", "apptok", call("elsewhere"), []string{"X-Cigua-Session-Claim", vectorClaim}, domain.SessionUnsigned},
+		{"a body parent without a claim", "apptok", call("elsewhere"), nil, domain.SessionUnsigned},
+		{"a body parent in a key session, never seen", "tasktok", call("ticket-8"), nil, domain.ParentUnseen},
+		{"no parent", "apptok", call(""), []string{"X-Cigua-Session-Claim", vectorClaim}, ""},
+	} {
+		if code, out := do(t, srv, "POST", "/v1/toolcall", tt.token, tt.body, tt.hdr...); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", tt.name, code, out)
+		}
+		if e := seen.last(domain.KindToolCall); e.ParentSource != tt.want {
+			t.Errorf("%s: parent_source %q, want %q", tt.name, e.ParentSource, tt.want)
+		}
+	}
+	pol.SessionSource = domain.SessionSourceClient
+	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call("elsewhere")); code != http.StatusOK {
+		t.Fatalf("under sessionSource client: %d", code)
+	}
+	if e := seen.last(domain.KindToolCall); e.ParentSource != domain.SessionFromClient {
+		t.Errorf("under sessionSource client: parent_source %q", e.ParentSource)
+	}
+}
+
+// TestPlanSessionIdentity (B235): /v1/plans takes the session as a call
+// does, from the signed claim or the key's task binding; the body's session
+// counts only under sessionSource client, and a plan without a session is
+// refused.
+func TestPlanSessionIdentity(t *testing.T) {
+	pol := domain.AgentPolicy{Name: "p", SessionKeys: []string{"k1"}}
+	srv, _ := sessionAPI(t, &pol)
+	plan := `{"agent":"` + vectorAgent + `","session":"chosen","tools":["crm/*"]}`
+	claim := []string{"X-Cigua-Session-Claim", vectorClaim}
+	if code, out := do(t, srv, "POST", "/v1/plans", "apptok", plan, claim...); code != http.StatusCreated || out["session"] != "task-42" || out["session_source"] != "claim" {
+		t.Fatalf("a plan with a claim: %d %v", code, out)
+	}
+	if code, out := do(t, srv, "POST", "/v1/plans", "apptok", `{"agent":"`+vectorAgent+`","tools":["*"]}`, claim...); code != http.StatusConflict {
+		t.Fatalf("the claim's session already has a plan: %d %v", code, out)
+	}
+	if code, out := do(t, srv, "POST", "/v1/plans", "apptok", plan); code != http.StatusBadRequest {
+		t.Fatalf("no claim: the body's session must not count: %d %v", code, out)
+	}
+	if code, out := do(t, srv, "POST", "/v1/plans", "tasktok", plan); code != http.StatusCreated || out["session"] != "ticket-9" || out["session_source"] != "key" {
+		t.Fatalf("a task-bound key: %d %v", code, out)
+	}
+	if code, _ := do(t, srv, "POST", "/v1/plans", "apptok", plan, "X-Cigua-Session-Claim", "not.a.claim"); code != http.StatusForbidden {
+		t.Fatalf("an invalid claim: %d", code)
+	}
+	// An application key cannot replace a plan, claim or not.
+	if code, _ := do(t, srv, "POST", "/v1/plans", "apptok", `{"agent":"`+vectorAgent+`","session":"task-42","tools":["*"],"replace":true}`, claim...); code != http.StatusForbidden {
+		t.Fatalf("an application key replaced a plan: %d", code)
+	}
+	pol.SessionSource = domain.SessionSourceClient
+	if code, out := do(t, srv, "POST", "/v1/plans", "apptok", plan); code != http.StatusCreated || out["session"] != "chosen" || out["session_source"] != "client" {
+		t.Fatalf("under sessionSource client: %d %v", code, out)
 	}
 }
 
