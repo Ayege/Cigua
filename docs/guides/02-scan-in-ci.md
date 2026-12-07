@@ -182,16 +182,20 @@ violations contains {"message": sprintf("MCP server %q is not pinned", [f.attrib
 EOF
 ```
 
-Pass the rule directory with `--policy-dir`. This run uses the default
-profile, which fails only on `high`:
+Pass the rule directory with `--policy-dir`. Cigua loads a policy directory
+only when it is signed (step 6 signs it,
+[ADR-0045](../adr/0045-signed-policy-bundles.md)). While you write the
+rule, `--allow-unsigned-policy` runs it unsigned and prints a warning. This
+run uses the default profile, which fails only on `high`:
 
 ```sh
-./bin/cigua ci /tmp/my-agent --policy-dir /tmp/my-agent/policies --sarif /tmp/my-agent/cigua.sarif; echo "exit code: $?"
+./bin/cigua ci /tmp/my-agent --policy-dir /tmp/my-agent/policies --allow-unsigned-policy --sarif /tmp/my-agent/cigua.sarif; echo "exit code: $?"
 ```
 
-You should see the custom rule fail the gate:
+You should see the warning, and the custom rule fail the gate:
 
 ```text
+WARNING: policy directory /tmp/my-agent/policies runs without a verified signature (no bundle.dsse; --allow-unsigned-policy) (CG-POS-027)
 Cigua 0.0.0-dev | profile default | plugins built-in | fail on high
 
 SEVERITY  DETECTION  LOCATION                   SOURCE        MESSAGE
@@ -247,6 +251,29 @@ PASS data.cigua.custom_test.test_other_findings_are_ignored
 
 Run `cigua policy test` in CI too, so a broken rule fails the build.
 
+Now sign the directory. `cigua policy sign` writes `bundle.dsse`, a signed
+list of the SHA-256 of every file in it; keep the key outside the scanned
+repository:
+
+```sh
+mkdir -p /tmp/my-agent-keys
+./bin/cigua keygen --out /tmp/my-agent-keys/policy
+./bin/cigua policy sign /tmp/my-agent/policies --key /tmp/my-agent-keys/policy.key
+./bin/cigua policy verify /tmp/my-agent/policies --key /tmp/my-agent-keys/policy.pub
+```
+
+`policy verify` checks the directory the way the guard and `cigua ci` load
+it, and compiles the rules:
+
+```text
+OK /tmp/my-agent/policies: 2 files signed by key 3f9c… at 2026-12-07T10:00:00Z (manifest sha256:…); the rules compile
+```
+
+From now on pass the public key instead of `--allow-unsigned-policy`. If a
+rule changes and is not signed again, the scan stops (exit `2`) with
+`contents do not match the signed manifest: changed: pin_mcp.rego`, so a
+pull request cannot weaken the gate that checks it.
+
 ## 7. Choose your outputs
 
 `cigua ci` always prints a table and exits `0` (pass), `1` (fail) or `2`
@@ -263,7 +290,7 @@ Run `cigua policy test` in CI too, so a broken rule fails the build.
 For example, this is the job summary for the failing run in step 5:
 
 ```sh
-GITHUB_STEP_SUMMARY=/tmp/my-agent/summary.md ./bin/cigua ci /tmp/my-agent --policy-dir /tmp/my-agent/policies --sarif "" > /dev/null
+GITHUB_STEP_SUMMARY=/tmp/my-agent/summary.md ./bin/cigua ci /tmp/my-agent --policy-dir /tmp/my-agent/policies --policy-key /tmp/my-agent-keys/policy.pub --sarif "" > /dev/null
 cat /tmp/my-agent/summary.md
 ```
 
@@ -365,6 +392,7 @@ jobs:
         with:
           profile: .cigua/profile.yaml
           policy-dir: policies
+          policy-key: .cigua/policy.pub
 ```
 
 Pin both actions to a full commit SHA, not a tag. The action's inputs:
@@ -373,7 +401,9 @@ Pin both actions to a full commit SHA, not a tag. The action's inputs:
 |---|---|---|
 | `path` | `.` | Path to scan |
 | `profile` | (built-in default) | `SecurityProfile` YAML |
-| `policy-dir` | none | Directory of custom Rego rules (package `cigua.custom`) |
+| `policy-dir` | none | Directory of custom Rego rules (package `cigua.custom`), signed with `cigua policy sign` |
+| `policy-key` | none | Public key that signs `policy-dir` |
+| `allow-unsigned-policy` | `"false"` | Load `policy-dir` without a verified signature (prints coverage gap `CG-POS-027`) |
 | `plugins` | `.cigua/plugins.yaml` or built-in scanners | Plugins file |
 | `sarif` | `cigua.sarif` | SARIF output path |
 | `upload-sarif` | `"true"` | Upload SARIF to code scanning (needs `security-events: write`) |

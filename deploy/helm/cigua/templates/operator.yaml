@@ -71,9 +71,28 @@ spec:
             - --inventory-interval={{ .Values.operator.inventoryInterval }}
             - --trust-domain={{ .Values.operator.trustDomain }}
             - --policy-namespaces={{ include "cigua.policyNamespaces" . }}
+            {{- with .Values.guard.policyBundle }}
+            {{- if and $.Values.guard.enabled .configMap }}
+            # Signed policy bundle (ADR-0045): rendered into cigua-guard-policy
+            # only when it verifies.
+            - --policy-bundle={{ .configMap }}
+            {{- if .publicKey }}
+            - --policy-key=/etc/cigua/policy-key/key.pub
+            {{- end }}
+            {{- if .allowUnsigned }}
+            - --allow-unsigned-policy
+            {{- end }}
+            {{- end }}
+            {{- end }}
           ports: [{name: metrics, containerPort: 8080}, {name: probes, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: probes}}
           readinessProbe: {httpGet: {path: /readyz, port: probes}}
           resources: {{- toYaml .Values.operator.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
+          {{- if and .Values.guard.enabled .Values.guard.policyBundle.configMap .Values.guard.policyBundle.publicKey }}
+          volumeMounts:
+            - {name: policy-key, mountPath: /etc/cigua/policy-key, readOnly: true}
+      volumes:
+        - {name: policy-key, configMap: {name: cigua-policy-key}}
+          {{- end }}
 {{- end }}
