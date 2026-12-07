@@ -343,14 +343,28 @@ func TestGatewayInputs(t *testing.T) {
 		hm := headers(":path", chatPath, "x-cigua-session", "s1", "x-cigua-parent-session", "p1", "x-cigua-grounding", "prompt")
 		x := &exchange{}
 		s.requestHeaders(x, hm, nil, true)
-		if x.meta.Session != "s1" || x.meta.ParentSession != "p1" || !x.groundingOn || len(x.meta.Untrusted) != 0 {
+		// From the gateway the session headers are read, and ADR-0044 then
+		// ignores the client's own id unless a policy opts into it.
+		if x.meta.Session != "" || x.meta.SessionSource != domain.SessionClientIgnored || x.meta.ParentSession != "p1" || !x.groundingOn || len(x.meta.Untrusted) != 0 {
 			t.Fatalf("gateway: %+v grounding %v", x.meta, x.groundingOn)
 		}
 		x = &exchange{}
 		s.requestHeaders(x, hm, nil, false)
 		want := []string{"x-cigua-session=s1", "x-cigua-parent-session=p1", "x-cigua-grounding=prompt"}
-		if x.meta.Session != "" || x.meta.ParentSession != "" || x.groundingOn || !slices.Equal(x.meta.Untrusted, want) {
+		if x.meta.Session != "" || x.meta.SessionSource != "" || x.meta.ParentSession != "" || x.groundingOn || !slices.Equal(x.meta.Untrusted, want) {
 			t.Fatalf("other peer: %+v grounding %v", x.meta, x.groundingOn)
+		}
+	})
+	t.Run("a session claim from another peer is not read", func(t *testing.T) {
+		// ADR-0042 with ADR-0044: the claim header is an x-cigua-* input, so
+		// a peer that is not the gateway cannot pick the session with it.
+		s, _ := newServer(t)
+		hm := headers(":path", chatPath, "x-cigua-session-claim", "a.b.c", "x-cigua-session", "s1")
+		x := &exchange{}
+		s.requestHeaders(x, hm, nil, false)
+		want := []string{"x-cigua-session-claim=a.b.c", "x-cigua-session=s1"}
+		if x.meta.Session != "" || x.meta.SessionSource != "" || x.sessionErr != nil || !slices.Equal(x.meta.Untrusted, want) {
+			t.Fatalf("other peer: %+v err %v", x.meta, x.sessionErr)
 		}
 	})
 	t.Run("at most eight untrusted headers are recorded", func(t *testing.T) {

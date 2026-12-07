@@ -378,7 +378,8 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   with fake timestamps using CRLF injection"; CWE 5.0, 2026-10-28, read
   2026-12-07). Policy matching and approval
   hashes see the full value; only the records are capped. The `route` label
-  is capped in length, but its number of values is still open (B57).
+  is capped in length, and since ADR-0043 its values are the gateway's own
+  route names, never a client header (B57).
 - Flow state per replica: `-flow-max-sessions` (default 10,000 live
   sessions; a new session's untrusted content is blocked when full, no live
   session is evicted) and `-flow-max-values` (default 50,000 values per

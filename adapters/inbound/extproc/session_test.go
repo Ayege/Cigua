@@ -41,7 +41,11 @@ func sessionServer(t *testing.T, pol domain.AgentPolicy) (*Server, *[2]string) {
 	eng := &guard.Engine{Inspect: insp,
 		AgentPolicy: func(string) (domain.AgentPolicy, bool) { return pol, true },
 		Sessions:    &app.SessionIdentity{Keys: map[string][]byte{"k1": []byte(vectorKey)}, Clock: fakes.Clock{T: time.Unix(1796731200, 0)}}}
-	return New(eng, &fakes.IDGen{}), seen
+	s := New(eng, &fakes.IDGen{})
+	// The stream's peer is the authenticated gateway (ADR-0042): only then
+	// are identity and session headers read.
+	s.Gateway = func(context.Context) bool { return true }
+	return s, seen
 }
 
 // TestSessionIdentityOnTheGatewayPath (B158, ADR-0044 decision 1): the

@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and are we covered?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 62 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 63 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
 
 **Needs attention** comes first: one line per thing a person should act
 on, most severe first, each with a button to the page that handles it.
@@ -231,7 +231,7 @@ Open **Detectors & coverage**. Every detection id is rated from the best
 Bench scorecard: **meets target** (F1 ≥ 90% and false-positive rate ≤ 1%),
 **below target**, **not measured** or **deterministic**.
 
-![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 34 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 35 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
@@ -240,7 +240,7 @@ rules that use it. A green status always has a scorecard behind it.
 
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
-traffic: `20 meet · 1 deterministic · 0 below · 8 not measured`. Its
+traffic: `20 meet · 1 deterministic · 0 below · 9 not measured`. Its
 **Risks** column says `MCP without OAuth (mcpAuth)`: the route carries MCP
 traffic without requiring OAuth. Open the route to see its limits, its
 failure mode and, for every runtime detection id, what runs it and how well

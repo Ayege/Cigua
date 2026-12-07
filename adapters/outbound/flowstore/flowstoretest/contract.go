@@ -15,6 +15,9 @@ import (
 
 var t0 = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
+// otherAgent is a second agent identity for the isolation checks.
+const otherAgent = "spiffe://x/b"
+
 func h(b byte) domain.ValueHash { return domain.ValueHash{b} }
 
 // Provenance runs the ProvenanceStore contract. mk returns an empty store
@@ -67,7 +70,7 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 	t.Run("sessions and agents are separate", func(t *testing.T) {
 		s := mk(10, 10)
 		rec(t, s, a, domain.LabelUntrusted, t0, h(1))
-		for _, k := range []domain.ProvenanceKey{{Agent: a.Agent, Session: "s2"}, {Agent: "spiffe://x/b", Session: a.Session}} {
+		for _, k := range []domain.ProvenanceKey{{Agent: a.Agent, Session: "s2"}, {Agent: otherAgent, Session: a.Session}} {
 			if v := look(t, s, k, t0, h(1)); v.Live != 0 || len(v.Labels) != 0 {
 				t.Fatalf("%v sees %+v", k, v)
 			}
@@ -87,7 +90,7 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		if v := look(t, s, a, t0.Add(10*time.Minute)); v.AgentLive != domain.LabelUntrusted|domain.LabelExplains {
 			t.Fatalf("the agent-wide labels include the session's own: %+v", v)
 		}
-		if v := look(t, s, domain.ProvenanceKey{Agent: "spiffe://x/b", Session: "never-seen"}, t0.Add(10*time.Minute)); v.AgentLive != 0 {
+		if v := look(t, s, domain.ProvenanceKey{Agent: otherAgent, Session: "never-seen"}, t0.Add(10*time.Minute)); v.AgentLive != 0 {
 			t.Fatalf("another agent sees this agent's labels: %+v", v)
 		}
 		// Each label expires ttl after its last record in any session.
@@ -100,7 +103,7 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 	})
 	t.Run("a refused record is not live agent-wide", func(t *testing.T) {
 		s := mk(1, 10)
-		rec(t, s, domain.ProvenanceKey{Agent: "spiffe://x/b", Session: "1"}, domain.LabelExplains, t0)
+		rec(t, s, domain.ProvenanceKey{Agent: otherAgent, Session: "1"}, domain.LabelExplains, t0)
 		err := s.Record(ctx, a, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(3)}}, t0, ttl)
 		if !errors.Is(err, ports.ErrCapacity) {
 			t.Fatalf("want ErrCapacity, got %v", err)
@@ -356,7 +359,7 @@ func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 			t.Fatalf("own key: %v", got)
 		}
 		for _, other := range []domain.ReasoningKey{
-			{Agent: "spiffe://x/b", Session: "s1", Model: "m1"},
+			{Agent: otherAgent, Session: "s1", Model: "m1"},
 			{Agent: agent, Session: "s2", Model: "m1"},
 			{Agent: agent, Session: "s1", Model: "m2"},
 		} {
@@ -391,7 +394,7 @@ func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 		if err := s.Record(ctx, k, []domain.ValueHash{h(2)}, t0, ttl, lim); err != nil {
 			t.Fatalf("renewal at the limit: %v", err)
 		}
-		k2 := domain.ReasoningKey{Agent: "spiffe://x/b", Session: "s1", Model: "m1"}
+		k2 := domain.ReasoningKey{Agent: otherAgent, Session: "s1", Model: "m1"}
 		at := t0.Add(30 * time.Minute)
 		if err := s.Record(ctx, k2, []domain.ValueHash{h(5), h(6)}, at, ttl, lim); !errors.Is(err, ports.ErrCapacity) {
 			t.Fatalf("want ErrCapacity past Max, got %v", err)

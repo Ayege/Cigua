@@ -44,8 +44,8 @@ new ADR that supersedes it and update the old one's status.
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
 | [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Proposed |
-| [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Proposed |
-| [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Proposed |
+| [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Accepted |
+| [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Accepted |
 | [0044](0044-session-identity.md) | Session identity the agent cannot choose | Accepted |
 | [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Accepted |
 | [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Accepted |

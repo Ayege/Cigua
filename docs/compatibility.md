@@ -9,7 +9,8 @@ What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
 |---|---|---|
 | Kubernetes | the three newest minor versions (1.35, 1.36, 1.37 today) | `compat` workflow: `hack/e2e/upgrade.sh` on kind for each |
 | Helm | 3.x | the same |
-| Envoy Gateway | v1.10 (Envoy 1.40.2). With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13) | cluster e2e (`phase8-helm.sh`); a version range is not yet tested (B36) |
+| Envoy Gateway | v1.10 (Envoy 1.40.2). With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13). On v1.10.0, ext_proc over mTLS works only while some route of the Gateway has a TLS backend (Envoy Gateway issue #9726, open on 2026-12-07; `hack/e2e/gateway-inputs.sh` keeps a canary) | cluster e2e (`phase8-helm.sh`); a version range is not yet tested (B36) |
+| Envoy (standalone) | `deploy/envoy/envoy-extproc.yaml` needs Envoy 1.33.0 or later, the first release that sends `xds.virtual_host_name` to ext_proc (Envoy changelog, 2025-01-14; [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)); tested with 1.40.2 | `hack/e2e/gateway-inputs.sh`, run by hand (B242) |
 | Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176) | cluster e2e |
 | SPIRE | chart spire 0.31.1 (SPIRE 1.16.0, 2026-11-05) and spire-crds 0.6.1, pinned in `phase17-containment.sh`. SPIRE 1.16.0 vendors cosign v3.1.4, so do not configure a workload attestor `sigstore` block (B176) | cluster e2e |
 | Argo Workflows, OPA, Istio | the versions pinned in the e2e suites | cluster e2e; ranges not yet tested (B36) |

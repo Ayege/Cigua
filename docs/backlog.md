@@ -24,7 +24,7 @@ Closed on 2026-12-07 (maintainer decisions Q1 and Q3 of the hardening review): B
 
 Closed on 2026-12-07 (the rest of the hardening review, wave 1): B149 a body, SSE line or NDJSON line that is one JSON string is inspected decoded; B150 multipart and urlencoded bodies are split (256 parts at most), binary parts go to the extractors; B151 JSON nested deeper than 128 levels is refused whatever the failure mode; B152 every `Content-Encoding` line is read, and a coding split over lines is refused; B153 CONNECT, `:protocol` and `Upgrade` are refused on ext_proc and the local guard; B157 argument map keys that are not shaped like field names are walked as values; B165 MCP tokens in the query, a form body or repeated `Authorization` lines are refused, with an opt-in `requireAtJwt`; B167 body-less requests on credential routes are stripped and minted at headers; B173 a rule output without a known `action` blocks; B174 `domain.CapField` caps request values at every sink; B177 local image scanners run non-root with memory, CPU, PID and `/tmp` limits; B181 plugin failures are counted per cause, and oversized-input timeouts do not count; B182 the strip set is Unicode's `Default_Ignorable_Code_Point` (generated, drift test); B183 look-alikes come from UTS #39 confusables 17.0.0; B184 `\u` escapes, JSON values and `data:` URIs are decoded and folded again; B185 and B202 ml-detectors reads every window and has a pytest suite in CI; B186 one normalizer for the guard, Bench and the agent-config scanner; B187 the window overlap is 16 KiB; B190 `guard.identityHeader` is off by default; B192 SPIFFE ids are validated at load and at match; B194 an invalid policy object keeps its last valid version and gets an `InvalidConfig` event; B195 the CRDs bound every field people write; B199 no cap hides an agent-config-scanner finding, and launchers are unwrapped; B200 Coraza fails bodies over 1,000 JSON leaves, with collision-free paths; B203 the SSE table is hand-built and `FuzzCanaryReply` runs in the fuzz gate; B205 one `modelRoles`, and a URL-reader parity test; B209 A2A contexts and tasks are bound to their identity (ADR-0048); B210 the catalog maps the OWASP LLM Top 10 2026 and ATLAS 2026.11; B217 operator and console RBAC are Roles, and the console and CLI read the policy namespaces only. Narrowed: B176 (charts pinned) and B201 (libinjection-go v0.3.7). New: B218–B229.
 
-Closed on 2026-12-07 (the rest of the hardening review, wave 2): B170 every policy directory and ConfigMap bundle is verified against a DSSE-signed manifest of file digests before it compiles; an unsigned directory runs only with `--allow-unsigned-policy` and is coverage gap CG-POS-027, and the operator renders only bundles that verify (ADR-0045 accepted, key signing); B158 the session id comes from a signed SDK claim, the gateway or the key's task binding, a client-named session counts only under `sessionSource: client`, `unknown_session` holds a never-seen or unsigned session after untrusted content, and grant budgets count per grant and agent (ADR-0044 accepted); B178 plugins are reached over mTLS by default with each plugin's identity pinned, and plaintext only on loopback, Unix sockets or with `plaintext: true` (ADR-0046 accepted); B223 a failed or partial call on the normalized copy reaches the failure mode; B43 cloud-guardrails reports the ids a failed backend left unchecked (`checked_ids`, ADR-0046 decision 4). Narrowed: B226 (plugins declare `max_input_bytes`; the latency baseline remains). New: B231 (keyless signing), B232 (rollback after a restart), B233 (large bodies under CPU contention), B234–B238 (ADR-0044 follow-ups), B239 (plugin mTLS in the kind e2e), B240 (timing tests under load).
+Closed on 2026-12-07 (the rest of the hardening review, wave 2): B170 every policy directory and ConfigMap bundle is verified against a DSSE-signed manifest of file digests before it compiles; an unsigned directory runs only with `--allow-unsigned-policy` and is coverage gap CG-POS-027, and the operator renders only bundles that verify (ADR-0045 accepted, key signing); B158 the session id comes from a signed SDK claim, the gateway or the key's task binding, a client-named session counts only under `sessionSource: client`, `unknown_session` holds a never-seen or unsigned session after untrusted content, and grant budgets count per grant and agent (ADR-0044 accepted); B178 plugins are reached over mTLS by default with each plugin's identity pinned, and plaintext only on loopback, Unix sockets or with `plaintext: true` (ADR-0046 accepted); B223 a failed or partial call on the normalized copy reaches the failure mode; B43 cloud-guardrails reports the ids a failed backend left unchecked (`checked_ids`, ADR-0046 decision 4). Narrowed: B226 (plugins declare `max_input_bytes`; the latency baseline remains). New: B231 (keyless signing), B232 (rollback after a restart), B233 (large bodies under CPU contention), B234–B238 (ADR-0044 follow-ups), B239 (plugin mTLS in the kind e2e), B240 (timing tests under load). Then B188 and B189 the ext_proc edge is served with mTLS when the guard has `-gateway-id`, and XFCC, the identity header and every `x-cigua-*` header are read only from that peer, with an Envoy-grammar XFCC parser (ADR-0042 accepted); B162, B191 and B57 the route and MCP server come from Envoy's request attributes, and both shipped gateway configs open ext_proc with mTLS, request the attributes and remove client copies of the policy headers, which answered Q2: an HTTPRoute `RequestHeaderModifier` is applied after ext_proc on Envoy Gateway v1.10.0 (ADR-0043 accepted, `hack/e2e/gateway-inputs.sh`); B206 egress entries can be scoped to a path prefix and required query values (ADR-0016 amendment 4); B207 a write with untrusted values to a `writesTo` location makes the location untrusted (ADR-0016 amendment 5); B208 encrypted reasoning items are bound to agent, session and model, and a mismatch is `CG-AG-009`, flagged by default with blocking opt-in (ADR-0049); B58 the model name is capped at every sink since B174. The nightly e2e failures since 2026-12-05 were a fixture prompt the PI ensemble blocks and runner disk; both are fixed (the disk fix is confirmed by the next nightly run). New: B241–B247.
 
 Owner `user` means a decision or an account only the maintainer can provide.
 
@@ -131,8 +131,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | B54 | The review's fixes had no second independent review | Each fix has a regression test and CI is green, but the 6,000-line fix diff was reviewed by its authors and spot-checked only | Run a code review of the fix commits before release, guard parser first |
 | B55 | guard, request formats: A tools/call without any "jsonrpc" member ({"id":1,"method":"tools/call",...}) is still read as generic JSON on every path | inspected as text, no tool call recorded. A server that does not require the member would execute it. Not changed because generic JSON APIs legitimately use "method"; consider refusing it on routes configured as MCP. | Triage |
 | B56 | guard, request formats: Engine.Response (owned by GB) still calls modelFromPath for MCP/A2A request formats, so a JSON-RPC reply on a provider path such as /mcp/model/x/invoke takes "x" as model | Now bounded by the label cap, but should be gated like Request (protocolOf(reqFormat) == ProtocolLLMChat). | Triage |
-| B57 | guard, request formats: The route label is client-influenced | extproc takes it from x-cigua-route and falls back to :authority (adapters/inbound/extproc/server.go requestHeaders). cigua_verdicts_total, cigua_llm_tokens_total and cigua_llm_cost_usd_total carry it, so the same unbounded-series problem exists for route unless the gateway always overwrites the header. | Triage |
-| B58 | guard, request formats: The model name from the request body is copied without a length limit into Content.Attributes["model"] (guard.go inspect), which reaches events and alerts | Noticed while fixing review findings; not fixed | Triage |
 | B59 | guard, request formats: A malformed JSON body that is not JSON-RPC on a path without a provider route still falls back to plain-text inspection and is forwarded (pre-existing design in Request) | only JSON-RPC-looking bodies are now refused there. | Triage |
 | B60 | guard, request formats: MCP methods that start with tasks/ are detected as A2A by the method prefix (unchanged detection) | tools/call is now authorized in both formats, but the inspection direction and reply follow A2A for such messages. | Triage |
 | B61 | guard, request formats: structuralKeys (category, probability, id, status, ...) skip a short single-token value in the known formats, e.g | an AWS key id under "category" in an MCP result is not inspected (shown by the reviewers' R6 reproduction; not in this cluster's list, not changed). | Triage |
@@ -196,12 +194,12 @@ The review also confirmed items already listed: B43, B57, B58, B64, B80, B94, B1
 
 Suggested order:
 
-1. B188, B189, B162 and B191: the guard edge and gateway-set inputs (ADR-0042, ADR-0043).
+1. B188, B189, B162 and B191: the guard edge and gateway-set inputs (ADR-0042, ADR-0043). Done on 2026-12-07; follow-ups B241 and B242.
 2. B158: a session the agent cannot pick (ADR-0044). Done on 2026-12-07; follow-ups B234–B238.
 3. B170: signed policy bundles (ADR-0045). Done on 2026-12-07 with keys; keyless signing is B231.
 4. B178, B223 and B226: mTLS to plugins and the rest of ADR-0046. B178 and B223 done on 2026-12-07, B226 narrowed; B239 follows.
-5. B208: binding encrypted reasoning items (maintainer decision 2026-12-07: bind and flag).
-6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227, B231.
+5. B208: binding encrypted reasoning items (maintainer decision 2026-12-07: bind and flag). Done on 2026-12-07 (ADR-0049), with B206 and B207; follow-ups B243–B246.
+6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227, B231, B235.
 7. The rest.
 
 ### Decisions needed (as of 2026-12-07)
@@ -245,22 +243,25 @@ may live (B222).** One decision covers both.
 **2. Which gateway setup is the production path (B191, review question
 Q2).**
 
-- *What is undecided.* Cigua ships two front ends: a standalone Envoy
-  configuration and an Envoy Gateway example. The review found that the
-  Envoy Gateway example sets a policy header with a route-level filter,
-  which Envoy may apply after the guard has already read the client's
-  value.
-- *Why it matters.* The docs, chart defaults and e2e priority should
-  follow the setup operators actually run. ADR-0043 (in progress) adds an
-  e2e test per shipped configuration, which settles the technical question
-  either way.
+- *What changed on 2026-12-07.* The technical question is settled. Both
+  shipped configurations now pass the same e2e (`hack/e2e/gateway-inputs.sh`,
+  29 checks on standalone Envoy 1.40.2 and Envoy Gateway v1.10.0), and it
+  confirmed the review's suspicion: Envoy Gateway applied the example's
+  route-level header filter after ext_proc, so the example now takes the
+  route from Envoy's attributes instead. One upstream caveat: on Envoy
+  Gateway v1.10.0, ext_proc over mTLS works only while some route of the
+  Gateway has a TLS backend (Envoy Gateway issue #9726, open on
+  2026-12-07).
+- *What is still undecided.* Only which setup the docs lead with, and
+  whether that e2e becomes a CI gate (B242).
 - *Options.*
   - (a) Envoy Gateway is the primary path.
   - (b) Standalone Envoy is the primary path.
   - (c) Both are supported equally, each gated by its own e2e test.
 - *Recommendation.* (c), with Envoy Gateway documented first for
-  Kubernetes and standalone Envoy for everything else. Drop a
-  configuration from the docs if its e2e cannot be kept green.
+  Kubernetes and standalone Envoy for everything else, and B242 done so the
+  gate is real. Drop a configuration from the docs if its e2e cannot be
+  kept green.
 
 **3. Renamed ATLAS ids and OSCAL controls (B230).**
 
@@ -345,9 +346,25 @@ up in wave 2: ADR-0045 is now built with keys, and left keyless open.
   it keeps the guard free of new egress and works in air-gapped installs,
   and only after the 32 modules have been reviewed.
 
+**7. Must a parent session be signed too (B235)?** This came up in wave 2.
+
+- *What is undecided.* ADR-0044 made the session id something the agent
+  cannot choose, but `parent_session` (and `X-Cigua-Parent-Session`) is
+  still named by the client.
+- *Why it matters.* A parent session adds its flow state to the child's.
+  In `explained` mode that includes values that explain arguments, so a
+  client that names a parent can make a later call look explained.
+- *Options.*
+  - (a) Require the parent in the signed session claim (a `parent` field)
+    when the policy names `sessionKeys`.
+  - (b) Accept a parent only if the same identity was seen in it.
+  - (c) Leave it as is and document it.
+- *Recommendation.* (a), with (b) for sessions that come from the gateway
+  or a task-bound key. It closes the gap without a new header.
+
 #### Waiting on upstream (decide only if you want a deadline)
 
-**7. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
+**8. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
 pins Kyverno chart 3.10.0 and SPIRE chart 0.31.1. As checked on 2026-12-07:
 
 - Kyverno v1.20.0 (2026-11-12) vendors cosign v3.1.3, and SPIRE 1.16.0
@@ -365,7 +382,7 @@ The options:
 
 Recommendation: (a) with (b), for example 2027-01-31.
 
-**8. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
+**9. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
 agent checked on 2026-12-07:
 
 - CRS v4.25.2 was released on 2026-10-02 and merged into coraza-coreruleset
@@ -395,18 +412,19 @@ Both choices the ADR texts left open have come up:
   still runs with it off (B239). If the chart should instead fall back to
   plaintext when no certificates exist, that is a new decision; the
   recommendation is to keep the secure default.
+- The guard's ext_proc edge went the other way: `guard.extprocTLS` is off
+  by default, because turning it on also needs the gateway to present a
+  client certificate, which the chart does not install. Off, the guard
+  serves plaintext and trusts no peer, so content inspection works and
+  every identity feature fails closed: tool calls under an AgentPolicy are
+  blocked (CG-AG-004) and no credential is minted. If the chart should
+  turn it on by default once it also installs the gateway, that is a new
+  decision.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B162 | The MCP server name comes from a client header (S-ID-6) | `guard.go:451-455`, `protocol.go:875`: `tools/call` names no server, so the guard uses `x-cigua-peer` or `:authority`, and AgentPolicy matches on that | [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md) (proposed) |
 | B176 | No Kyverno or SPIRE release vendors a fixed cosign (S-SC-2, narrowed on 2026-12-07) | The e2e pins the Kyverno chart 3.10.0 and the SPIRE charts 0.31.1 and spire-crds 0.6.1. Kyverno v1.20.0 (2026-11-12) and its main branch vendor cosign v3.1.3, and SPIRE 1.16.0 (2026-11-05) v3.1.4; GHSA-m887-h3mp-ww97 and three related advisories (2026-12-03) are fixed in cosign v3.1.6 (2026-11-25) | Raise `KYVERNO_CHART_VERSION` and `KYVERNO_COSIGN` in `phase3-admission.sh` at the first Kyverno release with cosign 3.1.6 or later; the same for SPIRE |
-| B188 | **The guard's ext_proc port has no credentials (S-ID-1)** | `cmd/cigua-guard/main.go:117` sets no transport credentials. Since 2026-12-06 the chart's `cigua-guard` NetworkPolicy admits ext_proc only from `guard.networkPolicy.extprocFrom` (default: the `envoy-gateway-system` namespace). Any pod in that namespace, or any pod where the CNI does not enforce NetworkPolicy, can still name any agent through XFCC, get a credential minted and returned to it in the header mutation (`guard/credentials.go:77-79`), spend that agent's approvals and grants, and write decision records in its name (T189). | mTLS with the gateway's identity, and identity headers only from that peer ([ADR-0042](adr/0042-authenticated-guard-edge.md) decisions 2 to 5, proposed) |
-| B189 | XFCC is trusted whenever it is present, and parsed without regard to quotes (S-ID-2, S-ID-3) | `extproc/server.go:178`, `:194-205`. Envoy's default `SANITIZE` protects Envoy fronts, but not direct callers. No shipped config sets `forward_client_cert_details`. | Read XFCC only from an authenticated gateway peer, with a quote-aware parser (ADR-0042) |
-| B191 | Client-set `x-cigua-*` headers steer policy (S-ID-12) | Route, session, parent session, peer and grounding come from the client unless the gateway overwrites them (`extproc/server.go:175-188`). The Envoy Gateway example sets `x-cigua-route` with an HTTPRoute filter, which may be applied after ext_proc (P). Extends B57. | ADR-0043 (proposed), plus an e2e test on every shipped gateway config |
 | B201 | CRS below 4.25.2 (S-PLG-12, narrowed on 2026-12-07) | libinjection-go is at v0.3.7 since 2026-12-07. CRS 4.25.2 is on coraza-coreruleset `main` (PR #117, 2026-10-09) but untagged; the latest tag is v4.25.0 (2026-03-30) | Bump when a tag ships, or decide to pin a `main` pseudo-version (now CRS 4.31) with a Bench run |
-| B206 | Egress allowlist entries cannot be scoped to a path or tenant | An allowlisted API used with the attacker's own key or tenant passes (research D12, D13) | Design a path or tenant field in AgentPolicy |
-| B207 | Taint does not follow files the agent writes and reads back | A value laundered through a file is untrusted only if the read result carries it again (research D36) | Research item: there is no clean guard-side hook yet |
-| B208 | Encrypted reasoning items are not bound to a model and session | They can be replayed into another model (research A38) | Maintainer decision (session record, Q5) |
 | B218 | Package-source hosts are parsed apart from the shared URL reader | `sourceTrust` in `pkgguard.go` uses `net/url` `url.Parse`, not `core/app/weburl.go` (found while closing B205) | Route it through the shared reader, or add a parity test |
 | B219 | More look-alike scripts, and confusables on a Unicode bump | Cherokee, Coptic and Lisu letters that resemble Latin are not folded (ADR-0010 known gaps). The drift test covers `Default_Ignorable_Code_Point` only, so the confusables table must be regenerated by hand when Unicode changes | Widen `lookAlikeScripts` after a Bench false-positive run; add a confusables drift check to the generator |
 | B220 | The local guard refuses a GET on a provider JSON path | An empty body is not JSON, so `cigua guard --local` answers 400 (found while closing B167; older than it) | Treat an empty body on a provider path as nothing to inspect |
@@ -415,7 +433,7 @@ Both choices the ADR texts left open have come up:
 | B224 | More launchers the agent-config scanner does not unwrap | PowerShell `-EncodedCommand`, `npm exec`, `pnpm dlx`, `yarn dlx` and `bun x` | Unwrap them with tests, as for `npx.cmd` and `cmd /c` |
 | B225 | Older ATLAS techniques that also fit catalog entries | T0068, T0080.000, T0077, T0011.001 and T0011.003 were left out of B210 | Map them with tests, citing ATLAS |
 | B226 | Load still degrades a plugin on small inputs | Plugins declare `max_input_bytes` in `Describe` since 2026-12-07 (ADR-0046), and the plugins file can override it; timeouts caused by load on small inputs still count toward degradation (B181 follow-up) | Count timeouts only above a latency baseline |
-| B227 | A2A bindings are per replica and cannot be delegated | ADR-0048: no shared store, no declared cross-identity delegation, and `ListTasks` replies are not scoped | A shared store with ADR-0041; a declared delegation in AgentPolicy; scope `ListTasks` |
+| B227 | A2A and reasoning bindings are per replica, and A2A ids cannot be delegated | ADR-0048: no shared store, no declared cross-identity delegation, and `ListTasks` replies are not scoped. ADR-0049: reasoning bindings are kept per replica under a key drawn at start, so a restart or another replica flags live conversations, and blocking is usable only with session affinity | A shared store with ADR-0041 and a deployment-wide key; a declared delegation in AgentPolicy; scope `ListTasks` |
 | B228 | The `golangci-lint` install line can pick an older Go toolchain | A `bin/tools/golangci-lint` built with go1.26 refuses the go1.27 module, so `make lint` fails until it is rebuilt | Pin `GOTOOLCHAIN` on the install line in the Makefile |
 | B229 | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Re-run the external suites, add the sample, and bump the plugin version; declare `max_input_bytes` once it is measured (ADR-0046) |
 | B230 | Renamed ATLAS ids and OSCAL controls have no deprecation period | B210 followed ATLAS 2026.10 (2026-10-28): AML.T0056 and AML.T0057 became AML.T0085.003 and AML.T0085.002, and the OSCAL controls were renamed to match, without the one-release notice [compatibility](compatibility.md) promises | Maintainer decision (decision 3 above): emit both ids for one minor release, listed under **Deprecated** |
@@ -429,6 +447,13 @@ Both choices the ADR texts left open have come up:
 | B238 | `cigua coverage` does not show `sessionSource: client` | An AgentPolicy that opts back into client sessions carries the old risk, visible only as `session_source: client` on its decisions | Report it as a posture finding or coverage gap |
 | B239 | The kind e2e does not run the chart's default plugin mTLS | `phase8-helm`, `upgrade`, `state-shared` and `phase15-multimodal` set `plugins.tls=false`; the default path is checked only by `hack/chart-plugin-tls-test.sh` (templates) and unit tests | Install cert-manager and csi-driver-spiffe in kind and run `phase8-helm.sh` with `PLUGIN_TLS=true` |
 | B240 | Three timing tests fail on a loaded machine | On 2026-12-07, with other builds running, `TestChaosDetectorFailureModesHold` (detection resumed only after 45 s), `TestDetectKeepsWhatASlowBackendFoundBeforeTheDeadline` (cloud-guardrails) and `TestCodeSafetyPathological` failed, and each passed alone. CI runs on a 2-vCPU runner (B233) | Give each test a deadline that scales with measured speed, or move it to a tagged job that retries once and reports the time |
+| B241 | GatewayPolicy cannot map a route's servers | ADR-0043 names a `servers: {name: cluster}` mapping in GatewayPolicy; it is not built, so operators rename AgentPolicy servers to Envoy's cluster names or `<ns>/<HTTPRoute>` instead (ADR-0043 implementation) | Build the mapping, or drop it from the ADR |
+| B242 | The gateway-inputs e2e is not in CI | `hack/e2e/gateway-inputs.sh` (29 checks on standalone Envoy 1.40.2 and Envoy Gateway v1.10.0) was run by hand on 2026-12-07. It also holds the canary for Envoy Gateway #9726 (ext_proc mTLS needs a route with a TLS backend), which fails once upstream ships the fix | Run it in `e2e.yml` (it needs Docker and kind); remove the #9726 note when the canary fails |
+| B243 | Gemini and Bedrock Converse reasoning are not bound | B208 reads OpenAI `encrypted_content` and Anthropic signatures and redacted data only; a replayed item through Gemini part signatures or Converse `reasoningContent` is not seen (ADR-0049) | Read them, with cases in `TestReasoningItemsParsed` |
+| B244 | Written locations miss shell redirects, relative paths and `file://` | `echo payload > /tmp/x.sh`, then `run /tmp/x.sh`, passes: only `writesTo` arguments are tracked, and paths are compared as written (ADR-0016 amendment 5 residual) | Parse redirects and `tee` in command arguments; normalize `file://` and relative paths |
+| B245 | The PI ensemble flags short benign prompts with a hashtag | `show the status #exfil` scores 0.996 on Arch-Guard (threshold 0.85); protectai fires on `show the status #render` (1.000); question forms score 0.000 (measured 2026-12-07 while fixing the nightly e2e) | A dev suite of short benign prompts for the ensemble thresholds |
+| B246 | `normText` is not idempotent, so `FuzzFlowAssess` can fail | U+01A6 lowercases to U+0280, which a second pass folds to "r", so a copied token such as "0Ʀ0" is not matched as taint. Found on 2026-12-07; the seed is not committed yet | Fold confusables after lower-casing, or to a fixed point; commit the seed |
+| B247 | `cigua coverage` and the console disagree on CG-AG-009 | `cigua coverage` marks CG-AG-009 deterministic for every configuration, because the guard binds reasoning items by default (`-reasoning-bind`, ADR-0049), but it cannot see whether a guard runs with `-reasoning-bind=false`; the console's Detectors page counts the same id as not measured (guide 07: 35 not measured, 1 deterministic). Found on 2026-12-07 | Read the guard's flag from the deployed config (chart values or the guard's `/coverage` endpoint) and report one rating in both places |
 
 ## C4 model review (2026-12-07)
 
