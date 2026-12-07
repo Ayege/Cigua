@@ -2,10 +2,11 @@
 # The operator's cluster-wide rights, kept by hand next to the
 # +kubebuilder:rbac markers in adapters/inbound/k8s. Only what needs the
 # whole cluster is here (B217): pods (quarantine labels on agents in any
-# namespace, ADR-0047), Argo Workflows (created next to each
-# RedTeamCampaign, in its namespace), inventory reads and events.
-# ConfigMaps and leases are a Role in the release namespace, and the four
-# policy kinds a Role in each policy namespace (templates/operator.yaml).
+# namespace, ADR-0047), inventory reads, events, and RedTeamCampaigns (read
+# everywhere so a campaign outside the campaign namespaces is refused with
+# an event, ADR-0051). ConfigMaps and leases are a Role in the release
+# namespace, the four policy kinds a Role in each policy namespace, and Argo
+# Workflows a Role in each campaign namespace (templates/operator.yaml).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -46,19 +47,6 @@ rules:
   verbs:
   - get
   - list
-  - watch
-- apiGroups:
-  - argoproj.io
-  resources:
-  - cronworkflows
-  - workflows
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
   - watch
 - apiGroups:
   - cigua.dev

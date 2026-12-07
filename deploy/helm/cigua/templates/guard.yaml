@@ -16,6 +16,13 @@
 {{- fail "guard.extprocTLS.enabled needs guard.extprocTLS.gatewayID: the SPIFFE id in the gateway's client certificate, the only peer whose identity headers the guard reads (ADR-0042)" }}
 {{- end }}
 {{- $svid := or .Values.broker.enabled $tls.enabled }}
+{{- $fs := .Values.guard.flowStore }}
+{{- if not (has $fs.backend (list "memory" "jetstream")) }}
+{{- fail (printf "guard.flowStore.backend=%q: use memory or jetstream" $fs.backend) }}
+{{- end }}
+{{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
+{{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -103,6 +110,20 @@ spec:
             {{- end }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
+            {{- if eq $fs.backend "jetstream" }}
+            # Flow state and plans shared through NATS JetStream (ADR-0041).
+            - -flow-store=jetstream
+            - -flow-store-url={{ $fs.url }}
+            - -flow-store-bucket={{ $fs.bucket }}
+            - -flow-store-replicas={{ $fs.replicas }}
+            - -flow-store-keys=/var/run/cigua/flow-keys
+            {{- if $fs.credentialsSecret }}
+            - -flow-store-creds=/var/run/cigua/flow-store
+            {{- end }}
+            {{- if $fs.maxBytes }}
+            - -flow-store-max-bytes={{ int64 $fs.maxBytes }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.intel.enabled }}
             - -intel-dir={{ .Values.intel.mountPath }}
             {{- end }}
@@ -185,6 +206,12 @@ spec:
             {{- if .Values.guard.sessionKeysSecret }}
             - {name: session-keys, mountPath: /var/run/cigua/session-keys, readOnly: true}
             {{- end }}
+            {{- if eq $fs.backend "jetstream" }}
+            - {name: flow-keys, mountPath: /var/run/cigua/flow-keys, readOnly: true}
+            {{- if $fs.credentialsSecret }}
+            - {name: flow-store, mountPath: /var/run/cigua/flow-store, readOnly: true}
+            {{- end }}
+            {{- end }}
             {{- if .Values.plugins.tls }}
             {{- include "cigua.svidMount" . | nindent 12 }}
             {{- end }}
@@ -217,6 +244,12 @@ spec:
         {{- end }}
         {{- if .Values.guard.sessionKeysSecret }}
         - {name: session-keys, secret: {secretName: {{ .Values.guard.sessionKeysSecret }}}}
+        {{- end }}
+        {{- if eq $fs.backend "jetstream" }}
+        - {name: flow-keys, secret: {secretName: {{ $fs.hmacKeySecret }}}}
+        {{- if $fs.credentialsSecret }}
+        - {name: flow-store, secret: {secretName: {{ $fs.credentialsSecret }}}}
+        {{- end }}
         {{- end }}
         {{- if .Values.plugins.tls }}
         {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-guard") | nindent 8 }}

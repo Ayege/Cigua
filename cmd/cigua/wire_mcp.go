@@ -154,7 +154,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 					continue
 				}
 				out.Entries = append(out.Entries, map[string]any{"id": e.ID, "title": e.Title, "severity": e.DefaultSeverity.String(),
-					"owasp_llm": e.OWASPLLM, "owasp_llm_2026": e.OWASPLLM2026, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLAS})
+					"owasp_llm": e.OWASPLLM, "owasp_llm_2026": e.OWASPLLM2026, "owasp_agentic": e.OWASPAgentic, "atlas": e.ATLASIDs(), "atlas_version": e.ATLASVersion})
 			}
 			return nil, out, nil
 		})

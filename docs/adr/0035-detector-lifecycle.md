@@ -161,3 +161,11 @@ Closes backlog items B12 (API part), B14 to B18:
 
 Still open (see `docs/backlog.md`): a console page and a one-step "report
 this decision" action (B12, B13), a kind run of the Helm CronJob (B17).
+
+## Amendment (2026-12-07): no sample store
+
+Cigua keeps no prompt content in any detector-lifecycle store (B278). The
+lifecycle uses reporter-supplied reproductions, as before, and ADR-0029
+still holds. Opt-in capture with redaction and a 30-day limit can be a later
+ADR if a user asks. B12 and B13: the console may write feedback reviews for
+approver identities only, as it already does for approvals.

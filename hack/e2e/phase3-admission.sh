@@ -26,6 +26,12 @@ COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 # to the first release that does and update KYVERNO_COSIGN.
 KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0}
 KYVERNO_COSIGN=v3.1.3
+# Deadline (B176, decision D8): after 2027-01-31 the run fails while the
+# vendored cosign is below the floor.
+. "$ROOT/hack/lib/pin-deadline.sh"
+if version_lt "$KYVERNO_COSIGN" v3.1.6; then
+  pin_deadline_fail 20270131 "Kyverno chart $KYVERNO_CHART_VERSION vendors cosign $KYVERNO_COSIGN, below v3.1.6; raise KYVERNO_CHART_VERSION and KYVERNO_COSIGN (B176)"
+fi
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 cleanup() {

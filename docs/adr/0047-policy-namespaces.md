@@ -86,15 +86,7 @@ objects. Tenant teams do not create them in their own namespaces.
     namespace is still missing.
 - Still open:
   - Pods stay cluster-wide (decision 3).
-  - Argo Workflows and CronWorkflows stay cluster-wide. The operator
-    creates them next to each RedTeamCampaign, in the campaign's namespace,
-    because an owner reference cannot cross namespaces. Campaigns are not
-    one of the four kinds and may live in any namespace. Scoping Workflows
-    needs a decision on where campaigns may live (for example a
-    `campaignNamespaces` value).
-  - A RedTeamCampaign sets `spec.image`, the image of the workflow the
-    operator creates (`adapters/outbound/argo/campaign.go`). Whoever may
-    create a campaign can make the operator run any image in that
-    namespace, as its `cigua-redteam` service account, without the right
-    to create pods there. This needs a decision: require a digest, allow
-    only the chart's image, or limit campaign namespaces.
+- Done on 2026-12-07 by [ADR-0051](0051-campaign-images-and-namespaces.md)
+  (B221, B222): campaigns run only in listed campaign namespaces, where the
+  operator gets Argo Workflows by a Role (no longer in the ClusterRole),
+  and `spec.image` must be a digest on the operator's list.

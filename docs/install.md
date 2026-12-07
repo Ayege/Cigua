@@ -85,6 +85,12 @@ count only in the release namespace, unless you list other namespaces in
 read them through a Role in each of those namespaces, so create every listed
 namespace before the install (B217).
 
+RedTeamCampaigns run only in `operator.campaignNamespaces` (default: the
+release namespace), and `spec.image` must be a digest on
+`operator.campaignImages` (default: the chart's image). Create each
+campaign namespace before the install too
+([ADR-0051](adr/0051-campaign-images-and-namespaces.md)).
+
 ### Guard edge (mTLS)
 
 By default the guard serves ext_proc in plaintext and trusts no peer, so

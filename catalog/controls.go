@@ -33,8 +33,12 @@ type controlsFile struct {
 			ATLAS        []string `json:"atlas"`
 			Category     []string `json:"category"`
 		} `json:"match"`
-		AppliesTo []string `json:"applies_to"`
-		Evidence  []struct {
+		AppliesTo  []string `json:"applies_to"`
+		Deprecated struct {
+			ReplacedBy string `json:"replaced_by"`
+			Since      string `json:"since"`
+		} `json:"deprecated"`
+		Evidence []struct {
 			Kind string   `json:"kind"`
 			IDs  []string `json:"ids"`
 			Tag  string   `json:"tag"`
@@ -119,7 +123,8 @@ func ParseControls(b []byte, det *domain.Catalog) (*Controls, error) {
 			return nil, fmt.Errorf("control %s: no evidence requirement", x.ID)
 		}
 		seen[x.ID] = true
-		ctl := domain.Control{ID: x.ID, Framework: x.Framework, Ref: x.Ref, Title: x.Title}
+		ctl := domain.Control{ID: x.ID, Framework: x.Framework, Ref: x.Ref, Title: x.Title,
+			ReplacedBy: x.Deprecated.ReplacedBy, DeprecatedSince: x.Deprecated.Since}
 		for _, t := range x.AppliesTo {
 			if !slices.Contains(domain.RiskTiers, t) {
 				return nil, fmt.Errorf("control %s: unknown risk tier %q", x.ID, t)

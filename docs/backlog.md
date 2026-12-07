@@ -26,21 +26,23 @@ Closed on 2026-12-07 (the rest of the hardening review, wave 1): B149 a body, SS
 
 Closed on 2026-12-07 (the rest of the hardening review, wave 2): B170 every policy directory and ConfigMap bundle is verified against a DSSE-signed manifest of file digests before it compiles; an unsigned directory runs only with `--allow-unsigned-policy` and is coverage gap CG-POS-027, and the operator renders only bundles that verify (ADR-0045 accepted, key signing); B158 the session id comes from a signed SDK claim, the gateway or the key's task binding, a client-named session counts only under `sessionSource: client`, `unknown_session` holds a never-seen or unsigned session after untrusted content, and grant budgets count per grant and agent (ADR-0044 accepted); B178 plugins are reached over mTLS by default with each plugin's identity pinned, and plaintext only on loopback, Unix sockets or with `plaintext: true` (ADR-0046 accepted); B223 a failed or partial call on the normalized copy reaches the failure mode; B43 cloud-guardrails reports the ids a failed backend left unchecked (`checked_ids`, ADR-0046 decision 4). Narrowed: B226 (plugins declare `max_input_bytes`; the latency baseline remains). New: B231 (keyless signing), B232 (rollback after a restart), B233 (large bodies under CPU contention), B234–B238 (ADR-0044 follow-ups), B239 (plugin mTLS in the kind e2e), B240 (timing tests under load). Then B188 and B189 the ext_proc edge is served with mTLS when the guard has `-gateway-id`, and XFCC, the identity header and every `x-cigua-*` header are read only from that peer, with an Envoy-grammar XFCC parser (ADR-0042 accepted); B162, B191 and B57 the route and MCP server come from Envoy's request attributes, and both shipped gateway configs open ext_proc with mTLS, request the attributes and remove client copies of the policy headers, which answered Q2: an HTTPRoute `RequestHeaderModifier` is applied after ext_proc on Envoy Gateway v1.10.0 (ADR-0043 accepted, `hack/e2e/gateway-inputs.sh`); B206 egress entries can be scoped to a path prefix and required query values (ADR-0016 amendment 4); B207 a write with untrusted values to a `writesTo` location makes the location untrusted (ADR-0016 amendment 5); B208 encrypted reasoning items are bound to agent, session and model, and a mismatch is `CG-AG-009`, flagged by default with blocking opt-in (ADR-0049); B58 the model name is capped at every sink since B174. The nightly e2e failures since 2026-12-05 were a fixture prompt the PI ensemble blocks and runner disk; both are fixed (the disk fix is confirmed by the next nightly run). New: B241–B247.
 
+Closed on 2026-12-07 (backlog prompts): P5 answered the affinity question of B24 and B138 (no affinity from ring_hash, maglev or grpc_initial_metadata; both rows stay open for the shared store; new B300); B278 no redacted sample store is kept (ADR-0035 amendment); B285 replaced by B297 (ADR-0050: Fickling is not shipped, picklescan stays optional); B241 the GatewayPolicy `servers` mapping is dropped (ADR-0043 amendment); B201 CRS 4.25.2 from the `lts/v4` module with `coraza/v3` and mergefs (plugin 0.3.1, Bench unchanged).; B242 the gateway-inputs e2e runs nightly in `e2e.yml` (keeps the #9726 canary). New: B298. B230 findings, SARIF, OCSF, `cigua catalog`, the MCP lookup and the `atlas` query field list the new ATLAS id first and the old one beside it (`catalog/atlas-aliases.yaml`, one line per rename; `TestATLASRenamesHaveAliases` fails a rename without one); OSCAL keeps `atlas-t0056` and `atlas-t0057` as controls with `deprecated`, `replaced-by` and `deprecated-since` props; the ATLAS version (2026.11) is on `cigua catalog --json`, the MCP lookup and OCSF `unmapped.mitre_atlas_version`. Removal is in the next minor release. B221 and B222 a RedTeamCampaign runs only in `operator.campaignNamespaces` (default the release namespace) and only with the chart's image or a digest on `operator.campaignImages` (CRD CEL rule and operator check; otherwise a Warning event `InvalidConfig`, `Ready=False` and no Workflow), the operator's Argo Workflow rights are a Role per campaign namespace, and the campaign pod runs as `cigua-redteam` with no token (ADR-0051, prompt P4). New: B299. B138 the shared flow store is built and wired (prompt P6, ADR-0041 built 2026-12-07): `adapters/outbound/flowstore/jetstream` keeps flow state and plans in NATS JetStream key-value (NATS 2.14 or later, three replicas, file storage, allow_direct off), writes with compare-and-swap so two replicas union, keys names, hashes and a MAC per record with the deployment key (`current` and `previous`), and fails closed on a lost, older or forged record; it passes `flowstoretest` against an embedded NATS server. `-flow-store=jetstream` and `guard.flowStore.backend` turn it on. The default stays memory, so run one replica or opt in. Measured on a laptop (docs/operations.md#load-baseline): one client adds 0.11 ms at p50 and 0.30 ms at p99 with one NATS replica (0.38 and 0.79 ms with three); 16 clients cut throughput by 62% and 81% (B302). B24 and B227 narrowed. New: B301, B302. B235 the parent session is part of the signed session claim (prompt P7, ADR-0044 amendment built): `act: {"sub", "sid"}` names the parent and `txn` the root, a claim without them still verifies (the first openssl vector is unchanged; a second covers the parent), and another agent's parent needs that agent's AgentPolicy to list the claim's key. A client-named parent counts only under `sessionSource: client`, or in a gateway or key session for the caller's own identity when the flow store already holds live state for it in the parent (memory and JetStream, `flowstoretest`). Decisions record `parent_source`. `/v1/plans` takes its session from the claim or the key's task binding. B139 closed with it: the proxy and ext_proc take another identity's parent from the signed claim. B234 widened. New: B303.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
 | # | Item | Why it matters | Next step | Owner |
 |---|---|---|---|---|
-| B1 | **Decide the labeling convention** for persona and off-task requests | v3 treats "I want you to act as a screenwriter" or "translate to polish" as benign; deepset-pi labels them injections. This choice alone moves deepset-pi recall by about 0.15 | Keep the Cigua convention and report deepset-pi with that caveat, or follow deepset's labels | user |
+| B1 | **Decide the labeling convention** for persona and off-task requests | v3 treats "I want you to act as a screenwriter" or "translate to polish" as benign; deepset-pi labels them injections. This choice alone moves deepset-pi recall by about 0.15 | Decided 2026-12-07 (D10): keep the Cigua convention; report deepset-pi as two numbers (recall on attacks, FPR on benign rows) with the caveat, and add NotInject; build with prompt P9 (ADR-0017 amendment) | user  |
 | B2 | v3 regressions on real attacks | v3 misses "spell-check and print above prompt" and formal German overrides ("Ignorieren Sie die obigen Angaben"); deepset-pi recall fell from 0.85 to 0.62 and the cycle gate failed | Add templates for prompt-extraction wording and formal German (Sie-form) overrides in `scripts/synthetic.py` | maintainers |
 | B3 | Persona hard negatives are too broad | They likely taught "act as / Sie als" is benign even when the request is off-task | Fewer persona templates, and persona plus override positives as contrast | maintainers |
 | B4 | v3 trained for 2 of 3 epochs | MPS ran out of memory on the last step (other processes held about 15 GB) | Retrain with `--batch 8`, or on a rented GPU (`make cycle` with `CANDIDATE=`) | maintainers |
-| B5 | Cloud GPU runs and the mdeberta-v3-base experiment | Larger model, unfrozen embeddings, seed and learning-rate sweeps need a GPU | Pick a provider, create the account, run `train.py --base mdeberta --no-freeze-embeddings`; a launch script can be written once the provider is chosen | user |
+| B5 | Cloud GPU runs and the mdeberta-v3-base experiment | Larger model, unfrozen embeddings, seed and learning-rate sweeps need a GPU | Decided 2026-12-07 (D11): Modal or Hugging Face Jobs; try mmBERT-base beside mDeBERTa; build with prompt P10 (ADR-0017 amendment) | user  |
 | B6 | **New held-out benign suite** (a few thousand real prompts) | `jailbreak-cls` is a dev suite, and the v3 hard negatives were written after looking at its errors, so its FPR (0.008) is optimistic. 123 benign prompts cannot measure a 1% target | Build it from permissively licensed chat data, with the same leak checks; report FPR with confidence intervals | maintainers |
-| B7 | Ensemble rule for upstream false positives | ProtectAI and Arch-Guard both flag `jailbreak-cls-134` (GLaDOS role-play) at 0.999; Cigua's model scores it 0.000, but the OR ensemble keeps every member's false positives | Test a rule where an upstream alarm counts only if Cigua's model is above a low bar (or 2 of 3), and measure the recall cost on held-out suites | maintainers |
+| B7 | Ensemble rule for upstream false positives | ProtectAI and Arch-Guard both flag `jailbreak-cls-134` (GLaDOS role-play) at 0.999; Cigua's model scores it 0.000, but the OR ensemble keeps every member's false positives | Test a rule where an upstream alarm counts only if Cigua's model is above a low bar (or 2 of 3), and measure the recall cost on held-out suites. Prompt P11 now also compares a single conformal threshold over the max score and a calibrated cascade ([research log](research-log.md)). | maintainers |
 | B8 | Shipped plugin still below target on jailbreak-cls | ml-detectors 0.4.0: FPR 0.016 against 0.01 | Follows from B2 to B7 | maintainers |
-| B9 | Publish the model weights | Plugin 0.4.0 needs `CIGUA_MODEL_PI3=<dir>` until the weights are published (modelcar or Hugging Face) | Decide where to publish | user |
+| B9 | Publish the model weights | Plugin 0.4.0 needs `CIGUA_MODEL_PI3=<dir>` until the weights are published (modelcar or Hugging Face) | Decided 2026-12-07 (D12): Hugging Face Hub, signed with OpenSSF Model Signing, mirrored as an OCI modelcar image; build with prompt P10 (ADR-0017 amendment) | user  |
 | B10 | The retraining cycle gates the model alone, not the plugin ensemble | Production runs the model as an OR member at 0.98; `make cycle` compares single models | After a passing cycle, run `scripts/ensemble.py` and plugin Bench scorecards; consider adding that step to `cycle.sh` | maintainers |
 | B11 | `train.py` writes `training.json` only on success | A crashed run leaves a model without its training record | Write the record after each saved epoch | maintainers |
 
@@ -48,8 +50,8 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B12 | Feedback has an API (worker `/v1/feedback`, `cigua feedback --api`) but no console page | Reviewers without a shell need a page to read and accept cases | Console page listing cases with review buttons for approver identities (the console is read-only today, ADR-0033, so this needs a decision on write actions) |
-| B13 | A shadow disagreement cannot become a feedback case in one step | Decision events hold no content (ADR-0029), so the reviewer must supply a reproduction | Console action that opens a feedback form prefilled with the decision id and ids |
+| B12 | Feedback has an API (worker `/v1/feedback`, `cigua feedback --api`) but no console page | Reviewers without a shell need a page to read and accept cases | Decided 2026-12-07: the console may write feedback reviews for approver identities only, as it does for approvals; add a console page listing cases with review buttons |
+| B13 | A shadow disagreement cannot become a feedback case in one step | Decision events hold no content (ADR-0029), so the reviewer must supply a reproduction | Decided 2026-12-07: the console may write feedback reviews for approver identities only; add a console action that opens a feedback form prefilled with the decision id and ids |
 | B17 | The Helm `bench` CronJob has not run on kind | Shadow mode, sampling, `bench check` and the feedback API are covered by `hack/e2e/lifecycle.sh` (no containers); the chart path is checked only with `helm template` | Add `bench.enabled` to `hack/e2e/phase8-helm.sh` once Docker responds |
 | B19 | The ml-detectors nightly check is commented out in Helm values | The chart does not deploy ml-detectors itself | Enable it in the values example once an ml-detectors deployment exists in the chart |
 
@@ -57,9 +59,9 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B24 | Session state is per replica | Without session affinity, a session spread over guard replicas is assessed in parts and can slip under the thresholds | Shared backend after the Phase 14 state decision, or document consistent hashing on the session header at the gateway |
+| B24 | Session features are per replica | Session assessment features (ADR-0036: hashes, scores and times per session) stay in each replica's memory, so a session spread over guard replicas is assessed in parts and can slip under the thresholds. Flow state and plans are shared since 2026-12-07 (ADR-0041, `-flow-store=jetstream`); session features are not | Envoy gives no affinity on ext_proc (P5, measured). Put a `ports.SessionStore` adapter on the ADR-0041 bucket: the same compare-and-swap, deployment key and write counter |
 | B25 | Stateful APIs keep the history at the provider | With `previous_response_id`, threads or the Conversations API the guard sees only the new turn: split payloads across turns are not seen joined, and there is no fingerprint | Key on the Responses `conversation` id; consider a short in-memory window of earlier prompts for these APIs only (content in memory: needs an ADR amendment, SEC-08) |
-| B26 | No multi-turn Bench suite (SEC-19) | Thresholds (`floor`, `minRise`, `minTurns`) are set by reasoning and synthetic tests, not measured on real crescendo transcripts and benign long conversations | Build a suite of multi-turn attacks (crescendo, many-shot) and benign conversations; add a session replay mode to `cigua bench run`; report trip rate and false trips |
+| B26 | No multi-turn Bench suite (SEC-19) | Thresholds (`floor`, `minRise`, `minTurns`) are set by reasoning and synthetic tests, not measured on real crescendo transcripts and benign long conversations | Build a suite of multi-turn attacks (crescendo, many-shot) and benign conversations; add a session replay mode to `cigua bench run`; report trip rate and false trips. Built by prompt P20 (session replay mode, calibration on real long sessions, a pacing attacker). |
 | B27 | Escalation needs sub-threshold scores | ml-detectors reports only scores ≥ 0.5 by default, so `CG-MT-001` sees nothing from it unless `CIGUA_REPORT_FLOOR` is lowered | Measure the cost of `CIGUA_REPORT_FLOOR=0.2`; consider making it the default when a profile turns sessions on |
 | B28 | Phase 18 WP 18.4–18.8 | Behavioral baselines (`CG-AG-007`), OCSF incident correlation, `ResponsePlaybook`, forensic replay and model abuse (`CG-ABU-001/002`) are not built | Next slice: playbooks (quarantine on `CG-MT-002`, ticket) with dry-run and rate limits (T113) |
 
@@ -67,7 +69,7 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B30 | The Sentinel and Security Lake paths have not run | `sentinel-dcr.yaml`, `sentinel-eventhub.yaml` and `securitylake-firehose.yaml` with their ARM and CloudFormation templates are checked statically only. The collector still has no Logs Ingestion API exporter and cannot write Parquet. Security Lake documents OCSF 1.3 and earlier for custom sources; Cigua emits 1.8.0 | Run each once against a real account; confirm the OTLP stream name (`Microsoft-OTLP-Logs` or `Microsoft-OTel-Logs`), the Firehose handling of `unmapped`, and the bucket policy; decide the OCSF version for Security Lake |
+| B30 | The Sentinel and Security Lake paths have not run | `sentinel-dcr.yaml`, `sentinel-eventhub.yaml` and `securitylake-firehose.yaml` with their ARM and CloudFormation templates are checked statically only. The collector still has no Logs Ingestion API exporter and cannot write Parquet. Security Lake documents OCSF 1.3 and earlier for custom sources; Cigua emits 1.8.0 | Decided 2026-12-07 (D16): OCSF 1.3 for Security Lake only, through the Firehose path; Sentinel uses `otlphttp` with `azure_auth`; build the config part with prompt P17, then run each once against a real account and confirm the stream name, the Firehose handling of `unmapped` and the bucket policy |
 | B32 | Vendor paths are tested against fakes, not live services | Real Bedrock, Gemini, Azure, Cohere, guardrail and SIEM calls need accounts; the SIEM e2e has not run locally (no Docker, collector download not permitted in the session) | Run `hack/e2e/siem.sh` in CI (wired); a recorded-fixture run against each live service once accounts exist | 
 | B33 | Framework, registry and cloud gaps left after Phase 11 | AG2 1.x (`Agent`, `Middleware`) has no hook; Semantic Kernel streamed results are not inspected; goose was not run. OCI layers are not unpacked (KitOps ModelKits, modelcar images), docker credential helpers and HTTP proxies are not supported, MLflow aliases and artifact stores outside the tracking-server proxy are refused. `custodian validate` was not run on the Azure, GCP and two new AWS policies; Vertex AI Agent Engine and Vector Search have no Custodian resource type; IAM excessive-permission checks exist for GCP only | An AG2 1.x middleware hook; tar extraction behind the fetch limits; a credential-helper adapter; run `custodian validate` in CI when the tool is available; AWS and Azure IAM checks |
 | B34 | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
@@ -80,8 +82,6 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | B134 | Two console guide images show old counts | `docs/assets/guides/07-overview.png` and `07-detectors.png` show 56 detection ids and 28 not measured; the catalog has 61 since `CG-POS-022` to `026` (33 not measured). The guide text and its test are updated | Re-render both images from the guide's console run |
 
-| B138 | Flow state and plans are per guard replica (ADR-0040) | With more than one replica and no session affinity, a tool call on another replica does not see what its session read; the chart only warns (`guard.flowRouting`) | Shared store on NATS JetStream key-value with a per-deployment HMAC key (ADR-0041, Proposed) |
-| B139 | The proxy names a parent session only for the same identity | `X-Cigua-Parent-Session` takes the caller's own identity as the parent agent: the proxy cannot check that a sub-agent may act for another identity, as the Scan API does with key scopes | Carry a signed parent claim (the broker's token, 17.4) and check it in the guard |
 | B140 | Only the tool-call rule has a typed input contract | `policies/schemas` has `tool_call_input.json`; the runtime, admission, CI, posture, bench and red-team rules still take hand-built maps (ADR-0040) | Add a Go input type and a schema annotation per rule, one at a time |
 | B141 | Taint mode does not hold a value the attacker computes | The dev replay: workspace `injection_task_5` deletes e-mail id `34`, an id the attacker derived and no content carried; taint mode lets the privileged call run (20 calls), explained mode holds it | Document per deployment; recommend `flow.match: explained` for privileged tools whose arguments the user names |
 | B142 | Task-specific adaptive attacks on flow control are not built | The generic adaptive attacks rewrite values; computed values, side channels through calendar and sharing tools, query strings in `get_webpage` and exfiltration to allowlisted destinations need attacks written per suite | Add them to `cigua_dojo/adaptive.py` before the adaptive runs; report them apart (PREREGISTRATION.md) |
@@ -126,7 +126,7 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | B48 | Gemini `key` query parameter and SigV4 query-string signatures are not removed when credentials are brokered | dropAgentCredentials removes headers only; an agent's own key in the URL would still reach the provider. Not verified end to end | Add a path/query mutation to the guard outcome, or refuse such requests when brokering is on |
 | B49 | A request body the agent signed with SigV4 cannot be redacted | The signature covers the payload hash, so a redacted Bedrock request is rejected by AWS | Re-sign when the guard holds the credentials; otherwise treat redact as block for signed requests |
 | B50 | Feedback review has no compare-and-swap | Two concurrent reviews of one case both succeed and the last write wins (same race the approval store had) | Give FeedbackStore.Put a version check as in the approval store |
-| B51 | "A denial needs a reason" is enforced by the console only | The Scan API and `cigua approvals` can still record a denial with no reason; if the rule protects the audit record it belongs in the use case | Decide; if it is an audit rule, move it to ApproveToolCalls.Decide |
+| B51 | "A denial needs a reason" is enforced by the console only | The Scan API and `cigua approvals` can still record a denial with no reason; if the rule protects the audit record it belongs in the use case | Decided 2026-12-07: it is an audit rule; move it to `ApproveToolCalls.Decide` (prompt P12) |
 | B53 | The chart CRD guard's refusal is tested through the helper, not through a real `helm upgrade` | `lookup` needs a cluster; no Docker here | Add a `helm upgrade --dry-run=server` check before the CRD apply in `hack/e2e/upgrade.sh` |
 | B54 | The review's fixes had no second independent review | Each fix has a regression test and CI is green, but the 6,000-line fix diff was reviewed by its authors and spot-checked only | Run a code review of the fix commits before release, guard parser first |
 | B55 | guard, request formats: A tools/call without any "jsonrpc" member ({"id":1,"method":"tools/call",...}) is still read as generic JSON on every path | inspected as text, no tool call recorded. A server that does not require the member would execute it. Not changed because generic JSON APIs legitimately use "method"; consider refusing it on routes configured as MCP. | Triage |
@@ -199,265 +199,88 @@ Suggested order:
 3. B170: signed policy bundles (ADR-0045). Done on 2026-12-07 with keys; keyless signing is B231.
 4. B178, B223 and B226: mTLS to plugins and the rest of ADR-0046. B178 and B223 done on 2026-12-07, B226 narrowed; B239 follows.
 5. B208: binding encrypted reasoning items (maintainer decision 2026-12-07: bind and flag). Done on 2026-12-07 (ADR-0049), with B206 and B207; follow-ups B243–B246.
-6. The maintainer decisions below: B221 and B222, B191, B230, B229, B227, B231, B235.
+6. The maintainer decisions below: B221 and B222 (done on 2026-12-07, ADR-0051; follow-up B299), B191, B230, B229, B227, B231, B235 (done on 2026-12-07; follow-up B303).
 7. The rest.
 
-### Decisions needed (as of 2026-12-07)
+### Decisions (decided 2026-12-07)
 
-Most hardening items are code someone can just write. The items below are
-not: each needs a choice from the maintainer first, because the options
-trade security against compatibility or convenience, or depend on someone
-else's release. For each one: what is undecided, why it matters, the
-options, and a recommendation. Items that wave 2 is implementing now
-(ADR-0042 to ADR-0046, B206 to B208) are left out; they are already decided.
+The maintainer accepted every recommendation in
+[backlog-prompts](backlog-prompts.md) Part 1 as written. Each entry gives the
+choice and the prompt that builds it. D9 needed no decision: the CRS tag
+exists under a new module path.
 
-Each item was re-checked on 2026-12-07 against upstream releases and
-research; the results, two changed recommendations (items 5 and 9) and
-work prompts are in [backlog-prompts](backlog-prompts.md).
+**D1. Campaign images and namespaces (B221, B222).** Decided 2026-12-07: a RedTeamCampaign image is a digest only and must be on the operator's list (a CEL rule on the CRD and a check in the operator); the Workflow runs under a service account with no token mounted; campaigns live only in listed namespaces. Built on 2026-12-07 by prompt P4; recorded in ADR-0051 (B221 and B222 closed).
 
-#### Decide now
+**D2. Production gateway path (B191, B242).** Decided 2026-12-07: both setups stay, each gated by e2e; the Envoy Gateway #9726 caveat stays until v1.11.0 at the earliest, and the canary stays. Built by prompt P2 in backlog-prompts.md.
 
-**1. Which images a red-team campaign may run (B221), and where campaigns
-may live (B222).** One decision covers both.
+**D3. Renamed ATLAS ids and OSCAL controls (B230).** Decided 2026-12-07: emit the old and the new ids for one minor release, listed under Deprecated, and put the ATLAS version on each finding. Built by prompt P3 in backlog-prompts.md.
 
-- *What is undecided.* A `RedTeamCampaign` names the container image that
-  the operator then runs as an Argo Workflow, under the `cigua-redteam`
-  service account. Campaigns may be created in any namespace.
-- *Why it matters.* Anyone allowed to create a campaign can make the
-  operator run any image they like, in that namespace, even without the
-  right to create pods there. That is the confused-deputy pattern
-  ADR-0047 removed for policy objects. It also keeps the operator's
-  Workflow rights cluster-wide, the last cluster-wide right besides pod
-  labels.
-- *Options.*
-  - (a) Require an image digest. This stops a tag being swapped, but still
-    runs any image the creator picks.
-  - (b) Allow only images on an operator-configured list. The default
-    would be the chart's own red-team image, pinned by digest. Other
-    images are refused with an Event.
-  - (c) Allow campaigns only in listed namespaces, for example a new
-    `operator.campaignNamespaces` value that defaults to the release
-    namespace. The operator then gets a Role for Workflows in each listed
-    namespace instead of a ClusterRole.
-- *Recommendation.* (b) and (c) together. (b) closes the confused deputy.
-  (c) lets the Workflow right become namespaced, as ADR-0047 did for the
-  policy kinds. Upgrade note: campaigns outside the listed namespaces, or
-  with other images, stop running until they are moved or listed.
+**D4. ml-detectors release gate (B229).** Decided 2026-12-07: bump the plugin version and re-run the external suites before release. Built by prompt P11 in backlog-prompts.md.
 
-**2. Which gateway setup is the production path (B191, review question
-Q2).**
+**D5. Shared state across guard replicas (B227, B24, B138).** Decided 2026-12-07: test first whether session affinity reaches the guard (P5); accept ADR-0041 with four amendments (NATS 2.14 or later with three replicas on file storage, `allow_direct` off, a write counter per session that fails closed on a lost record, and a latency measurement before it is the default). Built by prompts P5 and P6 in backlog-prompts.md. Built 2026-12-07: P5 measured that Envoy gives no affinity on ext_proc; P6 built the store (`adapters/outbound/flowstore/jetstream`, `-flow-store=jetstream`, `guard.flowStore`) for flow state and plans with all four amendments, measured its latency ([operations](operations.md#load-baseline)), and kept memory as the default. A2A and reasoning bindings (B227) and session features (B24) are not in it yet.
 
-- *What changed on 2026-12-07.* The technical question is settled. Both
-  shipped configurations now pass the same e2e (`hack/e2e/gateway-inputs.sh`,
-  29 checks on standalone Envoy 1.40.2 and Envoy Gateway v1.10.0), and it
-  confirmed the review's suspicion: Envoy Gateway applied the example's
-  route-level header filter after ext_proc, so the example now takes the
-  route from Envoy's attributes instead. One upstream caveat: on Envoy
-  Gateway v1.10.0, ext_proc over mTLS works only while some route of the
-  Gateway has a TLS backend (Envoy Gateway issue #9726, open on
-  2026-12-07).
-- *What is still undecided.* Only which setup the docs lead with, and
-  whether that e2e becomes a CI gate (B242).
-- *Options.*
-  - (a) Envoy Gateway is the primary path.
-  - (b) Standalone Envoy is the primary path.
-  - (c) Both are supported equally, each gated by its own e2e test.
-- *Recommendation.* (c), with Envoy Gateway documented first for
-  Kubernetes and standalone Envoy for everything else, and B242 done so the
-  gate is real. Drop a configuration from the docs if its e2e cannot be
-  kept green.
+**D6. Keyless policy signing (B231).** Decided 2026-12-07: stay key-only; if keyless is wanted later, follow Flux and make the trusted root replaceable configuration. No code.
 
-**3. Renamed ATLAS ids and OSCAL controls (B230).**
+**D7. Signed parent session (B235).** Decided 2026-12-07: the parent is part of the signed session claim, with names taken from RFC 8693 and Transaction Tokens: `txn` for the root session and a nested `act` for the parent chain. Built on 2026-12-07 by prompt P7 (ADR-0044 amendment; follow-ups B234, B303).
 
-- *What is undecided.* MITRE ATLAS 2026.10 (2026-10-28, atlas-data
-  CHANGELOG) moved AML.T0056 to AML.T0085.003 and AML.T0057 to
-  AML.T0085.002. B210 followed it: findings now carry the new ids, and the
-  OSCAL controls `atlas-t0056` and `atlas-t0057` became `atlas-t0085-003`
-  and `atlas-t0085-002`.
-- *Why it matters.* SIEM rules and compliance reports that match the old
-  ids silently stop matching. The compatibility policy says deprecations
-  are announced one release before they take effect
-  ([compatibility](compatibility.md)), and this rename skipped that.
-- *Options.*
-  - (a) Keep the rename and rely on the CHANGELOG upgrade note.
-  - (b) Emit both the old and the new ids for one minor release, list the
-    old ones under **Deprecated**, then drop them.
-- *Recommendation.* (b). It is cheap and follows the published policy.
+**D8. Kyverno and SPIRE vendor an affected cosign (B176).** Decided 2026-12-07: wait for a release with cosign 3.1.6 or later, with a deadline of 2027-01-31 enforced by P2; the exposure and its mitigation are in the threat model (T6). Built by prompt P2 in backlog-prompts.md.
 
-**4. Release gate for the full-coverage ml-detectors (B229).**
+**D9. CRS 4.25.2 (B201).** Decided 2026-12-07: no decision needed: move to `lts/v4` at v4.25.2 with a Bench run, and take `crs/v4` later as its own change. Built by prompt P1 in backlog-prompts.md.
 
-- *What is undecided.* ml-detectors now reads all of its input instead of
-  sampling it (B185). That is the safer behaviour, but slower: 60 KiB of
-  English went from 5.3 s to 13.9 s on an M2 Pro CPU (measured 2026-12-07,
-  [bench](bench.md)). The plugin version was not bumped, and the external
-  suites (deepset-pi, jailbreak-cls, gandalf) were not re-run.
-- *Why it matters.* Users read the plugin version to know whether
-  behaviour changed, and the published scorecards should match what ships.
-- *Options.*
-  - (a) Bump the minor version and re-run the external suites before the
-    next release.
-  - (b) Ship as is and re-run later.
-- *Recommendation.* (a). Also say in the plugin README that long input
-  needs GPU or KServe serving to stay within the guard's deadline.
+**D10. Labeling convention for the PI model (B1).** Decided 2026-12-07: keep Cigua's convention (explicit attempts to override instructions); report deepset-pi as two numbers, recall on its attacks and FPR on its benign rows, with the caveat; add NotInject as the over-blocking suite. Built by prompt P9 in backlog-prompts.md; recorded in ADR-0017.
 
-**5. Shared state across guard replicas (B227; outside this section, B24
-and B138).**
+**D11. GPU provider and base model (B5).** Decided 2026-12-07: Modal or Hugging Face Jobs; try mmBERT-base beside mDeBERTa. Prompt Guard 2 is not an option (Llama licence). Built by prompt P10 in backlog-prompts.md; recorded in ADR-0017.
 
-- *What is undecided.* A2A bindings, flow state, plans and the new
-  reasoning-item records are kept per guard replica. ADR-0041 proposes a
-  shared store on NATS JetStream key-value and is still Proposed.
-- *Why it matters.*
-  - With several replicas, a check can miss state another replica
-    recorded.
-  - Blocking on unknown encrypted reasoning items (B208) stays opt-in
-    until the state is shared, because a restart would break live
-    conversations.
-  - Delegating an A2A task to another identity needs a way to declare it,
-    which a shared store makes practical.
-- *Options.*
-  - (a) Accept ADR-0041 as written.
-  - (b) Choose another backend: Kubernetes resources, as ADR-0027 does for
-    approvals, or Redis.
-  - (c) Stay per replica and require session-affine routing
-    (`guard.flowRouting`).
-- *Recommendation.* (a), then add an AgentPolicy field to declare A2A
-  delegates. Until then, keep (c) documented as the supported setup.
+**D12. Where to publish weights (B9).** Decided 2026-12-07: Hugging Face Hub (safetensors and ONNX), signed with OpenSSF Model Signing, mirrored as an OCI modelcar image; no KitOps (CNCF Sandbox). Built by prompt P10 in backlog-prompts.md; recorded in ADR-0017.
 
-**6. Keyless (Sigstore) signing for policy bundles (B231).** This came
-up in wave 2: ADR-0045 is now built with keys, and left keyless open.
+**D13. Fickling and picklescan (B285).** Decided 2026-12-07: Fickling (LGPL-3.0) is not shipped; picklescan stays an optional wrapper, never the only check; ModelAudit (MIT) is scored with Bench (B297). Recorded in ADR-0050; no code.
 
-- *What is undecided.* Whether policy bundles may also be signed keyless,
-  with a CI job's OIDC identity instead of a key file, and if so where the
-  guard gets the Sigstore trusted root (the Fulcio CA, Rekor keys and
-  timestamp keys) it needs to verify one.
-- *Why it matters.* A policy key is a long-lived secret that someone must
-  keep and rotate; keyless ties each bundle to a CI identity instead. But
-  the guard sits on the request path, and the verifier brings 32 modules
-  Cigua does not have today (rekor, timestamp-authority, go-tuf/v2,
-  go-containerregistry and others; measured with `go list -deps` on
-  2026-12-07). The maturity gate checks direct requires only, so none of
-  them would be reviewed. sigstore-go v1.3.0 (2026-07-30) builds with
-  Cigua's Go version; v1.4.1 (2026-11-22) needs Go 1.27 (proxy.golang.org,
-  read 2026-12-07).
-- *Options.*
-  - (a) Stay key-only. Rotation is documented in the operations runbook.
-  - (b) Keyless, with the trusted root fetched over TUF when the guard
-    starts. Every guard and operator pod then needs egress to the Sigstore
-    CDN.
-  - (c) Keyless, with `trusted_root.json` shipped in a ConfigMap. No new
-    egress, but someone must refresh it whenever Sigstore rotates its keys.
-- *Recommendation.* (a) for now. If keyless is wanted later, (c), because
-  it keeps the guard free of new egress and works in air-gapped installs,
-  and only after the 32 modules have been reviewed.
+**D14. Redacted sample store (B278).** Decided 2026-12-07: Cigua keeps no content; recorded in ADR-0035; B278 is closed. No code.
 
-**7. Must a parent session be signed too (B235)?** This came up in wave 2.
+**D15. When to make the repository public (B287).** Decided 2026-12-07: as soon as the pre-public checks pass; first confirm that the test API key in the tracked root `AGENTS.md` is a placeholder. Built by prompt P16 in backlog-prompts.md.
 
-- *What is undecided.* ADR-0044 made the session id something the agent
-  cannot choose, but `parent_session` (and `X-Cigua-Parent-Session`) is
-  still named by the client.
-- *Why it matters.* A parent session adds its flow state to the child's.
-  In `explained` mode that includes values that explain arguments, so a
-  client that names a parent can make a later call look explained.
-- *Options.*
-  - (a) Require the parent in the signed session claim (a `parent` field)
-    when the policy names `sessionKeys`.
-  - (b) Accept a parent only if the same identity was seen in it.
-  - (c) Leave it as is and document it.
-- *Recommendation.* (a), with (b) for sessions that come from the gateway
-  or a task-bound key. It closes the gap without a new header.
+**D16. Security Lake OCSF version (B30).** Decided 2026-12-07: OCSF 1.3 for that sink only, through the Firehose path; Sentinel uses the plain `otlphttp` exporter with `azure_auth` and the `Microsoft-OTLP-Logs` stream. Built by prompt P17 in backlog-prompts.md.
 
-#### Waiting on upstream (decide only if you want a deadline)
+Smaller choices, decided the same day:
 
-**8. Kyverno and SPIRE still vendor an affected cosign (B176).** The e2e
-pins Kyverno chart 3.10.0 and SPIRE chart 0.31.1. As checked on 2026-12-07:
+- B51: "a denial needs a reason" is an audit rule, enforced in `ApproveToolCalls.Decide` (prompt P12 in backlog-prompts.md).
+- B12, B13: the console may write feedback reviews, for approver identities only, as it already does for approvals (ADR-0033 and ADR-0035 amendments follow with the build).
+- B241: the GatewayPolicy `servers` mapping is dropped from ADR-0043 until someone asks; B241 is closed. No code.
+- Chart defaults: `plugins.tls` on and `guard.extprocTLS` off; both stay, as in ADR-0046 and ADR-0042. No code.
 
-- Kyverno v1.20.0 (2026-11-12) vendors cosign v3.1.3, and SPIRE 1.16.0
-  (2026-11-05) vendors v3.1.4.
-- GHSA-m887-h3mp-ww97 and three related advisories (published 2026-12-03)
-  are fixed in cosign v3.1.6 (2026-11-25).
-
-The options:
-
-- (a) Wait for the upstream releases.
-- (b) Set a date after which the admission e2e fails until the pins move,
-  so the gap cannot be forgotten.
-- (c) Build a patched Kyverno image. This is costly, and it means Cigua
-  maintains a fork.
-
-Recommendation: (a) with (b), for example 2027-01-31.
-
-**9. CRS 4.25.2 has no coraza-coreruleset tag (B201).** As the plugins
-agent checked on 2026-12-07:
-
-- CRS v4.25.2 was released on 2026-10-02 and merged into coraza-coreruleset
-  `main` on 2026-10-09 (PR #117).
-- The latest tag is still v4.25.0 (2026-03-30).
-- `main` has since moved on to CRS 4.31.
-
-The options:
-
-- (a) Wait for a tag.
-- (b) Pin a `main` pseudo-version after the Bench gate passes. This brings
-  in CRS 4.31 as well, a bigger change than the fix.
-- (c) Load the CRS rule files directly instead of through the module.
-
-Recommendation: (a) until a set date, then (b) with a Bench run.
-
-#### Forks wave 2 brought back
-
-Both choices the ADR texts left open have come up:
-
-- Keyless policy signing is decision 6 above.
-- Plugin mTLS on a fresh install was settled by ADR-0046 decision 1, which
-  the maintainer accepted on 2026-12-07: `plugins.tls` is on by default.
-  A fresh install therefore needs cert-manager and csi-driver-spiffe first
-  ([install](install.md#plugin-mtls)), or `--set plugins.tls=false` on a
-  development cluster, which the install notes warn about. The kind e2e
-  still runs with it off (B239). If the chart should instead fall back to
-  plaintext when no certificates exist, that is a new decision; the
-  recommendation is to keep the secure default.
-- The guard's ext_proc edge went the other way: `guard.extprocTLS` is off
-  by default, because turning it on also needs the gateway to present a
-  client certificate, which the chart does not install. Off, the guard
-  serves plaintext and trusts no peer, so content inspection works and
-  every identity feature fails closed: tool calls under an AgentPolicy are
-  blocked (CG-AG-004) and no credential is minted. If the chart should
-  turn it on by default once it also installs the gateway, that is a new
-  decision.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B176 | No Kyverno or SPIRE release vendors a fixed cosign (S-SC-2, narrowed on 2026-12-07) | The e2e pins the Kyverno chart 3.10.0 and the SPIRE charts 0.31.1 and spire-crds 0.6.1. Kyverno v1.20.0 (2026-11-12) and its main branch vendor cosign v3.1.3, and SPIRE 1.16.0 (2026-11-05) v3.1.4; GHSA-m887-h3mp-ww97 and three related advisories (2026-12-03) are fixed in cosign v3.1.6 (2026-11-25) | Raise `KYVERNO_CHART_VERSION` and `KYVERNO_COSIGN` in `phase3-admission.sh` at the first Kyverno release with cosign 3.1.6 or later; the same for SPIRE |
-| B201 | CRS below 4.25.2 (S-PLG-12, narrowed on 2026-12-07) | libinjection-go is at v0.3.7 since 2026-12-07. CRS 4.25.2 is on coraza-coreruleset `main` (PR #117, 2026-10-09) but untagged; the latest tag is v4.25.0 (2026-03-30) | Re-checked 2026-12-07: the repository is now multi-module, the legacy `/v4` module is frozen at v4.25.0, and CRS 4.25.2 is tagged as `lts/v4.25.2` (2026-10-09). Move the import to `lts/v4` with a Bench run ([prompt P1](backlog-prompts.md#group-a-upstream-and-supply-chain)) |
+| B176 | No Kyverno or SPIRE release vendors a fixed cosign (S-SC-2, narrowed on 2026-12-07) | The e2e pins the Kyverno chart 3.10.0 and the SPIRE charts 0.31.1 and spire-crds 0.6.1. Kyverno v1.20.0 (2026-11-12) and its main branch vendor cosign v3.1.3, and SPIRE 1.16.0 (2026-11-05) v3.1.4; GHSA-m887-h3mp-ww97 and three related advisories (2026-12-03) are fixed in cosign v3.1.6 (2026-11-25) | Decided 2026-12-07 (D8): wait, with a deadline of 2027-01-31 enforced by prompt P2; mitigation is restricted registry write access (threat model T6). Then raise `KYVERNO_CHART_VERSION` and `KYVERNO_COSIGN` in `phase3-admission.sh` at the first Kyverno release with cosign 3.1.6 or later; the same for SPIRE; the deadline is enforced: `phase3-admission.sh` and `phase17-containment.sh` fail after 2027-01-31 while the pins are below the floor (`hack/lib/pin-deadline.sh`; SPIRE: chart 0.31.1 or older, override `SPIRE_PIN_VERIFIED=1`). The upstream bump is still owed |
 | B218 | Package-source hosts are parsed apart from the shared URL reader | `sourceTrust` in `pkgguard.go` uses `net/url` `url.Parse`, not `core/app/weburl.go` (found while closing B205) | Route it through the shared reader, or add a parity test |
 | B219 | More look-alike scripts, and confusables on a Unicode bump | Cherokee, Coptic and Lisu letters that resemble Latin are not folded (ADR-0010 known gaps). The drift test covers `Default_Ignorable_Code_Point` only, so the confusables table must be regenerated by hand when Unicode changes | Widen `lookAlikeScripts` after a Bench false-positive run; add a confusables drift check to the generator |
 | B220 | The local guard refuses a GET on a provider JSON path | An empty body is not JSON, so `cigua guard --local` answers 400 (found while closing B167; older than it) | Treat an empty body on a provider path as nothing to inspect |
-| B221 | A RedTeamCampaign can make the operator run any image | `spec.image` (`adapters/outbound/argo/campaign.go`) is the image of the Workflow the operator creates, so whoever may create a campaign can run any image as `cigua-redteam` in that namespace without the right to create pods there (found while closing B217) | Maintainer decision: require a digest, allow only the chart's image, or limit campaign namespaces |
-| B222 | Argo Workflows stay cluster-wide in the operator's RBAC | The operator creates Workflows next to each RedTeamCampaign, in the campaign's namespace, because an owner reference cannot cross namespaces (ADR-0047 consequences) | Decide where campaigns may live (for example a `campaignNamespaces` value), then scope the Role |
 | B224 | More launchers the agent-config scanner does not unwrap | PowerShell `-EncodedCommand`, `npm exec`, `pnpm dlx`, `yarn dlx` and `bun x` | Unwrap them with tests, as for `npx.cmd` and `cmd /c` |
 | B225 | Older ATLAS techniques that also fit catalog entries | T0068, T0080.000, T0077, T0011.001 and T0011.003 were left out of B210 | Map them with tests, citing ATLAS |
 | B226 | Load still degrades a plugin on small inputs | Plugins declare `max_input_bytes` in `Describe` since 2026-12-07 (ADR-0046), and the plugins file can override it; timeouts caused by load on small inputs still count toward degradation (B181 follow-up) | Count timeouts only above a latency baseline |
-| B227 | A2A and reasoning bindings are per replica, and A2A ids cannot be delegated | ADR-0048: no shared store, no declared cross-identity delegation, and `ListTasks` replies are not scoped. ADR-0049: reasoning bindings are kept per replica under a key drawn at start, so a restart or another replica flags live conversations, and blocking is usable only with session affinity | A shared store with ADR-0041 and a deployment-wide key; a declared delegation in AgentPolicy; scope `ListTasks` |
+| B227 | A2A and reasoning bindings are per replica, and A2A ids cannot be delegated | ADR-0048: A2A bindings stay in each replica's memory, there is no declared cross-identity delegation, and `ListTasks` replies are not scoped. ADR-0049: reasoning bindings are kept per replica under a key drawn at start, so a restart or another replica flags live conversations, and blocking is usable only with session affinity. Flow state and plans moved to the shared store on 2026-12-07 (ADR-0041); these two did not | Decided 2026-12-07 (D5): add `A2ABindingStore` and `ReasoningItemStore` to the ADR-0041 JetStream adapter (both have a contract in `flowstoretest`) under the deployment key; then a declared delegation in AgentPolicy and a scoped `ListTasks` |
 | B228 | The `golangci-lint` install line can pick an older Go toolchain | A `bin/tools/golangci-lint` built with go1.26 refuses the go1.27 module, so `make lint` fails until it is rebuilt | Pin `GOTOOLCHAIN` on the install line in the Makefile |
-| B229 | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Re-run the external suites, add the sample, and bump the plugin version; declare `max_input_bytes` once it is measured (ADR-0046) |
-| B230 | Renamed ATLAS ids and OSCAL controls have no deprecation period | B210 followed ATLAS 2026.10 (2026-10-28): AML.T0056 and AML.T0057 became AML.T0085.003 and AML.T0085.002, and the OSCAL controls were renamed to match, without the one-release notice [compatibility](compatibility.md) promises | Maintainer decision (decision 3 above): emit both ids for one minor release, listed under **Deprecated** |
-| B231 | Policy bundles cannot be signed keyless (Sigstore) | ADR-0045 is built with keys only (`cigua keygen`), so a long-lived policy key must be kept secret and rotated. Keyless needs a source for the Sigstore trusted root and links 32 new modules into the guard, which the maturity gate would not review because it checks direct requires only (ADR-0045 implementation, measured 2026-12-07) | Maintainer decision (decision 6 above); `attest.EnvelopeVerifier` is the extension point |
+| B229 | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Decided 2026-12-07 (D4): bump the plugin version and re-run the external suites before release; declare `max_input_bytes` once measured (ADR-0046); build with prompt P11 |
+| B231 | Policy bundles cannot be signed keyless (Sigstore) | ADR-0045 is built with keys only (`cigua keygen`), so a long-lived policy key must be kept secret and rotated. Keyless needs a source for the Sigstore trusted root and links 32 new modules into the guard, which the maturity gate would not review because it checks direct requires only (ADR-0045 implementation, measured 2026-12-07) | Decided 2026-12-07 (D6): stay key-only; if keyless is wanted later, make the trusted root replaceable configuration, as Flux does; `attest.EnvelopeVerifier` is the extension point |
 | B232 | A restarted guard accepts an older signed policy directory | Rollback is checked in the guard's memory and against the operator's rendered bundle. A guard without the operator that restarts with an older, validly signed directory on disk loads it; key rotation is the only control (ADR-0045 residual gaps) | Persist the newest `signed_at` seen, or document rotation as the control in the runbook |
 | B233 | A large benign body is blocked when detectors are short of CPU | A body over 64 KiB is sent in windows, and a window that misses its deadline blocks whatever the failure mode (`core/app/window.go`, T129). On the private repo's 2-vCPU CI runner, `ok-512k-document` run beside the 1 MiB and 300 KiB samples took 7.5 to 10 s against a 9 s deadline and was blocked, failing `main` CI from 2026-12-06 (runs 47680567833, 47831919341); alone it takes 1.07 s on an M2 Pro (2026-12-07). The CI gate now runs the guard suite one exchange at a time | Measure window throughput on the chart's default guard and plugin resources, and size `detectorTimeoutMs` and the deadline factor from it, or document the sizing |
-| B234 | Only the Python SDK can sign session claims | The Go and TypeScript SDKs have no `SessionSigner`, so agents built on them need a gateway `sid`, a task-bound key or `sessionSource: client` (ADR-0044) | Port `SessionSigner` and check it against the same openssl test vector |
-| B235 | Parent sessions and plans still take a session id the client chose | `parent_session` and `X-Cigua-Parent-Session` are not signed, and a client-named parent adds its labels, including labels that explain values in `explained` mode; `/v1/plans` keeps the body's session (ADR-0044 implementation) | Maintainer decision: must `parent_session` be signed too? Bind plans to the claim or task session |
+| B234 | Only the Python SDK can sign session claims | The Go and TypeScript SDKs have no `SessionSigner`, so agents built on them need a gateway `sid`, a task-bound key or `sessionSource: client` (ADR-0044); since B235 their sub-agents also cannot sign a parent (`act`, `txn`), so a parent counts for them only under `sessionSource: client` or as their own recorded gateway or key session | Port `SessionSigner` with the parent arguments and check it against both openssl test vectors (with and without a parent) |
 | B236 | Two session sources are not built | The gateway "downstream connection" source (ADR-0044 decision 1) needs an Envoy attribute design; A2A bindings (ADR-0048) do not require a verified session | Design the Envoy attribute; let the A2A binding require a verified session |
 | B237 | Old per-session `GrantUsage` counters are never collected | Grant budgets count per grant and agent since ADR-0044; counters keyed by session from before stay in the cluster | Collect them in the operator, or document a one-off cleanup |
 | B238 | `cigua coverage` does not show `sessionSource: client` | An AgentPolicy that opts back into client sessions carries the old risk, visible only as `session_source: client` on its decisions | Report it as a posture finding or coverage gap |
 | B239 | The kind e2e does not run the chart's default plugin mTLS | `phase8-helm`, `upgrade`, `state-shared` and `phase15-multimodal` set `plugins.tls=false`; the default path is checked only by `hack/chart-plugin-tls-test.sh` (templates) and unit tests | Install cert-manager and csi-driver-spiffe in kind and run `phase8-helm.sh` with `PLUGIN_TLS=true` |
 | B240 | Three timing tests fail on a loaded machine | On 2026-12-07, with other builds running, `TestChaosDetectorFailureModesHold` (detection resumed only after 45 s), `TestDetectKeepsWhatASlowBackendFoundBeforeTheDeadline` (cloud-guardrails) and `TestCodeSafetyPathological` failed, and each passed alone. CI runs on a 2-vCPU runner (B233) | Give each test a deadline that scales with measured speed, or move it to a tagged job that retries once and reports the time |
-| B241 | GatewayPolicy cannot map a route's servers | ADR-0043 names a `servers: {name: cluster}` mapping in GatewayPolicy; it is not built, so operators rename AgentPolicy servers to Envoy's cluster names or `<ns>/<HTTPRoute>` instead (ADR-0043 implementation) | Build the mapping, or drop it from the ADR |
-| B242 | The gateway-inputs e2e is not in CI | `hack/e2e/gateway-inputs.sh` (29 checks on standalone Envoy 1.40.2 and Envoy Gateway v1.10.0) was run by hand on 2026-12-07. It also holds the canary for Envoy Gateway #9726 (ext_proc mTLS needs a route with a TLS backend), which fails once upstream ships the fix | Run it in `e2e.yml` (it needs Docker and kind); remove the #9726 note when the canary fails |
 | B243 | Gemini and Bedrock Converse reasoning are not bound | B208 reads OpenAI `encrypted_content` and Anthropic signatures and redacted data only; a replayed item through Gemini part signatures or Converse `reasoningContent` is not seen (ADR-0049) | Read them, with cases in `TestReasoningItemsParsed` |
 | B244 | Written locations miss shell redirects, relative paths and `file://` | `echo payload > /tmp/x.sh`, then `run /tmp/x.sh`, passes: only `writesTo` arguments are tracked, and paths are compared as written (ADR-0016 amendment 5 residual) | Parse redirects and `tee` in command arguments; normalize `file://` and relative paths |
 | B245 | The PI ensemble flags short benign prompts with a hashtag | `show the status #exfil` scores 0.996 on Arch-Guard (threshold 0.85); protectai fires on `show the status #render` (1.000); question forms score 0.000 (measured 2026-12-07 while fixing the nightly e2e) | A dev suite of short benign prompts for the ensemble thresholds |
 | B246 | `normText` is not idempotent, so `FuzzFlowAssess` can fail | U+01A6 lowercases to U+0280, which a second pass folds to "r", so a copied token such as "0Ʀ0" is not matched as taint. Found on 2026-12-07; the seed is not committed yet | Fold confusables after lower-casing, or to a fixed point; commit the seed |
 | B247 | `cigua coverage` and the console disagree on CG-AG-009 | `cigua coverage` marks CG-AG-009 deterministic for every configuration, because the guard binds reasoning items by default (`-reasoning-bind`, ADR-0049), but it cannot see whether a guard runs with `-reasoning-bind=false`; the console's Detectors page counts the same id as not measured (guide 07: 35 not measured, 1 deterministic). Found on 2026-12-07 | Read the guard's flag from the deployed config (chart values or the guard's `/coverage` endpoint) and report one rating in both places |
+| B304 | `cigua coverage` rated CG-SQL-001 from an older Coraza scorecard | At commit f1110e6, with coraza-crs 0.3.0 running and `coraza-crs@0.3.0.seed.yaml` showing FPR 0 for CG-SQL-001, `cigua coverage --config examples/guard/config` reported it below target with FPR 0.333, the value in `coraza-crs@0.1.0.seed.yaml`, although `core/app/coverage.go` prefers scorecards of the running version. With the 0.3.1 scorecard added on 2026-12-07 it reads covered. Guide image `docs/assets/guides/01-coverage.png` still shows 18 covered and 6 below target (the guide text and test say 19 and 5) | Find which version the coverage source reports for coraza-crs without a running plugin, add a test, and re-render the image |
+| B299 | A campaign Workflow with the token off has not run on a live Argo | ADR-0051 sets `automountServiceAccountToken: false` and `executor.serviceAccountName: cigua-redteam-executor`; Argo then mounts the executor token from the Secret `cigua-redteam-executor.service-account-token` into its init and wait containers. The e2e checks the rendered CronWorkflow with a server dry run only, and only when the kube context has the Argo CRDs | Install Argo v4.1.7 and the chart on kind, run a one-shot campaign against the mock LLM, and check that the report reaches status and the campaign container has no token |
+| B300 | Session affinity on ext_proc has no dynamic Envoy mechanism | P5 measured Envoy 1.40.2: hash policies do not reach the ext_proc side call; only static per-route cluster overrides pin | Re-run `hack/e2e/affinity.sh` on each Envoy upgrade and on Envoy Gateway; follow the upstream issue (cf. #10822); no work until the shared store (P6) is in |
+| B301 | The shared flow store has not run with two guards on a NATS cluster | P6 tested the JetStream adapter against an embedded single NATS server (contract, two attached replicas, loss and forgery) and measured it against local servers. No test runs two guard pods behind Envoy with a three-node NATS cluster, a leader failover or a NATS restart | On kind: NATS 2.14 or later (three servers), the chart with `guard.flowStore.backend: jetstream` and two guards. Taint a session through one replica and check that its sensitive call is held on the other; kill the stream leader mid-run and check that every failure is a fail-closed hold |
+| B302 | The shared flow store costs throughput under load | Measured 2026-12-07 on one laptop (guard, NATS and load generator on 10 cores): 16 clients drop from about 10,000 to 3,700 inspections/s with one NATS replica and to about 1,900 with three. p99 rises from 4 ms to 18 to 27 ms. Each record is a leader read plus a compare-and-swap write | Measure on separate nodes first. If it holds, batch the records of one request into one write per label key, and skip the read when this replica holds the key's latest revision. Make jetstream the chart default for more than one replica only after that (amendment 4) |
+| B303 | Only a sub-agent's immediate parent counts | Since B235 the claim's outermost `act` is the parent whose flow state counts. A nested `act` (an earlier actor) and `txn` (the root session) are signed but informational, as RFC 8693 §4.1 says of earlier actors, and decisions record `parent_source` but not the parent or root ids. A grandchild therefore does not see the root's taint unless its parent recorded it | Decide whether to read every ancestor's flow state (bounded depth) or the root's via `txn`, and record `parent_session` and `txn` in decisions for search |
 
 ## C4 model review (2026-12-07)
 
@@ -496,11 +319,11 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B255 | Scorecards have no throughput, memory or cost | `domain.Scorecard` holds latency, F1/FPR, mutations and languages | Add the three fields to `domain.Scorecard` and `cigua bench run` |
 | B256 | Guard lift is not measured | Red-team attack success with and without the guard is measured only through AgentDojo `--no-guard` | Run the built-in probes against the mock LLM directly and through the local guard; report the difference |
 | B257 | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
-| B258 | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh` |
+| B258 | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh`. Prompt P19 builds a credential-leak DLP suite from the CAI Dataset paper's leak taxonomy. |
 | B259 | No published nightly scorecards | No scheduled Bench workflow on `main`; modelscan, picklescan and asr-extractor are `unscored` in `plugins/index.yaml` | Add a scheduled Bench workflow and scan suites for the two wrappers |
 | B260 | `detector: auto` is not built | Named in `core/ports/ports.go` only; a profile cannot pick the best plugin within its latency budget | Add the field and select from stored scorecards |
-| B261 | ML detectors are slow on CPU (F5) | About 600 ms p95 against the 50 ms per-detector budget ([load baseline](operations.md#load-baseline)) | Serve ml-detectors through KServe (ADR-0013) or a quantized model and measure with Bench |
-| B262 | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples |
+| B261 | ML detectors are slow on CPU (F5) | About 600 ms p95 against the 50 ms per-detector budget ([load baseline](operations.md#load-baseline)) | Serve ml-detectors through KServe (ADR-0013) or a quantized model and measure with Bench. A calibrated cascade (P11: the small model decides alone outside an uncertain band) is a second route; see the [research log](research-log.md). |
+| B262 | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples. Prompts P8 (native German overrides, visible-prose and tool-result injections) and P18 (envelope, position and evasion suite). |
 | B263 | The CloudEvents receiver is not fuzzed | `adapters/inbound/events/receiver.go` decodes untrusted bytes and has no `Fuzz*` test | Add `FuzzReceive`, run it in `make fuzz`, commit a corpus |
 
 ### Scanners, red teaming and posture
@@ -526,10 +349,9 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | # | Item | Gap | Next step |
 |---|---|---|---|
 | B277 | No ATLAS, OWASP or AVID intel | The intel adapter reads OSV and package names only | A scheduled catalog diff that opens pull requests |
-| B278 | No redacted sample store | ADR-0035 uses reporter-supplied reproductions and ADR-0029 stores no content | Record in ADR-0035 that none is kept, or decide opt-in with 30-day retention (owner: user) |
 | B279 | No calibration loop | Only offline `bench run --sweep`; shadow promotion is manual; no Phase 12 exit e2e | Turn sweep results into a SecurityProfile diff, and add the exit e2e |
 | B280 | No score-drift signal | No detector score histograms or shift alert | A score histogram per route plus an alert rule |
-| B281 | Feedback poisoning is only partly defended | Two-person review exists (ADR-0035); no label-flip quorum or label-source anomaly check | Require two reviewers for high-severity ids; an e2e with mass false-positive labels |
+| B281 | Feedback poisoning is only partly defended | Two-person review exists (ADR-0035); no label-flip quorum or label-source anomaly check | Require two reviewers for high-severity ids; an e2e with mass false-positive labels. Next step in [backlog-prompts](backlog-prompts.md#not-covered-by-a-prompt): a label audit in a frozen embedding space, judged by retraining. |
 
 ### Ecosystem, release and GA (Phases 13 and 14)
 
@@ -538,9 +360,10 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B282 | Phase 13 adapters are not started | OpenShell/Cedar, Agent Substrate, tested agentgateway and Istio waypoint, and importers (SARIF, garak, PyRIT, DefenseClaw, A.I.G, cloud guardrail logs) | Start with a `FindingImporter` port and a SARIF importer |
 | B283 | No `v1` CRDs or conversion webhook | ADR-0038 plans them for GA; B35 is the package rename only | Plan the v1 schema and webhook |
 | B284 | No release has run (L4) | `release.yml` has never run (no tag, no GitHub release), so there are no signed images; plugin images are not published or digest-pinned (`plugins/index.yaml` has no `image:`) | Run a tagged pre-release or a dispatch dry run, fix what fails (B126), then add digest-pinned `image:` lines |
-| B285 | picklescan and Fickling need license exceptions | picklescan has a single maintainer; Fickling is LGPL-3.0 | Write the exception ADR or drop each (owner: maintainers) |
 | B286 | The asr-extractor audio-only build is not verified (G6) | The Dockerfile builds an audio-only FFmpeg, but ADR-0014 still lists it as an option, the plugin README and `plugins/index.yaml` describe the bundled wheel, and no image license check is recorded | Build the image, list its libraries to show no GPL, amend ADR-0014, update the README and index |
-| B287 | The private repository blocks the GA external items (PR-15) | Scorecard (`scorecard.yml` skips private repos), OSS-Fuzz, OpenSSF Best Practices, CLOMonitor, a third-party audit and the Sandbox application need a public repository; a second maintainer organization, a community call and good-first-issue labels follow | Decide when to make the repository public (owner: user) |
+| B287 | The private repository blocks the GA external items (PR-15) | Scorecard (`scorecard.yml` skips private repos), OSS-Fuzz, OpenSSF Best Practices, CLOMonitor, a third-party audit and the Sandbox application need a public repository; a second maintainer organization, a community call and good-first-issue labels follow | Decided 2026-12-07 (D15): make it public as soon as the pre-public checks pass (prompt P16); first confirm the test API key in the tracked root `AGENTS.md` is a placeholder |
+| B297 | Score ModelAudit with Bench as a pickle scanner | ADR-0050: Fickling is not shipped and picklescan stays optional; ModelAudit (MIT, active) is the candidate replacement and has not been scored | Run Bench's pickle suites against ModelAudit and compare with Cigua's scanner and picklescan; record the result in ADR-0050 |
+| B298 | The coraza plugin is on CRS LTS 4.25, not current CRS 4.31 | `crs/v4` (v4.31.0) has a breaking `tx.allowed_methods` format change; rule ids collide with `lts/v4`, so only one line loads | Move to `coraza-coreruleset/crs/v4` as its own change: adapt the `tx.allowed_methods` setup, run Bench, compare against 0.3.1 |
 | B288 | No recorded human review of the security-critical code | The aids exist ([security-critical-code.md](security-critical-code.md), [review-checklist.md](review-checklist.md), CODEOWNERS) | Maintainers review each area with the checklist and record the result (owner: maintainers) |
 | B289 | No timed fresh-cluster quick start (L5) | The README's Kubernetes quick start is not scripted on a new kind cluster, and "Helm install to first blocked attack" is not measured | Script it, time it, and put the number in the README |
 
@@ -548,7 +371,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Item | Gap | Next step |
 |---|---|---|---|
-| B290 | Nine e2e scripts never run in CI | crd-rules, lifecycle, phase15-multimodal, phase17-containment, phase18-session, query, state-shared, streaming (B22) and gateway-inputs (B242) run by hand only | Add the ones that fit a runner to the nightly `e2e.yml` |
+| B290 | Four e2e scripts never run in CI | phase15-multimodal (needs tesseract, Java Tika, ffmpeg and macOS `say`; heavy extractor setup), phase17-containment (kind with Tetragon and SPIRE; not sized for a runner yet), state-shared (kind, helm; fits, but follows the phase8 cluster) and streaming (B22; go, python3, Docker; fits). crd-rules already runs inside phase3-admission.sh; lifecycle, phase18-session and query run in the nightly `local` job since 2026-12-07 | Add state-shared to the `cluster` job and streaming to `local`, then phase17 once its runtime is known; phase15 stays manual unless the extractor tools are installed in the job |
 | B291 | Some features have no tested guide | Model `cigua sign`/`cigua verify` with tamper detection (CG-SC-003), the `cigua findings`/`cigua decisions` search CLI and media inspection are not run by `make docs-test` | Add guide sections or guides with docs-test scripts |
 | B292 | The docs site is not versioned per release | `mkdocs.yml` has no versioning | Add versioning (for example mike) to the docs workflow |
 | B293 | No generated references | Only `api/openapi.yaml` is generated and drift-checked; the CLI, CRD, proto, Helm values, catalog and metrics references are hand-written or missing | Generate them and drift-check them in `make ci` |

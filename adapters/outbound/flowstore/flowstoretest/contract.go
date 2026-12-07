@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 var t0 = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
@@ -99,6 +101,30 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		}
 		if v := look(t, s, fresh, t0.Add(41*time.Minute)); v.AgentLive != 0 {
 			t.Fatalf("expired labels still live agent-wide: %+v", v)
+		}
+	})
+	t.Run("a client-named parent counts only where the caller was recorded", func(t *testing.T) {
+		// B235: in a gateway or key session the flow tracker reads a parent
+		// the client named through this port, and counts it only when the
+		// caller's own identity has live state in it.
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelExplains, t0, h(1))
+		tr := &app.ProvenanceTracker{Store: s, Clock: fakes.Clock{T: t0}, TTL: ttl}
+		call := func(agent, parent string) domain.ToolCall {
+			return domain.ToolCall{Agent: agent, Session: "child", Tool: "x", ParentAgent: agent, ParentSession: parent, ParentSource: domain.ParentIfSeen}
+		}
+		for _, tt := range []struct {
+			name string
+			call domain.ToolCall
+			want domain.SessionOrigin
+		}{
+			{"the caller's own parent", call(a.Agent, a.Session), domain.ParentSeen},
+			{"a parent it was never recorded in", call(a.Agent, "s9"), domain.ParentUnseen},
+			{"another identity naming the same session", call(otherAgent, a.Session), domain.ParentUnseen},
+		} {
+			if f := tr.Assess(ctx, domain.AgentPolicy{}, tt.call); f.ParentSource != tt.want || f.StoreError {
+				t.Errorf("%s: parent %q (store error %v), want %q", tt.name, f.ParentSource, f.StoreError, tt.want)
+			}
 		}
 	})
 	t.Run("a refused record is not live agent-wide", func(t *testing.T) {

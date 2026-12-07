@@ -227,3 +227,70 @@ func TestMatchPath(t *testing.T) {
 		t.Error("unknown format accepted")
 	}
 }
+
+// A rename without an alias fails: every ATLAS id the catalog ever mapped
+// (atlas-ids-seen.txt) is still in detections.yaml or has an alias, and
+// every id in use is on the list, so a new rename shows up here first.
+func TestATLASRenamesHaveAliases(t *testing.T) {
+	raw, err := os.ReadFile("atlas-ids-seen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, l := range strings.Split(string(raw), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			seen[l] = true
+		}
+	}
+	used := map[string]bool{}
+	for _, e := range Default().All() {
+		for _, id := range e.ATLAS {
+			used[id] = true
+			if !seen[id] {
+				t.Errorf("%s maps to %s, which is not in atlas-ids-seen.txt: add it", e.ID, id)
+			}
+		}
+	}
+	old := map[string]ATLASAlias{}
+	for _, a := range ATLASAliases() {
+		old[a.Old] = a
+		if used[a.Old] {
+			t.Errorf("alias %s is still mapped by the catalog", a.Old)
+		}
+		if !used[a.New] {
+			t.Errorf("alias %s -> %s: the new id is not mapped by any detection", a.Old, a.New)
+		}
+	}
+	for id := range seen {
+		if _, ok := old[id]; !used[id] && !ok {
+			t.Errorf("ATLAS id %s was mapped before and is gone, with no entry in atlas-aliases.yaml", id)
+		}
+	}
+	if ATLASVersion() != "2026.11" {
+		t.Errorf("ATLAS version = %q", ATLASVersion())
+	}
+	e, _ := Default().Lookup("CG-SPL-001")
+	if got := e.ATLASIDs(); len(got) < 2 || got[0] != "AML.T0085.003" || got[1] != "AML.T0056" {
+		t.Errorf("ATLASIDs = %v, want the new id first, then AML.T0056", got)
+	}
+}
+
+// Every deprecated control points at a control that exists.
+func TestDeprecatedControlsPointAtReplacements(t *testing.T) {
+	ids := map[string]bool{}
+	for _, x := range DefaultControls().Controls {
+		ids[x.ID] = true
+	}
+	n := 0
+	for _, x := range DefaultControls().Controls {
+		if x.ReplacedBy != "" {
+			n++
+			if !ids[x.ReplacedBy] || x.DeprecatedSince == "" {
+				t.Errorf("%s: bad replacement %q since %q", x.ID, x.ReplacedBy, x.DeprecatedSince)
+			}
+		}
+	}
+	if n != len(ATLASAliases()) {
+		t.Errorf("%d deprecated controls for %d ATLAS aliases", n, len(ATLASAliases()))
+	}
+}

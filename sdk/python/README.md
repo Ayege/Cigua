@@ -176,6 +176,16 @@ agent has read untrusted content a privileged or egress call is held
 gives both headers for requests through the gateway; `CiguaAgent.headers`
 gives the client header only.
 
+A sub-agent names the task that started it with `parent_session=` (and
+`parent_agent=` for another identity) on `CiguaScan`, or
+`session_headers(task_id, parent_session=parent_id)`. With a signer the
+claim carries the parent as `act` (RFC 8693) and the root session as `txn`.
+The guard counts a parent only when it is signed, under `sessionSource:
+client`, or with a task-bound key when the agent was already recorded in
+it (B235). Another identity's parent also needs that identity's AgentPolicy
+to list the key. `submit_plan` sends the claim too: the guard takes the
+plan's session from it, not from the body.
+
 The LiteLLM guardrail inspects string content and the text parts of
 multimodal (list) content; images, audio and files are not inspected here.
 The Scan API takes one text per request, so the texts of a call are scanned

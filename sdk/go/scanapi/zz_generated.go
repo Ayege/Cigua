@@ -349,15 +349,18 @@ type Plan struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	// The approver that replaced the plan; empty otherwise.
 	ReplacedBy string `json:"replaced_by"`
+	// Where the plan's session came from (claim, key, client); empty when an approver replaced the plan.
+	SessionSource string `json:"session_source,omitempty"`
 }
 
 type PlanRequest struct {
-	Agent   string `json:"agent"`
-	Session string `json:"session"`
+	Agent string `json:"agent"`
 	// `server/tool` globs.
 	Tools []string `json:"tools"`
 	// Replace the session's plan. Needs an approver.
 	Replace bool `json:"replace,omitempty"`
+	// Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). Without a session the plan is refused (400). An approver that replaces a plan names its session here.
+	Session string `json:"session,omitempty"`
 }
 
 type Quarantine struct {
@@ -450,9 +453,9 @@ type ToolCallRequest struct {
 	Agent     string         `json:"agent"`
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments,omitempty"`
-	// Agent of parent_session (default the agent itself). The key must be allowed to act for it.
+	// Agent of parent_session (default the agent itself). The key must be allowed to act for it. Another agent's parent counts only under `sessionSource: client` or in a signed claim.
 	ParentAgent string `json:"parent_agent,omitempty"`
-	// Session of the task that started this one (a sub-agent): its flow state counts for this call.
+	// Session of the task that started this one (a sub-agent): its flow state counts for this call under the AgentPolicy's `sessionSource: client`, or with the key's task binding when the agent was already recorded in it. Otherwise it is ignored (`parent_source`); a signed claim's `act` takes its place.
 	ParentSession string `json:"parent_session,omitempty"`
 	// Default MCP.
 	Protocol string `json:"protocol,omitempty"`

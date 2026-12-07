@@ -8,7 +8,7 @@ backups and air-gapped installs. Open production gaps are tracked in the
 
 | Component | Default | Notes |
 |---|---|---|
-| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) open ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
+| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, `guard.flowStore.backend: memory`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Flow state and plans are shared only with `guard.flowStore.backend: jetstream` ([below](#flow-state-across-replicas-nats-jetstream)); with memory, run one replica for agents with flow control. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) open ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
 | Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`. A channel that fails is logged and retried at the next evaluation; cooldowns reset on restart, so the last alert may repeat once (ADR-0030) |
@@ -16,7 +16,65 @@ backups and air-gapped installs. Open production gaps are tracked in the
 | `cigua-console` | Off by default; 1 replica, read-only RBAC | Must sit behind the gateway's OIDC ([console](console.md)) |
 | Envoy `ext_proc` | `failure_mode_allow: false` | If every guard is down, Envoy refuses traffic (fail closed) |
 
-**Token budgets** (`GatewayPolicy.spec.tokensPerMinute`) are enforced per
+### Session affinity behind Envoy ext_proc
+
+Flow state and plans are per guard replica (ADR-0040), so a session must reach
+one replica, and **Envoy cannot do that by hashing**. Measured 2026-12-07 with
+`hack/e2e/affinity.sh` (Envoy 1.40.2, standalone, two guards, 200 requests over
+10 sessions, 20 each, replica read from Envoy's per-endpoint `rq_total`):
+
+| Envoy configuration | Sessions that reached both replicas | Replica split |
+|---|---|---|
+| round robin (control) | 10 of 10 | 100 / 100 |
+| `ring_hash`, route `hash_policy` on `x-cigua-session` | 10 of 10 | 93 / 107 |
+| `maglev`, same `hash_policy` | 10 of 10 | 101 / 99 |
+| `ring_hash` plus `grpc_initial_metadata` on the ext_proc service (per-route override) | 10 of 10 | 101 / 99 |
+| one route per session, each with an `ExtProcPerRoute` `grpc_service` naming one guard's cluster | 0 of 10 | 100 / 100 |
+
+The route's `hash_policy` is evaluated for the upstream request, not for the
+side call: the ext_proc gRPC stream is opened with no hash, so ring_hash and
+maglev choose at random (the same as Envoy Gateway issue #10822 for ext_authz).
+`grpc_initial_metadata` is static text and gives the hash nothing to read.
+The only affine setup is the last row: pinning is static, one route and one
+guard cluster per session or per agent, so it fits a few known agents, not
+dynamic sessions. A hash on the agent identity fails the same way, because the
+cause is the missing hash input, not the header. So the shared store of
+ADR-0041 is required for more than one replica, not an optimisation. Use
+`guard.flowStore.backend: jetstream` (next section), run one guard replica
+for agents with flow control, or accept the split
+(`guard.flowRouting: accept-split`). The shipped
+`deploy/envoy/envoy-extproc.yaml` has a commented per-route option. Re-run the
+script when you upgrade Envoy (B300).
+
+### Flow state across replicas (NATS JetStream)
+
+With `guard.flowStore.backend: jetstream`, every guard replica keeps flow
+state and plans in two NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
+
+1. Run NATS server 2.14 or later with JetStream on three servers (file
+   storage). Give the guard a NATS user with JetStream API access to the
+   streams `KV_cigua-flow` and `KV_cigua-flow-plans`. The guard creates
+   them with three replicas, allow_direct off and a TTL just past the label
+   TTL (30 min) and the plan TTL (8 h). It refuses an older server.
+2. Create the HMAC key Secret: `kubectl create secret generic
+   cigua-flow-keys --from-literal=current="$(openssl rand -base64 32)"`.
+   If NATS needs credentials, put `nats.creds` (and `ca.crt` for a private
+   CA with `tls://`) in another Secret.
+3. Set `guard.flowStore.backend=jetstream`, `guard.flowStore.url`,
+   `guard.flowStore.hmacKeySecret` and `guard.flowStore.credentialsSecret`.
+   The NetworkPolicy opens TCP 4222 (`guard.flowStore.egressTo` narrows it).
+   Every replica must use the same `-flow-max-sessions`.
+4. Keep the guards' and NATS servers' clocks in sync (NTP). The buckets
+   allow ttl/40 of skew (45 s for flow state).
+
+Failure modes are all fail closed. If NATS is down or slow (over 1 s per
+operation), untrusted content of an agent session is blocked and sensitive
+calls are held (`cigua_flow_store_errors_total{op}`). A record that NATS
+lost while it should be live fails closed on every replica that wrote or read
+it, until the state would have expired (amendment 3). So does a record that
+was not written with the deployment's key.
+
+
 guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate
 limiting on the route (a `BackendTrafficPolicy` with `rateLimit.global`). Or
 divide the budget by the replica count.
@@ -68,6 +126,30 @@ What this means:
 - In the ML run, 99 of 183 responses were blocks. That was the example
   profile's finance-topic guardrail matching the filler text, not
   infrastructure errors. The generator now uses neutral text.
+
+**Shared flow store (ADR-0041 amendment 4).** Measured on 2026-12-07 on
+the same laptop with `hack/load -scan -agents 500` against `cigua-guard`
+(built-in detectors only, no plugins), 30 s per row after a 5 s warm-up.
+Every inspection records its values once, so each row adds one leader
+read and one compare-and-swap write per request. NATS 2.15.3 runs in
+process (`go run ./hack/natsdev`, `-cluster 3` for three replicas) on the
+same machine. All responses were 200.
+
+| Flow store | Clients | Throughput | p50 | p99 | Added p50 | Added p99 |
+|---|---|---|---|---|---|---|
+| memory | 1 | 3,610 req/s | 0.22 ms | 0.70 ms | | |
+| jetstream, 1 replica | 1 | 2,476 req/s | 0.33 ms | 1.00 ms | 0.11 ms | 0.30 ms |
+| jetstream, 3 replicas | 1 | 1,463 req/s | 0.60 ms | 1.49 ms | 0.38 ms | 0.79 ms |
+| memory | 16 | 9,991 req/s | 1.43 ms | 4.26 ms | | |
+| jetstream, 1 replica | 16 | 3,749 req/s | 3.10 ms | 17.9 ms | 1.67 ms | 13.6 ms |
+| jetstream, 3 replicas | 16 | 1,873 req/s | 6.29 ms | 26.8 ms | 4.86 ms | 22.5 ms |
+
+One client sees well under a millisecond added, within the SLO. Under load
+on one machine, throughput falls by 62% (one replica) and 81% (three
+replicas), and p99 rises to 18 to 27 ms. The guard, three NATS servers and
+the load generator share 10 cores here, so this overstates the cost on
+separate nodes; measure on your own before you size (B302). The default
+stays memory.
 
 ## Runbooks
 
@@ -183,6 +265,7 @@ minutes (one hour of grace). Policy-grant counters are kept.
 | Broker credentials and SPIFFE SVIDs | SVIDs rotate automatically (SPIRE). Upstream credentials minted by the broker are short-lived (≤ 15 min) |
 | Plugin mTLS certificates (`plugins.svid`) | csi-driver-spiffe renews each pod's X.509-SVID; the guard, the Go plugins and the Python SDK read the files again for each new connection, so nothing restarts. A cert-manager Certificate Secret (`plugins.overrides`) is renewed by cert-manager and picked up the same way |
 | Signing (models, releases) | Keyless Sigstore. Identities, not keys, are pinned in policy. A ScanPolicy keyless `subject` is matched exactly; `subjectRegExp`, for several workflows or branches, must match the whole certificate subject (escape dots) |
+| Flow store HMAC key (`guard.flowStore.hmacKeySecret`, files `current` and `previous`) | The guard reads the Secret at start. 1. Add the new key as `previous` and roll the guard: every replica can now read what the new key writes. 2. Swap the keys (new as `current`, old as `previous`) and roll again: new records use the new key, lookups read both. 3. After 9 hours (the plan bucket's TTL), remove `previous` and roll. Never skip step 1: during a rollout, a replica that cannot read the other key's records fails closed on them |
 | Policy bundle key (`guard.policyBundle.publicKey`, `--policy-key`) | The value may hold several PEM keys ([ADR-0045](adr/0045-signed-policy-bundles.md)). 1. `cigua keygen --out policy-2`, then append `policy-2.pub` to `publicKey` and `helm upgrade` (the operator and the guard roll and now trust both keys). 2. Sign with `policy-2.key` in CI (`cigua policy sign`) and update the ConfigMap. 3. When `kubectl get events --field-selector reason=PolicyBundleRendered` shows the new bundle, remove the old key from `publicKey` and upgrade again. Every bundle signed with the old key is refused from then on, including replays. Rotate on any suspected key exposure, and when an old signed bundle must never load again (see below) |
 
 ## Backups

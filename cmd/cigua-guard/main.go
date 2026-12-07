@@ -72,8 +72,16 @@ func main() {
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
-	flowMaxSessions := flag.Int("flow-max-sessions", 10000, "agent sessions whose information-flow state this replica keeps; when all are live, untrusted content of a new session is blocked")
+	flowMaxSessions := flag.Int("flow-max-sessions", 10000, "agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked")
 	flowMaxValues := flag.Int("flow-max-values", 50000, "values kept per agent session and label; past it every argument of a sensitive call counts as tainted")
+	var fso flowStoreOptions
+	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state and task plans live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
+	flag.StringVar(&fso.URL, "flow-store-url", "", "NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222)")
+	flag.StringVar(&fso.Bucket, "flow-store-bucket", "cigua-flow", "key-value bucket for flow state; plans use BUCKET-plans")
+	flag.IntVar(&fso.Replicas, "flow-store-replicas", 3, "JetStream replicas of each bucket (file storage, allow_direct off)")
+	flag.StringVar(&fso.CredsDir, "flow-store-creds", "", "directory with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret)")
+	flag.StringVar(&fso.KeysDir, "flow-store-keys", "", "directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream)")
+	flag.Int64Var(&fso.MaxBytes, "flow-store-max-bytes", 0, "size limit of each bucket in bytes; a full bucket refuses new records, which fail closed (0: the server's limits)")
 	a2aBind := flag.Bool("a2a-bind", true, "bind A2A contexts and tasks to the identity that first used them and block another identity's use (CG-AG-005)")
 	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings this replica keeps; when all are live, an exchange that names a new id is blocked")
 	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
@@ -96,6 +104,16 @@ func main() {
 		log.Error("shared state", "err", err)
 		os.Exit(1)
 	}
+	fso.MaxSessions, fso.MaxValues = *flowMaxSessions, *flowMaxValues
+	flows, closeFlows, err := flowStores(ctx, fso)
+	if err != nil {
+		log.Error("flow store", "err", err)
+		os.Exit(1)
+	}
+	defer closeFlows()
+	if flows != nil {
+		log.Info("flow state and plans are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas)
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		StoreDir: *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
@@ -107,6 +125,7 @@ func main() {
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
+		FlowStores: flows,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

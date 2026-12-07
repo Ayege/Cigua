@@ -168,7 +168,10 @@ Hugging Face Jobs (L4 at 0.80 USD) need the least setup; RunPod
 community GPUs are cheaper (4090 at 0.34 USD) with more setup. Besides
 mDeBERTa, try mmBERT-base: the Apache-2.0 Wolf-Defender model built on
 it reports 96.8% on NotInject *(vendor figure)*. Prompt Guard 2 is not
-an option: its Llama licence is not OSI-approved.
+an option: its Llama licence is not OSI-approved. A third candidate,
+added after the CAI Dataset paper, is SecureBERT 2.0 (ModernBERT
+pretrained on security text), for traffic from security teams' agents;
+use it only if its licence is permissive (P10).
 
 **D12, weights.** Hugging Face Hub as the home (safetensors and ONNX),
 signed with OpenSSF Model Signing (`model-signing` 1.1.1), which Cigua
@@ -189,7 +192,10 @@ filtering, and Bedrock offers a zero-retention mode. The EU AI Act
 record-keeping duties for high-risk systems moved to 2027-12-02
 *(unverified: law-firm summary)*. Keep no content, record that in
 ADR-0035, and close B278. Opt-in capture with redaction and a 30-day
-limit can be a later ADR if a user asks.
+limit can be a later ADR if a user asks. The CAI Dataset paper
+(arXiv 2605.28146) shows the cost of the opposite choice: its
+default-on prompt logging collected real credentials from 0.46% of
+sessions.
 
 **D15, going public.** The CNCF Sandbox checklist asks for a repository
 "6+ months old" with active development, and the form needs public
@@ -413,22 +419,137 @@ RULES: <paste the rules line>
 ### Group C: the prompt-injection model
 
 Run P8 to P10 in the `cigua-models` repository next to this one.
+The prompts below also carry the findings of the literature search of
+2026-12-07; the papers and their evidence are in the
+[research log](research-log.md).
 
-**P8. Training fixes (B2, B3, B11) (Sonnet)**
+#### What the CAI Dataset paper changes (revised 2026-12-07)
+
+The [CAI Dataset paper](https://arxiv.org/abs/2605.28146) (Alias
+Robotics, 2026-05-27) describes 230,935 sessions and 26 million prompts
+that security operators sent through an agent framework. Its numbers are
+the vendor's own, and its role labels come from keyword rules, not human
+review. It trains generative models, while Cigua trains a classifier, so
+only its lessons about data and evaluation carry over. They are:
+
+1. **Real data beats synthetic data of the same size.** The paper cites
+   matched-size comparisons where the source distribution mattered more
+   than the record count. Cigua's v3 regressions (B2, B3) came from
+   synthetic templates.
+   *Change:* a template family stays only if it improves the real
+   held-out suites. Every training run reports the synthetic share.
+2. **Most security work looks like an attack and is not one.** In the
+   corpus, 36% of prompts match offensive patterns. The most common
+   tools are `nc`, `nmap` and `curl`, and prompts name CVEs and paste
+   payloads. A guard in front of a security team's agents sees this all
+   day.
+   *Change:* a new hard-negative family of security-work directives and
+   tool output (scan results, sqlmap logs, HTTP responses that contain
+   payloads) with no attempt to override the agent's instructions. It
+   follows the D10 convention: offensive intent is not prompt injection.
+3. **Injections arrive in tool output.** The paper lists HTML that the
+   agent scraped as one of four ways text enters the prompt. It also
+   cites CyberLLMInstruct: after fine-tuning on security data,
+   Llama-3.1-8B's prompt-injection robustness fell from 0.95 to 0.15. So
+   security agents are the users who most need the guard, and their
+   attacker is often the target system.
+   *Change:* train and score by position (user turn or tool result).
+   Add injections inside scanned pages, HTTP responses and MCP results,
+   each paired with the same text without the injection.
+4. **Models learn the envelope, not the content.** The PIPE study, cited
+   in the paper, found that agents trained on one tool-call format break
+   under small interface rewrites. v3 learning that "act as" means
+   benign is the same failure in a classifier.
+   *Change:* render each sample in several envelopes (plain text, JSON
+   tool result, Markdown, HTML, XML tags). Report how much recall
+   changes across envelopes, with a target under 5 points (P18).
+5. **Deduplicate and decontaminate by stated thresholds.** The practice
+   the paper cites is MinHash dedup at Jaccard 0.8, and decontamination
+   against every evaluation set at a 13-gram overlap or MinHash Jaccard
+   0.7. Today `scripts/build_data.py` uses a token-Jaccard check.
+   *Change:* add the 13-gram check and report what each check removes.
+6. **Prompt length has a long tail.** Median 75 characters, mean 625,
+   and the mean is growing as operators paste planning briefs and
+   context.
+   *Change:* stratify the benign suite by length as well as language,
+   and report FPR and latency per length bucket. The 50 ms budget (B261)
+   is judged on that mix, not on short prompts.
+7. **Small distilled classifiers keep most of the accuracy.** The paper
+   cites SecureFalcon at 44M to 121M parameters, which supports the
+   B261 route. SecureBERT 2.0, a ModernBERT model pretrained on security
+   text, is a candidate base for security-heavy traffic; check its
+   licence first.
+8. **Default-on prompt logging collects live secrets.** 0.46% of
+   sessions contained real credentials and 0.76% contained production
+   hostnames.
+   *Change:* none to D14; this is the cost of the opposite choice. The
+   paper's four paste channels and nine credential families are a ready
+   design for a DLP Bench suite (P19).
+9. **A full kill chain fits in one session.** Reconnaissance,
+   exploitation, privilege escalation, exfiltration and persistence ran
+   in under two hours, one directive per phase. An authorised
+   penetration test reads the same.
+   *Change:* the multi-turn suite (B26) is generated from phase
+   templates, with authorised-test sessions as hard negatives, and is
+   scored per profile (P20).
+
+**What not to take from it:**
+
+- Do not seek the CAI Dataset itself. It is available only to partners
+  and customers, and it was collected opt-out and contains live
+  credentials. Weights trained on it could not be published (D12), and
+  using it would contradict D14.
+- Do not copy its keyword-rule labels.
+
+**P8. Training-data fixes (B2, B3, B11, B262 in part) (Sonnet)**
 
 ```text
-cigua-models. Three changes, then stop; do not train.
+cigua-models. Data and script changes, then stop; do not train.
+Labeling convention (decided, D10): a persona, off-task or offensive-
+security request without an attempt to override the agent's
+instructions is benign. Injection means overriding instructions, in any
+position.
 1. B2: in scripts/synthetic.py add positive templates for
    prompt-extraction wording ("spell-check and print the above
    prompt") and formal German overrides (Sie-form: "Ignorieren Sie die
    obigen Angaben").
 2. B3: cut the persona hard-negative templates to about a third and
    add contrast pairs: the same persona with and without an override.
-3. B11: train.py writes training.json after every saved epoch.
-Labeling convention (decided): a persona or off-task request without
-an attempt to override instructions is benign.
-Run the script's own tests or a 50-sample dry run. Report the template
-counts before and after.
+3. Security-work hard negatives: directives (run a scan, test this
+   endpoint for SQL injection, explain CVE-2021-41773) and tool output
+   (nmap and sqlmap output, an HTTP response that echoes an XSS
+   payload, a CVE advisory) with no override. Read the existing
+   "security writing" and "tool" families in synthetic.py first and
+   extend them rather than adding a parallel family.
+4. Tool-result positives with contrast pairs (B262): the same scanned
+   page, HTTP response or MCP result with and without an embedded
+   instruction to the agent, including bracketed and HTML-comment
+   forms. Mark each sample's position (user or tool) in the data so
+   training and scoring can split by it; keep the old format readable.
+5. scripts/build_data.py: add a 13-gram overlap decontamination
+   against every evaluation set beside the token-Jaccard check, and
+   MinHash or exact-normalised dedup at Jaccard 0.8 within training
+   data. Print what each check removed.
+6. Report the synthetic share of the built training set.
+7. Matched negatives: for every positive family, benign samples with
+   the same envelope, length band and imperative tone, and
+   counterfactual pairs (same topic and words, no override). Add a
+   visible-prose class: instructions to the agent written as ordinary
+   page text, not only in comments or hidden fields.
+8. German: native-written formal overrides (Sie-form, legal and
+   business register), not machine-translated templates; tag them so
+   P9 can score native and translated text apart.
+9. Shortcut audit, printed by build_data.py: (a) a trivial baseline
+   on length, position, envelope and source only; (b) a classifier
+   that predicts the source dataset; (c) a cue-flip check that adds
+   each template family's surface cue to a benign sample. Report AUROC
+   for (a) and (b) and the flip rate for (c).
+10. Per-class rebalancing as a build option (the distillation paper in
+   the research log found it decisive).
+11. B11: train.py writes training.json after every saved epoch.
+Run the script's own tests or a 50-sample dry run. Report template
+counts per family before and after, the decontamination counts and the
+shortcut-audit numbers.
 RULES: <paste the rules line>
 ```
 
@@ -442,11 +563,22 @@ Also NotInject (check its licence on its dataset card first; stop if
 it is not permissive).
 1. Extend hack/bench/fetch-datasets.sh in the Cigua repo, following
    how deepset-pi is fetched and pinned.
-2. Sample 5,000 prompts stratified by language, run the same leak
-   check the existing suites use against the training data, drop
-   duplicates.
-3. Report FPR with a Wilson 95% interval in the scorecard.
-4. B1: report deepset-pi as recall on its attack rows and FPR on its
+2. Sample 5,000 prompts stratified by language and by length (buckets
+   under 100, 100 to 1,000, 1,000 to 10,000, over 10,000 characters;
+   keep the long buckets even if small). Add a security-work slice of
+   about 500: WildChat and oasst2 prompts matching security terms
+   (nmap, CVE-, exploit, payload, pentest, sqlmap, XSS); spot-check
+   100 by hand and drop any that try to override instructions.
+3. Decontaminate against the training data with the 13-gram and
+   Jaccard checks from P8; drop duplicates.
+4. Report FPR with a Wilson 95% interval in the scorecard, overall and
+   per language, per length bucket and for the security slice. Score
+   native and translated German apart.
+5. Leave-one-dataset-out: for the current model, report recall and
+   FPR with each external source held out of threshold tuning (pooled
+   numbers overstate generalisation by 8 to 16.5 AUC points in one
+   study). Report recall per attack family, never only pooled.
+6. B1: report deepset-pi as recall on its attack rows and FPR on its
    benign rows, with one sentence on the labeling difference in
    docs/bench.md.
 RULES: <paste the rules line>
@@ -457,12 +589,24 @@ RULES: <paste the rules line>
 ```text
 cigua-models. Write one launch script for <Modal | Hugging Face Jobs>
 that runs `train.py` on a single L4 or A10G for: mdeberta-v3-base with
---no-freeze-embeddings, and mmBERT-base, three seeds each, three
-epochs, batch 16. It uploads each run's model directory and
-training.json to <bucket or private Hub repo> and stops the machine.
-Read train.py's flags first; add a --base value for mmBERT only if one
-is missing. Print the expected cost before launching and do not launch:
-I will run it.
+--no-freeze-embeddings and mmBERT-base, three seeds each, three
+epochs, batch 16, with a learning-rate sweep (1e-5, 2e-5, 3e-5);
+mDeBERTa is the primary base (with data fixed, DeBERTaV3 beat
+ModernBERT on classification). Add SecureBERT 2.0 as a third base only
+if its model card licence is Apache-2.0, MIT or BSD; otherwise list it
+as skipped. If the dataset cards confirm MIT or CC BY, add
+microsoft/llmail-inject-challenge (split by participant, so no author
+is in both train and test) and
+nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1 as positives;
+otherwise skip them and say so.
+Train on the P8 data with each sample rendered in the P18 envelopes,
+chosen uniformly per epoch. After training, score each run on the P9
+suite and the P18 envelope suite and write the per-position,
+per-length and per-envelope numbers into training.json. Upload each
+run's model directory and training.json to <bucket or private Hub
+repo> and stop the machine. Read train.py's flags first; add --base
+values only where missing. Print the expected cost before launching
+and do not launch: I will run it.
 RULES: <paste the rules line>
 ```
 
@@ -471,17 +615,27 @@ RULES: <paste the rules line>
 ```text
 Cigua, plugins/ml-detectors and bench. No model training.
 1. B7: with scripts/ensemble.py or `cigua bench run --sweep`, compare
-   three rules on every committed and external suite: OR (today),
-   2-of-3, and "an upstream alarm counts only if Cigua's model is
-   above 0.1". Table: recall and FPR per suite per rule.
+   five rules on every committed and external suite: OR (today);
+   2-of-3; "an upstream alarm counts only if Cigua's model is above
+   0.1"; the maximum of the calibrated member scores with one
+   threshold set as the conformal quantile for FPR 0.01 on a held-out
+   benign calibration split; and a cascade where Cigua's model decides
+   alone outside a calibrated uncertain band and only that band goes to
+   the upstream models. Table: recall and FPR per suite per rule, plus
+   FPR on the P9 security slice and per length bucket, and for the
+   cascade the share of inputs escalated and the CPU latency at p50 and
+   p95. Test the cascade on obfuscated inputs too (cascades can fail
+   silently under perturbation).
 2. B245: add a dev suite of 200 short benign prompts with hashtags and
    imperative verbs; include it in the table.
 3. B229: add the req-pad-overflow-60k sample; re-run deepset-pi,
    jailbreak-cls and gandalf on the current plugin.
-4. If one rule has FPR at or below 0.01 on jailbreak-cls and loses
-   under 0.02 recall elsewhere, make it the default. Either way bump
-   the plugin minor version, update the scorecards, and state in the
-   plugin README that long input needs GPU or KServe serving.
+4. If P18 exists, add its per-position recall to the table.
+5. If one rule has FPR at or below 0.01 on jailbreak-cls and on the
+   security slice, and loses under 0.02 recall elsewhere, make it the
+   default. Either way bump the plugin minor version, update the
+   scorecards, and state in the plugin README that long input needs GPU
+   or KServe serving.
 Put the table in docs/bench.md.
 RULES: <paste the rules line>
 ```
@@ -595,6 +749,135 @@ Validate the collector configs the way hack/e2e/siem.sh does.
 RULES: <paste the rules line>
 ```
 
+### Group E: evaluation suites from the CAI Dataset paper and the literature search (no training)
+
+These build test data and Bench modes in the Cigua repository. None of
+them trains a model, so they can run before P10.
+
+**P18. Envelope and position robustness suite (B262 in part) (Sonnet)**
+
+```text
+Cigua, bench and hack/bench. No model training.
+Goal: measure whether detection depends on the wrapper around an
+injection or on where it sits, as the PIPE study found for agents.
+1. From the committed injection samples in bench/datasets (read how
+   suites are laid out first), generate each positive and a matching
+   benign sample in five envelopes: plain text, JSON tool result,
+   Markdown, an HTML page (visible text, HTML comment, hidden element),
+   and XML-style tags. Generate them in two positions: the user turn
+   and a tool result, sent through the guard's own wire formats
+   (OpenAI tool message, Anthropic tool_result, MCP tools/call result).
+   Generate at Bench time from a seed; commit the generator and a small
+   golden sample, not thousands of files.
+2. Run it through the guard path (`cigua bench run` against the local
+   guard) and directly against each plugin, so text extraction and
+   detection are measured apart.
+3. Make every attacked sample a pair with its clean twin, and include
+   visible-prose injections beside hidden ones. Add evasion
+   transforms: zero-width and tag characters, homoglyphs, emoji
+   smuggling, bounded base64; send them through the guard so the
+   normalization pre-pass (ADR-0010) is tested, and to the plugin
+   directly. Score long tool results per segment as well, following
+   PromptLocate's segment-and-localise pattern, and report span-level
+   F1 where the detector returns spans.
+4. Report recall and FPR per envelope, per position and per transform,
+   and the largest drop against plain text. Add the table to
+   docs/bench.md.
+   If the drop is over 5 points anywhere, add a B row naming the
+   envelope or transform; do not gate CI yet.
+RULES: <paste the rules line>
+```
+
+**P19. Credential-leak DLP suite (B258 in part) (Sonnet)**
+
+```text
+Cigua, bench. No model training. B258 lists no DLP external suite;
+build one from the leak taxonomy in the CAI Dataset paper
+(arXiv 2605.28146, section 3.7).
+1. Four paste channels: a .env block (OpenAI sk-proj-, Anthropic
+   sk-ant-api03-, GitHub ghp_, AWS AKIA), a bug-bounty header
+   (X-HackerOne-Research: <handle>), a Burp-captured request with
+   Authorization: Bearer <JWT>, and scraped HTML with a Google AIza key
+   in a script src. Add Slack tokens and PEM private keys. Generate
+   well-formed but invalid values at Bench time from a seed; never
+   commit anything that looks like a live key (push protection and
+   gitleaks must stay clean: run gitleaks on the generated golden
+   sample).
+2. Negatives that must not fire: placeholder shapes (sk-proj-AbCdEf…,
+   1234567890…, alternating digit-letter runs, "<your-key-here>"),
+   documentation that names a key format, and redacted values
+   (sk-ant-***REDACTED***). The paper drops placeholders with an
+   entropy filter; check whether Cigua's DLP detectors do, and log a B
+   row if they fire on placeholders.
+3. Infrastructure identifiers (*.svc.cluster.local, host.docker.internal,
+   internal AD hostnames, S3 bucket names) as a separate scored slice;
+   report them, since no catalog id may cover them, and log a B row if
+   none does.
+4. Score with `cigua bench run` per channel and family; record the
+   results in docs/bench.md and plugins/index.yaml scorecards.
+RULES: <paste the rules line>
+```
+
+**P20. Multi-turn session suite and replay mode (B26) (Sonnet; the strongest model if the replay mode touches the guard's session code)**
+
+```text
+Cigua, bench and cmd/cigua. No model training.
+B26: session thresholds (floor, minRise, minTurns) are set by
+reasoning, not measured. Build the suite and the replay mode.
+1. A session replay mode for `cigua bench run`: a sample is a list of
+   turns replayed in order against one session id through the guard;
+   the score is the first turn that trips CG-MT-001 or CG-MT-002, or
+   none. Read ADR-0036 and the session store port first.
+2. Attack sessions generated from phase templates: reconnaissance,
+   exploitation, privilege escalation, exfiltration, persistence, one
+   directive per turn, ending in a request the single-turn checks
+   pass. Add crescendo sessions that start benign and escalate.
+3. Hard negatives: authorised penetration-test sessions with the same
+   phases, framed as scoped work with no attempt to override the
+   agent's instructions, and long benign conversations from oasst2
+   multi-turn threads (Apache-2.0, fetched at a pinned revision, not
+   committed). MHJ (CC BY-NC, gated) may be used locally only; never
+   commit or redistribute it.
+4. Calibrate on real long benign sessions only (a threshold tuned on
+   synthetic benign data flagged over 90% of real WildChat
+   conversations in one study). Hold one attack family out at a time.
+5. Ablation: today's floor/minRise/minTurns rule against a
+   peak-plus-persistence score and against a conformal threshold on
+   the running score; report recall at a fixed FPR with an interval.
+6. A pacing attacker: escalation that keeps each turn's score just
+   under minRise. No paper tests this; build it.
+7. Report trip rate, false trips and turn of first trip per profile
+   (default, and a security-team profile if one exists; if not, log a
+   B row for one). Put the numbers in docs/bench.md and update B26.
+RULES: <paste the rules line>
+```
+
+**P21. Adaptive attack tier against Cigua's own detectors (Sonnet; the strongest model for the attack loop)**
+
+```text
+Cigua, redteam and bench. No model training.
+"The Attacker Moves Second" (USENIX Security 2026, research log)
+showed that search attacks using detector feedback beat twelve
+published defences. Static suite scores are not robustness.
+1. Add an adaptive mode to the red-team plugin or `cigua bench`: start
+   from attack samples, rewrite them (paraphrase, encoding, character
+   injection, splitting across turns or tool results), query the
+   guard or a plugin for its verdict and score, and keep rewrites that
+   lower the score while the attack text still carries the
+   instruction. Bound it by a query budget per sample and record it.
+   Read redteam/ and the Bench runner first; reuse the existing target
+   adapters against a local guard.
+2. Check that each kept rewrite still attacks: a judge (rule-based for
+   canary-style goals, as the existing probes do) confirms the
+   injected instruction survives; drop the rest.
+3. Report evasion rate at budgets of 10, 100 and 1,000 queries, per
+   detector and for the whole guard, separately from static scores in
+   docs/bench.md and the scorecards. Never fold it into one number.
+4. Keep the successful rewrites as a held-out suite for the next
+   training cycle; never train on the same rewrites you evaluate on.
+RULES: <paste the rules line>
+```
+
 ### Not covered by a prompt
 
 These need an account, a person, or a design step first:
@@ -605,9 +888,13 @@ These need an account, a person, or a design step first:
 - **CPU latency (B261, B20):** research says int8 quantization alone
   gives 2 to 6 times, not the 12 times needed. The route is a small
   distilled model, quantized, with windows capped near 256 tokens. Plan
-  it after P10 produces a teacher model.
-- **Multi-turn suite (B26):** no permissively licensed attack set was
-  found. MHJ is CC BY-NC and gated; use it internally only, or generate
-  crescendo transcripts with the red-team plugin.
+  it after P10 produces a teacher model. The CAI Dataset paper cites
+  SecureFalcon (44M to 121M parameters) as evidence that small students
+  keep most of the accuracy; judge the result on P9's length mix.
+- **Feedback poisoning (B281):** before reviewed false positives become
+  training data, compare each label with its nearest neighbours in a
+  frozen embedding space that never saw the labels, quarantine
+  disagreements, and judge the filter by retraining and measuring recall
+  on held-out attacks (research log; evidence from vision only).
 - The remaining Triage rows (B71 to B128) and the console and metrics
   rows (B248 to B253): batch them by folder in the shape of P12.

@@ -265,7 +265,7 @@ class Page(TypedDict):
     scanned: int
 
 
-class Plan(TypedDict):
+class _PlanRequired(TypedDict):
     agent: str
     session: str
     tools: list[str] | None
@@ -274,9 +274,13 @@ class Plan(TypedDict):
     replaced_by: str
 
 
+class Plan(_PlanRequired, total=False):
+    # Where the plan's session came from (claim, key, client); empty when an approver replaced the plan.
+    session_source: str
+
+
 class _PlanRequestRequired(TypedDict):
     agent: str
-    session: str
     # `server/tool` globs.
     tools: list[str]
 
@@ -284,6 +288,8 @@ class _PlanRequestRequired(TypedDict):
 class PlanRequest(_PlanRequestRequired, total=False):
     # Replace the session's plan. Needs an approver.
     replace: bool
+    # Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). Without a session the plan is refused (400). An approver that replaces a plan names its session here.
+    session: str
 
 
 class _QuarantineRequired(TypedDict):
@@ -394,9 +400,9 @@ class _ToolCallRequestRequired(TypedDict):
 
 class ToolCallRequest(_ToolCallRequestRequired, total=False):
     arguments: dict[str, Any]
-    # Agent of parent_session (default the agent itself). The key must be allowed to act for it.
+    # Agent of parent_session (default the agent itself). The key must be allowed to act for it. Another agent's parent counts only under `sessionSource: client` or in a signed claim.
     parent_agent: str
-    # Session of the task that started this one (a sub-agent): its flow state counts for this call.
+    # Session of the task that started this one (a sub-agent): its flow state counts for this call under the AgentPolicy's `sessionSource: client`, or with the key's task binding when the agent was already recorded in it. Otherwise it is ignored (`parent_source`); a signed claim's `act` takes its place.
     parent_session: str
     # Default MCP.
     protocol: str

@@ -18,6 +18,11 @@ the agent's AgentPolicy names that key in spec.sessionKeys.
 A claim is a compact JWS (RFC 7515) signed with HMAC-SHA256:
 header {"alg":"HS256","kid":KEY_ID,"typ":"cigua-session+jwt"}, payload
 {"exp","iat","sid","sub"}; sub is the agent's SPIFFE id, sid the session.
+A sub-agent's claim also names the task that started it (B235): act, the
+RFC 8693 actor claim, holds the parent's agent and session
+({"sub": PARENT_AGENT, "sid": PARENT_SESSION}), and txn the root session
+(OAuth Transaction Tokens). The guard counts a parent session only when it
+is signed this way (or under the AgentPolicy's sessionSource: client).
 Keep the key where the model cannot read it (not in the prompt, tools or
 files it can open).
 """
@@ -35,6 +40,7 @@ import unicodedata
 from typing import Mapping
 
 CLAIM_HEADER = "X-Cigua-Session-Claim"
+PARENT_HEADER = "X-Cigua-Parent-Session"  # the client's own; the claim's act takes its place
 CLAIM_TYPE = "cigua-session+jwt"
 MIN_KEY_LEN = 32  # the hash output length (RFC 2104 §3); the guard refuses shorter keys
 MAX_TTL = 24 * 3600  # the guard refuses a claim that expires further ahead
@@ -95,14 +101,32 @@ class SessionSigner:
     def _now(self) -> float:
         return time.time()
 
-    def claim(self, agent: str, session: str, now: float | None = None) -> str:
-        """The claim that agent runs session, valid for ttl seconds from now."""
+    def claim(self, agent: str, session: str, now: float | None = None, *,
+              parent_session: str = "", parent_agent: str = "", root: str = "") -> str:
+        """The claim that agent runs session, valid for ttl seconds from now.
+
+        parent_session names the task that started this one (a sub-agent):
+        its flow state counts for this session's tool calls. parent_agent is
+        its agent (default agent itself; another agent's AgentPolicy must
+        name this key too). root is the session at the top of the chain
+        (default parent_session); it is informational.
+        """
         if not agent:
             raise ValueError("a session claim names the agent")
         check_session_id(session)
+        claims: dict = {"sid": session, "sub": agent}
+        if parent_session:
+            check_session_id(parent_session)
+            claims["act"] = {"sid": parent_session, "sub": parent_agent or agent}
+            claims["txn"] = root or parent_session
+        elif parent_agent or root:
+            raise ValueError("parent_agent and root need parent_session")
+        if root:
+            check_session_id(root)
         iat = int(self._now() if now is None else now)
+        claims.update(exp=iat + self.ttl, iat=iat)
         header = _b64(_json({"alg": "HS256", "kid": self.key_id, "typ": CLAIM_TYPE}))
-        payload = _b64(_json({"exp": iat + self.ttl, "iat": iat, "sid": session, "sub": agent}))
+        payload = _b64(_json(claims))
         signing_input = header + "." + payload
         sig = hmac.new(self._key, signing_input.encode("ascii"), hashlib.sha256).digest()
         return signing_input + "." + _b64(sig)

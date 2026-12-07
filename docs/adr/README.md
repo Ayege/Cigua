@@ -43,7 +43,7 @@ new ADR that supersedes it and update the old one's status.
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
 | [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
-| [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Proposed |
+| [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Accepted, built 2026-12-07 |
 | [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Accepted |
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Accepted |
 | [0044](0044-session-identity.md) | Session identity the agent cannot choose | Accepted |
@@ -52,3 +52,5 @@ new ADR that supersedes it and update the old one's status.
 | [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |
 | [0048](0048-a2a-ids-bound-to-identity.md) | A2A contexts and tasks are bound to the identity that created them | Accepted |
 | [0049](0049-reasoning-items-bound-to-session.md) | Encrypted reasoning items are bound to the agent, session and model | Accepted |
+| [0050](0050-pickle-scanner-licences.md) | Pickle scanner licences | Accepted |
+| [0051](0051-campaign-images-and-namespaces.md) | Campaign images and namespaces: listed images by digest, listed namespaces, no token | Accepted |

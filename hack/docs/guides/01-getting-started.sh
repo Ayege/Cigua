@@ -40,7 +40,7 @@ step "7. check what Cigua covers"
 run_expect 0 ./bin/cigua coverage
 contains "1 deterministic, 10 covered, 9 below target, 20 not covered."
 run_expect 0 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
-contains "5 deterministic, 18 covered, 6 below target, 11 not covered."
+contains "5 deterministic, 19 covered, 5 below target, 11 not covered."
 contains "deterministic  policy (AgentPolicy)"
 
 step "8. scan your own project"

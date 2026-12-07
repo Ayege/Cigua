@@ -5,6 +5,11 @@
 //
 //	go run ./hack/load -url http://127.0.0.1:8887/v1/chat/completions -c 32 -d 30s
 //	go run ./hack/load -url http://127.0.0.1:8080/v1/scan -scan -size 65536 -c 16 -d 20s
+//	go run ./hack/load -url http://127.0.0.1:8080/v1/scan -scan -agents 500 -c 16 -d 20s
+//
+// Every inspection records its values in the flow store under the request's
+// agent and session; -agents spreads Scan API requests over that many agent
+// ids, so the flow store sees many keys rather than one.
 package main
 
 import (
@@ -31,6 +36,7 @@ func main() {
 	scan := flag.Bool("scan", false, "send Scan API /v1/scan bodies instead of chat completions")
 	token := flag.String("token", os.Getenv("CIGUA_API_KEY"), "bearer token (Scan API keys)")
 	attack := flag.Float64("attack", 0.1, "share of requests carrying a prompt injection (exercises the block path)")
+	agents := flag.Int("agents", 0, "with -scan: spread requests over this many agent ids (flow state keys); 0: none")
 	flag.Parse()
 
 	// Neutral text: it must not trip topic guardrails (the example profile
@@ -44,7 +50,11 @@ func main() {
 		}
 		var v any = map[string]any{"model": "gpt-demo", "messages": []any{map[string]any{"role": "user", "content": text}}}
 		if *scan {
-			v = map[string]any{"content": text, "direction": "PROMPT"}
+			m := map[string]any{"content": text, "direction": "PROMPT"}
+			if *agents > 0 {
+				m["attributes"] = map[string]string{"agent": fmt.Sprintf("spiffe://load.test/agent-%d", i%*agents)}
+			}
+			v = m
 		}
 		b, _ := json.Marshal(v)
 		return b

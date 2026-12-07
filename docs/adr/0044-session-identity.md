@@ -162,3 +162,32 @@ store. The field docs (`Grant.maxCalls`, `AgentGrant.maxCalls`,
 **Residual risk.** Under `sessionSource: client`, decisions show
 `session_source: client`. `cigua coverage` does not show it yet.
 
+
+## Amendment (2026-12-07)
+
+The parent session (B235) is part of the signed session claim. Claim names
+come from existing standards, so a later move to Transaction Tokens is a
+mapping: `txn` for the root session and a nested `act` for the parent chain
+(RFC 8693). A client-named parent no longer adds its labels. Built by prompt
+P7 in backlog-prompts.md.
+
+**Built (2026-12-07).** A claim may carry `act: {"sub": PARENT_AGENT,
+"sid": PARENT_SESSION}` and `txn: ROOT_SESSION`. Only the outermost `act`
+counts; a nested `act` and `txn` are signed but informational (RFC 8693
+§4.1 says the same of earlier actors). A parent of another agent is
+accepted only when that agent's AgentPolicy names the claim's key too. A
+claim without `act` still verifies, and the first openssl vector is
+unchanged; a second vector with a parent is in `sessionid_test.go` and the
+Python SDK tests. A parent the client names (`X-Cigua-Parent-Session`,
+`parent_session`) counts under `sessionSource: client`. In a gateway or
+key session it counts only for the caller's own identity, and only if the
+flow store already holds live state for that identity in the parent
+session (read through `ProvenanceStore`, so the memory and JetStream
+stores behave the same). Everywhere else it is ignored. Decisions record
+`parent_source`: `claim`, `client` or `seen` when the parent counted, and
+`unsigned`, `client_ignored` or `unseen` when it did not. `/v1/plans` now
+resolves its session like `/v1/toolcall`. A body session counts only under
+`sessionSource: client`, and a plan without a session is refused (400).
+An approver that replaces a plan names the session in the body. A
+gateway or key session can still name one of its own earlier sessions as
+its parent; the maintainer accepted that in D7.

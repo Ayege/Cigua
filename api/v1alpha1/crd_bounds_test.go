@@ -316,3 +316,30 @@ func fitBounds(s map[string]any, v any, path string) []string {
 	}
 	return errs
 }
+
+// TestCRDCampaignImageIsPinnedByDigest: the API server refuses a
+// RedTeamCampaign image that is not pinned by digest (ADR-0051). The
+// operator checks the same form and its image list (argo.Images.Check).
+func TestCRDCampaignImageIsPinnedByDigest(t *testing.T) {
+	const pattern = `^[^@]+@sha256:[0-9a-f]{64}$`
+	img := child(crdSpec(t, "cigua.dev_redteamcampaigns.yaml"), "image")
+	rules, _ := img["x-kubernetes-validations"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["rule"] != "self == '' || self.matches('"+pattern+"')" {
+		t.Fatalf("spec.image rules: %v", rules)
+	}
+	re := regexp.MustCompile(pattern) // CEL matches() is RE2, as Go
+	d := strings.Repeat("ab", 32)
+	for img, ok := range map[string]bool{
+		"ghcr.io/ayege/cigua@sha256:" + d:       true,
+		"ghcr.io/ayege/cigua:0.5.0@sha256:" + d: true,
+		"ghcr.io/ayege/cigua":                   false,
+		"ghcr.io/ayege/cigua:latest":            false,
+		"ghcr.io/ayege/cigua@sha256:abc":        false,
+		"@sha256:" + d:                          false,
+		"x@sha256:" + strings.ToUpper(d):        false,
+	} {
+		if re.MatchString(img) != ok {
+			t.Errorf("%q: want accepted=%v", img, ok)
+		}
+	}
+}

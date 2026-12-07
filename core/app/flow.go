@@ -228,6 +228,38 @@ type FlowFacts struct {
 	// session the caller names does not make the session known, and a call
 	// without the claim its policy expects is never in a known session.
 	UnknownSession bool
+	// ParentSource is the call's ParentSource, with domain.ParentIfSeen
+	// decided: domain.ParentSeen when the caller's identity was recorded in
+	// the parent session, domain.ParentUnseen when not (B235).
+	ParentSource domain.SessionOrigin
+}
+
+// parentKeys returns the provenance keys a call's flow state is read from:
+// its own session, then its parent's when the parent counts or may count.
+// A domain.ParentIfSeen parent may count only for the caller's own
+// identity: its view counts when that identity was recorded in it, and a
+// view that is not live adds nothing, so reading it is the check. The
+// origin returned is the one to record, ParentIfSeen taken as unseen until
+// the parent's view is live (see parentSeen).
+func parentKeys(call domain.ToolCall) ([]domain.ProvenanceKey, domain.SessionOrigin) {
+	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
+	src := call.ParentSource
+	if src == domain.ParentIfSeen {
+		src = domain.ParentUnseen
+		if call.ParentAgent != call.Agent {
+			return keys, src
+		}
+	}
+	if call.ParentAgent != "" || call.ParentSession != "" {
+		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
+	}
+	return keys, src
+}
+
+// parentSeen reports, for the view of key i, that a domain.ParentIfSeen
+// parent was seen: the caller's identity was recorded in it.
+func parentSeen(call domain.ToolCall, i int, v domain.ProvenanceView) bool {
+	return i > 0 && call.ParentSource == domain.ParentIfSeen && v.Live != 0
 }
 
 // Assess returns the flow facts for a call.
@@ -238,14 +270,12 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: orDefault(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
 	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
+	keys, parentSrc := parentKeys(call)
+	f.ParentSource = parentSrc
 	if t == nil || t.Store == nil {
 		return f
 	}
 	probes := t.probe(call)
-	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
-	if call.ParentAgent != "" || call.ParentSession != "" {
-		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
-	}
 	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
 	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
@@ -258,6 +288,9 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		}
 		if i == 0 {
 			f.UnknownSession = unknownSession(call, v)
+		}
+		if parentSeen(call, i, v) {
+			f.ParentSource = domain.ParentSeen
 		}
 		view.Live |= v.Live
 		view.Saturated |= v.Saturated
@@ -315,12 +348,10 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 		anywhere := "any destination (provider-run " + call.Tool + ")"
 		f.Destinations, f.OffAllowlist = []string{anywhere}, []string{anywhere}
 	}
+	keys, parentSrc := parentKeys(call)
+	f.ParentSource = parentSrc
 	if t == nil || t.Store == nil {
 		return f
-	}
-	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
-	if call.ParentAgent != "" || call.ParentSession != "" {
-		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
 	}
 	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, nil, t.Clock.Now())
@@ -331,6 +362,9 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 		}
 		if i == 0 {
 			f.UnknownSession = unknownSession(call, v)
+		}
+		if parentSeen(call, i, v) {
+			f.ParentSource = domain.ParentSeen
 		}
 		f.Untrusted = f.Untrusted || v.Live&domain.LabelUntrusted != 0
 	}

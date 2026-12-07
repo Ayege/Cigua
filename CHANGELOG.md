@@ -5,6 +5,48 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (training plan and research log, 2026-12-07)
+
+- `docs/research-log.md`: 27 papers on training and evaluating the
+  prompt-injection model, triaged against backlog rows (abstract-level).
+  `docs/backlog-prompts.md` folds in the findings and the CAI Dataset
+  paper (arXiv 2605.28146): matched and counterfactual negatives, a
+  shortcut audit, leave-one-dataset-out reporting, conformal thresholds
+  and a calibrated cascade (P8 to P11), and new prompts P18 (envelope and
+  evasion suite), P19 (credential-leak DLP suite), P20 (multi-turn
+  suite) and P21 (adaptive attacks against Cigua's own detectors).
+
+### Security (signed parent sessions, B235, 2026-12-07)
+
+- A session claim may name the sub-agent's parent: `act: {"sub": PARENT_AGENT, "sid": PARENT_SESSION}` (RFC 8693) and the root session in `txn` (OAuth Transaction Tokens). A claim without them still verifies. A parent of another agent is accepted only when that agent's AgentPolicy lists the claim's key too. `cigua_sdk.session.SessionSigner.claim` takes `parent_session`, `parent_agent` and `root`; `CiguaScan` signs its `parent_session`, and `CiguaAgent.session_headers` takes `parent_session`. A second openssl vector checks the parent claim in Go and Python (ADR-0044 amendment).
+- Behaviour change: a client-named `X-Cigua-Parent-Session` or `parent_session` counts only under `sessionSource: client`. In a gateway or key session it counts for the caller's own identity if that identity was already recorded in the parent (read through the flow store port, memory or JetStream). Otherwise it is ignored. The new decision field `parent_source` (indexed) records `claim`, `client`, `seen`, `unsigned`, `client_ignored` or `unseen`.
+- Behaviour change: `POST /v1/plans` takes its session from the claim or the key's task binding, like `/v1/toolcall`. The body's `session` counts only under `sessionSource: client` and is now optional in the OpenAPI document. A plan without a session is refused (400), and the reply carries `session_source`. An approver that replaces a plan still names its session in the body. `CiguaAgent.submit_plan` sends the claim. The Scan API clients are regenerated. Closes B235 and B139; B234 widened; new B303.
+
+### Added (shared flow store, B138, 2026-12-07)
+
+- `adapters/outbound/flowstore/jetstream`: flow state and plans in NATS JetStream key-value buckets that every guard replica shares (ADR-0041, now built). It needs NATS server 2.14 or later. The buckets use file storage, three replicas and allow_direct off. Writes are compare-and-swap, so two replicas' records union. Key names, value hashes and a MAC on every record are HMAC-SHA256 under a per-deployment key, and the previous key is still read during a rotation. A record that is gone, older than a replica saw it, or forged fails closed (`ErrStateLost`, `ErrTampered`). It passes `flowstoretest` against an embedded NATS server.
+- Guard flags `-flow-store=memory|jetstream`, `-flow-store-url`, `-flow-store-bucket`, `-flow-store-replicas`, `-flow-store-creds`, `-flow-store-keys` and `-flow-store-max-bytes`. Chart values `guard.flowStore.*` (backend, url, bucket, replicas, credentialsSecret, hmacKeySecret, maxBytes, egressTo) and `hack/chart-flow-store-test.sh` (11 checks, in CI). The default stays memory. The multi-replica install warning now names the jetstream option, and appears only with memory.
+- `hack/natsdev` (local NATS servers with JetStream) and `hack/load -agents N`. Measured added latency per inspection is in `docs/operations.md#load-baseline`: 0.11 ms at p50 and 0.30 ms at p99 with one client and one NATS replica; under load on one laptop, throughput falls by 62 to 81% (B302).
+- New dependencies: `github.com/nats-io/nats.go` v1.56.0 and `github.com/nats-io/nats-server/v2` v2.15.3 (tests and `hack/` only). NATS is approved in ADR-0001 and allowlisted under ADR-0041. Closes B138; B24 and B227 narrowed; new B301 and B302; threat T206.
+
+### Deprecated (ATLAS renames, B230, 2026-12-07)
+
+- ATLAS ids `AML.T0056` (now `AML.T0085.003`) and `AML.T0057` (now `AML.T0085.002`), moved in ATLAS 2026.10, and the OSCAL controls `atlas-t0056` and `atlas-t0057`. Findings in SARIF tags, OCSF `unmapped.mitre_atlas`, `cigua catalog`, the MCP catalog lookup and the `atlas` query field list the new id first and the old id beside it; the OSCAL controls carry `deprecated`, `replaced-by` and `deprecated-since` props. Both are removed in the next minor release. The alias table is `catalog/atlas-aliases.yaml`; `TestATLASRenamesHaveAliases` fails a rename without an alias. The ATLAS version (2026.11) is on `cigua catalog --json`, the MCP lookup and OCSF `unmapped.mitre_atlas_version`; the finding itself has no catalog-version field.
+
+### Security (campaign images and namespaces, 2026-12-07)
+
+- A RedTeamCampaign runs only in the campaign namespaces (`operator.campaignNamespaces`, default the release namespace) and only with the chart's image or an image on `operator.campaignImages`, named by digest (ADR-0051). The CRD refuses a `spec.image` that is not `name@sha256:<64 hex>`. The operator refuses a campaign outside the list with a Warning event `InvalidConfig` and `Ready=False`, and never creates its Workflow. Argo Workflows are a Role per campaign namespace, no longer in the ClusterRole. The campaign pod runs as `cigua-redteam` with no token; Argo's executor uses `cigua-redteam-executor`, which may only write task results. The chart creates both accounts in each campaign namespace. New operator flags: `-campaign-namespaces`, `-campaign-images`, `-campaign-default-image`. Closes B221 and B222.
+- Upgrade: campaigns outside the listed namespaces, or with other images, stop running until you move them or list them. A tag in `spec.image` must become a digest. The operator can no longer delete a CronWorkflow it created in a namespace that is not listed, so delete those campaigns before the upgrade (their CronWorkflows go with them). Each campaign namespace must exist before the install.
+
+### Changed (maintainer decisions, 2026-12-07)
+
+- Decisions D1 to D16 and four smaller choices are recorded in the backlog (section renamed "Decisions (decided 2026-12-07)"). ADR-0041 is accepted with four amendments; ADR-0017, 0035, 0043, 0044 and 0045 are amended; ADR-0050 (pickle scanner licences) is new; the cosign exposure is in the threat model (T6). Closed: B278, B285 (replaced by B297), B241. No code changed.
+
+### Changed (CRS 4.25.2, 2026-12-07)
+
+- coraza-detector 0.3.1 loads CRS 4.25.2 from `coraza-coreruleset/lts/v4` and `coraza.conf-recommended` from `coraza/v3` (merged with `jcchavezs/mergefs`), replacing the frozen `coraza-coreruleset/v4` v4.25.0. Seed Bench counts are unchanged and the gate passes. Closes B201; B298 tracks `crs/v4` (4.31).
+- `bench/scorecards/coraza-crs@0.3.1.seed.yaml` is the scorecard for the new version (`plugins/index.yaml` points at it), so `cigua coverage` no longer marks CG-CODE-001 stale. With it CG-SQL-001 reads covered; guide 01 now expects 19 covered and 5 below target (B304 records why it read below target before).
+
 ### Added (backlog decisions and prompts, 2026-12-07)
 
 - `docs/backlog-prompts.md`: a recommendation for each decision the backlog
@@ -13,6 +55,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   changed: CRS 4.25.2 is tagged under the new `lts/v4` module path (B201),
   and session affinity to ext_proc must be tested before ADR-0041 is
   accepted (B24, B138).
+
+### Added (session affinity test, B24, B138, 2026-12-07)
+
+- `hack/e2e/affinity.sh` measures whether sessions stay on one guard replica behind Envoy ext_proc (Envoy 1.40.2): ring_hash, maglev and `grpc_initial_metadata` give no affinity (10 of 10 sessions reached both replicas); only static per-route cluster overrides pin a session. The chart's `guard.flowRouting` comment and install warning, `docs/operations.md` and `deploy/envoy/envoy-extproc.yaml` say so. No product code changed. New: B300.
+
+### Added (e2e in CI, 2026-12-07)
+
+- `e2e.yml` runs `gateway-inputs.sh` as its own nightly job (standalone Envoy and Envoy Gateway on kind, with the #9726 canary) and `lifecycle.sh`, `phase18-session.sh` and `query.sh` in the `local` job (B242, B290). `phase3-admission.sh` and `phase17-containment.sh` fail after 2027-01-31 while the Kyverno or SPIRE pin vendors a cosign below v3.1.6 (`hack/lib/pin-deadline.sh`, B176). `gateway-inputs.sh` now installs the guard with `plugins.tls=false` (the chart default mounts a csi-driver-spiffe volume the kind cluster lacks, so the guard pod never started).
 
 ### Removed (stale planning docs, 2026-12-07)
 

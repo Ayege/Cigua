@@ -110,7 +110,7 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 
 ## 2. Tool-call authorization and human approval
 
-`core/app/toolcall.go`, `flow.go`, `egress.go`, `flowfiles.go`,
+`core/app/toolcall.go`, `flow.go`, `sessionid.go`, `egress.go`, `flowfiles.go`,
 `weburl.go`, `contract.go`, `plan.go`, `grants.go`, `approvals.go`,
 `quarantine.go`, `a2a.go`; `core/domain/egress.go`;
 `adapters/outbound/flowstore/`;
@@ -145,6 +145,14 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 - A write with untrusted values to a `writesTo` location makes the
   location an untrusted value of the session. If it cannot be recorded,
   the write is blocked (B207, amendment 5).
+- A parent session's labels count only when `SessionIdentity.Resolve`
+  (`core/app/sessionid.go`) accepts the parent: the claim's signed `act`,
+  `sessionSource: client`, or, in a gateway or key session, the caller's
+  own identity with live state in the parent (`parentKeys`, `parentSeen`
+  in `flow.go`). Another identity's parent in a claim needs that identity's
+  policy to name the claim's key too. `/v1/plans` takes its session from
+  the same resolver (B235, `TestSessionParent`, `TestFlowParentIfSeen`,
+  `TestParentSessionEndToEnd`).
 - An A2A context or task id belongs to the identity that first used it
   (B209, ADR-0048): another identity's request or reply that names it is
   blocked (`CG-AG-005`), a refused request binds none of its ids, an
@@ -172,12 +180,12 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 - Tool-call arguments are never redacted (that would change semantics):
   a redact verdict becomes block.
 
-Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
+Tests: `core/app/approvals_test.go`, `flow_test.go`, `sessionid_test.go`, `flow_fuzz_test.go`,
 `egress_test.go`, `flowfiles_test.go`, `core/domain/egress_test.go`,
 `plan_test.go`, `quarantine_test.go`, `a2a_test.go`, `adapters/outbound/flowstore/`,
 `adapters/inbound/guard/a2a_test.go`, `internal/wiring/flow_test.go`,
 `internal/wiring/flowscope_test.go`,
-`internal/wiring/a2a_test.go`, `policies/rego/cigua/*_test.rego`,
+`internal/wiring/a2a_test.go`, `internal/wiring/session_test.go`, `policies/rego/cigua/*_test.rego`,
 `hack/e2e/phase5-agents.sh`, `hack/e2e/phase17-containment.sh`.
 
 ## 3. Scan API authentication

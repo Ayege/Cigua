@@ -18,12 +18,12 @@ func TestSessionWithoutAnAgentPolicy(t *testing.T) {
 		"no policy covers the identity": {AgentPolicy: func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{}, false }},
 		"no agent policies at all":      {},
 	} {
-		if got, origin, err := e.Session("spiffe://acme.dev/ns/chat/sa/app", in); err != nil || got != "conv-1" || origin != domain.SessionFromClient {
-			t.Errorf("%s: got %q from %q (%v), want conv-1 from client", name, got, origin, err)
+		if got, err := e.Session("spiffe://acme.dev/ns/chat/sa/app", in); err != nil || got.ID != "conv-1" || got.Origin != domain.SessionFromClient {
+			t.Errorf("%s: got %q from %q (%v), want conv-1 from client", name, got.ID, got.Origin, err)
 		}
 	}
 	covered := &Engine{AgentPolicy: func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{Name: "p"}, true }}
-	if got, origin, err := covered.Session("spiffe://acme.dev/ns/support/sa/bot", in); err != nil || got != "" || origin != domain.SessionClientIgnored {
-		t.Errorf("a covered agent: got %q from %q (%v), want none, client_ignored", got, origin, err)
+	if got, err := covered.Session("spiffe://acme.dev/ns/support/sa/bot", in); err != nil || got.ID != "" || got.Origin != domain.SessionClientIgnored {
+		t.Errorf("a covered agent: got %q from %q (%v), want none, client_ignored", got.ID, got.Origin, err)
 	}
 }

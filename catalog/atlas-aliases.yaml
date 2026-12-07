@@ -1,0 +1,10 @@
+# MITRE ATLAS ids that ATLAS renumbered, kept as aliases for one minor release.
+# Findings, SARIF, OCSF and `cigua catalog` list the new id first and the old
+# id beside it; the old OSCAL controls stay as deprecated controls. When ATLAS
+# renames another id, add one line here (TestATLASRenamesHaveAliases fails
+# without it). Remove a line, and its deprecated control, in the release after
+# the one that lists it under Deprecated.
+atlas_version: "2026.11"   # latest ATLAS release the catalog follows (2026-11-27)
+aliases:
+  - {old: AML.T0056, new: AML.T0085.003, moved_in: "2026.10"}   # System Instructions
+  - {old: AML.T0057, new: AML.T0085.002, moved_in: "2026.10"}   # Conversation Context and Memory

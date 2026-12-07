@@ -44,6 +44,80 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-operator}
 subjects:
   - {kind: ServiceAccount, name: cigua-operator, namespace: {{ .Release.Namespace }}}
 {{- include "cigua.policyReader" (dict "root" . "name" "cigua-operator" "verbs" (list "get" "list" "watch")) }}
+{{- range $ns := splitList "," (include "cigua.campaignNamespaces" .) }}
+---
+# RedTeamCampaigns run only in the campaign namespaces (ADR-0051): the
+# operator creates their Argo Workflows here, and nowhere else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-operator-campaigns
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [cronworkflows, workflows]
+    verbs: [create, delete, get, list, patch, update, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-operator-campaigns
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-operator-campaigns}
+subjects: [{kind: ServiceAccount, name: cigua-operator, namespace: {{ $.Release.Namespace }}}]
+---
+# The campaign container's service account: no token, no rights
+# (`cigua redteam run` never calls the Kubernetes API).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-redteam
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+# Argo's executor (init and wait containers) writes the run's result. Argo
+# mounts this account's token into those containers only, from the Secret
+# named <account>.service-account-token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-redteam-executor
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cigua-redteam-executor.service-account-token
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+  annotations: {kubernetes.io/service-account.name: cigua-redteam-executor}
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-redteam-executor
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-redteam-executor
+  namespace: {{ $ns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-redteam-executor}
+subjects: [{kind: ServiceAccount, name: cigua-redteam-executor, namespace: {{ $ns }}}]
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -75,6 +149,11 @@ spec:
             - --inventory-interval={{ .Values.operator.inventoryInterval }}
             - --trust-domain={{ .Values.operator.trustDomain }}
             - --policy-namespaces={{ include "cigua.policyNamespaces" . }}
+            # RedTeamCampaigns (ADR-0051): where they run, the images they may
+            # name, and the image of a campaign without spec.image.
+            - --campaign-namespaces={{ include "cigua.campaignNamespaces" . }}
+            - --campaign-images={{ include "cigua.campaignImages" . }}
+            - --campaign-default-image={{ include "cigua.image" (list .Values.image .) }}
             {{- with .Values.guard.policyBundle }}
             {{- if and $.Values.guard.enabled .configMap }}
             # Signed policy bundle (ADR-0045): rendered into cigua-guard-policy

@@ -71,6 +71,11 @@ type Control struct {
 	// AppliesTo limits the control to AI systems in these risk tiers.
 	// Empty: it applies whatever the register says.
 	AppliesTo []string
+	// ReplacedBy, when set, marks the control deprecated: the id of the
+	// control that replaces it. DeprecatedSince is the framework release
+	// that made the change.
+	ReplacedBy      string
+	DeprecatedSince string
 }
 
 // Evidence is one collected item. It holds identifiers, counts and digests,

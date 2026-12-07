@@ -241,7 +241,7 @@ EOF
 install_guard() { # extra helm args
   helm upgrade --install cigua deploy/helm/cigua -n cigua-system --wait --timeout 5m \
     --set image.repository=docker.io/library/cigua-gwin --set image.tag=dev --set image.pullPolicy=Never \
-    --set operator.enabled=false --set worker.enabled=false --set coraza.enabled=false --set defaultProfile.create=false \
+    --set operator.enabled=false --set worker.enabled=false --set coraza.enabled=false --set defaultProfile.create=false --set plugins.tls=false \
     --set guard.replicas=1 --set guard.state=memory --set-json 'guard.detectors=[]' --set guard.identityHeader=x-cigua-agent \
     --set guard.extprocTLS.enabled=true --set guard.extprocTLS.gatewayID=spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway \
     --set-json 'guard.extprocTLS.volume={"secret":{"secretName":"cigua-guard-tls"}}' "$@" >/dev/null

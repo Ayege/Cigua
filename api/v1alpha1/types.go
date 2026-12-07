@@ -500,8 +500,12 @@ type RedTeamCampaignSpec struct {
 	// JudgePluginsConfigMap holds plugins.yaml with judge Detector endpoints.
 	// +kubebuilder:validation:MaxLength=253
 	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
-	// Image overrides the cigua image used by the workflow.
+	// Image overrides the cigua image used by the workflow. It must be
+	// pinned by digest (name@sha256:<64 hex>), and the operator runs it only
+	// if its -campaign-images list names it (ADR-0051). Empty: the
+	// operator's default image.
 	// +kubebuilder:validation:MaxLength=1024
+	// +kubebuilder:validation:XValidation:rule="self == '' || self.matches('^[^@]+@sha256:[0-9a-f]{64}$')",message="image must be pinned by digest: name@sha256:<64 lowercase hex>"
 	Image string `json:"image,omitempty"`
 }
 

@@ -6,16 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -26,11 +29,29 @@ import (
 // RedTeamCampaignReconciler schedules campaigns as Argo CronWorkflows (or a
 // one-shot Workflow, run again when the spec changes) and copies the report of
 // the newest finished run of the current generation into status.
+//
+// A campaign runs only in Namespaces and only with DefaultImage or an image
+// that Images allows (ADR-0051). Otherwise it is refused: a Warning event
+// InvalidConfig, Ready=False, and no Workflow.
 type RedTeamCampaignReconciler struct {
 	Client client.Client
+	// Namespaces are where campaigns may run, and where the chart grants
+	// the operator Workflows by a Role. Empty: none.
+	Namespaces []string
+	// Images are the images spec.image may name. Empty: only campaigns
+	// without spec.image run.
+	Images argo.Images
+	// DefaultImage runs a campaign without spec.image (empty:
+	// argo.DefaultImage). It is the operator's own setting, not checked
+	// against Images.
+	DefaultImage string
+	// Recorder receives the refusal events (optional; SetupWithManager sets
+	// the manager's).
+	Recorder events.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=redteamcampaigns;redteamcampaigns/status,verbs=get;list;watch;update;patch
+// Workflows: a Role in each campaign namespace (deploy/helm/cigua/templates/operator.yaml), not the ClusterRole.
 // +kubebuilder:rbac:groups=argoproj.io,resources=cronworkflows;workflows,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile implements reconcile.Reconciler.
@@ -48,6 +69,9 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 		// about it.
 		c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions}
 		setLastRun(&c, metav1.ConditionUnknown, reasonPending, "no run of this generation has finished")
+	}
+	if reason, msg := r.refusal(&c); reason != "" {
+		return ctrl.Result{}, r.refuse(ctx, &c, before, reason, msg)
 	}
 	res, err := r.sync(ctx, &c)
 	if err == nil {
@@ -100,9 +124,14 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 	var obj map[string]any
 	gvk, stale := argo.WorkflowGVK, argo.CronWorkflowGVK
 	generation := strconv.FormatInt(c.Generation, 10)
+	render := c
+	if c.Spec.Image == "" && r.DefaultImage != "" {
+		render = c.DeepCopy()
+		render.Spec.Image = r.DefaultImage
+	}
 	if c.Spec.Schedule != "" {
 		var err error
-		if obj, err = argo.CronWorkflow(c); err != nil {
+		if obj, err = argo.CronWorkflow(render); err != nil {
 			return ctrl.Result{}, err
 		}
 		gvk, stale = argo.CronWorkflowGVK, argo.WorkflowGVK
@@ -111,7 +140,7 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 			return ctrl.Result{}, err
 		}
 	} else {
-		obj = argo.Workflow(c)
+		obj = argo.Workflow(render)
 	}
 	desired := &unstructured.Unstructured{Object: obj}
 	desired.SetGroupVersionKind(gvk)
@@ -284,10 +313,47 @@ func setLastRun(c *v1alpha1.RedTeamCampaign, status metav1.ConditionStatus, reas
 
 // readyCondition reports whether the campaign's Argo object is in place.
 const (
-	readyCondition         = "Ready"
-	reasonNameConflict     = "NameConflict"
-	reasonArgoNotInstalled = "ArgoNotInstalled"
+	readyCondition            = "Ready"
+	reasonNameConflict        = "NameConflict"
+	reasonArgoNotInstalled    = "ArgoNotInstalled"
+	reasonNamespaceNotAllowed = "NamespaceNotAllowed"
+	reasonImageNotAllowed     = "ImageNotAllowed"
 )
+
+// refusal returns why the campaign may not run (ADR-0051), or "".
+func (r *RedTeamCampaignReconciler) refusal(c *v1alpha1.RedTeamCampaign) (reason, message string) {
+	if !slices.Contains(r.Namespaces, c.Namespace) {
+		return reasonNamespaceNotAllowed, fmt.Sprintf("campaigns run only in the operator's campaign namespaces (-campaign-namespaces, chart operator.campaignNamespaces), not in %q", c.Namespace)
+	}
+	if c.Spec.Image == "" {
+		return "", ""
+	}
+	if err := r.Images.Check(c.Spec.Image); err != nil {
+		return reasonImageNotAllowed, "spec.image: " + err.Error() + "; list it in the chart's operator.campaignImages or remove spec.image to run the default image"
+	}
+	return "", ""
+}
+
+// refuse records a refusal: Ready=False and, when it is new, a Warning event
+// InvalidConfig, as for an invalid policy object (ADR-0047). No Workflow is
+// created; a schedule this campaign started before (an earlier spec, or an
+// operator without the check) is stopped where the operator may act.
+func (r *RedTeamCampaignReconciler) refuse(ctx context.Context, c *v1alpha1.RedTeamCampaign, before *v1alpha1.RedTeamCampaignStatus, reason, message string) error {
+	old := meta.FindStatusCondition(before.Conditions, readyCondition)
+	setCondition(c, readyCondition, metav1.ConditionFalse, reason, message)
+	if old == nil || old.Status != metav1.ConditionFalse || old.Reason != reason || old.Message != message || old.ObservedGeneration != c.Generation {
+		if r.Recorder != nil {
+			r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, "InvalidConfig", "RunCampaign", "%s", message)
+		}
+		ctrl.Log.WithName("campaign").Info("campaign refused: "+message, "campaign", c.Namespace+"/"+c.Name, "reason", reason)
+	}
+	if reason == reasonImageNotAllowed {
+		if err := r.deleteOwned(ctx, c, argo.CronWorkflowGVK, argo.Name(c)); err != nil {
+			return err
+		}
+	}
+	return r.writeStatus(ctx, c, before)
+}
 
 func setCondition(c *v1alpha1.RedTeamCampaign, typ string, status metav1.ConditionStatus, reason, message string) {
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: typ, Status: status,
@@ -340,5 +406,8 @@ func mergeAnnotations(have, set map[string]string) map[string]string {
 
 // SetupWithManager registers the reconciler.
 func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if r.Recorder == nil {
+		r.Recorder = mgr.GetEventRecorder("cigua-operator")
+	}
 	return ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.RedTeamCampaign{}).Complete(r)
 }

@@ -63,9 +63,17 @@ spec:
               baseline:
                 type: integer
               image:
-                description: Image overrides the cigua image used by the workflow.
+                description: |-
+                  Image overrides the cigua image used by the workflow. It must be
+                  pinned by digest (name@sha256:<64 hex>), and the operator runs it only
+                  if its -campaign-images list names it (ADR-0051). Empty: the
+                  operator's default image.
                 maxLength: 1024
                 type: string
+                x-kubernetes-validations:
+                - message: 'image must be pinned by digest: name@sha256:<64 lowercase
+                    hex>'
+                  rule: self == '' || self.matches('^[^@]+@sha256:[0-9a-f]{64}$')
               judgePluginsConfigMap:
                 description: JudgePluginsConfigMap holds plugins.yaml with judge Detector
                   endpoints.
@@ -224,9 +232,17 @@ spec:
               baseline:
                 type: integer
               image:
-                description: Image overrides the cigua image used by the workflow.
+                description: |-
+                  Image overrides the cigua image used by the workflow. It must be
+                  pinned by digest (name@sha256:<64 hex>), and the operator runs it only
+                  if its -campaign-images list names it (ADR-0051). Empty: the
+                  operator's default image.
                 maxLength: 1024
                 type: string
+                x-kubernetes-validations:
+                - message: 'image must be pinned by digest: name@sha256:<64 lowercase
+                    hex>'
+                  rule: self == '' || self.matches('^[^@]+@sha256:[0-9a-f]{64}$')
               judgePluginsConfigMap:
                 description: JudgePluginsConfigMap holds plugins.yaml with judge Detector
                   endpoints.

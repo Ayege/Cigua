@@ -55,7 +55,7 @@ from disk. Indexed fields are answered from in-memory postings.
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
   `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
-  `provenance`, `provenance_error`, `session_source`.
+  `provenance`, `provenance_error`, `session_source`, `parent_source`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
   `tainted_arg`, `unexplained_arg`, `destination`, `off_allowlist`,
   `flow_hit`, `flow_saturated`, `no_session`, `unknown_session`, `grant`,
@@ -72,6 +72,9 @@ from disk. Indexed fields are answered from in-memory postings.
   names session keys and no claim came; `client_ignored` when the client
   named a session its AgentPolicy does not accept. Search
   `session_source:client` for the calls whose session the agent chose.
+  `parent_source` says where a tool call's parent session came from
+  (`claim`, `client`, `seen`) or why it was ignored (`unsigned`,
+  `client_ignored`, `unseen`; B235).
   Inspection events carry `provenance` (`trusted`, `user`,
   `model`, `untrusted`).
 

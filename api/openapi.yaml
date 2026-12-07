@@ -54,7 +54,11 @@ info:
     `task`). The session the client names (the `session` field or
     attribute, `X-Cigua-Session`) counts only when the AgentPolicy sets
     `sessionSource: client`; otherwise the call has no session. Decisions
-    record where the session came from (`session_source`).
+    record where the session came from (`session_source`). /v1/plans takes
+    its session the same way. A sub-agent's parent session counts when the
+    claim signs it (`act`), under `sessionSource: client`, or, with a task
+    binding, when the agent was already recorded in it; decisions record
+    `parent_source` (B235).
 
     Clients. A reply without a known `action` is not a verdict and must never
     be read as allow. An outage is a network error, a timeout, 408, 429 or
@@ -1024,12 +1028,16 @@ components:
         parent_session:
           description: >-
             Session of the task that started this one (a sub-agent): its
-            flow state counts for this call.
+            flow state counts for this call under the AgentPolicy's
+            `sessionSource: client`, or with the key's task binding when the
+            agent was already recorded in it. Otherwise it is ignored
+            (`parent_source`); a signed claim's `act` takes its place.
           type: string
         parent_agent:
           description: >-
             Agent of parent_session (default the agent itself). The key must
-            be allowed to act for it.
+            be allowed to act for it. Another agent's parent counts only
+            under `sessionSource: client` or in a signed claim.
           type: string
 
     Detection:
@@ -1118,10 +1126,16 @@ components:
 
     PlanRequest:
       type: object
-      required: [agent, session, tools]
+      required: [agent, tools]
       properties:
         agent: {type: string}
-        session: {type: string}
+        session:
+          description: >-
+            Counts only under the AgentPolicy's `sessionSource: client`; a
+            signed session claim or the key's task binding takes its place
+            (see Sessions above). Without a session the plan is refused (400).
+            An approver that replaces a plan names its session here.
+          type: string
         tools:
           description: "`server/tool` globs."
           type: array
@@ -1136,6 +1150,9 @@ components:
       properties:
         agent: {type: string}
         session: {type: string}
+        session_source:
+          description: Where the plan's session came from (claim, key, client); empty when an approver replaced the plan.
+          type: string
         tools:
           type: [array, "null"]
           items: {type: string}

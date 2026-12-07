@@ -55,6 +55,10 @@ type DecisionEvent struct {
 	// SessionSource says where the session id came from (ADR-0044).
 	UnknownSession bool
 	SessionSource  SessionOrigin
+	// ParentSource says where a tool call's parent session came from, or
+	// why it was ignored (B235): claim, client, seen; unsigned,
+	// client_ignored, unseen. Empty when no parent was named.
+	ParentSource SessionOrigin
 	// UntrustedInputs are request headers the guard did not read because
 	// no authenticated gateway set them, as "name=value" (ADR-0042,
 	// ADR-0043): a client's x-cigua-route or x-cigua-peer, or identity

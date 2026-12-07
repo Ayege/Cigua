@@ -140,3 +140,10 @@ Tests: `TestGatewayInputs`, `TestRouteKey`, `TestIdentity`,
 `TestGatewayPolicyRouteKeys`, the MCP authorization and credential route
 tests in `adapters/inbound/extproc` (now keyed by `xds.route_name`), and
 `hack/e2e/gateway-inputs.sh`.
+
+## Amendment (2026-12-07)
+
+The GatewayPolicy `servers: {name: cluster}` mapping is dropped until someone
+asks for it (B241). Operators name AgentPolicy servers after Envoy's cluster
+names. The text above that names the mapping describes an option that is not
+built and will not be built now.

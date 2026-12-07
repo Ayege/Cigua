@@ -164,7 +164,7 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 				"value": `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`}}}}}},
 	}}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c, finished).WithStatusSubresource(c).Build()
-	r := &RedTeamCampaignReconciler{Client: cl}
+	r := &RedTeamCampaignReconciler{Client: cl, Namespaces: []string{"ai"}}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ai", Name: "nightly"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestRedTeamCampaignModeTransitions(t *testing.T) {
 	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u3", Generation: 1},
 		Spec: v1alpha1.RedTeamCampaignSpec{Target: "http://chat.ai.svc/v1", Model: "m", Schedule: "0 2 * * *"}}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c).WithStatusSubresource(c).Build()
-	r := &RedTeamCampaignReconciler{Client: cl}
+	r := &RedTeamCampaignReconciler{Client: cl, Namespaces: []string{"ai"}}
 	reconcile := func() ctrl.Result {
 		t.Helper()
 		res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
@@ -358,7 +358,7 @@ func TestRedTeamCampaignAdoptsUnannotatedWorkflow(t *testing.T) {
 	old.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: v1alpha1.GroupVersion.String(), Kind: "RedTeamCampaign",
 		Name: c.Name, UID: c.UID, Controller: ptr(true)}})
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c, old).WithStatusSubresource(c).Build()
-	r := &RedTeamCampaignReconciler{Client: cl}
+	r := &RedTeamCampaignReconciler{Client: cl, Namespaces: []string{"ai"}}
 	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ai", Name: "once"}}); err != nil {
 		t.Fatal(err)
 	}

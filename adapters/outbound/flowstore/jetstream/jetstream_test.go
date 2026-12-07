@@ -1,0 +1,400 @@
+package jetstream
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
+	natsjs "github.com/nats-io/nats.go/jetstream"
+
+	"github.com/ayege/cigua/adapters/outbound/flowstore/flowstoretest"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+)
+
+// One embedded NATS server (JetStream, file storage) for the package.
+var natsURL string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "cigua-nats-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	s, err := server.NewServer(&server.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: dir, NoLog: true, NoSigs: true})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	s.Start()
+	if !s.ReadyForConnections(10 * time.Second) {
+		fmt.Fprintln(os.Stderr, "nats server did not start")
+		os.Exit(1)
+	}
+	natsURL = s.ClientURL()
+	code := m.Run()
+	s.Shutdown()
+	s.WaitForShutdown()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+var (
+	key1 = bytes.Repeat([]byte{1}, 32)
+	key2 = bytes.Repeat([]byte{2}, 32)
+	seq  atomic.Int64
+	t0   = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+)
+
+func freshBucket() string { return fmt.Sprintf("t%d", seq.Add(1)) }
+
+func connect(t *testing.T) *nats.Conn {
+	t.Helper()
+	nc, err := nats.Connect(natsURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(nc.Close)
+	return nc
+}
+
+// replica attaches one guard replica's stores to bucket.
+func replica(t *testing.T, bucket string, keys Keys, maxSessions, maxValues, maxPlans int) *Stores {
+	t.Helper()
+	s, err := Attach(context.Background(), connect(t), Config{Bucket: bucket, Replicas: 1, Keys: keys,
+		LabelTTL: 30 * time.Minute, PlanTTL: 8 * time.Hour, MaxSessions: maxSessions, MaxValues: maxValues, MaxPlans: maxPlans})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestProvenanceContract(t *testing.T) {
+	flowstoretest.Provenance(t, func(maxSessions, maxValues int) ports.ProvenanceStore {
+		return replica(t, freshBucket(), Keys{Current: key1}, maxSessions, maxValues, 0).Provenance
+	})
+}
+
+func TestPlansContract(t *testing.T) {
+	flowstoretest.Plans(t, func() ports.PlanStore {
+		return replica(t, freshBucket(), Keys{Current: key1}, 0, 0, 3).Plans
+	})
+}
+
+func vh(i int) domain.ValueHash { return domain.ValueHash{byte(i >> 8), byte(i), 0xAA} }
+
+var sess = domain.ProvenanceKey{Agent: "spiffe://x/a", Session: "s1"}
+
+// Two replicas record into one session at once: compare-and-swap merges
+// every record, none overwrites another.
+func TestConcurrentRecordsUnion(t *testing.T) {
+	bucket := freshBucket()
+	a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	ctx := context.Background()
+	const writers, each = 8, 10
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*each)
+	for w := range writers {
+		store := a
+		if w%2 == 1 {
+			store = b
+		}
+		wg.Go(func() {
+			for i := range each {
+				rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(w*each + i)}}
+				if err := store.Record(ctx, sess, rec, t0, 30*time.Minute); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	var all []domain.ValueHash
+	for i := range writers * each {
+		all = append(all, vh(i))
+	}
+	for name, s := range map[string]*Provenance{"a": a, "b": b} {
+		v, err := s.Lookup(ctx, sess, all, t0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(v.Labels) != len(all) || v.Saturated != 0 {
+			t.Fatalf("replica %s sees %d of %d values (saturated %b)", name, len(v.Labels), len(all), v.Saturated)
+		}
+	}
+}
+
+func rawKV(t *testing.T, bucket string) natsjs.KeyValue {
+	t.Helper()
+	js, err := natsjs.New(connect(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kv, err := js.KeyValue(context.Background(), bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kv
+}
+
+func untrustedKey(k []byte, key domain.ProvenanceKey) string {
+	return labelKey(keyID(mac(k, "session", key.Agent, key.Session)), 0)
+}
+
+// Amendment 3: a record this replica wrote that is gone, or older than it
+// wrote it, while still live is lost state, and Lookup fails closed. Another
+// replica that never saw it reads an empty session; once the state would
+// have expired, the session reads normally again.
+func TestMissingRecordFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	ttl := 30 * time.Minute
+	rec := func(s *Provenance, at time.Time, hs ...domain.ValueHash) {
+		t.Helper()
+		if err := s.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: hs}, at, ttl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("a deleted record", func(t *testing.T) {
+		bucket := freshBucket()
+		a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+		b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+		rec(a, t0, vh(1))
+		if err := rawKV(t, bucket).Delete(ctx, untrustedKey(key1, sess)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Lookup(ctx, sess, []domain.ValueHash{vh(1)}, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("the writer must fail closed, got %v", err)
+		}
+		if v, err := b.Lookup(ctx, sess, nil, t0.Add(time.Minute)); err != nil || v.Live&domain.LabelUntrusted != 0 {
+			t.Fatalf("a replica that never saw the record: %+v %v", v, err)
+		}
+		// Recording again does not hide the loss until the lost state expires.
+		rec(a, t0.Add(2*time.Minute), vh(2))
+		if _, err := a.Lookup(ctx, sess, nil, t0.Add(3*time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("a new record hid the loss: %v", err)
+		}
+		if _, err := a.Lookup(ctx, sess, nil, t0.Add(31*time.Minute)); err != nil {
+			t.Fatalf("after the lost state's expiry: %v", err)
+		}
+	})
+	t.Run("an older record", func(t *testing.T) {
+		bucket := freshBucket()
+		a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+		kv := rawKV(t, bucket)
+		rec(a, t0, vh(1))
+		old, err := kv.Get(ctx, untrustedKey(key1, sess))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec(a, t0, vh(2))
+		if _, err := kv.Put(ctx, untrustedKey(key1, sess), old.Value()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Lookup(ctx, sess, nil, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("a record with fewer writes must fail closed, got %v", err)
+		}
+	})
+	t.Run("a reader remembers what it read", func(t *testing.T) {
+		bucket := freshBucket()
+		a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+		b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+		rec(a, t0, vh(1))
+		if _, err := b.Lookup(ctx, sess, nil, t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := rawKV(t, bucket).Delete(ctx, untrustedKey(key1, sess)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Lookup(ctx, sess, nil, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("a replica that read the record must fail closed, got %v", err)
+		}
+	})
+	t.Run("a lost plan", func(t *testing.T) {
+		bucket := freshBucket()
+		a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Plans
+		p := domain.Plan{Agent: sess.Agent, Session: sess.Session, Tools: []string{"x/y"}, Submitted: t0, ExpiresAt: t0.Add(time.Hour)}
+		if _, err := a.Create(ctx, p, t0, ports.PlanLimits{}); err != nil {
+			t.Fatal(err)
+		}
+		pk, _ := planKey(key1, p.Agent, p.Session)
+		if err := rawKV(t, bucket+"-plans").Delete(ctx, pk); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := a.Get(ctx, p.Agent, p.Session, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("Get of a lost plan: %v", err)
+		}
+		// A hijacked agent cannot submit a wider plan in its place.
+		wide := p
+		wide.Tools = []string{"*"}
+		if _, err := a.Create(ctx, wide, t0.Add(time.Minute), ports.PlanLimits{}); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("Create over a lost plan: %v", err)
+		}
+	})
+}
+
+// During a key rotation, state written under the previous key is still
+// found; new records go under the current key.
+func TestKeyRotation(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	before := replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	during := replica(t, bucket, Keys{Current: key2, Previous: key1}, 0, 0, 0)
+	after := replica(t, bucket, Keys{Current: key2}, 0, 0, 0)
+	if err := before.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(1)}}, t0, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := during.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelExplains, Values: []domain.ValueHash{vh(2)}}, t0, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	v, err := during.Provenance.Lookup(ctx, sess, []domain.ValueHash{vh(1), vh(2)}, t0)
+	if err != nil || v.Labels[vh(1)] != domain.LabelUntrusted || v.Labels[vh(2)] != domain.LabelExplains || v.AgentLive != domain.LabelUntrusted|domain.LabelExplains {
+		t.Fatalf("during the grace window: %+v %v", v, err)
+	}
+	if v, err := after.Provenance.Lookup(ctx, sess, []domain.ValueHash{vh(1), vh(2)}, t0); err != nil || v.Labels[vh(1)] != 0 || v.Labels[vh(2)] != domain.LabelExplains {
+		t.Fatalf("after the grace window only the current key counts: %+v %v", v, err)
+	}
+	p := domain.Plan{Agent: sess.Agent, Session: sess.Session, Tools: []string{"x/y"}, Submitted: t0, ExpiresAt: t0.Add(time.Hour)}
+	if _, err := before.Plans.Create(ctx, p, t0, ports.PlanLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	wide := p
+	wide.Tools = []string{"*"}
+	if got, err := during.Plans.Create(ctx, wide, t0, ports.PlanLimits{}); !errors.Is(err, ports.ErrExists) || got.Tools[0] != "x/y" {
+		t.Fatalf("a plan under the previous key must hold the session: %+v %v", got, err)
+	}
+	if got, ok, err := during.Plans.Get(ctx, p.Agent, p.Session, t0); err != nil || !ok || got.Tools[0] != "x/y" {
+		t.Fatalf("Get during the grace window: %+v %v %v", got, ok, err)
+	}
+}
+
+// SEC-08: the bucket holds no agent or session id and no core hash.
+func TestStoredDataIsKeyed(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	s := replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	core := vh(7)
+	if err := s.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{core}}, t0, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	kv := rawKV(t, bucket)
+	lister, err := kv.ListKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for k := range lister.Keys() {
+		n++
+		e, err := kv.Get(ctx, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range [][]byte{[]byte("spiffe://x/a"), []byte("s1"), core[:3]} {
+			if bytes.Contains([]byte(k), secret) || bytes.Contains(e.Value(), secret) {
+				t.Fatalf("key %s holds %q", k, secret)
+			}
+		}
+	}
+	if n != 3 { // label set, session index, agent key
+		t.Fatalf("want 3 keys, got %d", n)
+	}
+}
+
+// ADR-0041 amendments 1 and 2: file storage, the configured replicas,
+// allow_direct off, and each bucket's TTL past its label or plan TTL.
+func TestBucketConfig(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	js, err := natsjs.New(connect(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ttl := range map[string]time.Duration{bucket: 30 * time.Minute, bucket + "-plans": 8 * time.Hour} {
+		st, err := js.Stream(ctx, "KV_"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := st.CachedInfo().Config
+		if c.AllowDirect || c.Storage != natsjs.FileStorage || c.Replicas != 1 || c.MaxAge != ttl+2*slack(ttl) || c.MaxMsgsPerSubject != 1 {
+			t.Fatalf("%s: %+v", name, c)
+		}
+	}
+	// Attaching again (another replica, a restart) keeps the bucket.
+	replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+}
+
+func TestRecordTTLPastTheBucket(t *testing.T) {
+	s := replica(t, freshBucket(), Keys{Current: key1}, 0, 0, 0)
+	err := s.Provenance.Record(context.Background(), sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted}, t0, time.Hour)
+	if err == nil {
+		t.Fatal("a label TTL past the bucket's must be refused")
+	}
+}
+
+func TestServerVersion(t *testing.T) {
+	for v, want := range map[string]bool{"2.14.0": true, "2.15.3": true, "2.14.1-RC.2": true, "3.0.0": true,
+		"2.12.1": false, "2.13.9": false, "1.99.0": false, "": false, "x.y": false} {
+		if got := serverAtLeast(v, 2, 14); got != want {
+			t.Errorf("%q: %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestLoadKeys(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadKeys(dir); err == nil {
+		t.Fatal("a missing current key must be refused")
+	}
+	write := func(name string, b []byte) {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("current", []byte("short\n"))
+	if _, err := LoadKeys(dir); err == nil {
+		t.Fatal("a short key must be refused")
+	}
+	write("current", append(bytes.Repeat([]byte("k"), 32), '\n'))
+	k, err := LoadKeys(dir)
+	if err != nil || len(k.Current) != 32 || k.Previous != nil {
+		t.Fatalf("%v %v", k, err)
+	}
+	write("previous", bytes.Repeat([]byte("p"), 40))
+	if k, err := LoadKeys(dir); err != nil || len(k.Previous) != 40 || len(k.all()) != 2 {
+		t.Fatalf("%v %v", k, err)
+	}
+}
+
+// A record written without the deployment's key (a NATS user that can write
+// the bucket) fails closed instead of replacing the session's state.
+func TestTamperedRecordFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	s := replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	if err := s.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(1)}}, t0, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	empty := labelSet{expires: t0.Add(time.Hour).UnixNano(), writes: 99}.encode()
+	forged := append(empty, tag(key2, untrustedKey(key1, sess), empty)...)
+	if _, err := rawKV(t, bucket).Put(ctx, untrustedKey(key1, sess), forged); err != nil {
+		t.Fatal(err)
+	}
+	fresh := replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	if _, err := fresh.Provenance.Lookup(ctx, sess, nil, t0); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a forged record must fail closed, got %v", err)
+	}
+}

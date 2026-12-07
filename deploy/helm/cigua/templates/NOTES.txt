@@ -23,16 +23,19 @@ pins no identity (development opt-out, ADR-0046): a pod that can reach the
 plugin Services can read inspected content and answer as a plugin, within
 the NetworkPolicies.
 {{- end }}
-{{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") }}
+{{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") (eq .Values.guard.flowStore.backend "memory") }}
 
 WARNING: the guard runs more than one replica and guard.flowRouting is not
 set. Information-flow state and task plans are kept per replica
-(ADR-0040): a tool call that reaches another replica than the content its
-session read is assessed as if the session were clean. Route each agent
-to one replica (hash on its identity, not on X-Cigua-Session, which the
-client chooses; ADR-0044) and set
-guard.flowRouting=session-affine, or run one replica. To run without
-affinity knowingly, set guard.flowRouting=accept-split.
+(guard.flowStore.backend=memory, ADR-0040): a tool call that reaches
+another replica than the content its session read is assessed as if the
+session were clean. Envoy's ring_hash and maglev give no session affinity
+on ext_proc (measured,
+docs/operations.md#session-affinity-behind-envoy-ext_proc), so share the
+state with guard.flowStore.backend=jetstream (NATS JetStream, ADR-0041),
+run one replica, or pin sessions to replicas yourself and set
+guard.flowRouting=session-affine. To run without affinity knowingly, set
+guard.flowRouting=accept-split.
 {{- end }}
 {{- if and .Values.guard.enabled .Values.guard.identityHeader }}
 

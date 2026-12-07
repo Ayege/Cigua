@@ -95,6 +95,7 @@ func TestCatalogShowsOWASP2026(t *testing.T) {
 		OWASP    []string `json:"owasp_llm"`
 		OWASP26  []string `json:"owasp_llm_2026"`
 		ATLASIDs []string `json:"atlas"`
+		ATLASVer string   `json:"atlas_version"`
 	}
 	if err := json.Unmarshal([]byte(out), &entries); err != nil {
 		t.Fatal(err)
@@ -103,7 +104,7 @@ func TestCatalogShowsOWASP2026(t *testing.T) {
 	for _, e := range entries {
 		if e.ID == "CG-SPL-001" {
 			found = true
-			if !slices.Equal(e.OWASP, []string{"LLM07:2025"}) || !slices.Equal(e.OWASP26, []string{"LLM08:2026"}) || !slices.Equal(e.ATLASIDs, []string{"AML.T0085.003"}) {
+			if !slices.Equal(e.OWASP, []string{"LLM07:2025"}) || !slices.Equal(e.OWASP26, []string{"LLM08:2026"}) || !slices.Equal(e.ATLASIDs, []string{"AML.T0085.003", "AML.T0056"}) || e.ATLASVer != "2026.11" {
 				t.Errorf("CG-SPL-001 = %+v", e)
 			}
 		}

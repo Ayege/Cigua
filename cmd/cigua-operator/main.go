@@ -20,6 +20,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/ayege/cigua/adapters/inbound/k8s"
+	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/adapters/outbound/inventory"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/sys"
@@ -39,6 +40,9 @@ func main() {
 	invEvery := flag.Duration("inventory-interval", 5*time.Minute, "AI inventory and posture interval (0 disables)")
 	trustDomain := flag.String("trust-domain", "cluster.local", "SPIFFE trust domain")
 	policyNS := flag.String("policy-namespaces", "", "comma-separated namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193)")
+	campaignNS := flag.String("campaign-namespaces", "", "comma-separated namespaces where RedTeamCampaigns run (default: -namespace); a campaign elsewhere is refused with an event (ADR-0051)")
+	campaignImages := flag.String("campaign-images", "", "comma-separated images a RedTeamCampaign's spec.image may name: a repository (any digest of it) or repository@sha256:<64 hex>; empty: only campaigns without spec.image run (ADR-0051)")
+	campaignDefault := flag.String("campaign-default-image", argo.DefaultImage, "image of a RedTeamCampaign without spec.image")
 	policyBundle := flag.String("policy-bundle", "", "ConfigMap in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045)")
 	policyRender := flag.String("policy-bundle-render", "cigua-guard-policy", "ConfigMap the guards mount at -policy-dir")
 	var policyKeys stringList
@@ -86,7 +90,13 @@ func main() {
 	}
 	must((&k8s.ScanPolicyReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
-	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
+	// Campaigns run only in the campaign namespaces, where the chart grants
+	// Workflows by a Role, and only with listed images (ADR-0051). Workflows
+	// are read uncached (unstructured), so the Roles suffice.
+	images, err := argo.ParseImages(*campaignImages)
+	must(err)
+	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient(), Namespaces: v1alpha1.PolicyNamespaces(*ns, *campaignNS),
+		Images: images, DefaultImage: *campaignDefault}).SetupWithManager(mgr))
 	// The guard's own per-object checks: an invalid object is left out with
 	// an event instead of freezing every guard's config (B194).
 	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName, PolicyNamespaces: nss,

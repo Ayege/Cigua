@@ -42,6 +42,7 @@ go  github.com/cloudevents/            A   # CloudEvents
 # --- Tier A-adr: CNCF Incubating with ADR -----------------------------------
 go  google.golang.org/grpc             A-adr  # gRPC (Incubating), ADR-0001: required by Envoy ext_proc and the plugin contract
 go  google.golang.org/protobuf         A-adr  # protobuf runtime for gRPC, ADR-0001
+go  github.com/nats-io/                A-adr  # NATS (Incubating), approved in ADR-0001; first use ADR-0041: JetStream key-value flow store (nats.go client; nats-server in tests and hack/ only)
 
 # --- Tier F: foundation-governed non-CNCF -----------------------------------
 go  github.com/sigstore/               F   # Sigstore, cosign, OpenSSF model-signing (OpenSSF)
