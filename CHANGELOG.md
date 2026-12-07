@@ -261,6 +261,48 @@ Operator, CRDs and chart:
   and is reported as coverage gap CG-POS-027 (posture, high), in `/readyz`
   and in `cigua_policy_bundles_unsigned`.
 
+- Session identity the agent cannot choose (B158, ADR-0044). The guard
+  takes a request's session id from a session claim the SDK hook signs
+  (`X-Cigua-Session-Claim`, an HMAC-SHA256 compact JWS verified with a key
+  the AgentPolicy names in `sessionKeys`; `cigua-guard -session-keys`, Helm
+  `guard.sessionKeysSecret`), from the gateway (`-session-header`, Helm
+  `guard.sessionHeader`), or from the Scan API key's task binding
+  (`name=token@spiffe://...#task`). A claim that does not verify is refused
+  with 403. The client's own `X-Cigua-Session` or `session` counts only
+  under `sessionSource: client`, and decisions record `session_source`.
+- `unknown_session`: once an agent has read untrusted content in any
+  session, a privileged or egress call in a session the guard has never
+  seen, or without the claim a policy with `sessionKeys` expects, is held
+  (flow `approve`) or blocked (flow `strict`). Recorded in the decision
+  field `unknown_session`.
+- Grant budgets can no longer be reset with a new session id: `maxCalls`
+  counts per grant and agent (ADR-0044).
+- Plugins are reached over mTLS by default (ADR-0046 decision 1, B178). The
+  guard, `cigua bench`, red team and the feedback masker use TLS 1.3, pin
+  each plugin's SPIFFE id or DNS name, and re-read the certificate files on
+  every handshake. Plaintext is allowed only on loopback and Unix sockets,
+  or with `plaintext: true`. Go plugins (`sdk/go/pluginserve`) and the
+  Python SDK serve TLS from `CIGUA_TLS_CERT`, `CIGUA_TLS_KEY` and
+  `CIGUA_TLS_BUNDLE`, and accept only the callers in `CIGUA_TLS_CLIENTS`.
+- In the chart, each plugin runs as its own service account with a
+  csi-driver-spiffe X.509-SVID and accepts only the guard (and the Bench
+  job). Only service accounts that mount a SPIFFE CSI volume may create
+  CertificateRequests (Role `cigua-svid`). The guard's egress is limited to
+  DNS, the API server, the plugins, the store, the broker and
+  `guard.networkPolicy.egressTo`.
+- Plugins can say what they did not cover (ADR-0046 decision 4):
+  `checked_ids` and `uninspected` in `DetectResponse`, read when the guard
+  sets `reads_coverage`. A declared id that was not checked, or content that
+  was not inspected, makes the detector failed, so the route's failure mode
+  applies. Coraza reports its JSON argument limit, ml-detectors reports
+  oversized input, and cloud-guardrails reports which ids a failed backend
+  left unchecked (B43). `cigua plugin verify` checks the new fields.
+- A failed detector call on the normalized copy now reaches the failure
+  mode instead of being dropped (B223).
+- Plugins declare their input budget in `Describe` (`max_input_bytes`); the
+  plugins file's `maxInputBytes` overrides it (B226, in part). An
+  uninspected reply does not degrade the plugin.
+
 ### Added (the rest of the hardening review, wave 2, 2026-12-07)
 
 - `cigua policy sign` and `cigua policy verify`.
@@ -271,8 +313,21 @@ Operator, CRDs and chart:
   rolls the guard and the operator.
 - Scan action inputs `policy-key` and `allow-unsigned-policy`.
 - `hack/chart-policy-bundle-test.sh`, run in the helm CI job.
+- Python SDK `cigua_sdk.session.SessionSigner` (`CIGUA_SESSION_KEY`,
+  `CIGUA_SESSION_KEY_ID`), used as `CiguaScan(session_signer=...)` or
+  `CiguaAgent(session_signer=...).session_headers()`.
+- CRD fields `AgentPolicy.spec.sessionSource` and `spec.sessionKeys`;
+  decision fields `session_source` and `unknown_session`.
+- `sdk/go/pluginserve` and the Python SDK's TLS serving; plugin CLI flags
+  `--tls`, `--tls-cert`, `--tls-key`, `--tls-bundle`, `--identity` and
+  `--plaintext`; contract fields `DetectRequest.reads_coverage`,
+  `DetectResponse.checked_ids` and `uninspected`, and
+  `PluginDescriptor.max_input_bytes` (additive, `buf breaking` clean).
+- Chart `plugins.tls`, `plugins.svid`, `plugins.overrides`,
+  `guard.networkPolicy.egressTo` and `apiServerTo`;
+  `hack/chart-plugin-tls-test.sh`, run in the helm CI job.
 
-### Fixed (CI, 2026-12-07)
+### Fixed (the rest of the hardening review, wave 2, 2026-12-07)
 
 - The Bench gate runs the guard bypass suite one exchange at a time. On
   the 2-vCPU runner, the large padded samples ran side by side and pushed
@@ -280,6 +335,10 @@ Operator, CRDs and chart:
   2026-12-06 (B233).
 - Guides 01 and 07 expect 62 catalog ids (CG-POS-027 is new); the console
   overview and detectors screenshots were rendered again.
+- The plugins NetworkPolicy blocked the Bench job from reaching Coraza. It
+  now admits `cigua-bench` when the job is enabled.
+- The broker's csi-driver-spiffe volume had no CertificateRequest RBAC.
+  Role `cigua-svid` now covers it.
 
 ### Security (maintainer decisions on hosted tools and tenancy, 2026-12-07)
 
@@ -468,6 +527,42 @@ Operator, CRDs and chart:
 - Go API: `opa.New()` loads only the embedded bundle; directories go
   through `opa.Load(opa.Options{...})`.
 - The guard's reload loop also runs when only `-policy-dir` is set.
+- AgentPolicy gains `spec.sessionSource` (`verified`, the default, or
+  `client`) and `spec.sessionKeys`; apply the CRDs before `helm upgrade`.
+  Under the default, the session an agent names itself (`X-Cigua-Session`,
+  the Scan API `session` field or attribute) is ignored for identities an
+  AgentPolicy covers, so all of that agent's tasks share one flow state
+  until you act. Sign sessions with `SessionSigner` (key in
+  `guard.sessionKeysSecret`, id in `sessionKeys`), use a gateway `sid`
+  header (`-session-header`, Envoy 1.40.0 or later) or a task-bound Scan
+  API key, or set `sessionSource: client`. Identities no AgentPolicy covers
+  keep the client's session. `SessionSigner` needs the Python SDK from this
+  release; its version is still 0.1.0.
+- A policy or runtime grant's `maxCalls` (and its TTL since first use) now
+  counts the agent's calls across all its sessions; a grant with `session`
+  still counts that session. Existing `GrantUsage` counters keyed by
+  session restart once.
+- Session-affine routing across guard replicas should hash on the agent
+  identity, not on `X-Cigua-Session`.
+- `plugins.tls` defaults to `true`. Before upgrading, install cert-manager
+  (with `disableAutoApproval=true` and an approver) and csi-driver-spiffe
+  (with `app.trustDomain` equal to `operator.trustDomain` and the CA bundle
+  configured so that pods get `ca.crt`), or set `plugins.tls=false` to keep
+  plaintext (development only; the install notes warn). See
+  [install](docs/install.md#plugin-mtls).
+- A plugins file (guard `-plugins`, `cigua bench` checks files,
+  `cigua redteam --plugins`) with a plaintext endpoint that is neither
+  loopback nor a Unix socket no longer loads. Add a top-level
+  `tls: {cert, key, bundle}` block and `tls: true` with `identity: [...]` on
+  each plugin, or `plaintext: true`. The store's feedback masker gains
+  `-feedback-mask-tls*` and `-feedback-mask-plaintext`.
+- The guard NetworkPolicy now has egress rules. Add an event sink outside
+  the namespace (knative-eventing is allowed by default) and detectors the
+  chart does not deploy to `guard.networkPolicy.egressTo`;
+  `guard.networkPolicy.apiServerTo` can narrow the API server rule.
+- Plugin readiness under `plugins.tls` is a TCP check instead of a gRPC
+  probe. Plugins the chart does not deploy must serve TLS and list the
+  guard's SPIFFE id in `CIGUA_TLS_CLIENTS`.
 
 ### Documentation (decisions needed, 2026-12-07)
 
