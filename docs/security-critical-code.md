@@ -23,7 +23,10 @@ B188 and B203), and then the medium fixes (B144–B148, B155, B156, B159,
 B179, B180, B196–B198, and part of B154), so their gaps are gone from the
 table. On 2026-12-07 the maintainer decided questions Q1 and Q3: hosted
 egress tools are decided in the request (B154, ADR-0016 amendment 3), and
-policy objects count only in the policy namespaces (B193, ADR-0047).
+policy objects count only in the policy namespaces (B193, ADR-0047). The
+same day the rest of the review's code items were fixed (B149–B153, B157,
+B165, B167, B173, B174, B177, B181–B187, B190, B192, B194, B195, B199,
+B200, B202, B203, B205, B209, B210, B217; B176 and B201 in part).
 
 | Area | Invariant | Gap | Backlog |
 |---|---|---|---|

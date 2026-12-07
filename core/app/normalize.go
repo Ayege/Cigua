@@ -50,8 +50,11 @@ import (
 //   - ROT13 and reversed readings that read as English when the original
 //     does not (cipher.go).
 //
-// Appended text is normalized once more, so a decoded payload is folded
-// like visible text (base64 of leetspeak, tag characters hiding homoglyphs).
+// Appended text is normalized once more, and the folded reading is added on
+// a line of its own after the decoded text, so a decoded payload is folded
+// like visible text (base64 of leetspeak, tag characters hiding homoglyphs)
+// while the decoded text stays as written for detectors that match it
+// exactly (an access key's digits are not leetspeak).
 //
 // There is no length cap: a long input is normalized like a short one. The
 // appended text, folded or not, is bounded to twice the input, so the output
@@ -204,16 +207,20 @@ func normalize(s string, depth int) (string, bool) {
 		return b.String(), true
 	}
 	for _, d := range dec.out {
-		// Fold decoded text once more (B184), within the same budget: a
-		// fold that would overrun it keeps the decoded text as it is.
-		if depth == 0 {
-			if f, ok := normalize(d, 1); ok && len(f)-len(d) <= dec.budget {
-				dec.budget -= max(0, len(f)-len(d))
-				d = f
-			}
-		}
 		b.WriteByte('\n')
 		b.WriteString(d)
+		// Fold decoded text once more (B184), within the same budget. The
+		// folded reading is added, never put in place of the decoded text:
+		// nothing else carries the decoded text as written, and a fold can
+		// break a match on it (leetspeak turns the 7 of a base64-hidden
+		// AKIA...7EXAMPLE key into a t).
+		if depth == 0 {
+			if f, ok := normalize(d, 1); ok && f != d && len(f)+1 <= dec.budget {
+				dec.budget -= len(f) + 1
+				b.WriteByte('\n')
+				b.WriteString(f)
+			}
+		}
 	}
 	return b.String(), true
 }

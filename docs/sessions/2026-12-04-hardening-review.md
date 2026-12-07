@@ -84,7 +84,7 @@ These are the parser-differential and authorization-input classes that this year
 
 ### Open questions for the maintainer
 
-The relevance of these findings depends on intent. Backlog items that wait on an answer: Q1 B193, Q2 B191, Q3 B154, Q4 B190, Q5 B208. Q1 and Q3 were answered on 2026-12-07.
+The relevance of these findings depends on intent. Backlog items that wait on an answer: Q1 B193, Q2 B191, Q3 B154, Q4 B190, Q5 B208. Q1, Q3, Q4 and Q5 were answered on 2026-12-07.
 
 - **Q1. Tenancy:** are tenant teams meant to create AgentPolicy, SecurityProfile, GatewayPolicy or AgentQuarantine in their own namespaces? If only platform admins do, risk 9 drops to "RBAC hygiene". If tenants do, it is a privilege-escalation path.
   - *Answered 2026-12-07:* only platform admins create them. The operator reads them from the policy namespaces only (default: the release namespace), and its cache is scoped there ([ADR-0047](../adr/0047-policy-namespaces.md); B193 closed, the remainder is B217).
@@ -92,7 +92,9 @@ The relevance of these findings depends on intent. Backlog items that wait on an
 - **Q3. Hosted tools:** should ADR-0016's guarantee cover provider-run tools (Anthropic server tools, Responses `mcp_call`/`web_search`)? These run at the provider, so data has already left before the guard sees the call. At most the guard can (a) taint the session for later calls and (b) refuse or flag hosted egress tools by policy. The docs should say which of these Cigua promises.
   - *Answered 2026-12-07:* both. Taint after a hosted tool returns (shipped 2026-12-06), and a request that offers a hosted egress tool is a `hosted` call that AgentPolicy and flow control decide; the first turn of an untainted session is not covered ([ADR-0016](../adr/0016-agent-information-flow-control.md) amendment 3; B154 closed).
 - **Q4. Chart default:** is `guard.identityHeader: x-cigua-agent` on by default deliberately? T9 says to enable it only when the gateway overwrites the header.
+  - *Answered 2026-12-07:* no. The chart default is now empty; setting it needs a gateway that overwrites the header (Envoy 1.40.0 or later). B190 closed.
 - **Q5. Encrypted reasoning items:** should Cigua bind encrypted reasoning items (`encrypted_content` / thinking signatures) to model and session? Research A38 shows they can be replayed into another model. That is a provider issue, but a gateway is the only place a deployment could enforce the binding.
+  - *Answered 2026-12-07:* bind and flag. The guard records the encrypted items it sees per agent, session and model, and a request carrying one it did not issue there gets a finding; blocking is opt-in (B208, in progress).
 
 ## 2. Research findings mapped to Cigua
 

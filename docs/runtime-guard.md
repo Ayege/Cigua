@@ -158,8 +158,11 @@ length is normalized.
 | ROT13 and reversed plain text | decoded and appended when the reading is clearly more English than the original (below) |
 
 Decoded and appended text is normalized once more, so base64 of leetspeak,
-or tag characters that hide look-alike letters, are folded too. The second
-pass stays inside the same bound: appended text is at most twice the input.
+or tag characters that hide look-alike letters, are folded too. The folded
+reading is added after the decoded text, which stays as written for
+detectors that match it exactly (a key's digits are not leetspeak). The
+second pass stays inside the same bound: appended text is at most twice the
+input.
 
 The invisible-character and look-alike tables are generated from Unicode
 17.0.0 data (`DerivedCoreProperties.txt` dated 2025-07-30 and UTS #39

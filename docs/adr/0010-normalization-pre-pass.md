@@ -165,7 +165,11 @@ hand-written character lists incomplete and two normalizers in the code
   a lone surrogate or a control character is kept.
 - **Decoded text is folded again**, once: appended text goes through the
   normalizer a second time, inside the existing budget (appended text at
-  most twice the input), so the work stays linear.
+  most twice the input), so the work stays linear. The folded reading is
+  added on its own line after the decoded text, never in its place: a fold
+  can break an exact match on the decoded text (leetspeak turns the `7` of
+  the AWS example key `AKIAIOSFODNN7EXAMPLE` into a `t`; found by guide 10's
+  Bench run on 2026-12-07, `TestNormalizeKeepsDecodedTextAsWritten`).
 - **One normalizer** (B186). The agent-config scanner runs each line of an
   instruction file, skill or tool description through `core/app.Normalize`
   instead of its own list of invisible characters and base64 regex, and
