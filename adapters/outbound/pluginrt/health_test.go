@@ -18,14 +18,13 @@ import (
 func TestPluginHealth(t *testing.T) {
 	now := time.Unix(0, 0)
 	h := &health{DegradeAfter: 3, ProbeEvery: 10 * time.Second, now: func() time.Time { return now }}
-	boom := errors.New("boom")
 	for i := 0; i < 2; i++ {
-		h.record("p", boom)
+		h.record("p", causeError)
 	}
 	if !h.allow("p") || len(h.degraded()) != 0 {
 		t.Fatal("two failures do not degrade")
 	}
-	h.record("p", boom)
+	h.record("p", causeError)
 	if h.allow("p") || h.degraded()[0] != "p" {
 		t.Fatal("third failure degrades; calls stop")
 	}
@@ -36,7 +35,7 @@ func TestPluginHealth(t *testing.T) {
 	if h.allow("p") {
 		t.Fatal("only one probe per interval")
 	}
-	h.record("p", nil)
+	h.record("p", causeNone)
 	if !h.allow("p") || len(h.degraded()) != 0 {
 		t.Fatal("a successful probe restores the plugin")
 	}
@@ -151,5 +150,136 @@ func TestCallerCancellationDoesNotDegradePlugin(t *testing.T) {
 	}
 	if d := g.Degraded(); len(d) != 0 {
 		t.Fatalf("cancelled calls degraded the plugin: %v", d)
+	}
+}
+
+// B181 (S-PLG-5): failures are counted per cause. A plugin degrades when one
+// cause reaches DegradeAfter since the last success; a mix of causes that
+// each stay below it does not degrade, and causes the input picks are not
+// counted at all.
+func TestPluginHealthCountsPerCause(t *testing.T) {
+	h := &health{DegradeAfter: 3}
+	for _, c := range []failureCause{causeTimeout, causeUnavailable, causeReply, causeTimeout, causeUnavailable, causeReply, causeError, causeError} {
+		h.record("p", c)
+	}
+	if len(h.degraded()) != 0 {
+		t.Fatal("eight failures of four causes, none three times, degraded the plugin")
+	}
+	h.record("p", causeTimeout)
+	if d := h.degraded(); len(d) != 1 || d[0] != "p" {
+		t.Fatalf("the third timeout since the last success must degrade: %v", d)
+	}
+
+	h = &health{DegradeAfter: 3}
+	for range 20 {
+		h.record("p", causeInput)
+	}
+	if len(h.degraded()) != 0 {
+		t.Fatal("failures the input picked degraded the plugin")
+	}
+	h.record("p", causeTimeout)
+	h.record("p", causeTimeout)
+	h.record("p", causeInput) // neither counts nor resets
+	h.record("p", causeNone)  // a success resets every cause
+	h.record("p", causeTimeout)
+	h.record("p", causeTimeout)
+	if len(h.degraded()) != 0 {
+		t.Fatal("a success must reset the counts")
+	}
+	h.record("p", causeTimeout)
+	if len(h.degraded()) != 1 {
+		t.Fatal("three timeouts after the success must degrade")
+	}
+}
+
+// Timeouts on content past the plugin's size budget are the input's doing
+// (padding), not the plugin's: they never degrade it for other callers.
+// Timeouts on content within the budget still do.
+func TestOversizedTimeoutsDoNotDegrade(t *testing.T) {
+	srv := &hung{entered: make(chan struct{}, 16)}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "h", Endpoint: addr, MaxInputBytes: 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	g.health.DegradeAfter = 2
+	call := func(body string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		_, err := g.Detect(ctx, "h", domain.Content{Direction: domain.DirectionPrompt, Body: []byte(body)})
+		return err
+	}
+	for i := range 4 {
+		if err := call("123456789"); status.Code(err) != codes.DeadlineExceeded { // 9 bytes, budget 8
+			t.Fatalf("oversized call %d: want a deadline error, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("timeouts on oversized content degraded the plugin: %v", d)
+	}
+	if n := len(srv.entered); n != 4 {
+		t.Fatalf("%d oversized calls reached the plugin, want 4", n)
+	}
+	for range 2 {
+		_ = call("12345678") // 8 bytes: within the budget
+	}
+	if d := g.Degraded(); len(d) != 1 || d[0] != "h" {
+		t.Fatalf("timeouts within the budget must still degrade: %v", d)
+	}
+}
+
+// refusing answers every call with one gRPC status.
+type refusing struct {
+	pluginv1.DetectorClient
+	code codes.Code
+}
+
+func (r refusing) Detect(context.Context, *pluginv1.DetectRequest, ...grpc.CallOption) (*pluginv1.DetectResponse, error) {
+	return nil, status.Error(r.code, "refused")
+}
+
+// The cause of a failure, by hand: which errors count against the plugin.
+func TestFailureCauseOf(t *testing.T) {
+	for _, tt := range []struct {
+		code      codes.Code
+		oversized bool
+		want      failureCause
+	}{
+		{codes.DeadlineExceeded, false, causeTimeout},
+		{codes.DeadlineExceeded, true, causeInput},
+		{codes.Unavailable, false, causeUnavailable},
+		{codes.Unavailable, true, causeUnavailable},
+		{codes.InvalidArgument, false, causeInput},
+		{codes.ResourceExhausted, false, causeInput},
+		{codes.OutOfRange, false, causeInput},
+		{codes.Internal, false, causeError},
+		{codes.Unknown, true, causeError},
+	} {
+		if got := causeOf(status.Error(tt.code, "x"), tt.oversized); got != tt.want {
+			t.Errorf("%v oversized=%v: cause %v, want %v", tt.code, tt.oversized, got, tt.want)
+		}
+	}
+	if got := causeOf(nil, true); got != causeNone {
+		t.Errorf("nil error: cause %v, want none", got)
+	}
+	if got := causeOf(context.DeadlineExceeded, true); got != causeInput {
+		t.Errorf("context deadline on oversized content: cause %v, want input", got)
+	}
+	if got := causeOf(errors.New("detector p returned span [0, 9) outside the 1-byte content"), false); got != causeReply {
+		t.Errorf("invalid reply (not a gRPC status): cause %v, want reply", got)
+	}
+	// Through Detect: a plugin that refuses every input is not degraded.
+	g := &GRPCDetectors{
+		set:    &pluginSet[pluginv1.DetectorClient, ports.DetectorRef]{clients: map[string]pluginv1.DetectorClient{"r": refusing{code: codes.InvalidArgument}}, stop: make(chan struct{})},
+		health: health{DegradeAfter: 2},
+	}
+	for range 5 {
+		if _, err := g.Detect(context.Background(), "r", domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}); status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("want the plugin's status, got %v", err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("input refusals degraded the plugin: %v", d)
 	}
 }

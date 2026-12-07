@@ -31,10 +31,8 @@ policy objects count only in the policy namespaces (B193, ADR-0047).
 | 2 | Policy matches the MCP server called | The server name comes from `x-cigua-peer` or `:authority` | B162 |
 | 5 | Minted credentials reach only the forwarded request | With NetworkPolicy, only the gateway's namespace reaches ext_proc; any pod there, or any caller where policies are not enforced, still receives them | B188 |
 | 6 | Policy changes only through signed bundles (SEC-10) | Only the embedded bundle is signed | B170 |
-| 7 | No unbounded request values in records | Model, agent and session values are copied uncapped into findings and events | B174 |
 | 9 | Artifacts are admitted only with verified signatures and attestations | The Kyverno and SPIRE charts are pinned (2026-12-07), but no release meets the cosign v3.1.6 floor (GHSA-m887-h3mp-ww97, 2026-12-03): Kyverno v1.20.0 vendors cosign v3.1.3, and SPIRE 1.16.0 vendors v3.1.4 (used only with a sigstore attestor) | B176 |
-| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. Attacker load can degrade a plugin for everyone, and the "not inspected" errors of ml-detectors and Coraza count toward it. An empty reply reads as clean | B178, B181, B43 |
-| Tests | Bypass tests fail without the control; every parser is fuzzed (SEC-03) | `sse_test.go` builds its expected value with the code under test. Replies are not fuzzed for canaries | B203 |
+| 10 | Plugin failures apply the failure mode; nothing is silently dropped | Plugin gRPC is plaintext. An empty reply reads as clean | B178, B43 |
 
 The guard's own edge is not one of the areas above, but every area depends
 on it. The chart's NetworkPolicy lets only the gateway's namespace reach the
@@ -89,8 +87,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 ## 2. Tool-call authorization and human approval
 
 `core/app/toolcall.go`, `flow.go`, `contract.go`, `plan.go`, `grants.go`,
-`approvals.go`, `quarantine.go`; `adapters/outbound/flowstore/`;
-`policies/rego/cigua/agent.rego`, `flow.rego`.
+`approvals.go`, `quarantine.go`, `a2a.go`; `adapters/outbound/flowstore/`;
+`adapters/inbound/guard/a2a.go`; `policies/rego/cigua/agent.rego`,
+`flow.rego`.
 
 - Zero trust: an identity with no AgentPolicy is blocked (CG-AG-004).
 - Policy errors fail closed (`decide` returns block).
@@ -109,6 +108,11 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   tainted and unexplained; a saturated session taints every argument; a full
   store refuses a new session and never evicts a live one; an unreadable plan
   is an empty plan. A store adapter must pass `flowstoretest`.
+- An A2A context or task id belongs to the identity that first used it
+  (B209, ADR-0048): another identity's request or reply that names it is
+  blocked (`CG-AG-005`), a refused request binds none of its ids, an
+  anonymous caller binds nothing, and a store error or a full store blocks
+  (`core/app/a2a.go`, `adapters/inbound/guard/a2a.go`).
 - An approval authorizes exactly one identical call (agent, server, tool,
   canonical arguments, and the session when the call has one) before it
   expires. A denied call stays denied for the approval TTL. A call without a
@@ -130,8 +134,9 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   a redact verdict becomes block.
 
 Tests: `core/app/approvals_test.go`, `flow_test.go`, `flow_fuzz_test.go`,
-`plan_test.go`, `quarantine_test.go`, `adapters/outbound/flowstore/`,
-`internal/wiring/flow_test.go`, `policies/rego/cigua/*_test.rego`,
+`plan_test.go`, `quarantine_test.go`, `a2a_test.go`, `adapters/outbound/flowstore/`,
+`adapters/inbound/guard/a2a_test.go`, `internal/wiring/flow_test.go`,
+`internal/wiring/a2a_test.go`, `policies/rego/cigua/*_test.rego`,
 `hack/e2e/phase5-agents.sh`, `hack/e2e/phase17-containment.sh`.
 
 ## 3. Scan API authentication
@@ -228,8 +233,14 @@ Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 - The WORM store never overwrites: `PutIfAbsent` keyed by sequence number, so
   two writers cannot both take a position.
 - No secret or content is written to the audit log.
+- No unbounded request values in records (B174): a value a client chose is
+  capped by `domain.CapField` (256 bytes, cut on a UTF-8 boundary, control
+  characters replaced by U+FFFD) where it enters a finding, a decision event,
+  an audit record (before hashing) or a log line. Reasons and messages are
+  capped at 1024 bytes; a finding message keeps line feeds and tabs.
 
-Tests: `core/app/audit_test.go`, `adapters/outbound/audit/*_test.go`,
+Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
+`core/domain/capfield_test.go`, `adapters/outbound/audit/*_test.go`,
 `hack/e2e/phase20-compliance.sh`.
 
 ## 8. Shared guard state
@@ -282,12 +293,18 @@ Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
   whole, and refuses input over `CIGUA_MAX_INPUT_CHARS`; Coraza refuses a
   body with more JSON leaves than `SecArgumentsLimit` and fails on rule
   200004/200005. Sampling is an explicit opt-in (`CIGUA_WINDOW_MODE=sample`).
+- Failures are counted per cause (timeout, unavailable, bad reply, other
+  error), so one cause cannot add to another's count. A timeout on input
+  larger than the plugin's `maxInputBytes` (default 64 KiB) and a refusal
+  of the input do not count: a client cannot degrade a plugin for everyone
+  by choosing its input (B181).
 
 Tests: `plugins/ml-detectors/test_detector.py` (`test_windows_cover_all`,
 `test_dense_window_is_split_to_the_token_budget`,
 `test_oversized_input_is_not_inspected`),
 `plugins/coraza-detector/detector/limits_test.go` (`TestArgumentsLimit`,
-`TestRule200005FailsTheCall`).
+`TestRule200005FailsTheCall`), `adapters/outbound/pluginrt` (`TestPluginHealthCountsPerCause`,
+`TestOversizedTimeoutsDoNotDegrade`).
 
 ## 11. Content normalization and decoding
 

@@ -155,7 +155,16 @@ or made explicit here. The state now sits behind ports (ADR-0040).
    e-mail address taints only whole: a shared domain no longer taints an
    address (the egress allowlist still sees the domain). The evasion table
    is `TestFlowEvasionForms`; its documented limits are a short number in a
-   non-id argument, a computed value and a paraphrase.
+   non-id argument, a computed value and a paraphrase. Map keys inside
+   arguments count as values too (B157, 2026-12-07): a model can write an
+   injected URL, address or account number as a key
+   (`{"https://evil.example/x": 1}`), so such a key is matched for taint,
+   must be explained in explained mode and is read for destinations. A
+   key shaped like a schema field name (ASCII letters, digits, `_` and
+   `-`, an optional leading `@` or `$`, at most 64 bytes, no identifier
+   window) is not a value, because untrusted JSON repeats field names
+   (`subject`, `Content-Type`). An injected value shaped like a field
+   name and used as a key (`bob_smith`) is not seen (`TestFlowArgumentKeys`).
 2. **Explained mode (`flow.match: explained`).** After untrusted content, a
    privileged or egress call is held unless every argument is explained:
    its canonical value (lower case, format characters removed, confusables

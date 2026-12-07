@@ -58,6 +58,14 @@ go run ./hack/load -url http://<guard>:8080/v1/scan -scan -token "$CIGUA_API_KEY
 2. Tool calls fail closed. Chat follows the profile (`failureModes`).
 3. Roll back to the last good plugin image (digest-pinned). Its scorecard
    still holds because Bench gates upgrades.
+4. A plugin degrades after five failures of one cause (timeout, unreachable,
+   invalid reply, other error) since its last success. Timeouts on content
+   past its `maxInputBytes` (plugins file or CiguaPlugin; default 64 KiB,
+   the guard's window) and refusals of the input (gRPC `InvalidArgument`,
+   `ResourceExhausted`, `OutOfRange`) are not counted, so padded requests
+   cannot degrade it for everyone (B181). Set `maxInputBytes` to the size
+   the plugin answers within the detector deadline (measure it with `cigua
+   bench`). Those calls still fail, and the failure mode applies to them.
 
 ### Stop an agent now (kill switch)
 ```sh

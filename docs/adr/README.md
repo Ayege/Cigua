@@ -50,3 +50,4 @@ new ADR that supersedes it and update the old one's status.
 | [0045](0045-signed-policy-bundles.md) | Signed policy bundles | Proposed |
 | [0046](0046-plugin-output-is-untrusted.md) | Plugin output is untrusted input | Proposed |
 | [0047](0047-policy-namespaces.md) | Policy namespaces: only the release namespace's policy objects count | Accepted |
+| [0048](0048-a2a-ids-bound-to-identity.md) | A2A contexts and tasks are bound to the identity that created them | Accepted |

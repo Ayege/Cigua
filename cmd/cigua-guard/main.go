@@ -68,6 +68,9 @@ func main() {
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
 	flowMaxSessions := flag.Int("flow-max-sessions", 10000, "agent sessions whose information-flow state this replica keeps; when all are live, untrusted content of a new session is blocked")
 	flowMaxValues := flag.Int("flow-max-values", 50000, "values kept per agent session and label; past it every argument of a sensitive call counts as tainted")
+	a2aBind := flag.Bool("a2a-bind", true, "bind A2A contexts and tasks to the identity that first used them and block another identity's use (CG-AG-005)")
+	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings this replica keeps; when all are live, an exchange that names a new id is blocked")
+	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
@@ -91,6 +94,7 @@ func main() {
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
 		NoBuiltinDetectors: *noBuiltins, FlowMaxSessions: *flowMaxSessions, FlowMaxValues: *flowMaxValues,
+		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

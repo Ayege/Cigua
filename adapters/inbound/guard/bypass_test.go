@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -304,6 +305,197 @@ func FuzzCanary(f *testing.F) {
 	f.Add("/v1/chat/completions", []byte(`"`+canary+`"`))
 	f.Add("/x", []byte(`"\u006b`+canary[1:]+`"`))
 	f.Fuzz(func(t *testing.T, path string, body []byte) { checkCanary(t, path, body) })
+}
+
+// stringLeaves returns every string value inside a decoded JSON document.
+func stringLeaves(v any) []string {
+	switch t := v.(type) {
+	case string:
+		return []string{t}
+	case []any:
+		var out []string
+		for _, e := range t {
+			out = append(out, stringLeaves(e)...)
+		}
+		return out
+	case map[string]any:
+		var out []string
+		for _, e := range t {
+			out = append(out, stringLeaves(e)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// whatwgEvents reads an event stream the way a WHATWG client does ("Server-
+// sent events", HTML Living Standard, sections 9.2.5 and 9.2.6, last updated
+// 2026-12-05, read 2026-12-07): lines end at CRLF, LF
+// or CR; one leading BOM is skipped; an empty line dispatches the data
+// buffer; "field: value" with one leading space dropped, a line without a
+// colon is a field with an empty value; data values are joined with LF; an
+// event cut off at the end is dropped. It shares no code with the guard.
+func whatwgEvents(body []byte) [][]byte {
+	s := strings.TrimPrefix(string(body), "\uFEFF")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	var events [][]byte
+	var data []string
+	open := false
+	for _, line := range strings.Split(s, "\n") {
+		switch {
+		case line == "":
+			if open {
+				events = append(events, []byte(strings.Join(data, "\n")))
+			}
+			data, open = nil, false
+		case strings.HasPrefix(line, ":"):
+		default:
+			field, value, _ := strings.Cut(line, ":")
+			if field == "data" {
+				data, open = append(data, strings.TrimPrefix(value, " ")), true
+			}
+		}
+	}
+	return events
+}
+
+// replyTexts returns the strings a client reads as content in a reply,
+// found without the guard's parsers: the string values of each WHATWG
+// event's JSON data (or the data itself when it is not JSON) when the reply
+// is labelled an event stream; otherwise the string values of the JSON
+// document, or of each line of an NDJSON reply, or the whole body as text.
+// One documented exclusion: a Responses API reply echoes the request's
+// "instructions" and "tools" at its root, which were inspected in the
+// request and which clients do not read as content (protocol.go,
+// responseDoc).
+func replyTexts(path, contentType string, body []byte) []string {
+	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+		var out []string
+		for _, data := range whatwgEvents(body) {
+			var doc any
+			if json.Unmarshal(data, &doc) == nil {
+				out = append(out, stringLeaves(doc)...)
+			} else {
+				out = append(out, string(data))
+			}
+		}
+		return out
+	}
+	var doc any
+	if json.Unmarshal(body, &doc) == nil {
+		if root, ok := doc.(map[string]any); ok && DetectFormat(path, body) == FormatResponses {
+			delete(root, "instructions")
+			delete(root, "tools")
+		}
+		return stringLeaves(doc)
+	}
+	var out []string
+	ndjson := false
+	for _, line := range strings.Split(string(body), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if json.Unmarshal([]byte(line), &doc) != nil {
+			return []string{string(body)}
+		}
+		ndjson = true
+		out = append(out, stringLeaves(doc)...)
+	}
+	if !ndjson {
+		return []string{string(body)}
+	}
+	return out
+}
+
+// checkCanaryReply is the inspect-by-default invariant for replies (B203):
+// if a client of the reply reads a string that contains the canary, the
+// guard blocks or holds the reply, or a detector saw the canary.
+func checkCanaryReply(t *testing.T, path, contentType string, body []byte) {
+	t.Helper()
+	read := false
+	for _, s := range replyTexts(path, contentType, body) {
+		read = read || strings.Contains(s, canary)
+	}
+	if !read {
+		return
+	}
+	e, rd := newEngine(t)
+	out := e.Response(context.Background(), Meta{RequestID: "c", Path: path, Agent: "spiffe://x/a"}, DetectFormat(path, body), contentType, body)
+	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
+		return
+	}
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
+	for _, texts := range rd.seen {
+		for _, s := range texts {
+			if strings.Contains(s, canary) {
+				return
+			}
+		}
+	}
+	t.Fatalf("canary in the reply reached no detector: path %q content type %q body %q", path, contentType, body)
+}
+
+func FuzzCanaryReply(f *testing.F) {
+	c := canary
+	seeds := []struct{ path, contentType, body string }{
+		{"/v1/chat/completions", "application/json", `{"model":"m","choices":[{"message":{"role":"assistant","content":"` + c + `","tool_calls":[{"id":"1","type":"function","function":{"name":"x","arguments":"{\"q\":\"` + c + `\"}"}}]}}]}`},
+		{"/v1/messages", "application/json", `{"model":"m","content":[{"type":"text","text":"` + c + `"},{"type":"tool_use","name":"t","input":{"x":"` + c + `"}}]}`},
+		{"/v1/responses", "application/json", `{"model":"m","output":[{"type":"message","content":[{"type":"output_text","text":"` + c + `"}]}]}`},
+		{"/mcp", "application/json", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"` + c + `"}],"structuredContent":{"k":"` + c + `"}}}`},
+		{"/a2a", "application/json", `{"jsonrpc":"2.0","id":"1","result":{"kind":"task","id":"t","contextId":"c","artifacts":[{"parts":[{"kind":"text","text":"` + c + `"}]}]}}`},
+		{"/x", "application/json", `{"a":{"b":[1,{"type":"` + c + `"}],"role":"` + c + `"}}`},
+		{"/v1/chat/completions", "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"" + c + "\"}}]}\n\ndata: [DONE]\n\n"},
+		{"/v1/chat/completions", "text/event-stream", "data: {\"choices\":[{\"delta\":\ndata: {\"content\":\"" + c + "\"}}]}\r\n\r\n"},
+		{"/v1/chat/completions", "text/event-stream", "data: {\"x\":\n \ndata: \"\\u006banarienvogel 7731 sings\"}\n\n"},
+		{"/v1/messages", "text/event-stream", "event: content_block_delta\rdata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"" + c + "\"}}\r\r"},
+		{"/mcp", "text/event-stream", "\uFEFFdata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"" + c + "\"}]}}\n\n"},
+		{"/x", "text/plain", "data: x\n" + c + "\n"},
+		{"/x", "text/plain", c},
+		{"/api/chat", "application/x-ndjson", `{"message":{"content":"` + c + `"}}` + "\n" + `{"done":true}` + "\n"},
+		{"/x", "application/json", ` "` + c + `"`}, // B149: a document that is one string
+		{"/x", "text/plain", `"kanarienvogel 7731 sings"`},
+		{"/v1/chat/completions", "text/event-stream", "data: \"" + c + "\"\n\n"},
+		{"/api/chat", "application/x-ndjson", "{\"done\":false}\n\"" + c + "\"\n"},
+		{"/v1/responses", "text/event-stream", "data: {\"type\":\"response.completed\",\"response\":{\"instructions\":\"" + c + "\",\"output\":[]}}\n\n"},
+	}
+	for _, s := range seeds {
+		f.Add(s.path, s.contentType, []byte(s.body))
+	}
+	f.Fuzz(func(t *testing.T, path, contentType string, body []byte) {
+		checkCanaryReply(t, path, contentType, body)
+	})
+}
+
+// TestReplyTextsOracle checks the oracle of FuzzCanaryReply on hand-written
+// replies, so a broken oracle cannot pass every input.
+func TestReplyTextsOracle(t *testing.T) {
+	for _, tt := range []struct {
+		name, contentType, body string
+		want                    []string // sorted
+	}{
+		{"JSON leaves", "application/json", `{"a":"x","b":[1,"y"]}`, []string{"x", "y"}},
+		{"one string", "application/json", ` "x"`, []string{"x"}},
+		{"Responses echo excluded", "application/json", `{"output":[{"type":"message","content":[{"type":"output_text","text":"x"}]}],"instructions":"i","tools":[{"description":"d"}]}`, []string{"message", "output_text", "x"}},
+		{"keys are not content", "application/json", `{"k":1}`, nil},
+		{"SSE events", "text/event-stream", "data: {\"a\":\"x\"}\n\ndata: plain\n\n", []string{"plain", "x"}},
+		{"SSE joined over a line of spaces", "text/event-stream", "data: {\"a\":\n \ndata: \"x\"}\n\n", []string{"x"}},
+		{"SSE cut off at the end is dropped", "text/event-stream", "data: {\"a\":\"x\"}", nil},
+		{"SSE comment and event name are not content", "text/event-stream", ": x\nevent: y\n\n", nil},
+		{"NDJSON", "application/x-ndjson", "{\"a\":\"x\"}\n{\"b\":\"y\"}\n", []string{"x", "y"}},
+		{"text", "text/plain", "data: a\nb", []string{"data: a\nb"}},
+	} {
+		path := "/x"
+		if strings.HasPrefix(tt.name, "Responses") {
+			path = "/v1/responses"
+		}
+		got := replyTexts(path, tt.contentType, []byte(tt.body))
+		slices.Sort(got)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
 }
 
 // A tool's identifier name is not inspected as text next to its arguments or

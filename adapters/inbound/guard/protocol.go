@@ -136,6 +136,8 @@ type parsed struct {
 	rpcIDs   []any
 	usageIn  int
 	usageOut int
+	// a2aRefs are the A2A contexts and tasks the document names (B209).
+	a2aRefs []domain.A2ARef
 	// parts are images, audio and files found in the document. They are
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
@@ -167,7 +169,7 @@ func formatOf(path string, body []byte, doc any) Format {
 			return FormatA2A
 		}
 		for _, m := range msgs {
-			if method, _ := str(m["method"]); strings.HasPrefix(method, "message/") || strings.HasPrefix(method, "tasks/") {
+			if method, _ := str(m["method"]); isA2AMethod(method) {
 				return FormatA2A
 			}
 		}
@@ -684,6 +686,13 @@ type walkOpts struct {
 
 // walk adds a segment for every unclaimed string under v.
 func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
+	if s, ok := v.(string); ok {
+		// A document (or stream event) that is one JSON string: a client
+		// reads it, so it is text. It has no slot to write back into, so a
+		// redaction of it becomes a block (B203, FuzzCanaryReply).
+		p.leaf(s, dir, role, nil)
+		return
+	}
 	p.walkIn(v, dir, role, o, "")
 }
 
@@ -1044,6 +1053,10 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		}
 		p.rpcRequest(rpcMessages(doc), dir, func(m map[string]any) {
 			params := obj(m["params"])
+			if f == FormatA2A {
+				method, _ := str(m["method"])
+				p.a2aRefs = append(p.a2aRefs, a2aRequestRefs(method, params)...)
+			}
 			switch {
 			case m["method"] == "tools/call":
 				// A tool call on either protocol: the tool policy decides it.
@@ -1283,6 +1296,9 @@ func (p *parsed) responseDoc(doc any) {
 				p.rpcID = m["id"]
 			}
 			p.rpcIDs = append(p.rpcIDs, m["id"])
+			if p.format == FormatA2A {
+				p.a2aRefs = append(p.a2aRefs, a2aReplyRefs(m)...)
+			}
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
@@ -1444,14 +1460,23 @@ func sseEvents(body []byte) [][]byte {
 	}
 	// WHATWG: one leading BOM is ignored (B145).
 	for _, line := range sseLines(bytes.TrimPrefix(body, utf8BOM)) {
-		if len(bytes.TrimSpace(line)) == 0 {
+		// Only an empty line ends an event: a line of spaces is a field
+		// named by its spaces, which a client ignores. Ending the event
+		// there would split a JSON document into fragments that are read
+		// as raw text, with their escapes undecoded (B203).
+		if len(line) == 0 {
 			flush()
 			continue
 		}
-		if !bytes.HasPrefix(line, []byte("data:")) {
+		var data []byte
+		switch {
+		case bytes.Equal(line, []byte("data")):
+			// A field without a colon has an empty value: one more line.
+		case bytes.HasPrefix(line, []byte("data:")):
+			data = line[5:]
+		default:
 			continue
 		}
-		data := line[5:]
 		if len(data) > 0 && data[0] == ' ' {
 			data = data[1:]
 		}

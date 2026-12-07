@@ -311,6 +311,8 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 	if !ok {
 		title = string(d.ID)
 	}
+	// Model, agent, session, route and request id come from the request:
+	// capped where they enter the record (B174).
 	return domain.Finding{
 		ID:          uc.IDs.NewID(),
 		DetectionID: d.ID,
@@ -332,7 +334,7 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 			AttrAgent:    c.Attributes[AttrAgent],
 			AttrSession:  c.Attributes[AttrSession],
 		},
-	}
+	}.Capped()
 }
 
 // withProfileAttributes returns a copy of attrs with the attributes the

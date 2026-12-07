@@ -40,7 +40,7 @@ func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) 
 	case strings.TrimSpace(protocol) != "":
 		reason = "extended CONNECT (:protocol) is not inspected; refused"
 	case strings.TrimSpace(upgrade) != "":
-		reason = "protocol upgrades (Upgrade: " + logValue(strings.TrimSpace(upgrade)) + ") are not inspected; refused"
+		reason = "protocol upgrades (Upgrade: " + domain.CapField(strings.TrimSpace(upgrade)) + ") are not inspected; refused"
 	default:
 		return Outcome{}, false
 	}

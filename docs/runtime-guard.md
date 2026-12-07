@@ -82,8 +82,12 @@ Rules that hold for every format:
 - **Streams are reassembled.** Server-Sent Events (also without the
   `text/event-stream` content type) and newline-delimited JSON are parsed
   event by event. SSE lines end at CRLF, LF or a bare CR and a leading byte
-  order mark is stripped, as browsers and SDKs read them; a JSON document
-  labelled `text/event-stream` with no events is read as a document. Text fragments are joined per JSON path; tool-call
+  order mark is stripped, as browsers and SDKs read them; only an empty
+  line ends an event (a line of spaces does not), and a `data` line without
+  a colon adds an empty line (WHATWG; B203). A reply read as SSE only
+  because its bytes start with `data:` is also inspected whole as text, as
+  a client that trusts its label reads it. A JSON document labelled `text/event-stream` with no events is read as a document; a body, event or
+  NDJSON line that is one JSON string is inspected decoded (B149). Text fragments are joined per JSON path; tool-call
   fragments are joined per call for OpenAI, Anthropic and Open Responses;
   complete calls inside an event are found by shape; JSON-RPC messages
   inside a stream are inspected as MCP. By default streams are buffered in
@@ -310,10 +314,32 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   (the call stays held), `cigua_decision_publish_errors_total` (a decision
   event was lost; the decision stood), `cigua_flow_store_errors_total{op}`
   (a flow or plan store failed; the core failed closed, ADR-0040).
+- Request values in records (B174): the model, agent, session, peer, route,
+  request id, tool and server names a request carries, and the token issuer,
+  key id, algorithm and audience in an MCP authorization refusal, are capped
+  by `domain.CapField` where they enter a finding, a decision event, an audit
+  record, a log line or a metric label. A capped value has at most 256 bytes,
+  is cut on a UTF-8 boundary and ends with "…" when cut. Control characters,
+  U+2028, U+2029 and invalid UTF-8 become U+FFFD, the character decoders
+  already use for bytes they cannot read (Go's `utf8.DecodeRuneInString`
+  returns this "Unicode replacement character" for invalid input;
+  pkg.go.dev/unicode/utf8, go1.27.4, read 2026-12-07). A line break in a
+  value is how a log entry is forged (CWE-117, "inject fake log entries
+  with fake timestamps using CRLF injection"; CWE 5.0, 2026-10-28, read
+  2026-12-07). Policy matching and approval
+  hashes see the full value; only the records are capped. The `route` label
+  is capped in length, but its number of values is still open (B57).
 - Flow state per replica: `-flow-max-sessions` (default 10,000 live
   sessions; a new session's untrusted content is blocked when full, no live
   session is evicted) and `-flow-max-values` (default 50,000 values per
   session; past it every argument of a sensitive call counts as tainted).
+- A2A ids per replica (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
+  a context or task id belongs to the identity that first used it, and
+  another identity's use is blocked as `CG-AG-005`. `-a2a-bind` (default
+  on), `-a2a-max-bindings` (default 100,000 live bindings; a full store
+  blocks an exchange that names a new id, no live binding is evicted) and
+  `-a2a-binding-ttl` (default 24h after the owner's last use). Store errors
+  count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: `X-Cigua-Session` names the task;
   `X-Cigua-Parent-Session` names the task that started it (same identity), so
   the parent's flow state counts for a sub-agent's calls.
