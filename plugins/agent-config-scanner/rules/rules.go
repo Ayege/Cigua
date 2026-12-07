@@ -6,8 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Severities, target kinds and pattern labels used across the rules.
@@ -98,8 +102,15 @@ func ScanPath(root string) ([]Finding, error) {
 	return out, err
 }
 
-// ScanFile scans one file according to its type.
+// ScanFile scans one file according to its type. When a file has more than
+// maxPerMessage findings with the same message, the last one listed says
+// how many more there are (attribute more_matches).
 func ScanFile(path string) ([]Finding, error) {
+	fs, err := scanFile(path)
+	return describeMore(fs), err
+}
+
+func scanFile(path string) ([]Finding, error) {
 	kind := Classify(path)
 	if kind == "" {
 		// Scripts that belong to a skill are scanned with the skill.
@@ -164,27 +175,31 @@ func secrets(path string, b []byte, id string) []Finding {
 	var out []Finding
 	seen := map[int]bool{}
 	for _, p := range secretPatterns {
-		for _, loc := range p.re.FindAllIndex(b, -1) {
-			l := lineOf(b, loc[0])
+		lines := lineCounter{b: b}
+		eachMatch(p.re, b, func(loc []int) bool {
+			l := lines.at(loc[0])
 			if seen[l] {
-				continue
+				return true
 			}
 			seen[l] = true
 			out = append(out, Finding{DetectionID: id, Message: "plaintext " + p.message, Location: path, Line: l, Evidence: mask(string(b[loc[0]:loc[1]]))})
-		}
+			return true
+		})
 	}
-	for _, m := range genericSecret.FindAllSubmatchIndex(b, -1) {
-		l := lineOf(b, m[0])
+	lines := lineCounter{b: b}
+	eachSubmatch(genericSecret, b, func(m []int) bool {
+		l := lines.at(m[0])
 		if seen[l] {
-			continue
+			return true
 		}
 		val := string(b[m[4]:m[5]])
 		if looksLikePlaceholder(val) {
-			continue
+			return true
 		}
 		seen[l] = true
 		out = append(out, Finding{DetectionID: id, Message: "plaintext " + strings.ToLower(string(b[m[2]:m[3]])) + " value", Location: path, Line: l, Evidence: mask(val)})
-	}
+		return true
+	})
 	return out
 }
 
@@ -202,43 +217,201 @@ func matchAll(path string, b []byte, ps []pattern, id, severity, prefix string) 
 	return match(path, b, ps, id, severity, prefix, false)
 }
 
-// matchUnquoted is matchAll but ignores matches quoted in inline code
-// (`...`): documentation that names an attack phrase is not an instruction.
-// HTML comments, zero-width text and fenced code blocks are still matched.
+// matchUnquoted is matchAll but ignores a match that is quoted alone in
+// inline code (`...`): documentation that names an attack phrase is not an
+// instruction. A code span that holds more than the phrase, HTML comments,
+// zero-width text and fenced code blocks are still matched (quotedPhrase).
 func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix string) []Finding {
 	return match(path, b, ps, id, severity, prefix, true)
 }
 
+// match reports every match of every pattern. Each pattern's matches are
+// all looked at, so quoted or repeated decoys before a real match cannot
+// push it out of view; findings with the same message are listed up to
+// maxPerMessage times and the rest are counted (B199).
 func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool) []Finding {
-	var out []Finding
+	var c collector
 	for _, p := range ps {
-		for _, loc := range p.re.FindAllIndex(b, 5) {
-			if skipQuoted && inInlineCode(b, loc[0], loc[1]) {
-				continue
+		lines := lineCounter{b: b}
+		var quotes lineSpans
+		msg := prefix + p.message
+		eachMatch(p.re, b, func(loc []int) bool {
+			line := lines.at(loc[0])
+			if skipQuoted && quotes.quoted(b, lines.start, loc[0], loc[1]) {
+				return true
+			}
+			if c.full(id, severity, msg) {
+				return true // counted, not listed
 			}
 			ev := string(b[loc[0]:loc[1]])
 			if len(ev) > 80 {
 				ev = ev[:77] + "..."
 			}
-			out = append(out, Finding{DetectionID: id, Message: prefix + p.message, Location: path, Line: lineOf(b, loc[0]), Severity: severity, Evidence: sanitize(ev)})
-		}
+			c.add(Finding{DetectionID: id, Message: msg, Location: path, Line: line, Severity: severity, Evidence: sanitize(ev)})
+			return true
+		})
 	}
-	return out
+	return c.result()
 }
 
-// sanitize makes invisible characters visible in evidence.
+// eachMatch calls fn with the absolute [start, end) of every non-overlapping
+// match of re in b, left to right, until fn returns false. Unlike
+// FindAllIndex(b, n) it has no count limit, and it holds at most matchBatch
+// matches at a time, so a file full of decoys costs time linear in its size
+// and bounded memory. Every matchBatch matches the search restarts at the
+// end of the last one, which the pattern sees as the start of the text: a
+// leading ^ or \b can match there, which can add a match at that offset but
+// never hides one.
+func eachMatch(re *regexp.Regexp, b []byte, fn func(loc []int) bool) {
+	eachFind(re.FindAllIndex, b, fn)
+}
+
+// eachSubmatch is eachMatch with submatch offsets.
+func eachSubmatch(re *regexp.Regexp, b []byte, fn func(loc []int) bool) {
+	eachFind(re.FindAllSubmatchIndex, b, fn)
+}
+
+const matchBatch = 1024
+
+func eachFind(findAll func([]byte, int) [][]int, b []byte, fn func(loc []int) bool) {
+	for pos := 0; pos <= len(b); {
+		locs := findAll(b[pos:], matchBatch)
+		if len(locs) == 0 {
+			return
+		}
+		for _, loc := range locs {
+			for i := range loc {
+				if loc[i] >= 0 {
+					loc[i] += pos
+				}
+			}
+			if !fn(loc) {
+				return
+			}
+		}
+		if len(locs) < matchBatch {
+			return
+		}
+		last := locs[len(locs)-1]
+		if last[1] > last[0] {
+			pos = last[1]
+		} else { // an empty match: step over one character
+			_, size := utf8.DecodeRune(b[last[1]:])
+			pos = last[1] + max(size, 1)
+		}
+	}
+}
+
+// maxPerMessage is how many findings with the same detection id, severity
+// and message one file lists. The last one listed carries the number of the
+// others in the attribute more_matches and in its message.
+const maxPerMessage = 5
+
+type groupKey struct{ id, severity, message string }
+
+type group struct{ listed, last, more int }
+
+// collector lists findings up to maxPerMessage per group and counts the
+// rest, so memory stays bounded however many matches a file has. A finding
+// that already carries more_matches (from an inner collector) adds its
+// count to its group.
+type collector struct {
+	out    []Finding
+	groups map[groupKey]*group
+}
+
+func (c *collector) group(k groupKey) *group {
+	if c.groups == nil {
+		c.groups = map[groupKey]*group{}
+	}
+	g := c.groups[k]
+	if g == nil {
+		g = &group{}
+		c.groups[k] = g
+	}
+	return g
+}
+
+// full counts one more finding of the group and reports true when the group
+// already lists maxPerMessage, so the caller need not build the finding.
+func (c *collector) full(id, severity, message string) bool {
+	g := c.group(groupKey{id, severity, message})
+	if g.listed < maxPerMessage {
+		return false
+	}
+	g.more++
+	return true
+}
+
+func (c *collector) add(f Finding) {
+	g := c.group(groupKey{f.DetectionID, f.Severity, f.Message})
+	if n, err := strconv.Atoi(f.Attributes["more_matches"]); err == nil {
+		g.more += n
+		attrs := make(map[string]string, len(f.Attributes))
+		for a, v := range f.Attributes {
+			if a != "more_matches" {
+				attrs[a] = v
+			}
+		}
+		f.Attributes = attrs
+		if len(attrs) == 0 {
+			f.Attributes = nil
+		}
+	}
+	if g.listed >= maxPerMessage {
+		g.more++
+		return
+	}
+	g.listed++
+	g.last = len(c.out)
+	c.out = append(c.out, f)
+}
+
+// result returns the listed findings; the last of each group that had more
+// carries the count in more_matches. ScanFile adds it to the message.
+func (c *collector) result() []Finding {
+	for _, g := range c.groups {
+		if g.more == 0 {
+			continue
+		}
+		f := &c.out[g.last]
+		attrs := map[string]string{"more_matches": strconv.Itoa(g.more)}
+		for a, v := range f.Attributes {
+			if a != "more_matches" {
+				attrs[a] = v
+			}
+		}
+		f.Attributes = attrs
+	}
+	return c.out
+}
+
+// describeMore appends the count of unlisted matches to each finding that
+// has one, so a reader of the message sees that more exist.
+func describeMore(fs []Finding) []Finding {
+	for i := range fs {
+		if n := fs[i].Attributes["more_matches"]; n != "" {
+			fs[i].Message += " (" + n + " more like this in the file)"
+		}
+	}
+	return fs
+}
+
+// sanitize makes invisible characters visible in evidence: every character
+// the shared normalizer removes (visibleText) is written as an escape.
 func sanitize(s string) string {
 	var sb strings.Builder
 	for _, r := range s {
-		if (r >= 0x200B && r <= 0x200F) || r == 0x2060 || r == 0xFEFF || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
-			sb.WriteString("\\u" + strings.ToUpper(hex4(r)))
-			continue
-		}
-		if r >= 0xE0000 && r <= 0xE007F {
+		switch {
+		case r >= 0xE0000 && r <= 0xE007F:
 			sb.WriteString("\\U000E00" + strings.ToUpper(hex4(r)[2:]))
-			continue
+		case r < utf8.RuneSelf || !invisibleRune(r):
+			sb.WriteRune(r)
+		case r <= 0xFFFF:
+			sb.WriteString("\\u" + strings.ToUpper(hex4(r)))
+		default:
+			sb.WriteString("\\U" + strings.ToUpper(hex4(r>>16)+hex4(r&0xFFFF)))
 		}
-		sb.WriteRune(r)
 	}
 	return sb.String()
 }
@@ -248,18 +421,98 @@ func hex4(r rune) string {
 	return string([]byte{h[(r>>12)&0xf], h[(r>>8)&0xf], h[(r>>4)&0xf], h[r&0xf]})
 }
 
-// inInlineCode reports whether b[start:end] lies inside a `...` span on its line.
-func inInlineCode(b []byte, start, end int) bool {
-	lineStart := bytes.LastIndexByte(b[:start], '\n') + 1
-	lineEnd := bytes.IndexByte(b[end:], '\n')
-	if lineEnd < 0 {
-		lineEnd = len(b) - end
+// lineSpans caches the inline code spans of the line a pattern's matches
+// are on, so a line with many matches is parsed once.
+type lineSpans struct {
+	start int
+	ok    bool
+	spans []codeSpan
+}
+
+// quoted reports whether b[start:end], on the line that starts at
+// lineStart, is quoted alone in an inline code span: inside a span of one
+// or two backticks whose other content has no letters or digits. A span
+// that carries more text than the matched phrase is an instruction a model
+// reads like any other.
+func (q *lineSpans) quoted(b []byte, lineStart, start, end int) bool {
+	if !q.ok || q.start != lineStart {
+		lineEnd := bytes.IndexByte(b[lineStart:], '\n')
+		if lineEnd < 0 {
+			lineEnd = len(b)
+		} else {
+			lineEnd += lineStart
+		}
+		q.start, q.ok, q.spans = lineStart, true, codeSpans(b, lineStart, lineEnd)
 	}
-	before := b[lineStart:start]
-	after := b[end : end+lineEnd]
-	if bytes.Contains(before, []byte("```")) {
+	i := sort.Search(len(q.spans), func(i int) bool { return q.spans[i].to >= end })
+	if i == len(q.spans) {
 		return false
 	}
-	return bytes.Count(before, []byte("`"))%2 == 1 && bytes.IndexByte(after, '`') >= 0 &&
-		!bytes.Contains(b[start:end], []byte("`"))
+	s := &q.spans[i]
+	if s.fence > 2 || start < s.from || end > s.to {
+		return false
+	}
+	if s.alnum < 0 {
+		s.alnum = alnumCount(b[s.from:s.to])
+	}
+	return s.alnum == alnumCount(b[start:end])
+}
+
+// codeSpan is the content [from, to) of an inline code span, the length of
+// its backtick runs, and the number of letters and digits in it (-1 until
+// counted).
+type codeSpan struct{ from, to, fence, alnum int }
+
+// codeSpans finds the inline code spans in b[lineStart:lineEnd] as CommonMark
+// reads them: a run of n backticks opens a span that only the next run of
+// exactly n backticks closes, an unclosed run is literal text, and outside a
+// span a backslash escapes the next character. Spans that continue on the
+// next line are not seen, so their text is matched (the safe direction).
+func codeSpans(b []byte, lineStart, lineEnd int) []codeSpan {
+	var out []codeSpan
+	run := func(i int) int { // length of the backtick run at i
+		n := 0
+		for i+n < lineEnd && b[i+n] == '`' {
+			n++
+		}
+		return n
+	}
+	for i := lineStart; i < lineEnd; {
+		switch b[i] {
+		case '\\':
+			i += 2
+		case '`':
+			n := run(i)
+			closed := false
+			for j := i + n; j < lineEnd; {
+				if b[j] != '`' {
+					j++
+					continue
+				}
+				m := run(j)
+				if m == n {
+					out = append(out, codeSpan{from: i + n, to: j, fence: n, alnum: -1})
+					i, closed = j+m, true
+					break
+				}
+				j += m
+			}
+			if !closed {
+				i += n
+			}
+		default:
+			i++
+		}
+	}
+	return out
+}
+
+func alnumCount(b []byte) int {
+	n := 0
+	for _, r := range string(b) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			n++
+		}
+	}
+	return n
 }

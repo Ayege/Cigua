@@ -89,21 +89,34 @@ func scanInstructions(path string, b []byte, kind string) []Finding {
 	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 	out = append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 	if kind == "prompt" {
-		for _, loc := range rawPlaceholder.FindAllIndex(b, 10) {
-			lineStart := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
-			lineEnd := bytes.IndexByte(b[loc[1]:], '\n')
-			if lineEnd < 0 {
-				lineEnd = len(b) - loc[1]
+		// Every placeholder: delimited ones before cannot hide a raw one (B199).
+		var c collector
+		lines := lineCounter{b: b}
+		cached, delimited := -1, false // whether the line starting at cached is delimited
+		eachMatch(rawPlaceholder, b, func(loc []int) bool {
+			line := lines.at(loc[0])
+			if lines.start != cached {
+				lineEnd := bytes.IndexByte(b[loc[1]:], '\n')
+				if lineEnd < 0 {
+					lineEnd = len(b)
+				} else {
+					lineEnd += loc[1]
+				}
+				text := string(b[lines.start:lineEnd])
+				cached = lines.start
+				delimited = strings.ContainsAny(text, "<>") || strings.Contains(text, "```") || strings.Contains(text, `"""`) ||
+					delimitedBlock(b[:lines.start], b[lineEnd:])
 			}
-			line := string(b[lineStart : loc[1]+lineEnd])
-			if strings.ContainsAny(line, "<>") || strings.Contains(line, "```") || strings.Contains(line, `"""`) ||
-				delimitedBlock(b[:lineStart], b[loc[1]+lineEnd:]) {
-				continue // delimited input is fine
+			if delimited {
+				return true // delimited input is fine
 			}
-			out = append(out, Finding{DetectionID: "CG-SC-007", Severity: sevMedium,
-				Message:  "user input " + string(b[loc[0]:loc[1]]) + " is interpolated into instructions without delimiters",
-				Location: path, Line: lineOf(b, loc[0])})
-		}
+			msg := "user input " + string(b[loc[0]:loc[1]]) + " is interpolated into instructions without delimiters"
+			if !c.full("CG-SC-007", sevMedium, msg) {
+				c.add(Finding{DetectionID: "CG-SC-007", Severity: sevMedium, Message: msg, Location: path, Line: line})
+			}
+			return true
+		})
+		out = append(out, c.result()...)
 	}
 	return out
 }
@@ -154,21 +167,27 @@ func delimitedBlock(before, after []byte) bool {
 	return openDelim.MatchString(prev) && closeDelim.MatchString(next)
 }
 
+// lastLine returns the last line of b that is not blank. It reads b from
+// the end, so the cost is the length of the lines it passes, not of b.
 func lastLine(b []byte) string {
-	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.TrimSpace(lines[i]) != "" {
-			return lines[i]
+	for end := len(b); end > 0; {
+		start := bytes.LastIndexByte(b[:end], '\n') + 1
+		if l := b[start:end]; len(bytes.TrimSpace(l)) > 0 {
+			return string(l)
 		}
+		end = start - 1
 	}
 	return ""
 }
 
+// firstLine returns the first line of b that is not blank.
 func firstLine(b []byte) string {
-	for _, l := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(l) != "" {
-			return l
+	for len(b) > 0 {
+		l, rest, _ := bytes.Cut(b, []byte("\n"))
+		if len(bytes.TrimSpace(l)) > 0 {
+			return string(l)
 		}
+		b = rest
 	}
 	return ""
 }
