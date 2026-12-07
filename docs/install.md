@@ -63,6 +63,21 @@ namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
 `--set-json 'guard.networkPolicy.extprocFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-gateway-ns"}}}]'`.
 
+Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine)
+count only in the release namespace, unless you list other namespaces in
+`operator.policyNamespaces`, for example
+`--set 'operator.policyNamespaces={cigua-system,platform-policies}'`
+([ADR-0047](adr/0047-policy-namespaces.md)). The operator and the console
+read them through a Role in each of those namespaces, so create every listed
+namespace before the install (B217).
+
+The guard identifies callers by mTLS (`x-forwarded-client-cert`). To identify
+them by a header that the gateway sets from a JWT claim instead, set
+`guard.identityHeader` (off by default, B190). Read
+[runtime-guard.md](runtime-guard.md#identity) first: the gateway must
+overwrite the header on every request, and Envoy Gateway needs Envoy 1.40.0
+or later for that.
+
 Production setup, high availability and air-gapped installs are in
 [operations](operations.md).
 

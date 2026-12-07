@@ -5,8 +5,10 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 // ToolClass assigns a capability class to tools (ADR-0016). A tool no class
 // matches counts as privileged (fail closed).
 type ToolClass struct {
+	// +kubebuilder:validation:MaxLength=2048
 	Server string `json:"server,omitempty"`
-	Tool   string `json:"tool"`
+	// +kubebuilder:validation:MaxLength=256
+	Tool string `json:"tool"`
 	// +kubebuilder:validation:Enum=read;write;egress;privileged
 	Class string `json:"class"`
 }
@@ -19,6 +21,8 @@ type FlowControl struct {
 	Mode string `json:"mode,omitempty"`
 	// EgressDestinations are hosts (globs) that egress tools may send data
 	// to after the agent read untrusted content.
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=512
 	EgressDestinations []string `json:"egressDestinations,omitempty"`
 	// Match: taint (default) holds a privileged or egress call whose
 	// arguments carry values seen in untrusted content; explained holds,
@@ -28,6 +32,8 @@ type FlowControl struct {
 	Match string `json:"match,omitempty"`
 	// TrustedValues are constants that explain an argument in explained
 	// mode (the company's own account, a fixed recipient).
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=1024
 	TrustedValues []string `json:"trustedValues,omitempty"`
 }
 
@@ -36,15 +42,22 @@ type FlowControl struct {
 // grants come from approver keys through the Scan API. An agent never
 // grants itself.
 type Grant struct {
-	Name  string     `json:"name"`
+	// +kubebuilder:validation:MaxLength=253
+	Name string `json:"name"`
+	// +kubebuilder:validation:MaxItems=64
 	Tools []ToolRule `json:"tools"`
 	// TTL bounds how long the grant lives after it is first used ("15m").
+	// +kubebuilder:validation:MaxLength=32
 	TTL string `json:"ttl,omitempty"`
 	// MaxCalls bounds matching calls (0: unlimited).
+	// +kubebuilder:validation:Minimum=0
 	MaxCalls int `json:"maxCalls,omitempty"`
 	// DataScopes are labels the broker and policies can check.
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=253
 	DataScopes []string `json:"dataScopes,omitempty"`
 	// Session binds the grant to one task or session id.
+	// +kubebuilder:validation:MaxLength=1024
 	Session string `json:"session,omitempty"`
 }
 
@@ -53,12 +66,19 @@ type Grant struct {
 // NetworkPolicy; detection is the default, enforcement is opt-in.
 type Containment struct {
 	// Selector picks the agent pods (matchLabels).
+	// +kubebuilder:validation:MaxProperties=32
 	Selector map[string]string `json:"selector"`
 	// Egress are allowed destinations: CIDRs or "cidr:port".
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=64
 	Egress []string `json:"egress,omitempty"`
 	// WritablePaths are path prefixes the agent may write.
+	// +kubebuilder:validation:MaxItems=128
+	// +kubebuilder:validation:items:MaxLength=4096
 	WritablePaths []string `json:"writablePaths,omitempty"`
 	// Exec are binaries the agent may execute (absolute paths).
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=4096
 	Exec []string `json:"exec,omitempty"`
 	// Enforce kills violating processes (Tetragon Sigkill) and applies the
 	// NetworkPolicy. Default false: detect and alert only.
@@ -68,9 +88,13 @@ type Containment struct {
 // AgentQuarantineSpec stops one agent identity (Phase 17.9, kill switch).
 type AgentQuarantineSpec struct {
 	// Agent is the SPIFFE id (no globs: a quarantine names one identity).
-	Agent  string `json:"agent"`
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$`
+	Agent string `json:"agent"`
+	// +kubebuilder:validation:MaxLength=1024
 	Reason string `json:"reason"`
 	// Until ends the quarantine (RFC 3339); empty means until deleted.
+	// +kubebuilder:validation:MaxLength=64
 	Until string `json:"until,omitempty"`
 }
 
@@ -93,15 +117,23 @@ type AgentQuarantineList struct {
 // MCPAuthSpec makes the guard the OAuth 2.1 enforcement point for an MCP
 // route (Phase 17.4).
 type MCPAuthSpec struct {
-	Resource             string      `json:"resource"`
-	Issuers              []MCPIssuer `json:"issuers"`
-	AuthorizationServers []string    `json:"authorizationServers,omitempty"`
-	RequiredScopes       []string    `json:"requiredScopes,omitempty"`
-	KeepToken            bool        `json:"keepToken,omitempty"`
+	// +kubebuilder:validation:MaxLength=2048
+	Resource string `json:"resource"`
+	// +kubebuilder:validation:MaxItems=16
+	Issuers []MCPIssuer `json:"issuers"`
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=2048
+	AuthorizationServers []string `json:"authorizationServers,omitempty"`
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=256
+	RequiredScopes []string `json:"requiredScopes,omitempty"`
+	KeepToken      bool     `json:"keepToken,omitempty"`
 }
 
 // MCPIssuer is a trusted token issuer with its JWKS (JSON, inline).
 type MCPIssuer struct {
+	// +kubebuilder:validation:MaxLength=2048
 	Issuer string `json:"issuer"`
-	JWKS   string `json:"jwks"`
+	// +kubebuilder:validation:MaxLength=65536
+	JWKS string `json:"jwks"`
 }

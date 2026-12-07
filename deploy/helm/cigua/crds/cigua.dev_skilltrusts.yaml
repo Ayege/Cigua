@@ -49,10 +49,13 @@ spec:
                 - reevaluate
                 type: string
               digest:
+                maxLength: 256
                 type: string
               name:
+                maxLength: 253
                 type: string
               reason:
+                maxLength: 1024
                 type: string
             required:
             - desired
@@ -116,10 +119,13 @@ spec:
                 - reevaluate
                 type: string
               digest:
+                maxLength: 256
                 type: string
               name:
+                maxLength: 253
                 type: string
               reason:
+                maxLength: 1024
                 type: string
             required:
             - desired

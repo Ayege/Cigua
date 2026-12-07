@@ -345,6 +345,35 @@ func TestDecideToolCall(t *testing.T) {
 	}
 }
 
+// B192: an A2A peer that is not a valid SPIFFE id reaches the rule with no
+// allowed peers; a valid one with the policy's list.
+func TestDecideToolCallClearsAllowedPeersForAnInvalidA2APeer(t *testing.T) {
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{
+		RuleToolCall: func(map[string]any) domain.Decision {
+			return domain.Decision{Action: domain.ActionAllow, Allowed: true}
+		},
+		RuleRuntimeDecision: runtimePolicy}}
+	insp, _ := newInspect(t, &fakes.Detectors{}, pol)
+	uc := &DecideToolCall{Policy: pol, Inspect: insp}
+	ap := domain.AgentPolicy{Name: "p", AllowedPeers: []string{"spiffe://acme.dev/ns/billing/*"}}
+	for peer, want := range map[string]int{"spiffe://acme.dev/ns/billing/sa/x": 1, "spiffe://acme.dev/ns/billing/../admin": 0} {
+		pol.Calls = nil
+		if _, err := uc.Decide(context.Background(), domain.DefaultProfile(), ap,
+			domain.ToolCall{Tool: "message/send", Server: peer, Agent: "spiffe://acme.dev/a", Protocol: domain.ProtocolA2A}); err != nil {
+			t.Fatal(err)
+		}
+		var peers []any
+		for _, c := range pol.Calls {
+			if c.Rule == RuleToolCall {
+				peers, _ = c.Input["policy"].(map[string]any)["allowed_peers"].([]any)
+			}
+		}
+		if len(peers) != want {
+			t.Errorf("peer %q: allowed_peers %v, want %d entries", peer, peers, want)
+		}
+	}
+}
+
 func TestTrustLifecycle(t *testing.T) {
 	findings := map[string][]domain.Finding{}
 	sc := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "skill"}}, Results: findings}

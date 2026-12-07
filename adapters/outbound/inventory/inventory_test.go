@@ -70,6 +70,41 @@ func TestKubernetesDiscovery(t *testing.T) {
 	}
 }
 
+// B217: an agent counts as covered only by an AgentPolicy in a policy
+// namespace (default cigua-system), the only ones the guard loads.
+func TestKubernetesAgentPolicyFromPolicyNamespacesOnly(t *testing.T) {
+	s := runtime.NewScheme()
+	_ = clientgoscheme.AddToScheme(s)
+	_ = v1alpha1.AddToScheme(s)
+	agent := deploy("ai", "planner", "ghcr.io/acme/planner:1", map[string]string{"cigua.dev/agent": "true"}, func(d *appsv1.Deployment) {
+		d.Spec.Template.Spec.ServiceAccountName = "planner"
+	})
+	ap := func(ns string) *v1alpha1.AgentPolicy {
+		return &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: ns},
+			Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://acme.dev/ns/ai/*"}}}
+	}
+	for _, c := range []struct {
+		name      string
+		policyIn  string
+		policyNSs []string
+		want      string
+	}{
+		{"tenant namespace, default policy namespace", "ai", nil, "none"},
+		{"release namespace, default policy namespace", "cigua-system", nil, "present"},
+		{"tenant namespace named as a policy namespace", "ai", []string{"cigua-system", "ai"}, "present"},
+		{"release namespace not named", "cigua-system", []string{"policies"}, "none"},
+	} {
+		cl := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(agent, ap(c.policyIn)).Build()
+		as, err := (&Kubernetes{Client: cl, TrustDomain: "acme.dev", PolicyNamespaces: c.policyNSs}).Discover(context.Background())
+		if err != nil || len(as) != 1 {
+			t.Fatalf("%s: %v %+v", c.name, err, as)
+		}
+		if got := as[0].Properties["agent_policy"]; got != c.want {
+			t.Errorf("%s: agent_policy %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 func TestOTLPDiscovery(t *testing.T) {
 	as, err := (&OTLP{Files: []string{"testdata/otlp.jsonl"}, GatewayHosts: []string{"ai-gateway.cigua-system"}}).Discover(context.Background())
 	if err != nil {

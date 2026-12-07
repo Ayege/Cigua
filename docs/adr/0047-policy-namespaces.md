@@ -64,11 +64,37 @@ objects. Tenant teams do not create them in their own namespaces.
   `SecurityProfile` and `AgentQuarantine` in a tenant namespace are not
   rendered, and the tenant quarantine labels no pod), and
   `TestGuardConfigRendersConfigMap` (two policy namespaces).
-- Still open (B217):
-  - The operator's RBAC is still a ClusterRole for ConfigMaps, pods and
-    Workflows.
-  - The console (`consoledata`) and `cigua posture --cluster` (the
-    inventory adapter) still list `AgentPolicy` objects from every
-    namespace. As a result, their posture can count a policy that the
-    guard ignores.
-  - One invalid object still stops config updates for every guard (B194).
+- Done on 2026-12-07 (B217, B194):
+  - RBAC follows the decision. The operator reads and writes ConfigMaps and
+    leases through a Role in the release namespace, and its ConfigMap cache
+    is scoped to that namespace. The operator and the console read the four
+    kinds through a Role in each policy namespace. No ClusterRole grants
+    ConfigMaps, leases or the four kinds (`hack/chart-rbac-test.sh`). Each
+    policy namespace must exist before the install.
+  - The console (`--policy-namespaces`, which the chart sets from
+    `operator.policyNamespaces`) reads the four kinds from the policy
+    namespaces only. So do `cigua inventory --cluster` and
+    `cigua posture --cluster` (`--policy-namespaces`) and the operator's
+    inventory run. An AgentPolicy that the guards ignore no longer counts
+    as coverage. Tests: `TestClusterModeReadsPolicyNamespacesOnly`,
+    `TestKubernetesAgentPolicyFromPolicyNamespacesOnly`.
+  - An invalid object no longer stops config updates. The operator skips
+    it, keeps its last valid version and records a Warning Event
+    `InvalidConfig` on it (`TestGuardConfigSkipsInvalidObjects`).
+  - SPIFFE ids are now validated (B192). That removes one blocker for
+    per-tenant policies (Alternatives); the trusted mapping from an id to a
+    namespace is still missing.
+- Still open:
+  - Pods stay cluster-wide (decision 3).
+  - Argo Workflows and CronWorkflows stay cluster-wide. The operator
+    creates them next to each RedTeamCampaign, in the campaign's namespace,
+    because an owner reference cannot cross namespaces. Campaigns are not
+    one of the four kinds and may live in any namespace. Scoping Workflows
+    needs a decision on where campaigns may live (for example a
+    `campaignNamespaces` value).
+  - A RedTeamCampaign sets `spec.image`, the image of the workflow the
+    operator creates (`adapters/outbound/argo/campaign.go`). Whoever may
+    create a campaign can make the operator run any image in that
+    namespace, as its `cigua-redteam` service account, without the right
+    to create pods there. This needs a decision: require a digest, allow
+    only the chart's image, or limit campaign namespaces.

@@ -52,7 +52,10 @@ spec:
                 description: ImageReferences are glob patterns of images/modelcars
                   the policy covers.
                 items:
+                  maxLength: 1024
                   type: string
+                maxItems: 256
+                minItems: 1
                 type: array
               keylessIdentities:
                 description: |-
@@ -64,6 +67,7 @@ spec:
                   properties:
                     issuer:
                       description: Issuer is the OIDC issuer, matched exactly.
+                      maxLength: 2048
                       minLength: 1
                       type: string
                     subject:
@@ -71,6 +75,7 @@ spec:
                         Subject is the certificate subject, matched exactly (for example
                         https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
                         Set Subject or SubjectRegExp, not both.
+                      maxLength: 2048
                       minLength: 1
                       type: string
                     subjectRegExp:
@@ -78,6 +83,7 @@ spec:
                         SubjectRegExp is an RE2 regexp that must match the whole certificate
                         subject (it is anchored when rendered), for several workflows or
                         branches. Escape dots.
+                      maxLength: 4096
                       minLength: 1
                       type: string
                   required:
@@ -86,6 +92,7 @@ spec:
                   x-kubernetes-validations:
                   - message: set exactly one of subject (exact) or subjectRegExp
                     rule: has(self.subject) != has(self.subjectRegExp)
+                maxItems: 32
                 type: array
               mode:
                 default: Enforce
@@ -97,16 +104,23 @@ spec:
                 description: Namespaces the policy applies to (empty = all except
                   kube-system).
                 items:
+                  maxLength: 63
                   type: string
+                maxItems: 256
                 type: array
               profile:
                 description: Profile is the SecurityProfile used by CI scans for these
                   artifacts.
+                maxLength: 253
                 type: string
               publicKeys:
-                description: PublicKeys are PEM public keys (keyed signing).
+                description: |-
+                  PublicKeys are PEM public keys (keyed signing). One per ScanPolicy:
+                  split several keys into several ScanPolicies.
                 items:
+                  maxLength: 16384
                   type: string
+                maxItems: 1
                 type: array
               requireSignature:
                 description: RequireSignature requires a cosign/OMS signature by one
@@ -116,7 +130,9 @@ spec:
                 description: RequiredAttestations are in-toto predicate types that
                   must be present and pass.
                 items:
+                  maxLength: 512
                   type: string
+                maxItems: 16
                 type: array
               transparencyLog:
                 description: |-
@@ -126,6 +142,13 @@ spec:
             required:
             - imageReferences
             type: object
+            x-kubernetes-validations:
+            - message: 'nothing to enforce: set requireSignature or requiredAttestations'
+              rule: self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations)
+                > 0)
+            - message: set publicKeys or keylessIdentities
+              rule: (has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities)
+                && size(self.keylessIdentities) > 0)
           status:
             description: ScanPolicyStatus reports the generated Kyverno policy.
             properties:
@@ -234,7 +257,10 @@ spec:
                 description: ImageReferences are glob patterns of images/modelcars
                   the policy covers.
                 items:
+                  maxLength: 1024
                   type: string
+                maxItems: 256
+                minItems: 1
                 type: array
               keylessIdentities:
                 description: |-
@@ -246,6 +272,7 @@ spec:
                   properties:
                     issuer:
                       description: Issuer is the OIDC issuer, matched exactly.
+                      maxLength: 2048
                       minLength: 1
                       type: string
                     subject:
@@ -253,6 +280,7 @@ spec:
                         Subject is the certificate subject, matched exactly (for example
                         https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main).
                         Set Subject or SubjectRegExp, not both.
+                      maxLength: 2048
                       minLength: 1
                       type: string
                     subjectRegExp:
@@ -260,6 +288,7 @@ spec:
                         SubjectRegExp is an RE2 regexp that must match the whole certificate
                         subject (it is anchored when rendered), for several workflows or
                         branches. Escape dots.
+                      maxLength: 4096
                       minLength: 1
                       type: string
                   required:
@@ -268,6 +297,7 @@ spec:
                   x-kubernetes-validations:
                   - message: set exactly one of subject (exact) or subjectRegExp
                     rule: has(self.subject) != has(self.subjectRegExp)
+                maxItems: 32
                 type: array
               mode:
                 default: Enforce
@@ -279,16 +309,23 @@ spec:
                 description: Namespaces the policy applies to (empty = all except
                   kube-system).
                 items:
+                  maxLength: 63
                   type: string
+                maxItems: 256
                 type: array
               profile:
                 description: Profile is the SecurityProfile used by CI scans for these
                   artifacts.
+                maxLength: 253
                 type: string
               publicKeys:
-                description: PublicKeys are PEM public keys (keyed signing).
+                description: |-
+                  PublicKeys are PEM public keys (keyed signing). One per ScanPolicy:
+                  split several keys into several ScanPolicies.
                 items:
+                  maxLength: 16384
                   type: string
+                maxItems: 1
                 type: array
               requireSignature:
                 description: RequireSignature requires a cosign/OMS signature by one
@@ -298,7 +335,9 @@ spec:
                 description: RequiredAttestations are in-toto predicate types that
                   must be present and pass.
                 items:
+                  maxLength: 512
                   type: string
+                maxItems: 16
                 type: array
               transparencyLog:
                 description: |-
@@ -308,6 +347,13 @@ spec:
             required:
             - imageReferences
             type: object
+            x-kubernetes-validations:
+            - message: 'nothing to enforce: set requireSignature or requiredAttestations'
+              rule: self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations)
+                > 0)
+            - message: set publicKeys or keylessIdentities
+              rule: (has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities)
+                && size(self.keylessIdentities) > 0)
           status:
             description: ScanPolicyStatus reports the generated Kyverno policy.
             properties:
