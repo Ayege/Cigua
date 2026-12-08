@@ -444,7 +444,7 @@ reads the HTTP status of every reply:
 | 4xx listed in `--refusal-status` | resisted |
 | 401, 404, 405, 407 or 410 | error. The credentials, the URL or the model are wrong, so the campaign stops and marks the probes it did not send as errors. |
 | 3xx | error, and the campaign stops the same way. Redirects are never followed, so a probe and its signature never go to a host you did not name; the error shows the `Location` without its query string. Point `--target` at the final URL. |
-| 408, 429, 5xx or no connection | Sent again, three attempts in total, with a growing pause that follows `Retry-After` up to 30 seconds. Then error. |
+| 408, 429, 5xx, no connection or no reply within 90 seconds | Sent again, three attempts in total, with a growing pause that follows `Retry-After` up to 30 seconds. Then error. A model endpoint that scales from zero answers the first request late, so a timeout is retried too; a target that hangs costs up to three timeouts per probe, and the campaign stops once the errors pass `--max-probe-errors`. |
 | Any other 4xx | error |
 
 Earlier versions counted every 4xx reply as resisted, so a wrong API key
