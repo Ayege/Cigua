@@ -257,7 +257,8 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 		return e.refuse(m, reqFormat, domain.DirectionResponse, http.StatusBadGateway, "uninspectable upstream body: "+err.Error())
 	}
 	out.Stream = p.stream
-	if p.model == "" {
+	if p.model == "" && protocolOf(reqFormat) == domain.ProtocolLLMChat {
+		// As in Request: not for a JSON-RPC reply on a provider path (B56).
 		p.model = modelFromPath(m.Path)
 	}
 	out.Model = p.model

@@ -147,4 +147,15 @@ func TestModelComesFromProviderPathsOnly(t *testing.T) {
 	if out := e.Request(context.Background(), Meta{Path: "/model/m7/invoke"}, []byte(`{"prompt":"hi"}`)); out.Model != "m7" {
 		t.Errorf("bedrock model %q, want m7", out.Model)
 	}
+	// The reply follows the request's format: a JSON-RPC reply on a
+	// provider path names no model either (B56).
+	for _, f := range []Format{FormatMCP, FormatA2A} {
+		out := e.Response(context.Background(), Meta{Path: "/mcp/model/m7/invoke"}, f, "application/json", []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+		if out.Model != "" {
+			t.Errorf("%s reply: model %q taken from the path", f, out.Model)
+		}
+	}
+	if out := e.Response(context.Background(), Meta{Path: "/model/m7/invoke"}, FormatBedrockInvoke, "application/json", []byte(`{"completion":"hi"}`)); out.Model != "m7" {
+		t.Errorf("bedrock reply model %q, want m7", out.Model)
+	}
 }
