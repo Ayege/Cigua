@@ -219,6 +219,22 @@ type GatewayRoute struct {
 	RequestsPerMinute, TokensPerMinute int
 }
 
+// Carries reports whether the route is configured for protocol p: p is
+// listed in Protocols (in any case), or p is MCP and the route checks MCP
+// access tokens, which only an MCP server's route does. An empty list
+// declares nothing.
+func (r GatewayRoute) Carries(p Protocol) bool {
+	if p == ProtocolMCP && r.MCPAuth {
+		return true
+	}
+	for _, q := range r.Protocols {
+		if strings.EqualFold(strings.TrimSpace(q), string(p)) {
+			return true
+		}
+	}
+	return false
+}
+
 // ApprovalStatus is the state of a human-approval request.
 type ApprovalStatus string
 

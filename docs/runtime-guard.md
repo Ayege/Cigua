@@ -49,6 +49,14 @@ Rules that hold for every format:
   (`uninspectable body: ambiguous JSON-RPC message`), whatever the failure
   mode, so a client cannot make the guard and the server read one body
   differently.
+- **Routes configured for MCP or A2A take JSON-RPC.** A route whose
+  GatewayPolicy lists `MCP` or `A2A` in `spec.protocols` (or has
+  `spec.mcpAuth`, which only an MCP server's route has) carries JSON-RPC.
+  There, an object that names a `method` (in any case) without a `jsonrpc`
+  member is refused with 400, whatever the failure mode: a server that
+  does not check the version would run it, while the guard would read
+  generic JSON and record no tool call (B55). Elsewhere such a body is
+  generic JSON, since a JSON API may use `method` for its own purposes.
 - **Unreadable bodies are refused.** Malformed JSON on a JSON API, or any
   object with a duplicate key, is blocked (400 for a request, 502 for an
   upstream reply), whatever the failure mode: the guard and the upstream

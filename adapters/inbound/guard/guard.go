@@ -54,6 +54,11 @@ type Engine struct {
 	// MCPAuth returns the OAuth 2.1 enforcement policy for a route that
 	// fronts an MCP server, or nil (Phase 17.4).
 	MCPAuth func(route string) *MCPAuthPolicy
+	// Protocols returns the protocols a route is configured for
+	// (domain.GatewayRoute.Carries). The guard reads MCP and A2A from it:
+	// a body on such a route is a JSON-RPC message (jsonRPC). Nil or none:
+	// the body and the path decide.
+	Protocols func(route string) []domain.Protocol
 	// Now is the clock for token checks (default time.Now).
 	Now func() time.Time
 	// Broker mints upstream credentials for routes CredentialRoute names
@@ -172,7 +177,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}
-	f, p, err := readRequest(m.Path, m.ContentType, body)
+	f, p, err := readRequest(m.Path, m.ContentType, e.jsonRPC(m.Route), body)
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil && f == FormatJSON && errors.Is(err, errMalformed) {
 		// An unknown API whose body only starts like JSON: plain text, and
@@ -266,6 +271,25 @@ func (o *Outcome) block(requestID, reason string) {
 	o.Action = domain.ActionBlock
 	o.Reasons = append(o.Reasons, reason)
 	o.Verdicts = append(o.Verdicts, domain.Verdict{RequestID: requestID, Action: domain.ActionBlock, Reasons: []string{reason}})
+}
+
+// jsonRPC is what a route's configuration says about JSON-RPC.
+type jsonRPC struct {
+	// on: the route carries MCP or A2A, so a body that names a method is a
+	// JSON-RPC message and must be one (B55).
+	on bool
+}
+
+// jsonRPC reads a route's JSON-RPC protocols (Protocols).
+func (e *Engine) jsonRPC(route string) jsonRPC {
+	if e.Protocols == nil {
+		return jsonRPC{}
+	}
+	var rpc jsonRPC
+	for _, p := range e.Protocols(route) {
+		rpc.on = rpc.on || p == domain.ProtocolMCP || p == domain.ProtocolA2A
+	}
+	return rpc
 }
 
 // Response inspects a response body for a request of format reqFormat.

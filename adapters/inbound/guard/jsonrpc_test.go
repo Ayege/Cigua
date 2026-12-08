@@ -135,3 +135,49 @@ func TestJSONRPCRequestsStillPass(t *testing.T) {
 		}
 	}
 }
+
+// B55: a JSON-RPC request without "jsonrpc" reads as generic JSON, so no
+// tool call is recorded, yet a server that does not require the member
+// runs it. On a route configured for MCP or A2A it is refused; elsewhere a
+// JSON API may use "method" for its own purposes, so it is still read as
+// generic JSON.
+func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
+	routes := func(route string) []domain.Protocol {
+		switch route {
+		case "mcp":
+			return []domain.Protocol{domain.ProtocolMCP}
+		case "a2a":
+			return []domain.Protocol{domain.ProtocolA2A}
+		case "chat":
+			return []domain.Protocol{domain.ProtocolLLMChat}
+		}
+		return nil
+	}
+	unversioned := `{"id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`
+	for name, c := range map[string]struct{ route, body string }{
+		"tools/call on an MCP route":   {"mcp", unversioned},
+		"in a batch":                   {"mcp", `[` + unversioned + `]`},
+		"method in another case":       {"mcp", `{"id":7,"Method":"tools/call","params":{"name":"delete_users","arguments":{}}}`},
+		"another method":               {"mcp", `{"id":7,"method":"resources/read","params":{"uri":"file:///etc/passwd"}}`},
+		"message/send on an A2A route": {"a2a", `{"id":7,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hi"}]}}}`},
+	} {
+		e, rd := newEngine(t)
+		e.Protocols = routes
+		out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body))
+		if out.Action != domain.ActionBlock || out.Status != 400 || !strings.Contains(strings.Join(out.Reasons, " "), "uninspectable body") || len(rd.seen) != 0 {
+			t.Errorf("%s: want a 400 refusal, got %s %v %d %v (inspected %v)", name, out.Format, out.Action, out.Status, out.Reasons, rd.seen)
+		}
+	}
+	for name, c := range map[string]struct{ route, body string }{
+		"on a route without protocols": {"", unversioned},
+		"on a chat route":              {"chat", unversioned},
+		"JSON-RPC on an MCP route":     {"mcp", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"lookup","arguments":{}}}`},
+		"no method on an MCP route":    {"mcp", `{"id":7,"params":{"name":"lookup"}}`},
+	} {
+		e, _ := newEngine(t)
+		e.Protocols = routes
+		if out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body)); out.Action != domain.ActionAllow {
+			t.Errorf("%s: action %v, want allow (%v)", name, out.Action, out.Reasons)
+		}
+	}
+}
