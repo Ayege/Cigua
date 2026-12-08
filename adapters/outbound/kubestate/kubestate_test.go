@@ -352,7 +352,8 @@ func (d *decisions) PublishDecisions(_ context.Context, es ...domain.DecisionEve
 }
 
 // An expired runtime quarantine is released for the whole fleet: one release
-// event, the object deleted, and the agent can be quarantined again.
+// event, the object deleted, and the agent can be quarantined again. A
+// hand-made one gets one release event too and stays for its owner (B81).
 func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 	st := newStore(t)
 	clk := &fakes.Clock{T: now}
@@ -364,6 +365,11 @@ func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 	if _, err := a.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident 1", Until: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
+	byHand := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: "by-hand", Namespace: st.Namespace},
+		Spec: v1alpha1.AgentQuarantineSpec{Agent: "spiffe://x/byhand", Reason: "manual", Until: now.Add(time.Minute).Format(time.RFC3339)}}
+	if err := st.Client.Create(context.Background(), byHand); err != nil {
+		t.Fatal(err)
+	}
 	clk.T = now.Add(2 * time.Minute)
 	for range 3 {
 		for _, q := range []*app.Quarantines{a, b} {
@@ -373,17 +379,20 @@ func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 			q.Wait()
 		}
 	}
-	released := 0
+	released := map[string]int{}
 	for _, e := range sink.events {
-		if e.Kind == domain.KindReleased && e.Agent == agent {
-			released++
+		if e.Kind == domain.KindReleased {
+			released[e.Agent]++
 		}
 	}
-	if released != 1 {
-		t.Fatalf("want one release event for the expiry, got %d: %+v", released, sink.events)
+	if released[agent] != 1 || released[byHand.Spec.Agent] != 1 {
+		t.Fatalf("want one release event for each expiry, got %v: %+v", released, sink.events)
 	}
 	if left, _ := st.ListQuarantines(context.Background()); len(left) != 0 {
-		t.Fatalf("expired AgentQuarantine left in the cluster: %+v", left)
+		t.Fatalf("expired AgentQuarantine listed: %+v", left)
+	}
+	if err := st.Client.Get(context.Background(), client.ObjectKeyFromObject(byHand), &v1alpha1.AgentQuarantine{}); err != nil {
+		t.Fatalf("the hand-made AgentQuarantine must stay for its owner: %v", err)
 	}
 	if _, err := b.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "incident 2"}); err != nil {
 		t.Fatal(err)
@@ -394,7 +403,7 @@ func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 }
 
 // Expire deletes only an expired entry the guard wrote: never a renewed one,
-// never a resource made by hand.
+// never a resource made by hand (B81 marks that one, below).
 func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
@@ -418,9 +427,6 @@ func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 	if err := st.Client.Create(ctx, byHand); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := st.Expire(ctx, "spiffe://x/b", later); ok || err != nil {
-		t.Fatalf("a hand-made resource must not be expired by the guard: %v %v", ok, err)
-	}
 	l, err := st.ListQuarantines(ctx)
 	if err != nil || len(l) != 2 {
 		t.Fatalf("both entries must be kept: %+v %v", l, err)
@@ -438,6 +444,52 @@ func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 	}
 	if ok, err := st.Expire(ctx, agent, later); ok || err != nil {
 		t.Fatalf("only one replica expires an entry: %v %v", ok, err)
+	}
+}
+
+// The end of a hand-made AgentQuarantine is recorded by one replica: Expire
+// marks the resource with the end it reached, keeps it for its owner, and
+// List leaves it out until its owner sets another until (B81).
+func TestExpireMarksHandMadeQuarantine(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	agent := "spiffe://x/b"
+	until := now.Add(time.Minute).Format(time.RFC3339)
+	byHand := &v1alpha1.AgentQuarantine{ObjectMeta: metav1.ObjectMeta{Name: "by-hand", Namespace: st.Namespace},
+		Spec: v1alpha1.AgentQuarantineSpec{Agent: agent, Reason: "manual", Until: until}}
+	if err := st.Client.Create(ctx, byHand); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.Expire(ctx, agent, now); ok || err != nil {
+		t.Fatalf("a live quarantine must not be ended: %v %v", ok, err)
+	}
+	later := now.Add(2 * time.Minute)
+	if ok, err := st.Expire(ctx, agent, later); !ok || err != nil {
+		t.Fatalf("expire: %v %v", ok, err)
+	}
+	if ok, err := st.Expire(ctx, agent, later); ok || err != nil {
+		t.Fatalf("only one replica ends a quarantine: %v %v", ok, err)
+	}
+	var got v1alpha1.AgentQuarantine
+	if err := st.Client.Get(ctx, client.ObjectKeyFromObject(byHand), &got); err != nil {
+		t.Fatalf("a hand-made resource must not be deleted by the guard: %v", err)
+	}
+	if got.Spec != byHand.Spec {
+		t.Fatalf("the guard changed the owner's spec: %+v", got.Spec)
+	}
+	if l, err := st.ListQuarantines(ctx); err != nil || len(l) != 0 {
+		t.Fatalf("an ended hand-made quarantine is not listed: %+v %v", l, err)
+	}
+	// Its owner extends it: listed and live again, ended again later.
+	got.Spec.Until = now.Add(10 * time.Minute).Format(time.RFC3339)
+	if err := st.Client.Update(ctx, &got); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := st.ListQuarantines(ctx); err != nil || len(l) != 1 || l[0].Source != "crd" {
+		t.Fatalf("a renewed hand-made quarantine is listed: %+v %v", l, err)
+	}
+	if ok, err := st.Expire(ctx, agent, now.Add(11*time.Minute)); !ok || err != nil {
+		t.Fatalf("expire after renewal: %v %v", ok, err)
 	}
 }
 

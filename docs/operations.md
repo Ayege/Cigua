@@ -215,6 +215,11 @@ cigua agent quarantine --api https://cigua-guard:8080 --agent spiffe://… --rea
 cigua agent release --api https://cigua-guard:8080 --agent spiffe://…   # or delete the AgentQuarantine
 ```
 Both are audited. An agent identity can't quarantine or release itself.
+A quarantine with an `until` (`--until`, or `spec.until` on an
+`AgentQuarantine`) stops applying at that time, and the guard records the
+release in the decision log and the audit log. An `AgentQuarantine` you
+made yourself stays until you delete it; the guard only marks it
+`cigua.dev/expiry-recorded`, so it is not recorded twice.
 With `guard.state: kubernetes`, one `--api` is enough: every replica shares
 the quarantine. With memory state, repeat `--api` for every replica.
 

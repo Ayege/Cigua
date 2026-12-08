@@ -93,10 +93,12 @@ func TestRuntimeQuarantineExpiryIsRecorded(t *testing.T) {
 }
 
 // sharedQuarantines is a ports.QuarantineStore in memory: what two guard
-// replicas share.
+// replicas share. A hand-made entry is never deleted: Expire marks the end
+// it reached and List leaves it out, as kubestate does (B81).
 type sharedQuarantines struct {
 	mu      sync.Mutex
 	entries map[string]domain.Quarantine
+	ended   map[string]time.Time // hand-made entries: the until whose end was recorded
 	expires int
 }
 
@@ -123,10 +125,17 @@ func (s *sharedQuarantines) Expire(_ context.Context, agent string, now time.Tim
 	defer s.mu.Unlock()
 	s.expires++
 	e, ok := s.entries[agent]
-	if !ok || e.Source != "api" || live(e, now) {
+	switch {
+	case !ok || live(e, now) || s.ended[agent].Equal(e.Until):
 		return false, nil
+	case e.Source == "api":
+		delete(s.entries, agent)
+	default:
+		if s.ended == nil {
+			s.ended = map[string]time.Time{}
+		}
+		s.ended[agent] = e.Until
 	}
-	delete(s.entries, agent)
 	return true, nil
 }
 
@@ -135,7 +144,9 @@ func (s *sharedQuarantines) List(context.Context) ([]domain.Quarantine, error) {
 	defer s.mu.Unlock()
 	out := make([]domain.Quarantine, 0, len(s.entries))
 	for _, e := range s.entries {
-		out = append(out, e)
+		if e.Source == "api" || !s.ended[e.Agent].Equal(e.Until) {
+			out = append(out, e)
+		}
 	}
 	return out, nil
 }
@@ -150,7 +161,8 @@ func releases(events []domain.DecisionEvent, agent string) (n int) {
 }
 
 // A quarantine kept in the shared store expires like one kept in memory:
-// one release event for the fleet and the stored entry is deleted.
+// one release event for the fleet and the stored entry is deleted. A
+// resource made by hand is released once too, and kept for its owner (B81).
 func TestStoredQuarantineExpiryIsRecordedOnceAndDeleted(t *testing.T) {
 	clk := &fakes.Clock{T: t0}
 	sink, st := &decisionSink{}, &sharedQuarantines{}
@@ -181,8 +193,8 @@ func TestStoredQuarantineExpiryIsRecordedOnceAndDeleted(t *testing.T) {
 	if n := releases(sink.events, agent); n != 1 {
 		t.Fatalf("want one release event for the expiry across replicas, got %d: %+v", n, sink.events)
 	}
-	if n := releases(sink.events, "spiffe://a/byhand"); n != 0 {
-		t.Fatalf("a hand-made resource is not released by the guard: %+v", sink.events)
+	if n := releases(sink.events, "spiffe://a/byhand"); n != 1 {
+		t.Fatalf("want one release event for the hand-made resource across replicas, got %d: %+v", n, sink.events)
 	}
 	if _, kept := st.entries[agent]; kept {
 		t.Fatal("the expired entry was left in the store")
@@ -469,5 +481,52 @@ func TestQuarantineExpiryIsAudited(t *testing.T) {
 	broken.Wait()
 	if fmt.Sprint(errs) != "[audit]" {
 		t.Fatalf("a record the audit log refused must be reported: %v", errs)
+	}
+}
+
+// The end of a hand-made AgentQuarantine read from the rendered config is
+// recorded once, like a runtime one, and the entry stays for its owner to
+// delete (B81). One that had ended before the guard started is not
+// recorded again; a renewed one is recorded at its new end.
+func TestHandMadeQuarantineExpiryIsRecordedOnce(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &decisionSink{}
+	q := &Quarantines{Clock: clk, Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}}
+	byHand := domain.Quarantine{Agent: "spiffe://a/byhand", Reason: "manual", By: "AgentQuarantine x", Source: "crd", Until: t0.Add(time.Minute)}
+	ended := domain.Quarantine{Agent: "spiffe://a/old", By: "AgentQuarantine y", Source: "crd", Until: t0.Add(-time.Minute)}
+	var mu sync.Mutex
+	src := []domain.Quarantine{byHand, ended}
+	q.SetSource(func() []domain.Quarantine { mu.Lock(); defer mu.Unlock(); return src })
+	if _, ok := q.Get(byHand.Agent); !ok {
+		t.Fatal("not quarantined")
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	for range 3 {
+		if _, ok := q.Get(byHand.Agent); ok {
+			t.Fatal("expired quarantine still applies")
+		}
+		if l := q.List(); len(l) != 0 {
+			t.Fatalf("expired entries listed: %+v", l)
+		}
+		q.Wait()
+	}
+	if n := releases(sink.events, byHand.Agent); n != 1 {
+		t.Fatalf("want one release event for the hand-made quarantine, got %d: %+v", n, sink.events)
+	}
+	if n := releases(sink.events, ended.Agent); n != 0 {
+		t.Fatalf("an end from before the guard started is not this guard's to record: %+v", sink.events)
+	}
+	// Its owner extends it.
+	mu.Lock()
+	src = []domain.Quarantine{{Agent: byHand.Agent, By: byHand.By, Source: "crd", Until: t0.Add(10 * time.Minute)}, ended}
+	mu.Unlock()
+	if _, ok := q.Get(byHand.Agent); !ok {
+		t.Fatal("renewed quarantine does not apply")
+	}
+	clk.T = t0.Add(11 * time.Minute)
+	q.Get(byHand.Agent)
+	q.Wait()
+	if n := releases(sink.events, byHand.Agent); n != 2 {
+		t.Fatalf("want the renewed quarantine's end recorded too, got %d: %+v", n, sink.events)
 	}
 }
