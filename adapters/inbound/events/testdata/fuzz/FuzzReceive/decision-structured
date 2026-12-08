@@ -1,0 +1,5 @@
+go test fuzz v1
+string("application/cloudevents+json")
+string("")
+string("")
+[]byte("{\"specversion\":\"1.0\",\"id\":\"1\",\"type\":\"dev.cigua.decision.v1\",\"source\":\"cigua/guard\",\"time\":\"2026-12-07T10:00:00Z\",\"datacontenttype\":\"application/json\",\"data\":{\"ID\":\"d1\",\"Time\":\"2026-12-07T10:00:00Z\",\"Kind\":\"tool_call\",\"Action\":4,\"Tool\":\"delete_all\",\"Reasons\":[\"tool not allowed\"]}}")

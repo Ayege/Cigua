@@ -1,0 +1,5 @@
+go test fuzz v1
+string("application/cloudevents+json")
+string("")
+string("")
+[]byte("{\"specversion\":\"1.0\",\"id\":\"1\",\"type\":\"dev.cigua.scan.requested.v1\",\"source\":\"test\",\"time\":\"2026-12-07T10:00:00Z\",\"datacontenttype\":\"application/json\",\"data\":{\"kind\":\"model\",\"ref\":\"oci://reg/m@sha256:aa\",\"profile\":\"default\",\"config\":{\"k\":\"v\"}}}")
