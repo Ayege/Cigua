@@ -65,13 +65,39 @@ types: `webhook`, `slack`, `pagerduty`, `cloudevents`, and since ADR-0037:
 |---|---|---|
 | `teams` | Adaptive Card to a Teams workflow webhook | `urlEnv` |
 | `opsgenie` | Opsgenie alert, dedup key as `alias`, priority from severity | `routingKeyEnv` (API key), optional `url` (EU region) |
-| `jira` | Jira issue (REST v2) | `urlEnv` (site), `project`, `issueType` (default Task), `labels`, `headersEnv: {Authorization: ...}` |
-| `github` | GitHub issue | `repo: owner/name`, `labels`, `headersEnv: {Authorization: ...}` |
-| `servicenow` | Incident (Table API), dedup key as `correlation_id` | `urlEnv` (instance), `headersEnv: {Authorization: ...}` |
+| `jira` | Jira issue (REST v2), labelled with its ticket key | `urlEnv` (site), `project`, `issueType` (default Task), `labels`, `headersEnv: {Authorization: ...}` |
+| `github` | GitHub issue, labelled with its ticket key | `repo: owner/name`, `labels`, `headersEnv: {Authorization: ...}` |
+| `servicenow` | Incident (Table API), ticket key as `correlation_id`, dedup key in the description | `urlEnv` (instance), `headersEnv: {Authorization: ...}` |
 
 Alerts carry the rule, counts, the query, the dedup key and a link, never
 prompt or tool content (T170). A rule fires once per cooldown, so a ticket
 channel opens at most one ticket per rule per cooldown.
+
+Jira, GitHub and ServiceNow cannot deduplicate a create, so each ticket is
+filed under a ticket key, `cigua-alert-` and 16 hex characters (a hash of
+the channel name and the dedup key), and the channel looks the key up
+before every create. A create that timed out or got a 5xx, or that a crash
+cut short, is then retried at the next evaluation and finds the ticket
+instead of opening a second one. The lookups:
+
+| Type | Lookup | Account needs |
+|---|---|---|
+| `jira` | `GET /rest/api/2/search/jql?jql=labels = "<key>"`; on 404 (Jira Data Center) `GET /rest/api/2/search` with the same query | Browse projects |
+| `github` | `GET /repos/{owner}/{repo}/issues?labels=<key>&state=all` | read on issues, and push access so GitHub keeps the labels it is sent |
+| `servicenow` | `GET /api/now/table/incident?sysparm_query=correlation_id=<key>` | read on `incident` |
+
+A reply counts only if a ticket in it carries the key. A lookup that fails
+(401, 403, an unreadable reply) stops the create, and the delivery is
+retried like any failure, so an account that can create but not read never
+opens a ticket: grant read access. Limits:
+- Jira Cloud's search is eventually consistent; a retry comes at least
+  30 s after the failed create, which is usually enough.
+- GitHub drops labels when the token has no push access; the lookup then
+  finds nothing, as before this check.
+- GitHub keeps every label it is sent, so the repository gains one
+  `cigua-alert-*` label per ticket. A label is needed only while its
+  firing is retried (at most about 90 minutes), so older ones can be
+  deleted.
 
 ## Agent frameworks (API intercept)
 

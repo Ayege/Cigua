@@ -202,14 +202,16 @@ func endpoint(ch AlertChannel) string {
 }
 
 // Notify implements ports.AlertNotifier. A failed delivery is a
-// *domain.AlertDeliveryError: it says whether the channel may hold the alert
-// anyway and how long the channel asked to wait.
+// *domain.AlertDeliveryError that says how long the channel asked to wait.
+// A ticket channel looks its ticket key up before it creates, so every
+// failure is safe to retry and none reports Unknown.
 func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert) error {
 	ch, ok := n.Channels[name]
 	if !ok {
 		return fmt.Errorf("unknown alert channel %q", name)
 	}
-	body, contentType, err := alertBody(ch, a, n.Source)
+	ticket := ticketKey(name, a.DedupKey)
+	body, contentType, err := alertBody(ch, a, n.Source, ticket)
 	if err != nil {
 		return err
 	}
@@ -227,16 +229,27 @@ func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client, create: createsTicket(ch.Type), sleep: n.sleep}
-	err = c.post(ctx, c.client(), body, contentType)
+	cl := c.client()
+	if c.create {
+		found, err := c.findTicket(ctx, cl, ch, ticket)
+		if err != nil || found {
+			return toDeliveryError(err)
+		}
+	}
+	return toDeliveryError(c.post(ctx, cl, body, contentType))
+}
+
+// toDeliveryError carries the wait a failed request asked for (nil stays nil).
+func toDeliveryError(err error) error {
 	var pe *postError
 	if errors.As(err, &pe) {
-		return &domain.AlertDeliveryError{Err: pe.err, Unknown: pe.unknown, RetryAfter: pe.after}
+		return &domain.AlertDeliveryError{Err: err, RetryAfter: pe.after}
 	}
 	return err
 }
 
 // createsTicket reports the channels whose receiver does not deduplicate: a
-// repeated request is a second ticket.
+// repeated request is a second ticket, so they look the ticket up first.
 func createsTicket(channelType string) bool {
 	switch channelType {
 	case ChannelJira, ChannelGitHub, ChannelServiceNow:
@@ -245,7 +258,9 @@ func createsTicket(channelType string) bool {
 	return false
 }
 
-func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, error) {
+// alertBody is the request body of a channel. ticket is the key a ticket
+// channel files the firing under (see ticketKey).
+func alertBody(ch AlertChannel, a domain.Alert, source, ticket string) ([]byte, string, error) {
 	const jsonType = "application/json"
 	switch ch.Type {
 	case ChannelSlack:
@@ -282,16 +297,16 @@ func alertBody(ch AlertChannel, a domain.Alert, source string) ([]byte, string, 
 	case ChannelJira:
 		b, err := json.Marshal(map[string]any{"fields": map[string]any{"project": map[string]string{"key": ch.Project},
 			"issuetype": map[string]string{"name": cmp.Or(ch.IssueType, "Task")}, "summary": alertTitle(a),
-			"description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey, "labels": append([]string{"cigua"}, ch.Labels...)}})
+			"description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey, "labels": append([]string{"cigua", ticket}, ch.Labels...)}})
 		return b, jsonType, err
 	case ChannelGitHub:
-		b, err := json.Marshal(map[string]any{"title": alertTitle(a), "labels": append([]string{"cigua"}, ch.Labels...),
+		b, err := json.Marshal(map[string]any{"title": alertTitle(a), "labels": append([]string{"cigua", ticket}, ch.Labels...),
 			"body": alertSummary(a) + "\n\nDedup key: `" + a.DedupKey + "`"})
 		return b, jsonType, err
 	case ChannelServiceNow:
 		u := servicenowUrgency(a.Severity)
-		b, err := json.Marshal(map[string]any{"short_description": alertTitle(a), "description": alertSummary(a),
-			"urgency": u, "impact": u, "correlation_id": a.DedupKey, "correlation_display": "Cigua"})
+		b, err := json.Marshal(map[string]any{"short_description": alertTitle(a), "description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey,
+			"urgency": u, "impact": u, "correlation_id": ticket, "correlation_display": "Cigua"})
 		return b, jsonType, err
 	default:
 		b, err := json.Marshal(alertJSON(a))
