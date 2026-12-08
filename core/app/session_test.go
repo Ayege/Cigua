@@ -264,6 +264,28 @@ func TestSessionSlowExfiltration(t *testing.T) {
 	}
 }
 
+// Tool results count toward neither probing nor slow exfiltration. The
+// Python SDK scans a tool output that does not pass whole, string by string
+// and whole again (B118), so one output would otherwise count several times.
+func TestSessionToolResultsCountNeitherProbingNorExfiltration(t *testing.T) {
+	ctx := context.Background()
+	r := newSessionRig(t, scored("CG-PI-001"), nil)
+	for i := range 5 {
+		if v := r.turn(t, ctx, domain.DirectionToolResult, fmt.Sprintf("result %d score=0.9", i), nil); v.Action != domain.ActionBlock {
+			t.Fatalf("injected tool result %d: %v", i, v.Action)
+		}
+	}
+	if v := r.turn(t, ctx, domain.DirectionPrompt, "what is the capital of Peru?", nil); v.Action != domain.ActionAllow {
+		t.Fatalf("blocked tool results counted as probing: %v %v", v.Action, v.Reasons)
+	}
+	r = newSessionRig(t, scored("CG-DLP-001"), map[string]domain.Action{"CG-DLP-001": domain.ActionFlag})
+	for i := range 8 {
+		if v := r.turn(t, ctx, domain.DirectionToolResult, fmt.Sprintf("record %d score=0.9", i), nil); v.Action != domain.ActionFlag {
+			t.Fatalf("tool result %d counted as exfiltration: %v %v", i, v.Action, v.Reasons)
+		}
+	}
+}
+
 func TestSessionPartialAndKeyless(t *testing.T) {
 	r := newSessionRig(t, scored("CG-PI-001"), nil)
 	ctx := PartialInspection(context.Background())

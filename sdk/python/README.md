@@ -132,6 +132,17 @@ where the guard redacts and a notice where it blocks or gives no verdict. An
 output that is not made of JSON values (an object) cannot be changed in place:
 it is inspected whole and withheld unless it passes.
 
+Singling out a string takes more than one scan when the output does not pass:
+the output whole, then each string, then the output again with the changes in
+place, so an instruction split across strings is still seen. The guard records
+the findings of each scan, so such an output shows its findings more than once;
+a tool result counts toward neither probing nor slow exfiltration, which take
+prompts and replies only. There is no option to scan without recording: it
+would let any key test the detectors with nothing in the audit log or the
+session. The LiteLLM guardrail sends the whole conversation on every call, as
+the gateway does: the client holds the history and can change any earlier
+message, so a verdict has to cover everything the model will read.
+
 ```python
 from cigua_sdk.scan import CiguaScan
 from cigua_sdk.integrations.generic import guard_tool

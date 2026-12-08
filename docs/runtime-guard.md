@@ -546,8 +546,11 @@ spec:
   early message stays in every later request with the same score. A steady
   score never trips escalation; a climbing one does. Resent turns (agent
   tool loops) count once.
-- **The lockout ends by itself.** Only blocks by other detections count
-  toward probing, so it lifts when they age out of the block window.
+- **The lockout ends by itself.** Only prompts blocked by other detections
+  count toward probing, so it lifts when they age out of the block window.
+  Tool results count toward neither probing nor slow exfiltration (replies
+  and tool calls), so a poisoned tool result does not lock out the session
+  however often it is blocked or scanned.
 - **Escalation needs sub-threshold scores.** Detectors must report scores
   below their firing threshold: for ml-detectors set `CIGUA_REPORT_FLOOR`
   at or below `floor` (default 0.5). Probing and slow exfiltration work
