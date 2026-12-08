@@ -129,6 +129,7 @@ func FuzzDestinations(f *testing.F) {
 		"https://allowed.com,@evil.com/x", `https:\\evil.com/x`, "//evil.com/x", `https://allowed.com\@evil.com/`,
 		"https://allowed.com;@evil.com/", "https://allowed.com:443@evil.com", "https://[::1]:8080/x",
 		"169.254.169.254/latest", "bücher.de", "evil.zip/x", "https://evil.com/%zz", "https://ALLOWED.com/x",
+		"http://0x7f.1/x", "https://3405803783/", "https://1.2.3.4.5/",
 	} {
 		f.Add(s)
 	}

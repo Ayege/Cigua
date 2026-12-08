@@ -146,6 +146,13 @@ func TestSourceTrust(t *testing.T) {
 		{`https://pypi.org\@pkgs.example.net/simple`, "pkgs.example.net", false, false},
 		{`https://pkgs.example.net\@pypi.org/simple`, "pkgs.example.net", false, false},
 		{"https://pyp%69.org/simple", "pypi.org", false, true},
+		// An IPv4 address in shorthand, octal or hex (B331).
+		{"https://3405803783/simple", "203.0.113.7", true, false},
+		{"https://0xcb.0.0x71.07/simple", "203.0.113.7", true, false},
+		{"http://2130706433/simple", "127.0.0.1", false, false},
+		{"http://0177.1/simple", "127.0.0.1", false, false},
+		{`https://localhost\@3405803783/simple`, "203.0.113.7", true, false},
+		{"https://1.2.3.4.5/simple", "1.2.3.4.5", false, false},
 		{"file:///srv/wheels", "an unparseable URL", false, false},
 		{"git@github.com:acme/widgets.git", "an unparseable URL", false, false},
 	} {

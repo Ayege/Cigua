@@ -27,6 +27,10 @@ The engine, stdlib only (ADR-0003).
   PowerShell, the package managers' runners) and holds the one package-runner
   table (`Launch.Package`) that the agent-config scanner and the filesystem
   inventory share (B333).
+  `app/weburl.go` is the URL reader that flow control, the exfiltration
+  detector and the package guard's source check share; it reads hosts as
+  WHATWG and RFC 3986 clients do, including IPv4 addresses in shorthand,
+  octal or hex (B156, B218, B331).
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
   names the arguments a tool writes to (amendment 5); a privileged call's
