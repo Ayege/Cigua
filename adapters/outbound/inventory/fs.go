@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"sigs.k8s.io/yaml"
+
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -83,10 +85,10 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 			out = append(out, domain.Asset{Kind: domain.AssetAgentsMD, Name: d.Name(), Location: rel, Digest: fileSHA(p)})
 		case strings.HasSuffix(base, ".prompt") || strings.HasSuffix(base, ".prompt.md"):
 			out = append(out, domain.Asset{Kind: domain.AssetPrompt, Name: d.Name(), Location: rel})
-		case base == "mcp.json" || base == "claude_desktop_config.json" || base == ".claude.json" || strings.HasSuffix(base, ".mcp.json"):
-			out = append(out, mcpServers(p, rel)...)
 		case len(watch) > 0 && isManifest(base):
 			out = append(out, packageAssets(p, rel, base, watch)...)
+		case mcpCandidate(p, ext):
+			out = append(out, mcpServers(p, rel, d)...)
 		}
 		return nil
 	})
@@ -125,21 +127,51 @@ func isManifest(base string) bool {
 	return strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt")
 }
 
-// mcpServers lists the servers of an MCP client config with the reader the
-// agent-config scanner uses (app.MCPServers): every client's layout, JSON
-// with comments, and Claude Code's per-project servers in ~/.claude.json
-// (B133).
-func mcpServers(p, rel string) []domain.Asset {
+// maxMCPConfig is the largest file read as an MCP config: the agent-config
+// scanner's limit for any configuration file.
+const maxMCPConfig = 5 << 20
+
+// mcpCandidate reports a file that may be an MCP client config: one of the
+// scanner's names, or a JSON, TOML or YAML file, whose content decides
+// (app.MCPConfigFormat, B328).
+func mcpCandidate(p, ext string) bool {
+	switch ext {
+	case ".json", ".jsonc", ".toml", ".yaml", ".yml":
+		return true
+	}
+	return app.IsMCPConfigName(p)
+}
+
+// mcpServers lists the servers of an MCP client config as the agent-config
+// scanner reads it (B133, B328): picked by the scanner's names or by content
+// (app.MCPConfigFormat), so other JSON, TOML and YAML is never decoded;
+// every client's layout, JSON with comments, Claude Code's per-project
+// servers in ~/.claude.json, Codex TOML and goose YAML.
+func mcpServers(p, rel string, d fs.DirEntry) []domain.Asset {
+	if info, err := d.Info(); err != nil || !info.Mode().IsRegular() || info.Size() > maxMCPConfig {
+		return nil
+	}
 	b, err := os.ReadFile(p) // #nosec G304 -- inventory of the user's tree
 	if err != nil {
 		return nil
 	}
-	doc, err := app.DecodeJSONC(b)
-	if err != nil {
-		return nil
+	var servers map[string]app.MCPServer
+	switch app.MCPConfigFormat(p, b) {
+	case app.MCPJSON:
+		if doc, err := app.DecodeJSONC(b); err == nil {
+			servers = app.MCPServers(doc)
+		}
+	case app.MCPTOML:
+		servers = app.MCPServersTOML(b)
+	case app.MCPYAML:
+		// The scanner's yamlServers: the core has no YAML parser.
+		var doc map[string]any
+		if yaml.Unmarshal(b, &doc) == nil {
+			servers = app.MCPServers(doc)
+		}
 	}
 	var out []domain.Asset
-	for name, s := range app.MCPServers(doc) {
+	for name, s := range servers {
 		props := map[string]string{"config": rel, "transport": "stdio", "command": strings.TrimSpace(s.Command + " " + strings.Join(s.Args, " "))}
 		if s.URL != "" {
 			props["transport"], props["url"] = "http", s.URL

@@ -92,3 +92,53 @@ func FuzzStripJSONC(f *testing.F) {
 		}
 	})
 }
+
+// TestMCPConfigFormat (B328): the agent-config scanner and the inventory
+// pick MCP configs by one name list, and under any other name by a look at
+// the bytes that never decodes a JSON, TOML or YAML file without a server
+// map key. Expected values are hand-built.
+func TestMCPConfigFormat(t *testing.T) {
+	for _, c := range []struct {
+		path, body string
+		want       MCPFormat
+	}{
+		{"repo/.mcp.json", "", MCPJSON},
+		{"repo/tools.mcp.json", "", MCPJSON},
+		{"home/.codeium/windsurf/mcp_config.json", "", MCPJSON},
+		{"home/.roo/MCP_SETTINGS.json", "", MCPJSON},
+		{"home/.gemini/settings.json", "", MCPJSON},
+		{"repo/.vscode/settings.json", "", MCPJSON},
+		{"repo/settings.json", `{"editor.tabSize": 2}`, MCPNone},
+		{"repo/agents.json", `{"mcpServers": {}}`, MCPJSON},
+		{"repo/zed.jsonc", `{"context_servers": {}}`, MCPJSON},
+		{"repo/goose.json", `{"extensions": {}}`, MCPJSON},
+		{"repo/opencode.json", `{"mcp": {}}`, MCPJSON},
+		{"repo/hidden.json", `{"mcp\u0053erver\u0073": {}}`, MCPJSON}, // every key text escaped
+		{"repo/page.json", `{"html": "\u003cb\u003e caf\u00e9"}`, MCPNone},
+		{"repo/package.json", `{"name": "x", "dependencies": {}}`, MCPNone},
+		{"home/.codex/config.toml", "model = \"o4\"\n[mcp_servers.docs]\ncommand = \"npx\"\n", MCPTOML},
+		{"repo/pyproject.toml", "[project]\nname = \"mcp_servers\"\n", MCPNone},
+		{"home/goose/config.yaml", "extensions:\n  gh:\n    cmd: npx\n", MCPYAML},
+		{"repo/ci.yml", "jobs:\n  servers: {}\n", MCPNone}, // not a top-level key
+		{"repo/notes.txt", `{"mcpServers": {}}`, MCPNone},
+	} {
+		if got := MCPConfigFormat(c.path, []byte(c.body)); got != c.want {
+			t.Errorf("MCPConfigFormat(%q) = %d, want %d", c.path, got, c.want)
+		}
+	}
+}
+
+// TestMCPServersTOML: the Codex reader moved from the scanner (B328) keeps
+// string values, arrays and env tables, and drops a table with neither a
+// command nor a URL.
+func TestMCPServersTOML(t *testing.T) {
+	got := MCPServersTOML([]byte("[mcp_servers.docs]\ncommand = \"npx\"\nargs = [\n  \"-y\",\n  'docs-mcp@1.0.0',\n]\n" +
+		"[mcp_servers.docs.env]\nTOKEN = \"x\" # comment\n[mcp_servers.\"remote\"]\nurl = 'https://r.example/mcp'\n[mcp_servers.empty]\nenabled = true\n"))
+	want := map[string]MCPServer{
+		"docs":   {Command: "npx", Args: []string{"-y", "docs-mcp@1.0.0"}, Env: map[string]string{"TOKEN": "x"}},
+		"remote": {URL: "https://r.example/mcp"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

@@ -4,12 +4,94 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 // The MCP client configuration reader the agent-config scanner and the
-// filesystem inventory share (B133): a server the scanner checks is a server
-// the inventory lists, whatever client wrote the file.
+// filesystem inventory share (B133, B328): a server the scanner checks is a
+// server the inventory lists, whatever client wrote the file and whatever
+// it is called.
+
+// mcpConfigNames are the file names MCP clients give their configuration.
+var mcpConfigNames = map[string]bool{".mcp.json": true, "mcp.json": true, "claude_desktop_config.json": true,
+	"mcp_config.json": true, "mcp_settings.json": true}
+
+// IsMCPConfigName reports a file that is an MCP client configuration by its
+// name: .mcp.json and *.mcp.json (Claude Code), mcp.json (Cursor, VS Code),
+// claude_desktop_config.json, mcp_config.json (Windsurf), mcp_settings.json
+// (Cline, Roo Code), and settings.json under .gemini or .vscode. A file
+// under any other name is recognised by content (MCPConfigFormat).
+func IsMCPConfigName(path string) bool {
+	lower := strings.ToLower(filepath.Base(path))
+	if mcpConfigNames[lower] || strings.HasSuffix(lower, ".mcp.json") {
+		return true
+	}
+	return lower == "settings.json" && (strings.Contains(path, ".gemini") || strings.Contains(path, ".vscode"))
+}
+
+// MCPFormat is how a file is read as an MCP client configuration.
+type MCPFormat int
+
+// MCP configuration formats.
+const (
+	MCPNone MCPFormat = iota
+	MCPJSON           // JSON or JSONC: DecodeJSONC, then MCPServers
+	MCPTOML           // a Codex config.toml: MCPServersTOML
+	MCPYAML           // goose config.yaml: the caller decodes it (the core has no YAML parser), then MCPServers
+)
+
+var (
+	// mcpJSONKeys are the JSON text one of MCPServers' keys leaves: "servers",
+	// "mcpServers", "mcp_servers" and "context_servers" end in ervers", and
+	// "extensions" and "mcp" are quoted keys. Without the quotes, they are the
+	// text every key mcpYAMLHint matches holds, which is checked before the
+	// regular expression.
+	mcpJSONKeys = []string{`ervers"`, `"extensions"`, `"mcp"`}
+	mcpYAMLKeys = []string{"ervers", "extensions", "mcp"}
+	// mcpKeyEscape is a \u escape of an ASCII letter: a key hidden from
+	// mcpJSONKeys spells one of its letters that way ("mcp\u0053erver\u0073").
+	// Other escapes (\u003c from Go's encoder, accented letters) do not count,
+	// so JSON with escaped text is not decoded for nothing.
+	mcpKeyEscape = regexp.MustCompile(`\\u00(?:[46][1-9a-fA-F]|[57][0-9aA])`)
+	mcpTOMLHint  = regexp.MustCompile(`(?m)^[ \t]*\[mcp_servers\.`)
+	mcpYAMLHint  = regexp.MustCompile(`(?m)^(extensions|mcpServers|mcp_servers|servers|mcp)[ \t]*:`)
+)
+
+// MCPConfigFormat says whether and how to read a file as an MCP client
+// configuration: by its name (IsMCPConfigName), or under any other name by
+// its extension and a look at its bytes before anything is decoded: JSON or
+// JSONC with the text of a server map key or an escaped letter that may
+// hide one, TOML with an [mcp_servers.NAME]
+// table, YAML with a server map key at the top level. So a tree's other
+// JSON, TOML and YAML files are never decoded. MCPJSON and MCPYAML mean the
+// file may hold servers; MCPServers on the decoded document decides.
+func MCPConfigFormat(path string, b []byte) MCPFormat {
+	if IsMCPConfigName(path) {
+		return MCPJSON
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json", ".jsonc":
+		if containsAny(b, mcpJSONKeys) || mcpKeyEscape.Match(b) {
+			return MCPJSON
+		}
+	case ".toml":
+		if bytes.Contains(b, []byte("mcp_servers")) && mcpTOMLHint.Match(b) {
+			return MCPTOML
+		}
+	case ".yaml", ".yml":
+		if containsAny(b, mcpYAMLKeys) && mcpYAMLHint.Match(b) {
+			return MCPYAML
+		}
+	}
+	return MCPNone
+}
+
+func containsAny(b []byte, subs []string) bool {
+	return slices.ContainsFunc(subs, func(s string) bool { return bytes.Contains(b, []byte(s)) })
+}
 
 // MCPServer is one server entry of an MCP client configuration.
 type MCPServer struct {
@@ -188,4 +270,115 @@ func toStringMap(v any) map[string]string {
 		}
 	}
 	return out
+}
+
+var (
+	tomlSection = regexp.MustCompile(`^\[\s*mcp_servers\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))(\.env|\.headers|\.http_headers)?\s*\]$`)
+	tomlKV      = regexp.MustCompile(`^("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)\s*=\s*(.+)$`)
+	tomlPair    = regexp.MustCompile(`("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')`)
+	tomlString  = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'`)
+)
+
+// MCPServersTOML is a small reader for the [mcp_servers.NAME] tables of a
+// Codex config.toml: string values, string arrays and inline or sub-tables
+// for env and headers. It is not a TOML parser; anything else in the file is
+// ignored.
+func MCPServersTOML(b []byte) map[string]MCPServer {
+	servers := map[string]MCPServer{}
+	name, sub := "", ""
+	lines := strings.Split(string(b), "\n")
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			name, sub = "", ""
+			if m := tomlSection.FindStringSubmatch(line); m != nil {
+				name, sub = m[1]+m[2]+m[3], m[4]
+				if _, ok := servers[name]; !ok {
+					servers[name] = MCPServer{}
+				}
+			}
+			continue
+		}
+		m := tomlKV.FindStringSubmatch(line)
+		if name == "" || m == nil {
+			continue
+		}
+		key, val := tomlUnquote(m[1]), strings.TrimSpace(m[2])
+		// A multi-line array continues until its bracket closes.
+		for strings.HasPrefix(val, "[") && !strings.Contains(val, "]") && i+1 < len(lines) && len(val) < 1<<16 {
+			i++
+			val += " " + strings.TrimSpace(lines[i])
+		}
+		s := servers[name]
+		switch {
+		case sub == ".env":
+			if s.Env == nil {
+				s.Env = map[string]string{}
+			}
+			s.Env[key] = tomlUnquote(val)
+		case sub != "":
+			if s.Headers == nil {
+				s.Headers = map[string]string{}
+			}
+			s.Headers[key] = tomlUnquote(val)
+		case key == "command":
+			s.Command = tomlUnquote(val)
+		case key == "url":
+			s.URL = tomlUnquote(val)
+		case key == "http_headers_helper":
+			s.Helper = tomlUnquote(val)
+		case key == "args":
+			s.Args = tomlArray(val)
+		case key == "env" || key == "headers" || key == "http_headers":
+			pairs := map[string]string{}
+			for _, p := range tomlPair.FindAllStringSubmatch(val, -1) {
+				pairs[tomlUnquote(p[1])] = tomlUnquote(p[2])
+			}
+			if key == "env" {
+				s.Env = pairs
+			} else {
+				s.Headers = pairs
+			}
+		}
+		servers[name] = s
+	}
+	for n, s := range servers {
+		if s.Command == "" && s.URL == "" {
+			delete(servers, n)
+		}
+	}
+	return servers
+}
+
+func tomlArray(v string) []string {
+	var out []string
+	for _, s := range tomlString.FindAllString(v, -1) {
+		out = append(out, tomlUnquote(s))
+	}
+	return out
+}
+
+func tomlUnquote(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) >= 2 && v[0] == '"' {
+		if end := tomlString.FindString(v); end != "" {
+			var s string
+			if json.Unmarshal([]byte(end), &s) == nil {
+				return s
+			}
+			return strings.Trim(end, `"`)
+		}
+	}
+	if len(v) >= 2 && v[0] == '\'' {
+		if end := strings.IndexByte(v[1:], '\''); end >= 0 {
+			return v[1 : 1+end]
+		}
+	}
+	if i := strings.Index(v, " #"); i >= 0 {
+		v = strings.TrimSpace(v[:i])
+	}
+	return v
 }
