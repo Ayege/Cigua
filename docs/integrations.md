@@ -96,6 +96,24 @@ host, such as the Knative broker
 `http://broker-ingress.knative-eventing.svc/...`. A URL with user info stops
 the store at start: put credentials in `headersEnv`.
 
+Because a failed delivery is retried, a receiver that processed a request but
+answered with a timeout or a 5xx can be sent the same firing again. What
+each channel does with a repeat (B103):
+- `pagerduty` (`dedup_key`), `opsgenie` (`alias`) and `cloudevents` (`id`)
+  collapse repeats themselves.
+- `webhook`: the JSON carries `dedup_key`, the same in every attempt and
+  retry of one firing. A receiver should drop a `dedup_key` it has
+  already handled.
+- `slack` and `teams` cannot deduplicate, and an incoming webhook cannot be
+  read back. They are delivered at least once: within one notification a
+  request is repeated only when it certainly never arrived (no
+  connection, a refused certificate, 429), and a timeout or 5xx is
+  retried at the next evaluations. A slow receiver that posted anyway can
+  show the alert again, at most 6 times in all. A missed security alert
+  costs more than a repeated chat line.
+- `jira`, `github` and `servicenow` look their ticket up before each
+  create (below).
+
 Jira, GitHub and ServiceNow cannot deduplicate a create, so each ticket is
 filed under a ticket key, `cigua-alert-` and 16 hex characters (a hash of
 the channel name and the dedup key), and the channel looks the key up

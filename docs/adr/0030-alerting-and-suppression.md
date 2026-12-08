@@ -135,3 +135,16 @@ disagreed whenever a cooldown was set.
   Forgetting a firing would only repeat an alert, never hide one, but the
   refusal makes the dependency visible instead of a surprise after a
   restart (B104).
+- Repeats (B103). A channel that fails is retried within the notification
+  and at later evaluations, so a receiver that processed a request but
+  answered with a timeout or a 5xx is sent the firing again. PagerDuty
+  (`dedup_key`), Opsgenie (`alias`) and CloudEvents (`id`) collapse
+  repeats; the generic webhook carries `dedup_key`, and its receiver is
+  expected to deduplicate on it. Slack and Teams can neither deduplicate
+  nor be read back, so they are now treated like a ticket create within
+  one notification: a request is repeated at once only when it certainly
+  never arrived (no connection, a refused certificate, 429). Across
+  evaluations they stay at least once: a lost alert costs more than a
+  repeated chat message, so a timeout or 5xx is retried with the backoff,
+  at most 6 attempts, instead of being given up as `Unknown`. A burst of
+  three posts within seconds is no longer possible.

@@ -32,9 +32,10 @@ type CloudEvents struct {
 	Client  *http.Client
 	Retries int
 
-	// create: the receiver does not deduplicate (a ticket create), so a
-	// POST is repeated within one call only when it was certainly not
-	// processed. The alert channels look the ticket up before each call.
+	// create: the receiver does not deduplicate (a ticket or a chat
+	// message), so a POST is repeated within one call only when it was
+	// certainly not processed. The ticket channels look the ticket up
+	// before each call.
 	create bool
 	sleep  func(context.Context, time.Duration) error // tests; default sleepCtx
 }

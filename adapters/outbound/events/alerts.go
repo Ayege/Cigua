@@ -204,7 +204,9 @@ func endpoint(ch AlertChannel) string {
 // Notify implements ports.AlertNotifier. A failed delivery is a
 // *domain.AlertDeliveryError that says how long the channel asked to wait.
 // A ticket channel looks its ticket key up before it creates, so every
-// failure is safe to retry and none reports Unknown.
+// failure is safe to retry and none reports Unknown. A chat channel is
+// delivered at least once: a request that may have been processed is not
+// repeated within the notification, but the evaluator retries it (B103).
 func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert) error {
 	ch, ok := n.Channels[name]
 	if !ok {
@@ -228,9 +230,9 @@ func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert)
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client, create: createsTicket(ch.Type), sleep: n.sleep}
+	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client, create: !deduplicates(ch.Type), sleep: n.sleep}
 	cl := c.client()
-	if c.create {
+	if createsTicket(ch.Type) {
 		found, err := c.findTicket(ctx, cl, ch.Type, ticket)
 		if err != nil || found {
 			return toDeliveryError(err)
@@ -248,8 +250,22 @@ func toDeliveryError(err error) error {
 	return err
 }
 
-// createsTicket reports the channels whose receiver does not deduplicate: a
-// repeated request is a second ticket, so they look the ticket up first.
+// deduplicates reports the channels whose receiver collapses a repeated
+// request by key: PagerDuty (dedup_key), Opsgenie (alias), CloudEvents (id)
+// and the generic webhook, whose receiver is asked to deduplicate on
+// dedup_key. On the others a repeated request is a second chat message or
+// ticket, so it is repeated within one notification only when the first
+// certainly never arrived.
+func deduplicates(channelType string) bool {
+	switch channelType {
+	case ChannelWebhook, ChannelPagerDuty, ChannelOpsgenie, ChannelCloudEvents:
+		return true
+	}
+	return false
+}
+
+// createsTicket reports the ticket channels: a repeated request is a second
+// ticket, so they look the ticket up before each create.
 func createsTicket(channelType string) bool {
 	switch channelType {
 	case ChannelJira, ChannelGitHub, ChannelServiceNow:
