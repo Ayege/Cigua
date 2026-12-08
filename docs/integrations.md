@@ -112,8 +112,8 @@ result sent as a plain PROMPT is not recorded.
 |---|---|---|
 | Any Python tool | `@guard_tool(cigua)` (`cigua_sdk.integrations.generic`) | AgentPolicy decides before the call; the result is inspected as TOOL_RESULT. CrewAI, AutoGen/AG2, Semantic Kernel or plain code |
 | LangChain / LangGraph | `CiguaCallbackHandler(cigua)` | prompts, tool messages, tool calls and replies; callbacks cannot rewrite text, so a redact verdict blocks |
-| OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail` | a block trips the guardrail |
-| LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | `pre_call` redacts messages, `post_call` inspects the reply |
+| OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block trips an agent guardrail; the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
+| LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | each call and reply is sent whole (`/v1/scan/message`): text, images, audio, files and the tool calls of a reply, each call decided by the AgentPolicy of the guardrail's `agent` (without one, a guard with AgentPolicies blocks replies that call a tool). `pre_call` and `post_call` redact in place. A streamed reply is held until it ends and inspected whole before the first chunk is sent; one the guard does not pass, or longer than `max_stream_bytes` (4 MiB), fails and sends nothing |
 | Claude Agent SDK | `cigua_hooks(cigua)` | `UserPromptSubmit`, `PreToolUse` (deny), `PostToolUse` (withholds a poisoned tool output); register with `on_failure="block"` so a failing hook blocks |
 
 | LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
@@ -123,6 +123,12 @@ result sent as a plain PROMPT is not recorded.
 | AutoGen / AG2 (classic `ConversableAgent`) | `register(agent, cigua)`, `cigua_reply(cigua)` (`autogen`) | messages before a reply and when sent; tool calls and results on the synchronous path only, so guard the tool functions too. AG2 1.x has a different API and is not covered |
 | autogen-agentchat / autogen-core | `guard_model_client(cigua, client)`, `guard_tool(cigua, tool)` (`autogen`) | model messages and replies (a stream is held until inspected), tool calls and results |
 | goose (AAIF) | configuration, no code: [`examples/goose`](https://github.com/Ayege/Cigua/tree/main/examples/goose) | LLM and remote MCP traffic through `cigua guard --local`; `cigua mcp` tools are advisory. Not run against goose |
+
+The other hooks inspect text: the tool calls a model asks for are decided when
+the tool runs (their tool hooks, or `guard_tool`, call `/v1/toolcall`, which
+inspects the arguments too), and images, audio and files in their messages are
+not inspected. Route such calls through the gateway, or send the message to
+`CiguaScan.scan_message` (`/v1/scan/message`) yourself.
 
 The hooks hold no logic of their own, import no framework, and are tested in
 the repository with stand-ins. The five newest (LlamaIndex, ADK, Semantic

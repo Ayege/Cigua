@@ -1,3 +1,5 @@
+# Written against litellm 1.112.3 (CustomGuardrail, CustomLogger call hooks).
+# https://docs.litellm.ai/docs/proxy/guardrails/custom_guardrail
 """A LiteLLM proxy guardrail.
 
     # litellm config.yaml
@@ -8,49 +10,123 @@
           mode: [pre_call, post_call]
           api_base: http://cigua-guard:8080
           api_key: os.environ/CIGUA_API_KEY
+          agent: spiffe://acme.dev/ns/llm/sa/litellm   # optional
 
-pre_call inspects (and redacts) every message, the text parts of multimodal
-content included; post_call inspects (and redacts) the reply. A redact verdict
-without text blocks. The Scan API takes one text per request, so the texts of
-a call are scanned concurrently, max_concurrency (8) at a time.
+Each call and each reply is sent to the guard whole (/v1/scan/message), in
+the format of the route the client called (chat completions, Responses,
+Anthropic messages), so the guard reads it as the gateway does: text,
+images, audio and files, and the tool calls of a reply (their arguments,
+and the agent's AgentPolicy for each call).
+
+- pre_call: the request's messages (and system), or a Responses call's
+  input and instructions, are inspected; redacted text replaces the
+  original. Other calls (embeddings, images, audio) are not inspected.
+- post_call: the reply is inspected and redacted in place.
+- post_call on a stream (async_post_call_streaming_iterator_hook): the
+  chunks are held back until the stream ends, and the whole reply is
+  inspected before the first chunk reaches the client. LiteLLM runs
+  async_post_call_success_hook on a stream only after it was delivered, so
+  that hook cannot stop one. A stream cannot be redacted: the guard blocks
+  it instead. A stream longer than max_stream_bytes (4 MiB of events) is
+  blocked unread; keep it below the guard's request limit (8 MiB).
+
+agent is the identity whose AgentPolicy decides the tool calls of a reply.
+Without one, a guard that has any AgentPolicy blocks every reply that calls a
+tool (zero trust, CG-AG-004), as the gateway does. route picks the guard's
+SecurityProfile.
+
+A block, a redact verdict without text, and no verdict raise: the call
+fails and nothing of the reply is sent.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import os
-from typing import Any
+from typing import Any, AsyncIterator
 
 from litellm.integrations.custom_guardrail import CustomGuardrail
 
-from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaScan
-from ._scan import scan_all
-from ._text import slots
+from ..scan import CiguaBlocked, CiguaScan, Verdict
+from ._scan import CHAT, as_text, message
+
+# The fields of a model reply: chat and text completions, Responses, Anthropic messages.
+_REPLY = ("choices", "output", "content")
+
+
+def _path(user_api_key_dict: Any) -> str:
+    """The route the client called; it names the message format for the guard."""
+    route = getattr(user_api_key_dict, "request_route", None)
+    return route if isinstance(route, str) and route else CHAT
+
+
+def _request(data: dict, call_type: Any) -> tuple[str, ...]:
+    """The fields of data the model reads (the rest is LiteLLM's own); () for a call that is not a conversation."""
+    if "messages" in data:  # chat completions, Anthropic messages
+        return ("model", "system", "messages")
+    if "responses" in str(call_type):
+        return ("model", "instructions", "input")
+    return ()
+
+
+def _reply(response: Any) -> bool:
+    """response is a model reply, not embeddings, images or audio (speech has content too, as bytes)."""
+    get = response.get if isinstance(response, dict) else lambda k: getattr(response, k, None)
+    return any(isinstance(get(k), list) for k in _REPLY)
+
+
+def _event(chunk: Any) -> str:
+    """One stream chunk as the client reads it: raw SSE text as it is, an object as one data: event."""
+    if isinstance(chunk, bytes):
+        return chunk.decode("utf-8", "replace")
+    if isinstance(chunk, str):
+        return chunk
+    dump = getattr(chunk, "model_dump", None)  # without the empty fields: the stream stays well under the bound
+    return "data: " + as_text(dump(exclude_none=True) if callable(dump) else chunk) + "\n\n"
 
 
 class CiguaGuardrail(CustomGuardrail):
-    def __init__(self, api_base: str | None = None, api_key: str | None = None, max_concurrency: int = 8, **kwargs: Any):
+    def __init__(self, api_base: str | None = None, api_key: str | None = None, max_concurrency: int = 8,
+                 max_stream_bytes: int = 4 << 20, agent: str = "", route: str = "", **kwargs: Any):
+        # max_concurrency is accepted for configs written for earlier versions,
+        # which scanned each text on its own: a call is now one request.
         self.max_concurrency = max_concurrency
+        self.max_stream_bytes = max_stream_bytes
         self.client = CiguaScan(api_base or os.environ.get("CIGUA_API", "http://localhost:8080"),
-                                api_key=api_key or os.environ.get("CIGUA_API_KEY"))
+                                api_key=api_key or os.environ.get("CIGUA_API_KEY"), agent=agent, route=route)
         super().__init__(**kwargs)
 
     async def async_pre_call_hook(self, user_api_key_dict: Any, cache: Any, data: dict, call_type: str) -> dict:
-        found, scans = [], []
-        for m in data.get("messages") or []:
-            role = m.get("role", "")
-            direction = TOOL_RESULT if role in ("tool", "function") else PROMPT
-            attrs = {"role": "system"} if role in ("system", "developer") else None
-            for box, key in slots(m):  # string content, or the text parts of a list
-                found.append((box, key))
-                scans.append((box[key], direction, "", attrs))
-        for (box, key), v in zip(found, await scan_all(self.client, scans, self.max_concurrency)):
-            box[key] = v.apply(box[key])
+        keys = _request(data, call_type)
+        if keys:
+            await asyncio.to_thread(message, self.client, data, "request", _path(user_api_key_dict), keys)
         return data
 
     async def async_post_call_success_hook(self, data: dict, user_api_key_dict: Any, response: Any) -> Any:
-        msgs = [getattr(c, "message", None) for c in getattr(response, "choices", None) or []]
-        msgs = [m for m in msgs if isinstance(getattr(m, "content", None), str) and m.content.strip()]
-        verdicts = await scan_all(self.client, [(m.content, RESPONSE) for m in msgs], self.max_concurrency)
-        for m, v in zip(msgs, verdicts):
-            m.content = v.apply(m.content)
+        if _reply(response):
+            await asyncio.to_thread(message, self.client, response, "response", _path(user_api_key_dict))
         return response
+
+    async def async_post_call_streaming_iterator_hook(self, user_api_key_dict: Any, response: Any,
+                                                      request_data: dict) -> AsyncIterator[Any]:
+        chunks, events, size = [], [], 0
+        async for chunk in response:
+            event = _event(chunk)
+            size += len(event.encode())
+            if size > self.max_stream_bytes:
+                close = getattr(response, "aclose", None)
+                if callable(close):
+                    with contextlib.suppress(Exception):  # stop the upstream; the block below is what counts
+                        await close()
+                raise CiguaBlocked(Verdict(action="block", reasons=[
+                    f"streamed reply longer than {self.max_stream_bytes} bytes: not inspected"]))
+            chunks.append(chunk)
+            events.append(event)
+        if events:
+            v = await asyncio.to_thread(self.client.scan_message, "".join(events), "response",
+                                        _path(user_api_key_dict), "text/event-stream")
+            if not v.passes:
+                raise CiguaBlocked(v)
+        for chunk in chunks:
+            yield chunk

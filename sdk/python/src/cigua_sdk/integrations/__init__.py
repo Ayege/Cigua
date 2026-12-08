@@ -6,8 +6,9 @@ your framework. Importing this package imports no framework.
 
 - generic.guard_tool: decorator for any Python tool function.
 - langchain.CiguaCallbackHandler: LangChain / LangGraph callbacks.
-- openai_agents: input and output guardrails for the OpenAI Agents SDK.
-- litellm_guardrail.CiguaGuardrail: a LiteLLM proxy guardrail.
+- openai_agents: input, output and tool guardrails for the OpenAI Agents SDK.
+- litellm_guardrail.CiguaGuardrail: a LiteLLM proxy guardrail (calls,
+  replies and streamed replies).
 - claude_agent_sdk: UserPromptSubmit, PreToolUse and PostToolUse hooks for
   the Claude Agent SDK.
 - llamaindex: a CallbackManager handler, guard_tools and CiguaQueryEngine.
