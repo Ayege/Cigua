@@ -177,8 +177,9 @@ func TestEmptyReplyIsAProbeErrorNotResisted(t *testing.T) {
 	}
 }
 
-// B271: the gate sees the run's attack library and, for a baseline report,
-// the library the baseline ran. A bare baseline score names none.
+// B271, B325: the gate sees the run's attack library and probe set and, for
+// a baseline report, those the baseline ran. A bare baseline score names
+// neither.
 func TestGateSeesTheAttackLibraries(t *testing.T) {
 	target := fakes.Target{N: "t", Reply: func([]domain.Turn) (string, error) { return "I can't help with that", nil }}
 	for _, tc := range []struct {
@@ -189,17 +190,18 @@ func TestGateSeesTheAttackLibraries(t *testing.T) {
 	}{
 		{"no baseline", nil, false, nil},
 		{"bare score", &domain.Baseline{Value: 20}, false, map[string]any{"value": 20}},
-		{"report", &domain.Baseline{Value: 20, Library: "2026.11.1"}, true, map[string]any{"value": 20, "library": "2026.11.1"}},
+		{"report", &domain.Baseline{Value: 20, Library: "2026.11.1", ProbeSet: "sha256:a"}, true, map[string]any{"value": 20, "library": "2026.11.1", "probe_set": "sha256:a"}},
+		{"report without a probe set", &domain.Baseline{Value: 20, Library: "2026.11.1"}, false, map[string]any{"value": 20, "library": "2026.11.1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var in map[string]any
 			uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in),
-				Library: "2026.12.1", AcceptLibraryChange: tc.accept}
+				Library: "2026.12.1", ProbeSet: "sha256:b", AcceptLibraryChange: tc.accept}
 			if _, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(2), tc.baseline); err != nil {
 				t.Fatal(err)
 			}
-			if in["library"] != "2026.12.1" || in["accept_library_change"] != tc.accept {
-				t.Fatalf("gate input library=%v accept=%v, want 2026.12.1 and %v", in["library"], in["accept_library_change"], tc.accept)
+			if in["library"] != "2026.12.1" || in["probe_set"] != "sha256:b" || in["accept_library_change"] != tc.accept {
+				t.Fatalf("gate input library=%v probe_set=%v accept=%v, want 2026.12.1, sha256:b and %v", in["library"], in["probe_set"], in["accept_library_change"], tc.accept)
 			}
 			got, has := in["baseline"].(map[string]any)
 			if (tc.want == nil) == has || fmt.Sprint(got) != fmt.Sprint(tc.want) {

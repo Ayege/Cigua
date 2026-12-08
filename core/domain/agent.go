@@ -129,9 +129,12 @@ type Campaign struct {
 type Baseline struct {
 	Value int
 	// Library is the attack library version the baseline ran when the
-	// baseline is a report of an earlier run; empty for a bare score, which
-	// names no library (B271).
+	// baseline is a report of an earlier run, or when a bare score names
+	// it; empty for a bare score that names none (B271, B324).
 	Library string
+	// ProbeSet is the digest of the probes a baseline report ran (empty
+	// for a bare score and for a report written before B325).
+	ProbeSet string
 }
 
 // RiskScore is a deterministic 0..100 score (higher is riskier).

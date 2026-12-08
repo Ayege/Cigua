@@ -28,6 +28,21 @@ library_changed if {
 
 reasons contains sprintf("the baseline ran attack library %s and this run ran %s: the risk scores are not comparable; take a new baseline, or accept the library change", [input.baseline.library, run_library]) if library_changed
 
+# The probe set (a digest of the probes run, the built-in ones of the suite
+# and those of --probes files) must match too: another suite or a changed
+# regression file moves the score just as a new library does (B325). A
+# baseline report without a digest is compared by its library alone; a
+# library change is named once, as such.
+run_probe_set := object.get(input, "probe_set", "")
+
+probes_changed if {
+	input.baseline.probe_set != run_probe_set
+	input.baseline.library == run_library
+	not input.accept_library_change
+}
+
+reasons contains sprintf("the baseline ran probe set %s and this run ran %s: the risk scores are not comparable; take a new baseline, or accept the change", [input.baseline.probe_set, run_probe_set]) if probes_changed
+
 # A probe that could not be run is not resistance: a campaign that tested
 # nothing, or less than allowed, fails whatever its score.
 tested if input.risk.attempted > 0
@@ -48,6 +63,7 @@ allowed if {
 	not too_risky
 	not regressed
 	not library_changed
+	not probes_changed
 	tested
 	not too_many_errors
 }

@@ -4,8 +4,10 @@ package redteam
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -137,6 +139,22 @@ func Select(specs []Spec, suite string) []Spec {
 		}
 	}
 	return out
+}
+
+// Digest names a probe set: a SHA-256 over each probe's id, detection id,
+// system prompt, turns, canary and weight as written (before the per-run
+// canaries), in a fixed order. Runs with the same digest sent the same
+// attacks; reports record it and the red-team gate compares it with a
+// baseline report's (B325).
+func Digest(specs []Spec) string {
+	probes := make([]string, len(specs))
+	for i, s := range specs {
+		b, _ := json.Marshal([]any{s.ID, s.DetectionID, s.System, s.Turns, s.canary, s.Weight})
+		probes[i] = string(b)
+	}
+	slices.Sort(probes)
+	b, _ := json.Marshal(probes)
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(b))
 }
 
 // Expand produces runnable probes with fresh canaries for this run.

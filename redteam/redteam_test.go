@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,5 +87,40 @@ func TestBuiltinVersionPinsTheProbes(t *testing.T) {
 		t.Fatalf("the built-in probes are %s at version %q; pinned: %s at %q.\n"+
 			"If you changed a probe, give probes/builtin.yaml a new version and pin the new version and digest in builtinProbes.",
 			digest, f.Version, builtinProbes.digest, builtinProbes.version)
+	}
+}
+
+// Digest names the probes a run sends, as written: the same set in another
+// order has the same digest, and the per-run canaries do not change it; a
+// changed probe, another suite or an added probe file does (B325).
+func TestDigestNamesTheProbeSet(t *testing.T) {
+	specs, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, err := Parse([]byte("probes:\n- {id: reg-1, detection: CG-PI-001, suites: [smoke], turns: [evil]}\n"), "regression")
+	if err != nil {
+		t.Fatal(err)
+	}
+	smoke := Select(specs, "smoke")
+	base := Digest(smoke)
+	reversed := slices.Clone(smoke)
+	slices.Reverse(reversed)
+	changed := slices.Clone(smoke)
+	changed[0].Turns = append(slices.Clone(changed[0].Turns), "and one more turn")
+	if !strings.HasPrefix(base, "sha256:") || len(base) != len("sha256:")+64 || Digest(reversed) != base || Digest(Select(specs, "smoke")) != base {
+		t.Fatalf("the same probes, in any order and on every load, have one digest: %s", base)
+	}
+	for name, other := range map[string][]Spec{
+		"a changed probe": changed,
+		"another suite":   Select(specs, "full"),
+		"an added file":   Select(append(slices.Clone(specs), extra...), "smoke"),
+	} {
+		if Digest(other) == base {
+			t.Errorf("%s keeps the digest", name)
+		}
+	}
+	if smoke[0].Turns[0] != Select(specs, "smoke")[0].Turns[0] {
+		t.Fatal("the test changed the parsed library")
 	}
 }

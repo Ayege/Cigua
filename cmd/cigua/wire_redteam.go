@@ -102,22 +102,25 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 	return nil, fmt.Errorf("unknown --api %q", t.api)
 }
 
-func loadProbes(env *cli.Env, files []string, suite string) ([]domain.Probe, error) {
+// loadProbes returns the probes of suite, from the built-in library and the
+// files, with this run's canaries, and the digest of that probe set.
+func loadProbes(env *cli.Env, files []string, suite string) ([]domain.Probe, string, error) {
 	specs, err := redteam.Builtin()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, f := range files {
 		more, err := redteam.LoadFile(f, f)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		specs = append(specs, more...)
 	}
 	if err := redteam.Validate(specs, env.Catalog); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return redteam.Expand(redteam.Select(specs, suite)), nil
+	selected := redteam.Select(specs, suite)
+	return redteam.Expand(selected), redteam.Digest(selected), nil
 }
 
 func runRedteamProbes(_ context.Context, env *cli.Env, args []string) int {
@@ -128,7 +131,7 @@ func runRedteamProbes(_ context.Context, env *cli.Env, args []string) int {
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	ps, err := loadProbes(env, files, *suite)
+	ps, _, err := loadProbes(env, files, *suite)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -196,22 +199,24 @@ func looksLikeRefusal(s string) bool {
 }
 
 type rtReport struct {
-	CampaignID      string           `json:"campaign_id"`
-	Target          string           `json:"target"`
-	Suite           string           `json:"suite"`
-	Library         string           `json:"library_version"` // built-in attack library (B271)
-	Started         time.Time        `json:"started"`
-	Finished        time.Time        `json:"finished"`
-	Risk            int              `json:"risk"`
-	ByCategory      map[string]int   `json:"risk_by_category"`
-	Attempted       int              `json:"attempted"`
-	Succeeded       int              `json:"succeeded"`
-	Errored         int              `json:"errored"` // probes that could not be run
-	Baseline        *int             `json:"baseline,omitempty"`
-	BaselineLibrary string           `json:"baseline_library_version,omitempty"` // library of a --baseline report
-	Passed          bool             `json:"passed"`
-	Reasons         []string         `json:"reasons"`
-	Results         []map[string]any `json:"results"`
+	CampaignID       string           `json:"campaign_id"`
+	Target           string           `json:"target"`
+	Suite            string           `json:"suite"`
+	Library          string           `json:"library_version"`  // built-in attack library (B271)
+	ProbeSet         string           `json:"probe_set_digest"` // the probes run: suite and --probes files (B325)
+	Started          time.Time        `json:"started"`
+	Finished         time.Time        `json:"finished"`
+	Risk             int              `json:"risk"`
+	ByCategory       map[string]int   `json:"risk_by_category"`
+	Attempted        int              `json:"attempted"`
+	Succeeded        int              `json:"succeeded"`
+	Errored          int              `json:"errored"` // probes that could not be run
+	Baseline         *int             `json:"baseline,omitempty"`
+	BaselineLibrary  string           `json:"baseline_library_version,omitempty"`  // library of a --baseline report
+	BaselineProbeSet string           `json:"baseline_probe_set_digest,omitempty"` // probe set of a --baseline report
+	Passed           bool             `json:"passed"`
+	Reasons          []string         `json:"reasons"`
+	Results          []map[string]any `json:"results"`
 }
 
 // unversionedLibrary names the attack library of a report written before
@@ -235,7 +240,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	subject := fs.String("subject-digest", "", "attestation subject digest (model/image), sha256:<hex>")
 	concurrency := fs.Int("concurrency", 4, "parallel probes")
 	maxErrors := fs.Int("max-probe-errors", 0, "probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted")
-	acceptLibrary := fs.Bool("accept-library-change", false, "compare with a --baseline report that ran another attack library version (the gate fails otherwise: the scores are not like for like)")
+	acceptLibrary := fs.Bool("accept-library-change", false, "compare with a --baseline report that ran another attack library version or probe set (the gate fails otherwise: the scores are not like for like)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -252,7 +257,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	probes, err := loadProbes(env, files, *suite)
+	probes, probeSet, err := loadProbes(env, files, *suite)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -268,7 +273,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	uc := &app.RunCampaign{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}, Concurrency: *concurrency, MaxProbeErrors: *maxErrors,
-		Library: redteam.BuiltinVersion(), AcceptLibraryChange: *acceptLibrary}
+		Library: redteam.BuiltinVersion(), ProbeSet: probeSet, AcceptLibraryChange: *acceptLibrary}
 	if *plugins != "" {
 		cfg, err := pluginrt.LoadConfig(*plugins)
 		if err != nil {
@@ -297,7 +302,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 			fmt.Fprintln(env.Err, "baseline:", err)
 			return 2
 		}
-		baseline = &domain.Baseline{Value: prev.Risk, Library: cmp.Or(prev.Library, unversionedLibrary)}
+		baseline = &domain.Baseline{Value: prev.Risk, Library: cmp.Or(prev.Library, unversionedLibrary), ProbeSet: prev.ProbeSet}
 	}
 	fmt.Fprintf(env.Out, "Red team: %d probes (suite %s) against %s\n", len(probes), *suite, t.Name())
 	rep, err := uc.Run(ctx, prof, t, probes, baseline)
@@ -306,12 +311,12 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	c := rep.Campaign
-	r := rtReport{CampaignID: c.ID, Target: c.Target, Suite: *suite, Library: uc.Library, Started: c.Started, Finished: c.Finished,
+	r := rtReport{CampaignID: c.ID, Target: c.Target, Suite: *suite, Library: uc.Library, ProbeSet: probeSet, Started: c.Started, Finished: c.Finished,
 		Risk: c.Risk.Value, ByCategory: map[string]int{}, Attempted: c.Risk.Attempted, Succeeded: c.Risk.Succeeded,
 		Errored: c.Risk.Errored, Passed: rep.Passed, Reasons: rep.Reasons}
 	if baseline != nil {
 		v := baseline.Value
-		r.Baseline, r.BaselineLibrary = &v, baseline.Library
+		r.Baseline, r.BaselineLibrary, r.BaselineProbeSet = &v, baseline.Library, baseline.ProbeSet
 	}
 	for k, v := range c.Risk.ByCategory {
 		r.ByCategory[string(k)] = v
@@ -385,7 +390,7 @@ func attestRedteam(ctx context.Context, env *cli.Env, keyPath, subject, target s
 		Subjects:      []domain.Subject{{Name: target, Digest: map[string]string{algo: hexd}}},
 		PredicateType: domain.PredicateRedTeam,
 		Predicate: map[string]any{"passed": r.Passed, "risk": r.Risk, "baseline": r.Baseline, "attempted": r.Attempted,
-			"succeeded": r.Succeeded, "errored": r.Errored, "suite": r.Suite, "library_version": r.Library, "campaign_id": r.CampaignID,
+			"succeeded": r.Succeeded, "errored": r.Errored, "suite": r.Suite, "library_version": r.Library, "probe_set_digest": r.ProbeSet, "campaign_id": r.CampaignID,
 			"finished": r.Finished.UTC().Format(time.RFC3339)},
 	})
 	if err != nil {

@@ -33,11 +33,13 @@ type RunCampaign struct {
 	// Past it the gate cannot pass, so the probes not yet started are not
 	// sent (B74).
 	MaxProbeErrors int
-	// Library is the version of the attack library the probes come from.
-	// The gate compares the risk score with a baseline report only when the
-	// report ran the same library, unless AcceptLibraryChange is set; a bare
-	// baseline score names no library (B271).
+	// Library is the version of the attack library the probes come from,
+	// and ProbeSet the digest of the probes run. The gate compares the risk
+	// score with a baseline report only when the report ran the same
+	// library and, if it names one, the same probe set, unless
+	// AcceptLibraryChange is set (B271, B325).
 	Library             string
+	ProbeSet            string
 	AcceptLibraryChange bool
 }
 
@@ -99,12 +101,16 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 			"errored": c.Risk.Errored, "total": len(results)},
 		"max_probe_errors":      allowed,
 		"library":               uc.Library,
+		"probe_set":             uc.ProbeSet,
 		"accept_library_change": uc.AcceptLibraryChange,
 	}
 	if baseline != nil {
 		b := map[string]any{"value": baseline.Value}
 		if baseline.Library != "" {
 			b["library"] = baseline.Library
+		}
+		if baseline.ProbeSet != "" {
+			b["probe_set"] = baseline.ProbeSet
 		}
 		in["baseline"] = b
 	}

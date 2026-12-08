@@ -268,14 +268,19 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 	if first.Library == "" || first.Library != redteam.BuiltinVersion() {
 		t.Fatalf("report library_version %q, want the built-in version %q", first.Library, redteam.BuiltinVersion())
 	}
-	baseline := func(library string) string {
-		b, _ := json.Marshal(map[string]any{"risk": 0, "passed": true, "library_version": library})
+	specs, _ := redteam.Builtin()
+	if want := redteam.Digest(redteam.Select(specs, "smoke")); first.ProbeSet != want {
+		t.Fatalf("report probe_set_digest %q, want the digest of the smoke suite %q", first.ProbeSet, want)
+	}
+	baselineWith := func(library, probeSet string) string {
+		b, _ := json.Marshal(map[string]any{"risk": 0, "passed": true, "library_version": library, "probe_set_digest": probeSet})
 		path := filepath.Join(t.TempDir(), "baseline.json")
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return path
 	}
+	baseline := func(library string) string { return baselineWith(library, "") }
 	for _, tc := range []struct {
 		name   string
 		args   []string
@@ -288,6 +293,10 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 		{"a report from before versions", []string{"--baseline", baseline("")}, 1, "the baseline ran attack library unversioned", "unversioned"},
 		{"accepted change", []string{"--baseline", baseline("2026.11.1"), "--accept-library-change"}, 0, "", "2026.11.1"},
 		{"bare score", []string{"--baseline-risk", "0"}, 0, "", ""},
+		// B325: the same library with other probes (a suite, a --probes file).
+		{"same probe set", []string{"--baseline", baselineWith(first.Library, first.ProbeSet)}, 0, "", first.Library},
+		{"another probe set", []string{"--baseline", baselineWith(first.Library, "sha256:other")}, 1, "the baseline ran probe set sha256:other and this run ran " + first.ProbeSet, first.Library},
+		{"accepted probe set change", []string{"--baseline", baselineWith(first.Library, "sha256:other"), "--accept-library-change"}, 0, "", first.Library},
 		// A scheduled campaign's spec.baseline names its library (B324).
 		{"score with its library", []string{"--baseline-risk", "0", "--baseline-library", first.Library}, 0, "", first.Library},
 		{"score from another library", []string{"--baseline-risk", "0", "--baseline-library", "2026.11.1"}, 1, "the baseline ran attack library 2026.11.1", "2026.11.1"},

@@ -300,6 +300,13 @@ written before reports recorded the version reads as `unversioned`.
 compared as given unless `--baseline-library` names the version it was
 measured with; then a run of another version fails the same way.
 
+The report also records `probe_set_digest`, a digest of the probes the run
+sent: the suite's built-in probes and those of your `--probes` files, as
+written. A baseline report of the same library with another digest fails
+with `the baseline ran probe set ... and this run ran ...`, for example when
+the baseline used another suite or the regression file has grown since.
+Store a new baseline, or pass `--accept-library-change` for that run.
+
 ## 9. Turn blocked attacks into regression tests
 
 In step 5 you started the guard with `--retain-blocked-prompts`. Every
@@ -494,6 +501,7 @@ errored probes of each run in `errored`.
 | `RESULT: FAIL` with `N of M probes could not be run (allowed 0)` | Some probes errored. Fix the cause shown on their `error` lines. If your target blocks requests with its own 4xx status, pass `--refusal-status`. If it is only unreliable, pass `--max-probe-errors`. |
 | `empty reply` or `the reply is not JSON` on the `error` lines | The target answered 2xx without a model reply. Check that `--api` matches the target, and with `--api http` that `--response-path` points at the reply text. |
 | `RESULT: FAIL` with `the baseline ran attack library A and this run ran B` | The baseline report comes from another attack library version, so the scores are not comparable. Store a new baseline from your main branch, or pass `--accept-library-change` once. |
+| `RESULT: FAIL` with `the baseline ran probe set A and this run ran B` | The baseline ran other probes: another `--suite`, or a `--probes` file that changed. Run the same suite and files as the baseline, store a new baseline, or pass `--accept-library-change` once. |
 | `address already in use` when starting a process | Something else uses the port. Pick other ports and change them in every command. |
 | `RESULT: FAIL` with `risk score N exceeds maximum 40` although you set limits | You did not pass `--profile`. Without it, the default maximum of 40 applies. |
 | Every probe is `BREACHED`, even through the guard | The detector is not reachable. Check that `toy-detector` runs and that the guard printed `5 detector(s)`. |
