@@ -16,6 +16,11 @@ GOVULNCHECK_VERSION        ?= v1.10.0
 PROTOC_GEN_GO_VERSION      ?= v1.36.12
 PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
 
+# The toolchain go.mod names: its toolchain line, else its go line. `go
+# install tool@version` picks a toolchain from the tool's own go.mod, and a
+# golangci-lint built by an older Go refuses this module (B228).
+GO_TOOLCHAIN := $(or $(shell sed -n 's/^toolchain //p' go.mod),go$(shell sed -n 's/^go //p' go.mod))
+
 all: ci
 
 build:
@@ -50,8 +55,11 @@ test:
 vet:
 	$(GO) vet ./...
 
+# The linter is rebuilt when it is missing, or was built from another version
+# or by another toolchain than GO_TOOLCHAIN (`go version -m` reads both).
 lint:
-	@test -x bin/tools/golangci-lint || GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	@[ "$$($(GO) version -m bin/tools/golangci-lint 2>/dev/null | awk 'NR==1{t=$$2} $$1=="mod"{v=$$3} END{print t, v}')" = "$(GO_TOOLCHAIN) $(GOLANGCI_LINT_VERSION)" ] || \
+		GOTOOLCHAIN=$(GO_TOOLCHAIN) GOBIN=$(CURDIR)/bin/tools $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	bin/tools/golangci-lint run ./...
 
 arch-lint:
