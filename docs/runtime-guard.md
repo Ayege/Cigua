@@ -366,7 +366,12 @@ that is not acceptable, for example strict DLP. End-to-end test:
 
 `allow`, `flag`, `redact` (spans replaced by `[REDACTED]` inside the original
 JSON; the guard masks the spans itself, never forwards a plugin's redacted
-body, and blocks when a fired detection has no span to mask), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
+body, and blocks when a fired detection has no span to mask; a body the
+agent signed with AWS SigV4, by an `AWS4-` Authorization scheme or
+`X-Amz-Signature` in the query, is blocked instead, since the signature
+covers the body's hash, unless the route injects the credential and the
+guard signs the redacted body itself; see
+[credentials](credentials.md#aws-requests-the-agent-signed), B49), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
 Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).
