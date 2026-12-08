@@ -94,6 +94,14 @@ func (uc *AuditTrail) Append(ctx context.Context, rec domain.AuditRecord) (domai
 	return e, uc.Store.Append(ctx, e)
 }
 
+// Record implements ports.Auditor: Append without the entry.
+func (uc *AuditTrail) Record(ctx context.Context, rec domain.AuditRecord) error {
+	_, err := uc.Append(ctx, rec)
+	return err
+}
+
+var _ ports.Auditor = (*AuditTrail)(nil)
+
 // Checkpoint signs the current chain head.
 func (uc *AuditTrail) Checkpoint(ctx context.Context) (domain.AuditCheckpoint, error) {
 	last, ok, err := uc.Store.Last(ctx)

@@ -108,6 +108,9 @@ type GuardOptions struct {
 	NoReasoningBinding bool
 	ReasoningMaxItems  int
 	ReasoningTTL       time.Duration
+	// Audit is the Phase 20 audit log the Scan API writes; quarantine
+	// releases by expiry are recorded in it too (B82). Nil: none.
+	Audit ports.Auditor
 	// FlowStores, when set, replaces process memory for flow state and plans
 	// with stores every replica shares (cigua-guard -flow-store=jetstream,
 	// ADR-0041). Those stores key the value hashes with the deployment's
@@ -379,7 +382,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Flow:  inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
-	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions}
+	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions, Audit: o.Audit}
 	// Record the releases still queued before the publishers close: in memory
 	// mode they would be lost (B84). The wait is capped so a slow store cannot
 	// hold shutdown; a store entry stays and another replica or the next start

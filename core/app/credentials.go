@@ -43,7 +43,7 @@ type MintCredential struct {
 	Sources map[string]ports.CredentialBroker
 	// Grant authorizes requests. Nil denies every request (SEC-01).
 	Grant   GrantCheck
-	Auditor ports.MintAuditor // required: issuance without audit is refused
+	Auditor ports.Auditor // required: issuance without audit is refused
 	Clock   ports.Clock
 	// MaxTTL caps lifetimes (default and ceiling MaxCredentialTTL).
 	MaxTTL time.Duration

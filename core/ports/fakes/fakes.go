@@ -486,7 +486,7 @@ func (b *Broker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential,
 
 var _ ports.CredentialBroker = (*Broker)(nil)
 
-// Auditor is a fake MintAuditor that keeps records in memory.
+// Auditor is a fake ports.Auditor that keeps records in memory.
 type Auditor struct {
 	mu      sync.Mutex
 	Records []domain.AuditRecord
@@ -503,4 +503,4 @@ func (a *Auditor) Record(_ context.Context, r domain.AuditRecord) error {
 	return nil
 }
 
-var _ ports.MintAuditor = (*Auditor)(nil)
+var _ ports.Auditor = (*Auditor)(nil)

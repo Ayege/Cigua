@@ -36,7 +36,8 @@ type Metrics struct {
 	FlowStoreErrors *prometheus.CounterVec
 	// QuarantineErrors counts kill switch failures (op: list, when the
 	// shared store cannot be read and the last list read stands; expire,
-	// when an expired stored entry could not be ended). None lifts a
+	// when an expired stored entry could not be ended; audit, when the
+	// audit log refused the record of a release by expiry). None lifts a
 	// quarantine (B80).
 	QuarantineErrors *prometheus.CounterVec
 	// PolicyRejected counts policy directory reloads that were refused
@@ -107,7 +108,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		FlowStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_store_errors_total",
 			Help: "Information-flow and plan store failures; each fails closed."}, []string{"op"}),
 		QuarantineErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_quarantine_errors_total",
-			Help: "Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended); none lifts a quarantine."}, []string{"op"}),
+			Help: "Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended; audit: an expiry not in the audit log); none lifts a quarantine."}, []string{"op"}),
 		PolicyRejected: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_policy_bundle_rejected_total",
 			Help: "Policy directory reloads refused (unsigned, signature, contents, rollback, read, compile); the bundles in effect stay."}, []string{"reason"}),
 		PolicyUnsigned: prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_policy_bundles_unsigned",
