@@ -179,7 +179,10 @@ stays memory.
    - refusals of the input (gRPC `InvalidArgument`, `ResourceExhausted`,
      `OutOfRange`);
    - replies that report content as not inspected (`uninspected`,
-     ADR-0046).
+     ADR-0046);
+   - timeouts at a deadline of the caller's that ends before the detector
+     deadline: a request deadline, or a `cigua bench --timeout` shorter
+     than the plugin's latency (B85).
 
    Set `maxInputBytes` to the size the plugin answers within the detector
    deadline (measure it with `cigua bench`). Those calls still fail, and

@@ -36,7 +36,12 @@ moving dependencies of uneven quality.
      2026-12-07 (B181) failures count per cause, and failures the input
      picks (a timeout on content past the plugin's `maxInputBytes`, a
      refused input) never count, so a caller cannot degrade a plugin for
-     everyone by padding requests.
+     everyone by padding requests. Since 2026-12-08 (B85) only a timeout at
+     the detector's own deadline counts: the core marks it
+     (`ports.WithDetectorDeadline`, cause `ports.ErrDetectorDeadline`), and
+     a deadline of the caller's that ends first (a request deadline, or a
+     `cigua bench` timeout, which sets no detector deadline) neither counts
+     nor resets.
 4. **Thin adapters, pushed upstream:**
    - Adapters stay under about 300 lines and hold no detection logic.
    - Cigua offers each upstream project a native implementation of the

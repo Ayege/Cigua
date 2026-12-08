@@ -165,11 +165,15 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	// plugin health. One that ran into the detector deadline does: a hung
 	// plugin must degrade, or every request waits the full deadline for it.
 	// Unless the content was past the plugin's input budget: then the input
-	// caused the timeout (B181). An uninspected report is the input's doing
-	// too (ADR-0046): it neither counts nor resets.
+	// caused the timeout (B181); or a deadline of the caller's ended first
+	// (B85). An uninspected report is the input's doing too (ADR-0046): it
+	// neither counts nor resets.
 	if !errors.Is(ctx.Err(), context.Canceled) {
 		cause := causeOf(err, oversized(ref, len(c.Body)))
-		if err == nil && len(out.Uninspected) > 0 {
+		switch {
+		case cause == causeTimeout && callerDeadline(ctx):
+			cause = causeCaller
+		case err == nil && len(out.Uninspected) > 0:
 			cause = causeInput
 		}
 		g.health.record(name, cause)

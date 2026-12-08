@@ -9,6 +9,8 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Plugin health (ADR-0019): a plugin that fails DegradeAfter calls of one
@@ -25,7 +27,9 @@ import (
 // caller's content too: a timeout on content past the plugin's size budget
 // (padding), and a plugin that refuses the input (InvalidArgument,
 // ResourceExhausted, OutOfRange), which answers at once and so costs no
-// latency to keep calling.
+// latency to keep calling. Nor is a timeout at a deadline of the caller's
+// that ended before the detector's own (B85): a request deadline, or a
+// bench timeout shorter than the plugin's latency.
 type health struct {
 	DegradeAfter int           // default 5
 	ProbeEvery   time.Duration // default 30s
@@ -56,11 +60,12 @@ const (
 	causeReply                           // the reply failed validation (ADR-0046)
 	causeError                           // any other error
 	causeInput                           // the input picked it: never counted
+	causeCaller                          // a deadline of the caller's: never counted
 	numCauses
 )
 
 func (c failureCause) String() string {
-	return [...]string{"none", "timeout", "unavailable", "reply", "error", "input"}[c]
+	return [...]string{"none", "timeout", "unavailable", "reply", "error", "input", "caller"}[c]
 }
 
 // causeOf classifies a call's error. oversized says the content was past
@@ -126,9 +131,20 @@ func (h *health) allow(name string) bool {
 	return false
 }
 
+// callerDeadline reports whether ctx ended at a deadline of the caller's
+// rather than at the detector's own (ports.ErrDetectorDeadline). A context
+// past its deadline ends at once, so it is waited for; one that has not
+// ended means the plugin gave up by itself, which is its doing.
+func callerDeadline(ctx context.Context) bool {
+	if dl, ok := ctx.Deadline(); ok && ctx.Err() == nil && !time.Now().Before(dl) {
+		<-ctx.Done()
+	}
+	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ports.ErrDetectorDeadline)
+}
+
 // record notes a call result by its cause (causeOf).
 func (h *health) record(name string, cause failureCause) {
-	if cause == causeInput {
+	if cause == causeInput || cause == causeCaller {
 		return // neither counts nor resets
 	}
 	h.mu.Lock()

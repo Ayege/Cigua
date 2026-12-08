@@ -270,7 +270,7 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 		go func(i int, name string) {
 			defer wg.Done()
 			deadline := uc.Clock.Now().Add(budget)
-			dctx, cancel := context.WithTimeout(ctx, budget)
+			dctx, cancel := ports.WithDetectorDeadline(ctx, budget)
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
