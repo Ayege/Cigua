@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (alert delivery, 2026-12-07)
+
+- An alert channel URL with user info (`https://user:password@host`) stops
+  the store at start, with an error that names the channel, never quotes the
+  URL, and points to `headersEnv` (B106).
+
+### Fixed (alert delivery, 2026-12-07)
+
+- Alert rules are evaluated four at a time. With N rules whose channels all
+  hang, an evaluation takes about N/4 notification bounds (15 s each)
+  instead of N (B102).
+- Every failed alert delivery attempt is an `alert_delivery_failed` event
+  with the attempts so far and when the next is due. The store reads them
+  back at start, so the backoff and the 6-attempt limit hold across
+  restarts, and a crash-looping store no longer retries once per start
+  without end (B105).
+- Jira, GitHub and ServiceNow look a ticket key up before every create (Jira
+  `search/jql`, or `search` on Data Center; GitHub issues by label;
+  ServiceNow `correlation_id`). A create that timed out or got a 5xx is now
+  retried and finds its ticket instead of being given up, and a crash
+  mid-delivery no longer opens a second ticket (B45, ADR-0030 amendment).
+- Upgrade notes: ticket channels need read access to look tickets up
+  (Browse projects on Jira; issue read on GitHub, plus push access so labels
+  are kept; read on `incident` on ServiceNow), and a failed lookup stops the
+  create. ServiceNow `correlation_id` is now the ticket key
+  `cigua-alert-<16 hex>`, not the dedup key, which moves to the description;
+  Jira and GitHub tickets get a `cigua-alert-*` label (GitHub keeps one label
+  per ticket).
+
 ### Fixed (red teaming, 2026-12-07)
 
 - RedTeamCampaign: `spec.maxProbeErrors` and `spec.refusalStatuses` render
