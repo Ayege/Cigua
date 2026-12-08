@@ -1,11 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 // The Bench checks file names the job's certificate once, as the plugins
@@ -37,5 +43,21 @@ checks:
 	}
 	if _, err := loadBenchChecks(write("tls: {cert: /s/tls.crt}\nchecks: []\n")); err == nil {
 		t.Error("a tls block without key and bundle was accepted")
+	}
+}
+
+// B46: the bench job reads its sink headers like the guard and the worker;
+// a header variable that is named but empty stops it before any check runs.
+func TestBenchCheckSinkHeadersComeFromTheEnvironment(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "checks.yaml")
+	if err := os.WriteFile(cfg, []byte("checks:\n  - {name: a, detector: toy, endpoint: \"toy:50051\", suite: seed, plaintext: true}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(k string) string {
+		return map[string]string{"K_SINK": "http://cigua-siem:8088/events", wiring.SinkHeadersEnv: "Authorization=SIEM_AUTH"}[k]
+	}}
+	if code := newApp().Run(context.Background(), env, []string{"bench", "check", "--config", cfg}); code != 2 || !strings.Contains(out.String(), "SIEM_AUTH is not set") {
+		t.Fatalf("exit %d, want 2 naming the unset variable:\n%s", code, out.String())
 	}
 }

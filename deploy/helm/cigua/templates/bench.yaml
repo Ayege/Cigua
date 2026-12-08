@@ -75,8 +75,13 @@ spec:
               image: {{ include "cigua.image" (list .Values.image .) }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
               args: [bench, check, --config=/etc/cigua/bench/checks.yaml, --out=/tmp/scorecards]
-              {{- with (.Values.bench.sink | default .Values.guard.sink) }}
-              env: [{name: K_SINK, value: {{ . | quote }}}]
+              {{- /* bench.sink with bench.sinkHeaders, else guard.sink with guard.sinkHeaders: headers go only to their own sink. */}}
+              {{- $sink := dict "name" "bench" "sink" .Values.bench.sink "headers" .Values.bench.sinkHeaders }}
+              {{- if and (not .Values.bench.sink) (not .Values.bench.sinkHeaders) }}
+              {{- $sink = dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders }}
+              {{- end }}
+              {{- with include "cigua.sinkEnv" $sink }}
+              env: {{- . | nindent 16 }}
               {{- end }}
               resources: {{- toYaml .Values.bench.resources | nindent 16 }}
               volumeMounts:

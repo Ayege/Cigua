@@ -36,8 +36,8 @@ spec:
             {{- end }}
             - -intel-interval={{ .Values.intel.interval }}
             {{- end }}
-          {{- if .Values.worker.sink }}
-          env: [{name: K_SINK, value: {{ .Values.worker.sink | quote }}}]
+          {{- with include "cigua.sinkEnv" (dict "name" "worker" "sink" .Values.worker.sink "headers" .Values.worker.sinkHeaders) }}
+          env: {{- . | nindent 12 }}
           {{- end }}
           ports: [{name: http, containerPort: 8080}]
           readinessProbe: {httpGet: {path: /healthz, port: http}}

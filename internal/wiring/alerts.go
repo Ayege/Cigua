@@ -55,13 +55,11 @@ func LoadAlerts(path string, getenv func(string) string) ([]domain.AlertRule, *e
 		return nil, nil, fmt.Errorf("alerts %s: %w", path, err)
 	}
 	secret := func(ch, v string) (string, error) {
-		if v == "" {
-			return "", nil
+		s, err := envValue(getenv, v)
+		if err != nil {
+			return "", fmt.Errorf("alerts: channel %s: %w", ch, err)
 		}
-		if s := getenv(v); s != "" {
-			return s, nil
-		}
-		return "", fmt.Errorf("alerts: channel %s: %s is not set", ch, v)
+		return s, nil
 	}
 	chans := &events.AlertChannels{Channels: map[string]events.AlertChannel{}, Source: "cigua/store"}
 	for name, c := range f.Channels {

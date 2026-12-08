@@ -21,7 +21,6 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/events"
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
-	outevents "github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/feedbackfile"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
@@ -83,8 +82,10 @@ func main() {
 	}
 	var pub ports.FindingPublisher
 	if sink := os.Getenv("K_SINK"); sink != "" {
-		pub = &outevents.CloudEvents{Sink: sink, Source: "cigua/worker", Catalog: cat,
-			Product: product}
+		if pub, err = wiring.SinkPublisher(sink, "cigua/worker", os.Getenv, cat, product); err != nil {
+			log.Error("sink", "err", err)
+			os.Exit(1)
+		}
 	} else {
 		log.Warn("K_SINK is not set: findings are not forwarded")
 	}

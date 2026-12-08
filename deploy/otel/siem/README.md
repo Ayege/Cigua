@@ -7,8 +7,10 @@ Cigua code here and no extra binary: only collector components that ship in
 need them.
 
 ```sh
-otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
-helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
+CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
+kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
+helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/events \
+  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization
 ```
 
 `base.yaml` is always first. It holds the `webhook_event` receiver, which
@@ -17,6 +19,34 @@ accepts only senders that present the `Authorization` header in
 `file_storage` extension every exporter queues on (`CIGUA_SIEM_QUEUE_DIR`:
 mount a volume that outlives the pod). Each destination file adds one exporter
 and one pipeline.
+
+The guard, the worker and the Bench job send the header from a Secret:
+`guard.sinkHeaders`, `worker.sinkHeaders` and `bench.sinkHeaders` map a header
+name to a Secret key, for their own `sink` only (B46). The chart passes each
+value in a variable and names them in `CIGUA_SINK_HEADERS_ENV`
+(`Authorization=CIGUA_SINK_HEADER_0`), the way an alert channel's
+`headersEnv` names its variables; outside the chart, set the two variables
+yourself. A publisher stops at start when a named variable is empty or a value
+holds a control character (a trailing newline from `--from-file`).
+
+### Moving the credential out of the sink URL
+
+Before B46 the only way to authenticate a sink was credentials in its URL
+(`http://cigua:$TOKEN@cigua-siem:8088/events`), which Go sends as Basic
+auth. That still works, but the token sits in the Helm values and in every
+release revision. To move it:
+
+1. Create a Secret holding the header value the collector already expects,
+   so the collector does not change:
+   `kubectl create secret generic cigua-siem --from-literal=authorization="Basic $(printf 'cigua:%s' "$TOKEN" | base64)"`.
+2. In one `helm upgrade`, remove `cigua:$TOKEN@` from `guard.sink` (and
+   `worker.sink`, `bench.sink`) and set the matching `sinkHeaders`. A
+   publisher refuses an `Authorization` header next to credentials in its
+   URL, so both cannot linger.
+3. Rotate the token: the old one stays readable in the release history
+   (`helm get values --revision N`, the `sh.helm.release.v1.*` Secrets). Put
+   the new value in the collector's `CIGUA_SIEM_AUTHORIZATION` and the
+   Secret, then restart the publishers, which read the Secret at start.
 
 | File | Destination | Path |
 |---|---|---|

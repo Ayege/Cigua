@@ -8,27 +8,32 @@ SecurityProfile, Rego bundle and detectors. LLM providers have their own page:
 ## SIEM
 
 Cigua emits OCSF findings and decisions as CloudEvents (`guard.sink`,
-`worker.sink`, `store.sink`). The OpenTelemetry Collector (contrib
+`worker.sink`, `bench.sink`). The OpenTelemetry Collector (contrib
 distribution) forwards them; the pipelines are configuration in
 [`deploy/otel/siem/`](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem),
 one file per destination, merged with repeated `--config` flags:
 
 ```sh
-export CIGUA_SIEM_AUTHORIZATION="Basic $(printf 'cigua:%s' "$TOKEN" | base64)"
-otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
-# then point Cigua's sink at the collector, with the same token:
-helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
+CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
+# then point Cigua's sink at the collector, with the header from a Secret:
+kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
+helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/events \
+  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization
 ```
 
 The collector accepts only senders that present the `Authorization` header
-in `CIGUA_SIEM_AUTHORIZATION`, and does not start without it. A sink sends it
-from the user and token in its URL; an alert channel sends it with
-`headersEnv`. The header crosses the network in clear unless the receiver
-has TLS. Events wait on disk until the SIEM has taken them (`file_storage`
-in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the pod) and failed
-exports are retried, so a SIEM outage or a collector restart loses nothing.
-`secops.yaml` and `sentinel.yaml` queue on disk but have no exporter retry
-setting: their clients retry on their own.
+in `CIGUA_SIEM_AUTHORIZATION`, and does not start without it.
+`guard.sinkHeaders`, `worker.sinkHeaders` and `bench.sinkHeaders` send it
+from a Secret key, to their own sink only (B46); outside the chart,
+`CIGUA_SINK_HEADERS_ENV=Authorization=VAR` names the variable that holds it.
+An alert channel sends it with `headersEnv`. Credentials in the sink URL
+still work but put the token in the Helm values; the [SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#moving-the-credential-out-of-the-sink-url)
+says how to move them. The header crosses the network in clear unless the
+receiver has TLS. Events wait on disk until the SIEM has taken them
+(`file_storage` in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the
+pod) and failed exports are retried, so a SIEM outage or a collector restart
+loses nothing. `secops.yaml` and `sentinel.yaml` queue on disk but have no
+exporter retry setting: their clients retry on their own.
 
 | SIEM | File | Path |
 |---|---|---|

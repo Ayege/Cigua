@@ -18,7 +18,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
-	"github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
@@ -50,8 +49,11 @@ type GuardOptions struct {
 	// RegressionFile, when set, retains blocked prompts as red-team regression
 	// probes (opt-in: stores attack payloads).
 	RegressionFile string
-	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint).
-	Sink    string
+	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint),
+	// with the headers SinkHeadersEnv names (SinkPublisher).
+	Sink string
+	// Getenv resolves the sink's header variables (nil: os.Getenv).
+	Getenv  func(string) string
 	Version string
 	// IntelDir is the threat-intel cache (`cigua intel sync`) used by the
 	// built-in package detector (CG-CODE-002). Empty: typosquat checks only.
@@ -579,8 +581,14 @@ func publishers(o GuardOptions, cat *domain.Catalog) (guardPublishers, error) {
 	var fs findingstore.TeeFindings
 	var ds findingstore.TeeDecisions
 	if o.Sink != "" {
-		ce := &events.CloudEvents{Sink: o.Sink, Source: "cigua/guard", Catalog: cat,
-			Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: o.Version}}
+		getenv := o.Getenv
+		if getenv == nil {
+			getenv = os.Getenv
+		}
+		ce, err := SinkPublisher(o.Sink, "cigua/guard", getenv, cat, ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: o.Version})
+		if err != nil {
+			return p, err
+		}
 		fs, ds = append(fs, ce), append(ds, ce)
 	}
 	if o.StoreDir != "" {

@@ -191,6 +191,13 @@ guard:
   # (the agent never holds it). Example: [{route: crm, audience: api.crm.example}]
   credentialRoutes: []
   sink: ""           # CloudEvents sink for findings (Knative Broker URL)
+  # Headers sent with every event to guard.sink, each value from a key of a
+  # Secret (B46): {Header: {secret: NAME, key: KEY}}. For the SIEM collector
+  # (deploy/otel/siem): {Authorization: {secret: cigua-siem, key: authorization}}.
+  # Use this, not user:password in the sink URL, which puts the credential in
+  # the Helm values; the guard refuses an Authorization header next to URL
+  # credentials. Needs guard.sink: the headers never go to the store.
+  sinkHeaders: {}
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
   # NetworkPolicy (with networkPolicies.enabled). ext_proc (9002) carries and
   # decides every request, so only the gateway's proxies may open it; any
@@ -230,6 +237,7 @@ worker:
     tag: ""
     digest: ""
   sink: ""
+  sinkHeaders: {}    # headers for worker.sink, from Secrets (as guard.sinkHeaders)
   # NetworkPolicy (with networkPolicies.enabled): pods in the release
   # namespace may deliver events; add the namespace that delivers them (the
   # Knative broker) and where K_SINK points if it is outside the namespace.
@@ -374,8 +382,9 @@ intel:
 
 # Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the
 # running detector plugins. A failed gate publishes a bench_regression
-# decision event to `sink` (default guard.sink); add an alert rule on the
-# `bench-regressions` view (store.alerts) to be told. Suites shipped in the
+# decision event to `sink` with `sinkHeaders` (default guard.sink with
+# guard.sinkHeaders); add an alert rule on the `bench-regressions` view
+# (store.alerts) to be told. Suites shipped in the
 # image are under /usr/share/cigua/datasets and baselines under
 # /usr/share/cigua/scorecards; site suites go in suitesConfigMap
 # (mounted at /etc/cigua/bench/suites). With plugins.tls a check reaches
@@ -386,6 +395,7 @@ bench:
   schedule: "17 3 * * *"
   activeDeadlineSeconds: 3600
   sink: ""
+  sinkHeaders: {}       # headers for bench.sink, from Secrets (as guard.sinkHeaders)
   suitesConfigMap: ""   # e.g. a ConfigMap holding feedback.yaml from `cigua feedback export`
   egressTo: []
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
