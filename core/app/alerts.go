@@ -442,7 +442,8 @@ func (uc *Alerts) alert(r domain.AlertRule, view domain.View, q domain.Query, no
 // Reason prefixes of the alert events: they name the firing, its counts and
 // the channels, and for a failed attempt that is retried the attempts so far
 // and when the next is due. restore reads them back, so they are a stored
-// format.
+// format. A failed attempt's error text comes last, after reasonError, so it
+// never reads as a marker (B327).
 const (
 	reasonRule        = "rule "
 	reasonRecords     = " records"
@@ -454,7 +455,18 @@ const (
 	reasonRetry       = "retry: "
 	reasonAttempts    = "attempts: "
 	reasonNext        = "next: "
+	reasonError       = "error: "
 )
+
+// storedReasons are the reasons of an alert event that may hold a marker.
+// A failed attempt's event written before B327 ends with the bare error
+// text, which could start like a marker, so that last reason is left out.
+func storedReasons(e domain.DecisionEvent) []string {
+	if e.Kind != domain.KindAlertDeliveryFailed || len(e.Reasons) == 0 || reasonValues(e, reasonError) != nil {
+		return e.Reasons
+	}
+	return e.Reasons[:len(e.Reasons)-1]
+}
 
 // reasonValues returns what follows prefix in the event's reasons.
 func reasonValues(e domain.DecisionEvent, prefix string) []string {
@@ -523,6 +535,7 @@ func (uc *Alerts) restore(ctx context.Context, now time.Time) error {
 	})
 	firings := map[string]*firing{}
 	for _, e := range events {
+		e.Reasons = storedReasons(e)
 		key := reasonValue(e, reasonDedup)
 		r, ok := rules[domain.DedupKeyRule(key)]
 		if !ok {
@@ -671,7 +684,7 @@ func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, no
 			why := "failed attempt " + strconv.Itoa(d.attempts) + " of " + strconv.Itoa(alertDeliveryAttempts) +
 				", retried from " + d.next.UTC().Format(time.RFC3339)
 			events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDeliveryFailed, Time: now,
-				Reasons: slices.Concat([]string{"rule " + r.Name + ": channel " + ch + " " + why, key}, retryReasons(ch, d), []string{err.Error()})})
+				Reasons: slices.Concat([]string{"rule " + r.Name + ": channel " + ch + " " + why, key}, retryReasons(ch, d), []string{reasonError + err.Error()})})
 			continue
 		}
 		delete(f.pending, ch)
@@ -683,7 +696,7 @@ func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, no
 		}
 		errs = append(errs, fmt.Errorf("channel %s: %s", ch, why))
 		events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDeliveryFailed, Time: now,
-			Reasons: []string{"rule " + r.Name + ": channel " + ch + " " + why, key, reasonFailed + ch, err.Error()}})
+			Reasons: []string{"rule " + r.Name + ": channel " + ch + " " + why, key, reasonFailed + ch, reasonError + err.Error()}})
 	}
 	uc.mu.Unlock()
 	if first {
