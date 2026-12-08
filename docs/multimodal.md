@@ -24,9 +24,14 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 | Any JSON | any `data:` URL, and any base64 string of 512+ characters that does not decode to text |
 | Uploads (not JSON) | each binary file of a `multipart/form-data` body, and a raw binary body (`application/octet-stream`, an image) on a route the guard reads as text ([runtime-guard.md](runtime-guard.md), B150) |
 
-- A payload whose bytes decode to text is inspected as text directly, unless
-  its declared type is binary (an image labeled `text/plain` is still an
-  image: the sniffed type wins).
+- A payload whose bytes decode to text is inspected as text directly,
+  whatever type it declares. Under a binary type (an SVG, an ASCII PDF) it
+  is also a part for the extractor, as an upload is (B62). Binary bytes
+  labeled `text/plain` are still an image: the sniffed type wins.
+- A typed string that does not decode, or a short one (under 512
+  characters) that decodes to no format a content sniffer knows, is
+  inspected as written too: valid base64 is not proof of a payload (B62).
+  A real image, however small, is not.
 - At most 32 parts per message; the rest are unresolved.
 - Extracted text is inspected in the direction of the part (a screenshot in
   a tool result is `TOOL_RESULT`). It cannot be redacted, so a redaction

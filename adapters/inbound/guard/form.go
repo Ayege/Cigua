@@ -156,27 +156,14 @@ func (p *parsed) formText(s string) {
 	}
 }
 
-// addPayload adds one uploaded value. Text is inspected as text, with the
-// strings a JSON reader decodes from it; anything else is a part for the
-// extractors and is never fed to text detectors. Text under a binary media
-// type is both, so a label neither hides text from the detectors nor keeps
-// a document from its extractor. Nothing here can be written back, so a
-// redaction of an upload blocks.
+// addPayload adds one uploaded value as decoded bytes (addDecoded): text,
+// with the strings a JSON reader decodes from it, a part, or both. Nothing
+// here can be written back, so a redaction of an upload blocks.
 func (p *parsed) addPayload(mediaType string, data []byte) error {
-	if len(data) == 0 {
+	if len(data) == 0 || !p.addDecoded(domain.DirectionPrompt, "", mediaType, data) {
 		return nil
 	}
-	text := isText(data)
-	if text {
-		p.segments = append(p.segments, segment{dir: domain.DirectionPrompt, text: string(data)})
-		if err := p.addJSONText(domain.DirectionPrompt, data); err != nil {
-			return err
-		}
-	}
-	if !text || binaryMedia(mediaType) {
-		p.addPart(domain.Part{Direction: domain.DirectionPrompt, MediaType: mediaType, Data: data})
-	}
-	return nil
+	return p.addJSONText(domain.DirectionPrompt, data)
 }
 
 // formPair is one pair of a query string or a urlencoded form.

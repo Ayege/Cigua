@@ -215,3 +215,20 @@ leave generic JSON APIs working.
   Remaining: short tokens in the provider's envelope (a `tool_call_id`, a
   `model`) and in LLM provider streams are still skipped. Test:
   `TestConstantsInDataAreInspected`.
+- **§5, text under a media label (B62).** In a block that declares a media
+  type, any base64-valid string of 8 or more characters was a payload, and
+  bytes that decoded to text under a binary type (`image/png`,
+  `image/svg+xml`) went only to the extractor. Text sniffs as
+  `text/plain`, for which no extractor is registered, so it was an
+  unresolved part, flagged in prompts but never inspected; an SVG went to
+  an image extractor, which renders it but does not read its source.
+  Decoded text now always reaches the text detectors, and under a binary
+  type it is a part too, as a multipart upload already was (`addDecoded`,
+  shared by both). A typed string that does not decode (a `data:` URL
+  whose payload is not base64), or one under 512 characters that decodes
+  to no format `http.DetectContentType` knows, is also inspected as
+  written, without a setter, so a redaction of it blocks. Remaining: a
+  short string whose decoding starts with a known magic number is a part
+  only, left to the extractor; one the extractor cannot read is unresolved
+  (flagged in prompts, blocked in tool calls and results). Test:
+  `TestTypedMediaWithTextIsInspectedAsText`.
