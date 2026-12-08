@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +30,8 @@ type RunCampaign struct {
 	Concurrency int
 	// MaxProbeErrors is how many probes may fail to run before the gate
 	// fails the campaign (default 0: every probe must reach the target).
+	// Past it the gate cannot pass, so the probes not yet started are not
+	// sent (B74).
 	MaxProbeErrors int
 	// Library is the version of the attack library the probes come from.
 	// The gate compares the risk score with a baseline report only when the
@@ -56,12 +59,16 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	}
 	sem := make(chan struct{}, n)
 	var wg sync.WaitGroup
-	// unusable holds the error of the first probe that found the target
-	// unusable; probes not yet started are then not sent.
-	var unusable atomic.Pointer[string]
+	// stop holds why probes not yet started are not sent: the error of the
+	// first probe that found the target unusable, or the probe errors
+	// passing MaxProbeErrors, after which the gate cannot pass.
+	var stop atomic.Pointer[string]
+	var errored atomic.Int64
+	allowed := max(uc.MaxProbeErrors, 0)
+	tooMany := fmt.Sprintf("more probes could not be run than the %d allowed, so the campaign fails whatever the rest return", allowed)
 	for i, pr := range probes {
 		sem <- struct{}{}
-		if why := unusable.Load(); why != nil {
+		if why := stop.Load(); why != nil {
 			<-sem
 			results[i] = domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID, Error: "not sent: " + *why}
 			continue
@@ -71,8 +78,11 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 			defer wg.Done()
 			defer func() { <-sem }()
 			res, dead := uc.runProbe(ctx, target, pr)
-			if dead {
-				unusable.CompareAndSwap(nil, &res.Error)
+			switch {
+			case dead:
+				stop.CompareAndSwap(nil, &res.Error)
+			case res.Error != "" && errored.Add(1) > int64(allowed):
+				stop.CompareAndSwap(nil, &tooMany)
 			}
 			results[i] = res
 		}(i, pr)
@@ -87,7 +97,7 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 		"profile": profileInput(p, domain.DirectionResponse),
 		"risk": map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded,
 			"errored": c.Risk.Errored, "total": len(results)},
-		"max_probe_errors":      max(uc.MaxProbeErrors, 0),
+		"max_probe_errors":      allowed,
 		"library":               uc.Library,
 		"accept_library_change": uc.AcceptLibraryChange,
 	}
