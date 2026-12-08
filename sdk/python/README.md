@@ -241,9 +241,13 @@ first chunk is sent. The client then gets the reply at once, at the end
 (LiteLLM's SSE keepalive pings keep the connection open meanwhile). A stream
 the guard does not pass, or longer than `max_stream_bytes` (4 MiB of events,
 a `litellm_params` key), fails and sends nothing; keep the bound below the
-guard's request limit (8 MiB by default). The guard has no incremental scan,
-so releasing a stream in windows would mean rescanning it whole for each
-window. `max_concurrency` is still accepted but no longer used: a call is one
+guard's request limit (8 MiB by default). The guardrail does not release a
+stream in windows itself: whether a reply may reach the client before it ends
+is the profile's choice (`streaming.mode`, buffered by default, ADR-0031),
+which the Scan API does not tell a client; and the gateway inspects its
+windows as partial passes that record nothing until the final one, which no
+Scan API call can ask for (a caller that could would keep its scans out of
+session assessment). `max_concurrency` is still accepted but no longer used: a call is one
 request.
 
 A block, or a redact verdict without a replacement text, raises LiteLLM's
