@@ -5,6 +5,7 @@ package argo
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -111,6 +112,16 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	}
 	if s.Baseline != nil {
 		args = append(args, "--baseline-risk", fmt.Sprint(*s.Baseline))
+	}
+	if s.MaxProbeErrors > 0 {
+		args = append(args, "--max-probe-errors", strconv.Itoa(s.MaxProbeErrors))
+	}
+	if len(s.RefusalStatuses) > 0 {
+		codes := make([]string, len(s.RefusalStatuses))
+		for i, n := range s.RefusalStatuses {
+			codes[i] = strconv.Itoa(n)
+		}
+		args = append(args, "--refusal-status", strings.Join(codes, ","))
 	}
 	container := map[string]any{
 		"image":   cmp.Or(s.Image, DefaultImage),

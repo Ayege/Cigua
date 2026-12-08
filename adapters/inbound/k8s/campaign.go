@@ -255,7 +255,8 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	for _, r := range runs {
 		if rep, err := parseReport(r.report); err == nil {
 			history = recordRun(history, v1alpha1.CampaignRun{Finished: metav1.NewTime(r.finished), Generation: c.Generation,
-				RiskScore: min(max(rep.Risk, 0), 100), Passed: rep.Passed, Attempted: rep.Attempted, Succeeded: rep.Succeeded})
+				RiskScore: min(max(*rep.Risk, 0), 100), Passed: *rep.Passed, Attempted: rep.Attempted, Succeeded: rep.Succeeded,
+				Errored: rep.Errored})
 		}
 	}
 	cond := metav1.Condition{Type: lastRunCondition, ObservedGeneration: c.Generation}
@@ -264,11 +265,11 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	if rep, err := parseReport(latest.report); err != nil {
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "NoReport", "workflow "+latest.phase+" without a readable report"
 	} else {
-		c.Status.RiskScore, c.Status.Passed = &rep.Risk, &rep.Passed
-		c.Status.Attempted, c.Status.Succeeded = rep.Attempted, rep.Succeeded
+		c.Status.RiskScore, c.Status.Passed = rep.Risk, rep.Passed
+		c.Status.Attempted, c.Status.Succeeded, c.Status.Errored = rep.Attempted, rep.Succeeded, rep.Errored
 		cond.Status, cond.Reason = metav1.ConditionTrue, "Reported"
-		if !rep.Passed {
-			cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "GateFailed", fmt.Sprintf("risk score %d failed the gate", rep.Risk)
+		if !*rep.Passed {
+			cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "GateFailed", fmt.Sprintf("risk score %d failed the gate", *rep.Risk)
 		}
 	}
 	lr := metav1.NewTime(latest.finished)
@@ -278,17 +279,26 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 }
 
 // campaignReport is the part of a run's "report" output the status keeps.
+// Risk and Passed are required.
 type campaignReport struct {
-	Risk      int  `json:"risk"`
-	Passed    bool `json:"passed"`
-	Attempted int  `json:"attempted"`
-	Succeeded int  `json:"succeeded"`
+	Risk      *int  `json:"risk"`
+	Passed    *bool `json:"passed"`
+	Attempted int   `json:"attempted"`
+	Succeeded int   `json:"succeeded"`
+	Errored   int   `json:"errored"`
 }
 
+// parseReport reads a run's report. Valid JSON without a risk score or a
+// verdict ({} or null) is no report, not a failed gate with risk 0 (B113).
 func parseReport(s string) (campaignReport, error) {
 	var rep campaignReport
-	err := json.Unmarshal([]byte(s), &rep)
-	return rep, err
+	if err := json.Unmarshal([]byte(s), &rep); err != nil {
+		return rep, err
+	}
+	if rep.Risk == nil || rep.Passed == nil {
+		return rep, errors.New("the report has no risk or passed field")
+	}
+	return rep, nil
 }
 
 // maxRecentRuns bounds status.recentRuns (the CRD's maxItems).

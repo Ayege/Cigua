@@ -154,14 +154,15 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 	base := 10
 	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "ai", UID: "u2", Generation: 1}, Spec: v1alpha1.RedTeamCampaignSpec{
 		Target: "http://chat.ai.svc/v1", Model: "m", Schedule: "0 2 * * *", Suites: []string{"full"}, Baseline: &base,
-		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}, JudgePluginsConfigMap: "judges"}}
+		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}, JudgePluginsConfigMap: "judges",
+		MaxProbeErrors: 2, RefusalStatuses: []int{422, 451}}}
 	finished := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow",
 		"metadata": map[string]any{"name": "cigua-rt-nightly-123", "namespace": "ai", "labels": map[string]any{"cigua.dev/campaign": "nightly"},
 			"annotations": map[string]any{GenerationAnnotation: "1"}},
 		"status": map[string]any{"phase": "Failed", "finishedAt": "2026-12-01T02:10:00Z", "nodes": map[string]any{
 			"n1": map[string]any{"outputs": map[string]any{"parameters": []any{map[string]any{"name": "report",
-				"value": `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`}}}}}},
+				"value": `{"risk":64,"passed":false,"attempted":22,"succeeded":14,"errored":2}`}}}}}},
 	}}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(c, finished).WithStatusSubresource(c).Build()
 	r := &RedTeamCampaignReconciler{Client: cl, Namespaces: []string{"ai"}}
@@ -174,7 +175,8 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 		t.Fatalf("CronWorkflow not created: %v", err)
 	}
 	b, _ := json.Marshal(cw.Object)
-	for _, want := range []string{`"schedules":["0 2 * * *"]`, `"--baseline-risk","10"`, `"secretKeyRef":{"key":"key","name":"llm"}`, `/etc/cigua/plugins/plugins.yaml`} {
+	for _, want := range []string{`"schedules":["0 2 * * *"]`, `"--baseline-risk","10"`, `"secretKeyRef":{"key":"key","name":"llm"}`, `/etc/cigua/plugins/plugins.yaml`,
+		`"--max-probe-errors","2"`, `"--refusal-status","422,451"`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("CronWorkflow missing %s", want)
 		}
@@ -183,6 +185,10 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 	_ = cl.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "nightly"}, &cur)
 	if cur.Status.RiskScore == nil || *cur.Status.RiskScore != 64 || *cur.Status.Passed || cur.Status.Conditions[0].Reason != "GateFailed" {
 		t.Fatalf("status not updated from the workflow report: %+v", cur.Status)
+	}
+	// B41: the errored probes are part of the result, in status and history.
+	if cur.Status.Attempted != 22 || cur.Status.Errored != 2 || len(cur.Status.RecentRuns) != 1 || cur.Status.RecentRuns[0].Errored != 2 {
+		t.Fatalf("status must show the errored probes: %+v", cur.Status)
 	}
 }
 

@@ -202,7 +202,7 @@ func (e *campaignEnv) create(obj client.Object) {
 func (e *campaignEnv) wantNoResult(when string) {
 	e.t.Helper()
 	c := e.campaign()
-	if c.Status.Passed != nil || c.Status.RiskScore != nil || c.Status.Attempted != 0 || c.Status.Succeeded != 0 {
+	if c.Status.Passed != nil || c.Status.RiskScore != nil || c.Status.Attempted != 0 || c.Status.Succeeded != 0 || c.Status.Errored != 0 {
 		e.t.Fatalf("%s: status shows a result that no run of generation %d produced: passed=%v risk=%v attempted=%d",
 			when, c.Generation, c.Status.Passed, c.Status.RiskScore, c.Status.Attempted)
 	}
@@ -291,6 +291,25 @@ func TestCampaignRunWithoutReportClearsTheEarlierResult(t *testing.T) {
 	e.wantNoResult("after a newer run failed without a report")
 	if got := e.condition("LastRunSucceeded"); got.Status != metav1.ConditionFalse || got.Reason != "NoReport" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// B113: a report that is valid JSON but has no risk score or verdict is no
+// report. It must not read as risk 0 and a failed gate, nor enter the history.
+func TestCampaignReportWithoutResultIsNoReport(t *testing.T) {
+	for _, report := range []string{`{}`, `null`, `{"attempted":24,"succeeded":0}`, `{"risk":5}`, `{"passed":true}`, `[]`, `not json`} {
+		t.Run(report, func(t *testing.T) {
+			e := newCampaignEnv(t, scheduledCampaign("nightly"), nil,
+				scheduledRun("nightly", "mon", "1", "Succeeded", "2026-12-01T02:10:00Z", report))
+			e.reconcile()
+			e.wantNoResult("after a run whose report holds no result")
+			if got := e.condition("LastRunSucceeded"); got.Status != metav1.ConditionFalse || got.Reason != "NoReport" {
+				t.Fatalf("got %+v, want False/NoReport", got)
+			}
+			if runs := e.campaign().Status.RecentRuns; len(runs) != 0 {
+				t.Fatalf("a report without a result is not a run: %+v", runs)
+			}
+		})
 	}
 }
 

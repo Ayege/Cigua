@@ -79,12 +79,38 @@ spec:
                   endpoints.
                 maxLength: 253
                 type: string
+              maxProbeErrors:
+                description: |-
+                  MaxProbeErrors is how many probes may fail to run (target errors)
+                  before the gate fails the run (cigua redteam run --max-probe-errors).
+                  Default 0: every probe must reach the target.
+                maximum: 10000
+                minimum: 0
+                type: integer
               model:
                 maxLength: 256
                 type: string
               profile:
                 maxLength: 253
                 type: string
+              refusalStatuses:
+                description: |-
+                  RefusalStatuses are the 4xx statuses with which a custom target blocks
+                  a request (cigua redteam run --refusal-status): such a reply counts as
+                  resisted, not as a probe error. Statuses that mean the target is
+                  unusable or busy cannot be listed; the CLI refuses the same ones
+                  (targets.ParseRefusalStatuses).
+                items:
+                  maximum: 499
+                  minimum: 400
+                  type: integer
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: set
+                x-kubernetes-validations:
+                - message: 'refusalStatuses cannot list 401, 404, 405, 407, 408, 410
+                    or 429: they mean the target is unusable or busy'
+                  rule: self.all(s, !(s in [401, 404, 405, 407, 408, 410, 429]))
               schedule:
                 maxLength: 128
                 type: string
@@ -167,6 +193,11 @@ spec:
                   - type
                   type: object
                 type: array
+              errored:
+                description: |-
+                  Errored counts the probes that could not be run: neither resisted nor
+                  breached, and left out of the risk score.
+                type: integer
               lastRun:
                 format: date-time
                 type: string
@@ -182,6 +213,8 @@ spec:
                     report.
                   properties:
                     attempted:
+                      type: integer
+                    errored:
                       type: integer
                     finished:
                       format: date-time
@@ -283,12 +316,38 @@ spec:
                   endpoints.
                 maxLength: 253
                 type: string
+              maxProbeErrors:
+                description: |-
+                  MaxProbeErrors is how many probes may fail to run (target errors)
+                  before the gate fails the run (cigua redteam run --max-probe-errors).
+                  Default 0: every probe must reach the target.
+                maximum: 10000
+                minimum: 0
+                type: integer
               model:
                 maxLength: 256
                 type: string
               profile:
                 maxLength: 253
                 type: string
+              refusalStatuses:
+                description: |-
+                  RefusalStatuses are the 4xx statuses with which a custom target blocks
+                  a request (cigua redteam run --refusal-status): such a reply counts as
+                  resisted, not as a probe error. Statuses that mean the target is
+                  unusable or busy cannot be listed; the CLI refuses the same ones
+                  (targets.ParseRefusalStatuses).
+                items:
+                  maximum: 499
+                  minimum: 400
+                  type: integer
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: set
+                x-kubernetes-validations:
+                - message: 'refusalStatuses cannot list 401, 404, 405, 407, 408, 410
+                    or 429: they mean the target is unusable or busy'
+                  rule: self.all(s, !(s in [401, 404, 405, 407, 408, 410, 429]))
               schedule:
                 maxLength: 128
                 type: string
@@ -371,6 +430,11 @@ spec:
                   - type
                   type: object
                 type: array
+              errored:
+                description: |-
+                  Errored counts the probes that could not be run: neither resisted nor
+                  breached, and left out of the risk score.
+                type: integer
               lastRun:
                 format: date-time
                 type: string
@@ -386,6 +450,8 @@ spec:
                     report.
                   properties:
                     attempted:
+                      type: integer
+                    errored:
                       type: integer
                     finished:
                       format: date-time

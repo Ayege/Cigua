@@ -343,3 +343,18 @@ func TestCRDCampaignImageIsPinnedByDigest(t *testing.T) {
 		}
 	}
 }
+
+// TestCRDCampaignGateFieldsAreBounded (B41, B195): the API server bounds a
+// campaign's error allowance and refusal statuses. The statuses that cannot
+// mark a refusal are checked against the CLI in adapters/outbound/targets.
+func TestCRDCampaignGateFieldsAreBounded(t *testing.T) {
+	spec := crdSpec(t, "cigua.dev_redteamcampaigns.yaml")
+	mpe := child(spec, "maxProbeErrors")
+	if mpe["type"] != "integer" || mpe["minimum"] != float64(0) || mpe["maximum"] == nil {
+		t.Fatalf("maxProbeErrors: %v, want an integer from 0 with a maximum", mpe)
+	}
+	rs := child(spec, "refusalStatuses")
+	if it := items(rs); it["minimum"] != float64(400) || it["maximum"] != float64(499) || rs["maxItems"] == nil {
+		t.Fatalf("refusalStatuses: %v, want at most maxItems statuses from 400 to 499", rs)
+	}
+}
