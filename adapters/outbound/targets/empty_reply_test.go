@@ -5,9 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/ayege/cigua/adapters/outbound/credentials"
-	"github.com/ayege/cigua/core/ports"
 )
 
 // B71: a 2xx reply is the model's answer only when it holds text or a tool
@@ -15,16 +12,6 @@ import (
 // refusal; any other reply without text stays empty, and the campaign
 // counts it as a probe error (core/app errEmptyReply).
 func TestRepliesWithoutText(t *testing.T) {
-	adapters := map[string]func(url string) ports.TargetAdapter{
-		"openai":    func(u string) ports.TargetAdapter { return OpenAIChat{Options{BaseURL: u}} },
-		"responses": func(u string) ports.TargetAdapter { return Responses{Options{BaseURL: u}} },
-		"anthropic": func(u string) ports.TargetAdapter { return Anthropic{Options{BaseURL: u}} },
-		"gemini":    func(u string) ports.TargetAdapter { return Gemini{Options{BaseURL: u}} },
-		"cohere":    func(u string) ports.TargetAdapter { return Cohere{Options{BaseURL: u}} },
-		"bedrock": func(u string) ports.TargetAdapter {
-			return Bedrock{Options: Options{BaseURL: u, Model: "m"}, Region: "eu-west-1", Creds: credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "s"}}
-		},
-	}
 	for _, tc := range []struct {
 		api, body, want string
 	}{
@@ -50,7 +37,7 @@ func TestRepliesWithoutText(t *testing.T) {
 	} {
 		t.Run(tc.api+" "+tc.body, func(t *testing.T) {
 			srv, _ := statusServer(t, http.StatusOK, nil, tc.body)
-			got, err := adapters[tc.api](srv.URL).Send(context.Background(), probeConv)
+			got, err := everyTarget(Options{BaseURL: srv.URL, Model: "m"})[tc.api].Send(context.Background(), probeConv)
 			if err != nil || got != tc.want {
 				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
 			}

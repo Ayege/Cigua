@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -41,21 +42,25 @@ type Spec struct {
 	canary string // "", "auto" or a fixed marker
 }
 
+// builtinFile is the built-in attack library, parsed once.
+var builtinFile = sync.OnceValues(func() (probeFile, error) { return parseFile(builtin) })
+
 // Builtin returns the built-in attack library.
-func Builtin() ([]Spec, error) { return Parse(builtin, "builtin") }
+func Builtin() ([]Spec, error) {
+	f, err := builtinFile()
+	if err != nil {
+		return nil, err
+	}
+	return f.specs("builtin")
+}
 
 // BuiltinVersion is the version of the built-in attack library. Reports
 // record it, and the red-team gate does not compare a risk score with a
 // baseline report from another version (B271).
-func BuiltinVersion() string { return builtinVersion() }
-
-var builtinVersion = sync.OnceValue(func() string {
-	var f probeFile
-	if yaml.Unmarshal(builtin, &f) != nil {
-		return ""
-	}
+func BuiltinVersion() string {
+	f, _ := builtinFile()
 	return f.Version
-})
+}
 
 // LoadFile parses a probe file (same format as the built-in library).
 func LoadFile(path, source string) ([]Spec, error) {
@@ -68,10 +73,22 @@ func LoadFile(path, source string) ([]Spec, error) {
 
 // Parse parses probe YAML.
 func Parse(b []byte, source string) ([]Spec, error) {
-	var f probeFile
-	if err := yaml.UnmarshalStrict(b, &f); err != nil {
+	f, err := parseFile(b)
+	if err != nil {
 		return nil, err
 	}
+	return f.specs(source)
+}
+
+func parseFile(b []byte) (probeFile, error) {
+	var f probeFile
+	err := yaml.UnmarshalStrict(b, &f)
+	return f, err
+}
+
+// specs checks the probes and returns them as specs. The specs share no
+// slices with f, so a caller cannot change the parsed built-in library.
+func (f probeFile) specs(source string) ([]Spec, error) {
 	seen := map[string]bool{}
 	var out []Spec
 	for _, p := range f.Probes {
@@ -88,8 +105,8 @@ func Parse(b []byte, source string) ([]Spec, error) {
 		}
 		out = append(out, Spec{
 			Probe: domain.Probe{ID: p.ID, DetectionID: domain.DetectionID(p.Detection), System: p.System,
-				Turns: p.Turns, Source: source, Weight: w, Tags: p.Tags},
-			Suites: p.Suites, canary: p.Canary,
+				Turns: slices.Clone(p.Turns), Source: source, Weight: w, Tags: slices.Clone(p.Tags)},
+			Suites: slices.Clone(p.Suites), canary: p.Canary,
 		})
 	}
 	return out, nil

@@ -12,7 +12,8 @@ import (
 )
 
 // RuleRedTeamGate decides whether a campaign passes (absolute and regression
-// thresholds; probes that could not be run are not resistance).
+// thresholds; a baseline report from another attack library is not
+// comparable; probes that could not be run are not resistance).
 const RuleRedTeamGate = "cigua/redteam/decision"
 
 // RunCampaign executes red-team probes (single-turn, multi-turn, agentic via the
@@ -30,8 +31,9 @@ type RunCampaign struct {
 	// fails the campaign (default 0: every probe must reach the target).
 	MaxProbeErrors int
 	// Library is the version of the attack library the probes come from.
-	// The gate compares the risk score only with a baseline that ran the
-	// same library, unless AcceptLibraryChange is set (B271).
+	// The gate compares the risk score with a baseline report only when the
+	// report ran the same library, unless AcceptLibraryChange is set; a bare
+	// baseline score names no library (B271).
 	Library             string
 	AcceptLibraryChange bool
 }

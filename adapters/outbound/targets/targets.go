@@ -88,7 +88,7 @@ func (o Options) postSigned(ctx context.Context, url string, body any, extra map
 			}
 		case resp.status >= 200 && resp.status < 300:
 			return resp.body, true, nil
-		case resp.status == http.StatusRequestTimeout, resp.status == http.StatusTooManyRequests, resp.status >= 500:
+		case retried(resp.status):
 			err, wait = o.statusError(resp), resp.retryAfter
 		case unusable[resp.status]:
 			return nil, false, fmt.Errorf("%w: %w", ports.ErrTargetUnusable, o.statusError(resp))
@@ -116,9 +116,17 @@ var unusable = map[int]bool{
 	http.StatusProxyAuthRequired: true, http.StatusGone: true,
 }
 
+// retried reports the statuses that mean the target is busy: the request is
+// sent again.
+func retried(status int) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
+}
+
 // ParseRefusalStatuses reads a comma-separated list of statuses for
 // Options.RefusalStatuses. Only 4xx statuses that are neither retried nor a
-// sign of an unusable target can mark a refusal.
+// sign of an unusable target can mark a refusal. The RedTeamCampaign CRD
+// refuses the same statuses with a CEL rule, which cannot read this code;
+// TestCRDRefusalStatusesAgreeWithTheCLI keeps the two in step.
 func ParseRefusalStatuses(list string) ([]int, error) {
 	var out []int
 	for _, f := range commalist.Split(list) {
@@ -126,7 +134,7 @@ func ParseRefusalStatuses(list string) ([]int, error) {
 		if err != nil || n < 400 || n > 499 {
 			return nil, fmt.Errorf("refusal status %q is not a 4xx HTTP status", f)
 		}
-		if unusable[n] || n == http.StatusRequestTimeout || n == http.StatusTooManyRequests {
+		if unusable[n] || retried(n) {
 			return nil, fmt.Errorf("refusal status %d cannot mark a refusal: it means the target is unusable or busy", n)
 		}
 		out = append(out, n)
