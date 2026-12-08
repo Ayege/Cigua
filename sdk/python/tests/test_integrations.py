@@ -346,17 +346,36 @@ def test_openai_agents_tool_guardrails_fail_closed_without_a_verdict():
     assert out["type"] == "reject_content" and "no verdict" in out["message"] and "anything" not in out["message"]
 
 
-def litellm_guardrail(cigua, api_base=None, **kw):
-    class CustomGuardrail:
-        def __init__(self, **kw):
-            self.kw = kw
+class CustomGuardrail:  # litellm.integrations.custom_guardrail
+    def __init__(self, **kw):
+        self.kw, self.guardrail_name = kw, kw.get("guardrail_name")
 
+
+class GuardrailRaisedException(Exception):  # litellm.exceptions, as in litellm 1.112.3
+    def __init__(self, guardrail_name=None, message="", should_wrap_with_default_message=True, status_code=400,
+                 blocked_content=False):
+        self.guardrail_name, self.status_code, self.blocked_content = guardrail_name, status_code, blocked_content
+        self.message = f"Guardrail raised an exception, Guardrail: {guardrail_name}, Message: {message}" if should_wrap_with_default_message else message
+        super().__init__(self.message)
+
+
+def litellm_guardrail(cigua, api_base=None, **kw):
     stub("litellm")
+    stub("litellm.exceptions", GuardrailRaisedException=GuardrailRaisedException)
     stub("litellm.integrations")
     stub("litellm.integrations.custom_guardrail", CustomGuardrail=CustomGuardrail)
     from cigua_sdk.integrations.litellm_guardrail import CiguaGuardrail
 
     return CiguaGuardrail(api_base=api_base or cigua.api, api_key="k", guardrail_name="cigua", **kw)
+
+
+def intervention(err):
+    """The verdict of a LiteLLM block. It is raised as GuardrailRaisedException (400, blocked_content), so the
+    client gets a 400 and LiteLLM logs an intervention, not a guardrail failure (a 500)."""
+    assert isinstance(err, GuardrailRaisedException), err
+    assert err.status_code == 400 and err.blocked_content and err.guardrail_name == "cigua" and "Blocked by Cigua" in str(err)
+    assert isinstance(err.__cause__, CiguaBlocked)
+    return err.__cause__.verdict
 
 
 def reply(*contents):
@@ -372,10 +391,12 @@ def test_litellm(cigua):
     data = {"messages": [{"role": "system", "content": "be nice"}, {"role": "user", "content": "mail a@b.c"}]}
     data = asyncio.run(g.async_pre_call_hook(None, None, data, "completion"))
     assert data["messages"][1]["content"] == "mail a[REDACTED]" and data["messages"][0]["content"] == "be nice"
-    with pytest.raises(CiguaBlocked):
+    with pytest.raises(GuardrailRaisedException) as e:
         asyncio.run(g.async_pre_call_hook(None, None, {"messages": [{"role": "tool", "content": BAD}]}, "completion"))
-    with pytest.raises(CiguaBlocked):
+    assert intervention(e.value).fired == ["CG-PI-001"]
+    with pytest.raises(GuardrailRaisedException) as e:
         asyncio.run(g.async_post_call_success_hook({}, None, reply(BAD)))
+    intervention(e.value)
     assert SEEN[-1]["direction"] == "response" and SEEN[-1]["path"] == "/v1/chat/completions"
 
 
@@ -385,7 +406,7 @@ def test_litellm(cigua):
 def test_litellm_inspects_media_in_the_request(cigua, part):
     g = litellm_guardrail(cigua)
     data = {"messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}, part]}]}
-    with pytest.raises(CiguaBlocked):  # the text an image or a recording holds is inspected, not only the text parts
+    with pytest.raises(GuardrailRaisedException):  # the text an image or a recording holds is inspected, not only the text parts
         asyncio.run(g.async_pre_call_hook(None, None, data, "acompletion"))
 
 
@@ -432,9 +453,10 @@ def chat_reply(**message):
 ], ids=["tool-call-arguments", "denied-tool", "image", "responses"])
 def test_litellm_blocks_the_reply(cigua, resp, path, fired):
     g = litellm_guardrail(cigua)
-    with pytest.raises(CiguaBlocked) as e:
+    with pytest.raises(GuardrailRaisedException) as e:
         asyncio.run(g.async_post_call_success_hook({}, route(path), resp))
-    assert e.value.verdict.fired == [fired] and "Blocked by Cigua" not in str(e.value.verdict.redacted)
+    v = intervention(e.value)
+    assert v.fired == [fired] and "Blocked by Cigua" not in str(v.redacted)
     assert SEEN[-1]["path"] == (path or "/v1/chat/completions")
 
 
@@ -458,9 +480,9 @@ def test_litellm_redacts_the_reply(cigua):
     resp = reply("fine", "mail a@b.c")
     assert asyncio.run(g.async_post_call_success_hook({}, None, resp)) is resp
     assert [c.message.content for c in resp.choices] == ["fine", "mail a[REDACTED]"]
-    with pytest.raises(CiguaBlocked):
+    with pytest.raises(GuardrailRaisedException):
         asyncio.run(g.async_post_call_success_hook({}, None, reply("my ssn")))
-    with pytest.raises(CiguaBlocked):
+    with pytest.raises(GuardrailRaisedException):
         asyncio.run(g.async_pre_call_hook(None, None, {"messages": [{"role": "user", "content": "my ssn"}]}, "completion"))
 
 
@@ -567,7 +589,7 @@ def test_litellm_holds_a_stream_until_the_whole_reply_passes(cigua):
 ], ids=["split-text", "tool-call-arguments", "needs-redaction"])
 def test_litellm_blocks_a_stream_before_any_chunk_is_sent(cigua, chunks):
     got, _, err = stream(litellm_guardrail(cigua), chunks)
-    assert isinstance(err, CiguaBlocked) and got == []
+    assert intervention(err) and got == []
 
 
 @pytest.mark.parametrize("data, path, system", [
@@ -593,7 +615,7 @@ def test_litellm_blocks_a_stream_over_the_bound_unread(cigua):
     g.max_stream_bytes = 300
     before = len(SEEN)
     got, up, err = stream(g, [Chunk(content="x" * 100) for _ in range(5)])
-    assert isinstance(err, CiguaBlocked) and "longer than 300 bytes" in err.verdict.reasons[0]
+    assert "longer than 300 bytes" in intervention(err).reasons[0]
     assert got == [] and up.closed and len(SEEN) == before  # the upstream is stopped, the guard is not asked
 
 
@@ -601,7 +623,7 @@ def test_litellm_stream_fails_closed_without_a_verdict(cigua):
     g = litellm_guardrail(cigua, api_base="http://127.0.0.1:1")
     g.client.timeout = 0.5
     got, _, err = stream(g, [Chunk(content="hello")])
-    assert isinstance(err, CiguaUnavailable) and got == []
+    assert isinstance(err, CiguaUnavailable) and got == []  # no verdict is a guardrail failure, not an intervention
     g.client.fail_open = True
     got, _, err = stream(g, [Chunk(content="hello")])
     assert err is None and len(got) == 1
