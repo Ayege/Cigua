@@ -331,9 +331,9 @@ func (uc *Alerts) query(r domain.AlertRule, now time.Time) (domain.View, domain.
 // Evaluate checks every rule once and returns the alerts that fired, and
 // retries the deliveries that earlier firings still owe. Rules are checked
 // alertRuleWorkers at a time, so channels that hang cost one notification
-// bound per batch of rules, not per rule. A rule whose query or delivery
-// fails is reported in the error; the other rules still run. Alerts and
-// errors come in rule order.
+// bound per alertRuleWorkers rules, not one per rule. A rule whose query or
+// delivery fails is reported in the error; the other rules still run.
+// Alerts and errors come in rule order.
 func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 	uc.run.Lock()
 	defer uc.run.Unlock()
@@ -467,6 +467,17 @@ func reasonValues(e domain.DecisionEvent, prefix string) []string {
 	return out
 }
 
+// reasonValue returns what follows prefix in the first reason that has it
+// ("" if none): for the prefixes an event carries once.
+func reasonValue(e domain.DecisionEvent, prefix string) string {
+	for _, r := range e.Reasons {
+		if v, ok := strings.CutPrefix(r, prefix); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 // restore rebuilds the last firing of each rule, and what it still owes its
 // channels, from the alert events of the decision log. An event that no
 // longer matches a rule is skipped: that rule may fire once more.
@@ -512,7 +523,7 @@ func (uc *Alerts) restore(ctx context.Context, now time.Time) error {
 	})
 	firings := map[string]*firing{}
 	for _, e := range events {
-		key := strings.Join(reasonValues(e, reasonDedup), "")
+		key := reasonValue(e, reasonDedup)
 		r, ok := rules[domain.DedupKeyRule(key)]
 		if !ok {
 			continue
@@ -560,7 +571,7 @@ func (uc *Alerts) restoreFiring(r domain.AlertRule, e domain.DecisionEvent, key 
 	if !ok || err != nil {
 		return nil
 	}
-	hidden, _ := strconv.Atoi(strings.Join(reasonValues(e, reasonSuppressed), ""))
+	hidden, _ := strconv.Atoi(reasonValue(e, reasonSuppressed))
 	f := &firing{at: e.Time, alert: uc.alert(r, view, q, e.Time, n, hidden), pending: map[string]*delivery{}}
 	f.alert.DedupKey = key
 	// Due at once with no attempt counted: a failed attempt has its own
@@ -584,8 +595,8 @@ func retryReasons(ch string, d *delivery) []string {
 // the event does not parse), so the attempt limit and the wait hold across
 // restarts.
 func restoreAttempt(d *delivery, e domain.DecisionEvent) {
-	n, err := strconv.Atoi(strings.Join(reasonValues(e, reasonAttempts), ""))
-	next, terr := time.Parse(time.RFC3339Nano, strings.Join(reasonValues(e, reasonNext), ""))
+	n, err := strconv.Atoi(reasonValue(e, reasonAttempts))
+	next, terr := time.Parse(time.RFC3339Nano, reasonValue(e, reasonNext))
 	if err == nil && terr == nil && n > 0 {
 		d.attempts, d.next = n, next
 	}
@@ -657,10 +668,10 @@ func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, no
 			}
 			d.next = now.Add(min(wait, alertRetryMax))
 			fired.Reasons = append(fired.Reasons, reasonUndelivered+ch)
+			why := "failed attempt " + strconv.Itoa(d.attempts) + " of " + strconv.Itoa(alertDeliveryAttempts) +
+				", retried from " + d.next.UTC().Format(time.RFC3339)
 			events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDeliveryFailed, Time: now,
-				Reasons: append([]string{"rule " + r.Name + ": channel " + ch + " failed attempt " + strconv.Itoa(d.attempts) + " of " +
-					strconv.Itoa(alertDeliveryAttempts) + ", retried from " + d.next.UTC().Format(time.RFC3339), key},
-					append(retryReasons(ch, d), err.Error())...)})
+				Reasons: slices.Concat([]string{"rule " + r.Name + ": channel " + ch + " " + why, key}, retryReasons(ch, d), []string{err.Error()})})
 			continue
 		}
 		delete(f.pending, ch)

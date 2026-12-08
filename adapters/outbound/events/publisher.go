@@ -114,11 +114,12 @@ func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, conte
 	return c.send(ctx, cl, http.MethodPost, c.Sink, b, contentType, nil)
 }
 
-// send makes one request to target. Only 2xx is success; read, if set,
-// reads the 2xx reply. Network errors, 5xx and rate-limit replies are
-// retried with backoff, at least the Retry-After the receiver gave; a
-// create is retried only when it was certainly not processed. The waits
-// end with ctx and none follows the last attempt.
+// send makes a request to target, with up to Retries attempts (default 3).
+// Only 2xx is success; read, if set, reads the 2xx reply (at most maxReply
+// bytes). Network errors, 5xx and rate-limit replies are retried with
+// backoff, at least the Retry-After the receiver gave; a create is retried
+// only when it was certainly not processed. The waits end with ctx and none
+// follows the last attempt.
 func (c *CloudEvents) send(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader) error) error {
 	retries := c.Retries
 	if retries <= 0 {
