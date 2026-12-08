@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -71,7 +71,15 @@ maturity-gate:
 fmt:
 	gofmt -w .
 
-ci: vet arch-lint maturity-gate fuzz-gate sdk-check build test
+ci: vet arch-lint maturity-gate fuzz-gate sdk-check actions-test build test
+
+# The CI installer and templates in actions/ (POSIX sh, no network): the
+# installer verifies what it installs, and each template runs it only when
+# its SHA-256 equals the pinned one, so an installer edit that leaves a pin
+# stale fails here instead of failing closed for users.
+actions-test:
+	sh actions/tests/install_test.sh
+	sh actions/tests/templates_test.sh
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)

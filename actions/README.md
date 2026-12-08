@@ -74,7 +74,7 @@ from the release asset `cigua.digest`).
 
 When `install-cigua.sh` changes, put its new SHA-256 in the four templates;
 `sh actions/tests/templates_test.sh` fails until they match and prints the
-value.
+value. `make ci` runs it and `install_test.sh` (`make actions-test`).
 
 ### `install-cigua.sh`
 

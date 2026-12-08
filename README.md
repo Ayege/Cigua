@@ -463,7 +463,7 @@ contribution is a detector plugin:
 [write one in 30 minutes](docs/guides/10-write-a-detector-plugin.md).
 
 ```sh
-make ci          # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
+make ci          # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, actions-test, build, tests
 make lint        # golangci-lint with the depguard layer rules and gosec
 make docs-test   # run every user guide end to end and check its output
 ```
