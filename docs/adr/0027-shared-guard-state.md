@@ -118,3 +118,7 @@ the chart).
   count in `cigua_quarantine_errors_total{op}`. With `--state=kubernetes`
   reads come from the watch cache, which fails only before its first sync,
   and the guard does not start until the cache has synced.
+- A re-quarantine is an upsert of the same object, so its
+  `creationTimestamp` is the first quarantine's. `Put` writes the time of
+  the latest one in the `cigua.dev/quarantined-at` annotation, and the
+  listed `since` comes from it (B83).

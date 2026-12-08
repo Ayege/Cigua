@@ -288,6 +288,28 @@ func TestQuarantinePutReplacesStoredEntry(t *testing.T) {
 	}
 }
 
+// A re-quarantine lists the time of the latest quarantine, not the time the
+// object was first created (B83).
+func TestQuarantineSinceIsTheLatestPut(t *testing.T) {
+	st := newStore(t)
+	clk := &fakes.Clock{T: now}
+	q := &app.Quarantines{Clock: clk, Store: st.QuarantineStore()}
+	agent := "spiffe://x/ns/a/sa/bot"
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.Get(agent); !got.Since.Equal(now) {
+		t.Fatalf("since %v, want %v", got.Since, now)
+	}
+	clk.T = now.Add(time.Hour)
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "bob", Reason: "incident 2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.Get(agent); !got.Since.Equal(clk.T) || got.By != "bob" {
+		t.Fatalf("after a re-quarantine: since %v by %s, want %v by bob", got.Since, got.By, clk.T)
+	}
+}
+
 // Another replica changing the entry between the read and the update is
 // retried against the fresh object, never reported as done.
 func TestQuarantinePutRetriesOnConflict(t *testing.T) {
