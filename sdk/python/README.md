@@ -224,6 +224,13 @@ so releasing a stream in windows would mean rescanning it whole for each
 window. `max_concurrency` is still accepted but no longer used: a call is one
 request.
 
+A block, or a redact verdict without a replacement text, raises LiteLLM's
+`GuardrailRaisedException` (status 400, `blocked_content` set, the
+`CiguaBlocked` as its `__cause__`): the client gets a 400 that names the
+detection ids, and LiteLLM logs `guardrail_intervened`. No verdict raises
+`CiguaUnavailable`, which LiteLLM answers with a 500 and logs as
+`guardrail_failed_to_respond`, so an outage is never counted as a block.
+
 The OpenAI Agents input guardrail sends the run's input whole, as a Responses
 request, so `input_image` and `input_file` items are inspected and tool
 outputs count as tool results. The tool guardrails (openai-agents 0.3.3 or

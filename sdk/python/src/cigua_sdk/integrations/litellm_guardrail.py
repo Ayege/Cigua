@@ -37,8 +37,13 @@ Without one, a guard that has any AgentPolicy blocks every reply that calls a
 tool (zero trust, CG-AG-004), as the gateway does. route picks the guard's
 SecurityProfile.
 
-A block, a redact verdict without text, and no verdict raise: the call
-fails and nothing of the reply is sent.
+A block, or a redact verdict without text, raises LiteLLM's
+GuardrailRaisedException (status 400, blocked_content set, the CiguaBlocked
+as its cause): the client gets a 400 and LiteLLM logs an intervention
+(guardrail_intervened). No verdict raises CiguaUnavailable, which LiteLLM
+answers with a 500 and logs as a guardrail failure
+(guardrail_failed_to_respond). Either way the call fails and nothing of
+the reply is sent.
 """
 
 from __future__ import annotations
@@ -46,12 +51,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Iterator
 
+from litellm.exceptions import GuardrailRaisedException
 from litellm.integrations.custom_guardrail import CustomGuardrail
 
 from ..scan import CiguaBlocked, CiguaScan, Verdict
-from ._scan import CHAT, as_text, message
+from ._scan import CHAT, as_text, message, reason
 from ._text import texts
 
 # The fields of a model reply: chat and text completions, Responses, Anthropic messages.
@@ -112,36 +118,48 @@ class CiguaGuardrail(CustomGuardrail):
                                 api_key=api_key or os.environ.get("CIGUA_API_KEY"), agent=agent, route=route)
         super().__init__(**kwargs)
 
+    @contextlib.contextmanager
+    def _intervention(self) -> Iterator[None]:
+        """A block, raised as LiteLLM's guardrail exception: LiteLLM answers 400 and logs an intervention, not a failure."""
+        try:
+            yield
+        except CiguaBlocked as e:
+            raise GuardrailRaisedException(guardrail_name=self.guardrail_name, message=reason(e.verdict),
+                                           status_code=400, blocked_content=True) from e
+
     async def async_pre_call_hook(self, user_api_key_dict: Any, cache: Any, data: dict, call_type: str) -> dict:
         keys = _request(data, call_type)
         if keys:
-            await asyncio.to_thread(message, self.client, data, "request", _path(user_api_key_dict), keys)
+            with self._intervention():
+                await asyncio.to_thread(message, self.client, data, "request", _path(user_api_key_dict), keys)
         return data
 
     async def async_post_call_success_hook(self, data: dict, user_api_key_dict: Any, response: Any) -> Any:
         if _reply(response):
-            await asyncio.to_thread(message, self.client, response, "response", _path(user_api_key_dict), **_context(data))
+            with self._intervention():
+                await asyncio.to_thread(message, self.client, response, "response", _path(user_api_key_dict), **_context(data))
         return response
 
     async def async_post_call_streaming_iterator_hook(self, user_api_key_dict: Any, response: Any,
                                                       request_data: dict) -> AsyncIterator[Any]:
         chunks, events, size = [], [], 0
-        async for chunk in response:
-            event = _event(chunk)
-            size += len(event.encode())
-            if size > self.max_stream_bytes:
-                close = getattr(response, "aclose", None)
-                if callable(close):
-                    with contextlib.suppress(Exception):  # stop the upstream; the block below is what counts
-                        await close()
-                raise CiguaBlocked(Verdict(action="block", reasons=[
-                    f"streamed reply longer than {self.max_stream_bytes} bytes: not inspected"]))
-            chunks.append(chunk)
-            events.append(event)
-        if events:
-            v = await asyncio.to_thread(self.client.scan_message, "".join(events), "response",
-                                        _path(user_api_key_dict), "text/event-stream", **_context(request_data))
-            if not v.passes:
-                raise CiguaBlocked(v)
+        with self._intervention():
+            async for chunk in response:
+                event = _event(chunk)
+                size += len(event.encode())
+                if size > self.max_stream_bytes:
+                    close = getattr(response, "aclose", None)
+                    if callable(close):
+                        with contextlib.suppress(Exception):  # stop the upstream; the block below is what counts
+                            await close()
+                    raise CiguaBlocked(Verdict(action="block", reasons=[
+                        f"streamed reply longer than {self.max_stream_bytes} bytes: not inspected"]))
+                chunks.append(chunk)
+                events.append(event)
+            if events:
+                v = await asyncio.to_thread(self.client.scan_message, "".join(events), "response",
+                                            _path(user_api_key_dict), "text/event-stream", **_context(request_data))
+                if not v.passes:
+                    raise CiguaBlocked(v)
         for chunk in chunks:
             yield chunk
