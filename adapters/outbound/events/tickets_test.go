@@ -1,6 +1,7 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -8,7 +9,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -71,11 +74,14 @@ func TestTicketingChannels(t *testing.T) {
 	if q := lookups["/jira/rest/api/2/search/jql"]; q.Get("jql") != `labels = "`+jiraKey+`"` || q.Get("fields") != "labels" {
 		t.Errorf("jira lookup: %v", q)
 	}
+	// GitHub files the key in the body, not as a label: a repository does
+	// not gain a label per ticket (B323).
 	if c := calls["/repos/o/r/issues"]; c.auth != "Bearer t" || !strings.Contains(c.body["body"].(string), "exfil:1") ||
-		!slices.Contains(c.body["labels"].([]any), any(ghKey)) {
+		!strings.HasSuffix(c.body["body"].(string), "\n\n<!-- "+ghKey+" -->") || !slices.Equal(c.body["labels"].([]any), []any{"cigua"}) {
 		t.Errorf("github: %+v", c)
 	}
-	if q := lookups["/repos/o/r/issues"]; q.Get("labels") != ghKey || q.Get("state") != "all" {
+	if q := lookups["/repos/o/r/issues"]; q.Get("labels") != "cigua" || q.Get("state") != "all" ||
+		q.Get("since") != a.Until.Add(-ticketLookback).UTC().Format(time.RFC3339) || q.Get("per_page") != githubPageSize {
 		t.Errorf("github lookup: %v", q)
 	}
 	if c := calls["/snow/api/now/table/incident"]; c.body["correlation_id"] != snowKey || c.body["urgency"] != "1" ||
@@ -100,6 +106,54 @@ func TestTicketingChannels(t *testing.T) {
 	}
 	if endpoint(AlertChannel{Type: ChannelGitHub, Repo: "o/r"}) != "https://api.github.com/repos/o/r/issues" {
 		t.Error("github default endpoint")
+	}
+}
+
+// The GitHub lookup reads the issues labelled cigua updated since shortly
+// before the firing, page by page on the channel's own host, and counts an issue whose
+// body carries the key, or, filed before B323, whose label is the key.
+func TestGitHubLookupReadsBodiesPageByPage(t *testing.T) {
+	key := ticketKey("gh", testAlert.DedupKey)
+	var elsewhere atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere.Add(1) }))
+	defer other.Close()
+	for name, tc := range map[string]struct {
+		pages   []string // the issue lists, one per page
+		next    string   // the Link of every page but the last ("" = same host)
+		creates int32
+		err     string
+	}{
+		"found on page 2":      {[]string{`[{"body": "other <!-- cigua-alert-0000000000000000 -->"}]`, `[{"body": "x\n\n<!-- ` + key + ` -->"}]`}, "", 0, ""},
+		"filed before B323":    {[]string{`[{"body": "x", "labels": [{"name": "cigua"}, {"name": "` + key + `"}]}]`}, "", 0, ""},
+		"key in the text only": {[]string{`[{"body": "` + key + `"}]`}, "", 1, ""},
+		"not filed":            {[]string{`[]`, `[{"body": null}]`}, "", 1, ""},
+		"next page elsewhere":  {[]string{`[]`, `[]`}, other.URL + "/repos/o/r/issues?page=2", 0, "another host"},
+		"too many pages":       {slices.Repeat([]string{`[]`}, maxTicketPages+1), "", 0, "pages"},
+	} {
+		var creates atomic.Int32
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				creates.Add(1)
+				w.WriteHeader(http.StatusCreated)
+				return
+			}
+			page, _ := strconv.Atoi(cmp.Or(r.URL.Query().Get("page"), "1"))
+			if page < len(tc.pages) {
+				next := cmp.Or(tc.next, srv.URL+"/repos/o/r/issues?page="+strconv.Itoa(page+1))
+				w.Header().Set("Link", "<"+next+`>; rel="next", <`+srv.URL+`/repos/o/r/issues?page=99>; rel="last"`)
+			}
+			_, _ = w.Write([]byte(tc.pages[page-1]))
+		}))
+		ch := AlertChannel{Type: ChannelGitHub, URL: srv.URL + "/repos/o/r/issues", Repo: "o/r", Headers: map[string]string{"Authorization": "Bearer t"}}
+		err := (&AlertChannels{Channels: map[string]AlertChannel{"gh": ch}, sleep: (&sleeps{}).sleep}).Notify(context.Background(), "gh", testAlert)
+		srv.Close()
+		if creates.Load() != tc.creates || tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+			t.Errorf("%s: %d creates, %v", name, creates.Load(), err)
+		}
+	}
+	if elsewhere.Load() != 0 {
+		t.Fatal("a next page on another host was read with the channel's token")
 	}
 }
 

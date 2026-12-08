@@ -10,22 +10,44 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Ticket channels (Jira, GitHub, ServiceNow) cannot deduplicate a create,
 // so each files a firing under a ticket key and looks the key up before it
 // creates: a create whose outcome was unknown, or that a crash cut short,
-// is then retried without opening a second ticket.
+// is then retried without opening a second ticket. Jira keeps the key as a
+// label, GitHub in the issue body, ServiceNow as correlation_id.
 
-// labels is the field of Jira and GitHub issues that holds the ticket key.
+// labels is the field of Jira and GitHub issues that holds labels: the
+// ticket key on Jira.
 const labels = "labels"
 
-// ticketKey is the label (Jira, GitHub) or correlation_id (ServiceNow) a
-// channel files a firing under. It is a hash of the channel and the dedup
-// key: a label takes no spaces, GitHub's at most 50 characters, and a
-// ServiceNow query value must not hold its "^" separator.
+// ciguaLabel marks every issue (and Opsgenie alert) Cigua files: the GitHub
+// lookup lists the issues that carry it.
+const ciguaLabel = "cigua"
+
+// githubMarker finds the ticket key in a GitHub issue body, where it is an
+// HTML comment (GitHub does not render it): a label per ticket would pile
+// up in the repository (B323).
+var githubMarker = regexp.MustCompile(`<!-- (cigua-alert-[0-9a-f]{16}) -->`)
+
+// GitHub lookup bounds. Every attempt of one firing carries the firing's
+// time, so ticketLookback before it covers clock skew and a firing that is
+// repeated because a crash cut its first create short (unless the store
+// stayed down longer). A page of 50 issues stays well within maxReply.
+const (
+	ticketLookback = 6 * time.Hour
+	githubPageSize = "50"
+	maxTicketPages = 20
+)
+
+// ticketKey is the key a channel files a firing under. It is a hash of the
+// channel and the dedup key: a label takes no spaces, and a ServiceNow
+// query value must not hold its "^" separator.
 func ticketKey(channel, dedupKey string) string {
 	h := sha256.Sum256([]byte(channel + "\x00" + dedupKey))
 	return "cigua-alert-" + hex.EncodeToString(h[:8])
@@ -39,7 +61,9 @@ type ticketLookup struct {
 }
 
 // lookupFor builds the lookup of a ticket channel from its create endpoint.
-func lookupFor(channelType, endpoint, key string) (ticketLookup, error) {
+// GitHub lists the issues labelled cigua updated since since, and reads the
+// key from their bodies.
+func lookupFor(channelType, endpoint, key string, since time.Time) (ticketLookup, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return ticketLookup{}, errors.New("the sink URL is not valid") // the parse error would quote it
@@ -59,7 +83,7 @@ func lookupFor(channelType, endpoint, key string) (ticketLookup, error) {
 		q := url.Values{"jql": {`labels = "` + key + `"`}, "fields": {labels}, "maxResults": {"10"}}
 		return ticketLookup{[]string{at(api+"/search/jql", q), at(api+"/search", q)}, jiraKeys}, nil
 	case ChannelGitHub:
-		q := url.Values{labels: {key}, "state": {"all"}, "per_page": {"10"}}
+		q := url.Values{labels: {ciguaLabel}, "state": {"all"}, "since": {since.UTC().Format(time.RFC3339)}, "per_page": {githubPageSize}}
 		return ticketLookup{[]string{at(u.Path, q)}, githubKeys}, nil
 	case ChannelServiceNow:
 		q := url.Values{"sysparm_query": {"correlation_id=" + key}, "sysparm_fields": {"sys_id,correlation_id"}, "sysparm_limit": {"10"}}
@@ -85,9 +109,12 @@ func jiraKeys(r io.Reader) ([]string, error) {
 	return keys, err
 }
 
-// githubKeys are the label names of the issues in a GitHub issue list.
+// githubKeys are the ticket keys of the issues in a GitHub issue list: the
+// one in each body, and the labels, where an issue filed before B323 holds
+// its key.
 func githubKeys(r io.Reader) ([]string, error) {
 	var reply []struct {
+		Body   string `json:"body"`
 		Labels []struct {
 			Name string `json:"name"`
 		} `json:"labels"`
@@ -95,6 +122,9 @@ func githubKeys(r io.Reader) ([]string, error) {
 	err := json.NewDecoder(r).Decode(&reply)
 	var keys []string
 	for _, is := range reply {
+		for _, m := range githubMarker.FindAllStringSubmatch(is.Body, -1) {
+			keys = append(keys, m[1])
+		}
 		for _, l := range is.Labels {
 			keys = append(keys, l.Name)
 		}
@@ -118,20 +148,17 @@ func servicenowKeys(r io.Reader) ([]string, error) {
 }
 
 // findTicket reports whether the sink already holds a ticket filed under
-// key. A ticket counts only if the reply shows it carrying key, so a service
-// that ignores a filter it cannot read does not look like a match. A failed
-// lookup is an error: creating without it could open a second ticket.
-func (c *CloudEvents) findTicket(ctx context.Context, cl *http.Client, channelType, key string) (bool, error) {
-	lk, err := lookupFor(channelType, c.Sink, key)
+// key (see lookupFor). A ticket counts only if the reply shows it carrying
+// key, so a service that ignores a filter it cannot read does not look like
+// a match. A failed lookup is an error: creating without it could open a
+// second ticket.
+func (c *CloudEvents) findTicket(ctx context.Context, cl *http.Client, channelType, key string, since time.Time) (bool, error) {
+	lk, err := lookupFor(channelType, c.Sink, key, since)
 	if err != nil {
 		return false, err
 	}
 	for i, target := range lk.urls {
-		var keys []string
-		err := c.send(ctx, cl, http.MethodGet, target, nil, "", func(r io.Reader) (err error) {
-			keys, err = lk.keys(r)
-			return err
-		})
+		found, err := c.readTickets(ctx, cl, lk, target, key)
 		var pe *postError
 		if errors.As(err, &pe) && pe.status == http.StatusNotFound && i < len(lk.urls)-1 {
 			continue
@@ -139,7 +166,56 @@ func (c *CloudEvents) findTicket(ctx context.Context, cl *http.Client, channelTy
 		if err != nil {
 			return false, fmt.Errorf("ticket lookup: %w", err)
 		}
-		return slices.Contains(keys, key), nil
+		return found, nil
 	}
 	return false, nil
+}
+
+// readTickets reads the lookup at target page by page (a Link rel="next")
+// until a ticket carries key. Every page is on target's host: the requests
+// carry the channel's credentials.
+func (c *CloudEvents) readTickets(ctx context.Context, cl *http.Client, lk ticketLookup, target, key string) (bool, error) {
+	for page := 1; ; page++ {
+		var keys []string
+		var next string
+		err := c.send(ctx, cl, http.MethodGet, target, nil, "", func(r io.Reader, h http.Header) (err error) {
+			next = nextPage(h)
+			keys, err = lk.keys(r)
+			return err
+		})
+		switch {
+		case err != nil:
+			return false, err
+		case slices.Contains(keys, key):
+			return true, nil
+		case next == "":
+			return false, nil
+		case page == maxTicketPages:
+			return false, fmt.Errorf("more than %d pages of tickets to read", maxTicketPages)
+		}
+		if target, err = sameHost(target, next); err != nil {
+			return false, err
+		}
+	}
+}
+
+// nextPage is the rel="next" URL of a Link header ("" if none).
+func nextPage(h http.Header) string {
+	for _, link := range strings.Split(h.Get("Link"), ",") {
+		target, params, _ := strings.Cut(link, ";")
+		if slices.Contains(strings.Fields(strings.ReplaceAll(params, ";", " ")), `rel="next"`) {
+			return strings.Trim(strings.TrimSpace(target), "<>")
+		}
+	}
+	return ""
+}
+
+// sameHost returns next when it has the scheme and host of current.
+func sameHost(current, next string) (string, error) {
+	cu, err := url.Parse(current)
+	nu, nerr := url.Parse(next)
+	if err != nil || nerr != nil || nu.Scheme != cu.Scheme || nu.Host != cu.Host {
+		return "", errors.New("the next page of tickets is on another host")
+	}
+	return next, nil
 }

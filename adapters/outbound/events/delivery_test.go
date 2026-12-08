@@ -68,7 +68,8 @@ func TestAlertDeliveryDoesNotFollowRedirects(t *testing.T) {
 
 // ticketService is a fake Jira, GitHub and ServiceNow. A create files the
 // ticket under the ticket key in its body, then reply answers it (nil:
-// 201); a lookup answers from the filed keys unless lookup takes it.
+// 201); a lookup answers from the filed keys unless lookup takes it. GitHub
+// lists every filed issue labelled cigua, with its key in the body.
 type ticketService struct {
 	reply  func(http.ResponseWriter, *http.Request)
 	lookup func(http.ResponseWriter, *http.Request) bool
@@ -81,8 +82,8 @@ type ticketService struct {
 func (s *ticketService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var body struct {
-			Labels        []string `json:"labels"`         // github
-			CorrelationID string   `json:"correlation_id"` // servicenow
+			Body          string `json:"body"`           // github
+			CorrelationID string `json:"correlation_id"` // servicenow
 			Fields        struct {
 				Labels []string `json:"labels"`
 			} `json:"fields"` // jira
@@ -92,8 +93,14 @@ func (s *ticketService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.keys == nil {
 			s.keys = map[string]bool{}
 		}
-		for _, k := range append(append(body.Labels, body.Fields.Labels...), body.CorrelationID) {
-			s.keys[k] = strings.HasPrefix(k, "cigua-alert-")
+		keys := append(body.Fields.Labels, body.CorrelationID)
+		for _, m := range githubMarker.FindAllStringSubmatch(body.Body, -1) {
+			keys = append(keys, m[1])
+		}
+		for _, k := range keys {
+			if strings.HasPrefix(k, "cigua-alert-") {
+				s.keys[k] = true
+			}
 		}
 		s.mu.Unlock()
 		s.creates.Add(1)
@@ -118,10 +125,14 @@ func (s *ticketService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply = map[string]any{"issues": issues}
 	case strings.HasSuffix(r.URL.Path, "/issues"):
-		key, issues := q.Get("labels"), []any{}
-		if filed(key) {
-			issues = append(issues, map[string]any{"number": 1, "labels": []map[string]string{{"name": "cigua"}, {"name": key}}})
+		issues := []any{}
+		s.mu.Lock()
+		for key := range s.keys {
+			if q.Get("labels") == "cigua" {
+				issues = append(issues, map[string]any{"number": 1, "labels": []map[string]string{{"name": "cigua"}}, "body": "Dedup key\n\n<!-- " + key + " -->"})
+			}
 		}
+		s.mu.Unlock()
 		reply = issues
 	default:
 		key, result := strings.TrimPrefix(q.Get("sysparm_query"), "correlation_id="), []any{}

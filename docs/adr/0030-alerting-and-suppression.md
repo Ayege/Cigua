@@ -148,3 +148,14 @@ disagreed whenever a cooldown was set.
   repeated chat message, so a timeout or 5xx is retried with the backoff,
   at most 6 attempts, instead of being given up as `Unknown`. A burst of
   three posts within seconds is no longer possible.
+- GitHub files the ticket key in the issue body, as an HTML comment
+  GitHub does not render, instead of as a label: a label per ticket piled
+  up in the repository (B323). The lookup lists the issues labelled
+  `cigua` updated since 6 hours before the firing (every attempt of a
+  firing carries its time; the margin covers clock skew and a firing that
+  a crash repeats), 50 a page and at most 20 pages, following `Link:
+  rel="next"` only on the channel's own host, since the requests carry
+  its token. An issue counts when its body carries the key, or, for
+  tickets filed before this change, when a label is the key. Jira keeps
+  the key as a label (Jira labels are free strings, not repository
+  objects) and ServiceNow as `correlation_id`.
