@@ -1003,6 +1003,12 @@ func readRequest(path, contentType string, body []byte) (Format, *parsed, error)
 			p, err := parseUpload(contentType, body)
 			return f, p, err
 		}
+		if len(body) == 0 {
+			// No body on a provider path (a GET that lists or fetches):
+			// nothing to inspect, not malformed JSON (B220). White space
+			// or a BOM alone is a body, and stays refused.
+			return f, &parsed{format: f}, nil
+		}
 		p, err := parseRequest(f, body)
 		return f, p, err
 	}

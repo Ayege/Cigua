@@ -261,3 +261,23 @@ func TestLocalGuardMergesContentEncodingLines(t *testing.T) {
 		t.Fatalf("reply with identity then gzip: status %d upstream calls %d, want the reply blocked", code, upstreamCalls)
 	}
 }
+
+// B220: the local guard forwards a GET on a provider JSON path (OpenAI lists
+// stored chat completions with GET /v1/chat/completions): an empty body is
+// nothing to inspect, not malformed JSON.
+func TestLocalGuardForwardsABodylessGetOnAProviderPath(t *testing.T) {
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"object":"list","data":[]}`))
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: attackEngine(), Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/completions", nil))
+	if rec.Code != http.StatusOK || upstreamCalls != 1 {
+		t.Fatalf("status %d upstream calls %d (%s), want 200 and one", rec.Code, upstreamCalls, rec.Body)
+	}
+}
