@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -68,10 +67,10 @@ const (
 // changes, so a caller can refuse a change before it audits it (B129).
 var (
 	// ErrQuarantineInvalid rejects an entry without one exact identity.
-	ErrQuarantineInvalid = errors.New("a quarantine names one agent identity (no globs) and an approver")
+	ErrQuarantineInvalid = domain.Refusal(domain.ErrInvalid, "a quarantine names one agent identity (no globs) and an approver")
 	// ErrNoRuntimeQuarantine: Lift has nothing to release. A quarantine from
 	// an AgentQuarantine made by hand is lifted by deleting the resource.
-	ErrNoRuntimeQuarantine = errors.New("no runtime quarantine (CRD quarantines are lifted by deleting the AgentQuarantine)")
+	ErrNoRuntimeQuarantine = domain.Refusal(domain.ErrNotFound, "no runtime quarantine (CRD quarantines are lifted by deleting the AgentQuarantine)")
 )
 
 // SetSource sets the function returning CRD-backed entries. The release of
@@ -104,7 +103,7 @@ func (q *Quarantines) Validate(e domain.Quarantine) error {
 	return nil
 }
 
-var errSelfQuarantine = errors.New("an agent cannot quarantine itself")
+var errSelfQuarantine = domain.Refusal(domain.ErrForbidden, "an agent cannot quarantine itself")
 
 func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 	if err := q.Validate(e); err != nil {

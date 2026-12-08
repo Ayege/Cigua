@@ -460,14 +460,11 @@ func (a *API) getApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x, err := a.Engine.Approvals.Get(r.Context(), agentScope(r), r.PathValue("id"))
-	switch {
-	case errors.Is(err, app.ErrApprovalNotFound):
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-	case err != nil:
-		writeUnavailable(w, err)
-	default:
-		writeJSON(w, http.StatusOK, approvalJSON(x))
+	if err != nil {
+		refuse(w, err)
+		return
 	}
+	writeJSON(w, http.StatusOK, approvalJSON(x))
 }
 
 func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
@@ -498,7 +495,7 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	id, scope, approve := r.PathValue("id"), agentScope(r), d == "approve"
 	if _, err := a.Engine.Approvals.Decidable(r.Context(), scope, id, approve, approver, in.Reason); err != nil {
-		refuseChange(w, err)
+		refuse(w, err)
 		return
 	}
 	var x domain.Approval

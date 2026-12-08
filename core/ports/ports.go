@@ -332,8 +332,10 @@ type Auditor interface {
 }
 
 // ErrConflict is returned by shared stores when an update raced another
-// writer (stale Version). Callers treat it as "not done": fail closed.
-var ErrConflict = errors.New("conflict: the record changed concurrently")
+// writer (stale Version). Callers treat it as "not done": fail closed. Its
+// kind is domain.ErrConflict, as for every refusal of a record's state; a
+// retry after a lost write tests for ErrConflict itself.
+var ErrConflict = domain.Refusal(domain.ErrConflict, "conflict: the record changed concurrently")
 
 // QuarantineStore shares runtime quarantines (kill switch) across guard
 // replicas.

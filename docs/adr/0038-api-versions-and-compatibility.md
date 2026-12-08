@@ -86,3 +86,37 @@ This is backlog B37.
   and the deepcopy code for no schema difference, against DRY.
 - **Go straight to `v1`:** v1 promises the field names forever. One beta cycle
   with real users comes first.
+
+## Amendment (2026-12-08): refusal statuses by kind (B314)
+
+The Scan API mapped each refusal of a use case to a status in its own table
+row, so a new refusal needed a row by hand and one that was missed answered
+a retryable 503. The "self" rules had three statuses: an agent approving
+its own call or granting itself got 403, an agent quarantining itself 400,
+a reporter reviewing their own case 409.
+
+- **Kinds.** `core/domain` names five error kinds: `ErrInvalid`,
+  `ErrForbidden`, `ErrNotFound`, `ErrConflict` and `ErrExpired`. Each
+  specific error of the use cases (and `ports.ErrConflict`) is declared
+  with `domain.Refusal(kind, text)`: its text is unchanged, it is of its
+  kind, and `errors.Is` on the specific error still works. The kinds live
+  in the domain, not in `core/app`, because the lifecycle errors
+  (`domain.ErrApprovalTransition`, `ErrFeedbackTransition`,
+  `ErrApprovalExpired`) and `ports.ErrConflict` must wrap them, and those
+  packages may not import `core/app`.
+- **One mapping.** `httpapi.refuse` maps the kind: 400, 403, 404, 409 and
+  410. An error of no kind is a failure: 503 with `Retry-After`.
+- **Acting on yourself is 403** on every route. The request is well formed
+  (not 400), the record exists and its state allows the change (not 409);
+  what refuses it is who asks, which is what 403 says (RFC 9110, 15.5.4:
+  the server understood the request and refuses to fulfil it). It is also
+  what the most sensitive of the four, self-approval (T15), already
+  answered. So self-quarantine moves from 400 to 403 and self-review from
+  409 to 403.
+
+This is a status change on `/v1/*`, which the promise above allows only as
+an addition from v1.0; Cigua is not yet at v1.0, and the CHANGELOG marks it
+as breaking. From v1.0 the status of a kind does not change, and a new
+refusal takes an existing kind. The clients treat every 4xx but 408 and 429
+as a refusal, so none of them changes.
+

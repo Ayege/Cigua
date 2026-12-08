@@ -87,7 +87,7 @@ func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
 		Direction: domain.Direction(strings.ToUpper(in.Direction)), Content: in.Content, Language: in.Language,
 		Note: in.Note, DecisionRef: in.Decision, Reporter: reporter})
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		refuse(w, err)
 		return
 	}
 	// What can fail now is masking or the store: the case is not kept.
@@ -123,7 +123,7 @@ func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
 		verdict = "accept"
 	}
 	if _, err := a.Query.Feedback.Reviewable(r.Context(), id, *in.Accept, by, in.Reason); err != nil {
-		refuseChange(w, err)
+		refuse(w, err)
 		return
 	}
 	var c domain.FeedbackCase

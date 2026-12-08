@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"time"
 )
@@ -230,9 +229,9 @@ const (
 // Approval lifecycle errors.
 var (
 	// ErrApprovalTransition is returned for a transition the lifecycle forbids.
-	ErrApprovalTransition = errors.New("invalid approval transition")
+	ErrApprovalTransition = Refusal(ErrConflict, "invalid approval transition")
 	// ErrApprovalExpired is returned for a transition out of an expired approval.
-	ErrApprovalExpired = errors.New("approval has expired")
+	ErrApprovalExpired = Refusal(ErrExpired, "approval has expired")
 )
 
 // approvalTransitions encodes pending -> approved|denied, approved -> used.

@@ -16,26 +16,26 @@ import (
 )
 
 // ErrApprovalNotPending is returned when deciding a non-pending approval.
-var ErrApprovalNotPending = errors.New("approval is not pending")
+var ErrApprovalNotPending = domain.Refusal(domain.ErrConflict, "approval is not pending")
 
 // ErrApprovalNotFound is returned for an unknown id and for an approval of
 // an agent outside the caller's scope, so a scoped caller cannot probe ids.
-var ErrApprovalNotFound = errors.New("approval not found")
+var ErrApprovalNotFound = domain.Refusal(domain.ErrNotFound, "approval not found")
 
 // ErrApprovalExpired is returned when deciding an approval past its expiry.
 var ErrApprovalExpired = domain.ErrApprovalExpired
 
 // Refusals of an approver: it has no identity, or it is the agent itself.
 var (
-	ErrApproverRequired = errors.New("approver identity is required")
-	ErrSelfApproval     = errors.New("an agent cannot approve its own action")
+	ErrApproverRequired = domain.Refusal(domain.ErrForbidden, "approver identity is required")
+	ErrSelfApproval     = domain.Refusal(domain.ErrForbidden, "an agent cannot approve its own action")
 )
 
 // ErrReasonRequired refuses a denial (B51) or a feedback rejection without a
 // reason: the audit record must say why. The Scan API and the CLI get it
 // from the use case; the console checks first, because it sends the
 // person's name inside the reason (B315).
-var ErrReasonRequired = errors.New("a reason is required")
+var ErrReasonRequired = domain.Refusal(domain.ErrInvalid, "a reason is required")
 
 // ErrApprovalLimit is returned when an agent already has MaxPending
 // approvals waiting for a decision.

@@ -64,9 +64,9 @@ func TestFeedbackRoutes(t *testing.T) {
 		t.Fatalf("review twice: %d", code)
 	}
 
-	// Reporters cannot review their own case.
+	// Reporters cannot review their own case: acting on yourself is 403 (B314).
 	_, m = send(t, srv, http.MethodPost, "/v1/feedback", "btok", body)
-	if code, _ := send(t, srv, http.MethodPost, "/v1/feedback/"+m["id"].(string)+"/review", "btok", `{"accept":true}`); code != http.StatusConflict {
+	if code, _ := send(t, srv, http.MethodPost, "/v1/feedback/"+m["id"].(string)+"/review", "btok", `{"accept":true}`); code != http.StatusForbidden {
 		t.Fatalf("self review: %d", code)
 	}
 	if got := strings.Join(audited, ","); !strings.HasPrefix(got, "soc feedback.add,") || !strings.Contains(got, "alice feedback.accept") {

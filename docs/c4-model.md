@@ -799,6 +799,13 @@ flowchart TB
 | `POST /v1/approvals/{id}/{approve,deny}` | approver | `Decidable`, audit, then `DecideWithin` |
 | `GET /v1/fields`, `views`, `findings`, `decisions`, `facets`, `export`, `activity` | query or approver | Search the local store; only with `-store-dir` |
 
+A refused write answers the status of its error's kind, mapped once in
+`httpapi.refuse` (B314): 400 invalid, 403 forbidden (acting on yourself
+included: approving your own call, granting or quarantining yourself,
+reviewing your own report), 404 not found or outside the key's agents,
+409 the record's state or a concurrent write, 410 expired. An error of no
+kind is a store failure: 503 with `Retry-After`.
+
 ### cigua-broker
 
 ```mermaid

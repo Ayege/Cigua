@@ -40,7 +40,7 @@ const (
 )
 
 // ErrAlert wraps rule and suppression validation errors.
-var ErrAlert = errors.New("invalid alert configuration")
+var ErrAlert = domain.Refusal(domain.ErrInvalid, "invalid alert configuration")
 
 // recordSource is one collection to count over: its store and field registry.
 type recordSource[T any] struct {
@@ -139,7 +139,7 @@ func (uc *Suppressions) Validate(s domain.Suppression) error {
 }
 
 // ErrSuppressionNotFound: no suppression has the id.
-var ErrSuppressionNotFound = errors.New("no such suppression")
+var ErrSuppressionNotFound = domain.Refusal(domain.ErrNotFound, "no such suppression")
 
 // Removable returns ErrSuppressionNotFound when Remove would delete nothing,
 // or the store's error; nothing is changed, so a caller can refuse before it

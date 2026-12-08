@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"time"
 )
@@ -28,7 +27,7 @@ const (
 )
 
 // ErrFeedbackTransition is returned for a review the lifecycle forbids.
-var ErrFeedbackTransition = errors.New("invalid feedback transition")
+var ErrFeedbackTransition = Refusal(ErrConflict, "invalid feedback transition")
 
 // feedbackTransitions encodes pending -> accepted|rejected; both are final.
 var feedbackTransitions = map[FeedbackStatus][]FeedbackStatus{

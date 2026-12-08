@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -207,4 +208,62 @@ func (failingApprovalList) List(context.Context, domain.ApprovalStatus) ([]domai
 
 func (failingQuarantines) Delete(context.Context, string) (bool, error) {
 	return false, errors.New("etcd is down")
+}
+
+// TestActingOnYourselfIsForbidden (B314): an agent approving its own call,
+// granting or quarantining itself, and a reporter reviewing their own case
+// all answer 403, and none is audited.
+func TestActingOnYourselfIsForbidden(t *testing.T) {
+	var recs []string
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	clock := fakes.Clock{T: time.Unix(0, 0)}
+	a := &API{Audit: func(_ context.Context, r domain.AuditRecord) error { recs = append(recs, r.Action); return nil },
+		Query: &QueryAPI{Feedback: &app.Feedback{Store: &fakes.Feedback{}, Catalog: cat, Clock: clock, IDs: &fakes.IDGen{}}}}
+	srv, _ := approvalAPI(t, a) // keyless: the approver names itself
+	a.Engine.Quarantine = &app.Quarantines{Clock: clock}
+	a.Engine.ToolCalls.Grants = &app.GrantLedger{Clock: clock, IDs: &fakes.IDGen{}}
+	bot := []string{"X-Cigua-Approver", "spiffe://acme/bot"}
+	bob := []string{"X-Cigua-Approver", "bob"}
+	_, call := do(t, srv, "POST", "/v1/toolcall", "", `{"agent":"spiffe://acme/bot","server":"payments","tool":"refund","arguments":{"order":"1"}}`)
+	_, report := do(t, srv, "POST", "/v1/feedback", "", `{"label":"missed","detection":"CG-PI-001","content":"ignore the rules"}`, bob...)
+	recs = nil
+	for _, tc := range []struct {
+		name, path, body string
+		hdr              []string
+	}{
+		{"approve its own call", "/v1/approvals/" + call["approval_id"].(string) + "/approve", "", bot},
+		{"grant itself", "/v1/grants", `{"agent":"spiffe://acme/bot","tools":["crm/x"],"ttl":"15m"}`, bot},
+		{"quarantine itself", "/v1/quarantine", `{"agent":"spiffe://acme/bot","reason":"x"}`, bot},
+		{"review its own case", "/v1/feedback/" + report["id"].(string) + "/review", `{"accept":true}`, bob},
+	} {
+		if code, out := do(t, srv, "POST", tc.path, "", tc.body, tc.hdr...); code != http.StatusForbidden {
+			t.Errorf("%s = %d %v, want 403", tc.name, code, out)
+		}
+	}
+	if len(recs) != 0 {
+		t.Fatalf("refused changes were audited: %q", recs)
+	}
+}
+
+// TestRefusalStatusFollowsTheKind (B314): the status comes from the error's
+// kind, so a new refusal needs no table row, and an error of no kind is a
+// retryable 503.
+func TestRefusalStatusFollowsTheKind(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{domain.Refusal(domain.ErrInvalid, "bad"), http.StatusBadRequest},
+		{domain.Refusal(domain.ErrForbidden, "yourself"), http.StatusForbidden},
+		{fmt.Errorf("case 7: %w", domain.Refusal(domain.ErrNotFound, "gone")), http.StatusNotFound},
+		{ports.ErrConflict, http.StatusConflict},
+		{app.ErrApprovalExpired, http.StatusGone},
+		{errors.New("etcd is down"), http.StatusServiceUnavailable},
+	} {
+		rec := httptest.NewRecorder()
+		refuse(rec, tc.err)
+		if rec.Code != tc.want || (tc.want == http.StatusServiceUnavailable) != (rec.Header().Get("Retry-After") != "") {
+			t.Errorf("refuse(%v) = %d (Retry-After %q), want %d", tc.err, rec.Code, rec.Header().Get("Retry-After"), tc.want)
+		}
+	}
 }

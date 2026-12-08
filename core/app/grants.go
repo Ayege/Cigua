@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -36,8 +35,8 @@ type grantUse struct {
 
 // Grant errors.
 var (
-	ErrSelfGrant    = errors.New("an agent cannot grant itself")
-	ErrGrantInvalid = errors.New("a grant needs an agent, at least one tool rule and a positive ttl")
+	ErrSelfGrant    = domain.Refusal(domain.ErrForbidden, "an agent cannot grant itself")
+	ErrGrantInvalid = domain.Refusal(domain.ErrInvalid, "a grant needs an agent, at least one tool rule and a positive ttl")
 )
 
 // Create adds a runtime grant. by is the approver; it must not be the agent.

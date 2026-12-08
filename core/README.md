@@ -2,7 +2,10 @@
 
 The engine, stdlib only (ADR-0003).
 
-- `domain/`: entities and value objects. `CapField` caps a request value
+- `domain/`: entities and value objects. `errors.go` names the error
+  kinds (`ErrInvalid`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`,
+  `ErrExpired`): every refusal of a use case is declared with
+  `Refusal(kind, text)`, so an adapter maps `ErrorKind(err)` once (B314). `CapField` caps a request value
   before it enters a record (B174), and `Finding`, `DecisionEvent` and
   `AuditRecord` have `Capped()`, which the core sinks call.
   `DecisionEvent.UntrustedInputs` records the identity and `x-cigua-*`
