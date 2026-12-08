@@ -24,6 +24,7 @@ jobs:
       - run: hack/e2e/phase4-guard.sh
       - run: hack/e2e/phase5-agents.sh
       - run: hack/e2e/sdk-flow.sh
+      - run: hack/e2e/sdk-frameworks.sh
       - run: make agentdojo-gate
       - run: hack/e2e/phase6-redteam.sh
       # Real binaries, no containers: only go, curl and python3.
