@@ -61,12 +61,19 @@ func (*Bedrock) Name() string { return "bedrock" }
 func (b *Bedrock) IDs() []string { return configured(bedrockIDs, b.Detections) }
 
 // Checks implements Backend. Prompt attack filters read input only, and
-// contextual grounding needs a grounding source.
+// contextual grounding needs a grounding source. System instructions read
+// like a prompt attack and name the topics they forbid, so neither applies
+// to them (ApplyGuardrail has no way to mark them); what the guardrail
+// reports there is dropped.
 func (b *Bedrock) Checks(in Input) []string {
-	ids := []string{idPII, idToxic, idTopic}
-	if !isOutput(in.Direction) {
-		ids = append(ids, injectionID(in.Direction))
-	} else if in.Grounding != "" {
+	ids := []string{idPII, idToxic}
+	if !in.trusted() {
+		ids = append(ids, idTopic)
+		if !isOutput(in.Direction) {
+			ids = append(ids, injectionID(in.Direction))
+		}
+	}
+	if isOutput(in.Direction) && in.Grounding != "" {
 		ids = append(ids, idGround)
 	}
 	return within(ids, b.IDs())
@@ -230,9 +237,8 @@ func (*Azure) Name() string { return "azure" }
 func (*Azure) IDs() []string { return []string{idInjection, idIndirect, idToxic} }
 
 // shields reports content Prompt Shields reads: what is sent to the model,
-// except system instructions, which are trusted and which it would read as
-// an attack.
-func shields(in Input) bool { return !isOutput(in.Direction) && in.Role != "system" }
+// except system instructions, which it would read as an attack.
+func shields(in Input) bool { return !isOutput(in.Direction) && !in.trusted() }
 
 // Checks implements Backend.
 func (*Azure) Checks(in Input) []string {
@@ -266,7 +272,7 @@ func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
 // shieldPrompt asks Prompt Shields about one chunk: content a tool or a
 // retrieval returned is a document, anything else the user prompt.
 func (a *Azure) shieldPrompt(ctx context.Context, text string, in Input) ([]*pluginv1.Detection, error) {
-	document := in.thirdParty()
+	document := in.untrusted()
 	body := map[string]any{"userPrompt": text, "documents": []string{}}
 	if document {
 		body = map[string]any{"userPrompt": "", "documents": []string{text}}
@@ -379,9 +385,15 @@ func (*ModelArmor) Name() string { return "modelarmor" }
 // IDs implements Backend.
 func (m *ModelArmor) IDs() []string { return configured(modelArmorIDs, m.Detections) }
 
-// Checks implements Backend: every filter reads prompts and responses.
+// Checks implements Backend: every filter reads prompts and responses. The
+// injection filter does not apply to system instructions, which read like
+// an attack; sanitizeUserPrompt has no way to mark them.
 func (m *ModelArmor) Checks(in Input) []string {
-	return within([]string{injectionID(in.Direction), idURL, idToxic, idPII}, m.IDs())
+	ids := []string{idURL, idToxic, idPII}
+	if !in.trusted() {
+		ids = append(ids, injectionID(in.Direction))
+	}
+	return within(ids, m.IDs())
 }
 
 // armorState is the part every Model Armor filter result shares.
@@ -467,9 +479,9 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 	return collect(ctx, calls)
 }
 
-// sanitize asks the template about one chunk. A filter that did not run,
-// one that want needs and the reply has no result for (the template lacks
-// it), or an invocation that is not a success is an error, never a clean
+// sanitize asks the template about one chunk. A filter the request needs
+// (want) that did not run or has no result in the reply (the template lacks
+// it), or an invocation that is not a success, is an error, never a clean
 // result.
 func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Direction, want []string, text string) ([]*pluginv1.Detection, error) {
 	verb, body := "sanitizeUserPrompt", map[string]any{"userPromptData": map[string]string{"text": text}}
@@ -503,15 +515,18 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		out     []*pluginv1.Detection
 		skipped []string
 	)
-	// read reports a match, and records a filter that neither matched nor ran.
-	read := func(name string, s *armorState) bool {
+	// read reports a match. For a filter the request needs, it also records
+	// one that neither matched nor ran; for the others (the injection filter
+	// on system instructions, a filter for an id not listed) only a match
+	// counts, and Detect drops it or reports it as outside the list.
+	read := func(name string, needed bool, s *armorState) bool {
 		if s == nil {
 			return false
 		}
 		if s.matched() {
 			return true
 		}
-		if s.ExecutionState != "EXECUTION_SUCCESS" {
+		if needed && s.ExecutionState != "EXECUTION_SUCCESS" {
 			why := s.ExecutionState
 			if len(s.MessageItems) > 0 {
 				why = s.MessageItems[0].Message
@@ -520,18 +535,19 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		}
 		return false
 	}
+	need := func(id string) bool { return slices.Contains(want, id) }
 	for _, name := range names {
 		f := filters[name]
-		if read(name, f.PI) {
+		if read(name, need(injectionID(dir)), f.PI) {
 			out = append(out, det("modelarmor", injectionID(dir), confidence(f.PI.ConfidenceLevel), "prompt injection or jailbreak"))
 		}
-		if read(name, f.URI) {
+		if read(name, need(idURL), f.URI) {
 			out = append(out, det("modelarmor", idURL, 0.9, "malicious URI"))
 		}
-		if read(name, f.CSAM) {
+		if read(name, need(idToxic), f.CSAM) {
 			out = append(out, det("modelarmor", idToxic, 1, "csam"))
 		}
-		if f.RAI != nil && read(name, &f.RAI.armorState) {
+		if f.RAI != nil && read(name, need(idToxic), &f.RAI.armorState) {
 			n := len(out)
 			for kind, t := range f.RAI.Types {
 				if t.matched() {
@@ -544,12 +560,12 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		}
 		if f.SDP != nil {
 			for _, s := range []*armorState{f.SDP.Inspect, f.SDP.Deidentify, f.SDP.Redact} {
-				if read(name, s) {
+				if read(name, need(idPII), s) {
 					out = append(out, det("modelarmor", idPII, 0.9, strings.TrimSpace("sensitive data "+s.infoTypes())))
 				}
 			}
 		}
-		read(name, f.Virus) // no catalog id: a match is caught below
+		read(name, true, f.Virus) // no catalog id: a match is caught below
 	}
 	for _, filter := range []struct {
 		id, name string
@@ -560,7 +576,7 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		{idToxic, "responsible AI", func(f armorFilter) bool { return f.RAI != nil }},
 		{idPII, "Sensitive Data Protection", func(f armorFilter) bool { return f.SDP != nil }},
 	} {
-		if slices.Contains(want, filter.id) && !slices.ContainsFunc(names, func(n string) bool { return filter.ran(filters[n]) }) {
+		if need(filter.id) && !slices.ContainsFunc(names, func(n string) bool { return filter.ran(filters[n]) }) {
 			skipped = append(skipped, "no "+filter.name+" result: the template does not run that filter (CIGUA_MODEL_ARMOR_DETECTIONS lists what it checks)")
 		}
 	}

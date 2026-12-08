@@ -45,14 +45,25 @@ type Input struct {
 	Grounding string
 	// Role is the guard's "role" attribute: "system" marks trusted
 	// instructions. PartKind is its "part_kind": set for text extracted
-	// from an attachment (image, audio, document, file).
-	Role, PartKind string
+	// from an attachment (image, audio, document, file). Provenance is the
+	// label the guard gave the content ("provenance" attribute, ADR-0016):
+	// trusted, user, model or untrusted.
+	Role, PartKind, Provenance string
 }
 
-// thirdParty reports content the user did not write: what a tool or a
-// retrieval returned, or text extracted from an attachment.
-func (in Input) thirdParty() bool {
-	return in.Direction == pluginv1.Direction_DIRECTION_TOOL_RESULT || in.PartKind != ""
+// untrusted reports content the user did not write: what a tool or a
+// retrieval returned, text extracted from an attachment, or what the guard
+// labelled untrusted (another agent's message, text a caller marked).
+func (in Input) untrusted() bool {
+	return in.Provenance == "untrusted" || in.Direction == pluginv1.Direction_DIRECTION_TOOL_RESULT || in.PartKind != ""
+}
+
+// trusted reports system instructions, which read like an attack to an
+// injection filter. Untrusted content in a system message is not trusted
+// (B97), as the guard labels it; a caller that sends no label is read by
+// its role.
+func (in Input) trusted() bool {
+	return !in.untrusted() && (in.Provenance == "trusted" || in.Role == "system")
 }
 
 // Backend is one cloud guardrail service.
@@ -161,8 +172,9 @@ func (o *outcome) keepApplicable() {
 // cover is logged. A backend that has not answered shortly before the
 // caller's deadline counts as failed.
 func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	attrs := req.GetAttributes()
 	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
-		Role: req.GetAttributes()["role"], PartKind: req.GetAttributes()["part_kind"]}
+		Role: attrs["role"], PartKind: attrs["part_kind"], Provenance: attrs["provenance"]}
 	if strings.TrimSpace(in.Text) == "" {
 		return &pluginv1.DetectResponse{}, nil
 	}
