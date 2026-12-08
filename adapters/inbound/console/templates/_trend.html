@@ -1,0 +1,9 @@
+{{define "trend"}}{{/* A trend chart (B252): bars on an absolute scale, oldest first; a marked bar is also marked ✕ and named in the table. */}}
+<p class="legend small"><span class="key total" aria-hidden="true"></span> {{.Metric}} <span class="key blocked" aria-hidden="true"></span> ✕ {{.BadMeans}}</p>
+<div class="chart trend" role="img" aria-label="{{.Metric}} of {{.Name}} over its last {{len .Points}} runs, oldest first. The table below has the numbers.">
+  {{range .Points}}<div class="col" title="{{.When}}: {{.Value}}{{if .Bad}} ({{$.BadMeans}}){{end}}. {{.Note}}"><div class="bar h{{.Level}}">{{if .Bad}}<div class="blk h10"></div>{{end}}</div><span>{{.Label}}{{if .Bad}} ✕{{end}}</span></div>{{end}}
+</div>
+<details class="small"><summary>Show the numbers</summary>
+<table><caption class="sr">{{.Metric}} of {{.Name}} per run</caption><thead><tr><th scope="col">Run</th><th scope="col" class="num">{{.Metric}}</th><th scope="col">Notes</th></tr></thead><tbody>
+{{range .Points}}<tr><td class="nowrap">{{.When}}</td><td class="num">{{.Value}}</td><td>{{if .Bad}}<span class="bad">✕ {{$.BadMeans}}</span>; {{end}}{{.Note}}</td></tr>{{end}}</tbody></table></details>
+{{end}}

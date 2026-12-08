@@ -201,7 +201,7 @@ func New(s *Server) (*Server, error) {
 		if f, ok := pageTemplate[name]; ok {
 			file = f
 		}
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/_parts.html", "templates/"+file+".html")
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/_*.html", "templates/"+file+".html")
 		if err != nil {
 			return nil, err
 		}

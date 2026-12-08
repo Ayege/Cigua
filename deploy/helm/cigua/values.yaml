@@ -274,6 +274,15 @@ store:
     maskIdentity: []
     maskEgressTo: []
 
+# Saved views (ADR-0028, B253) added to the shipped catalog/views.yaml for
+# the console's search pages and the store's queries and alert rules. Same
+# format: [{name, collection: findings|decisions, query, columns, description}].
+# A shipped name (high-severity-24h, ...) is refused, and so is a query or
+# column the field registry does not know: the console and the store fail
+# to start and say why. Rendered into the cigua-views ConfigMap and mounted
+# into the console and the store when either is enabled.
+views: []
+
 # Plugin transport (ADR-0046 decision 1). Plugins read every inspected byte,
 # and their replies decide verdicts. With tls: true the guard, the Bench job
 # and the store reach the detector and extractor plugins over mTLS and pin

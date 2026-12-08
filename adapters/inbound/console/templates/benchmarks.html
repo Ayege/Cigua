@@ -21,5 +21,8 @@
 </tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "benchmarks" "scorecards")}}
 <p class="foot small muted">Older runs are dimmed. Per-id scores are on each <a href="/detectors">detection id</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>
 {{else}}<div class="empty-state"><p><strong>No scorecard matches the filter.</strong></p><p class="muted small"><a href="/benchmarks">Clear all filters</a></p></div>{{end}}</div>
+{{with $.Snap.BenchTrends $.Query}}<section class="card" aria-labelledby="bench-history"><h2 id="bench-history">Bench history <span class="muted small">ids meeting the target per run, each detector and suite with two or more scorecards</span></h2>
+{{range .}}<h3>{{.Name}}</h3>{{template "trend" .}}{{end}}
+</section>{{end}}
 {{end}}
 {{end}}

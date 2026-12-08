@@ -45,6 +45,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-console, app.kubernetes.io/part-of: cigua}
+      {{- with .Values.views }}
+      annotations:
+        checksum/views: {{ toYaml . | sha256sum }}
+      {{- end }}
     spec:
       serviceAccountName: cigua-console
       containers:
@@ -73,6 +77,9 @@ spec:
             {{- if .Values.intel.enabled }}
             - --intel={{ .Values.intel.mountPath }}
             {{- end }}
+            {{- if .Values.views }}
+            - --views-file=/etc/cigua/views/views.yaml
+            {{- end }}
           {{- if or .Values.console.approverKeySecret .Values.console.queryKeySecret .Values.console.apiTokensSecret }}
           env:
             {{- with .Values.console.approverKeySecret }}
@@ -92,14 +99,24 @@ spec:
           readinessProbe: {httpGet: {path: /healthz, port: http}}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
           resources: {{- toYaml .Values.console.resources | nindent 12 }}
-          {{- if .Values.intel.enabled }}
+          {{- if or .Values.intel.enabled .Values.views }}
           volumeMounts:
+            {{- if .Values.intel.enabled }}
             - {name: intel, mountPath: {{ .Values.intel.mountPath }}, readOnly: true}
+            {{- end }}
+            {{- if .Values.views }}
+            - {name: views, mountPath: /etc/cigua/views, readOnly: true}
+            {{- end }}
           {{- end }}
           {{- include "cigua.securityContext" . | nindent 10 }}
-      {{- if .Values.intel.enabled }}
+      {{- if or .Values.intel.enabled .Values.views }}
       volumes:
+        {{- if .Values.intel.enabled }}
         {{- include "cigua.intelVolume" . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.views }}
+        - {name: views, configMap: {name: cigua-views}}
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1

@@ -36,6 +36,7 @@ turns it on.
 | `--policy-namespaces NS[,NS]` | Cluster mode: the namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's `-policy-namespaces` (default `cigua-system`; ADR-0047, B217). The console reads these four kinds only there, so it shows what the guards enforce. The chart passes `operator.policyNamespaces` |
 | `--scan-api URL` | A cigua-guard Scan API, for approvals and the quarantine list. Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
 | `--store-api URL` | The findings store (a guard with `-store-dir`, or `cigua-store`), for findings, the decision log, agent timelines, and alert rules and suppressions (store-mode worker with `-alerts`, ADR-0030). Set `CIGUA_CONSOLE_QUERY_KEY` to a read-only query key (`CIGUA_QUERY_KEYS` on the store) |
+| `--views-file FILE` | Your own saved views, added after `catalog/views.yaml` in its format (`views:` with `name`, `collection`, `query`, `columns`). A shipped name is refused, and each query and column is checked at start-up; an error names the file and stops the console. Give the store the same file (`cigua-worker -views-file`) so alert rules can name your views. Env `CIGUA_CONSOLE_VIEWS_FILE`; Helm `views:` (B253) |
 | `--prometheus URL` | Guard verdict and detection counts, and verdicts per hour, for the last 24 hours |
 | `--scorecards DIR` | Bench scorecards (default `bench/scorecards`) for the coverage pages |
 | `--intel DIR` | The threat-intel cache written by `cigua intel sync` (default: the same directory `cigua intel` uses). Used only if it exists or the flag is given |
@@ -54,18 +55,18 @@ turns it on.
 | Approvals | (Reads AgentPolicies to mark privileged tools.) Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. Recent decisions (approved, denied, used, expired) and who made them |
 | Alerts & suppressions | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in the decision log |
-| Findings | Search over stored findings with the [query language](query.md), saved views (`catalog/views.yaml`), facets that narrow the query, and CSV, OCSF or SARIF downloads. Each row opens the record's page: its fields, its full OCSF record, and the decisions and findings of the same request |
-| Activity | The decision log (same search, over decisions). With an agent id: the agent's timeline, which shows decisions, the control that decided, flow facts (tainted arguments, off-allowlist destinations, off-plan calls) and the findings of the same requests |
+| Findings | Search over stored findings with the [query language](query.md), saved views (`catalog/views.yaml` and your `--views-file`), facets that narrow the query, and CSV, OCSF or SARIF downloads. Facets are the indexed fields, counted from the store's index: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Each row opens the record's page: its fields, its full OCSF record, and the decisions and findings of the same request |
+| Activity | The decision log (same search, over decisions; facets: kind, action, control, coverage, detection, agent, route, tool). With an agent id: the agent's timeline, which shows decisions, the control that decided, flow facts (tainted arguments, off-allowlist destinations, off-plan calls) and the findings of the same requests |
 | Quarantines & grants | Agents under the kill switch and live task grants, with the audited commands that change them (read-only) |
 | Agents | AgentPolicies, inventoried agents that no policy covers (`CG-POS-010`), and SecurityProfiles. Each policy's page shows its rules, profile, the quarantines and grants of its agents, and links to their timelines |
 | Routes | Each GatewayPolicy with its profile and per-route coverage: how many runtime ids it runs that meet target, and what weakens it (fails open, a missing profile, MCP without OAuth, no rate or token limit, disabled detections, measured detections with no ready plugin). Routes with risks first. Each route's page lists every runtime id with what runs it (the guard, or the ready plugins that report it) and marks ids whose measured plugin is not deployed. Ids that inspect only directions the route's protocols do not carry are left out |
 | Inventory & posture | AIAssets (filter by kind, search), the AI system register (owner, EU AI Act tier, data, approval and its expiry, what is missing) and PolicyReport results with remediation (filter by result and severity). Each asset's page shows its identity, register entry, advisories, the policies that govern it (agents) and its posture checks |
 | Supply chain | Packages in inventory that match a malicious-package advisory, admission policies (ScanPolicy: signature and attestations), skill and MCP server trust decisions (revoked first), AI artifacts (models, MCP servers, skills, AGENTS.md, prompts) and whether each is pinned by digest, and the posture results of supply-chain rules (OWASP LLM03, ASI04) |
 | Threat intel | The advisory cache (OSV and OpenSSF malicious packages): when it was synced, the inventoried packages it affects with the fixed version, and every advisory (search, malicious or vulnerable), malicious and most severe first |
-| Red teaming | RedTeamCampaigns by risk: gate, risk compared with the baseline, attack success rate. Each campaign's page shows its configuration and conditions |
+| Red teaming | RedTeamCampaigns by risk: gate, risk compared with the baseline, attack success rate. Each campaign's page shows its risk over time (one bar per run, newest 12, failed gates marked ✕, from the operator's `status.recentRuns`), its configuration and conditions |
 | Attack library | Every red-team probe: the detection id it tests, category, source, suites and turns, filterable, with the command that runs a suite |
 | Detectors & coverage | Every catalog id rated from the best Bench scorecard: meets target (F1 ≥ 90%, FPR ≤ 1%), below target, not measured, or deterministic. It is never green without evidence ([ADR-0018](adr/0018-coverage-honesty.md)). Filter, sort and page. Each id's page shows its OWASP and ATLAS mappings, every scorecard that measures it, the framework controls it serves, and the profile rules for it |
-| Benchmarks | Every Bench scorecard, newest first: detector and suite, samples and errors, how many ids meet target, latency, with the latest run of each detector and suite marked |
+| Benchmarks | Every Bench scorecard, newest first: detector and suite, samples and errors, how many ids meet target, latency, with the latest run of each detector and suite marked. Bench history charts, per detector and suite with two or more scorecards, the ids meeting target per run (newest 12), and marks ✕ a run where that share fell |
 | Plugins | CiguaPlugins: ready, verified by the conformance kit, pinned by digest, and the detection ids each reports with how many meet target. Not ready or unverified first |
 | Compliance evidence | Each report's controls as evidence, gap or not applicable, with the gaps named, whether it is signed, and the disclaimer. It never says "compliant" ([ADR-0021](adr/0021-oscal-compliance-evidence.md)) |
 | Audit log | Whether the hash chain verifies, how far signed checkpoints cover it, transparency-log anchors, and the newest 1,000 entries, filterable by actor, action and text |
@@ -94,7 +95,12 @@ How the pages behave:
   and "Clear all" removes them all. Sorted columns show their direction
   and set `aria-sort`.
 - **Search** has quick time ranges (1h, 24h, 7d, 30d) that replace the
-  query's `since:` term, and example queries when nothing matches.
+  query's `since:` term, and example queries when nothing matches. A
+  saved view is expanded by the console (its query, then yours) before the
+  store is asked, so your own views work on any store.
+- **Trends** (risk over time, Bench history) are bars on a fixed scale
+  with no script; a marked bar carries ✕ as well as its color, and "Show
+  the numbers" opens a table of every point.
 - **Commands and ids** select in one click, for copying.
 - **Accessibility:** a skip link, landmarks, table captions, labelled
   fields, visible focus, wide tables that scroll by keyboard, color never
@@ -209,6 +215,20 @@ helm upgrade --install cigua deploy/helm/cigua \
   set the identity header itself.
 - With `store.enabled`, the console searches `cigua-store` with the query key
   in `console.queryKeySecret` (key `key`).
+- **Your own saved views** go in the `views:` value (a list in the
+  `catalog/views.yaml` format). The chart renders them into the
+  `cigua-views` ConfigMap and passes it to the console (`--views-file`)
+  and to `cigua-store` (`-views-file`, so alert rules can name them); both
+  roll when it changes. A shipped name or a bad query stops the pod with
+  an error that names the file.
+
+  ```yaml
+  views:
+    - name: team-refunds
+      collection: decisions
+      query: tool:refund since:7d
+      columns: [agent, tool, action, control]
+  ```
 - RBAC is read-only: `get` and `list` on Cigua CRDs and PolicyReports. A
   ClusterRole covers RedTeamCampaigns, AIAssets, AgentGrants, ScanPolicies,
   CiguaPlugins and SkillTrusts. SecurityProfiles, GatewayPolicies,

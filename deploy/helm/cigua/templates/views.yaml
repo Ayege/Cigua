@@ -1,0 +1,13 @@
+{{- if and .Values.views (or .Values.console.enabled .Values.store.enabled) }}
+# Saved views added to catalog/views.yaml (B253): one file for the console
+# and the store, so a view means the same query in both.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-views
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data:
+  views.yaml: |
+    {{- toYaml (dict "views" .Values.views) | nindent 4 }}
+{{- end }}

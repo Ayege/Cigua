@@ -517,7 +517,8 @@ type SecretKeyRef struct {
 	Key string `json:"key"`
 }
 
-// RedTeamCampaignStatus reports the last run.
+// RedTeamCampaignStatus reports the last run of the current spec, and the
+// recent runs of every spec for the risk trend.
 type RedTeamCampaignStatus struct {
 	LastRun    *metav1.Time       `json:"lastRun,omitempty"`
 	RiskScore  *int               `json:"riskScore,omitempty"`
@@ -525,6 +526,23 @@ type RedTeamCampaignStatus struct {
 	Attempted  int                `json:"attempted,omitempty"`
 	Succeeded  int                `json:"succeeded,omitempty"`
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+	// RecentRuns are the newest runs with a readable report, oldest first,
+	// kept across spec changes (each names the generation it tested) and
+	// after their Workflows are gone. The console charts their risk.
+	// +kubebuilder:validation:MaxItems=20
+	RecentRuns []CampaignRun `json:"recentRuns,omitempty"`
+}
+
+// CampaignRun is one finished campaign run with a readable report.
+type CampaignRun struct {
+	Finished   metav1.Time `json:"finished"`
+	Generation int64       `json:"generation"`
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	RiskScore int  `json:"riskScore"`
+	Passed    bool `json:"passed"`
+	Attempted int  `json:"attempted,omitempty"`
+	Succeeded int  `json:"succeeded,omitempty"`
 }
 
 // RedTeamCampaign runs red-team probes against a target.

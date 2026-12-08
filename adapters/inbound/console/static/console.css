@@ -288,3 +288,7 @@ details.card>summary{cursor:pointer;list-style-position:inside}
 details.card>summary h2{display:inline}
 @media (max-width:760px){.gsearch{order:3;max-width:none;flex-basis:100%;margin:0}}
 .pills{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start;align-content:flex-start}
+/* WP-C: trend charts (B252) show every label, shortened, at a smaller height */
+.chart.trend{height:110px}
+.chart.trend .col:nth-child(even) span{visibility:visible}
+.chart.trend .col span{max-width:100%;overflow:hidden;text-overflow:ellipsis}

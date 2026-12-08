@@ -105,7 +105,9 @@ spec:
             - target
             type: object
           status:
-            description: RedTeamCampaignStatus reports the last run.
+            description: |-
+              RedTeamCampaignStatus reports the last run of the current spec, and the
+              recent runs of every spec for the risk trend.
             properties:
               attempted:
                 type: integer
@@ -170,6 +172,39 @@ spec:
                 type: string
               passed:
                 type: boolean
+              recentRuns:
+                description: |-
+                  RecentRuns are the newest runs with a readable report, oldest first,
+                  kept across spec changes (each names the generation it tested) and
+                  after their Workflows are gone. The console charts their risk.
+                items:
+                  description: CampaignRun is one finished campaign run with a readable
+                    report.
+                  properties:
+                    attempted:
+                      type: integer
+                    finished:
+                      format: date-time
+                      type: string
+                    generation:
+                      format: int64
+                      type: integer
+                    passed:
+                      type: boolean
+                    riskScore:
+                      maximum: 100
+                      minimum: 0
+                      type: integer
+                    succeeded:
+                      type: integer
+                  required:
+                  - finished
+                  - generation
+                  - passed
+                  - riskScore
+                  type: object
+                maxItems: 20
+                type: array
               riskScore:
                 type: integer
               succeeded:
@@ -274,7 +309,9 @@ spec:
             - target
             type: object
           status:
-            description: RedTeamCampaignStatus reports the last run.
+            description: |-
+              RedTeamCampaignStatus reports the last run of the current spec, and the
+              recent runs of every spec for the risk trend.
             properties:
               attempted:
                 type: integer
@@ -339,6 +376,39 @@ spec:
                 type: string
               passed:
                 type: boolean
+              recentRuns:
+                description: |-
+                  RecentRuns are the newest runs with a readable report, oldest first,
+                  kept across spec changes (each names the generation it tested) and
+                  after their Workflows are gone. The console charts their risk.
+                items:
+                  description: CampaignRun is one finished campaign run with a readable
+                    report.
+                  properties:
+                    attempted:
+                      type: integer
+                    finished:
+                      format: date-time
+                      type: string
+                    generation:
+                      format: int64
+                      type: integer
+                    passed:
+                      type: boolean
+                    riskScore:
+                      maximum: 100
+                      minimum: 0
+                      type: integer
+                    succeeded:
+                      type: integer
+                  required:
+                  - finished
+                  - generation
+                  - passed
+                  - riskScore
+                  type: object
+                maxItems: 20
+                type: array
               riskScore:
                 type: integer
               succeeded:

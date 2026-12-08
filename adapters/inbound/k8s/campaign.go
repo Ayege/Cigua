@@ -66,8 +66,8 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	before := c.Status.DeepCopy()
 	if currentRun(&c) == nil {
 		// The spec changed: a result of an earlier generation says nothing
-		// about it.
-		c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions}
+		// about it. The run history stays: each run names its generation.
+		c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions, RecentRuns: c.Status.RecentRuns}
 		setLastRun(&c, metav1.ConditionUnknown, reasonPending, "no run of this generation has finished")
 	}
 	if reason, msg := r.refusal(&c); reason != "" {
@@ -251,16 +251,17 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].finished.After(runs[j].finished) })
 	latest := runs[0]
-	var rep struct {
-		Risk      int  `json:"risk"`
-		Passed    bool `json:"passed"`
-		Attempted int  `json:"attempted"`
-		Succeeded int  `json:"succeeded"`
+	history := c.Status.RecentRuns
+	for _, r := range runs {
+		if rep, err := parseReport(r.report); err == nil {
+			history = recordRun(history, v1alpha1.CampaignRun{Finished: metav1.NewTime(r.finished), Generation: c.Generation,
+				RiskScore: min(max(rep.Risk, 0), 100), Passed: rep.Passed, Attempted: rep.Attempted, Succeeded: rep.Succeeded})
+		}
 	}
 	cond := metav1.Condition{Type: lastRunCondition, ObservedGeneration: c.Generation}
 	// A run replaces the earlier result as a whole, also when it has none.
-	c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions}
-	if err := json.Unmarshal([]byte(latest.report), &rep); err != nil {
+	c.Status = v1alpha1.RedTeamCampaignStatus{Conditions: c.Status.Conditions, RecentRuns: history}
+	if rep, err := parseReport(latest.report); err != nil {
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "NoReport", "workflow "+latest.phase+" without a readable report"
 	} else {
 		c.Status.RiskScore, c.Status.Passed = &rep.Risk, &rep.Passed
@@ -274,6 +275,40 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	c.Status.LastRun = &lr
 	meta.SetStatusCondition(&c.Status.Conditions, cond)
 	return nil
+}
+
+// campaignReport is the part of a run's "report" output the status keeps.
+type campaignReport struct {
+	Risk      int  `json:"risk"`
+	Passed    bool `json:"passed"`
+	Attempted int  `json:"attempted"`
+	Succeeded int  `json:"succeeded"`
+}
+
+func parseReport(s string) (campaignReport, error) {
+	var rep campaignReport
+	err := json.Unmarshal([]byte(s), &rep)
+	return rep, err
+}
+
+// maxRecentRuns bounds status.recentRuns (the CRD's maxItems).
+const maxRecentRuns = 20
+
+// recordRun adds run to history unless it is there (same finish time and
+// generation), keeps history oldest first, and drops the oldest beyond
+// maxRecentRuns.
+func recordRun(history []v1alpha1.CampaignRun, run v1alpha1.CampaignRun) []v1alpha1.CampaignRun {
+	for _, h := range history {
+		if h.Generation == run.Generation && h.Finished.Equal(&run.Finished) {
+			return history
+		}
+	}
+	out := append(slices.Clone(history), run)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Finished.Before(&out[j].Finished) })
+	if len(out) > maxRecentRuns {
+		out = out[len(out)-maxRecentRuns:]
+	}
+	return out
 }
 
 // GenerationAnnotation records the campaign generation an Argo object was
