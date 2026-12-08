@@ -58,8 +58,10 @@ cigua intel list --malicious       # what the cache knows
 ```
 
 - **What is checked:** every package an MCP server config launches (`npx`,
-  `bunx`, `pnpm dlx`, `uvx`, `uv tool run`, `pipx run`; Claude, Cursor and
-  VS Code formats), and the AI packages in
+  `bunx`, `npm exec`, `pnpm dlx`, `yarn dlx`, `bun x`, `uvx`, `uv tool run`,
+  `pipx run`, also behind `cmd /c`, a shell, `env` or PowerShell; read by
+  the agent-config scanner's launch reader, `core/app.Launches`, B333;
+  Claude, Cursor and VS Code formats), and the AI packages in
   [`catalog/ai-packages.yaml`](../catalog/ai-packages.yaml) found in
   requirements, pyproject, `uv.lock`, `poetry.lock`, `package.json` and
   `package-lock.json`. General dependencies are left to osv-scanner, Trivy

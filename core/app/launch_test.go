@@ -1,0 +1,63 @@
+package app
+
+import (
+	"slices"
+	"testing"
+)
+
+// TestLaunchPackage (B333): the one runner table the agent-config scanner
+// and the filesystem inventory read. Expected values are hand-built.
+func TestLaunchPackage(t *testing.T) {
+	for _, c := range []struct {
+		cmd       string
+		args      []string
+		eco, spec string
+		ok        bool
+	}{
+		{"npx", []string{"-y", "pkg@1.2.3"}, "npm", "pkg@1.2.3", true},
+		{"npx", []string{"--package", "pkg@1", "bin"}, "npm", "pkg@1", true},
+		{"npx", []string{"--package=pkg@1", "bin"}, "npm", "pkg@1", true},
+		{"npx", []string{"--registry", "https://r.example", "pkg"}, "npm", "pkg", true},
+		{"npx", []string{"--package"}, "", "", false},
+		{"npx", []string{"-y"}, "", "", false},
+		{"bunx", []string{"-p", "pkg", "bin"}, "npm", "pkg", true},
+		{"npm", []string{"exec", "--yes", "--", "pkg"}, "npm", "pkg", true},
+		{"pnpm", []string{"dlx", "--package", "pkg@2", "bin"}, "npm", "pkg@2", true},
+		{"uvx", []string{"-p", "3.12", "pkg==1"}, "PyPI", "pkg==1", true},
+		{"uvx", []string{"--python=3.12", "pkg"}, "PyPI", "pkg", true},
+		{"uvx", []string{"--from", "pkg[cli]==1", "bin"}, "PyPI", "pkg[cli]==1", true},
+		{"uv", []string{"tool", "run", "--with", "extra", "pkg"}, "PyPI", "pkg", true},
+		{"uv", []string{"run", "server.py"}, "", "", false},
+		{"pipx", []string{"run", "--spec", "pkg==1", "bin"}, "PyPI", "pkg==1", true},
+		{"pipx", []string{"install", "pkg"}, "", "", false},
+		{"docker", []string{"run", "img"}, "", "", false},
+	} {
+		ls := Launches(c.cmd, c.args)
+		if len(ls) != 1 {
+			t.Fatalf("%s %v: %d launches", c.cmd, c.args, len(ls))
+		}
+		eco, spec, ok := ls[0].Package()
+		if eco != c.eco || spec != c.spec || ok != c.ok {
+			t.Errorf("%s %v: Package() = %q %q %v, want %q %q %v", c.cmd, c.args, eco, spec, ok, c.eco, c.spec, c.ok)
+		}
+	}
+}
+
+// TestLaunchesUnwrap: a launch line through cmd /c, a shell and env gives
+// the commands it runs, with the launchers they came through.
+func TestLaunchesUnwrap(t *testing.T) {
+	ls := Launches(`C:\Windows\System32\CMD.EXE`, []string{"/c", `bash -c "env A=1 npx -y pkg && docker run img"`})
+	var got []string
+	for _, l := range ls {
+		got = append(got, l.Cmd)
+	}
+	if !slices.Equal(got, []string{"npx", "docker"}) {
+		t.Fatalf("commands %v", got)
+	}
+	if !slices.Equal(ls[0].Via, []string{"cmd /c", "bash -c", "env"}) || !slices.Equal(ls[0].Args, []string{"-y", "pkg"}) {
+		t.Fatalf("npx launch %+v", ls[0])
+	}
+	if !IsShell(CommandName("/bin/BASH")) || IsShell("npx") {
+		t.Fatal("IsShell")
+	}
+}

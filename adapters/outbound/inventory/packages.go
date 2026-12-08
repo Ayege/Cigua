@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -14,56 +13,22 @@ import (
 )
 
 // PackageFromCommand returns the package an MCP server launch command runs,
-// for launchers that name one: npx, bunx, pnpm/yarn dlx (npm) and uvx,
-// uv tool run, pipx run (PyPI). Version is empty when unpinned.
+// read by the agent-config scanner's launch reader (app.Launches and
+// Launch.Package, B333): npx, bunx, pnpx, uvx, uv tool run and pipx run, the
+// package managers' runners (npm exec, pnpm dlx, yarn dlx, bun x), and any
+// of them behind cmd /c, a shell, env or PowerShell. Version is empty when
+// unpinned.
 func PackageFromCommand(command string, args []string) (domain.PackageRef, bool) {
-	argv := append([]string{filepath.Base(command)}, args...)
-	if len(argv) == 1 { // command given as one string
-		argv = strings.Fields(command)
-		if len(argv) == 0 {
+	if len(args) == 0 { // command given as one string
+		f := strings.Fields(command)
+		if len(f) == 0 {
 			return domain.PackageRef{}, false
 		}
-		argv[0] = filepath.Base(argv[0])
+		command, args = f[0], f[1:]
 	}
-	var eco string
-	rest := argv[1:]
-	switch argv[0] {
-	case "npx", "bunx":
-		eco = "npm"
-	case "pnpm", "yarn":
-		if len(rest) == 0 || rest[0] != "dlx" {
-			return domain.PackageRef{}, false
-		}
-		eco, rest = "npm", rest[1:]
-	case "uvx":
-		eco = domain.EcosystemPyPI
-	case "uv":
-		if len(rest) < 2 || rest[0] != "tool" || rest[1] != "run" {
-			return domain.PackageRef{}, false
-		}
-		eco, rest = domain.EcosystemPyPI, rest[2:]
-	case "pipx":
-		if len(rest) == 0 || rest[0] != "run" {
-			return domain.PackageRef{}, false
-		}
-		eco, rest = domain.EcosystemPyPI, rest[1:]
-	default:
-		return domain.PackageRef{}, false
-	}
-	for i := 0; i < len(rest); i++ {
-		a := rest[i]
-		switch {
-		case a == "--package" || a == "-p" || a == "--from" || a == "--spec":
-			if i+1 < len(rest) {
-				return parseSpec(eco, rest[i+1])
-			}
-			return domain.PackageRef{}, false
-		case strings.HasPrefix(a, "--package=") || strings.HasPrefix(a, "--from=") || strings.HasPrefix(a, "--spec="):
-			return parseSpec(eco, a[strings.IndexByte(a, '=')+1:])
-		case strings.HasPrefix(a, "-"):
-			continue
-		default:
-			return parseSpec(eco, a)
+	for _, l := range app.Launches(command, args) {
+		if eco, spec, ok := l.Package(); ok {
+			return parseSpec(eco, spec)
 		}
 	}
 	return domain.PackageRef{}, false
@@ -77,7 +42,7 @@ var (
 
 // parseSpec parses "name@1.2.3" (npm) or "name==1.2.3" / "name@1.2.3" (PyPI).
 func parseSpec(eco, s string) (domain.PackageRef, bool) {
-	if eco == "npm" {
+	if eco == domain.EcosystemNPM {
 		m := npmSpec.FindStringSubmatch(strings.ToLower(s))
 		if m == nil {
 			return domain.PackageRef{}, false

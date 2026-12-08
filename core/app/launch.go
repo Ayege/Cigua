@@ -1,40 +1,48 @@
-package rules
+package app
 
 import (
 	"encoding/base64"
+	"slices"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/ayege/cigua/core/domain"
 )
 
-// This file unwraps the launchers an MCP server's command goes through, so
-// the package-pinning and container rules see the command that actually
-// runs: npm's Windows shims (npx.cmd), cmd /c and /k, sh -c and its
-// relatives, PowerShell -Command and env (B199), PowerShell -EncodedCommand,
-// and the package managers' own runners: npm exec, pnpm dlx, yarn dlx and
-// bun x (B224).
+// The launch-line reader the agent-config scanner and the filesystem
+// inventory share (B333): a command the scanner checks is the command the
+// inventory lists. It unwraps the launchers an MCP server's command goes
+// through, so the checks see the command that actually runs: npm's Windows
+// shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
+// -Command and env (B199), PowerShell -EncodedCommand, and the package
+// managers' own runners: npm exec, pnpm dlx, yarn dlx and bun x (B224).
 
 // shells are commands that run a command line, not a server.
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true,
 	"cmd": true, "powershell": true, "pwsh": true}
 
-// launch is one command a server's launch line runs.
-type launch struct {
-	cmd  string   // commandName of the program
-	args []string // its arguments
-	via  []string // the launchers it was unwrapped from, outermost first ("cmd /c")
-	line string   // the command line it came from, as the launcher reads it
+// IsShell reports a command name (CommandName) that runs a command line
+// rather than a server.
+func IsShell(name string) bool { return shells[name] }
+
+// Launch is one command a server's launch line runs.
+type Launch struct {
+	Cmd  string   // CommandName of the program
+	Args []string // its arguments
+	Via  []string // the launchers it was unwrapped from, outermost first ("cmd /c")
+	Line string   // the command line it came from, as the launcher reads it
 }
 
 const (
 	maxUnwrapDepth = 4  // launchers inside launchers
-	maxLaunches    = 32 // commands per server
+	maxLaunches    = 32 // commands per launch line
 )
 
-// commandName is the program a command names, as the OS resolves it: lower
+// CommandName is the program a command names, as the OS resolves it: lower
 // case (Windows and macOS file systems ignore case), without its directory,
 // and without a Windows executable or shim extension, so `C:\...\NPX.CMD`
 // is npx.
-func commandName(cmd string) string {
+func CommandName(cmd string) string {
 	s := strings.ToLower(strings.Trim(strings.TrimSpace(cmd), `"'`))
 	s = strings.ReplaceAll(s, "\\", "/")
 	if i := strings.LastIndexByte(s, '/'); i >= 0 {
@@ -48,19 +56,19 @@ func commandName(cmd string) string {
 	return s
 }
 
-// launches returns every command the launch line command+args runs, with
+// Launches returns every command the launch line command+args runs, with
 // launchers unwrapped up to maxUnwrapDepth levels and each command list
 // split at its operators (&&, ||, &, |, ;). A command that is not a known
 // launcher, or a launcher whose command line cannot be found, is returned
 // as itself.
-func launches(command string, args []string) []launch {
-	var out []launch
+func Launches(command string, args []string) []Launch {
+	var out []Launch
 	var walk func(cmd string, args, via []string, line string, depth int)
 	walk = func(cmd string, args, via []string, line string, depth int) {
 		if len(out) >= maxLaunches {
 			return
 		}
-		name := commandName(cmd)
+		name := CommandName(cmd)
 		if depth < maxUnwrapDepth {
 			if words, wrapper, ok := unwrap(name, args); ok {
 				via = append(via[:len(via):len(via)], wrapper)
@@ -71,7 +79,7 @@ func launches(command string, args []string) []launch {
 				return
 			}
 		}
-		out = append(out, launch{cmd: name, args: args, via: via, line: line})
+		out = append(out, Launch{Cmd: name, Args: args, Via: via, Line: line})
 	}
 	walk(command, args, nil, strings.Join(append([]string{command}, args...), " "), 0)
 	return out
@@ -89,9 +97,74 @@ func pwshParam(a string) string {
 	return ""
 }
 
-// packageRunners are the package manager subcommands that fetch and run a
-// package as npx does, and the runner whose checks they get.
-var packageRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx"}
+// managerRunners are the package manager subcommands that fetch and run a
+// package as npx does, and the runner whose reading they get.
+var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx"}
+
+// packageRunner is a command that fetches a package and runs it: the
+// ecosystem it fetches from, the subcommand words that follow it (pipx run,
+// uv tool run), the flags whose value names the package, and the common
+// flags whose value is something else (uvx -p is --python, not a package).
+type packageRunner struct {
+	eco        string
+	sub        []string
+	pkgFlags   []string
+	valueFlags []string
+}
+
+var (
+	npmValueFlags = []string{"--registry", "--cache", "--userconfig", "--prefix", "--workspace", "-w"}
+	uvValueFlags  = []string{"--python", "-p", "--with", "-w", "--with-editable", "--with-requirements", "--index", "--default-index",
+		"--index-url", "-i", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}
+)
+
+// packageRunners are read by Launch.Package, after unwrap has turned the
+// package managers' subcommands into the runner they act as.
+var packageRunners = map[string]packageRunner{
+	"npx":  {eco: domain.EcosystemNPM, pkgFlags: []string{"--package", "-p"}, valueFlags: npmValueFlags},
+	"bunx": {eco: domain.EcosystemNPM, pkgFlags: []string{"--package", "-p"}, valueFlags: npmValueFlags},
+	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: []string{"--package"}, valueFlags: npmValueFlags},
+	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
+	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
+	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: []string{"--python", "--pip-args", "--index-url", "-i"}},
+}
+
+// Package returns the ecosystem and the package spec, as written
+// ("name@1.2.3", "name==1.2.3"), of a launch that fetches and runs a package
+// (npx, bunx, pnpx, uvx, uv tool run, pipx run, and the manager runners
+// unwrapped to them). The spec is the value of the runner's package flag
+// (npx --package, uvx --from, pipx run --spec), else the first argument that
+// is not a flag. ok is false for any other command, or when no package is
+// named.
+func (l Launch) Package() (eco, spec string, ok bool) {
+	r, known := packageRunners[l.Cmd]
+	if !known || len(l.Args) < len(r.sub) {
+		return "", "", false
+	}
+	for i, w := range r.sub {
+		if l.Args[i] != w {
+			return "", "", false
+		}
+	}
+	rest := l.Args[len(r.sub):]
+	for i := 0; i < len(rest); i++ {
+		name, val, eq := strings.Cut(rest[i], "=")
+		switch {
+		case slices.Contains(r.pkgFlags, name) && eq:
+			return r.eco, val, val != ""
+		case slices.Contains(r.pkgFlags, name):
+			if i+1 < len(rest) {
+				return r.eco, rest[i+1], true
+			}
+			return "", "", false
+		case slices.Contains(r.valueFlags, name) && !eq:
+			i++ // the flag's value
+		case !strings.HasPrefix(rest[i], "-"):
+			return r.eco, rest[i], true
+		}
+	}
+	return "", "", false
+}
 
 // unwrap returns the command line a launcher runs, as words and operator
 // tokens (commandWords), and how it was launched (for messages). ok is
@@ -121,7 +194,7 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 	case "sh", "bash", "zsh", "dash", "ash", "ksh", "fish":
 		// sh [-flags] -c 'command line' (also clustered: -lc, -ec)
 		for i, a := range args {
-			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isLetters(a[1:]) || i+1 >= len(args) {
+			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isASCIILetters(a[1:]) || i+1 >= len(args) {
 				continue
 			}
 			return commandWords(args[i+1], '\\', true), name + " -c", true
@@ -147,13 +220,13 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		// value: npm -y exec pkg, npm --prefix /x exec pkg. Which flags take a
 		// value is not known here, so a word right after a flag without "="
 		// may be either; any other word ends the search (npm run x). The
-		// manager's own flags are dropped, so the runner's checks read the
+		// manager's own flags are dropped, so the runner's reading sees the
 		// package as its first word.
 		for i, a := range args {
 			if strings.HasPrefix(a, "-") {
 				continue
 			}
-			if runner, ok := packageRunners[name+" "+a]; ok {
+			if runner, ok := managerRunners[name+" "+a]; ok {
 				return append([]string{runner}, args[i+1:]...), name + " " + a, true
 			}
 			if i == 0 || !strings.HasPrefix(args[i-1], "-") || strings.Contains(args[i-1], "=") {
@@ -198,9 +271,11 @@ func decodePwsh(s string) (string, bool) {
 	return string(utf16.Decode(u)), len(u) > 0
 }
 
-func isLetters(s string) bool {
+// isASCIILetters reports a non-empty run of ASCII letters (a cluster of
+// single-letter shell flags).
+func isASCIILetters(s string) bool {
 	for _, c := range s {
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+		if !isASCIILetter(c) {
 			return false
 		}
 	}
