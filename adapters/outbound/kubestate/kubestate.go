@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ const (
 	labelManaged  = "cigua.dev/managed-by"
 	managedBy     = "cigua-guard"
 	annotationBy  = "cigua.dev/quarantined-by"
+	// annotationAt is when Put last quarantined the agent: an upsert keeps
+	// the object, so its creationTimestamp is the first quarantine's (B83).
+	annotationAt = "cigua.dev/quarantined-at"
 )
 
 // Store implements ports.ApprovalStore, ports.QuarantineStore and
@@ -194,18 +198,18 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 // Put implements ports.QuarantineStore. The AgentQuarantine resource is the
 // same kind operators create by hand, so a runtime kill switch is visible
 // with kubectl and lifted by deleting it. Put is an upsert: an entry that
-// exists (live or expired) takes the new reason, actor and expiry.
+// exists (live or expired) takes the new reason, actor, time and expiry.
 func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
 	key := client.ObjectKey{Namespace: s.Namespace, Name: name("q", q.Agent)}
 	spec := v1alpha1.AgentQuarantineSpec{Agent: q.Agent, Reason: q.Reason}
 	if !q.Until.IsZero() {
 		spec.Until = q.Until.UTC().Format(time.RFC3339)
 	}
+	notes := map[string]string{annotationBy: q.By, annotationAt: q.Since.UTC().Format(time.RFC3339Nano)}
 	for attempt := 0; attempt < 5; attempt++ {
 		r := &v1alpha1.AgentQuarantine{
 			ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace,
-				Labels:      map[string]string{labelManaged: managedBy},
-				Annotations: map[string]string{annotationBy: q.By}},
+				Labels: map[string]string{labelManaged: managedBy}, Annotations: maps.Clone(notes)},
 			Spec: spec,
 		}
 		err := s.Client.Create(ctx, r)
@@ -223,7 +227,7 @@ func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
 		if cur.Annotations == nil {
 			cur.Annotations = map[string]string{}
 		}
-		cur.Annotations[annotationBy] = q.By
+		maps.Copy(cur.Annotations, notes)
 		if err := s.Client.Update(ctx, &cur); err == nil {
 			return nil
 		} else if !apierrors.IsConflict(err) && !apierrors.IsNotFound(err) {
@@ -268,7 +272,8 @@ func (s *Store) Expire(ctx context.Context, agent string, now time.Time) (bool, 
 
 // ListQuarantines returns every AgentQuarantine in the namespace, including
 // hand-made ones (ports.QuarantineStore.List via QuarantineStore()). Source
-// is "api" for the entries Put wrote, the only ones Expire deletes.
+// is "api" for the entries Put wrote, the only ones Expire deletes. Since is
+// when Put last wrote the entry, else the object's creation time.
 func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error) {
 	var l v1alpha1.AgentQuarantineList
 	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
@@ -278,6 +283,9 @@ func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error
 	for _, r := range l.Items {
 		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations[annotationBy],
 			Since: r.CreationTimestamp.Time, Source: "crd"}
+		if at, err := time.Parse(time.RFC3339Nano, r.Annotations[annotationAt]); err == nil {
+			q.Since = at
+		}
 		if r.Labels[labelManaged] == managedBy && r.Name == name("q", r.Spec.Agent) {
 			q.Source = "api"
 		}
