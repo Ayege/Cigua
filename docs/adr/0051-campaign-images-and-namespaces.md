@@ -94,6 +94,29 @@ operator list, by digest, and only in listed namespaces.
 - Not yet run on a live Argo: a campaign Workflow with the token off. The
   e2e checks the rendered CronWorkflow with a server dry run only (B299).
 
+## Amendment (2026-12-08): who can post a campaign result
+
+The reconciler finds a campaign's runs by the label `cigua.dev/campaign`
+and the generation annotation, and reads the `report` output of the
+newest finished one. It does not check who made the Workflow, and that is
+decided, not missed (B111, threat T216):
+- Anyone who may create Workflows in a campaign namespace can post a
+  result for any campaign there. An ownerReference check would not stop
+  them: they write the ownerReference as they write the label. Argo's
+  Workflow has no status subresource either, so whoever may patch a
+  Workflow can edit the outputs of a real run, and the executor token
+  writes any task result of its namespace.
+- The boundary is RBAC on `workflows` and `workflowtaskresults` in the
+  campaign namespaces. The chart grants Workflow writes there only to the
+  operator's Role and task-result writes only to the executor
+  (`hack/chart-rbac-test.sh`). Grant them to people only as you would let
+  them report campaign results, and do not list a namespace where teams
+  run their own Argo Workflows as a campaign namespace.
+- A forged result changes the campaign's status and what the console
+  shows. Admission never reads status: it requires a red-team attestation
+  signed with the attestation key, which the campaign Workflow does not
+  hold. Treat campaign status as a report, not as evidence.
+
 ## Alternatives considered
 
 - **Allow only the chart's image:** this is the default, but a fixed rule
