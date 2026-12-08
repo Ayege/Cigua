@@ -1,14 +1,20 @@
 package rules
 
 import (
+	"encoding/base64"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 )
 
 // This file unwraps the launchers an MCP server's command goes through, so
 // the package-pinning and container rules see the command that actually
 // runs: npm's Windows shims (npx.cmd), cmd /c and /k, sh -c and its
-// relatives, PowerShell -Command and env (B199).
+// relatives, PowerShell -Command and env (B199), PowerShell -EncodedCommand,
+// and the package managers' own runners: npm exec, pnpm dlx, yarn dlx and
+// bun x (B224).
 
 // shells are commands that run a command line, not a server.
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true,
@@ -74,9 +80,18 @@ func launches(command string, args []string) []launch {
 	return out
 }
 
-// pwshCommand matches PowerShell's -Command parameter and its accepted
-// abbreviations (-c, -co, -com, ...), with - or /.
-var pwshCommand = regexp.MustCompile(`(?i)^[-/]c(o(m(m(a(n(d)?)?)?)?)?)?$`)
+// pwshCommand and pwshEncoded match PowerShell's -Command and
+// -EncodedCommand parameters and the abbreviations it accepts (-c, -co, ...;
+// -e, -ec, -en, -enc, ...). PowerShell starts a parameter with -, --, / or
+// an en dash, em dash or horizontal bar.
+var (
+	pwshCommand = regexp.MustCompile(`(?i)^(?:--|[-/\x{2013}\x{2014}\x{2015}])c(o(m(m(a(n(d)?)?)?)?)?)?$`)
+	pwshEncoded = regexp.MustCompile(`(?i)^(?:--|[-/\x{2013}\x{2014}\x{2015}])(ec|e(n(c(o(d(e(d(c(o(m(m(a(n(d)?)?)?)?)?)?)?)?)?)?)?)?)?)$`)
+)
+
+// packageRunners are the package manager subcommands that fetch and run a
+// package as npx does, and the runner whose checks they get.
+var packageRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx"}
 
 // unwrap returns the command line a launcher runs, as words and operator
 // tokens (commandWords), and how it was launched (for messages). ok is
@@ -112,11 +127,28 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 			return commandWords(args[i+1], '\\', true), name + " -c", true
 		}
 	case "powershell", "pwsh":
-		for i, a := range args {
-			if pwshCommand.MatchString(a) && i+1 < len(args) {
+		for i, a := range args[:max(0, len(args)-1)] {
+			switch {
+			case pwshCommand.MatchString(a):
 				// -Command joins the arguments after it with spaces into one script.
 				return commandWords(strings.Join(args[i+1:], " "), '`', true), name + " -Command", true
+			case pwshEncoded.MatchString(a):
+				script, ok := decodePwsh(args[i+1])
+				if !ok {
+					return nil, "", false
+				}
+				return commandWords(script, '`', true), name + " -EncodedCommand", true
 			}
+		}
+	case "npm", "pnpm", "yarn", "bun":
+		// The subcommand is the first word that is not a flag: npm -y exec pkg.
+		i := slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") })
+		if i < 0 {
+			return nil, "", false
+		}
+		wrapper = name + " " + args[i]
+		if runner, ok := packageRunners[wrapper]; ok {
+			return append(append([]string{runner}, args[:i]...), args[i+1:]...), wrapper, true
 		}
 	case "env":
 		// env [-i] [-u NAME] [NAME=value]... command [args]
@@ -137,6 +169,28 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		}
 	}
 	return nil, "", false
+}
+
+// decodePwsh decodes an -EncodedCommand value as PowerShell does: base64
+// (white space ignored) of UTF-16LE text.
+func decodePwsh(s string) (string, bool) {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		if b, err = base64.RawStdEncoding.DecodeString(s); err != nil {
+			return "", false
+		}
+	}
+	u := make([]uint16, len(b)/2)
+	for i := range u {
+		u[i] = uint16(b[2*i]) | uint16(b[2*i+1])<<8
+	}
+	return string(utf16.Decode(u)), len(u) > 0
 }
 
 func isLetters(s string) bool {

