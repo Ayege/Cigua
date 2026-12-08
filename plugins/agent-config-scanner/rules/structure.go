@@ -292,6 +292,18 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 	return out
 }
 
+// anyStrings keeps the strings of a JSON list.
+func anyStrings(v any) []string {
+	a, _ := v.([]any)
+	out := make([]string, 0, len(a))
+	for _, x := range a {
+		if s, ok := x.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // collectCommands gathers every "command" string below v. There is no count
 // limit: benign hooks before a malicious one must not hide it (B199); the
 // file size limit in ScanFile bounds the work.

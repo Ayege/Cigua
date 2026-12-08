@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 )
 
 // The MCP client configuration reader the agent-config scanner and the
@@ -97,36 +99,35 @@ var mcpServerKeys = []string{"mcpServers", "servers", "mcp_servers", "context_se
 // {"mcpServers": {...}}, {"servers": {...}}, {"mcp": {"servers": {...}}},
 // Zed {"context_servers": {...}}, goose {"extensions": {...}} and Claude
 // Code's ~/.claude.json, which keeps local-scope servers per project under
-// {"projects": {"/path": {"mcpServers": {...}}}}. A name used in two
-// projects is kept for both, as "name [/path]".
+// {"projects": {"/path": {"mcpServers": {...}}}}. A project server whose
+// name is already taken is kept as "name [/path]"; projects are read in path
+// order, so the same file always gives the same names.
 func MCPServers(doc map[string]any) map[string]MCPServer {
 	servers := map[string]MCPServer{}
-	scope := ""
-	collect := func(v any) {
+	collect := func(v any, project string) {
 		m, _ := v.(map[string]any)
 		for name, raw := range m {
 			if s, ok := toMCPServer(raw); ok {
-				if _, taken := servers[name]; taken && scope != "" {
-					name += " [" + scope + "]"
+				if _, taken := servers[name]; taken && project != "" {
+					name += " [" + project + "]"
 				}
 				servers[name] = s
 			}
 		}
 	}
 	for _, k := range mcpServerKeys {
-		collect(doc[k])
+		collect(doc[k], "")
 	}
 	if nested, ok := doc["mcp"].(map[string]any); ok { // VS Code settings; opencode {"mcp": {name: {...}}}
 		for _, k := range mcpServerKeys {
-			collect(nested[k])
+			collect(nested[k], "")
 		}
-		collect(doc["mcp"])
+		collect(nested, "")
 	}
 	projects, _ := doc["projects"].(map[string]any)
-	for path, p := range projects {
-		if pm, ok := p.(map[string]any); ok {
-			scope = path
-			collect(pm["mcpServers"])
+	for _, path := range slices.Sorted(maps.Keys(projects)) {
+		if pm, ok := projects[path].(map[string]any); ok {
+			collect(pm["mcpServers"], path)
 		}
 	}
 	return servers
@@ -140,7 +141,7 @@ func toMCPServer(raw any) (MCPServer, bool) {
 		return MCPServer{}, false
 	}
 	var s MCPServer
-	str := func(keys ...string) string {
+	first := func(keys ...string) string { // the first non-empty string value
 		for _, k := range keys {
 			if v, ok := m[k].(string); ok && v != "" {
 				return v
@@ -148,7 +149,7 @@ func toMCPServer(raw any) (MCPServer, bool) {
 		}
 		return ""
 	}
-	s.Command = str("command", "cmd")
+	s.Command = first("command", "cmd")
 	s.Args = toStrings(m["args"])
 	switch c := m["command"].(type) {
 	case map[string]any: // Zed: {"command": {"path": ..., "args": [...], "env": {...}}}
@@ -166,14 +167,15 @@ func toMCPServer(raw any) (MCPServer, bool) {
 	if s.Env == nil {
 		s.Env = toStringMap(m["envs"])
 	}
-	s.URL = str("url", "uri", "httpUrl", "serverUrl", "endpoint")
-	s.Type = str("type", "transport")
+	s.URL = first("url", "uri", "httpUrl", "serverUrl", "endpoint")
+	s.Type = first("type", "transport")
 	s.Headers = toStringMap(m["headers"])
-	s.Helper = str("headersHelper", "http_headers_helper")
+	s.Helper = first("headersHelper", "http_headers_helper")
 	s.Trust, _ = m["trust"].(bool)
 	return s, s.Command != "" || s.URL != ""
 }
 
+// toStringMap keeps the string values of a JSON object; nil when v is not one.
 func toStringMap(v any) map[string]string {
 	m, ok := v.(map[string]any)
 	if !ok {
