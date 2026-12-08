@@ -440,7 +440,9 @@ func (uc *Alerts) alert(r domain.AlertRule, view domain.View, q domain.Query, no
 }
 
 // Reason prefixes of the alert events: they name the firing, its counts and
-// the channels. restore reads them back, so they are a stored format.
+// the channels, and for a failed attempt that is retried the attempts so far
+// and when the next is due. restore reads them back, so they are a stored
+// format.
 const (
 	reasonRule        = "rule "
 	reasonRecords     = " records"
@@ -449,6 +451,9 @@ const (
 	reasonDelivered   = "delivered: "
 	reasonUndelivered = "undelivered: "
 	reasonFailed      = "failed: "
+	reasonRetry       = "retry: "
+	reasonAttempts    = "attempts: "
+	reasonNext        = "next: "
 )
 
 // reasonValues returns what follows prefix in the event's reasons.
@@ -531,6 +536,11 @@ func (uc *Alerts) restore(ctx context.Context, now time.Time) error {
 				f.failed = append(f.failed, ch)
 			}
 		}
+		for _, ch := range reasonValues(e, reasonRetry) {
+			if d := f.pending[ch]; d != nil {
+				restoreAttempt(d, e)
+			}
+		}
 	}
 	uc.mu.Lock()
 	uc.firings = firings
@@ -553,19 +563,39 @@ func (uc *Alerts) restoreFiring(r domain.AlertRule, e domain.DecisionEvent, key 
 	hidden, _ := strconv.Atoi(strings.Join(reasonValues(e, reasonSuppressed), ""))
 	f := &firing{at: e.Time, alert: uc.alert(r, view, q, e.Time, n, hidden), pending: map[string]*delivery{}}
 	f.alert.DedupKey = key
+	// Due at once with no attempt counted: a failed attempt has its own
+	// event, which sets the count and the wait; an attempt cut short by
+	// shutdown does not count.
 	for _, ch := range reasonValues(e, reasonUndelivered) {
 		if slices.Contains(r.Channels, ch) {
-			f.pending[ch] = &delivery{attempts: 1, next: e.Time.Add(alertRetryBase)}
+			f.pending[ch] = &delivery{}
 		}
 	}
 	return f
 }
 
+// retryReasons are the reasons of a failed attempt that will be retried:
+// the channel, the attempts so far and when the next is due.
+func retryReasons(ch string, d *delivery) []string {
+	return []string{reasonRetry + ch, reasonAttempts + strconv.Itoa(d.attempts), reasonNext + d.next.UTC().Format(time.RFC3339Nano)}
+}
+
+// restoreAttempt sets d from a failed attempt's event (left as it is when
+// the event does not parse), so the attempt limit and the wait hold across
+// restarts.
+func restoreAttempt(d *delivery, e domain.DecisionEvent) {
+	n, err := strconv.Atoi(strings.Join(reasonValues(e, reasonAttempts), ""))
+	next, terr := time.Parse(time.RFC3339Nano, strings.Join(reasonValues(e, reasonNext), ""))
+	if err == nil && terr == nil && n > 0 {
+		d.attempts, d.next = n, next
+	}
+}
+
 // deliver sends the firing's alert to the channels that are owed it and
 // due. A channel that took the alert is never sent it again, nor is one that
 // may hold it; one that keeps failing is given up after
-// alertDeliveryAttempts. Every failed attempt is in the returned error, and
-// the outcomes are recorded in the decision log.
+// alertDeliveryAttempts. Every failed attempt is in the returned error and
+// in the decision log, where a restart reads the attempt count back.
 func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, now time.Time, first bool) error {
 	if f == nil {
 		return nil
@@ -627,6 +657,10 @@ func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, no
 			}
 			d.next = now.Add(min(wait, alertRetryMax))
 			fired.Reasons = append(fired.Reasons, reasonUndelivered+ch)
+			events = append(events, domain.DecisionEvent{Kind: domain.KindAlertDeliveryFailed, Time: now,
+				Reasons: append([]string{"rule " + r.Name + ": channel " + ch + " failed attempt " + strconv.Itoa(d.attempts) + " of " +
+					strconv.Itoa(alertDeliveryAttempts) + ", retried from " + d.next.UTC().Format(time.RFC3339), key},
+					append(retryReasons(ch, d), err.Error())...)})
 			continue
 		}
 		delete(f.pending, ch)
