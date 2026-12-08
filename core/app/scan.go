@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -49,7 +51,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 			continue
 		}
 		for _, f := range fs {
-			rep.Findings = append(rep.Findings, uc.enrich(f, s.Name, now))
+			rep.Findings = append(rep.Findings, uc.enrich(relocate(f, t), s.Name, now))
 		}
 	}
 	if ran == 0 {
@@ -108,6 +110,20 @@ func handles(s ports.ScannerRef, kind string) bool {
 		}
 	}
 	return false
+}
+
+// relocate puts t.Origin in place of the local copy t.Ref in a finding's
+// location (B133): a finding in /tmp/cigua-fetch-1/model.bin is reported,
+// to the gate and to the user, at hf://acme/model@<commit>/model.bin.
+func relocate(f domain.Finding, t ports.ScanTarget) domain.Finding {
+	if t.Origin == "" {
+		return f
+	}
+	root := strings.TrimSuffix(filepath.ToSlash(t.Ref), "/")
+	if loc := f.Resource.Location; loc == root || strings.HasPrefix(loc, root+"/") {
+		f.Resource.Location = t.Origin + loc[len(root):]
+	}
+	return f
 }
 
 // enrich fills catalog data the scanner did not set.

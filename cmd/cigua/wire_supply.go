@@ -222,8 +222,8 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 			*subjectName = art.Ref
 		}
 	}
-	paths[0] = art.Path
-	findings, passed, reasons, err := scanAll(ctx, uc, profile, paths)
+	fetched := func(context.Context, string) (ports.Artifact, func(), error) { return art, func() {}, nil }
+	findings, passed, reasons, err := scanFetched(ctx, uc, profile, paths, "path", fetched)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

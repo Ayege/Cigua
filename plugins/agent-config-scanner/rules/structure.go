@@ -37,11 +37,11 @@ var (
 func ClassifyContent(path string, b []byte) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json", ".jsonc":
-		doc, err := decodeJSONC(b)
+		doc, err := app.DecodeJSONC(b)
 		if err != nil {
 			return ""
 		}
-		if len(jsonServers(doc)) > 0 {
+		if len(app.MCPServers(doc)) > 0 {
 			return kindMCPConfig
 		}
 		if isToolManifest(doc) {
@@ -101,12 +101,12 @@ func isEnvFile(lower string) bool {
 
 // yamlServers reads MCP servers from YAML (goose config.yaml "extensions",
 // or the JSON key names in YAML form).
-func yamlServers(b []byte) map[string]mcpServer {
+func yamlServers(b []byte) map[string]app.MCPServer {
 	var doc map[string]any
 	if yaml.Unmarshal(b, &doc) != nil {
 		return nil
 	}
-	return jsonServers(doc)
+	return app.MCPServers(doc)
 }
 
 var (
@@ -118,8 +118,8 @@ var (
 // tomlServers is a small reader for the [mcp_servers.NAME] tables of a Codex
 // config.toml: string values, string arrays and inline or sub-tables for env.
 // It is not a TOML parser; anything else in the file is ignored.
-func tomlServers(b []byte) map[string]mcpServer {
-	servers := map[string]mcpServer{}
+func tomlServers(b []byte) map[string]app.MCPServer {
+	servers := map[string]app.MCPServer{}
 	name, sub := "", ""
 	lines := strings.Split(string(b), "\n")
 	for i := 0; i < len(lines); i++ {
@@ -132,7 +132,7 @@ func tomlServers(b []byte) map[string]mcpServer {
 			if m := tomlSection.FindStringSubmatch(line); m != nil {
 				name, sub = m[1]+m[2]+m[3], m[4]
 				if _, ok := servers[name]; !ok {
-					servers[name] = mcpServer{}
+					servers[name] = app.MCPServer{}
 				}
 			}
 			continue
@@ -253,7 +253,7 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return []Finding{{DetectionID: "CG-SC-004", Message: "settings file is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
 	}
-	out := scanMCPServers(path, b, jsonServers(doc)) // includes plaintext secrets
+	out := scanMCPServers(path, b, app.MCPServers(doc)) // includes plaintext secrets
 	add := func(sev, msg, needle string) {
 		out = append(out, Finding{DetectionID: "CG-SC-004", Severity: sev, Message: msg, Location: path,
 			Line: lineOf(b, max(0, bytes.Index(b, []byte(needle))))})

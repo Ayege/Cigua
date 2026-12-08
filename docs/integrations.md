@@ -167,7 +167,9 @@ servers in `~/.claude.json`), Cursor, VS Code, Windsurf, goose, Codex CLI and
 Gemini CLI. JSON files may contain comments and trailing commas. Besides
 launch commands, URLs, pins and secrets, it checks headers-helper commands
 and reports Gemini servers marked `trust: true`, which run every tool call
-without confirmation.
+without confirmation. `cigua inventory --path` lists MCP servers with the
+same reader (`core/app.MCPServers`), so it sees the per-project servers in
+`~/.claude.json` too.
 
 ### Scan API clients (generated)
 
@@ -201,7 +203,9 @@ A model reference can replace a path in `cigua scan`, `cigua ci`,
 `cigua attest scan`, `cigua verify` and `cigua admit --file`. The model is
 downloaded to a temporary directory, scanned, and removed. The pinned
 reference (commit or manifest digest) is printed on stderr and used as the
-attestation subject.
+attestation subject. Findings, gate reasons and scan attestations name a file
+under the pinned reference (`hf://acme/fraud-model@<commit>/model.bin`), not
+the temporary directory.
 
 | Registry | Reference | Environment |
 |---|---|---|

@@ -125,3 +125,41 @@ func TestScanAcceptsRegistryReference(t *testing.T) {
 		t.Errorf("fetched directories were not removed: %v", entries)
 	}
 }
+
+// A finding in a fetched model names the reference, not the temporary copy
+// (B133): in the findings, in the gate reasons and in a scan attestation.
+func TestFetchedFindingsNameTheReference(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("DOCKER_CONFIG", tmp)
+	t.Setenv(envHFEndpoint, fakeHub(t, "abc").URL)
+	scanner := filepath.Join(tmp, "scanner.sh")
+	script := "#!/bin/sh\necho \"{\\\"detection_id\\\":\\\"CG-SC-001\\\",\\\"message\\\":\\\"os.system\\\",\\\"location\\\":\\\"$CIGUA_TARGET/model.bin\\\",\\\"severity\\\":\\\"critical\\\"}\"\n"
+	if err := os.WriteFile(scanner, []byte(script), 0o700); err != nil { // #nosec G306 -- test scanner must be executable
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(tmp, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte("plugins:\n  - {name: fake, kind: Scanner, command: [\""+scanner+"\"]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := "hf://acme/model@" + testHFCommit + "/model.bin"
+	var out bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	if code := newApp().Run(context.Background(), env, []string{"scan", "hf://acme/model", "--plugins", plugins, "--format", "json"}); code != 1 {
+		t.Fatalf("scan: exit %d, want 1 (a critical finding)\n%s", code, out.String())
+	}
+	if strings.Count(out.String(), want) < 2 || strings.Contains(out.String(), "cigua-fetch-") {
+		t.Errorf("the finding and the gate reason must name %s, not the temporary copy:\n%s", want, out.String())
+	}
+	pred := filepath.Join(tmp, "pred.json")
+	if code := newApp().Run(context.Background(), env, []string{"attest", "scan", "hf://acme/model", "--plugins", plugins, "--predicate-only", pred}); code != 0 {
+		t.Fatalf("attest scan: exit %d\n%s", code, out.String())
+	}
+	b, err := os.ReadFile(pred) // #nosec G304 -- test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), want) || strings.Contains(string(b), "cigua-fetch-") {
+		t.Errorf("the attested reasons must name %s, not the temporary copy:\n%s", want, b)
+	}
+}
