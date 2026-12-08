@@ -102,6 +102,7 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
 | B39 | The Menu toggle's open state and the confirm page have no browser check | Headless Chrome screenshots confirmed the layout at 700 px (menu closed) and 1300 px; the open menu, watch mode and the confirm page were tested through handlers and templates only | Open `cigua ui --scan-api URL` with a held privileged call at under 1000 px; refresh `docs/assets/console-approvals.png` |
+| B306 | The console cannot show how the guard is deployed | The guard settings that decide whether identity, policy and flow state can be trusted are flags and chart values, which no console source reads. They are: ext_proc mTLS and the gateway id (ADR-0042), a signed policy bundle and its live version (ADR-0045), plugin mTLS and pinned identities (ADR-0046), the flow store backend against the replica count (ADR-0041: memory with more than one replica splits flow state), and `guard.identityHeader`. A "deployment trust" card on Data sources or the Overview was proposed on 2026-12-07 and deferred, because each way of getting the data needs a maintainer decision ([O1](#open-decisions-2026-12-07)) | Decide the source (O1, recommendation: a read-only `GET /v1/status`), then build the card with risk lines like the route page's. The options: (a) a read-only `GET /v1/status` on the Scan API for query or approver keys, which adds API surface and needs an ADR; (b) in cluster mode, the console reads the guard Deployment's args through the Kubernetes API, which needs `get deployments` RBAC and parses flags; (c) the chart passes the relevant values to the console as a ConfigMap, which can drift from the guard's real flags |
 | B40 | The confirm step skips tools without a class | The guard treats an unclassified tool as privileged, the console does not ask to confirm it | Add a posture rule that reports AgentPolicies with `requireApproval` tools and no `toolClasses` entry for them |
 
 ## Runtime guard
@@ -248,6 +249,29 @@ Smaller choices, decided the same day:
 - B12, B13: the console may write feedback reviews, for approver identities only, as it already does for approvals (ADR-0033 and ADR-0035 amendments follow with the build).
 - B241: the GatewayPolicy `servers` mapping is dropped from ADR-0043 until someone asks; B241 is closed. No code.
 - Chart defaults: `plugins.tls` on and `guard.extprocTLS` off; both stay, as in ADR-0046 and ADR-0042. No code.
+
+### Open decisions (2026-12-07)
+
+These wait on the maintainer. Each gives the options and a recommendation.
+
+**O1. Where the console reads the guard's deployment settings (B306).** The
+console UI/UX work of 2026-12-07 shows agent, route and profile risks from
+the CRDs. It cannot show the settings that live only in guard flags and
+chart values: ext_proc mTLS and the gateway id, the signed policy bundle
+and its live version, plugin mTLS, the flow store backend against the
+replica count, and `guard.identityHeader`. The options:
+
+| Option | Gains | Costs |
+|---|---|---|
+| (a) `GET /v1/status` on the Scan API: read-only, for query and approver keys; booleans, identifiers and versions only, no secrets or paths | The guard reports its real settings, so they cannot drift; works in local and cluster mode; the console already calls the Scan API for approvals | New API surface: an ADR, an OpenAPI entry, the SDK clients regenerated, and a threat-model row for what a key holder learns about the deployment |
+| (b) In cluster mode, the console reads the guard Deployment's args through the Kubernetes API | No new guard API | Cluster mode only; needs `get deployments` RBAC; parses flags, which breaks when a flag is renamed |
+| (c) The chart writes the relevant values into a ConfigMap the console reads | Simple; no new API or RBAC | Shows what the chart asked for, not what the guard runs; drifts when someone edits the Deployment |
+
+Recommendation: (a), with a short ADR. It is the only option that reports
+what is actually running, and the fields are the same facts `/readyz`
+already exposes in part (the CG-POS-027 policy gap). Each field it returns
+then becomes a CG-POS-028 risk line through the same core review the agent
+and route pages use.
 
 
 | # | Item | Why it matters | Next step |
