@@ -29,6 +29,8 @@ The engine, stdlib only (ADR-0003).
   inventory share (B333).
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
-  names the arguments a tool writes to (amendment 5).
+  names the arguments a tool writes to (amendment 5); a privileged call's
+  redirections and `tee` count too, and a written path matches its
+  `file://`, relative and absolute spellings (`app/flowfiles.go`, B244).
 
 The stdlib-only rule is enforced by `hack/arch-lint` and depguard.

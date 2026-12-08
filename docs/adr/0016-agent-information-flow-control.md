@@ -425,6 +425,52 @@ agent's own text marks nothing, a tool without `writesTo` marks nothing,
 and a cleaned spelling counts), `TestFlowWrittenPathExplainedMode`,
 `TestFlowWrittenPathStoreError` and `TestFlowScopedEgressAndWrittenFiles`.
 
+### Update (2026-12-08): shell writes and path spellings (B244)
+
+Three of the cases above are now covered.
+
+1. **Shell writes.** A privileged call (code execution, and every tool the
+   policy does not name) with untrusted values marks the files its string
+   arguments write: output redirections (`>`, `>>`, `>|`, `&>`, `2>`,
+   PowerShell `*>`, `>&file`) and `tee` operands (also `sudo tee` and
+   PowerShell `Tee-Object -FilePath`), in the command line and in the command
+   lines of the launchers it runs (`sh -c`, `cmd /c`, PowerShell `-Command`,
+   `env`, `sudo`). The tokenizer is the agent-config scanner's
+   (`core/app/launch.go`). A duplication (`2>&1`) writes no file, and
+   devices (`/dev/null`, the standard streams, `/dev/fd`, `/dev/tcp`, `NUL`,
+   `$null`) are not files; `/dev/shm` is. The line is read with no escape
+   character, so a Windows path keeps its backslashes. A redirect inside a
+   write tool's content marks nothing: that content does not run now, and
+   running the file later is held by its path.
+2. **`file://` URLs.** A written location and a later call's tokens are read
+   as file paths: a `file:` URL's path (percent-decoded, `localhost`
+   dropped, a Windows drive after the slash), with `.`, `..` and repeated
+   slashes resolved. So `file:///tmp/x.sh` and `/tmp/x.sh` are one value, and
+   so are `./out/x.sh` and `out/x.sh`.
+3. **Relative and absolute spellings.** The guard still does not know the
+   working directory, but a relative spelling of a file ends with the
+   trailing segments of its absolute path. A written absolute path keeps up
+   to 8 trailing segments in one hash namespace; a written relative path,
+   without its leading `../` and `~/`, goes in another; a later call probes
+   the other namespace. So `out/job.sh` and `./job.sh` match a write to
+   `/work/app/out/job.sh`, and `/srv/app/out/job.sh` matches a write to
+   `out/job.sh`. Two absolute spellings, or two relative ones, match only
+   whole: `/srv/other/job.sh` does not match `/work/app/out/job.sh`. The
+   cost is on the side of holding: a bare `job.sh` in a later call matches
+   every written absolute path that ends in `/job.sh`.
+
+Still not covered: a tool that is neither privileged nor given `writesTo`;
+files written by a program that takes the path as an option or operand
+(`curl -o`, `wget -O`, `cp`, `mv`, `dd of=`, PowerShell `Out-File` and
+`Set-Content`) or by code the agent runs; a path built at run time
+(`> "$DIR/x"`, which is recorded as written); two relative spellings from
+different working directories (`job.sh` and `out/job.sh`); a location
+shorter than four characters; and a file written in one session and used in
+another.
+
+Tests: `TestFlowShellWritesAndPathSpellings`, `TestCommandWrites`, and the
+written-location property of `FuzzFlowAssess`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
