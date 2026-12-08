@@ -203,8 +203,8 @@ tool calls of a reply are inspected, and each call of a reply is decided by
 the agent's AgentPolicy. Name that agent with `agent` (and the profile with
 `route`) in `litellm_params`: without one, a guard that has any AgentPolicy
 blocks every reply that calls a tool (zero trust, CG-AG-004), as the gateway
-does. `pre_call` sends the request's `messages` (and
-`system`), or a Responses call's `input` and `instructions`, never LiteLLM's
+does. `pre_call` sends the request's `model` and `messages` (and `system`),
+or a Responses call's `model`, `input` and `instructions`, never LiteLLM's
 own fields; embeddings, image and audio calls are not inspected. Redacted
 strings are put back in place; a redaction that changes anything else blocks.
 LiteLLM runs `post_call` on a stream only after the client has it, so a
@@ -282,9 +282,10 @@ What a framework lets a hook do differs, and each module's docstring says it:
 - ADK callbacks and the Semantic Kernel auto function filter answer in place
   of what they stop, so the run goes on with the guard's notice.
 - Streams: `guard_model_client` holds an autogen-core stream back until the
-  whole reply is inspected, as the LiteLLM guardrail does. A Semantic Kernel streamed result and a LlamaIndex
-  streaming response are not inspected by these hooks (the query engine
-  wrapper blocks one); use the gateway for streamed replies.
+  whole reply is inspected, as the LiteLLM guardrail does. A Semantic Kernel
+  streamed result and a LlamaIndex streaming response are not inspected by
+  these hooks (the query engine wrapper blocks one); use the gateway for
+  streamed replies.
 
 goose needs no code: see [examples/goose](../../examples/goose/README.md).
 All of them import no framework when imported, and none of them is a

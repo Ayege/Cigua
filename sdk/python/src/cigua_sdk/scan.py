@@ -136,12 +136,11 @@ class Verdict:
             raise ValueError("the reply's body is not a string")
         if not isinstance(parts, list):
             raise ValueError("the reply's verdicts are not a list")
-        v = cls.from_json({"action": d.get("action"), "reasons": d.get("reasons"), "request_id": d.get("request_id", "")})
+        v = cls.from_json(d)  # action, reasons, request_id and raw
         parts = [p for p in parts if isinstance(p, dict)]
         v.fired = sorted({str(f) for p in parts for f in p.get("fired") or []})
         v.approval_id = next((str(p["approval_id"]) for p in parts if p.get("action") == "require_approval" and p.get("approval_id")), "")
         v.redacted = body if v.action == "redact" else None
-        v.raw = d
         return v
 
 

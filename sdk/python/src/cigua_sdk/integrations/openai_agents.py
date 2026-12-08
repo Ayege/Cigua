@@ -73,6 +73,7 @@ def cigua_tool_input_guardrail(client: CiguaScan, server: str = "") -> Any:
 
 
 def cigua_tool_output_guardrail(client: CiguaScan, max_concurrency: int = 8) -> Any:
+    """A tool output guardrail; max_concurrency bounds the scans of an output's strings."""
     from agents import ToolGuardrailFunctionOutput, tool_output_guardrail
 
     @tool_output_guardrail(name="cigua")
