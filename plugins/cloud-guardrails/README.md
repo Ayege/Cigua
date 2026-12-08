@@ -109,8 +109,20 @@ backend failure.
 
 ## Shutdown
 
-On SIGTERM or SIGINT the plugin first reports `NOT_SERVING` on the gRPC health
-service, then stops accepting calls and lets the ones in flight finish for up
-to `-grace` (default 10s) before it cuts them. A second signal ends the
-process at once. Keep the pod's `terminationGracePeriodSeconds` above
-`-grace`.
+On SIGTERM or SIGINT the plugin:
+
+1. reports `NOT_SERVING` on the gRPC health service;
+2. keeps answering calls for `-drain-delay` (default 5s), while the pod's
+   endpoint is removed and callers that read health move away. A call that
+   reaches the pod in that window is answered, not refused with
+   `Unavailable` (which a fail-open chat route would let through
+   uninspected);
+3. stops accepting calls, ends open health `Watch` streams (they never end on
+   their own, and would otherwise hold the shutdown for the whole grace
+   period), and lets the calls in flight finish for up to `-grace` (default
+   10s) before it cuts them.
+
+A second signal ends the process at once. Keep the pod's
+`terminationGracePeriodSeconds` above `-drain-delay` plus `-grace` (15s with
+the defaults; the Kubernetes default is 30s). `-drain-delay 0` refuses new
+calls at once, as before.

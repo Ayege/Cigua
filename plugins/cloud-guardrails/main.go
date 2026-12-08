@@ -3,7 +3,7 @@
 // Google Model Armor and OpenAI Moderation behind the Cigua Detector
 // contract. Off unless CIGUA_CLOUD_GUARDRAILS names backends: content is
 // sent to those cloud services.
-// Usage: cloud-guardrails [-listen 127.0.0.1:50071] [-grace 10s]
+// Usage: cloud-guardrails [-listen 127.0.0.1:50071] [-drain-delay 5s] [-grace 10s]
 package main
 
 import (
@@ -23,7 +23,8 @@ import (
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50071", "listen address")
-	grace := flag.Duration("grace", 10*time.Second, "how long calls in flight may finish after SIGTERM or SIGINT")
+	delay := flag.Duration("drain-delay", 5*time.Second, "how long calls are still answered after SIGTERM or SIGINT, with health already NOT_SERVING")
+	grace := flag.Duration("grace", 10*time.Second, "how long calls in flight may finish once new calls are refused")
 	flag.Parse()
 	backends, err := guardrails.FromEnv(os.Getenv)
 	if err != nil {
@@ -41,7 +42,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		<-ctx.Done()
-		log.Printf("cloud-guardrails shutting down: not serving, draining for up to %s", *grace)
+		log.Printf("cloud-guardrails shutting down: not serving; answering calls for %s, then draining for up to %s", *delay, *grace)
 		stop() // a second signal ends the process at once
 	}()
 	opts, mode, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
@@ -49,7 +50,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("cloud-guardrails %s listening on %s (%s)", guardrails.Version, lis.Addr(), mode)
-	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *grace, opts...); err != nil {
+	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, guardrails.Drain{Delay: *delay, Grace: *grace}, opts...); err != nil {
 		log.Fatal(err)
 	}
 }
