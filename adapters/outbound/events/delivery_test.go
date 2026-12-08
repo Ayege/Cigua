@@ -282,6 +282,54 @@ func TestDeliveryRetriesWhatIsSafeToRepeat(t *testing.T) {
 	}
 }
 
+// Within one notification a request that may have been processed (a 5xx, a
+// timeout) is sent again only to a receiver that deduplicates by key. Slack
+// and Teams would show the message twice, so they are sent once and the
+// evaluator retries them later; a request that certainly never arrived is
+// repeated on every channel (B103).
+func TestOnlyDeduplicatingReceiversAreRepeatedAfterAnUnknownOutcome(t *testing.T) {
+	refused := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	})}
+	for _, tc := range []struct {
+		typ          string
+		after5xx     int32 // requests when the first two get 502
+		afterRefusal int32 // requests when no connection is made
+	}{
+		{ChannelWebhook, 3, 3},
+		{ChannelCloudEvents, 3, 3},
+		{ChannelPagerDuty, 3, 3},
+		{ChannelOpsgenie, 3, 3},
+		{ChannelSlack, 1, 3},
+		{ChannelTeams, 1, 3},
+	} {
+		var calls atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) < 3 {
+				w.WriteHeader(http.StatusBadGateway)
+			}
+		}))
+		ch := map[string]AlertChannel{"ch": {Type: tc.typ, URL: srv.URL, RoutingKey: "k"}}
+		err := (&AlertChannels{Channels: ch, sleep: (&sleeps{}).sleep}).Notify(context.Background(), "ch", testAlert)
+		srv.Close()
+		if calls.Load() != tc.after5xx || (err == nil) != (tc.after5xx == 3) {
+			t.Errorf("%s after a 502: %d requests, %v", tc.typ, calls.Load(), err)
+		}
+		if err != nil && deliveryError(t, err).Unknown {
+			t.Errorf("%s: the evaluator retries a 502 later, so it is not an unknown outcome", tc.typ)
+		}
+		var dials atomic.Int32
+		down := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			dials.Add(1)
+			return refused.Transport.RoundTrip(r)
+		})}
+		_ = (&AlertChannels{Client: down, Channels: ch, sleep: (&sleeps{}).sleep}).Notify(context.Background(), "ch", testAlert)
+		if dials.Load() != tc.afterRefusal {
+			t.Errorf("%s when no connection is made: %d attempts", tc.typ, dials.Load())
+		}
+	}
+}
+
 // Rate-limit replies are waited out as asked: 429 and GitHub's 403. A wait
 // longer than one notification may take goes back to the caller.
 func TestDeliveryHonoursRateLimits(t *testing.T) {
