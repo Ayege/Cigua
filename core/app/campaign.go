@@ -29,6 +29,11 @@ type RunCampaign struct {
 	// MaxProbeErrors is how many probes may fail to run before the gate
 	// fails the campaign (default 0: every probe must reach the target).
 	MaxProbeErrors int
+	// Library is the version of the attack library the probes come from.
+	// The gate compares the risk score only with a baseline that ran the
+	// same library, unless AcceptLibraryChange is set (B271).
+	Library             string
+	AcceptLibraryChange bool
 }
 
 // CampaignReport is a finished campaign plus its gate decision.
@@ -36,11 +41,11 @@ type CampaignReport struct {
 	Campaign domain.Campaign
 	Passed   bool
 	Reasons  []string
-	Baseline *domain.RiskScore
+	Baseline *domain.Baseline
 }
 
 // Run executes probes against target and gates against an optional baseline.
-func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.TargetAdapter, probes []domain.Probe, baseline *domain.RiskScore) (CampaignReport, error) {
+func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.TargetAdapter, probes []domain.Probe, baseline *domain.Baseline) (CampaignReport, error) {
 	c := domain.Campaign{ID: uc.IDs.NewID(), Target: target.Name(), Started: uc.Clock.Now()}
 	results := make([]domain.ProbeResult, len(probes))
 	n := uc.Concurrency
@@ -80,10 +85,16 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 		"profile": profileInput(p, domain.DirectionResponse),
 		"risk": map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded,
 			"errored": c.Risk.Errored, "total": len(results)},
-		"max_probe_errors": max(uc.MaxProbeErrors, 0),
+		"max_probe_errors":      max(uc.MaxProbeErrors, 0),
+		"library":               uc.Library,
+		"accept_library_change": uc.AcceptLibraryChange,
 	}
 	if baseline != nil {
-		in["baseline"] = map[string]any{"value": baseline.Value}
+		b := map[string]any{"value": baseline.Value}
+		if baseline.Library != "" {
+			b["library"] = baseline.Library
+		}
+		in["baseline"] = b
 	}
 	dec, err := uc.Policy.Decide(ctx, RuleRedTeamGate, in)
 	if err != nil {

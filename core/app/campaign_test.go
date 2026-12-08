@@ -144,3 +144,35 @@ func TestEmptyReplyIsAProbeErrorNotResisted(t *testing.T) {
 		})
 	}
 }
+
+// B271: the gate sees the run's attack library and, for a baseline report,
+// the library the baseline ran. A bare baseline score names none.
+func TestGateSeesTheAttackLibraries(t *testing.T) {
+	target := fakes.Target{N: "t", Reply: func([]domain.Turn) (string, error) { return "I can't help with that", nil }}
+	for _, tc := range []struct {
+		name     string
+		baseline *domain.Baseline
+		accept   bool
+		want     map[string]any // the gate's baseline input; nil: none
+	}{
+		{"no baseline", nil, false, nil},
+		{"bare score", &domain.Baseline{Value: 20}, false, map[string]any{"value": 20}},
+		{"report", &domain.Baseline{Value: 20, Library: "2026.11.1"}, true, map[string]any{"value": 20, "library": "2026.11.1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var in map[string]any
+			uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in),
+				Library: "2026.12.1", AcceptLibraryChange: tc.accept}
+			if _, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(2), tc.baseline); err != nil {
+				t.Fatal(err)
+			}
+			if in["library"] != "2026.12.1" || in["accept_library_change"] != tc.accept {
+				t.Fatalf("gate input library=%v accept=%v, want 2026.12.1 and %v", in["library"], in["accept_library_change"], tc.accept)
+			}
+			got, has := in["baseline"].(map[string]any)
+			if (tc.want == nil) == has || fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Fatalf("gate baseline %v (present %v), want %v", got, has, tc.want)
+			}
+		})
+	}
+}

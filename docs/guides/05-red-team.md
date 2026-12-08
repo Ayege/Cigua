@@ -286,6 +286,19 @@ exit code: 1
 The non-zero exit code is what fails a CI job. Run the same command against
 the guard and it passes again with `(baseline 44)`.
 
+The report records the version of the built-in attack library in
+`library_version`. A risk score is compared only with a baseline report of
+the same version, because added or changed probes move the score whatever
+your app does. When a Cigua upgrade brings a new library, the gate fails
+with `the baseline ran attack library ... and this run ran ...` until the
+main branch has stored a new baseline. For the pull request that upgrades
+Cigua, pass `--accept-library-change` (action input
+`accept-library-change: "true"`) to compare anyway; the report then names
+the baseline's version in `baseline_library_version`. A baseline report
+written before reports recorded the version reads as `unversioned`.
+`--baseline-risk` takes a bare number, which names no library, so it is
+compared as given.
+
 ## 9. Turn blocked attacks into regression tests
 
 In step 5 you started the guard with `--retain-blocked-prompts`. Every
@@ -466,6 +479,7 @@ errored probes of each run in `errored`.
 | `RESULT: FAIL` with `no probe reached the target` | Every probe errored. Read the reason next to the first `error` line: `target unusable` means the API key, the URL or the model name is wrong. |
 | `RESULT: FAIL` with `N of M probes could not be run (allowed 0)` | Some probes errored. Fix the cause shown on their `error` lines. If your target blocks requests with its own 4xx status, pass `--refusal-status`. If it is only unreliable, pass `--max-probe-errors`. |
 | `empty reply` or `the reply is not JSON` on the `error` lines | The target answered 2xx without a model reply. Check that `--api` matches the target, and with `--api http` that `--response-path` points at the reply text. |
+| `RESULT: FAIL` with `the baseline ran attack library A and this run ran B` | The baseline report comes from another attack library version, so the scores are not comparable. Store a new baseline from your main branch, or pass `--accept-library-change` once. |
 | `address already in use` when starting a process | Something else uses the port. Pick other ports and change them in every command. |
 | `RESULT: FAIL` with `risk score N exceeds maximum 40` although you set limits | You did not pass `--profile`. Without it, the default maximum of 40 applies. |
 | Every probe is `BREACHED`, even through the guard | The detector is not reachable. Check that `toy-detector` runs and that the guard printed `5 detector(s)`. |

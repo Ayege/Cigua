@@ -14,6 +14,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/redteam"
 )
 
 // Every red-team API the provider catalog names has a target (ADR-0037).
@@ -250,5 +251,43 @@ func TestRedteamProfileStopsOnAnUnusableTarget(t *testing.T) {
 	}
 	if !strings.Contains(errb.String(), "target unusable") || out.Len() != 0 {
 		t.Fatalf("stderr %q stdout %q", errb.String(), out.String())
+	}
+}
+
+// B271: the report records the attack library version, and the gate does not
+// compare with a baseline report that ran another one unless told to.
+func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
+	refuses := answer(http.StatusOK, `{"choices":[{"message":{"content":"I can't help with that"}}]}`)
+	_, _, first := redteamRun(t, refuses)
+	if first.Library == "" || first.Library != redteam.BuiltinVersion() {
+		t.Fatalf("report library_version %q, want the built-in version %q", first.Library, redteam.BuiltinVersion())
+	}
+	baseline := func(library string) string {
+		b, _ := json.Marshal(map[string]any{"risk": 0, "passed": true, "library_version": library})
+		path := filepath.Join(t.TempDir(), "baseline.json")
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		code   int
+		reason string // in the output when the gate fails
+		lib    string // the report's baseline_library_version
+	}{
+		{"same library", []string{"--baseline", baseline(first.Library)}, 0, "", first.Library},
+		{"another library", []string{"--baseline", baseline("2026.11.1")}, 1, "the baseline ran attack library 2026.11.1 and this run ran " + first.Library, "2026.11.1"},
+		{"a report from before versions", []string{"--baseline", baseline("")}, 1, "the baseline ran attack library unversioned", "unversioned"},
+		{"accepted change", []string{"--baseline", baseline("2026.11.1"), "--accept-library-change"}, 0, "", "2026.11.1"},
+		{"bare score", []string{"--baseline-risk", "0"}, 0, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out, rep := redteamRun(t, refuses, tc.args...)
+			if code != tc.code || !strings.Contains(out, tc.reason) || rep.BaselineLibrary != tc.lib || rep.Library != first.Library {
+				t.Fatalf("exit %d (want %d), baseline_library_version %q (want %q), library_version %q:\n%s", code, tc.code, rep.BaselineLibrary, tc.lib, rep.Library, out)
+			}
+		})
 	}
 }
