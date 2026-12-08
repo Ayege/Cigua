@@ -171,3 +171,17 @@ leave generic JSON APIs working.
   where a JSON API may use `method` for its own purposes, and where the
   guard has no configuration that says the upstream speaks JSON-RPC. Test:
   `TestUnversionedCallOnAJSONRPCRoute`.
+- **§3, requests that start like JSON (B59).** A request body that starts
+  with `{` or `[` but is not one strict JSON document was read as plain
+  text on a path with no format. Lenient servers read a document from it:
+  Go's `json.Decoder` (gin, Ollama) and Jackson take the first value and
+  ignore the rest, Python's `json` reads `NaN`. That document's tool
+  results, provider-run tools and reasoning items were then labelled as
+  the user's text, or not decided at all. Such a body is now refused on
+  every path, as a reply is (B144). JSON lines (every line one JSON value)
+  stay readable, under every reading: each line is read as a request
+  document, and the raw text is inspected too; nothing is written back, so
+  a redaction blocks, and a line that claims JSON-RPC is refused. On a
+  route configured for MCP or A2A, JSON lines are refused too. Cost: a
+  text body that only begins with a bracket (`[INST] ...`) is refused.
+  Test: `TestMalformedJSONRequests`.

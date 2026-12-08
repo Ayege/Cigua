@@ -181,3 +181,51 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 		}
 	}
 }
+
+// B59: a body that starts like JSON but is not one strict JSON document is
+// read by lenient servers as a document (Go's json.Decoder, which gin and
+// Ollama use, and Jackson ignore what follows; Python's json reads NaN), so
+// the guard refuses it on every path instead of reading it as plain text.
+// JSON lines are read under every reading: each line as a request document,
+// and the raw text.
+func TestMalformedJSONRequests(t *testing.T) {
+	for name, body := range map[string]string{
+		"trailing bytes":                  `{"model":"m","messages":[{"role":"user","content":"hi"}]} trailing`,
+		"NaN":                             `{"model":"m","messages":[{"role":"user","content":"hi"}],"temperature":NaN}`,
+		"text that starts with a bracket": `[INST] hi [/INST]`,
+		"JSON lines with a JSON-RPC line": `{"a":1}` + "\n" + `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`,
+	} {
+		e, rd := newEngine(t)
+		out := e.Request(context.Background(), Meta{Path: "/api/chat", Agent: "spiffe://x/a"}, []byte(body))
+		if out.Action != domain.ActionBlock || out.Status != 400 || !strings.Contains(strings.Join(out.Reasons, " "), "uninspectable body") || len(rd.seen) != 0 {
+			t.Errorf("%s: want a 400 refusal, got %s %v %d %v (inspected %v)", name, out.Format, out.Action, out.Status, out.Reasons, rd.seen)
+		}
+	}
+	lines := `{"messages":[{"role":"tool","content":"` + inj + `"}]}` + "\n" + `{"done":true}` + "\n"
+	t.Run("JSON lines: each line is a request document", func(t *testing.T) {
+		e, rd := newEngine(t)
+		if out := e.Request(context.Background(), Meta{Path: "/api/chat"}, []byte(lines)); out.Action != domain.ActionBlock || len(rd.seen[domain.DirectionToolResult]) == 0 {
+			t.Fatalf("action %v, tool results inspected %v", out.Action, rd.seen)
+		}
+	})
+	t.Run("JSON lines: a redaction blocks", func(t *testing.T) {
+		e, _ := newEngine(t)
+		body := `{"prompt":"mail a.b@c.de"}` + "\n" + `{"done":true}` + "\n"
+		if out := e.Request(context.Background(), Meta{Path: "/api/chat"}, []byte(body)); out.Action != domain.ActionBlock || out.Mutated {
+			t.Fatalf("action %v mutated %v: nothing can be written back into JSON lines", out.Action, out.Mutated)
+		}
+	})
+	t.Run("JSON lines: clean lines pass", func(t *testing.T) {
+		e, _ := newEngine(t)
+		if out := e.Request(context.Background(), Meta{Path: "/api/chat"}, []byte(`{"prompt":"hi"}`+"\n"+`{"done":true}`+"\n")); out.Action != domain.ActionAllow {
+			t.Fatalf("action %v (%v)", out.Action, out.Reasons)
+		}
+	})
+	t.Run("JSON lines on an MCP route are refused", func(t *testing.T) {
+		e, _ := newEngine(t)
+		e.Protocols = func(string) []domain.Protocol { return []domain.Protocol{domain.ProtocolMCP} }
+		if out := e.Request(context.Background(), Meta{Route: "mcp", Path: "/mcp"}, []byte(`{"prompt":"hi"}`+"\n"+`{"done":true}`+"\n")); out.Action != domain.ActionBlock || out.Status != 400 {
+			t.Fatalf("action %v status %d", out.Action, out.Status)
+		}
+	})
+}

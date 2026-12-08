@@ -29,7 +29,7 @@ in the direction of the message.
 | Google Gemini / Vertex AI (ADR-0037) | `systemInstruction` → system; `functionResponse` → TOOL_RESULT; `tools` → TOOL_RESULT | text → RESPONSE; `functionCall` → TOOL_CALL; block = `PERMISSION_DENIED` |
 | Cohere v2, OpenAI-compatible embeddings (ADR-0037) | `documents` → TOOL_RESULT; embedding `input` → PROMPT (DLP before a RAG store) | text → RESPONSE; `tool_calls` → TOOL_CALL |
 | Any other JSON API (Ollama native, legacy completions, Assistants) | every string → PROMPT, with the same role rules | every string → RESPONSE; tool calls found by shape (`functionCall`, `toolUse`, `function`) → TOOL_CALL |
-| Not JSON | whole body → PROMPT, plus the strings of any JSON lines in it, decoded; forms and binary uploads are split (below) | whole body → RESPONSE, plus the strings of any JSON lines in it, decoded |
+| Not JSON | whole body → PROMPT, plus the strings of any JSON lines in it, decoded (lines of objects or arrays are each read as a JSON request, below); forms and binary uploads are split (below) | whole body → RESPONSE, plus the strings of any JSON lines in it, decoded |
 
 Rules that hold for every format:
 
@@ -65,7 +65,17 @@ Rules that hold for every format:
   repeated key inside a tool call's `arguments` string. A reply that claims
   JSON (it starts with `{` or `[`, or is UTF-16/32) but is not strict JSON
   (`NaN`, trailing bytes) is refused with 502, not inspected as text; one
-  leading byte order mark is skipped, as lenient clients skip it. A raw-text
+  leading byte order mark is skipped, as lenient clients skip it. A request
+  that starts with `{` or `[` is held to the same rule on every path, with
+  400 (B59): Go's `json.Decoder` (gin, Ollama) and Jackson read the first
+  value and ignore the rest, Python's `json` reads `NaN`, so such a body
+  has fields (tool results, provider-run tools, reasoning items) that plain
+  text would not show the guard. JSON lines (every line one JSON value) are
+  the exception: each line is read as a JSON request, as a reader that
+  takes only the first line or every line sees it, and the raw text is
+  inspected too. Nothing can be written back into them, so a redaction
+  blocks; a line that claims JSON-RPC is refused, and so are JSON lines on
+  a route configured for MCP or A2A. A raw-text
   reply on an MCP route is a tool result for flow control. Numbers keep the
   digits they were written with, so an approval names one exact call. A
   request with no body at all (length 0: a `GET` that lists or fetches) on

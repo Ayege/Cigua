@@ -179,12 +179,6 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	f, p, err := readRequest(m.Path, m.ContentType, e.jsonRPC(m.Route), body)
 	out := Outcome{Format: f, Decoded: decoded}
-	if err != nil && f == FormatJSON && errors.Is(err, errMalformed) {
-		// An unknown API whose body only starts like JSON: plain text, and
-		// the JSON lines in it (NDJSON) as their reader decodes them.
-		f, out.Format = FormatText, FormatText
-		p, err = textDoc(domain.DirectionPrompt, body)
-	}
 	if err != nil {
 		// A body the guard cannot read the way the upstream will (malformed
 		// or too deeply nested JSON, duplicate keys, a loose JSON-RPC
