@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"sigs.k8s.io/yaml"
-
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -72,8 +70,8 @@ var builtinProbes = struct{ version, digest string }{"2026.12.1", "sha256:dbcf66
 // probes do, so a report and its baseline with the same version ran the same
 // attacks.
 func TestBuiltinVersionPinsTheProbes(t *testing.T) {
-	var f probeFile
-	if err := yaml.UnmarshalStrict(builtin, &f); err != nil {
+	f, err := builtinFile()
+	if err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(f.Probes)

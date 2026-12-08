@@ -13,6 +13,8 @@ import (
 // TestCRDRefusalStatusesAgreeWithTheCLI (B41): the API server refuses the
 // RedTeamCampaign refusalStatuses that `cigua redteam run --refusal-status`
 // refuses, so a campaign the CRD admits never fails at run time on its flags.
+// A CEL rule cannot read ParseRefusalStatuses, so this test is what keeps the
+// two lists (and the rule's message) in step.
 func TestCRDRefusalStatusesAgreeWithTheCLI(t *testing.T) {
 	b, err := os.ReadFile("../../../deploy/helm/cigua/crds/cigua.dev_redteamcampaigns.yaml")
 	if err != nil {
@@ -31,7 +33,7 @@ func TestCRDRefusalStatusesAgreeWithTheCLI(t *testing.T) {
 										Items    struct {
 											Minimum, Maximum int
 										} `json:"items"`
-										Rules []struct{ Rule string } `json:"x-kubernetes-validations"`
+										Rules []struct{ Rule, Message string } `json:"x-kubernetes-validations"`
 									} `json:"refusalStatuses"`
 								} `json:"properties"`
 							} `json:"spec"`
@@ -63,6 +65,16 @@ func TestCRDRefusalStatusesAgreeWithTheCLI(t *testing.T) {
 				t.Fatal(err)
 			}
 			denied[n] = true
+		}
+		// The message people read names the same statuses as the rule.
+		named := regexp.MustCompile(`[0-9]{3}`).FindAllString(f.Rules[0].Message, -1)
+		if len(named) != len(denied) {
+			t.Errorf("refusalStatuses message %q names %v; the rule refuses %s", f.Rules[0].Message, named, m[1])
+		}
+		for _, s := range named {
+			if n, _ := strconv.Atoi(s); !denied[n] {
+				t.Errorf("refusalStatuses message %q names %s, which the rule admits", f.Rules[0].Message, s)
+			}
 		}
 		for n := 100; n < 600; n++ {
 			crdOK := n >= f.Items.Minimum && n <= f.Items.Maximum && !denied[n]
