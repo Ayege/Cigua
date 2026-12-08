@@ -120,7 +120,9 @@ func relocate(f domain.Finding, t ports.ScanTarget) domain.Finding {
 		return f
 	}
 	root := strings.TrimSuffix(filepath.ToSlash(t.Ref), "/")
-	if loc := f.Resource.Location; loc == root || strings.HasPrefix(loc, root+"/") {
+	// Both sides use forward slashes, so a scanner that reports
+	// C:\...\cigua-fetch-1\model.bin on Windows still matches.
+	if loc := filepath.ToSlash(f.Resource.Location); loc == root || strings.HasPrefix(loc, root+"/") {
 		f.Resource.Location = t.Origin + loc[len(root):]
 	}
 	return f
