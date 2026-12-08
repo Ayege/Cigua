@@ -29,6 +29,19 @@ func TestPackageFromCommand(t *testing.T) {
 		{"docker", []string{"run", "-i", "mcp/github"}, domain.PackageRef{}, false},
 		{"python", []string{"-m", "server"}, domain.PackageRef{}, false},
 		{"", nil, domain.PackageRef{}, false},
+		// B333: the scanner's launcher unwrapping and runner table (B224).
+		{"npm", []string{"exec", "--yes", "--", "mcp-remote@0.1.15"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
+		{"npm.cmd", []string{"--prefix", "/srv/app", "x", "fastmcp@3.1.0"}, domain.PackageRef{Ecosystem: "npm", Name: "fastmcp", Version: "3.1.0"}, true},
+		{"bun", []string{"x", "@playwright/mcp"}, domain.PackageRef{Ecosystem: "npm", Name: "@playwright/mcp"}, true},
+		{"yarn", []string{"dlx", "fastmcp@3.1.0"}, domain.PackageRef{Ecosystem: "npm", Name: "fastmcp", Version: "3.1.0"}, true},
+		{`C:\Windows\System32\cmd.exe`, []string{"/c", "npx", "-y", "mcp-remote@0.1.15"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
+		{"bash", []string{"-lc", "cd /srv && uvx mcp-server-git==2025.1.14"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-git", Version: "2025.1.14"}, true},
+		{"env", []string{"NODE_ENV=production", "NPX.CMD", "-y", "mcp-remote"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote"}, true},
+		{"powershell", []string{"-EncodedCommand", "bgBwAHgAIAAtAHkAIABzAG8AbQBlAC0AbQBjAHAAQAAxAC4AMgAuADMA"}, domain.PackageRef{Ecosystem: "npm", Name: "some-mcp", Version: "1.2.3"}, true},
+		// -p names the package for npx; for uvx it is --python, and --from names the package.
+		{"uvx", []string{"-p", "3.12", "--from", "mcp-server-fetch==0.6.2", "mcp-server-fetch"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-fetch", Version: "0.6.2"}, true},
+		{"npm", []string{"run", "start"}, domain.PackageRef{}, false},
+		{"pnpm", []string{"exec", "some-mcp"}, domain.PackageRef{}, false},
 	} {
 		got, ok := PackageFromCommand(c.cmd, c.args)
 		if ok != c.ok || got != c.want {

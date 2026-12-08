@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 var (
@@ -44,23 +45,24 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 		}
 		joined := strings.Join(append([]string{s.Command}, s.Args...), " ")
 		lines := []string{joined} // the launch line, and every command line unwrapped from it
-		shell := shells[commandName(s.Command)]
-		for _, l := range launches(s.Command, s.Args) {
-			lines = append(lines, l.line)
+		shell := app.IsShell(app.CommandName(s.Command))
+		for _, l := range app.Launches(s.Command, s.Args) {
+			lines = append(lines, l.Line)
 			via := ""
-			if len(l.via) > 0 {
-				via = " (launched through " + strings.Join(l.via, ", then ") + ")"
+			if len(l.Via) > 0 {
+				via = " (launched through " + strings.Join(l.Via, ", then ") + ")"
 			}
-			args := l.args
-			switch l.cmd {
-			case "npx", "bunx", "pnpx":
-				if pkg := firstPositional(args); pkg != "" && !npmPinned.MatchString(pkg) {
+			if eco, pkg, ok := l.Package(); ok { // the runner table the inventory reads too (B333)
+				switch {
+				case eco == domain.EcosystemNPM && !npmPinned.MatchString(pkg):
 					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
-				}
-			case "uvx", "pipx":
-				if pkg := firstPositional(args); pkg != "" && pkg != "run" && !pyPinned.MatchString(pkg) {
+				case eco == domain.EcosystemPyPI && !pyPinned.MatchString(pkg):
 					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
 				}
+				continue
+			}
+			args := l.Args
+			switch l.Cmd {
 			case "docker", "podman":
 				if slices.Contains(args, "--privileged") {
 					add("CG-SC-004", sevCritical, "container runs --privileged"+via)
@@ -77,7 +79,7 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 					add("CG-SC-010", "low", fmt.Sprintf("image %s is not pinned by digest%s", img, via))
 				}
 			default:
-				shell = shell || shells[l.cmd]
+				shell = shell || app.IsShell(l.Cmd)
 			}
 		}
 		if shell {
@@ -139,18 +141,6 @@ func scanMCPTools(path string, b []byte) []Finding {
 		}
 	}
 	return out
-}
-
-// positional is the index of the first argument that is not a flag, or -1.
-func positional(args []string) int {
-	return slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") })
-}
-
-func firstPositional(args []string) string {
-	if i := positional(args); i >= 0 {
-		return args[i]
-	}
-	return ""
 }
 
 func lastPositional(args []string) string {

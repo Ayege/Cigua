@@ -288,6 +288,13 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"bash -c npm exec", server("bash", "-c", "npm exec -y some-mcp"), []string{"CG-SC-010 ", "CG-SC-004 medium"}, nil},
 		{"npm run is not a package runner", server("npm", "run", "start"), nil, []string{"CG-SC-010", "CG-SC-004"}},
 		{"pnpm exec runs a local binary", server("pnpm", "exec", "some-mcp"), nil, []string{"CG-SC-010"}},
+		// B333: one runner table with the inventory, which reads the package
+		// a --package or --from flag names, and uv tool run.
+		{"npx --package= pinned", server("npx", "--yes", "--package=some-mcp@1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
+		{"uvx --from unpinned", server("uvx", "--from", "some-mcp", "some-mcp-bin"), []string{"CG-SC-010 "}, nil},
+		{"uv tool run", server("uv", "tool", "run", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"uv tool run pinned", server("uv", "tool", "run", "some-mcp==1.2.3"), nil, []string{"CG-SC-010"}},
+		{"pipx run pinned", server("pipx", "run", "--spec", "some-mcp==1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fs := scanText(t, ".mcp.json", c.doc)
