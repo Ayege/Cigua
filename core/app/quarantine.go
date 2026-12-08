@@ -197,7 +197,7 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	if store != nil {
 		es, read := q.stored(store, now)
 		if !read {
-			return domain.Quarantine{Agent: agent, Reason: storeUnread, By: "cigua-guard"}, true
+			return domain.Quarantine{Agent: agent, Reason: storeUnread, By: guardActor}, true
 		}
 		for _, e := range es {
 			if e.Agent == agent {
@@ -280,6 +280,8 @@ type endKey struct {
 	until     int64
 }
 
+func endOf(e domain.Quarantine) endKey { return endKey{e.Agent, e.By, e.Until.Unix()} }
+
 // handMade returns the CRD-backed entries and queues the release of each one
 // that ended since SetSource, once. The caller holds q.mu.
 func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
@@ -291,7 +293,7 @@ func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
 		if live(e, now) || !e.Until.After(q.crdFrom) {
 			continue
 		}
-		k := endKey{e.Agent, e.By, e.Until.Unix()}
+		k := endOf(e)
 		if q.crdEnded[k] || !q.enqueue(expiry{e: e, at: now}) {
 			continue
 		}
@@ -304,7 +306,7 @@ func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
 	if len(q.crdEnded) > len(es) {
 		keep := make(map[endKey]bool, len(es))
 		for _, e := range es {
-			if k := (endKey{e.Agent, e.By, e.Until.Unix()}); q.crdEnded[k] {
+			if k := endOf(e); q.crdEnded[k] {
 				keep[k] = true
 			}
 		}
@@ -313,16 +315,20 @@ func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
 	return es
 }
 
-// storeUnread is the reason an agent is held while the guard has not read
-// the shared store's list yet: the kill switch fails closed (B80).
-const storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
+const (
+	// storeUnread is the reason an agent is held while the guard has not
+	// read the shared store's list yet: the kill switch fails closed (B80).
+	storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
+	// guardActor is who holds and releases on the guard's own account.
+	guardActor = "cigua-guard"
+)
 
 // stored returns the live entries of the shared store and queues the expiry
 // of the others. The store ends them (ports.QuarantineStore.Expire): what
 // the API stored is deleted, a resource made by hand is kept for its owner
-// and no longer listed (B81). When the store cannot be
-// read, the last list read stands (its entries still end on time); read is
-// false when there is none.
+// and no longer listed (B81). When the store cannot be read, the last list
+// read stands (its entries still end on time) and nothing is queued; read
+// is false when there is none.
 func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []domain.Quarantine, read bool) {
 	ctx, cancel := storeCtx()
 	es, err := store.List(ctx)
@@ -446,7 +452,7 @@ func (q *Quarantines) expire(x expiry) {
 	}
 	ctx, cancel := storeCtx()
 	defer cancel()
-	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: "cigua-guard", Action: "agent.release", Subject: x.e.Agent,
+	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: guardActor, Action: "agent.release", Subject: x.e.Agent,
 		Detail: map[string]string{"cause": "expired", "until": until, "source": x.e.Source}}); err != nil {
 		q.failed("audit")
 	}

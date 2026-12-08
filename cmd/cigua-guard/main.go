@@ -99,6 +99,10 @@ func main() {
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log) // adapters that log without a logger field write JSON too
+	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 {
+		log.Error("-plan-ttl, -plan-max and -plan-max-per-agent must be positive")
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -107,10 +111,6 @@ func main() {
 	shared, err := sharedState(ctx, *stateBackend, *stateNS)
 	if err != nil {
 		log.Error("shared state", "err", err)
-		os.Exit(1)
-	}
-	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 {
-		log.Error("-plan-ttl, -plan-max and -plan-max-per-agent must be positive")
 		os.Exit(1)
 	}
 	fso.MaxSessions, fso.MaxValues, fso.MaxPlans, fso.PlanTTL = *flowMaxSessions, *flowMaxValues, *planMax, *planTTL
