@@ -57,8 +57,9 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore()}, nil
 }
 
-// collect removes expired state objects every 10 minutes (one hour of grace),
-// so ToolApproval, AgentGrant and GrantUsage objects don't accumulate.
+// collect removes expired grant objects every 10 minutes (one hour of grace),
+// so AgentGrant and GrantUsage objects don't accumulate. ToolApprovals are
+// pruned by the approval use case after its retention (kubestate.Prune, B86).
 func collect(ctx context.Context, st *kubestate.Store) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()

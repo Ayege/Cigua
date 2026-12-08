@@ -3,6 +3,7 @@ package kubestate
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -236,11 +237,13 @@ func TestCollect(t *testing.T) {
 		}
 	}
 	n, err := st.Collect(ctx, now, time.Hour)
-	if err != nil || n != 3 { // expired approval, expired grant, its counter
+	if err != nil || n != 2 { // expired grant, its counter
 		t.Fatalf("collected %d: %v", n, err)
 	}
-	if _, ok, _ := st.Get(ctx, "live"); !ok {
-		t.Fatal("a live approval must be kept")
+	for _, id := range []string{"expired", "live"} {
+		if _, ok, _ := st.Get(ctx, id); !ok {
+			t.Fatalf("Collect deleted approval %s; approvals are pruned by the use case after its retention (B86)", id)
+		}
 	}
 	if c, _, _ := gs.Uses(ctx, ports.GrantUse{GrantID: "policy/deploy", Agent: "a"}); c != 1 {
 		t.Fatal("policy grant counters must never be collected (budgets would reset)")
@@ -504,5 +507,78 @@ func TestApprovalSessionRoundTrip(t *testing.T) {
 	}
 	if out := toApproval(tr); out.Session != "task-7" || tr.Spec.Session != "task-7" {
 		t.Fatalf("session lost: spec %q, back %q", tr.Spec.Session, out.Session)
+	}
+}
+
+// listings records the label selectors of the ToolApproval lists a client
+// serves, so a test can tell a per-agent read from a full one.
+func listings(t *testing.T) (*Store, *[]string) {
+	t.Helper()
+	s := runtime.NewScheme()
+	if err := v1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	var selectors []string
+	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := l.(*v1alpha1.ToolApprovalList); ok {
+				lo := (&client.ListOptions{}).ApplyOptions(opts)
+				sel := ""
+				if lo.LabelSelector != nil {
+					sel = lo.LabelSelector.String()
+				}
+				selectors = append(selectors, sel)
+			}
+			return c.List(ctx, l, opts...)
+		}}).Build()
+	return &Store{Client: cl, Namespace: "cigua-system"}, &selectors
+}
+
+// The shared store filters approvals in place and removes finished ones
+// (B86): one agent's approvals are read by label, not by loading every
+// ToolApproval, and the use case's retention deletes the resources.
+func TestApprovalSelectAndPruneOnSharedStore(t *testing.T) {
+	st, selectors := listings(t)
+	var store ports.ApprovalStore = st
+	if _, ok := store.(ports.ApprovalSelector); !ok {
+		t.Fatal("kubestate.Store does not filter approvals in place (ports.ApprovalSelector)")
+	}
+	if _, ok := store.(ports.ApprovalPruner); !ok {
+		t.Fatal("kubestate.Store does not remove finished approvals (ports.ApprovalPruner)")
+	}
+	ctx := context.Background()
+	clock := &fakes.Clock{T: now}
+	uc := &app.ApproveToolCalls{Store: st, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour, Retention: 2 * time.Hour}
+	call := func(agent, order string) domain.ToolCall {
+		return domain.ToolCall{Agent: agent, Server: "billing", Tool: "refund", Arguments: map[string]any{"order": order}}
+	}
+	bot, err := uc.Request(ctx, call("spiffe://x/bot", "o1"), "refund needs approval")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Request(ctx, call("spiffe://x/other", "o1"), "refund needs approval"); err != nil {
+		t.Fatal(err)
+	}
+	*selectors = nil
+	got, err := st.Select(ctx, domain.ApprovalQuery{Agent: "spiffe://x/bot", Status: domain.ApprovalPending, Now: now})
+	if err != nil || len(got) != 1 || got[0].ID != bot.ID {
+		t.Fatalf("Select one agent = %+v %v, want only %s", got, err, bot.ID)
+	}
+	if len(*selectors) != 1 || !strings.Contains((*selectors)[0], labelAgent+"=") {
+		t.Fatalf("one agent's approvals were listed with selectors %q, want the agent label", *selectors)
+	}
+
+	if _, err := uc.Decide(ctx, bot.ID, false, "alice", "wrong order"); err != nil {
+		t.Fatal(err)
+	}
+	clock.T = now.Add(2*time.Hour + time.Minute) // the denial is past retention; the other expired 1h ago
+	if _, err := uc.List(ctx, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.Get(ctx, bot.ID); ok {
+		t.Fatal("a denied approval past retention is still stored")
+	}
+	if left, _ := st.List(ctx, ""); len(left) != 1 || left[0].Agent != "spiffe://x/other" {
+		t.Fatalf("stored after the prune: %+v, want the approval that expired within retention", left)
 	}
 }

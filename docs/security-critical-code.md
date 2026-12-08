@@ -304,6 +304,10 @@ Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
   a `maxCalls` counter cannot be overspent by racing replicas; the loser gets
   `ErrConflict` and fails closed.
 - A lifted quarantine is read live, never from a lagging rendered copy.
+- `ToolApproval` resources are deleted only by the approval use case's
+  prune (`ApproveToolCalls.sweep`, `Store.Prune`), which keeps a denial for
+  at least the approval TTL so a retry of a denied call stays blocked;
+  `Collect` deletes expired grants and their counters only (B86).
 
 ## 9. Admission and deployment
 

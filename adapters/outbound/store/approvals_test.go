@@ -185,6 +185,28 @@ func TestFinishedApprovalsAreRemovedAfterRetention(t *testing.T) {
 	}
 }
 
+// A retention shorter than the approval TTL never removes a denial that
+// still stands, so pruning cannot reopen a denied call (T182).
+func TestRetentionNeverCutsAStandingDenial(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	uc := &app.ApproveToolCalls{Store: &MemoryApprovals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: 2 * time.Hour, Retention: time.Minute}
+	a, err := uc.Request(ctx, refund("o1"), "refund needs approval")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Decide(ctx, a.ID, false, "alice", "not this refund"); err != nil {
+		t.Fatal(err)
+	}
+	clock.T = t0.Add(90 * time.Minute)
+	if _, err := uc.List(ctx, "", ""); err != nil { // sweeps
+		t.Fatal(err)
+	}
+	if _, err := uc.Request(ctx, refund("o1"), "refund needs approval"); !errors.Is(err, app.ErrApprovalDenied) {
+		t.Fatalf("a retry within the TTL of the denial = %v, want ErrApprovalDenied", err)
+	}
+}
+
 func TestApprovalIsUsedOnceUnderConcurrentCalls(t *testing.T) {
 	const rounds, parallel = 300, 16
 	ctx := context.Background()
