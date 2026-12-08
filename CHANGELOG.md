@@ -5,6 +5,36 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (kill switch, task plans and plugin health, 2026-12-08)
+
+- A read error of the shared quarantine store no longer lifts a
+  quarantine. The guard keeps the last list it read, and until it has read
+  one it holds every agent identity. Failures count in
+  `cigua_quarantine_errors_total{op}` (B80, T210).
+- After a re-quarantine, the listed `since` is the time of the latest
+  quarantine, kept in the `cigua.dev/quarantined-at` annotation (B83).
+- Quarantine releases by expiry are written to the audit log
+  (`agent.release` by `cigua-guard`, `cause: expired`) by the replica that
+  released them, also when the store reports a partial failure. The audit
+  port is now `ports.Auditor`, implemented by `app.AuditTrail` (B82).
+- The end of a hand-made `AgentQuarantine` is recorded once in the decision
+  and audit logs. The guard marks it `cigua.dev/expiry-recorded` and does
+  not delete it (B81).
+- New guard flags `-plan-ttl`, `-plan-max` and `-plan-max-per-agent` (chart
+  `guard.plans`) set the task plan registry's TTL and bounds, and also size
+  the JetStream plan store (B79).
+- Only a timeout at a detector's own deadline counts against plugin health.
+  A request deadline or a `cigua bench` timeout no longer degrades a plugin
+  (B85).
+- Upgrade notes:
+  - GitOps tools may show a diff for the new annotations on
+    AgentQuarantines.
+  - Upgrade the chart and the guard image together, because the chart
+    passes the new `-plan-*` flags.
+  - Roll every replica with the same `-plan-max`.
+  - A guard with a shared store that cannot read the store at start now
+    holds agent traffic instead of letting it through.
+
 ### Changed (docs cleanup, 2026-12-08)
 
 - `make ci` runs `actions-test` (the installer and CI template tests in
