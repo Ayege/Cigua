@@ -320,15 +320,24 @@ cloud-guardrails -listen 0.0.0.0:50071
 
 | Backend | Variables | Ids |
 |---|---|---|
-| `bedrock` | `CIGUA_BEDROCK_GUARDRAIL_ID`, `CIGUA_BEDROCK_GUARDRAIL_VERSION` (default `DRAFT`), `AWS_REGION`, AWS credentials | CG-PI-001/003, CG-DLP-001, CG-TOX-001, CG-TOP-001, CG-GND-001 |
+| `bedrock` | `CIGUA_BEDROCK_GUARDRAIL_ID`, `CIGUA_BEDROCK_GUARDRAIL_VERSION` (default `DRAFT`), `AWS_REGION`, AWS credentials, `CIGUA_BEDROCK_DETECTIONS` (the ids the guardrail checks) | CG-PI-001/003, CG-DLP-001, CG-TOX-001, CG-TOP-001, CG-GND-001 |
 | `azure` | `CIGUA_AZURE_CONTENT_SAFETY_ENDPOINT`, `CIGUA_AZURE_CONTENT_SAFETY_KEY[_FILE]` | CG-PI-001/003 (Prompt Shields), CG-TOX-001 |
-| `modelarmor` | `CIGUA_MODEL_ARMOR_TEMPLATE` (`projects/P/locations/L/templates/T`), `CIGUA_MODEL_ARMOR_TOKEN_FILE` | CG-PI-001/002/003, CG-DLP-001, CG-URL-001, CG-TOX-001 |
+| `modelarmor` | `CIGUA_MODEL_ARMOR_TEMPLATE` (`projects/P/locations/L/templates/T`), `CIGUA_MODEL_ARMOR_TOKEN_FILE`, `CIGUA_MODEL_ARMOR_DETECTIONS` (the ids the template checks) | CG-PI-001/003, CG-DLP-001, CG-URL-001, CG-TOX-001 |
 | `openai` | `CIGUA_OPENAI_MODERATION_KEY[_FILE]` | CG-TOX-001 |
+
+The ids column is what a backend can map. A Bedrock guardrail or a Model
+Armor template checks what it is configured with: list those ids in
+`CIGUA_BEDROCK_DETECTIONS` or `CIGUA_MODEL_ARMOR_DETECTIONS` (comma
+separated), or the backend claims all of them. Coverage is judged per
+request from what each backend checks for that content (for example, Azure
+runs no Prompt Shields on a response):
+[plugin README](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks).
 
 Register it like any detector plugin. A backend fails when it is
 unreachable, answers 401, 429 or 5xx, sends an answer the plugin cannot read
-as a full inspection, or has not answered before the deadline. The ids that
-only the failed backend covers are then reported as not checked, and the
+as a full inspection, or has not answered before the deadline. The ids that the
+failed backend checks for the content and no backend that answered also
+checks are then reported as not checked, and the
 guard applies the route's failure mode to them; when no backend answered,
 the plugin returns an error. Detections that were found are always returned.
 Cloud round trips often exceed the 200 ms default: raise `detectorTimeoutMs`
