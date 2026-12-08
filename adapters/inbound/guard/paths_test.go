@@ -2,10 +2,13 @@ package guard
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // Routes match the path an upstream reads: without path parameters, with
@@ -96,5 +99,35 @@ func TestUnmatchedPathIsInspectedStrictly(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(rd.seen[domain.DirectionPrompt], " "), "a.b@x.com") {
 		t.Fatalf("a string under a structural key was not inspected: %v", rd.seen)
+	}
+}
+
+// B220: a request without a body on a provider path (a GET that lists or
+// fetches) has nothing to inspect; it is not malformed JSON. Only length 0
+// counts: white space or a byte order mark alone is a body, still refused.
+// On a credential route the agent's credentials are still dropped and the
+// upstream's minted, as for any request (B167).
+func TestEmptyBodyOnAProviderPath(t *testing.T) {
+	for _, c := range []struct {
+		path, body string
+		format     Format
+		action     domain.Action
+	}{
+		{"/v1/chat/completions", "", FormatChatCompletions, domain.ActionAllow},
+		{"/v1/messages", "", FormatAnthropic, domain.ActionAllow},
+		{"/model/m/invoke", "", FormatBedrockInvoke, domain.ActionAllow},
+		{"/v1/chat/completions", " ", FormatChatCompletions, domain.ActionBlock},
+		{"/v1/chat/completions", "\xEF\xBB\xBF", FormatChatCompletions, domain.ActionBlock},
+	} {
+		e, _ := newEngine(t)
+		out := e.Request(context.Background(), Meta{Path: c.path, Method: "GET"}, []byte(c.body))
+		if out.Format != c.format || out.Action != c.action {
+			t.Errorf("%s %q: format %s action %v (%v), want %s %v", c.path, c.body, out.Format, out.Action, out.Reasons, c.format, c.action)
+		}
+	}
+	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	out := brokerEngine(t, b).Request(context.Background(), Meta{Route: "crm", Path: "/v1/chat/completions", Method: "GET", Agent: "spiffe://a/b"}, nil)
+	if out.Action != domain.ActionAllow || b.Calls != 1 || out.SetHeaders["authorization"] != "Bearer tok-1" || !slices.Contains(out.RemoveHeaders, "x-api-key") {
+		t.Fatalf("credential route: action %v calls %d set %v remove %v (%v)", out.Action, b.Calls, out.SetHeaders, out.RemoveHeaders, out.Reasons)
 	}
 }

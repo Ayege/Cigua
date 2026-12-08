@@ -46,7 +46,12 @@ Rules that hold for every format:
   (`NaN`, trailing bytes) is refused with 502, not inspected as text; one
   leading byte order mark is skipped, as lenient clients skip it. A raw-text
   reply on an MCP route is a tool result for flow control. Numbers keep the
-  digits they were written with, so an approval names one exact call.
+  digits they were written with, so an approval names one exact call. A
+  request with no body at all (length 0: a `GET` that lists or fetches) on
+  a JSON API has nothing to inspect and is not refused; white space or a
+  byte order mark alone is a body, and is (B220). On a credential route
+  such a request still has the agent's credentials removed and the
+  upstream's minted.
 - **A JSON string is text.** A body, SSE `data:` line or NDJSON line that is
   one JSON string (`"…"`) is inspected decoded, so `\u` escapes hide
   nothing; a redaction of such a body is written back in place. A text body
