@@ -272,6 +272,10 @@ type jsonRPC struct {
 	// on: the route carries MCP or A2A, so a body that names a method is a
 	// JSON-RPC message and must be one (B55).
 	on bool
+	// format is FormatMCP or FormatA2A when the route carries exactly one
+	// of them: every JSON-RPC message on it is read as that protocol, since
+	// the two share method names (B60).
+	format Format
 }
 
 // jsonRPC reads a route's JSON-RPC protocols (Protocols).
@@ -279,11 +283,29 @@ func (e *Engine) jsonRPC(route string) jsonRPC {
 	if e.Protocols == nil {
 		return jsonRPC{}
 	}
-	var rpc jsonRPC
+	var mcp, a2a bool
 	for _, p := range e.Protocols(route) {
-		rpc.on = rpc.on || p == domain.ProtocolMCP || p == domain.ProtocolA2A
+		mcp = mcp || p == domain.ProtocolMCP
+		a2a = a2a || p == domain.ProtocolA2A
+	}
+	rpc := jsonRPC{on: mcp || a2a}
+	switch {
+	case mcp && !a2a:
+		rpc.format = FormatMCP
+	case a2a && !mcp:
+		rpc.format = FormatA2A
 	}
 	return rpc
+}
+
+// of returns the format of a message the body and path read as f: the
+// route's JSON-RPC protocol for a JSON-RPC message, when the route names
+// one.
+func (rpc jsonRPC) of(f Format) Format {
+	if rpc.format != "" && (f == FormatMCP || f == FormatA2A) {
+		return rpc.format
+	}
+	return f
 }
 
 // Response inspects a response body for a request of format reqFormat.

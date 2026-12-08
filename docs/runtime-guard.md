@@ -57,6 +57,19 @@ Rules that hold for every format:
   does not check the version would run it, while the guard would read
   generic JSON and record no tool call (B55). Elsewhere such a body is
   generic JSON, since a JSON API may use `method` for its own purposes.
+  A route configured for exactly one of the two reads every JSON-RPC
+  message as that protocol, whatever its method or path (B60).
+- **MCP or A2A by method.** Elsewhere a JSON-RPC message is A2A on an `a2a`
+  path or with an A2A method: the A2A 1.0.0 names (`SendMessage`,
+  `GetTask`, ...) and the A2A 0.3.0 ones (`message/send`, `message/stream`,
+  `tasks/get`, `tasks/cancel`, `tasks/resubscribe`,
+  `tasks/pushNotificationConfig/*`, `agent/getAuthenticatedExtendedCard`).
+  Any other method is MCP, so MCP 2025-11-25's `tasks/result` and
+  `tasks/list` are MCP and the result of a task is a tool result. MCP also
+  has `tasks/get` and `tasks/cancel`; without a route that says MCP they
+  read as A2A, so their task id is bound to its identity (ADR-0048), and
+  the Task status they return is inspected as an A2A reply (untrusted,
+  RESPONSE direction) rather than a tool result (B60).
 - **Unreadable bodies are refused.** Malformed JSON on a JSON API, or any
   object with a duplicate key, is blocked (400 for a request, 502 for an
   upstream reply), whatever the failure mode: the guard and the upstream

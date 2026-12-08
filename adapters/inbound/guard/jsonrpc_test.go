@@ -229,3 +229,62 @@ func TestMalformedJSONRequests(t *testing.T) {
 		}
 	})
 }
+
+// B60: MCP 2025-11-25 and A2A 0.3 share "tasks/" names. Only the methods
+// A2A 0.3 defines read as A2A by name (tasks/get and tasks/cancel are in
+// both); tasks/result and tasks/list are MCP's, so the result of a task
+// (a tool result) is inspected as one. A route configured for exactly one
+// of the two protocols reads every message as that protocol.
+func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
+	rpc := func(method string) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"taskId":"t"}}`
+	}
+	for method, want := range map[string]Format{
+		"tasks/result":                       FormatMCP,
+		"tasks/list":                         FormatMCP,
+		"tasks/get":                          FormatA2A,
+		"tasks/cancel":                       FormatA2A,
+		"tasks/resubscribe":                  FormatA2A,
+		"tasks/pushNotificationConfig/list":  FormatA2A,
+		"agent/getAuthenticatedExtendedCard": FormatA2A,
+		"message/stream":                     FormatA2A,
+	} {
+		if got := DetectFormat("/x", []byte(rpc(method))); got != want {
+			t.Errorf("%s: %s, want %s", method, got, want)
+		}
+	}
+	routes := func(route string) []domain.Protocol {
+		switch route {
+		case "mcp":
+			return []domain.Protocol{domain.ProtocolMCP}
+		case "a2a":
+			return []domain.Protocol{domain.ProtocolA2A}
+		case "both":
+			return []domain.Protocol{domain.ProtocolMCP, domain.ProtocolA2A}
+		}
+		return nil
+	}
+	for _, c := range []struct {
+		route, path, method string
+		want                Format
+	}{
+		{"mcp", "/x", "tasks/get", FormatMCP},
+		{"mcp", "/a2a", "tasks/cancel", FormatMCP},
+		{"a2a", "/x", "tools/list", FormatA2A},
+		{"both", "/x", "tasks/get", FormatA2A},
+		{"both", "/x", "tasks/result", FormatMCP},
+	} {
+		e, _ := newEngine(t)
+		e.Protocols = routes
+		if out := e.Request(context.Background(), Meta{Route: c.route, Path: c.path}, []byte(rpc(c.method))); out.Format != c.want {
+			t.Errorf("%s on route %s: %s, want %s (%v)", c.method, c.route, out.Format, c.want, out.Reasons)
+		}
+	}
+	// The result of an MCP task is a tool result.
+	e, rd := newEngine(t)
+	out := e.Request(context.Background(), Meta{Path: "/mcp"}, []byte(rpc("tasks/result")))
+	reply := `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"` + inj + `"}],"isError":false}}`
+	if r := e.Response(context.Background(), Meta{Path: "/mcp"}, out.Format, "application/json", []byte(reply)); r.Action != domain.ActionBlock || len(rd.seen[domain.DirectionToolResult]) == 0 {
+		t.Fatalf("action %v, tool results inspected %v", r.Action, rd.seen)
+	}
+}

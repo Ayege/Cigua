@@ -14,17 +14,26 @@ import (
 // inter-agent communication (OWASP ASI07).
 const IDA2ABinding = "CG-AG-005"
 
-// a2aMethods are the A2A 1.0.0 JSON-RPC methods (a2a-protocol.org, §9.4,
-// read 2026-12-07). A2A 0.3 methods start with "message/" or "tasks/".
+// a2aMethods are the A2A JSON-RPC methods: 1.0.0 (a2a-protocol.org, §9.4,
+// read 2026-12-07) and 0.3.0 (§7, read 2026-12-08), whose
+// "tasks/pushNotificationConfig/" methods a2aPushConfig names. MCP
+// 2025-11-25 also defines tasks/get and tasks/cancel (with tasks/result and
+// tasks/list, which A2A 0.3 does not), so those two read as A2A unless the
+// route is configured for MCP only (B60).
 var a2aMethods = map[string]bool{
 	"SendMessage": true, "SendStreamingMessage": true, "GetTask": true, "ListTasks": true, "CancelTask": true,
 	"SubscribeToTask": true, "CreateTaskPushNotificationConfig": true, "GetTaskPushNotificationConfig": true,
 	"ListTaskPushNotificationConfigs": true, "DeleteTaskPushNotificationConfig": true, "GetExtendedAgentCard": true,
+	"message/send": true, "message/stream": true, "tasks/get": true, "tasks/cancel": true, "tasks/resubscribe": true,
+	"agent/getAuthenticatedExtendedCard": true,
 }
+
+// a2aPushConfig prefixes the A2A 0.3 push notification methods.
+const a2aPushConfig = "tasks/pushNotificationConfig/"
 
 // isA2AMethod reports a method of A2A 0.3 or 1.0.
 func isA2AMethod(method string) bool {
-	return a2aMethods[method] || strings.HasPrefix(method, "message/") || strings.HasPrefix(method, "tasks/")
+	return a2aMethods[method] || strings.HasPrefix(method, a2aPushConfig)
 }
 
 // a2aTaskIDMethods take the task id as params.id: GetTask, CancelTask and

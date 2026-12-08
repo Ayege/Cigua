@@ -1034,7 +1034,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		}
 		// What a lenient server would still read decides the format, so a
 		// malformed JSON-RPC body is refused and not inspected as text.
-		f := formatOf(path, body, peekJSON(body))
+		f := rpc.of(formatOf(path, body, peekJSON(body)))
 		if lines, ok := ndjsonEvents(body); ok && f == FormatJSON && !rpc.on {
 			p, err := jsonLines(body, lines)
 			return f, p, err
@@ -1046,7 +1046,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		// show the guard (B59).
 		return f, nil, errMalformed
 	}
-	f := formatOf(path, body, doc)
+	f := rpc.of(formatOf(path, body, doc))
 	if hasDuplicateKeys(body) {
 		return f, nil, errDuplicateKey
 	}

@@ -97,3 +97,14 @@ another path was read as MCP, so its peer was not checked either.
   session.
 - **Key by peer and id.** It avoids collisions between servers, but the
   peer comes from a header (B162).
+
+## Amendment (2026-12-08): A2A 0.3 methods by name
+
+A2A 0.3 requests are recognized by the methods its specification defines
+(§7, read 2026-12-08), not by the `tasks/` prefix: MCP 2025-11-25 defines
+`tasks/result` and `tasks/list`, and the result of an MCP task read as
+A2A was inspected as a reply, not a tool result. `tasks/get` and
+`tasks/cancel` exist in both and still read as A2A, so their task id stays
+bound, unless the route's GatewayPolicy carries MCP only. A route that
+carries exactly one of the two protocols reads every JSON-RPC message as
+that protocol (B60, [ADR-0015 amendment](0015-inspect-by-default.md#amendment-2026-12-08-request-formats)).

@@ -6,7 +6,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   error kind, mapped once in `httpapi.refuse`, B314), cli, ext_proc (peer trust, the XFCC parser, route and server from Envoy's request attributes; ADR-0042, ADR-0043) and the guard (wire formats
   chosen by `catalog/providers.yaml`, including Bedrock's binary event stream;
   ADR-0037; on a route whose GatewayPolicy lists MCP or A2A, every message
-  that names a method must be JSON-RPC, ADR-0015 amendment; A2A 0.3 and 1.0.0 JSON-RPC, whose context and task ids it reads
+  that names a method must be JSON-RPC, and a route that lists one of them
+  reads every message as that protocol, ADR-0015 amendment; A2A 0.3 (by
+  method name) and 1.0.0 JSON-RPC, whose context and task ids it reads
   for `app.A2ABindings`, ADR-0048; encrypted reasoning items, OpenAI
   `encrypted_content` and Anthropic thinking signatures and redacted data,
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
