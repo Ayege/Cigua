@@ -185,3 +185,16 @@ leave generic JSON APIs working.
   route configured for MCP or A2A, JSON lines are refused too. Cost: a
   text body that only begins with a bracket (`[INST] ...`) is refused.
   Test: `TestMalformedJSONRequests`.
+- **§2, MCP and A2A task methods (B60).** A2A 0.3 methods were read by
+  the `tasks/` prefix, which MCP 2025-11-25 tasks share, so an MCP
+  `tasks/result` (the tool result of a task) was inspected as an A2A
+  reply: RESPONSE direction, failing open by default, not TOOL_RESULT.
+  A2A 0.3 methods are now read by name. `tasks/result` and `tasks/list`
+  are MCP's. `tasks/get` and `tasks/cancel` are in both protocols; they
+  read as A2A unless the route is configured for MCP only, because the A2A
+  reading binds their task id to its identity (ADR-0048) while the MCP
+  reading only changes the direction of a Task status. A route configured
+  for exactly one of MCP and A2A reads every JSON-RPC message as that
+  protocol: the operator's configuration names the upstream's protocol,
+  which a method name shared by both cannot. Test:
+  `TestTaskMethodsFollowTheProtocolThatDefinesThem`.
