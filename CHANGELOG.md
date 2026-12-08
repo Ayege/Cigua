@@ -5,6 +5,34 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (scanners, CLI and tooling, 2026-12-07)
+
+- The agent-config scanner unwraps PowerShell `-EncodedCommand` (base64
+  UTF-16LE, also `-e`, `-ec`, `-enc`) and the package runners `npm exec`,
+  `npm x`, `pnpm dlx`, `yarn dlx` and `bun x`, also after the manager's own
+  flags (`npm --prefix /x exec pkg`), so the pinning, container and
+  dangerous-command rules see the command that runs. PowerShell parameters
+  may also start with `--` or a Unicode dash (B224).
+- Package-source hosts are read by the guard's shared URL reader. An index
+  or direct URL that parsers read two ways
+  (`https://localhost\@203.0.113.7/simple`) counts by the worse host, and
+  `https:host` or `%`-escaped hosts are no longer "unparseable" (B218).
+- `make lint` builds golangci-lint with the toolchain named in go.mod and
+  rebuilds a binary built by another toolchain or version (B228).
+- `FuzzReceive` fuzzes the worker's CloudEvents receiver in `make fuzz` and
+  the fuzz gate, with a seed corpus. A malformed scan request or scanner
+  output is now a 400, so the broker no longer retries it (B263).
+- A finding from a fetched model (`hf://`, `oci://`, `mlflow://`, …) names
+  the pinned reference in findings, gate reasons and scan attestations, not
+  the temporary directory. `cigua inventory --path` reads MCP configs with
+  the agent-config scanner's reader (`core/app.MCPServers`), so it lists
+  per-project servers in `~/.claude.json`, every client layout and JSON with
+  comments; per-project names are now stable from run to run (B133).
+- The model scanner checks the `chat_template` field of tokenizer JSON
+  (`tokenizer_config.json`, `chat_template.json`; a string or a list of
+  `{name, template}`) for Jinja sandbox escapes, as it does for GGUF, with
+  JSON escapes decoded (B264).
+
 ### Security (alert delivery, 2026-12-07)
 
 - An alert channel URL with user info (`https://user:password@host`) stops
