@@ -157,6 +157,16 @@ func TestAzureSendsThirdPartyTextAsDocumentsAndSkipsSystemText(t *testing.T) {
 	if _, n := shield(calls); n != 0 || len(calls) != 1 {
 		t.Fatalf("system instructions are not a user prompt: want text analysis only, got %+v", calls)
 	}
+	// B97: the guard's provenance label, and third-party text in a system message.
+	if c, n := shield(req(pluginv1.Direction_DIRECTION_PROMPT, map[string]string{"role": "system", "part_kind": "image"})); n != 1 || len(c.Documents) != 1 {
+		t.Fatalf("text extracted from an attachment in a system message is still a document: %+v", c)
+	}
+	if c, n := shield(req(pluginv1.Direction_DIRECTION_PROMPT, map[string]string{"provenance": "untrusted"})); n != 1 || len(c.Documents) != 1 {
+		t.Fatalf("content the guard labelled untrusted (another agent, marked retrieval) goes as a document: %+v", c)
+	}
+	if _, n := shield(req(pluginv1.Direction_DIRECTION_PROMPT, map[string]string{"provenance": "trusted"})); n != 0 {
+		t.Fatal("content the guard labelled trusted skips Prompt Shields")
+	}
 }
 
 // B98: Azure rate-limits Prompt Shields and text analysis separately, so a

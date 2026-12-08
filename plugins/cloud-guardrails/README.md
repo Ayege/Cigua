@@ -14,14 +14,30 @@ services for a verdict and maps it onto catalog ids: AWS Bedrock Guardrails
 Coverage is judged per request, from what each backend checks for that
 content (B96), not from every id it can report:
 
-| Backend | Prompt, tool result | Response, tool call |
-|---|---|---|
-| `azure` | injection (Prompt Shields; not for system instructions), toxicity | toxicity (Prompt Shields reads only what is sent to the model) |
-| `modelarmor` | injection, malicious URL, toxicity (responsible AI), personal data | the same |
-| `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source |
-| `openai` | toxicity | toxicity |
+| Backend | Prompt, tool result | Response, tool call | System instructions |
+|---|---|---|---|
+| `azure` | injection (Prompt Shields), toxicity | toxicity (Prompt Shields reads only what is sent to the model) | toxicity |
+| `modelarmor` | injection, malicious URL, toxicity (responsible AI), personal data | the same | malicious URL, toxicity, personal data |
+| `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source | toxicity, personal data |
+| `openai` | toxicity | toxicity | toxicity |
 
 Injection is `CG-PI-003` for a tool result and `CG-PI-001` otherwise.
+
+System instructions are trusted (B97): an injection filter reads them as an
+attack, and they name the topics they forbid. Azure does not send them to
+Prompt Shields. Model Armor and Bedrock have no way to mark them in a
+request (`sanitizeUserPrompt` takes one text; ApplyGuardrail's qualifiers are
+`guard_content`, `grounding_source` and `query`), so they get the text, and
+the plugin does not read Model Armor's injection result for it (a match or a
+skip) and drops Bedrock's prompt attack and denied topic findings; AWS
+documents that a prompt attack filter should not evaluate the developer's
+system prompt ([prompt attacks](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-prompt-attack.html)).
+Content is trusted when the guard labels it so (`provenance=trusted`, or
+`role=system` from a caller that sends no label) and nothing marks it
+third-party: a tool result, text extracted from an attachment (`part_kind`),
+or what the guard labelled `untrusted` (another agent's message, text a
+caller marked) is checked for injection even in a system message, and Azure
+sends it to Prompt Shields as a document.
 
 What a Bedrock guardrail or a Model Armor template checks is configured in
 the cloud, so list it: `CIGUA_BEDROCK_DETECTIONS` and
@@ -127,9 +143,9 @@ characters, or when the guardrail intervened without an assessment the plugin
 can map (for example automated reasoning or image policies).
 
 **Azure AI Content Safety.** Prompt Shields receives a user prompt as
-`userPrompt`, and a tool result or text extracted from an attachment
-(`part_kind` attribute) as a document. System instructions (`role=system`)
-are trusted and skip Prompt Shields; text analysis still runs.
+`userPrompt`, and third-party content (a tool result, text extracted from an
+attachment, content the guard labelled untrusted) as a document. System
+instructions skip Prompt Shields (above); text analysis still runs.
 
 **OpenAI Moderation.** The highest category score over the chunks counts. A
 reply without a result is a backend failure.
