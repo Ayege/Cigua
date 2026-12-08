@@ -148,8 +148,13 @@ Rules that hold for every format:
   ([multimodal.md](multimodal.md)). Remote image and file URLs are never
   fetched; such parts are unresolved and follow the profile's multimodal
   policy (flag in prompts and responses, block in tool calls and results).
-- **Constants.** A short single-token value under `role`, `type`, `model` or
-  an id key is not inspected. Anything with a space, or under another key, is.
+- **Constants.** In the provider's envelope, a short single-token value
+  under `role`, `type`, `model` or an id key is not inspected. Anything with
+  a space, or under another key, is. Inside a tool result (below the object
+  that holds it) and in MCP and A2A messages nothing is skipped as a
+  constant: those keys are the tool's own fields there (B61). Only a
+  JSON-RPC message's `"2.0"` and its method name, which the guard reads to
+  dispatch it, are not inspected.
 
 ## Large content
 

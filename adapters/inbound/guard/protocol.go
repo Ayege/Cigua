@@ -209,11 +209,14 @@ func looksJSON(body []byte) bool {
 	return len(b) > 0 && (b[0] == '{' || b[0] == '[')
 }
 
+// jsonrpcMember names the version member of a JSON-RPC 2.0 message.
+const jsonrpcMember = "jsonrpc"
+
 // rpcMessages returns the JSON-RPC messages in doc: a single object or a
 // batch array (allowed by JSON-RPC 2.0 and by MCP 2025-03-26 servers).
 func rpcMessages(doc any) []map[string]any {
 	if m := obj(doc); m != nil {
-		if _, ok := m["jsonrpc"]; ok {
+		if _, ok := m[jsonrpcMember]; ok {
 			return []map[string]any{m}
 		}
 		return nil
@@ -221,7 +224,7 @@ func rpcMessages(doc any) []map[string]any {
 	var out []map[string]any
 	for _, e := range arr(doc) {
 		if m := obj(e); m != nil {
-			if _, ok := m["jsonrpc"]; ok {
+			if _, ok := m[jsonrpcMember]; ok {
 				out = append(out, m)
 			}
 		}
@@ -234,7 +237,7 @@ func rpcMessages(doc any) []map[string]any {
 func rpcClaims(doc any) []map[string]any {
 	var out []map[string]any
 	for _, e := range docMessages(doc) {
-		if m := obj(e); m != nil && hasMember(m, "jsonrpc") {
+		if m := obj(e); m != nil && hasMember(m, jsonrpcMember) {
 			out = append(out, m)
 		}
 	}
@@ -247,7 +250,7 @@ func rpcClaims(doc any) []map[string]any {
 // version (B55).
 func unversionedCall(doc any) bool {
 	for _, e := range docMessages(doc) {
-		if m := obj(e); m != nil && hasMember(m, "method") && !hasMember(m, "jsonrpc") {
+		if m := obj(e); m != nil && hasMember(m, "method") && !hasMember(m, jsonrpcMember) {
 			return true
 		}
 	}
@@ -295,7 +298,7 @@ func rpcEnvelope(doc any) error {
 		_, isRequest := m["method"].(string)
 		_, hasResult := m["result"]
 		_, hasError := m["error"]
-		if m["jsonrpc"] != "2.0" || hasMethod != isRequest || (!hasMethod && !hasResult && !hasError) {
+		if m[jsonrpcMember] != "2.0" || hasMethod != isRequest || (!hasMethod && !hasResult && !hasError) {
 			return errEnvelope
 		}
 		if m["method"] != "tools/call" {
@@ -427,8 +430,10 @@ func decodeJSON(body []byte) (any, error) {
 	return doc, nil
 }
 
-// structural keys hold protocol constants, not content. Only a constant
-// (isConstant) under one of them is skipped, so the key cannot hide text.
+// structural keys hold protocol constants, not content, in a provider's
+// envelope. Only a constant (isConstant) under one of them is skipped, so
+// the key cannot hide text, and never in a strict walk (walkOpts.strict),
+// where the keys are a tool's or an agent's own fields (B61).
 var structuralKeys = map[string]bool{
 	"model": true, "role": true, "type": true, "object": true, "jsonrpc": true, "method": true,
 	"finish_reason": true, "stop_reason": true, "id": true, "tool_call_id": true, "tool_use_id": true,
@@ -683,11 +688,14 @@ func isText(b []byte) bool {
 type walkOpts struct {
 	// request applies role and result-block rules (who wrote the text).
 	request bool
-	// strict inspects every string, including short structural ones
-	// (unknown JSON APIs, where no key has a known meaning).
+	// strict inspects every string, including short structural ones:
+	// unknown JSON APIs and JSON-RPC documents, where no key has a known
+	// meaning, and everything below the object that holds a tool result
+	// (B61). Only the provider's own envelope skips its constants.
 	strict bool
 	// result is set inside a tool result: what a tool returned is data, so
-	// no key below changes its direction or role.
+	// no key below changes its direction or role, and the objects below the
+	// one that holds it are walked strict.
 	result bool
 	// authored is set below an object with a role: a role further down can
 	// lower the trust (a tool result) but never raise it to system.
@@ -777,6 +785,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			if !ok {
 				co := o
 				co.media, co.mediaType = media && (o.media || k == "source"), mediaType
+				co.strict = o.strict || o.result
 				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
@@ -900,6 +909,21 @@ func (p *parsed) addCall(server, name string, holder map[string]any, key string)
 func (p *parsed) claimToolName(holder map[string]any) {
 	if n, ok := str(holder["name"]); ok && isIdentifier(n) {
 		p.claimSlot(claim{ptrOf(holder), "name"})
+	}
+}
+
+// claimDispatch claims the members of a JSON-RPC message the guard reads to
+// dispatch it: the version ("2.0") and a method that is an identifier. Like
+// a tool name, the method names the call the policy decides, and it is not
+// a value the call's content supplied (flow control would otherwise see an
+// A2A method in the untrusted message that names it). The rest of the
+// message, ids included, is walked strict (B61).
+func (p *parsed) claimDispatch(m map[string]any) {
+	if m[jsonrpcMember] == "2.0" {
+		p.claimSlot(claim{ptrOf(m), jsonrpcMember})
+	}
+	if method, ok := str(m["method"]); ok && isIdentifier(method) {
+		p.claimSlot(claim{ptrOf(m), "method"})
 	}
 }
 
@@ -1320,9 +1344,10 @@ func (p *parsed) rpcRequest(msgs []map[string]any, dir domain.Direction, each fu
 			p.rpcID = m["id"]
 		}
 		p.rpcIDs = append(p.rpcIDs, m["id"])
+		p.claimDispatch(m)
 		each(m)
 	}
-	p.walk(p.doc, dir, "", walkOpts{})
+	p.walk(p.doc, dir, "", walkOpts{strict: true})
 }
 
 // parseResponse decodes a response body that is one JSON document.
@@ -1371,13 +1396,14 @@ func (p *parsed) responseDoc(doc any) {
 				p.rpcID = m["id"]
 			}
 			p.rpcIDs = append(p.rpcIDs, m["id"])
+			p.claimDispatch(m)
 			if p.format == FormatA2A {
 				p.a2aRefs = append(p.a2aRefs, a2aReplyRefs(m)...)
 			}
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
-		p.walk(doc, dir, "", walkOpts{})
+		p.walk(doc, dir, "", walkOpts{strict: true})
 		return
 	}
 	p.addReasoning(doc) // B208
@@ -1438,7 +1464,7 @@ func (p *parsed) hostedResults(v any) {
 					p.leaf(r, domain.DirectionToolResult, "", func(v string) { t[k] = v })
 				}
 			case map[string]any, []any:
-				p.walk(r, domain.DirectionToolResult, "", walkOpts{result: true})
+				p.walk(r, domain.DirectionToolResult, "", walkOpts{result: true, strict: true})
 				p.skipTree(r)
 			}
 		}

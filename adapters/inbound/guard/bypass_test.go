@@ -644,3 +644,58 @@ func TestCallHashLargeIntegers(t *testing.T) {
 		}
 	}
 }
+
+// B61: a short single token under a structural key (id, status, category,
+// type, ...) is a protocol constant only in an LLM provider's own request
+// or reply. In data a tool returned, and anywhere in an MCP or A2A message,
+// the keys are the tool's or the client's own, so the value is inspected:
+// here an AWS access key id.
+func TestConstantsInDataAreInspected(t *testing.T) {
+	const key = "AKIAIOSFODNN7EXAMPLE"
+	// saw reports want in what the detector saw: a whole segment (segments
+	// of one direction reach it joined by blank lines), or part of one.
+	saw := func(rd *regexDetector, want string, whole bool) bool {
+		for _, texts := range rd.seen {
+			for _, s := range texts {
+				_, text, _ := strings.Cut(s, ":")
+				if !whole && strings.Contains(text, want) || whole && slices.Contains(strings.Split(text, "\n\n"), want) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for name, c := range map[string]struct {
+		path, body, contentType string
+		reply                   bool
+		skipped                 []string // the envelope's constants, still not inspected
+	}{
+		"MCP structuredContent":           {"/mcp", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}],"structuredContent":{"category":"` + key + `"}}}`, "application/json", true, []string{"2.0"}},
+		"MCP result in an SSE stream":     {"/mcp", "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"structuredContent\":{\"status\":\"" + key + "\"}}}\n\n", "text/event-stream", true, nil},
+		"MCP request id":                  {"/mcp", `{"jsonrpc":"2.0","id":"` + key + `","method":"tools/list"}`, "", false, []string{"2.0", "tools/list"}},
+		"A2A data part":                   {"/a2a", `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"data","data":{"kind":"` + key + `"}}]}}}`, "", false, []string{"2.0", "message/send"}},
+		"Gemini functionResponse":         {"/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"id":"` + key + `"}}}]}]}`, "", false, []string{"user"}},
+		"Chat tool message, JSON content": {"/v1/chat/completions", `{"messages":[{"role":"tool","tool_call_id":"c1","content":[{"type":"text","text":"x","status":"` + key + `"}]}]}`, "", false, []string{"tool", "c1"}},
+	} {
+		e, rd := newEngine(t)
+		if c.reply {
+			e.Response(context.Background(), Meta{Path: c.path}, FormatMCP, c.contentType, []byte(c.body))
+		} else {
+			e.Request(context.Background(), Meta{Path: c.path}, []byte(c.body))
+		}
+		if !saw(rd, key, false) {
+			t.Errorf("%s: the value under a structural key was not inspected (%v)", name, rd.seen)
+		}
+		for _, v := range c.skipped {
+			if saw(rd, v, true) {
+				t.Errorf("%s: the envelope constant %q reached the detector (%v)", name, v, rd.seen)
+			}
+		}
+	}
+	// The provider's own constants are still skipped.
+	e, rd := newEngine(t)
+	e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(`{"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}`))
+	if got := rd.seen[domain.DirectionPrompt]; len(got) != 1 || got[0] != ":hi" {
+		t.Fatalf("provider constants reached the detector: %q", got)
+	}
+}
