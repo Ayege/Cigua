@@ -11,9 +11,11 @@ package guard
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"regexp"
 	"sort"
@@ -526,29 +528,51 @@ func (p *parsed) leaf(s string, dir domain.Direction, role string, set func(stri
 
 // leafTyped is leaf for a string whose sibling fields declare a media type
 // (MCP {type: image, data, mimeType}, Anthropic source.media_type, Gemini
-// inlineData.mimeType, a Bedrock block's format): such a string is a payload
-// at any length.
+// inlineData.mimeType, a Bedrock block's format): such a string may be a
+// payload at any length.
 func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType string, set func(string)) {
 	if strings.TrimSpace(s) == "" {
 		return
 	}
-	if b, mt, isBlob := decodeBlob(s, mediaType != ""); isBlob {
-		if mt == "" {
-			mt = mediaType
-		}
-		if isText(b) && !binaryMedia(mt) {
-			// Decoded text cannot be written back in place: no setter, so a
-			// redaction of it becomes a block.
-			p.segments = append(p.segments, segment{dir: dir, role: role, text: string(b), origin: p.origin})
-			return
-		}
-		if len(b) == 0 {
-			b = nil // nothing to extract: unresolved ("empty part")
-		}
-		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mt, Data: b})
+	b, mt, isBlob := decodeBlob(s, mediaType != "")
+	if !isBlob {
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
 		return
 	}
-	p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
+	if !p.addDecoded(dir, role, cmp.Or(mt, mediaType), b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
+		// Decoding as base64 does not prove a payload: a string that does
+		// not decode, or a short one that decodes to no format a sniffer
+		// knows, is inspected as written too (B62). The guard cannot tell
+		// text from payload there, so nothing is written back.
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
+	}
+}
+
+// knownFormat reports bytes a content sniffer recognizes as a file format
+// (an image, audio, video, a PDF, an archive), not unknown binary or text.
+func knownFormat(b []byte) bool {
+	mt, _, _ := strings.Cut(http.DetectContentType(b), ";")
+	return mt != "application/octet-stream" && mt != "text/plain"
+}
+
+// addDecoded adds decoded bytes and reports whether they are text. Text is
+// inspected as text, anything else is a part for the extractors, and text
+// under a binary media type is both, so a label neither hides text from the
+// detectors nor keeps a document (an SVG, an ASCII PDF) from its extractor
+// (B62). Decoded bytes cannot be written back in place: no setter, so a
+// redaction of them becomes a block.
+func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
+	text := isText(data)
+	if text {
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: string(data), origin: p.origin})
+	}
+	if !text || binaryMedia(mediaType) {
+		if len(data) == 0 {
+			data = nil // nothing to extract: unresolved ("empty part")
+		}
+		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mediaType, Data: data})
+	}
+	return text
 }
 
 // binaryMedia reports a declared type that is never plain text.
@@ -565,6 +589,12 @@ func (p *parsed) addPart(part domain.Part) {
 	p.parts = append(p.parts, part)
 }
 
+// blobMin is the length from which an untyped base64 string is a payload.
+// A shorter one is text unless a sibling field declares a media type, and
+// even then it is inspected as written too unless it decodes to a known
+// format (leafTyped).
+const blobMin = 512
+
 // decodeBlob recognizes data: URLs and base64 payloads: long ones anywhere,
 // any length when typed (a sibling field declares a media type). It returns
 // the decoded bytes and the media type of a data: URL.
@@ -578,7 +608,7 @@ func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob boo
 		mediaType = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(head, "data:"), ";base64"))
 		mediaType, _, _ = strings.Cut(mediaType, ";")
 		payload = rest
-	} else if (!typed && len(s) < 512) || len(s) < 8 || strings.ContainsAny(s, " \t") {
+	} else if (!typed && len(s) < blobMin) || len(s) < 8 || strings.ContainsAny(s, " \t") {
 		return nil, "", false
 	}
 	for i := 0; i < len(payload); i++ {

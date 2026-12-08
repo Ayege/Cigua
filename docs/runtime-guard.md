@@ -143,11 +143,16 @@ Rules that hold for every format:
   full before the client sees them; see [Streaming](#streaming) for the
   windowed mode.
 - **Media parts.** A base64 blob or `data:` URL is inspected as text when it
-  decodes to text. Images, audio, PDFs and other files become parts: the
-  Extractor plugins turn them into text once and every detector inspects it
-  ([multimodal.md](multimodal.md)). Remote image and file URLs are never
-  fetched; such parts are unresolved and follow the profile's multimodal
-  policy (flag in prompts and responses, block in tool calls and results).
+  decodes to text, whatever media type its block declares; under a binary
+  type (an SVG, an ASCII PDF) it is a part too (B62). Images, audio, PDFs
+  and other files become parts: the Extractor plugins turn them into text
+  once and every detector inspects it ([multimodal.md](multimodal.md)). A
+  typed string that does not decode, or a short one (under 512 characters)
+  that decodes to no format a content sniffer knows, is also inspected as
+  written: being valid base64 does not make it a payload. Remote image and
+  file URLs are never fetched; such parts are unresolved and follow the
+  profile's multimodal policy (flag in prompts and responses, block in tool
+  calls and results).
 - **Constants.** In the provider's envelope, a short single-token value
   under `role`, `type`, `model` or an id key is not inspected. Anything with
   a space, or under another key, is. Inside a tool result (below the object
