@@ -639,14 +639,14 @@ func BuildLibrary(probes []Probe, q url.Values) LibraryView {
 		v.ByCategory = append(v.ByCategory, Count{Label: k, Value: n})
 	}
 	sort.Slice(v.ByCategory, func(i, j int) bool { return v.ByCategory[i].Value > v.ByCategory[j].Value })
-	v.Categories, v.Sources, v.Suites = options(q, "category", cats...), options(q, "source", srcs...), options(q, "suite", suites...)
+	v.Categories, v.Sources, v.Suites = options(q, fieldCategory, cats...), options(q, "source", srcs...), options(q, "suite", suites...)
 	var rows []Probe
 	for _, p := range probes {
 		inSuite := q.Get("suite") == ""
 		for _, s := range p.Suites {
 			inSuite = inSuite || s == q.Get("suite")
 		}
-		if inSuite && match(q, "category", p.Category) && match(q, "source", p.Source) &&
+		if inSuite && match(q, fieldCategory, p.Category) && match(q, "source", p.Source) &&
 			contains(q.Get("q"), append([]string{p.ID, p.Detection}, p.Tags...)...) {
 			rows = append(rows, p)
 		}

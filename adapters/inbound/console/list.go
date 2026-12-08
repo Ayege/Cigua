@@ -19,9 +19,11 @@ type Pager struct {
 	Prev, Next                   string // links; empty at the ends
 }
 
-// Option is one choice of a filter select.
+// Option is one choice of a filter: its value, the word shown, how many rows
+// have it (0: not counted) and whether it is selected.
 type Option struct {
 	Value, Label string
+	Count        int
 	Selected     bool
 }
 
@@ -96,17 +98,43 @@ func sortDir(q url.Values, key string) string {
 	return "asc"
 }
 
-// Chip is an active filter and the link that removes it.
-type Chip struct{ Key, Value, Href string }
+// Chip is an active filter and the link that removes it. Label names the
+// filter in words ("Severity"), Value lists its values and Neg is true for
+// "is not".
+type Chip struct {
+	Key, Label, Value, Href string
+	Neg                     bool
+}
+
+// filterLabels name the URL keys of filters in words.
+var filterLabels = map[string]string{
+	"q": "Search", "kind": "Kind", "result": "Result", keySeverity: "Severity", "status": "Status", fieldCategory: "Category",
+	"protocol": "Protocol", keyRisk: "Risks", keyState: "State", keyDefault: "Default action", "gate": "Gate", keyTrust: "Trust",
+	"source": "Source", "suite": "Suite", "detector": "Detector", "actor": "Actor", "action": "Action", fieldClass: "Tool class",
+	"expires": "Expires", "agent": "Agent", "tool": "Tool", "server": "Server", "approver": "Decided by",
+}
 
 // chips lists the filters among keys that are set, each with a link that
 // removes it (and resets paging).
 func chips(q url.Values, keys ...string) []Chip {
 	var out []Chip
 	for _, k := range keys {
-		if v := q.Get(k); v != "" {
-			out = append(out, Chip{Key: k, Value: v, Href: qset(q, k, "", "page", "", "fpage", "")})
+		vals, neg := filterSet(q, k)
+		if k == "q" {
+			vals, neg = nil, false
+			if v := strings.TrimSpace(q.Get(k)); v != "" {
+				vals = []string{v}
+			}
 		}
+		if len(vals) == 0 {
+			continue
+		}
+		label := filterLabels[k]
+		if label == "" {
+			label = upperFirst(k)
+		}
+		out = append(out, Chip{Key: k, Label: label, Value: strings.Join(vals, ", "), Neg: neg,
+			Href: qset(q, k, "", "op."+k, "", "page", "", "fpage", "", "open", "")})
 	}
 	return out
 }
@@ -127,19 +155,35 @@ func sortRows[T any](rows []T, q url.Values, less map[string]func(a, b T) bool) 
 	})
 }
 
-// options builds a select's choices from values, marking the current one.
+// options builds a filter's choices from values, marking the selected ones.
+// The first option, "All", clears the filter. A value given more than once
+// is counted: its Count is how many times it was given.
 func options(q url.Values, key string, values ...string) []Option {
-	out := []Option{{Value: "", Label: "All", Selected: q.Get(key) == ""}}
-	seen := map[string]bool{}
+	sel, _ := filterSet(q, key)
+	out := []Option{{Value: "", Label: "All", Selected: len(sel) == 0}}
+	idx := map[string]int{}
 	for _, v := range values {
-		if v == "" || seen[v] {
+		if v == "" {
 			continue
 		}
-		seen[v] = true
-		out = append(out, Option{Value: v, Label: v, Selected: q.Get(key) == v})
+		if i, ok := idx[v]; ok {
+			out[i].Count++
+			continue
+		}
+		idx[v] = len(out)
+		out = append(out, Option{Value: v, Label: v, Count: 1, Selected: inFold(sel, v)})
 	}
 	sort.SliceStable(out[1:], func(i, j int) bool { return out[i+1].Value < out[j+1].Value })
 	return out
+}
+
+func inFold(set []string, v string) bool {
+	for _, s := range set {
+		if strings.EqualFold(s, v) {
+			return true
+		}
+	}
+	return false
 }
 
 // contains reports whether any field contains needle, case-insensitively.
@@ -156,8 +200,13 @@ func contains(needle string, fields ...string) bool {
 	return false
 }
 
-// match reports whether the filter ?key= is empty or equals value.
+// match reports whether the filter ?key= is unset or matches value: value
+// is one of the filter's values, or none of them when it is negated
+// (filterSet).
 func match(q url.Values, key, value string) bool {
-	want := q.Get(key)
-	return want == "" || strings.EqualFold(want, value)
+	set, neg := filterSet(q, key)
+	if len(set) == 0 {
+		return true
+	}
+	return inFold(set, value) != neg
 }

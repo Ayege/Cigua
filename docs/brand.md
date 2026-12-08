@@ -24,6 +24,12 @@ Caribbean turquoise to royal-palm green.
 - Minimum size: 24 px tall on screen, 10 mm in print.
 - Never recolor the bird red, orange or yellow.
 
+The console uses a flat, single-color version at 28 px
+(`adapters/inbound/console/static/logo.svg`, `logo-dark.svg` and
+`mark.svg` for the collapsed menu). It keeps the shield and the bird's
+silhouette in Caribe, without the gradient and plumage detail, which
+blur at that size. Use the full logo everywhere else.
+
 ## Summary
 
 | Role | Light | Dark | Rationale |

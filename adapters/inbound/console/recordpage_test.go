@@ -107,7 +107,7 @@ func TestApprovalReasonsAsAList(t *testing.T) {
 	}
 	d.approvals[0].Reason = "tool billing/refund requires approval"
 	b = do(h, "GET", "/approvals", nil, cookie).Body.String()
-	if !strings.Contains(b, `<span class="muted">why held</span> tool billing/refund requires approval</div>`) {
-		t.Fatal("a single reason stays one line")
+	if !strings.Contains(b, `<summary>Why was this held?</summary><ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
+		t.Fatal("a single reason is one line of the list")
 	}
 }

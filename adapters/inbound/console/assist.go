@@ -172,23 +172,7 @@ type ConfirmView struct {
 // closed), but not here: asking to confirm every call of a policy without
 // classes would teach approvers to click through.
 func privilegedCall(policies []*v1alpha1.AgentPolicy, a domain.Approval) bool {
-	star := func(s string) string {
-		if s == "" {
-			return "*"
-		}
-		return s
-	}
-	for _, p := range policies {
-		if !domain.AgentMatchesAny(p.Spec.Agents, a.Agent) {
-			continue
-		}
-		for _, c := range p.Spec.ToolClasses {
-			if domain.GlobMatch(star(c.Server), a.Server) && domain.GlobMatch(star(c.Tool), a.Tool) {
-				return domain.ToolClassName(c.Class) == domain.ClassPrivileged
-			}
-		}
-	}
-	return false
+	return toolClass(policies, a) == string(domain.ClassPrivileged)
 }
 
 // pendingPrivileged returns the pending approval id when its tool is classed

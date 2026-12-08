@@ -1,0 +1,61 @@
+{{/* Shared components (ADR-0052). Every page builds from these, so a
+     severity, a status or a filter looks and reads the same everywhere. */}}
+
+{{/* Severity: icon, word and color. Argument: a severity string. */}}
+{{define "sev"}}<span class="sev {{sevKey .}}">{{sevLabel .}}</span>{{end}}
+
+{{/* Status: one vocabulary and five tones (ok, bad, warn, off, neutral). Argument: a status word. */}}
+{{define "status"}}<span class="status t-{{tone .}}">{{statusLabel .}}</span>{{end}}
+
+{{/* What the guard did. Argument: an action (allow, block, require_approval, redact, flag). */}}
+{{define "verdict"}}<span class="act {{.}}">{{verdictLabel .}}</span>{{end}}
+
+{{/* An agent: its readable name, the SPIFFE id on hover. Argument: the id. */}}
+{{define "agent"}}<span class="trunc" title="{{.}}">{{agentName .}}</span>{{end}}
+
+{{/* A meter: (list label segments). Segments come from segs. */}}
+{{define "meter"}}<svg class="meter" viewBox="0 0 1000 8" preserveAspectRatio="none" role="img" aria-label="{{index . 0}}"><rect class="track" width="1000" height="8"/>{{range index . 1}}<rect class="m-{{.Class}}" x="{{.X}}" width="{{.W}}" height="8"/>{{end}}</svg>{{end}}
+
+{{/* An empty list: one sentence saying why, and one action. (list sentence actionLabel href) */}}
+{{define "empty"}}<div class="empty-line"><p>{{index . 0}}</p>{{if index . 2}}<a class="btn btn-sm" href="{{index . 2}}">{{index . 1}}</a>{{end}}</div>{{end}}
+
+{{/* Active filters as removable chips: (list chips clearHref). */}}
+{{define "chips"}}{{with index . 0}}<div class="chips" role="group" aria-label="Active filters">
+{{range .}}<a class="chip" href="{{.Href}}"><span>{{.Label}}{{if .Neg}} is not{{end}}: <b>{{.Value}}</b></span><span class="x" aria-hidden="true"></span><span class="sr">, remove this filter</span></a>{{end}}
+<a class="clear" href="{{index $ 1}}">Clear all</a></div>{{end}}{{end}}
+
+{{/* Time range presets: a list of Link. */}}
+{{define "ranges"}}<div class="seg" role="group" aria-label="Time range">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
+
+{{/* The "+ Filter" menu of a FilterBar. Each field takes several values and "is not". */}}
+{{define "fmenu"}}{{$f := .}}{{$q := .Query}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
+<div class="pop">{{range $f.Selects}}{{$s := .}}{{$vals := filterVals $q .Key}}
+<details class="ffield"{{if $vals}} open{{end}}><summary>{{.Label}}{{if $vals}}<span class="on">{{len $vals}} selected</span>{{end}}</summary>
+<form method="get" aria-label="Filter by {{.Label}}">
+{{range hidden $q $f.Keep .Key (print "op." .Key)}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+<fieldset class="isnot"><legend class="sr">{{.Label}}</legend>
+<label><input type="radio" name="op.{{.Key}}" value="is"{{if not (negated $q .Key)}} checked{{end}}> is</label>
+<label><input type="radio" name="op.{{.Key}}" value="not"{{if negated $q .Key}} checked{{end}}> is not</label></fieldset>
+<fieldset class="opts"><legend class="sr">Values</legend>{{range .Options}}{{if .Value}}<label class="opt"><input type="checkbox" name="{{$s.Key}}" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{if $s.Verbatim}}{{.Label}}{{else}}{{cap .Label}}{{end}}{{if $s.Counted}}<span class="n">{{.Count}}</span>{{end}}</label>{{end}}{{end}}</fieldset>
+<button type="submit" class="btn btn-sm">Apply</button>
+</form></details>{{end}}</div></details>{{end}}
+
+{{/* A list page's filter bar (FilterBar): views, search, "+ Filter", time range, count and chips. */}}
+{{define "fbar"}}{{$f := .}}<div class="fbar">
+{{with $f.Views}}<nav class="tabs" aria-label="Views">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+<div class="fbar-row">
+<form class="fbar-search" method="get" role="search" aria-label="Search {{$f.Label}}">
+{{range hidden $f.Query $f.Keep "q"}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+<label class="sr" for="f-q">Search {{$f.Label}}</label>
+<input id="f-q" type="search" name="q" value="{{$f.Query.Get "q"}}" placeholder="{{$f.Placeholder}}" autocomplete="off">
+<button type="submit" class="btn">Search</button>
+</form>
+{{if $f.Selects}}{{template "fmenu" $f}}{{end}}
+{{with $f.Ranges}}{{template "ranges" .}}{{end}}
+<span class="count-line" role="status">{{$f.Count}}</span>
+</div>
+{{template "chips" (list $f.Chips $f.Path)}}
+</div>{{end}}
+
+{{/* The close link of a side panel: the list URL without ?open=. */}}
+{{define "drawer-close"}}<a class="close" href="{{.}}"><span class="ico ico-close" aria-hidden="true"></span><span class="sr">Close the panel</span></a>{{end}}

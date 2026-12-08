@@ -445,7 +445,7 @@ func (s *Source) Decide(ctx context.Context, id string, approve bool, user, reas
 	if s.ScanAPI == nil {
 		return domain.Approval{}, fmt.Errorf("approvals are %w", console.ErrNotConfigured)
 	}
-	return s.ScanAPI.Decide(ctx, id, approve, "[console:"+user+"] "+reason)
+	return s.ScanAPI.Decide(ctx, id, approve, console.ApproverTag(user)+reason)
 }
 
 // Quarantines implements console.Data: from the guard when the Scan API is

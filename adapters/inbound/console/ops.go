@@ -23,17 +23,32 @@ import (
 const UrgentWithin = 5 * time.Minute
 
 // Page names used in several places, and the firing state of a rule.
+// Attention levels, most urgent first. The overview shows them as Urgent,
+// Soon and Note.
 const (
-	pageAgents     = "agents"
-	pageDetectors  = "detectors"
-	pageInventory  = "inventory"
-	pageCompliance = "compliance"
-	pageAudit      = "audit"
-	pageIntel      = "intel"
-	pageRedteam    = "redteam"
-	pageRoutes     = "routes"
-	pageSupply     = "supply-chain"
-	stateFiring    = string(domain.AlertRuleFiring)
+	lvlUrgent = toneBad
+	lvlSoon   = toneWarn
+	lvlNote   = "info"
+)
+
+const (
+	pageAgents      = "agents"
+	pageDetectors   = "detectors"
+	pageInventory   = "inventory"
+	pageCompliance  = "compliance"
+	pageAudit       = "audit"
+	pageIntel       = "intel"
+	pageRedteam     = "redteam"
+	pageRoutes      = "routes"
+	pageSupply      = "supply-chain"
+	pageOverview    = "overview"
+	pageApprovals   = "approvals"
+	pageActivity    = "activity"
+	pageQuarantines = "quarantines"
+	pagePlugins     = "plugins"
+	pageBenchmarks  = "benchmarks"
+	pageAsset       = "asset"
+	stateFiring     = string(domain.AlertRuleFiring)
 )
 
 // AlertRow is an alert rule as the alerts page shows it.
@@ -145,12 +160,12 @@ var sourceMeta = map[string]struct {
 	pages               []string
 	warn                []string // snapshot warnings that start with one of these belong to the source
 }{
-	"config":       {"Policies and campaigns", "SecurityProfiles, AgentPolicies, GatewayPolicies, ScanPolicies, CiguaPlugins, RedTeamCampaigns", "--config DIR (local) or --cluster", []string{pageAgents, pageRoutes, pageRedteam, pageDetectors, "plugins"}, []string{"config", "SecurityProfiles", "AgentPolicies", "RedTeamCampaigns", "GatewayPolicies", "ScanPolicies", "CiguaPlugins"}},
+	"config":       {"Policies and campaigns", "SecurityProfiles, AgentPolicies, GatewayPolicies, ScanPolicies, CiguaPlugins, RedTeamCampaigns", "--config DIR (local) or --cluster", []string{pageAgents, pageRoutes, pageRedteam, pageDetectors, pagePlugins}, []string{"config", "SecurityProfiles", "AgentPolicies", "RedTeamCampaigns", "GatewayPolicies", "ScanPolicies", "CiguaPlugins"}},
 	pageInventory:  {"Inventory and posture", "AIAssets and posture results", "--cluster, or --inventory PATH (local mode)", []string{pageInventory, pageSupply, pageAgents}, []string{"AIAssets", "PolicyReport", "ClusterPolicyReport"}},
-	"scorecards":   {"Bench scorecards", "measured F1 and false-positive rate per detection id", "--scorecards DIR", []string{pageDetectors, "benchmarks", pageRoutes}, []string{"scorecards"}},
-	"metrics":      {"Prometheus", "guard verdict and detection counts, verdicts per hour", "--prometheus URL", []string{"overview"}, []string{"prometheus"}},
-	"scanapi":      {"Guard Scan API", "approvals and the quarantine list", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{"approvals", "quarantines"}, nil},
-	"store":        {"Findings store", "findings, the decision log, agent timelines, alert rules and suppressions", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, "activity", "tool-calls", "alerts"}, nil},
+	"scorecards":   {"Bench scorecards", "measured F1 and false-positive rate per detection id", "--scorecards DIR", []string{pageDetectors, pageBenchmarks, pageRoutes}, []string{"scorecards"}},
+	"metrics":      {"Prometheus", "guard verdict and detection counts, verdicts per hour", "--prometheus URL", []string{pageOverview}, []string{"prometheus"}},
+	"scanapi":      {"Guard Scan API", "approvals and the quarantine list", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{pageApprovals, pageQuarantines}, nil},
+	"store":        {"Findings store", "findings, the decision log, agent timelines, alert rules and suppressions", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, pageActivity, "tool-calls", "alerts"}, nil},
 	pageIntel:      {"Threat intel", "OSV advisories for AI packages and MCP servers, including malicious packages", "cigua intel sync, then --intel DIR (default: the CLI cache)", []string{pageIntel, pageSupply}, nil},
 	"trust":        {"Skill trust", "trust decisions for Agent Skills and MCP servers", "cigua skill evaluate (local), or SkillTrust resources (--cluster)", []string{pageSupply}, []string{"SkillTrust"}},
 	pageCompliance: {"Compliance evidence", "OSCAL reports from cigua compliance report", "--compliance DIR", []string{pageCompliance}, nil},
@@ -197,9 +212,10 @@ func (s *Server) sources(_ *http.Request, snap *Snapshot, _ user) any {
 
 // Attention is one item of the overview's "needs attention" list.
 type Attention struct {
-	Level        string // bad, warn, info
+	Level        string // lvlUrgent, lvlSoon or lvlNote
 	Text, Detail string
 	Href, Action string
+	ID           string // the rule id behind the item, shown as a tag
 }
 
 // live is what the overview reads beyond the snapshot, fetched in parallel.
@@ -230,61 +246,72 @@ func (s *Server) readLive(ctx context.Context) live {
 // links to the page where it is handled.
 func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attention {
 	var out []Attention
-	add := func(level, text, detail, href, action string) {
-		out = append(out, Attention{Level: level, Text: text, Detail: detail, Href: href, Action: action})
+	add := func(level, text, detail, href, action string, id ...string) {
+		a := Attention{Level: level, Text: text, Detail: detail, Href: href, Action: action}
+		if len(id) > 0 {
+			a.ID = id[0]
+		}
+		out = append(out, a)
 	}
 	if l.approvalsErr == nil {
 		if p := BuildApprovals(l.approvals).Pending; len(p) > 0 {
-			level := "warn"
+			level := lvlSoon
 			if p[0].ExpiresAt.Sub(now) < UrgentWithin {
-				level = "bad"
+				level = lvlUrgent
 			}
-			add(level, plural(len(p), "tool call waits", "tool calls wait")+" for a human decision",
-				"The next expires "+until(p[0].ExpiresAt.Sub(now))+".", "/approvals", "Decide")
+			detail := "The next expires " + until(p[0].ExpiresAt.Sub(now)) + "."
+			if !p[0].ExpiresAt.After(now) {
+				detail = "The oldest expired before anyone decided, so its call will not run."
+			}
+			add(level, plural(len(p), "tool call waits", "tool calls wait")+" for a human decision", detail, "/approvals", "Decide")
 		}
 	}
 	if l.qErr == nil && len(l.quarantines) > 0 {
-		add("bad", plural(len(l.quarantines), "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
+		add(lvlUrgent, plural(len(l.quarantines), "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
 	}
 	// One line for agents and settings, so the list stays at nine lines:
 	// unpolicied agents first, then policies and routes with a high risk.
 	agents := BuildAgents(snap)
 	weak := weakSettings(agents, snap)
 	if n := len(agents.Unpolicied); n > 0 {
-		detail := "Their tool calls have no authorization (CG-POS-010)."
+		detail := "Nothing authorizes their tool calls."
 		if weak != "" {
 			detail += " Also, " + weak + "."
 		}
-		add("bad", plural(n, "inventoried agent has", "inventoried agents have")+" no AgentPolicy", detail, "/agents", "Review agents")
+		add(lvlUrgent, plural(n, "agent has", "agents have")+" no policy", detail, "/agents", "Review agents", "CG-POS-010")
 	} else if weak != "" {
 		href := "/agents?risk=with+risks"
 		if agents.Severe() == 0 {
 			href = "/routes?risk=with+risks"
 		}
-		add("bad", strings.ToUpper(weak[:1])+weak[1:], "Each setting weakens protection (CG-POS-028); the page names the fix.", href, "Review settings")
+		add(lvlUrgent, strings.ToUpper(weak[:1])+weak[1:], "Each setting weakens protection. The page names the fix.", href, "Review settings", "CG-POS-028")
 	}
 	if o.LatestPassed != nil && !*o.LatestPassed {
 		detail := "The latest campaign failed its gate."
 		if o.LatestRisk != nil {
-			detail = "The latest campaign failed its gate with risk " + strconv.Itoa(*o.LatestRisk) + "/100."
+			detail = "The latest campaign failed its gate with a risk of " + strconv.Itoa(*o.LatestRisk) + " out of 100."
 		}
-		add("bad", "Red-team gate failed", detail, "/redteam", "Open campaigns")
+		add(lvlUrgent, "Red-team gate failed", detail, "/redteam", "Open campaigns")
 	}
 	high := 0
 	for _, f := range snap.Findings {
-		if f.Result == resultFail && (f.Severity == "critical" || f.Severity == "high") {
+		if f.Result == resultFail && (f.Severity == sevCritical || f.Severity == sevHigh) {
 			high++
 		}
 	}
 	switch {
 	case high > 0:
-		add("bad", plural(high, "critical or high posture check fails", "critical or high posture checks fail"), plural(o.FailingTotal, "failure", "failures")+" in all.", "/inventory?result=fail", "Fix posture")
+		detail := "The inventory page names the fix for each."
+		if o.FailingTotal > high {
+			detail = plural(o.FailingTotal, "failure", "failures") + " in all."
+		}
+		add(lvlUrgent, plural(high, "critical or high posture check fails", "critical or high posture checks fail"), detail, "/inventory?result=fail", "Fix posture")
 	case o.FailingTotal > 0:
-		add("warn", plural(o.FailingTotal, "posture check fails", "posture checks fail"), "None is critical or high.", "/inventory?result=fail", "Fix posture")
+		add(lvlSoon, plural(o.FailingTotal, "posture check fails", "posture checks fail"), "None is critical or high.", "/inventory?result=fail", "Fix posture")
 	}
 	if l.rulesErr == nil {
 		if v := BuildAlerts(l.rules, nil, nil, now); v.Firing > 0 {
-			add("warn", plural(v.Firing, "alert rule is", "alert rules are")+" firing", "Each fired within its cooldown.", "/alerts", "Open alerts")
+			add(lvlSoon, plural(v.Firing, "alert is", "alerts are")+" firing", "Fired within the rule's time window.", "/alerts", "Open alerts")
 		}
 	}
 	expired := 0
@@ -294,11 +321,14 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 		}
 	}
 	if expired > 0 {
-		add("warn", plural(expired, "AI system's approval has", "AI systems' approvals have")+" expired", "Renew them in the AI system register (CG-POS-017).", "/inventory#register", "Open register")
+		add(lvlSoon, plural(expired, "AI system's approval has", "AI systems' approvals have")+" expired", "Renew approvals in the AI system register.", "/inventory#register", "Open register", "CG-POS-017")
 	}
 	if below := o.Coverage.Counts["below target"]; below > 0 {
-		add("warn", plural(below, "detection id is", "detection ids are")+" below target",
-			strconv.Itoa(o.Coverage.Counts["not measured"])+" more are not measured.", "/detectors?status=below+target", "Close gaps")
+		detail := "Measured quality misses the target."
+		if n := o.Coverage.Counts[StatusUnmeasured]; n > 0 {
+			detail += " " + plural(n, "more is", "more are") + " not measured."
+		}
+		add(lvlSoon, plural(below, "detection is", "detections are")+" below target", detail, "/detectors?status=below+target", "Close gaps")
 	}
 	if l.supsErr == nil {
 		active := 0
@@ -308,10 +338,10 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 			}
 		}
 		if active > 0 {
-			add("info", plural(active, "suppression hides", "suppressions hide")+" records from alerts", "Blocked requests always count.", "/alerts#suppressions", "Review")
+			add(lvlNote, plural(active, "suppression hides", "suppressions hide")+" findings from alerts", "Blocked requests always count.", "/alerts#suppressions", "Review")
 		}
 	}
-	rank := map[string]int{"bad": 0, "warn": 1, "info": 2}
+	rank := map[string]int{lvlUrgent: 0, lvlSoon: 1, lvlNote: 2}
 	sort.SliceStable(out, func(i, j int) bool { return rank[out[i].Level] < rank[out[j].Level] })
 	return out
 }
@@ -328,7 +358,7 @@ func weakSettings(agents AgentsView, snap Snapshot) string {
 	}
 	var parts []string
 	if n := agents.Severe(); n > 0 {
-		parts = append(parts, plural(n, "AgentPolicy", "AgentPolicies"))
+		parts = append(parts, plural(n, "agent policy", "agent policies"))
 	}
 	if routes > 0 {
 		parts = append(parts, plural(routes, "route", "routes"))

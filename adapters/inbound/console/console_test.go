@@ -138,7 +138,7 @@ func newFake() *fakeData {
 			Scorecards: []domain.Scorecard{{Detector: "ml", Version: "1", Suite: "seed", Detections: []domain.DetectionScore{
 				{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005},
 				{ID: "CG-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
-			Metrics: &Metrics{Window: "24h", Verdicts: map[string]float64{"allow": 90, "block": 10},
+			Metrics: &Metrics{Window: "24h", Verdicts: map[string]float64{"allow": 90, "block": 10}, TopDetections: []Count{{Label: "CG-TOX-001", Value: 7}},
 				Hourly: []Bucket{{Start: time.Now().Add(-2 * time.Hour), Total: 40, Blocked: 4}, {Start: time.Now().Add(-time.Hour), Total: 60, Blocked: 6}}},
 		},
 		approvals: []domain.Approval{
@@ -187,10 +187,11 @@ var cookie = map[string]string{"Cookie": cookieName + "=tok"}
 
 // pages are every GET page with content each must show.
 var pages = map[string][]string{
-	"/":                                  {"64", "CG-POS-004", "10%", "Pending approvals", "Verdicts per hour", "CG-TOX-001", "Needs attention", "Alert rules firing"},
-	"/approvals":                         {"Approve this call once", "sha256:", "Recent decisions", "[console:alice] ok", "Exact arguments"},
+	"/": {"of 64", "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
+		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", "61 not measured", "Finish setup", `class="btn btn-sm btn-primary"`},
+	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `<span class="trunc">alice</span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
 	"/alerts":                            {"firing", "quiet", "slack", "sup-1", "Expired suppressions", "cigua suppressions remove", `class="pill warnc">soon`},
-	"/sources":                           {"Findings store", "connected", "not connected", "--prometheus URL", "http://store", "Detectors"},
+	"/sources":                           {"Findings store", "connected", "not connected", "--prometheus URL", "http://store", `href="/detectors">Coverage</a>`},
 	"/findings":                          {"CG-PI-001", "Download", "high-severity-24h", "severity%3Ahigh"},
 	"/activity":                          {"Decision log", "Agent timeline"},
 	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"tool_call", "tainted:to", "CG-PI-001"},
@@ -200,15 +201,15 @@ var pages = map[string][]string{
 	"/inventory":                         {"AI system register", "expired", "drop privileges", "data categories"},
 	"/redteam":                           {"nightly", "+24", "40%"},
 	"/redteam/nightly":                   {"Baseline", "4<span>/10", "Conditions"},
-	"/detectors":                         {"Meets target", "CG-TOX-001", "page 1 of", `class="sortable"`},
-	"/detectors?status=below+target&sort=f1&dir=desc": {`aria-sort="descending"`, `aria-label="Remove filter status: below target"`, "Clear all"},
+	"/detectors":                         {"Meets target", "CG-TOX-001", "1–25 of 64", `class="sortable"`},
+	"/detectors?status=below+target&sort=f1&dir=desc": {`aria-sort="descending"`, `Status: <b>below target</b>`, "Clear all"},
 	"/detectors/CG-PI-001":                            {"Measurements", "95%", "Controls it serves", "<h1>CG-PI-001</h1>", `href="/detectors"`},
 	"/compliance":                                     {"eu-ai-act", "not a certification", "cigua compliance verify"},
 	"/audit":                                          {"verified", "approval.approve", "Not yet signed"},
 	"/audit?actor=nobody":                             {"No entry matches"},
 	"/tool-calls":                                     {"Tool calls"},
 	"/routes":                                         {"openai-route", "fails open", "MCP without OAuth", "profile strict is not loaded"},
-	"/routes/openai-route":                            {"<h1>openai-route</h1>", "CG-PI-001", `href="/routes"`},
+	"/routes/openai-route":                            {"<h1>openai-route</h1>", "CG-PI-003", `href="/routes"`},
 	"/supply-chain":                                   {"models-signed", "evil-skill", "leftpad-ai", "files-mcp", "MAL-2026-1"},
 	"/intel":                                          {"MAL-2026-1", "GHSA-xxxx-yyyy-zzzz", "leftpad-ai", "malicious"},
 	"/intel?kind=malicious":                           {"MAL-2026-1"},
@@ -258,7 +259,7 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 		}
 		for _, want := range wants {
 			if !strings.Contains(b, want) {
-				t.Fatalf("%s: missing %q", p, want)
+				t.Errorf("%s: missing %q", p, want)
 			}
 		}
 	}

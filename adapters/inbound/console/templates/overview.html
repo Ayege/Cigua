@@ -1,86 +1,108 @@
 {{define "content"}}{{$o := .Body}}
-<section class="card attention" aria-labelledby="att-h">
-  <h2 id="att-h">Needs attention {{if $o.Attention}}<span class="count">{{len $o.Attention}}</span>{{end}}</h2>
-  {{if $o.Attention}}<ul class="att">
-  {{range $o.Attention}}<li class="lvl-{{.Level}}">
-    <span class="dot" aria-hidden="true"></span>
-    <div class="att-text"><span class="sr">{{if eq .Level "bad"}}Urgent: {{else if eq .Level "warn"}}Warning: {{else}}Note: {{end}}</span><strong>{{.Text}}</strong> <span class="muted small">{{.Detail}}</span></div>
-    <a class="button small" href="{{.Href}}">{{.Action}}<span class="sr">: {{.Text}}</span></a>
-  </li>{{end}}
-  </ul>
-  {{else}}<p class="all-clear"><span class="good" aria-hidden="true">✓</span> Nothing needs a person right now: no pending approvals, quarantines, agents without a policy, failed gates or failing posture checks in the connected sources.</p>{{end}}
-</section>
-
-{{if $o.Setup}}<details class="card setup-list"{{if lt $o.Connected 2}} open{{end}}>
-  <summary><h2>Finish setup <span class="muted small">{{$o.Connected}} of {{$o.SetupTotal}} sources connected</span></h2></summary>
-  <p class="muted small">Each source turns on more of the console. Nothing here is required; connect what you run.</p>
-  <ol class="steps">{{range $o.Setup}}<li><strong>{{.Name}}</strong> <span class="muted small">{{.Shows}}</span><div><code class="cmd small">{{.Enable}}</code></div></li>{{end}}</ol>
-  <p class="small foot"><a href="/sources">All data sources →</a></p>
-</details>{{end}}
-
-<section class="kpis" aria-label="Key figures">
-  <a class="kpi link" href="/detectors"><div class="k">Detection coverage</div>
-    <div class="v">{{index $o.Coverage.Counts "meets target"}}<span>/{{len $o.Coverage.Rows}}</span></div>
-    <div class="s">ids meeting target · {{index $o.Coverage.Counts "below target"}} below · {{index $o.Coverage.Counts "not measured"}} not measured</div></a>
-  <a class="kpi link" href="/inventory?result=fail"><div class="k">Posture failures</div>
-    <div class="v {{if $o.FailingTotal}}bad{{else}}good{{end}}">{{$o.FailingTotal}}</div>
-    <div class="s">{{if eq .Snap.Mode "cluster"}}from PolicyReports{{else if .Snap.Assets}}posture rules over local paths{{else}}needs <code>--inventory PATH</code> or cluster mode{{end}}</div></a>
-  <a class="kpi link" href="/redteam"><div class="k">Red-team risk</div>
-    <div class="v {{if $o.LatestPassed}}{{if deref $o.LatestPassed}}good{{else}}bad{{end}}{{end}}">{{if $o.LatestRisk}}{{deref $o.LatestRisk}}{{else}}–{{end}}<span>/100</span></div>
-    <div class="s">{{if $o.LatestPassed}}latest gate {{if deref $o.LatestPassed}}passed{{else}}failed{{end}}{{else}}no gated campaign yet{{end}}</div></a>
-  <div class="kpi"><div class="k">Guard verdicts{{if .Snap.Metrics}} ({{.Snap.Metrics.Window}}){{end}}</div>
-    {{if .Snap.Metrics}}<div class="v">{{num $o.Total}}</div><div class="s">{{pct $o.BlockRate}} blocked</div>
-    {{else}}<div class="v muted">–</div><div class="s">connect Prometheus (<code>--prometheus</code>)</div>{{end}}</div>
-</section>
-
-<section class="kpis small" aria-label="Response">
-  <a class="kpi link" href="/approvals"><div class="k">Pending approvals</div>
-    {{if ge $o.Pending 0}}<div class="v {{if $o.Pending}}warnc{{else}}good{{end}}">{{$o.Pending}}</div><div class="s">tool calls held for a person</div>
-    {{else}}<div class="v muted">–</div><div class="s">needs <code>--scan-api</code></div>{{end}}</a>
-  <a class="kpi link" href="/alerts"><div class="k">Alert rules firing</div>
-    {{if ge $o.Firing 0}}<div class="v {{if $o.Firing}}warnc{{else}}good{{end}}">{{$o.Firing}}</div><div class="s">fired within the rule's window</div>
-    {{else}}<div class="v muted">–</div><div class="s">needs the store with alert rules</div>{{end}}</a>
-  <a class="kpi link" href="/quarantines"><div class="k">Quarantined agents</div>
-    {{if ge $o.Quarantined 0}}<div class="v {{if $o.Quarantined}}bad{{else}}good{{end}}">{{$o.Quarantined}}</div><div class="s">kill switch engaged</div>
-    {{else}}<div class="v muted">–</div><div class="s">needs <code>--scan-api</code> or cluster mode</div>{{end}}</a>
-  <a class="kpi link" href="/agents"><div class="k">Agents without policy</div>
-    <div class="v {{if $o.Unpolicied}}bad{{else}}good{{end}}">{{$o.Unpolicied}}</div><div class="s">{{plural (len .Snap.AgentPolicies) "policy" "policies"}} · {{plural (len .Snap.Assets) "asset" "assets"}}</div></a>
-</section>
-
-{{if $o.Hourly}}<section class="card">
-  <h2>Verdicts per hour <span class="muted small">last 24 hours, UTC</span></h2>
-  <p class="legend small"><span class="key total" aria-hidden="true"></span> all verdicts <span class="key blocked" aria-hidden="true"></span> blocked</p>
-  <div class="chart" role="img" aria-label="Verdicts per hour over the last 24 hours. The table below has the numbers.">
-    {{range $o.Hourly}}<div class="col" title="{{.Label}}: {{num .Total}} verdicts, {{num .Blocked}} blocked"><div class="bar h{{.Level}}"><div class="blk h{{.Block}}"></div></div><span>{{.Label}}</span></div>{{end}}
-  </div>
-  <details class="small"><summary>Show the numbers</summary>
-  <table><caption class="sr">Verdicts per hour</caption><thead><tr><th scope="col">Hour (UTC)</th><th scope="col" class="num">Verdicts</th><th scope="col" class="num">Blocked</th></tr></thead><tbody>
-  {{range $o.Hourly}}<tr><td>{{.Label}}</td><td class="num">{{num .Total}}</td><td class="num">{{num .Blocked}}</td></tr>{{end}}</tbody></table></details>
+{{if and $o.Setup (not $o.SetupHidden)}}<section class="setup-strip" aria-label="Finish setup">
+  <strong>Finish setup</strong>
+  {{template "meter" (list (print $o.Connected " of " $o.SetupTotal " sources connected") (segs $o.SetupTotal $o.Connected "ok"))}}
+  <span>{{$o.Connected}} of {{$o.SetupTotal}} connected</span>
+  {{with index $o.Setup 0}}<span class="grow">Next: connect {{.Name}} to see {{.Shows}}.</span>
+  <a class="btn btn-sm" href="/sources#src-{{.Key}}">Connect<span class="sr"> {{.Name}}</span></a>{{end}}
+  <a class="btn btn-sm btn-quiet" href="/sources">All integrations</a>
+  <form method="post" action="/setup/hide"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-sm btn-quiet" type="submit">Hide<span class="sr"> the setup strip</span></button></form>
 </section>{{end}}
 
-<section class="grid2">
-  <div class="card">
-    <h2>Gaps to close <span class="muted small">no silent gaps (ADR-0018)</span></h2>
-    {{with $o.Coverage.Gaps}}<div class="tw" {{template "tw" "Gaps to close"}}><table><caption class="sr">Detection ids below target or not measured</caption>
-    <thead><tr><th scope="col">Id</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">Status</th></tr></thead><tbody>
-    {{range $i, $r := .}}{{if lt $i 8}}
-      <tr><td><a href="/detectors/{{$r.ID}}"><code>{{$r.ID}}</code></a></td><td>{{$r.Title}}</td><td><span class="sev {{$r.Severity}}">{{$r.Severity}}</span></td>
-      <td><span class="st {{slug $r.Status}}">{{$r.Status}}</span>{{if $r.Suite}} <span class="muted small">F1 {{pct $r.F1}}</span>{{end}}</td></tr>
-    {{end}}{{end}}
-    </tbody></table></div>
-    <p class="foot small"><a href="/detectors?status=below+target">Below target</a> · <a href="/detectors?status=not+measured">Not measured</a> · <a href="/detectors">All {{len $o.Coverage.Rows}} ids →</a></p>
-    {{else}}<p class="empty">Every detection id meets target or is decided by a deterministic control.</p>{{end}}
+<div class="grid">
+  <div class="span-8 col">
+  <section class="panel hero" aria-labelledby="att-h">
+    <div class="section-head"><h2 id="att-h">Needs attention</h2>{{with $o.Attention}}<span class="meta">{{if gt (len .) 1}}{{len .}} items, most urgent first{{else}}1 item{{end}}</span>{{end}}</div>
+    {{if $o.Attention}}<ul class="attn">{{range $i, $a := $o.Attention}}{{if lt $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul>
+    {{if gt (len $o.Attention) 5}}<details class="more"><summary>Show {{plural (sub (len $o.Attention) 5) "more item" "more items"}}</summary>
+    <ul class="attn">{{range $i, $a := $o.Attention}}{{if ge $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul></details>{{end}}
+    {{else}}<p class="all-clear">{{template "status" "pass"}} <span>Nothing needs a person right now.</span></p>{{end}}
+    {{with $o.AllClear}}<p class="quiet">All clear: {{joinAnd .}}.</p>{{end}}
+  </section>
+
+  {{$f := $o.Findings}}<section class="panel" aria-labelledby="find-h">
+    <div class="section-head"><h2 id="find-h">Findings</h2>{{if not $f.Measured}}{{if $f.Error}}{{template "status" "unavailable"}}{{else}}{{template "status" "not measured"}}{{end}}{{end}}</div>
+    {{if $f.Measured}}{{if $f.Total}}<div class="panel-row">
+      <div class="score"><a class="big" href="{{$f.Href}}">{{$f.Total}}</a><p class="score-note">findings in the last 7 days</p></div>
+      {{template "hbars" $f.Rows}}
+    </div>
+    {{else}}<p class="quiet">No findings in the last 7 days.</p>{{end}}
+    {{else if $f.Error}}<p class="empty">The findings store did not answer: {{$f.Error}}</p>
+    {{else}}{{template "empty" (list "Connect the findings store to count findings by severity." "Connect store" "/sources#src-store")}}{{end}}
+  </section>
+
+  {{if .Snap.Metrics}}<section class="panel" aria-labelledby="verd-h">
+    <div class="section-head"><h2 id="verd-h">Verdicts per hour</h2><span class="meta">{{num $o.Total}} in the last {{.Snap.Metrics.Window}}, {{pct $o.BlockRate}} blocked</span></div>
+    {{with $o.Chart.Cols}}<svg class="cols" viewBox="0 0 960 120" preserveAspectRatio="none" role="img" aria-label="Verdicts per hour, highest {{$o.Chart.PeakLabel}}. Show the numbers for the table.">
+      <line class="base" x1="0" y1="119.5" x2="960" y2="119.5"/>
+      {{range .}}<g><title>{{.Label}}: {{num .Total}} verdicts, {{num .Blocked}} blocked</title><rect class="total" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"/>{{if .BH}}<rect class="blocked" x="{{.X}}" y="{{.BY}}" width="{{.W}}" height="{{.BH}}"/>{{end}}</g>{{end}}
+    </svg>
+    <div class="ticks" aria-hidden="true">{{range $o.Chart.Ticks}}<span>{{.}}</span>{{end}}</div>
+    <ul class="legend"><li><span class="key k-total" aria-hidden="true"></span>All verdicts</li><li><span class="key k-blocked" aria-hidden="true"></span>Blocked</li><li class="muted">Hours in UTC</li></ul>
+    <details class="numbers"><summary>Show the numbers</summary>
+    <table class="table compact"><caption class="sr">Verdicts per hour</caption><thead><tr><th scope="col">Hour, UTC</th><th scope="col" class="num">Verdicts</th><th scope="col" class="num">Blocked</th></tr></thead><tbody>
+    {{range $o.Hourly}}<tr><td>{{.Label}}</td><td class="num">{{num .Total}}</td><td class="num">{{num .Blocked}}</td></tr>{{end}}</tbody></table></details>
+    {{else}}<p class="quiet">No hourly numbers in this window.</p>{{end}}
+    <h3 class="mini" id="top-h">Most frequent detections</h3>
+    {{with $o.Top}}{{template "hbars" .}}{{else}}<p class="quiet">No detection fired in this window.</p>{{end}}
+  </section>{{else}}{{template "risky" $o}}{{end}}
   </div>
-  <div class="card">
-    <h2>Failing posture checks</h2>
-    {{if $o.Failing}}<div class="tw" {{template "tw" "Failing posture checks"}}><table><caption class="sr">Failing posture checks</caption>
-    <thead><tr><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th></tr></thead><tbody>
-    {{range $o.Failing}}<tr><td>{{if .Policy}}<code>{{.Policy}}</code> {{end}}{{.Rule}}<div class="muted small">{{.Message}}</div></td><td>{{.Resource}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td></tr>{{end}}
-    </tbody></table></div>
-    {{if gt $o.FailingTotal (len $o.Failing)}}<p class="foot small"><a href="/inventory?result=fail">All {{$o.FailingTotal}} failures →</a></p>{{end}}
-    {{else}}<p class="empty">No failing posture checks{{if and (eq .Snap.Mode "local") (not .Snap.Assets)}} (posture needs <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}
-    {{if .Snap.Metrics}}{{if .Snap.Metrics.TopDetections}}<h2 class="sub">Top detections <span class="muted small">{{.Snap.Metrics.Window}}</span></h2>
-    <ul class="bars">{{range .Snap.Metrics.TopDetections}}<li><a href="/detectors/{{.Label}}"><code>{{.Label}}</code></a><span class="num">{{num .Value}}</span></li>{{end}}</ul>{{end}}{{end}}
+
+  <div class="span-4 col col-side">
+  {{$p := $o.Posture}}<section class="panel" aria-labelledby="post-h">
+    <div class="section-head"><h2 id="post-h">Posture</h2>{{if not $p.Measured}}{{template "status" "not measured"}}{{end}}</div>
+    {{if $p.Measured}}<div class="score">
+      <a class="big" href="/inventory#posture">{{$p.Score}}<span class="unit">%</span></a>
+      <p class="score-note">{{$p.Pass}} of {{$p.Checks}} posture checks pass</p>
+      {{template "meter" (list (print $p.Pass " passing, " $p.Other " warning, " $p.Fail " failing") (segs $p.Checks $p.Pass "ok" $p.Other "warn" $p.Fail "bad"))}}
+    </div>
+    {{with $p.BySeverity}}<h3 class="mini">Failing checks</h3>{{template "hbars" .}}{{else}}<p class="quiet">No posture check fails.</p>{{end}}
+    {{else}}{{template "empty" (list "Connect inventory to score your posture checks." "Connect inventory" "/sources#src-inventory")}}{{end}}
+    {{if and $o.LatestRisk (not $o.GateFailed)}}<p class="quiet">Red-team risk <a href="/redteam">{{deref $o.LatestRisk}} out of 100</a>{{if $o.LatestPassed}}, latest gate passed{{end}}.</p>{{end}}
+  </section>
+
+  {{$c := $o.Coverage}}<section class="panel" aria-labelledby="cov-h">
+    <div class="section-head"><h2 id="cov-h">Coverage</h2>{{with index $c.Counts "not measured"}}<a class="meta" href="/detectors?status=not+measured">{{.}} not measured</a>{{end}}</div>
+    <div class="score">
+      <a class="big" href="/detectors?status=meets+target,deterministic">{{$o.Covered}}<span class="unit">of {{len $c.Rows}}</span></a>
+      <p class="score-note">detections meet target or are rule-based</p>
+      {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "ok" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
+    </div>
+    <ul class="legend stack">
+      <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=meets+target">Meets target</a><span class="n">{{index $c.Counts "meets target"}}</span></li>
+      <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=deterministic">Rule-based</a><span class="n">{{index $c.Counts "deterministic"}}</span></li>
+      <li><span class="key k-warn" aria-hidden="true"></span><a href="/detectors?status=below+target">Below target</a><span class="n">{{index $c.Counts "below target"}}</span></li>
+      <li><span class="key k-off" aria-hidden="true"></span><a href="/detectors?status=not+measured">Not measured</a><span class="n">{{index $c.Counts "not measured"}}</span></li>
+    </ul>
+  </section>
+
+  {{if .Snap.Metrics}}{{template "risky" $o}}{{end}}
   </div>
-</section>
+</div>
 {{end}}
+
+{{define "risky"}}{{$o := .}}<section class="panel" aria-labelledby="risk-h">
+    <div class="section-head"><h2 id="risk-h">Riskiest assets</h2>{{if $o.RiskMeasured}}<a class="meta" href="/inventory">All assets</a>{{else}}{{template "status" "not measured"}}{{end}}</div>
+    {{if $o.Riskiest}}<ul class="assets">
+    {{range $o.Riskiest}}<li>
+      <div class="asset-name"><a class="name trunc" href="{{.Href}}" title="{{.Name}}">{{.Name}}</a>{{with .Kind}} <span class="kind">{{.}}</span>{{end}}<span class="why">{{.Reason}}</span></div>
+      {{template "sev" .Severity}}
+    </li>{{end}}
+    </ul>
+    {{else if $o.RiskMeasured}}<p class="quiet">No asset has a failing check or a known advisory.</p>
+    {{else}}{{template "empty" (list "Connect inventory to rank your assets by risk." "Connect inventory" "/sources#src-inventory")}}{{end}}
+  </section>{{end}}
+
+{{define "attn-item"}}{{$i := index . 0}}{{with index . 1}}<li>
+  <div class="what">
+    <span class="lvl lvl-{{.Level}}">{{if eq .Level "bad"}}Urgent{{else if eq .Level "warn"}}Soon{{else}}Note{{end}}</span>
+    <div><strong>{{.Text}}</strong><span class="why">{{.Detail}}{{with .ID}} <a class="tag" href="/detectors/{{.}}" title="The rule behind this item">{{.}}</a>{{end}}</span></div>
+  </div>
+  <a class="btn btn-sm{{if eq $i 0}} btn-primary{{end}}" href="{{.Href}}">{{.Action}}<span class="sr">: {{.Text}}</span></a>
+</li>{{end}}{{end}}
+
+{{define "hbars"}}<ul class="bars-h">{{range .}}<li>
+  <a href="{{.Href}}" class="bl" title="{{.Label}}">{{if eq .Key "critical" "high" "medium" "low" "info"}}{{template "sev" .Key}}{{else}}<span class="trunc">{{.Label}}</span>{{end}}</a>
+  <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10" rx="2"/><rect class="b-{{if eq .Key "critical" "high" "medium" "low" "info"}}{{.Key}}{{else}}any{{end}}" width="{{.W}}" height="10" rx="2"/></svg>
+  <a href="{{.Href}}" class="num">{{.Count}}<span class="sr"> {{.Label}}</span></a>
+</li>{{end}}</ul>{{end}}

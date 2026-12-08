@@ -1950,6 +1950,65 @@ also matches `domain.ErrConflict`. ToolApprovals created before the upgrade
 lack the agent label and are not counted toward the cap until they are
 updated or age out (one TTL). Audit consumers will see `.unknown` actions.
 
+### Changed (console redesign, 2026-12-08)
+
+- The console follows one set of design rules
+  ([ADR-0052](docs/adr/0052-console-information-architecture.md)):
+  - each page answers one question, with the answer first and large;
+  - no nested cards, and one primary button per section;
+  - severity is always an icon, a word and a color;
+  - green only for verified passing, gray for not measured, red only for
+    critical, high and failures;
+  - plain words, with ADR numbers, flags and configuration fields moved
+    under "Technical details".
+
+  Dark and light modes share tokens on an 8 px grid, and teal marks only
+  the active page, focus and the primary action.
+- Navigation is grouped into Respond, Protect, Test and Govern, with about
+  a dozen pages; routes, benchmarks and plugins are under More, and
+  Settings (formerly Data sources) is at the foot. Approvals and Findings
+  show counts. Renamed: Coverage (Detectors & coverage), Inventory
+  (Inventory & posture), Compliance (Compliance evidence), Access control
+  (Quarantines & grants), Alerts (Alerts & suppressions). The header shows
+  the mode and role ("Local · Approver") and says what the role can do.
+- List pages share one filter bar: default views as tabs, a "+ Filter"
+  menu with counts, several values per field and "is not", removable
+  chips, "Clear all" and "N of M". Its whole state is in the URL.
+- **Overview** leads with Needs attention. The first item's button is
+  the primary one, and what is fine is one quiet line. Beside it are:
+  - posture as a score with failing checks by severity;
+  - findings of the last 7 days by severity, each bar linked to its
+    findings;
+  - coverage, with the not-measured count in the panel's header;
+  - the riskiest assets.
+
+  The KPI cards, `—` placeholders and the gaps table are gone. Setup is
+  one slim strip with the next source to connect, and **Hide** keeps it
+  hidden for a year (`POST /setup/hide`, CSRF-checked cookie
+  `cigua_setup_hidden`). Posture with no inventory says "Not measured",
+  never 0%.
+- **Findings** has views (Last 24 hours, Critical and high, Blocked, From
+  red teaming) and a time range with a custom range. Every query term is a
+  chip. The table shows severity, title, asset, verdict and age. Display
+  groups rows, picks columns and sets density, and each choice is kept in
+  the URL. A row opens the record in a side panel (`?open=`), with the
+  suppress, false-positive and quarantine commands filled in. "Suppress"
+  fills `cigua suppressions add` with the current query.
+- **Approvals** is a queue sorted by time left. Each call shows the tool,
+  the agent by name, the tool's class, the exact arguments, "Why was this
+  held?" and **Approve once** or **Deny**. The reason field is required to
+  deny; approving needs none. Calls that expire within 5 minutes are
+  announced at the top. Views: All waiting, Expiring within 1 hour,
+  Privileged tools, Decided by me. Filters: agent, tool, tool class, and
+  for decisions status and decided by. Recent decisions show who decided
+  without the `[console:USER]` tag. A call that expired undecided shows
+  "Nobody" and says why.
+- `core/app.SplitQuery` and `JoinQuery` split a query into the terms
+  `Parse` reads and write them back. The console uses them for chips. The
+  query language is unchanged.
+- No API, field meaning, finding or rule id, or approval permission
+  changed.
+
 ### Fixed (Python SDK follow-ups, 2026-12-08)
 
 - LiteLLM guardrail: a block raises LiteLLM's `GuardrailRaisedException`

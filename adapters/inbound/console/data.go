@@ -170,6 +170,9 @@ type Search struct {
 	Limit      int
 }
 
+// TableTime is the layout of a Table's time column.
+const TableTime = "2006-01-02 15:04:05Z"
+
 // Table is a rendered result: Header[0] is "time".
 type Table struct {
 	Header []string

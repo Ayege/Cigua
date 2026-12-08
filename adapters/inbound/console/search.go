@@ -34,7 +34,7 @@ const (
 // Each is an indexed field of the registry (core/app/fields.go), so the
 // store counts it from postings without reading records.
 var facetFields = map[string][]string{
-	collFindings: {"severity", fieldDetection, "category", "action", fieldControl, fieldCoverage, "agent", "route", "tool",
+	collFindings: {keySeverity, fieldDetection, fieldCategory, "action", fieldControl, fieldCoverage, "agent", "route", "tool",
 		"owasp", "owasp_2026", "agentic", "atlas"},
 	collDecisions: {"kind", "action", fieldControl, fieldCoverage, fieldDetection, "agent", "route", "tool"},
 }
@@ -43,6 +43,15 @@ var facetFields = map[string][]string{
 const (
 	fieldControl  = "control"
 	fieldCoverage = "coverage"
+)
+
+// Other field names the console reads or writes in queries.
+const (
+	fieldCategory = "category"
+	fieldClass    = "class"
+	fieldRequest  = "request"
+	fieldSince    = "since"
+	fieldUntil    = "until"
 )
 
 // SearchView is a findings or decisions search (ADR-0028).
@@ -188,8 +197,6 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	return v
 }
 
-func (s *Server) findings(r *http.Request, _ *Snapshot, _ user) any { return s.search(r, collFindings) }
-
 // ActivityView is the decision log, or one agent's timeline.
 type ActivityView struct {
 	Agent, Session, Since string
@@ -201,7 +208,7 @@ type ActivityView struct {
 
 func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 	q := r.URL.Query()
-	v := ActivityView{Agent: strings.TrimSpace(q.Get("agent")), Session: strings.TrimSpace(q.Get("session")), Since: q.Get("since"), Configured: true}
+	v := ActivityView{Agent: strings.TrimSpace(q.Get("agent")), Session: strings.TrimSpace(q.Get("session")), Since: q.Get(fieldSince), Configured: true}
 	if v.Since == "" {
 		v.Since = "24h"
 	}

@@ -6,60 +6,51 @@
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}} · Cigua</title>
 <link rel="stylesheet" href="/static/console.css">
-<link rel="icon" href="/static/logo-dark.svg">
+<link rel="icon" href="/static/mark.svg">
 {{block "head" .}}{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home"></picture></a>
+  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home" width="112" height="28"></picture></a>
   <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">Menu</label>
-  <nav aria-label="Console">
-    {{template "nav" (list "overview" "/" .Active)}}
-    <div class="nav-group" aria-hidden="true">Respond</div>
-    {{template "nav" (list "approvals" "/approvals" .Active)}}
-    {{template "nav" (list "alerts" "/alerts" .Active)}}
-    {{template "nav" (list "findings" "/findings" .Active)}}
-    {{template "nav" (list "activity" "/activity" .Active)}}
-    {{template "nav" (list "tool-calls" "/tool-calls" .Active)}}
-    {{template "nav" (list "quarantines" "/quarantines" .Active)}}
-    <div class="nav-group" aria-hidden="true">Protect</div>
-    {{template "nav" (list "agents" "/agents" .Active)}}
-    {{template "nav" (list "routes" "/routes" .Active)}}
-    {{template "nav" (list "inventory" "/inventory" .Active)}}
-    {{template "nav" (list "supply-chain" "/supply-chain" .Active)}}
-    {{template "nav" (list "intel" "/intel" .Active)}}
-    <div class="nav-group" aria-hidden="true">Test &amp; measure</div>
-    {{template "nav" (list "redteam" "/redteam" .Active)}}
-    {{template "nav" (list "detectors" "/detectors" .Active)}}
-    {{template "nav" (list "benchmarks" "/benchmarks" .Active)}}
-    {{template "nav" (list "plugins" "/plugins" .Active)}}
-    <div class="nav-group" aria-hidden="true">Govern</div>
-    {{template "nav" (list "compliance" "/compliance" .Active)}}
-    {{template "nav" (list "audit" "/audit" .Active)}}
-    <div class="nav-group" aria-hidden="true">System</div>
-    {{template "nav" (list "sources" "/sources" .Active)}}
+  <nav aria-label="Console" class="nav">
+    {{range .Nav}}{{$g := .}}
+    {{if .Collapsible}}<details class="nav-more"{{if .Open}} open{{end}}><summary class="nav-group">{{.Label}}</summary>{{range .Items}}{{template "navlink" (list . $.Active)}}{{end}}</details>
+    {{else}}{{if .Label}}<div class="nav-group" id="ng-{{.Label}}">{{.Label}}</div>{{end}}<div class="nav-items"{{if .Label}} role="group" aria-labelledby="ng-{{.Label}}"{{end}}>{{range .Items}}{{template "navlink" (list . $.Active)}}{{end}}</div>{{end}}
+    {{end}}
   </nav>
   <div class="side-foot">
-    <span class="badge {{.Snap.Mode}}" title="{{if eq .Snap.Mode "cluster"}}Reading the Kubernetes API{{else}}Reading a local config directory{{end}}">{{.Snap.Mode}}</span>
-    <span class="muted small">v{{.Version}}</span>
+    <a href="/sources"{{if eq .Active "sources"}} class="on" aria-current="page"{{end}}><span class="ico-gear" aria-hidden="true"></span>Settings</a>
+    <span class="ver">v{{.Version}}</span>
   </div>
 </aside>
+<div class="main-col">
+<header class="topbar">
+  <form class="gsearch" method="get" action="/search" role="search" aria-label="Search the console">
+    <label class="sr" for="gq">Search findings, agents, policies, assets and advisories</label>
+    <span class="ico-search" aria-hidden="true"></span>
+    <input id="gq" type="search" name="q" placeholder="Search findings, agents, policies…" autocomplete="off" spellcheck="false" accesskey="k">
+  </form>
+  <div class="who">
+    {{if ne .User.Name "local"}}<span class="who-name"><span class="sr">Signed in as </span>{{.User.Name}}</span>{{end}}
+    <span class="tip"><span class="role-badge" tabindex="0" aria-describedby="role-tip">{{.Badge.Text}}</span><span class="tip-text" role="tooltip" id="role-tip">{{.Badge.Tip}}</span></span>
+  </div>
+</header>
 <main id="main" tabindex="-1">
   {{with .Parent}}<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{{.Href}}">{{.Label}}</a></li><li aria-current="page">{{$.Title}}</li></ol></nav>{{end}}
-  <header class="top">
-    <h1>{{.Title}}</h1>
-    <form class="gsearch" method="get" action="/search" role="search" aria-label="Search the console">
-      <label class="sr" for="gq">Search findings, detection ids, agents, advisories, policies</label>
-      <input id="gq" type="search" name="q" placeholder="Search: CG-PI-001, spiffe://…, GHSA-…, a policy" autocomplete="off" spellcheck="false">
-    </form>
-    <div class="who"><span class="sr">Signed in as </span>{{.User.Name}}{{if .User.Approver}} <span class="pill">approver</span>{{end}}</div>
-  </header>
+  <div class="page-head">
+    <div class="page-title"><h1>{{.Title}}</h1>{{block "sub" .}}{{end}}</div>
+    {{if not .Snap.Taken.IsZero}}<p class="fresh"><time datetime="{{iso .Snap.Taken}}" title="Data read {{stamp .Snap.Taken}}; pages read it again after 15 seconds">{{fresh .Snap.Taken}}</time></p>{{end}}
+  </div>
   {{block "lead" .}}{{end}}
-  {{if not .Snap.Taken.IsZero}}<p class="fresh muted small">Data as of <time datetime="{{iso .Snap.Taken}}">{{stamp .Snap.Taken}}</time> (refreshed every 15 seconds; reload for newer data)</p>{{end}}
-  {{if .Flash}}<div class="flash" role="status">{{.Flash}}</div>{{end}}
-  {{range .Snap.Warnings}}<div class="warn" role="alert"><strong>Source unavailable:</strong> {{.}} <a href="/sources">Data sources</a></div>{{end}}
+  {{if .Flash}}<div class="notice ok" role="status">{{.Flash}}</div>{{end}}
+  {{range .Snap.Warnings}}<div class="notice bad" role="alert"><strong>A data source is unavailable.</strong> {{.}} <a href="/sources">Check settings</a></div>{{end}}
   {{template "content" .}}
 </main>
+</div>
+</div>
 </body>
 </html>
+{{define "navlink"}}{{$i := index . 0}}{{$a := index . 1}}<a href="{{$i.Href}}"{{if on $a $i.Name}} class="on" aria-current="page"{{end}}><span>{{$i.Label}}</span>{{if $i.Count}}<span class="nav-count">{{$i.Count}}<span class="sr"> need action</span></span>{{end}}</a>{{end}}

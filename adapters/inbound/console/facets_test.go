@@ -55,8 +55,8 @@ func TestFacetsShownAndNarrowTheQuery(t *testing.T) {
 	if !slices.Equal(d.asked, facetFields[collFindings]) {
 		t.Fatalf("asked for facets %v", d.asked)
 	}
-	for _, want := range []string{"<h3>category</h3>", "<h3>atlas</h3>", "<h3>owasp</h3>", "<h3>route</h3>", "<h3>coverage</h3>",
-		`q=since%3A7d&#43;atlas%3AAML.T0051`} {
+	for _, want := range []string{"<summary>Category<", "<summary>MITRE ATLAS<", "<summary>OWASP LLM 2025<", "<summary>Route<",
+		"<summary>Detector quality<", `q=since%3A7d&#43;atlas%3AAML.T0051`, `q=since%3A7d&#43;-atlas%3AAML.T0051`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("findings page misses %q", want)
 		}

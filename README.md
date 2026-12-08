@@ -258,26 +258,30 @@ and Bench pages chart their history.
 Approving or denying a held tool call is its only action. A denial needs a
 reason, and a call to a `privileged` tool is approved in two steps. For every
 other change, the page shows the audited CLI command with its values filled
-in. It works without JavaScript ([console](docs/console.md)).
+in. It works without JavaScript ([console](docs/console.md)). Each page
+answers one question, most urgent first; a gap is never shown as green, and
+a source that is not connected reads "Not measured", not zero
+([ADR-0052](docs/adr/0052-console-information-architecture.md)).
 
-<img src="docs/assets/console-overview.png" alt="Cigua console overview: needs attention, coverage, posture, red-team risk, gaps to close" width="900">
+<img src="docs/assets/console-overview.png" alt="Cigua console overview: needs attention with a Fix posture button, posture score, findings of the last 7 days by severity, coverage with 36 detections not measured, and the riskiest assets" width="900">
 
 <details>
-<summary>More console pages: approvals, alerts and suppressions, tool calls, routes, supply chain, threat intel, detectors and coverage, an agent policy, compliance evidence</summary>
+<summary>More console pages: approvals, findings, alerts, tool calls, routes, supply chain, threat intel, coverage, an agent policy, compliance</summary>
 
-<img src="docs/assets/console-approvals.png" alt="Approvals inbox with arguments, digests and recent decisions" width="900">
+<img src="docs/assets/console-approvals.png" alt="Approvals queue: each held call with the time left, agent, tool class, why it was held, exact arguments, and Approve once or Deny" width="900">
+<img src="docs/assets/console-findings.png" alt="Findings: views, filters and a time range above a table of severity, finding, asset, verdict and age" width="900">
 <img src="docs/assets/console-alerts.png" alt="Alert rules, firing first, and active suppressions" width="900">
 <img src="docs/assets/console-tool-calls.png" alt="Tool calls by tool, server and agent, with blocked and held counts" width="900">
 <img src="docs/assets/console-routes.png" alt="Gateway routes with per-route coverage and the settings that weaken them" width="900">
 <img src="docs/assets/console-supply-chain.png" alt="Supply chain: admission policies, skill trust decisions, artifacts" width="900">
 <img src="docs/assets/console-intel.png" alt="Threat intel: cached advisories, malicious packages first" width="900">
-<img src="docs/assets/console-detectors.png" alt="Detectors and coverage with filters" width="900">
+<img src="docs/assets/console-detectors.png" alt="Coverage of every detection with filters" width="900">
 <img src="docs/assets/console-agents.png" alt="An agent policy with its quarantines and grants" width="900">
-<img src="docs/assets/console-compliance.png" alt="Compliance evidence: controls with evidence and named gaps" width="900">
+<img src="docs/assets/console-compliance.png" alt="Compliance: controls with evidence and named gaps" width="900">
 
 </details>
 
-<sub>The screenshots show the console against <code>examples/guard/config</code>, the committed Bench scorecards, a compliance report and an audit log written by the CLI, and approvals from a stand-in Scan API.</sub>
+<sub>The screenshots show the console against <code>examples/guard/config</code>, the committed Bench scorecards, a compliance report and an audit log written by the CLI, and approvals and findings from a local guard.</sub>
 
 ### Agent security: a goal hijack hidden in a tool result is blocked
 

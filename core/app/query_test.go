@@ -157,3 +157,27 @@ func FuzzQuery(f *testing.F) {
 		_ = fs.Match(q, rec) // must not panic
 	})
 }
+
+func TestSplitQueryRoundTrips(t *testing.T) {
+	q := `severity>=high -action:allow,flag tool:"send mail" since:7d "free text" plain`
+	ts, err := SplitQuery(q)
+	if err != nil || len(ts) != 6 {
+		t.Fatalf("split: %v %+v", err, ts)
+	}
+	if ts[1].Field != "action" || !ts[1].Neg || ts[1].Value != "allow,flag" || ts[2].Value != "send mail" || ts[4].Field != "" || ts[4].Value != "free text" {
+		t.Fatalf("terms: %+v", ts)
+	}
+	if got := JoinQuery(ts); got != `severity>=high -action:allow,flag tool:"send mail" since:7d "free text" plain` {
+		t.Fatalf("join: %q", got)
+	}
+	// Dropping a term leaves a query Parse accepts.
+	if _, err := FindingFields(nil).Parse(JoinQuery(append(ts[:2:2], ts[3:]...)), time.Now()); err != nil {
+		t.Fatalf("parse after removal: %v", err)
+	}
+	if _, err := SplitQuery(`"open`); err == nil {
+		t.Fatal("an unterminated quote is an error")
+	}
+	if OpText(domain.OpGe) != ">=" {
+		t.Fatal("op text")
+	}
+}

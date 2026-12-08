@@ -10,14 +10,9 @@
 {{/* A sortable column header: (list query key label [class]). */}}
 {{define "th"}}{{$q := index . 0}}{{$k := index . 1}}{{$d := sortDir $q $k}}<th scope="col"{{if eq $d "asc"}} aria-sort="ascending"{{else if eq $d "desc"}} aria-sort="descending"{{end}}{{if gt (len .) 3}} class="{{index . 3}}"{{end}}><a class="sortable" href="{{sortLink $q $k}}">{{index . 2}}<span class="sort" aria-hidden="true">{{if eq $d "asc"}}▲{{else if eq $d "desc"}}▼{{else}}↕{{end}}</span></a></th>{{end}}
 
-{{/* Active filters: (list chips clearHref). */}}
-{{define "chips"}}{{with index . 0}}<div class="chips" role="group" aria-label="Active filters"><span class="muted small">Filtered by</span>
-{{range .}}<a class="chip" href="{{.Href}}" aria-label="Remove filter {{.Key}}: {{.Value}}"><span class="muted">{{.Key}}:</span> {{.Value}} <span aria-hidden="true">×</span></a>{{end}}
-<a class="small" href="{{index $ 1}}">Clear all</a></div>{{end}}{{end}}
-
 {{define "pager"}}{{if gt .Pages 1}}<nav class="pager" aria-label="Pages">
   {{if .Prev}}<a href="{{.Prev}}" rel="prev">← Previous</a>{{else}}<span class="muted" aria-disabled="true">← Previous</span>{{end}}
-  <span class="muted small" aria-live="polite">{{.From}}–{{.To}} of {{.Total}} · page {{.Page}} of {{.Pages}}</span>
+  <span class="muted small" aria-live="polite">{{.From}}–{{.To}} of {{.Total}}</span>
   {{if .Next}}<a href="{{.Next}}" rel="next">Next →</a>{{else}}<span class="muted" aria-disabled="true">Next →</span>{{end}}
 </nav>{{else if .Total}}<p class="muted small foot">{{.Total}} shown</p>{{end}}{{end}}
 
@@ -25,9 +20,9 @@
 <select id="f-{{$id}}" name="{{$id}}">{{range index . 2}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
 
 {{/* An empty state: (list title body-html-safe-text). The body explains what to do next. */}}
-{{define "setup"}}<div class="card setup"><h2>{{index . 0}}</h2><p>{{index . 1}}</p><p class="small"><code class="cmd">{{index . 2}}</code></p><p class="small muted"><a href="/sources">See every data source →</a></p></div>{{end}}
+{{define "setup"}}<div class="card setup"><h2>{{index . 0}}</h2><p>{{index . 1}}</p><details class="small"><summary>Technical details</summary><p><code class="cmd">{{index . 2}}</code></p></details><p class="small"><a class="arrow" href="/sources">All integrations</a></p></div>{{end}}
 
-{{define "search-unconfigured"}}{{template "setup" (list "Connect the findings store" "Findings, the decision log and agent timelines come from the findings store (ADR-0028): a guard with -store-dir, or the cigua-store service. Start the console with its URL and a read-only query key (one of the store's CIGUA_QUERY_KEYS)." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}{{end}}
+{{define "search-unconfigured"}}{{template "setup" (list "Connect the findings store" "Findings, the decision log and agent timelines are kept by the findings store. Connect it to see them here." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}{{end}}
 
 {{define "search"}}{{$s := .}}
 <form class="filters" method="get" role="search" aria-label="Search {{$s.Collection}}">
@@ -71,14 +66,9 @@
 
 {{define "flags"}}{{range .}}<span class="pill warnc">{{.}}</span> {{end}}{{end}}
 
-{{/* A page's filter bar (FilterBar): search, selects, active filters and how many rows match. */}}
-{{define "filterbar"}}{{$f := .}}<form class="filters" method="get" role="search" aria-label="Filter {{$f.Label}}">
-  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$f.Query.Get "q"}}" placeholder="{{$f.Placeholder}}"></div>
-  {{range $f.Selects}}<div>{{template "select" (list .Key .Label .Options)}}</div>{{end}}
-  <div class="actions"><button type="submit" class="primary">Apply</button></div>
-</form>
-{{template "chips" (list $f.Chips $f.Path)}}{{if $f.Active}}<p class="muted small" role="status">{{$f.Shown}} of {{$f.Total}} match</p>{{end}}{{end}}
+{{/* A page's filter bar: the shared component. */}}
+{{define "filterbar"}}{{template "fbar" .}}{{end}}
 
 {{/* Download links for one table: (list query table label). The download has every filtered row, not just this page. */}}
-{{define "export"}}{{$q := index . 0}}{{$t := index . 1}}<p class="export small"><span class="muted">Download {{index . 2}}, every matching row:</span>
-<a href="{{exportHref $q $t "csv"}}" download>CSV</a> · <a href="{{exportHref $q $t "json"}}" download>JSON</a></p>{{end}}
+{{define "export"}}{{$q := index . 0}}{{$t := index . 1}}<p class="export"><span>Download {{index . 2}}</span>
+<a href="{{exportHref $q $t "csv"}}" download>CSV</a> <a href="{{exportHref $q $t "json"}}" download>JSON</a></p>{{end}}

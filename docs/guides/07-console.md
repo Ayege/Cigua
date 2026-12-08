@@ -136,30 +136,31 @@ that `cigua ui` printed.
 
 ## 5. Read the overview
 
-The overview answers "does anything need me, and are we covered?"
+The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 64 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 28 of 64 detections with 36 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
-**Needs attention** comes first: one line per thing a person should act
-on, most severe first, each with a button to the page that handles it.
-Here it says `1 critical or high posture check fails`. The sample
-repository's MCP config holds a plaintext GitHub token (`CG-POS-003`), and
-the **Failing posture checks** table names it. Select **Fix posture** to
-see each check with its remediation.
+**Needs attention** is the largest panel: one line per thing a person
+should act on, most urgent first, each with a button to the page that
+handles it. The first item's button is the primary one. Here it says
+`1 critical or high posture check fails`. Select **Fix posture** to see each
+check with its remediation. Under the list, one quiet line names what is
+already fine, such as `no tool call waits for approval`.
 
-**Finish setup** lists the sources you haven't connected, with the command
-for each. You can ignore it for this guide.
+The rest of the page tells you how protected you are:
 
-| Card | What it tells you | What to do |
+| Panel | What it tells you | What to do |
 |---|---|---|
-| Detection coverage | How many detection ids meet their measured target. Ids without a Bench scorecard count as **not measured**, never as covered | Open **Not measured** and decide which gaps matter for your traffic |
-| Posture failures | Posture rules that fail on the inventoried assets | Open **Inventory & posture** and fix the highest severity first |
-| Pending approvals | Tool calls waiting for a person | Open **decide** |
-| Quarantined agents | Agents under the kill switch | Check that each quarantine is still needed |
-| Gaps to close | The highest-severity ids that are below target or not measured | Add a detector or a deterministic control, then measure it with Bench |
+| Posture | The share of posture checks that pass, and the failing ones by severity. With no inventory it says **Not measured**, never 0% | Fix the highest severity first |
+| Findings | Findings of the last 7 days by severity. Each bar opens the matching findings. Empty here: the new guard has recorded none yet | Open the critical and high ones |
+| Coverage | How many detections meet their measured target or are rule-based. Detections without a Bench scorecard count as **not measured**, never as covered, and the count is in the panel's header | Open **not measured** and decide which gaps matter for your traffic |
+| Riskiest assets | Assets with a malicious package, a known vulnerability or failing posture checks, worst first. The sample repository's MCP config holds a plaintext GitHub token, so `github` leads | Open the asset to see its checks |
 
-Cards that show `–` need a source you didn't connect, such as Prometheus for
-guard verdicts. That is expected here.
+**Finish setup** is the slim strip at the top: how many sources are
+connected and the next one to connect. Select **Hide** to put it away;
+**Settings** lists every source either way. A panel whose source is not
+connected says so in its header instead of showing a zero, so you can
+ignore the missing guard verdicts chart here.
 
 ## 6. Make an agent ask for approval
 
@@ -182,15 +183,18 @@ The guard did not run the call. It is waiting for a person.
 
 ## 7. Approve the call once
 
-Open **Approvals** in the console. The held call shows the agent, why it was
-held, and the **exact arguments** with their digest.
+Open **Approvals** in the console. Held calls are a queue, the one that
+expires first on top. Each shows the time left, the tool, the agent (its
+full SPIFFE id is under **Technical details**), the tool's class, and the
+**exact arguments**. **Why was this held?** opens the guard's reasons.
 
-![Approvals page: a held billing refund from spiffe://acme.dev/ns/support/bot-1 with amount 42 and order A-1001, a reason field and Approve once and Deny buttons](../assets/guides/07-approvals.png)
+![Approvals page: a held refund on billing from bot-1 with 59 minutes left, amount 42 and order A-1001, a reason field and Approve once and Deny buttons](../assets/guides/07-approvals.png)
 
 Check the arguments: they are what will run. Type a reason, for example
-`customer confirmed by phone`, and select **Approve once**. The call moves
-to **Recent decisions** with `oncall` as the approver and your reason, tagged
-`[console:local]`.
+`customer confirmed by phone`, and select **Approve once**. A denial needs a
+reason; an approval does not. The call moves to **Recent decisions** with
+you (`local`) under **Decided by** and your reason. The guard records the
+console's approver key, `oncall`, with your name in the reason.
 
 Back in the third terminal, run the same `curl` command again. This time the
 guard allows it:
@@ -227,13 +231,13 @@ those calls in the decision log, with the control that decided each one.
 
 ## 9. Check detector coverage and routes
 
-Open **Detectors & coverage**. Every detection id is rated from the best
+Open **Coverage**. Every detection id is rated from the best
 Bench scorecard against the quality target of its category in
 `catalog/targets.yaml` (for prompt injection, F1 ≥ 90% and false-positive
 rate ≤ 1%): **meets target**,
 **below target**, **not measured** or **deterministic**.
 
-![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 36 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 27 meet target, 1 deterministic, 0 below target, 36 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
@@ -284,11 +288,11 @@ covers. Each one is a posture finding (`CG-POS-010`): write a policy for it.
 
 ## 12. Check compliance evidence and the audit log
 
-Open **Compliance evidence**. It shows the report from step 1: each control
+Open **Compliance**. It shows the report from step 1: each control
 as evidence, gap or not applicable, with every gap named. It never says
 "compliant".
 
-![Compliance evidence page for the EU AI Act: 3 evidence found, 5 gaps, 3 not applicable, 11 controls, with each gap's missing evidence listed](../assets/guides/07-compliance.png)
+![Compliance page for the EU AI Act: 3 evidence found, 5 gaps, 3 not applicable, 11 controls, with each gap's missing evidence listed](../assets/guides/07-compliance.png)
 
 Open **Audit log**. The chain verifies, and it now has two entries: Alice's
 record from step 1 and your approval from step 7 (actor `oncall`, action
@@ -337,7 +341,7 @@ Prometheus. Those steps are not covered by this guide's tests. See
 | `refusing to listen on a non-loopback address without --identity-header` | Keep `--listen` on `127.0.0.1`. To share the console, deploy it behind a gateway with OIDC |
 | `listen tcp 127.0.0.1:18900: bind: address already in use` | Another process uses the port. Stop it, or pick a free port for `--listen` |
 | Approvals shows `Scan API: ... 401 invalid or missing API key` | The console has no valid approver key. Set `CIGUA_CONSOLE_APPROVER_KEY` to a key listed in the guard's `CIGUA_APPROVER_KEYS` |
-| Pending approvals shows `needs --scan-api` | Start the console with `--scan-api` pointing at the guard |
+| Approvals shows **Connect the guard's Scan API** | Start the console with `--scan-api` pointing at the guard |
 | Tool calls shows **Connect the findings store** | Start the guard with `--store-dir` and `CIGUA_QUERY_KEYS`, and the console with `--store-api` and `CIGUA_CONSOLE_QUERY_KEY` set to the same query key |
 | Supply chain and Inventory are empty | Start the console with `--inventory PATH` pointing at a source tree |
 | A page shows old data | The console caches data for 15 seconds. Reload after that |

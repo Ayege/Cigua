@@ -1,51 +1,60 @@
-{{define "lead"}}<p class="lead">Tool calls an AgentPolicy holds for a person. An approval is single use and bound to the exact arguments shown; their digest is what the decision log records. The agent cannot approve its own call, and the most urgent are listed first.</p>{{end}}
 {{define "head"}}{{if and (.Query.Get "watch") .Body.Configured (not .Body.Pending)}}<meta http-equiv="refresh" content="30">{{end}}{{end}}
+{{define "sub"}}{{with .Body}}{{if .Configured}}<p class="sub">{{if .Waiting}}{{plural .Waiting "call waits" "calls wait"}} for a person{{with .Next}}. The next expires in {{.}}{{end}}.{{else}}Tool calls a policy holds for a person wait here. Each approval runs the call once, with the exact arguments shown.{{end}}</p>{{end}}{{end}}{{end}}
 {{define "content"}}{{$b := .Body}}{{$csrf := .CSRF}}{{$u := .User}}{{$watch := .Query.Get "watch"}}
-{{if not $b.Configured}}{{template "setup" (list "Connect the guard's Scan API" "Held tool calls are kept by the guard. Start the console with the guard's Scan API and an approver key (one of the guard's CIGUA_APPROVER_KEYS); the key stays on the server." "CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL")}}
+{{if not $b.Configured}}{{template "setup" (list "Connect the guard's Scan API" "Held tool calls are kept by the guard. Connect its Scan API with an approver key to decide them here; the key stays on the server." "CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL")}}
 {{else}}
-{{if $b.Error}}<div class="warn" role="alert">Scan API: {{$b.Error}}</div>{{end}}
-{{if $b.Filters.Total}}{{template "filterbar" $b.Filters}}{{end}}
-<h2 class="section">Waiting for a decision <span class="count">{{len $b.Pending}}</span></h2>
-<p class="muted small watch">{{if not $watch}}This page does not update by itself. <a href="/approvals?watch=1">Reload it every 30 seconds while nothing is waiting</a>
-{{else if $b.Pending}}Automatic reload is paused while a call is waiting, so nothing you type is lost. <a href="/approvals">Stop reloading</a>
-{{else}}This page reloads every 30 seconds until a call is waiting. <a href="/approvals">Stop reloading</a>{{end}}</p>
-{{if $b.Pending}}
-{{range $b.Pending}}
-<article class="card approval{{if urgent .ExpiresAt}} urgent{{end}}" aria-labelledby="ap-{{.ID}}">
-  <div class="ah"><h3 id="ap-{{.ID}}"><span class="pill">{{.Server}}</span> {{.Tool}}</h3><div class="small"><span class="muted">requested {{template "ago" .Created}} ·</span> {{if urgent .ExpiresAt}}<span class="pill warnc">expires {{template "until" .ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" .ExpiresAt}}</span>{{end}}</div></div>
-  <div class="ag"><span class="muted">agent</span> <a href="/activity?agent={{.Agent}}"><code>{{.Agent}}</code></a></div>
-  <div class="ag"><span class="muted">why held</span> {{$why := reasons .Reason}}{{if gt (len $why) 1}}<ul class="plain">{{range $why}}<li>{{.}}</li>{{end}}</ul>{{else}}{{.Reason}}{{end}}</div>
-  {{if index $b.Privileged .ID}}<div class="ag"><span class="muted">tool class</span> <span class="pill warnc">privileged</span> <span class="muted small">approving asks you to confirm</span></div>{{end}}
-  <div class="ag"><span class="muted">approval</span> <code>{{.ID}}</code></div>
-  <div class="ag"><span class="muted">args digest</span> <code class="small cmd">{{digest .Arguments}}</code></div>
-  <h4 class="args-h" id="args-{{.ID}}">Exact arguments</h4>
-  <pre aria-labelledby="args-{{.ID}}" tabindex="0">{{json .Arguments}}</pre>
-  {{if $u.Approver}}
-  <form method="post" class="decide">
-    <input type="hidden" name="csrf" value="{{$csrf}}">{{if $watch}}<input type="hidden" name="watch" value="1">{{end}}
-    <label class="sr" for="reason-{{.ID}}">Reason for {{.Tool}} (needed to deny; recorded with your name)</label>
-    <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" placeholder="Reason (needed to deny; recorded with your name)" autocomplete="off">
-    <button formaction="/approvals/{{.ID}}/approve" class="ok">Approve this call once</button>
-    <button formaction="/approvals/{{.ID}}/deny" class="no">Deny</button>
-  </form>
-  {{else}}<p class="muted small">You can view but not decide (not in an approver group).</p>{{end}}
-</article>
-{{end}}
-{{else if $b.Filters.Active}}<p class="empty card">No waiting call matches these filters{{if $b.Filters.Query.Get "status"}} (the decision filter shows decided calls only){{end}}.</p>
-{{else}}<div class="card empty-state"><p><span class="good" aria-hidden="true">✓</span> <strong>No tool calls are waiting for a decision.</strong></p><p class="muted small">Calls that an AgentPolicy marks <code>requireApproval</code> appear here and expire if nobody decides.</p></div>{{end}}
-{{if $b.Pending}}{{template "export" (list $.Query "pending" "waiting calls (without arguments)")}}{{end}}
+{{if $b.Error}}<div class="notice bad" role="alert"><strong>The guard did not answer.</strong> {{$b.Error}}</div>{{end}}
+{{with $b.Urgent}}<div class="notice bad" role="alert"><strong>{{plural (len .) "call expires" "calls expire"}} in under 5 minutes.</strong> If nobody decides, the agent's call does not run. <a href="#ap-{{(index . 0).ID}}">Go to {{(index . 0).Tool}}</a></div>{{end}}
+{{template "filterbar" $b.Filters}}
 
-<div class="card">
-  <h2>Recent decisions <span class="muted small">newest first</span></h2>
-  {{if $b.Decided}}<div class="tw" {{template "tw" "Recently decided approvals"}}><table><caption class="sr">Recently decided approvals</caption>
-  <thead><tr><th scope="col">Status</th><th scope="col">Tool</th><th scope="col">Agent</th><th scope="col">Approver</th><th scope="col">Reason</th><th scope="col">When</th></tr></thead><tbody>
-  {{range $b.Decided}}<tr><td><span class="st {{.Status}}">{{.Status}}</span></td><td><span class="pill">{{.Server}}</span> {{.Tool}}</td>
-  <td><a href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{short .Agent 36}}</a></td><td>{{.Approver}}</td><td class="small">{{.Reason}}</td>
-  <td class="small nowrap">{{if not .Decided.IsZero}}{{template "ago" .Decided}}{{else}}{{template "ago" .Created}}{{end}}</td></tr>{{end}}
+<section class="section" aria-labelledby="queue-h">
+  <div class="section-head"><h2 id="queue-h">Waiting for a decision</h2>
+    <span class="meta">{{if not $watch}}<a href="/approvals?watch=1">Reload every 30 seconds</a>{{else if $b.Pending}}Reloading pauses while a call waits, so nothing you type is lost. <a href="/approvals">Stop reloading</a>{{else}}Reloads every 30 seconds. <a href="/approvals">Stop reloading</a>{{end}}</span></div>
+  {{range $b.Held}}
+  <article class="appr{{if or .Urgent .Expired}} urgent{{end}}" id="ap-{{.ID}}" aria-labelledby="ap-{{.ID}}-h">
+    <div class="left-time">{{if .Expired}}<span class="t">Expired</span><span class="l">the call will not run</span>{{else}}<span class="t">{{.Left}}</span><span class="l">left to decide</span>{{end}}</div>
+    <div class="appr-body">
+      <h3 id="ap-{{.ID}}-h">{{.Tool}} <span class="muted">on {{.Server}}</span></h3>
+      <div class="meta-line">
+        <span>Agent <a href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{agentName .Agent}}</a></span>
+        <span>{{if .Privileged}}<span class="status t-warn">Privileged tool</span>{{else}}<span class="tag">{{classLabel .Class}}</span>{{end}}</span>
+        <span>Requested {{template "ago" .Created}}</span>
+      </div>
+      <details class="why"><summary>Why was this held?</summary>{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="quiet">The guard recorded no reason for this call.</p>{{end}}</details>
+      <h4 class="args-h" id="args-{{.ID}}">Exact arguments</h4>
+      <pre aria-labelledby="args-{{.ID}}" tabindex="0">{{json .Arguments}}</pre>
+      {{if $u.Approver}}
+      <form method="post" class="decide">
+        <input type="hidden" name="csrf" value="{{$csrf}}">{{if $watch}}<input type="hidden" name="watch" value="1">{{end}}
+        <label class="sr" for="reason-{{.ID}}">Reason, needed to deny and recorded with your name</label>
+        <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" required placeholder="Reason, needed to deny" autocomplete="off">
+        <button formaction="/approvals/{{.ID}}/approve" formnovalidate class="btn btn-primary">{{if .Privileged}}Review and approve{{else}}Approve once{{end}}</button>
+        <button formaction="/approvals/{{.ID}}/deny" class="btn btn-danger">Deny</button>
+      </form>
+      {{else}}<p class="quiet">You can see this call but not decide it: your account is not in an approver group.</p>{{end}}
+      <details class="tech"><summary>Technical details</summary>
+        <dl class="facts small"><dt>Approval</dt><dd><code>{{.ID}}</code></dd><dt>Agent id</dt><dd><code>{{.Agent}}</code></dd>{{with .Session}}<dt>Session</dt><dd><code>{{.}}</code></dd>{{end}}<dt>Arguments digest</dt><dd><code>{{.Digest}}</code></dd><dt>Expires</dt><dd>{{stamp .ExpiresAt}}</dd></dl>
+      </details>
+    </div>
+  </article>
+  {{else}}
+  {{if and $b.Filters.Active $b.Waiting}}{{template "empty" (list "No waiting call matches these filters." "Clear all filters" "/approvals")}}
+  {{else}}<p class="all-clear">{{template "status" "pass"}} <span>No call waits for a decision.</span></p>{{end}}
+  {{end}}
+  {{if $b.Pending}}{{template "export" (list $.Query "pending" "waiting calls")}}{{end}}
+</section>
+
+<section class="section" aria-labelledby="dec-h">
+  <div class="section-head"><h2 id="dec-h">Recent decisions</h2><a class="meta" href="/activity?q=kind%3Aapproval_decided%2Capproval_used+since%3A7d">Full history</a></div>
+  {{if $b.Decisions}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Recent decisions">
+  <table class="table"><caption class="sr">Recently decided approvals, newest first</caption>
+  <thead><tr><th scope="col" class="w-verdict">Status</th><th scope="col">Tool</th><th scope="col" class="w-agent">Agent</th><th scope="col" class="w-id">Decided by</th><th scope="col">Reason</th><th scope="col" class="w-time">When</th></tr></thead><tbody>
+  {{range $b.Decisions}}<tr><td>{{template "status" (print .Status)}}</td><td><span class="trunc" title="{{.Server}}/{{.Tool}}">{{.Tool}} <span class="muted">on {{.Server}}</span></span></td>
+  <td><a class="trunc" href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{agentName .Agent}}</a></td><td><span class="trunc">{{.Who}}</span></td><td><span class="trunc" title="{{.Why}}">{{.Why}}</span></td>
+  <td><time title="{{stamp .When}}">{{template "ago" .When}}</time></td></tr>{{end}}
   </tbody></table></div>
   {{template "export" (list $.Query "decided" "decisions")}}
-  <p class="muted small foot"><code>used</code> means the approved call ran; an approval authorizes exactly one call. Full history: <a href="/activity?q=kind%3Aapproval_decided%2Capproval_used+since%3A7d">decision log</a>.</p>
-  {{else if $b.Filters.Active}}<p class="empty">No decided approval matches these filters.</p>{{else}}<p class="empty">No decided approvals are kept by the guard.</p>{{end}}
-</div>
+  {{else if $b.Filters.Active}}<p class="quiet">No decided call matches these filters.</p>{{else}}<p class="quiet">The guard keeps no decided calls yet.</p>{{end}}
+</section>
 {{end}}
 {{end}}

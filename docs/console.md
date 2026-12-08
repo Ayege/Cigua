@@ -1,7 +1,8 @@
 # Console
 
 Cigua has a built-in web console ([ADR-0025](adr/0025-built-in-console.md),
-[ADR-0033](adr/0033-console-pages-and-api-tokens.md)). It shows:
+[ADR-0033](adr/0033-console-pages-and-api-tokens.md), design rules in
+[ADR-0052](adr/0052-console-information-architecture.md)). It shows:
 - what needs a decision: approvals, alerts and suppressions, findings, the
   decision log, quarantines and grants;
 - what is protected: agents, inventory and posture, red teaming, and
@@ -16,6 +17,15 @@ with the same tabs.
 ![Overview (dark mode)](assets/console-overview.png)
 
 The console follows the system's light or dark setting and uses the [Cigua color system](brand.md).
+
+Navigation is grouped by job: **Respond** (Approvals, Findings, Alerts,
+Activity, Tool calls, Access control), **Protect** (Agents, Inventory,
+Supply chain, Threat intel), **Test** (Red teaming, Coverage) and
+**Govern** (Compliance, Audit log). Routes, Benchmarks and Plugins are
+under **More**, and **Settings** (the data sources) is at the foot.
+Approvals shows how many calls wait, and Findings the critical or high
+findings of the last 24 hours. The header shows the mode and your role
+("Local · Approver"); its tooltip says what the role can do.
 
 ![Overview (light mode)](assets/console-overview-light.png)
 
@@ -51,26 +61,26 @@ turns it on.
 
 | Page | Shows |
 |---|---|
-| Overview | **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy or, on the same line, AgentPolicies and routes with a high-severity risk, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). Then coverage, posture, red-team risk, guard verdicts and verdicts per hour, and gaps to close |
-| Approvals | (Reads AgentPolicies to mark privileged tools.) Held tool calls with their exact arguments and argument digest, most urgent first (those expiring within 5 minutes are marked); approve once or deny, with a reason. When the guard gave several reasons for a hold, each is on its own line. Recent decisions (approved, denied, used, expired) and who made them |
-| Alerts & suppressions | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
+| Overview | "What needs a person now, and how protected are we?" **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy or, on the same line, AgentPolicies and routes with a high-severity risk, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). The first button is the primary one, and what is fine is one quiet line. Beside it: **Posture** (the share of checks that pass, failures by severity; "Not measured" without an inventory), **Findings** of the last 7 days by severity (each bar opens them), **Coverage** (meets target or rule-based, with the not-measured count in the header), **Riskiest assets** (malicious packages, advisories, failing checks), and verdicts per hour with the most frequent detections when Prometheus is connected |
+| Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (each of the guard's reasons on its own line), the exact arguments, and **Approve once** or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, or "Nobody" for a call that expired undecided |
+| Alerts | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in the decision log |
-| Findings | Search over stored findings with the [query language](query.md), saved views (`catalog/views.yaml` and your `--views-file`), facets that narrow the query, and CSV, OCSF or SARIF downloads. Facets are the indexed fields, counted from the store's index: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Each row opens the record's page: why it happened in plain words (the outcome, then the facts behind it; arguments are named, never their values), its fields, its full OCSF record, and the decisions and findings of the same request |
+| Findings | Search over stored findings with the [query language](query.md). Views as tabs (Last 24 hours, Critical and high, Blocked, From red teaming), then saved views (`catalog/views.yaml` and your `--views-file`). "+ Filter" adds or excludes a value of an indexed field, with its count: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Every query term is a removable chip; a time range (1h, 24h, 7d, 30d, custom dates); Display groups rows (severity, detection, agent, asset), picks columns and sets density; CSV, OCSF or SARIF downloads. The table shows severity, the finding and its id, asset, verdict and age. A row opens the finding in a side panel (`?open=`) with the suppress, false-positive and quarantine commands filled in; "Open full record" opens the record's page: why it happened in plain words (the outcome, then the facts behind it; arguments are named, never their values), its fields, its full OCSF record, and the decisions and findings of the same request |
 | Activity | The decision log (same search, over decisions; facets: kind, action, control, coverage, detection, agent, route, tool). With an agent id: the agent's timeline, which shows decisions, the control that decided, flow facts (tainted arguments, off-allowlist destinations, off-plan calls) and the findings of the same requests. A decision that did not allow, or that has flow chips, shows its first reason in plain words beside the chips; "Why, in full" lists the rest. The same sentences come from `cigua decisions --format explain` |
-| Quarantines & grants | Agents under the kill switch and live task grants, with the audited commands that change them (read-only) |
+| Access control | Agents under the kill switch and live task grants, with the audited commands that change them (read-only) |
 | Agents | AgentPolicies, inventoried agents that no policy covers (`CG-POS-010`), and SecurityProfiles. Each policy card says how many of its settings weaken it and how badly (`CG-POS-028`). Each policy's page shows those risks with the field and the command that fix them, its rules, a Protection card (flow control, egress destinations, session source, containment and tool classes, with the guard's default for unset fields), the coverage of its agents' tool calls (the ids on tool calls and results, rated under the profile the guard runs when a route names none, linked to Detectors), the quarantines and grants of its agents, and links to their timelines |
 | Routes | Each GatewayPolicy with its profile and per-route coverage: how many runtime ids it runs that meet target, and what weakens it (`CG-POS-028`): the route's settings (fails open, a missing profile, MCP without OAuth, no rate or token limit, disabled detections, measured detections with no ready plugin) and its profile's (tool calls failing open, windowed streaming, session assessment off, unreadable media only flagged), each with a severity word, the most severe first. Each route's page names the field and the command that fix each risk. Each route's page lists every runtime id with what runs it (the guard, or the ready plugins that report it) and marks ids whose measured plugin is not deployed. Ids that inspect only directions the route's protocols do not carry are left out |
-| Inventory & posture | AIAssets (filter by kind, search), the AI system register (owner, EU AI Act tier, data, approval and its expiry, what is missing) and PolicyReport results with remediation (filter by result and severity). Each asset's page shows its identity, register entry, advisories, the policies that govern it (agents) and its posture checks |
+| Inventory | AIAssets (filter by kind, search), the AI system register (owner, EU AI Act tier, data, approval and its expiry, what is missing) and PolicyReport results with remediation (filter by result and severity). Each asset's page shows its identity, register entry, advisories, the policies that govern it (agents) and its posture checks |
 | Supply chain | Packages in inventory that match a malicious-package advisory, admission policies (ScanPolicy: signature and attestations), skill and MCP server trust decisions (revoked first), AI artifacts (models, MCP servers, skills, AGENTS.md, prompts) and whether each is pinned by digest, and the posture results of supply-chain rules (OWASP LLM03, ASI04) |
 | Threat intel | The advisory cache (OSV and OpenSSF malicious packages): when it was synced, the inventoried packages it affects with the fixed version, and every advisory (search, malicious or vulnerable), malicious and most severe first |
 | Red teaming | RedTeamCampaigns by risk: gate, risk compared with the baseline, attack success rate. Each campaign's page shows its risk over time (one bar per run, newest 12, failed gates marked ✕, from the operator's `status.recentRuns`), its configuration and conditions |
 | Attack library | Every red-team probe: the detection id it tests, category, source, suites and turns, filterable, with the command that runs a suite |
-| Detectors & coverage | Every catalog id rated from the best Bench scorecard against the quality target of its category in `catalog/targets.yaml`, the targets `cigua coverage` uses (prompt injection: F1 ≥ 90%, FPR ≤ 1%; sensitive data: recall ≥ 95%, FPR ≤ 2%): meets target, below target, not measured, or deterministic. It is never green without evidence ([ADR-0018](adr/0018-coverage-honesty.md)). Filter, sort and page. Each id's page says why it has its status (the scorecard and suite, each missed metric against its target, scorecards with no attack sample for the id, suites Cigua wrote itself), and shows its target, its OWASP and ATLAS mappings, every scorecard that measures it, the shadow plugins that report it with their disagreements, the framework controls it serves, and the profile rules for it. Scorecard versions are not compared with running plugin versions there; `cigua coverage --plugins FILE` marks stale scorecards |
+| Coverage | Every catalog id rated from the best Bench scorecard against the quality target of its category in `catalog/targets.yaml`, the targets `cigua coverage` uses (prompt injection: F1 ≥ 90%, FPR ≤ 1%; sensitive data: recall ≥ 95%, FPR ≤ 2%): meets target, below target, not measured, or deterministic. It is never green without evidence ([ADR-0018](adr/0018-coverage-honesty.md)). Filter, sort and page. Each id's page says why it has its status (the scorecard and suite, each missed metric against its target, scorecards with no attack sample for the id, suites Cigua wrote itself), and shows its target, its OWASP and ATLAS mappings, every scorecard that measures it, the shadow plugins that report it with their disagreements, the framework controls it serves, and the profile rules for it. Scorecard versions are not compared with running plugin versions there; `cigua coverage --plugins FILE` marks stale scorecards |
 | Benchmarks | Every Bench scorecard, newest first: detector and suite, samples and errors, how many ids meet target, latency, with the latest run of each detector and suite marked. Bench history charts, per detector and suite with two or more scorecards, the ids meeting target per run (newest 12), and marks ✕ a run where that share fell |
 | Plugins | CiguaPlugins: ready, verified by the conformance kit, pinned by digest, and the detection ids each reports with how many meet target. Not ready or unverified first. Shadow plugins ([ADR-0035](adr/0035-detector-lifecycle.md)) are listed again with the live detector each is a candidate for, the share of inspections it sees, and its disagreements with the live decision over 7 days, linked to them in the decision log (the count needs the findings store) |
-| Compliance evidence | Each report's controls as evidence, gap or not applicable, with the gaps named, whether it is signed, and the disclaimer. It never says "compliant" ([ADR-0021](adr/0021-oscal-compliance-evidence.md)) |
+| Compliance | Each report's controls as evidence, gap or not applicable, with the gaps named, whether it is signed, and the disclaimer. It never says "compliant" ([ADR-0021](adr/0021-oscal-compliance-evidence.md)) |
 | Audit log | Whether the hash chain verifies, how far signed checkpoints cover it, transparency-log anchors, and the newest 1,000 entries, filterable by actor, action and text |
-| Data sources | Each source: connected or not, where it reads (credentials removed), its errors, the pages that use it, and the flag that connects it |
+| Settings | Each source: connected or not, where it reads (credentials removed), its errors, the pages that use it, and the flag that connects it |
 
 Every list works without JavaScript: filters, sorting and pages are plain
 links and GET forms. Data is cached for 15 seconds; the header says when it
@@ -83,19 +93,26 @@ How the pages behave:
   query with `field:value` the findings search, and an agent policy, route
   or campaign name its page. Anything else searches findings of the last 7
   days.
-- **The overview lists what is left to set up**, with the command for each
-  source, until the main sources are connected.
+- **The overview shows a slim setup strip** with how many sources are
+  connected and the next one to connect, until the main sources are
+  connected. **Hide** puts it away for a year (a cookie,
+  `cigua_setup_hidden`, set by `POST /setup/hide` with the CSRF token);
+  Settings lists every source either way.
 - **Every page says what it is for** in a line under its title. Detail
   pages carry a breadcrumb and use the object's name as their title.
 - **A missing source is a setup card**, not an error: what the source
-  gives, the command that connects it, and a link to Data sources.
+  gives, the command that connects it, and a link to Settings. A panel
+  whose source is missing says "Not measured" in its header, never 0 or
+  `—`, and a gap is never green.
 - **Times** read as "5m ago" or "in 20m"; the exact UTC time is in the
   `<time>` element and shows on hover.
-- **Filters** show as chips above the list; each chip removes its filter,
-  and "Clear all" removes them all. Sorted columns show their direction
-  and set `aria-sort`.
-- **Search** has quick time ranges (1h, 24h, 7d, 30d) that replace the
-  query's `since:` term, and example queries when nothing matches. A
+- **Filters** show as chips above the list, in words ("Severity is
+  High", "Agent is not bot-1"); each chip removes its filter, and "Clear
+  all" removes them all. Sorted columns show their direction and set
+  `aria-sort`.
+- **Search** has quick time ranges (1h, 24h, 7d, 30d) and a custom range that
+  replace the query's `since:` and `until:` terms, and example queries
+  when nothing matches. A
   saved view is expanded by the console (its query, then yours) before the
   store is asked, so your own views work on any store.
 - **Trends** (risk over time, Bench history) are bars on a fixed scale
@@ -119,14 +136,15 @@ How the pages behave:
   outside a small safe set is single-quoted (T174).
 - **A privileged tool call is approved in two steps.** When the agent's
   AgentPolicy classes the tool as `privileged` (`toolClasses`, ADR-0016),
-  the card says so, and "Approve this call once" first shows the call alone
-  on a page ("Nothing has been approved yet") with "Approve this call once"
-  and "Back, approve nothing". Denying always takes one step. A tool no
+  the card says "Privileged tool", and "Review and approve" first shows the
+  call alone on a page ("Nothing has been approved yet") with "Approve this
+  call once" and "Back, approve nothing". Denying always takes one step. A tool no
   class names takes one step too, although the guard treats it as
   privileged: confirming every call would teach approvers to click
   through. Classify the tools that move money, change identity, delete or
   run code.
-- **Approvals:** denying needs a reason (approving does not). An expired or
+- **Approvals:** denying needs a reason (approving does not); the field
+  is marked required and Approve skips the check. An expired or
   already-decided approval says what happened to the call. The page can
   reload itself every 30 seconds ("Reload it every 30 seconds while nothing
   is waiting", `?watch=1`); the reload stops while a call is waiting, so a
@@ -140,17 +158,21 @@ How the pages behave:
 - **Threat intel warns when its cache is over 7 days old**, since an old
   cache reads as "no advisories".
 - **Small screens** (under 1000 px): the navigation folds behind a "Menu"
-  toggle, which is a checkbox and needs no script.
+  toggle, which is a checkbox and needs no script. Under 1280 px the
+  overview's side column becomes a row; under 900 px, one column.
+- **No script.** Keyboard shortcuts (j/k, ⌘K), column reordering and bulk
+  selection are not built (B335, B336).
 - Alert links (`-alert-link-base` set to the console's URL) open the
   matching records: `/findings?q=…` directly, `/decisions?q=…` through a
   redirect to the decision log.
 
 ### Filters and downloads
 
-Every list page filters with the same bar: a search box, selects for the
-fields worth narrowing (status, severity, kind, protocol, gate, trust
-state, decision, rule state), the active filters as removable chips and
-"N of M match". Filters live in the URL, so a filtered page can be
+Every list page filters with the same bar: default views as tabs, a
+search box, a "+ Filter" menu for the fields worth narrowing (status,
+severity, kind, protocol, gate, trust state, decision, rule state), where
+a field takes several values or "is not", the active filters as removable
+chips and "N of M". Filters live in the URL, so a filtered page can be
 bookmarked or shared.
 
 | Page | Filters |
@@ -159,7 +181,7 @@ bookmarked or shared.
 | Plugins | search (name, image, detection id), kind, state (ready, not ready, unverified, not pinned) |
 | Agents | search (policy, agent id, profile, tool, risk), default action, risks (with / none) |
 | Red team | search (name, target, suite), gate (passed, failed, not run) |
-| Approvals | search (agent, server, tool, approver), decision (decided calls only) |
+| Approvals | views (all waiting, expiring within 1 hour, privileged tools, decided by me), search, agent, tool, tool class; status and decided by (decided calls only) |
 | Alerts | search (rule, view, query, reason), rule state |
 | Quarantines | search (agent, reason, tool, who) over quarantines and grants |
 | Supply chain | search over every section, trust state |
@@ -186,11 +208,11 @@ with `'` so a spreadsheet does not run them as formulas.
 
 ![Threat intel: cached advisories](assets/console-intel.png)
 
-![Detectors and coverage](assets/console-detectors.png)
+![Coverage](assets/console-detectors.png)
 
 ![An agent policy](assets/console-agents.png)
 
-![Compliance evidence](assets/console-compliance.png)
+![Compliance](assets/console-compliance.png)
 
 ## In the cluster
 

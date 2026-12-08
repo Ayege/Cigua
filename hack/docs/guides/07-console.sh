@@ -77,11 +77,13 @@ grep -q cigua_console "$WORK/jar" || fail "no session cookie after the token exc
 
 step "5. read the overview"
 OUT="$(page /)"
-contains "Needs attention 1 Urgent: 1 critical or high posture check fails"
-contains "Detection coverage 27 /68 ids meeting target"
-contains "Pending approvals 0"
-contains "CG-POS-003 Plaintext secrets in AI workload configuration mcp_server github has plaintext secrets"
-contains "Gaps to close"
+contains "Needs attention 1 item Urgent 1 critical or high posture check fails"
+contains "All clear: no tool call waits for approval and no agent is quarantined."
+contains "Posture 0 % 0 of 4 posture checks pass"
+contains "Coverage 36 not measured 28 of 64 detections meet target or are rule-based"
+contains "Riskiest assets All assets github MCP server 1 failing check High"
+contains "Finish setup"
+lacks "Gaps to close"
 shot "" overview
 
 step "6. hold a tool call (terminal 3)"
@@ -91,9 +93,10 @@ contains '"reasons":["tool billing/refund requires human approval"'
 
 step "7. decide it in Approvals"
 OUT="$(page /approvals)"
-contains "Waiting for a decision 1"
-contains "why held tool billing/refund requires human approval"
-contains "agent spiffe://acme.dev/ns/support/bot-1"
+contains "1 call waits for a person. The next expires in"
+contains "Why was this held? tool billing/refund requires human approval"
+contains "Agent bot-1"
+contains "Agent id spiffe://acme.dev/ns/support/bot-1"
 shot approvals approvals 760
 html="$(curl -fsS -b "$WORK/jar" "$UI/approvals")"
 csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
@@ -103,8 +106,8 @@ code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
   "$UI/approvals/$id/approve")"
 [ "$code" = 303 ] || fail "approve answered $code, want 303"
 OUT="$(page /approvals)"
-contains "Waiting for a decision 0"
-contains "approved billing refund spiffe://acme.dev/ns/support/bot-1 oncall [console:local] customer confirmed by phone"
+contains "No call waits for a decision."
+contains "Approved refund on billing bot-1 local customer confirmed by phone"
 OUT="$(toolcall)"; printf '%s\n' "$OUT"
 contains '"action":"allow"'
 contains "\"approval_id\":\"$id\""

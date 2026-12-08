@@ -84,7 +84,7 @@ func TestBuildSourcesMapsWarnings(t *testing.T) {
 func TestBuildAttention(t *testing.T) {
 	now := time.Now()
 	snap := newFake().snap
-	o := BuildOverview(nil, snap)
+	o := BuildOverview(nil, snap, nil)
 	l := live{
 		approvals:   []domain.Approval{{ID: "a", Status: domain.ApprovalPending, ExpiresAt: now.Add(2 * time.Minute)}},
 		quarantines: []domain.Quarantine{{Agent: "x"}},
@@ -97,8 +97,8 @@ func TestBuildAttention(t *testing.T) {
 		text = append(text, a.Level+":"+a.Text)
 	}
 	joined := strings.Join(text, "\n")
-	for _, want := range []string{"bad:1 tool call waits", "bad:1 agent is quarantined", "bad:1 inventoried agent has no AgentPolicy",
-		"bad:Red-team gate failed", "bad:1 critical or high posture check fails", "warn:1 alert rule is firing",
+	for _, want := range []string{"bad:1 tool call waits", "bad:1 agent is quarantined", "bad:1 agent has no policy",
+		"bad:Red-team gate failed", "bad:1 critical or high posture check fails", "warn:1 alert is firing",
 		"warn:1 AI system's approval has expired", "info:1 suppression hides"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q in\n%s", want, joined)

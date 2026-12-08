@@ -27,6 +27,10 @@ How to read it:
 | No content is stored | Records show digests, not prompts or tool arguments. Only a pending approval shows exact arguments |
 | Color is never the only signal ([brand.md](brand.md)) | Every status and severity carries a word, and an icon or ordinal mark |
 | Read access is all-or-nothing | Any signed-in user reads every page. Only approvers decide |
+| One question per page (ADR-0052) | The answer comes first and large; support is smaller, below or in a side column. No nested panels, one primary button per section, 8 px grid, 12 columns, at most 1440 px wide |
+| A gap is never green (ADR-0052) | Green only for verified passing; gray for not measured; red only for critical, high and failures. A panel without its source says so in its header, never "0" or "–" |
+| Plain words (ADR-0052) | Sentence case. No ADR numbers, flags or configuration fields in labels: they go under "Technical details" |
+| Tables stay narrow (ADR-0052) | At most six columns, one line per row; details open in a side panel |
 
 ## 2. Users and their jobs
 
@@ -34,42 +38,47 @@ How to read it:
 |---|---|---|
 | On-call approver | Decide held tool calls before they expire | Approvals |
 | Security analyst | Triage alerts and findings, trace an agent, contain it | Overview, Findings, Activity |
-| Platform engineer | Connect sources, harden routes and agent policies, fix posture | Data sources, Routes, Agents, Inventory |
-| Detection engineer | Know which ids are measured and where quality is weak | Detectors, Benchmarks, Plugins |
+| Platform engineer | Connect sources, harden routes and agent policies, fix posture | Settings, Routes, Agents, Inventory |
+| Detection engineer | Know which ids are measured and where quality is weak | Coverage, Benchmarks, Plugins |
 | Red teamer | Read campaign gates, pick probes | Red teaming, Attack library |
 | Auditor or GRC lead | Read evidence and verify the audit log | Compliance, Audit log |
 
 ## 3. Site map and navigation
 
 ```
-Overview                         /
+Overview                         /                   POST /setup/hide
 Respond
   Approvals                      /approvals          POST /approvals/{id}/{approve|deny}
-  Alerts & suppressions          /alerts
-  Findings                       /findings           → /findings/{uid}
+  Findings                       /findings           → ?open={uid} (side panel), /findings/{uid}
+  Alerts                         /alerts
   Activity                       /activity           → /activity?agent=ID, /decisions/{uid}
   Tool calls                     /tool-calls
-  Quarantines & grants           /quarantines
+  Access control                 /quarantines
 Protect
   Agents                         /agents             → /agents/{name}
-  Routes                         /routes             → /routes/{name}
-  Inventory & posture            /inventory          → /inventory/asset?…
+  Inventory                      /inventory          → /inventory/asset?…
   Supply chain                   /supply-chain
   Threat intel                   /intel
-Test & measure
+Test
   Red teaming                    /redteam            → /redteam/{name}, /redteam/library
-  Detectors & coverage           /detectors          → /detectors/{id}
+  Coverage                       /detectors          → /detectors/{id}
+Govern
+  Compliance                     /compliance
+  Audit log                      /audit
+More (collapsed unless the page is in it)
+  Routes                         /routes             → /routes/{name}
   Benchmarks                     /benchmarks
   Plugins                        /plugins
-Govern
-  Compliance evidence            /compliance
-  Audit log                      /audit
-System
-  Data sources                   /sources
+Foot
+  Settings                       /sources
 Utility
   Global search                  /search?q=          (redirect only, no page)
   Error pages                    401, 403, 404, 400, 500, 502
 ```
+
+Approvals shows the number of waiting calls and Findings the critical or
+high findings of the last 24 hours, read at most every 15 seconds. A source
+that is not connected shows no count.
 
 30 screens: 19 list or dashboard pages, 8 detail pages, the approval confirm page, the sign-in
 exchange, and the error page.
@@ -83,13 +92,13 @@ Design these once. Every page in section 6 is built from them.
 | Region | Content |
 |---|---|
 | Skip link | "Skip to content", first focusable element |
-| Sidebar (fixed, left) | Logo (links to Overview), nav in five labelled groups, footer with a mode badge (`local` or `cluster`) and the version |
+| Sidebar (fixed, left) | Flat logo (links to Overview), nav in four labelled groups plus More, Settings at the foot, and the version |
 | Breadcrumb (detail pages only) | "Parent list › Object name" |
-| Top bar | Page title (`h1`), global search, "Signed in as NAME" with an `approver` pill when the user can decide |
+| Top bar | Global search, a mode and role badge ("Local · Approver", "Cluster · Viewer") whose tooltip says what the role can do, and the signed-in name |
 | Lead | One sentence under the title that says what the page is for |
-| Freshness line | "Data as of 14:02:11 UTC (refreshed every 15 seconds; reload for newer data)" |
+| Freshness line | "Updated 12s ago", with the exact UTC time on hover |
 | Flash | One-time result of a decision, `role="status"` |
-| Source warnings | "**Source unavailable:** MESSAGE [Data sources]", `role="alert"`, one per failing source |
+| Source warnings | "**A data source is unavailable.** MESSAGE [Check settings]", `role="alert"`, one per failing source |
 | Content | The page |
 
 Narrow screens (under 1000 px): the sidebar moves above the page and its
@@ -118,19 +127,21 @@ setup copy must match the console's.
 ### 4.3 List page template
 
 ```
-[Lead]
-[Freshness]
-[Alert banner, if the page has a headline risk]
-[Filter bar: Search | Select… | Select… | (Apply)]
-[Chips: Filtered by  key: value ×  key: value ×  Clear all]   "12 of 87 match"
-[Card: h2 Section title  (count)]
-  [Table with sortable headers]
-  [Pager: ← Previous   1–50 of 87 · page 1 of 2   Next →]
-  [Download TABLE, every matching row: CSV · JSON]
+[Title]                                       [one line: what the page answers]
+[Views as tabs: All | View A | View B]
+[Search ............]  [+ Filter ▾]  [24h | 7d | 30d | Custom]
+[Severity is High ×]  [Agent is not bot-1 ×]  Clear all          12 of 87
+[Panel: table, at most 6 columns, one line per row]     [Side panel: the row]
+  [Pager]
+  [Download every matching row: CSV · JSON]
 ```
 
-- **Primary CTA:** "Apply" on the filter bar. **Secondary:** row links,
-  sort headers, chips, downloads.
+- **+ Filter** opens a menu per field. Each value has its count and two
+  links: include, or exclude ("is not"). A field takes several values.
+- **Chips** name the field in words ("Severity is High"); each removes its
+  own filter, and "Clear all" removes them all.
+- **Primary CTA:** the page's main action, if it has one (on Approvals,
+  the decision). The search form's button is secondary.
 - Filters live in the URL, so a filtered page can be bookmarked.
 - Sorted headers show ▲ or ▼ and set `aria-sort`; unsorted show ↕.
 - Rows that need attention sort first by default (firing, failing, with
@@ -178,8 +189,9 @@ a placeholder; anything outside a small safe set is single-quoted.
 | Status badge | Word plus icon: ✓ pass, ▲ warning, ✕ fail, ℹ info, – not measured |
 | Action badge | `allow`, `block`, `redact`, `hold`, `flag` |
 | Id | Monospace, selects in one click, long values shortened with the full value in `title` |
-| Empty cell | "–" with `aria-label="empty"` |
-| KPI tile | Label, large value, one line of context; the whole tile is a link when it has a destination. Value "–" plus "needs `--flag`" when its source is missing |
+| Empty cell | Left blank, or a word ("None", "Not measured"); never "–" |
+| Empty state | One sentence and at most one action ("No waiting call matches these filters." [Clear all filters]). Good news is one quiet line with a pass mark |
+| Meter | A bar split by tone (pass, warning, fail, not measured), with its numbers in words beside it |
 | Pill | Small label for server, kind, protocol, role |
 
 ### 4.7 Global search
@@ -216,13 +228,14 @@ console for the CLI.
    Opening it swaps the token for a session cookie and redirects to Overview.
    **Cluster:** the gateway signs the user in with OIDC and forwards identity
    headers.
-2. Overview shows "Finish setup, N of M sources connected", open when fewer
-   than two sources are connected.
-3. The user copies a command, restarts the console with the new flag, and
-   reloads.
-4. Data sources confirms "connected" and lists the pages the source turns on.
+2. Overview shows the slim "Finish setup" strip: a meter of connected
+   sources and the next one to connect, with **Connect**.
+3. Settings shows that source's command. The user restarts the console with
+   the new flag and reloads.
+4. Settings confirms "connected" and lists the pages the source turns on.
 
-Exit: every source the user runs is connected and the setup panel is gone.
+Exit: every source the user runs is connected and the strip is gone, or
+the user selected **Hide**.
 
 ### W2. Triage from the overview
 
@@ -235,11 +248,11 @@ Exit: "Nothing needs a person right now".
 
 ### W3. Decide a held tool call
 
-1. Entry: Overview "Pending approvals", an alert link, or the nav.
-2. Approvals → read the card: server and tool, agent, why held, expiry,
-   exact arguments and their digest.
+1. Entry: the Overview attention line, the nav count, an alert link.
+2. Approvals → the call with least time left is first: time left, tool and
+   server, agent, tool class, "Why was this held?", exact arguments.
 3. Optional: open the agent's timeline in a new tab to see what led here.
-4. Type a reason, then "Approve this call once" or "Deny".
+4. Type a reason (needed to deny), then "Approve once" or "Deny".
 5. The page reloads with the flash and the call appears in Recent decisions.
 
 Exit: no cards waiting. Failure exits: expired, already decided, not an
@@ -266,9 +279,9 @@ approver, form expired (section 6.2).
 
 ### W6. Contain an agent
 
-1. Entry: agent timeline, record page, or Quarantines & grants.
+1. Entry: agent timeline, record page, or Access control.
 2. Copy `cigua agent quarantine …`, run it.
-3. Quarantines & grants lists the agent; Overview counts it under
+3. Access control lists the agent; Overview counts it under
    Quarantined agents.
 4. To restore: `cigua agent release …`. To allow one task meanwhile:
    `cigua agent grant …`.
@@ -283,7 +296,7 @@ approver, form expired (section 6.2).
 
 ### W8. Fix posture and register AI systems
 
-1. Inventory & posture → filter posture results to `fail`.
+1. Inventory → filter posture results to `fail`.
 2. Read the message and remediation; open the asset.
 3. Asset page → identity, register entry, advisories, governing policies,
    posture checks.
@@ -304,15 +317,15 @@ approver, form expired (section 6.2).
 
 ### W11. Close detection gaps
 
-1. Overview "Gaps to close", or Detectors filtered to below target or not
-   measured.
+1. Overview "Coverage" (its below-target and not-measured links), or
+   Coverage filtered to below target or not measured.
 2. Open an id → measurements, mappings, controls it serves, profile rules.
 3. Benchmarks → find the scorecard and its trend. Plugins → check the
    plugin that reports the id is ready, verified and pinned.
 
 ### W12. Produce evidence for an audit
 
-1. Compliance evidence → each report's gaps first.
+1. Compliance → each report's gaps first.
 2. Audit log → confirm "Chain verified" and checkpoint coverage; filter by
    actor or action; download entries with chain hashes.
 
@@ -330,26 +343,36 @@ Each screen lists only what differs from the templates in section 4.
 
 | | |
 |---|---|
-| **Goal** | See what needs a person now, then the health of protection |
+| **Goal** | Answer "what needs a person now, and how protected are we?" |
 | **Entry** | Sign-in redirect, logo, nav |
-| **Exit** | Any attention button, KPI tile or table link |
-| **Layout** | 1. Needs attention (card, list); its agents line also names AgentPolicies and routes with a high-severity risk (CG-POS-028), so the list keeps at most nine lines. 2. Finish setup (`<details>`). 3. KPI row: Detection coverage, Posture failures, Red-team risk, Guard verdicts. 4. KPI row (small): Pending approvals, Alert rules firing, Quarantined agents, Agents without policy. 5. Verdicts per hour (bar chart with a "Show the numbers" table). 6. Two columns: Gaps to close, Failing posture checks |
-| **Primary CTA** | The button on each attention line |
-| **Secondary** | KPI tiles as links; "All data sources →"; table footers |
+| **Exit** | Any attention button, severity bar, asset or panel link |
+| **Layout** | Slim **Finish setup** strip (until hidden or every main source is connected). Then 12 columns. Left (8): **Needs attention** (at most 5 lines shown, the rest behind "N more"), **Findings** by severity for the last 7 days, and either **Verdicts per hour** with **Most frequent detections** (with Prometheus) or **Riskiest assets** (without). Right (4): **Posture** (score, then failing checks by severity), **Coverage** (meter and legend: meets target, rule-based, below target, not measured), and **Riskiest assets** when the left column has the chart. Under 1280 px the right column becomes a two-column row; under 900 px, one column |
+| **Primary CTA** | The button on the first attention line |
+| **Secondary** | Buttons on the other lines, severity bars, asset links, "All assets", "All verdicts" |
 
 States:
 
 | State | Design |
 |---|---|
-| Nothing connected | Attention shows the all-clear text limited to "the connected sources"; Finish setup is open; every KPI reads "–" with the flag that fills it |
-| All clear | "✓ Nothing needs a person right now: no pending approvals, quarantines, agents without a policy, failed gates or failing posture checks in the connected sources." |
-| Populated | Attention lines carry a level (Urgent, Warning, Note) as a dot plus a screen-reader word, bold text, muted detail, and a button |
-| Partial | Source warning banners; affected KPIs read "–" |
-| No Prometheus | Verdicts tile: "–", "connect Prometheus (`--prometheus`)"; the chart section is absent |
+| Nothing connected | Needs attention shows "Nothing needs a person right now." for the connected sources; each panel says what it needs in its header ("Not measured") and links to Settings; the setup strip names the next source |
+| All clear | "Nothing needs a person right now." Under it one quiet line names what is fine, e.g. "no tool call waits for approval and no agent is quarantined." |
+| Populated | Each line has a level word and mark (Urgent, Soon, Note), the problem in bold, one line of detail, and a button. Good-news zeros are one quiet line, not a line each |
+| Partial | Source warning banners; affected panels say "Not measured" |
+| No inventory | Posture says "Not measured", never 0% |
+| No findings store | Findings says so in its header and links to Settings |
 
-Edge cases: the list has one line per kind of problem, so it never exceeds
-nine lines; zero ids in the catalog; red-team risk
-with no gated campaign reads "–/100", "no gated campaign yet".
+Setup strip: a meter of connected sources, "Next: connect NAME to see
+WHAT.", **Connect** (to that source on Settings), "All integrations" and
+**Hide**. Hide posts to `/setup/hide` (CSRF-checked) and sets
+`cigua_setup_hidden` for a year; Settings still lists every source.
+
+Riskiest assets: malicious packages first (critical), then advisories by
+severity, then assets with failing posture checks, worst first, at most
+five. Each links to the asset's page, or to its checks on Inventory.
+
+Edge cases: the list has one line per kind of problem; the score is the
+share of posture checks that pass, rounded down, so 99.6% never reads 100%;
+red-team risk with no gated campaign is left out rather than shown as 0.
 
 ### 6.2 Approvals `/approvals`
 
@@ -358,34 +381,35 @@ with no gated campaign reads "–/100", "no gated campaign yet".
 | **Goal** | Approve or deny each held call before it expires, knowing exactly what will run |
 | **Entry** | Overview, alert link, nav |
 | **Exit** | Agent timeline, decision log |
-| **Layout** | Filter bar (only when there is history). "Waiting for a decision (N)" as a stack of cards, most urgent first. "Recent decisions" table: Status, Tool, Agent, Approver, Reason, When |
-| **Approval card** | Header: server pill, tool name, "requested 2m ago · expires in 8m". Rows: agent (link to timeline), why held, approval id, args digest. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form |
-| **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list; a single reason stays one line. An approval carries only this reason text, not the flow facts of its decision, so the card cannot show the plain-language explanation of 6.5 |
-| **Primary CTA** | "Approve this call once" |
+| **Layout** | Sub line "N calls wait for a person. The next expires in 8m." Banner when a call expires within 5 minutes, linking to it. Filter bar: views (All waiting, Expiring within 1 hour, Privileged tools, Decided by me) and filters (agent, tool, tool class; for decisions, status and decided by). "Waiting for a decision": a queue of cards, least time left first. "Recent decisions" table: Status, Tool, Agent, Decided by, Reason, When |
+| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" (`<details>`). "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
+| **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list. With none: "The guard recorded no reason for this call." An approval carries only this reason text, not the flow facts of its decision (B311) |
+| **Primary CTA** | "Approve once" ("Review and approve" for a privileged tool) |
 | **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |
 
 Microcopy:
 
 | Element | Text |
 |---|---|
-| Lead | "Tool calls an AgentPolicy holds for a person. An approval is single use and bound to the exact arguments shown; their digest is what the decision log records. The agent cannot approve its own call, and the most urgent are listed first." |
-| Reason field | Placeholder "Reason (needed to deny; recorded with your name)", max 500 characters |
-| Watch line, off | "This page does not update by itself. Reload it every 30 seconds while nothing is waiting" (link) |
-| Watch line, on, nothing waiting | "This page reloads every 30 seconds until a call is waiting. Stop reloading" |
-| Watch line, on, a call waiting | "Automatic reload is paused while a call is waiting, so nothing you type is lost. Stop reloading" |
-| Urgent marker | Pill "expires in 4m" (under 5 minutes), card gets an urgent border |
-| Not an approver | "You can view but not decide (not in an approver group)." |
-| Table footnote | "`used` means the approved call ran; an approval authorizes exactly one call. Full history: decision log." |
-| Export label | "Download waiting calls (without arguments)" |
+| Lead, nothing waiting | "Tool calls a policy holds for a person wait here. Each approval runs the call once, with the exact arguments shown." |
+| Urgent banner | "**1 call expires in under 5 minutes.** If nobody decides, the agent's call does not run. Go to TOOL" |
+| Reason field | Placeholder "Reason, needed to deny", label "Reason, needed to deny and recorded with your name", max 500 characters, `required` (Approve skips the check with `formnovalidate`) |
+| Watch line, off | "Reload every 30 seconds" (link) |
+| Watch line, on, nothing waiting | "Reloads every 30 seconds. Stop reloading" |
+| Watch line, on, a call waiting | "Reloading pauses while a call waits, so nothing you type is lost. Stop reloading" |
+| Urgent card | Accent border; the time left reads "4m" |
+| Not an approver | "You can see this call but not decide it: your account is not in an approver group." |
+| Decided by | The person, without the `[console:USER]` tag the console adds to the reason; "Nobody" with "Expired before anyone decided." for a call that expired undecided |
+| Table link | "Full history" (the decision log, approvals of the last 7 days) |
 
 States:
 
 | State | Design |
 |---|---|
 | Not connected | Setup card "Connect the guard's Scan API" with `CIGUA_CONSOLE_APPROVER_KEY=… cigua ui --scan-api URL` |
-| Empty | "✓ No tool calls are waiting for a decision." / "Calls that an AgentPolicy marks `requireApproval` appear here and expire if nobody decides." |
-| Filtered to nothing | "No waiting call matches these filters (the decision filter shows decided calls only)." |
-| Error | "Scan API: MESSAGE" above the sections |
+| Empty | Pass mark and "No call waits for a decision." |
+| Filtered to nothing | "No waiting call matches these filters." [Clear all filters]; decisions: "No decided call matches these filters." |
+| Error | "**The guard did not answer.** MESSAGE" above the sections |
 | Success | Flash "Approval ID: approved" or "Approval ID: denied" |
 | Deny without a reason | Flash "Approval ID was not denied: give a reason. It is recorded with your name." The guard is not called |
 | Decision failed | Flash "Could not approve ID: MESSAGE" |
@@ -400,7 +424,7 @@ Edge cases:
 | Non-approver posts anyway | 403 page "Not an approver" |
 | Very large arguments | The `pre` scrolls inside a max height of 22rem; the digest is always visible above it |
 | Deny with no reason | Refused by the console with the flash above. Approving needs no reason |
-| Approve is high-stakes | When the AgentPolicy classes the tool `privileged`, the card shows "tool class: privileged, approving asks you to confirm", and the first click opens the confirm page (below). Tools without a class take one step |
+| Approve is high-stakes | When the AgentPolicy classes the tool `privileged`, the card shows "Privileged tool" and the button reads "Review and approve"; the first click opens the confirm page (below). Tools without a class take one step |
 | Very long reason typed before the confirm step | The reason travels to the confirm page and can be edited there |
 | Stale list | Opt-in watch mode (`?watch=1`): a `<meta http-equiv="refresh" content="30">` is sent only while nothing is waiting, so a reload never wipes a typed reason. A decision keeps the mode |
 
@@ -409,14 +433,14 @@ Edge cases:
 | | |
 |---|---|
 | **Goal** | Make the approver read a privileged call once more before it runs |
-| **Entry** | "Approve this call once" on a card marked privileged. No URL of its own; reloading returns to Approvals |
+| **Entry** | "Review and approve" on a card marked privileged. No URL of its own; reloading returns to Approvals |
 | **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held (a list when there are several reasons, as on the card), approval id, args digest, exact arguments, the reason field with what was typed |
 | **Lead** | "This tool is classed **privileged** by its AgentPolicy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
 | **States** | Expired or decided meanwhile: there is no confirm page; the click goes straight to the guard, and the flash says what happened |
 
-### 6.3 Alerts & suppressions `/alerts`
+### 6.3 Alerts `/alerts`
 
 | | |
 |---|---|
@@ -442,20 +466,21 @@ cooldown) under its state; a suppression expiring within 5 minutes gets a
 
 | | |
 |---|---|
-| **Goal** | Find the records that answer a question, then open or export them |
-| **Entry** | Alert links, global search, Overview, facets on other pages |
-| **Layout** | Search form: Query (grows), Saved view select, **Search**. Help row: time-range segments (1h, 24h, 7d, 30d) and grammar help. Two columns: facets (left), results card (right) with count, downloads (CSV, OCSF, SARIF), table, "Show more" |
-| **Primary CTA** | "Search" |
-| **Secondary** | Time range, facet values, "Details →" per row, downloads |
+| **Goal** | Answer "which findings need me, and what are they?", then act on one |
+| **Entry** | Overview severity bars and detections, alert links, global search, nav count |
+| **Layout** | Views as tabs (All, Last 24 hours, Critical and high, Blocked, From red teaming), then saved views. Search box, "+ Filter" (the indexed fields, each value with its count and include or exclude), Saved views ("Save this view" shows the YAML for `--views-file`), time range (1h, 24h, 7d, 30d) and "Custom range" (from and to dates). Count and chips: every query term is a chip in words ("Severity at least High"), plus Clear all. Table tools: Display (group by severity, detection, agent or asset; columns; comfortable or compact), Suppress (the filled-in `cigua suppressions add` command, shown when the query has a term other than time), Download (CSV, OCSF, SARIF). Table: Severity, Finding (title and id), Asset, Verdict, Age; Source is optional. "Show more" |
+| **Side panel** | `?open=UID` opens the finding beside the list: severity, title, the facts in words, "Open full record" (primary), Agent timeline, then "Suppress alerts like this", "Report a false positive" and "Stop this agent" as filled-in commands, related records and Technical details (the OCSF JSON). A link closes it and keeps the filters |
+| **Primary CTA** | "Open full record" in the side panel |
+| **Secondary** | Views, filters, chips, row links, Display, downloads |
 
 Microcopy:
 
 | Element | Text |
 |---|---|
-| Query placeholder | `severity>=high since:24h` |
+| Query placeholder | "Search findings, or type severity:high" |
 | Help | "Write `field:value`, `field>=value`, `field~text`, `-field:value`, `since:7d` or `"free text"`. A saved view's query comes first and your terms narrow it. List the fields with `cigua findings --fields`." |
-| Count | "50 record(s), more available" |
-| Facet link title | "Add FIELD:VALUE to the query" |
+| Sub line | "What your detectors, scanners and red-team runs caught. Prompts and tool arguments are never stored." |
+| Count | "50 findings", or "50 of 120 findings"; under the table "The newest 50 are shown." with **Show more** |
 
 Facets (B249) are indexed fields only, so the store counts them from its
 postings without reading records. Findings: severity, detection, category,
@@ -535,7 +560,7 @@ States: not connected (findings store); empty ("**No tool calls in the last
 through a guard. Try a longer range."); section empty ("None recorded.");
 error ("**Store:** MESSAGE").
 
-### 6.8 Quarantines & grants `/quarantines`
+### 6.8 Access control `/quarantines`
 
 | | |
 |---|---|
@@ -613,7 +638,7 @@ plugins are deployed was not checked.").
 | **Layout** | Risk box "**Settings that weaken this route**": the route's risks with a command card (`kubectl -n NS edit gatewaypolicy NAME`), then "In profile NAME" with the profile's risks and its own command card (`edit securityprofile NAME`; for the built-in default profile, a note to apply a SecurityProfile named `default` or name one in `spec.profile`). The box is an alert when a risk is medium or worse, a plain card otherwise. KPI row of rating counts, including "Not deployed · disabled". Card "Configuration". Card "Detections on this route": Id, Detection, Severity, On this route, Rating, Run by, F1, FPR |
 | **Edge cases** | An id whose measured plugin is not deployed is marked "measured, not deployed" and counts as a gap; ids for directions the protocols do not carry are left out, with a footnote saying so |
 
-### 6.13 Inventory & posture `/inventory`
+### 6.13 Inventory `/inventory`
 
 | | |
 |---|---|
@@ -706,7 +731,7 @@ reported."
 
 Probe prompts are never shown or exported.
 
-### 6.20 Detectors & coverage `/detectors`
+### 6.20 Coverage `/detectors`
 
 | | |
 |---|---|
@@ -792,7 +817,7 @@ have chosen another action or fired other ids. Promotion follows when the
 disagreements show no new misses on real traffic; the agreement rate is
 `cigua_shadow_evaluations_total` (ADR-0035)."
 
-### 6.24 Compliance evidence `/compliance`
+### 6.24 Compliance `/compliance`
 
 | | |
 |---|---|
@@ -826,7 +851,7 @@ so the break can be inspected).
 Edge case: only the newest 1,000 entries are read; the card title says
 "newest 1,000 of 48,211 read".
 
-### 6.26 Data sources `/sources`
+### 6.26 Settings `/sources`
 
 | | |
 |---|---|
@@ -881,11 +906,14 @@ when a same-site referrer exists.
 - Name the source of an error in bold, then the message: "**Scan API:**
   connection refused".
 - Setup cards never say "error", "failed" or "missing".
-- Use the product's nouns exactly: AgentPolicy, SecurityProfile,
-  GatewayPolicy, ScanPolicy, AIAsset, detection id, held, quarantined, grant,
-  suppression, scorecard.
-- Buttons are verbs with their object: "Approve this call once", "Deny",
-  "Search", "Apply", "Show more", "Clear all".
+- Use the product's nouns where a person acts on them (held, quarantined,
+  grant, suppression, scorecard, detection). Resource kinds (AgentPolicy,
+  GatewayPolicy, ScanPolicy) appear in plain words in labels ("agent
+  policy", "route") and exactly under "Technical details" and in commands.
+- Sentence case everywhere. No mid-dot separators in sentences, no "–" for
+  an empty value, no ADR numbers or flags in labels.
+- Buttons are verbs with their object: "Approve once", "Deny", "Fix
+  posture", "Show more", "Clear all".
 - Numbers: thousands separators, percentages to one decimal, risk as
   "N/100", plurals spelled out ("1 policy", "2 policies").
 - Times are relative on screen and UTC on hover. Never local time.
@@ -914,22 +942,24 @@ when a same-site referrer exists.
 | SideNav, NavGroup, NavItem | default, current | All pages |
 | Breadcrumb | – | Detail pages |
 | TopBar, GlobalSearch, UserBadge | viewer, approver | All pages |
-| Lead, FreshnessLine | – | All pages |
+| Lead, FreshnessLine, ModeRoleBadge | local, cluster; viewer, approver | All pages |
 | Flash | success, failure | Approvals |
 | SourceWarning | – | Any page |
 | SetupCard | – | Every page with an optional source |
 | EmptyState | neutral, good news, filtered | Every list |
 | InlineError | – | Every section with an upstream call |
-| FilterBar, Select, Chips, MatchCount | – | Every list |
+| FilterBar, ViewTabs, FilterMenu, Chips, MatchCount, TimeRange | include, exclude; counted, plain | Every list |
 | SearchForm, TimeRangeSegments, QueryHelp, Facets, ExampleQueries | – | Findings, Activity |
 | DataTable, SortableHeader, ScrollRegion | default, numeric columns | Every list |
 | Pager, ShowMore | – | Lists; search |
 | ExportLinks | CSV and JSON; CSV, OCSF and SARIF | Every table |
 | Card, KeyValueRows, Details | – | Detail pages |
-| KpiTile, KpiRow | large, small; link, static; good, warning, bad, unknown | Overview, Compliance, Audit |
+| KpiTile, KpiRow | large, small; link, static; good, warning, bad, unknown | Compliance, Audit (until B339) |
+| Meter, HBars (severity bars) | pass, warning, fail, not measured | Overview, Findings |
+| SidePanel | open, closed (`?open=`) | Findings |
+| SetupStrip | shown, hidden (cookie) | Overview |
 | BarChart with numbers table | – | Overview |
 | AttentionList, AttentionItem | urgent, warning, note | Overview |
-| SetupChecklist | open, collapsed | Overview |
 | ApprovalCard, DecisionForm | default, urgent, privileged, read-only, confirm | Approvals |
 | CommandCard, CodeSelect | static, prefilled | Alerts, Quarantines, Library, setup cards |
 | SeverityBadge | critical, high, medium, low, informational | Many |
@@ -937,7 +967,7 @@ when a same-site referrer exists.
 | ActionBadge, Pill, RiskPill | – | Many |
 | CoverageBar | fraction plus bar | Routes |
 | RelativeTime | past, future | Many |
-| SourceCard | connected, not connected, unavailable | Data sources |
+| SourceCard | connected, not connected, unavailable | Settings |
 | ReportCard, Disclaimer | signed, unsigned, unreadable | Compliance |
 | ErrorPage | 400, 401, 403, 404, 500, 502 | – |
 
@@ -966,7 +996,7 @@ when a same-site referrer exists.
 | 19 | More facets | Findings, Activity | Built (2026-12-07): indexed fields only (B249) |
 | 20 | Your own saved views | Findings, Activity, alert rules | Built (2026-12-07): `--views-file` and the Helm `views:` value (B253) |
 | 21 | Trends | Campaign, Benchmarks | Built (2026-12-07) for risk over time and Bench history; posture drift is open (B252) |
-| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Data sources or Overview | Waits on a maintainer decision (B306, O1 in the backlog) |
+| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Waits on a maintainer decision (B306, O1 in the backlog) |
 
 One proposal is still open on the 401 and 404 pages: a "Go back" link when a
 same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,

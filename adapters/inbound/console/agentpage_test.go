@@ -130,17 +130,17 @@ func TestAttentionNamesWeakSettings(t *testing.T) {
 	now := time.Now()
 	snap := newFake().snap
 	snap.AgentPolicies = append(snap.AgentPolicies, weakPolicy())
-	o := BuildOverview(nil, snap)
+	o := BuildOverview(nil, snap, nil)
 	l := live{approvalsErr: ErrNotConfigured, qErr: ErrNotConfigured}
 	// An unpolicied agent: the same line says it.
 	items := BuildAttention(o, snap, l, now)
 	var line Attention
 	for _, a := range items {
-		if strings.Contains(a.Text, "no AgentPolicy") {
+		if strings.Contains(a.Text, "no policy") {
 			line = a
 		}
 	}
-	if !strings.Contains(line.Detail, "1 AgentPolicy and 1 route have a high-severity risk") {
+	if !strings.Contains(line.Detail, "1 agent policy and 1 route have a high-severity risk") {
 		t.Fatalf("merged detail: %+v", items)
 	}
 	// Every agent policied: a line of its own, linked to the filtered list.
@@ -148,10 +148,10 @@ func TestAttentionNamesWeakSettings(t *testing.T) {
 	items = BuildAttention(o, snap, l, now)
 	found := false
 	for _, a := range items {
-		if a.Text == "1 AgentPolicy and 1 route have a high-severity risk" && a.Href == "/agents?risk=with+risks" && a.Level == "bad" {
+		if a.Text == "1 agent policy and 1 route have a high-severity risk" && a.Href == "/agents?risk=with+risks" && a.Level == "bad" {
 			found = true
 		}
-		if strings.Contains(a.Text, "no AgentPolicy") {
+		if strings.Contains(a.Text, "no policy") {
 			t.Fatalf("no unpolicied agent left: %+v", a)
 		}
 	}

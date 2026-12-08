@@ -1,4 +1,131 @@
-{{define "lead"}}<p class="lead">Findings from the guard, the scanners and red-team runs, kept by the findings store (ADR-0028). Evidence is redacted and prompts are never stored.</p>{{end}}
-{{define "content"}}{{$s := .Body}}
-{{if not $s.Configured}}{{template "search-unconfigured"}}{{else}}{{template "search" $s}}{{end}}
+{{define "sub"}}<p class="sub">What your detectors, scanners and red-team runs caught. Prompts and tool arguments are never stored.</p>{{end}}
+{{define "content"}}{{$p := .Body}}
+{{if not $p.Configured}}{{template "search-unconfigured"}}{{else}}
+<div class="fbar">
+  <nav class="tabs" aria-label="Views">{{range $p.Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <div class="fbar-row">
+    <form class="fbar-search" method="get" role="search" aria-label="Search findings">
+      {{range $p.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+      <label class="sr" for="f-q">Search findings</label>
+      <input id="f-q" type="search" name="q" value="{{$p.Query}}" placeholder="Search findings, or type severity:high" autocomplete="off" spellcheck="false" aria-describedby="q-help">
+      <button type="submit" class="btn">Search</button>
+    </form>
+    {{with $p.Menu}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
+      <div class="pop">{{range .}}<details class="ffield"><summary>{{.Label}}<span class="on">{{len .Values}}</span></summary>
+        <ul class="choices">{{range .Values}}<li{{if .Active}} class="on"{{end}}>
+          <a class="inc" href="{{.Include}}"{{with .Title}} title="{{.}}"{{end}}><span class="trunc">{{.Label}}</span><span class="n">{{.Count}}</span></a>
+          <a class="exc" href="{{.Exclude}}">Exclude<span class="sr"> {{.Label}}</span></a>
+        </li>{{end}}</ul>
+      </details>{{end}}</div>
+    </details>{{end}}
+    <details class="fmenu"><summary class="btn btn-sm">Saved views</summary>
+      <div class="pop">
+        {{with $p.Saved}}<ul class="choices">{{range .}}<li{{if .Current}} class="on"{{end}}><a class="inc" href="{{.Href}}"><span class="trunc">{{.Label}}</span></a></li>{{end}}</ul>{{end}}
+        {{with $p.SaveYAML}}<details class="ffield"><summary>Save this view</summary>
+          <div class="pop-body"><p class="small">Add this to your views file and restart the console. Every surface then shows it: this page, the command line and alert rules.</p>
+          <pre class="cmd small">{{.}}</pre></div></details>{{end}}
+      </div>
+    </details>
+    <div class="seg" role="group" aria-label="Time range">{{range $p.Ranges}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+    <details class="fmenu"><summary class="btn btn-sm{{if $p.Custom}} is-on{{end}}">{{if $p.Custom}}{{$p.From}} to {{or $p.To "now"}}{{else}}Custom range{{end}}</summary>
+      <form class="pop right custom-range" method="get" aria-label="Custom time range">
+        <input type="hidden" name="q" value="{{$p.Query}}">{{range $p.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+        <label>From <input type="date" name="from" value="{{$p.From}}" required></label>
+        <label>To <input type="date" name="to" value="{{$p.To}}"></label>
+        <button type="submit" class="btn btn-sm">Apply</button>
+      </form></details>
+    <span class="count-line" role="status">{{if $p.Total}}{{if lt (len $p.Rows) $p.Total}}{{len $p.Rows}} of {{$p.Total}} findings{{else}}{{plural $p.Total "finding" "findings"}}{{end}}{{else}}{{plural (len $p.Rows) "finding" "findings"}}{{end}}</span>
+  </div>
+  {{if $p.Terms}}<div class="chips" role="group" aria-label="Active filters">
+    {{range $p.Terms}}<a class="chip" href="{{.Href}}"><span>{{.Field}} {{if .Neg}}is not{{else}}{{.Op}}{{end}} <b>{{.Value}}</b></span><span class="x" aria-hidden="true"></span><span class="sr">, remove this filter</span></a>{{end}}
+    <a class="clear" href="{{$p.ClearAll}}">Clear all</a>
+  </div>{{end}}
+  <details class="qhelp" id="q-help"><summary>How to write a query</summary>
+    <p class="small">Write <code>field:value</code>, <code>field&gt;=value</code>, <code>field~text</code> or <code>-field:value</code> to exclude, and <code>since:7d</code> for time. Quote free text: <code>"refund"</code>. A saved view's query comes first and your terms narrow it.</p></details>
+</div>
+
+{{if $p.Error}}<div class="notice bad" role="alert"><strong>Search failed.</strong> {{$p.Error}}{{with $p.Suggest}} Did you mean <a href="{{.Href}}"><code>{{.Label}}</code></a>?{{end}}</div>{{end}}
+{{if $p.Named}}<div class="notice" role="note">More than one thing is named <strong>{{$p.Name}}</strong>: {{range $i, $n := $p.Named}}{{if $i}}, {{end}}<a href="{{$n.Href}}">{{$n.Label}}</a>{{end}}. The findings below mention the name.</div>{{end}}
+{{if $p.Missing}}<div class="notice" role="status">{{$p.Missing}} <a href="{{$p.Closed}}">Close</a></div>{{end}}
+
+<div{{if $p.Open}} class="split"{{end}}>
+<div class="list">
+  <div class="table-tools">
+    <span class="muted small">{{if $p.Rows}}Newest first{{end}}</span>
+    <div class="tools">
+      <details class="fmenu"><summary class="btn btn-sm btn-quiet">Display</summary>
+        <form class="pop right display" method="get" aria-label="Display options">
+          <input type="hidden" name="q" value="{{$p.Query}}">{{with $p.View}}<input type="hidden" name="view" value="{{.}}">{{end}}<input type="hidden" name="display" value="1">
+          <label for="d-group">Group by</label>
+          <select id="d-group" name="group">{{range $p.GroupOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+          <fieldset><legend>Columns</legend>
+            <label class="opt"><input type="checkbox" checked disabled> Severity and finding</label>
+            {{range $p.Cols}}<label class="opt"><input type="checkbox" name="col" value="{{.Key}}"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
+          </fieldset>
+          <fieldset><legend>Density</legend>
+            <label class="opt"><input type="radio" name="density" value=""{{if not $p.Compact}} checked{{end}}> Comfortable</label>
+            <label class="opt"><input type="radio" name="density" value="compact"{{if $p.Compact}} checked{{end}}> Compact</label>
+          </fieldset>
+          <button type="submit" class="btn btn-sm">Apply</button>
+        </form>
+      </details>
+      {{with $p.Suppress}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Suppress</summary>
+        <div class="pop right pop-body"><p class="small">Hide alerts for findings like these for a week. Blocked requests still count, and the change is audited. Run this with an approver key:</p>
+        <pre class="cmd small">{{.}}</pre></div></details>{{end}}
+      {{with $p.Exports}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Download</summary>
+        <div class="pop right"><ul class="choices">{{range .}}<li><a class="inc" href="{{.Href}}" download><span>{{.Label}}</span></a></li>{{end}}</ul>
+        <p class="small muted pop-note">Every matching finding, up to 10,000.</p></div></details>{{end}}
+    </div>
+  </div>
+  {{if $p.Rows}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Findings">
+  <table class="table{{if $p.Compact}} compact{{end}}">
+    <caption class="sr">Findings matching the filters, newest first. Open one to see its details beside the list.</caption>
+    <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">Finding</th>{{if index $p.Show "asset"}}<th scope="col" class="w-asset">Asset</th>{{end}}{{if index $p.Show "verdict"}}<th scope="col" class="w-verdict">Verdict</th>{{end}}{{if index $p.Show "source"}}<th scope="col" class="w-id">Source</th>{{end}}{{if index $p.Show "age"}}<th scope="col" class="w-time">Age</th>{{end}}</tr></thead>
+    {{range $p.Groups}}<tbody>
+    {{if .Label}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}">{{.Label}} <span class="muted">{{len .Rows}}</span></th></tr>{{end}}
+    {{range .Rows}}<tr{{if .Current}} class="is-open" aria-current="true"{{end}}>
+      <td>{{template "sev" .Severity}}</td>
+      <td><div class="cell-title">{{if .Open}}<a class="row-link trunc" href="{{.Open}}" title="{{.Title}}">{{.Title}}</a>{{else}}<span class="trunc" title="{{.Title}}">{{.Title}}</span>{{end}}{{with .Detection}}<code class="id">{{.}}</code>{{end}}</div></td>
+      {{if index $p.Show "asset"}}<td><span class="trunc" title="{{.AssetFull}}">{{.Asset}}</span></td>{{end}}
+      {{if index $p.Show "verdict"}}<td>{{with .Action}}{{template "verdict" .}}{{end}}</td>{{end}}
+      {{if index $p.Show "source"}}<td><span class="trunc" title="{{.Source}}">{{.Source}}</span></td>{{end}}
+      {{if index $p.Show "age"}}<td><time title="{{.Stamp}}">{{.Age}}</time></td>{{end}}
+    </tr>{{end}}
+    </tbody>{{end}}
+  </table></div>
+  <div class="table-foot"><span>{{if $p.More}}The newest {{len $p.Rows}} are shown.{{end}}</span>{{with $p.More}}<a class="btn btn-sm" href="{{.}}">Show more</a>{{end}}</div>
+  {{else if not $p.Error}}{{template "empty" (list "No findings match these filters." "Clear all filters" $p.ClearAll)}}{{end}}
+</div>
+
+{{with $p.Open}}{{$v := .}}<aside class="drawer" aria-labelledby="dr-h">
+  <div class="drawer-head"><div>{{template "sev" $p.OpenSev}}<h2 id="dr-h">{{$p.OpenTitle}}</h2></div>{{template "drawer-close" $p.Closed}}</div>
+  {{if $v.Error}}<p class="notice bad">The findings store did not answer: {{$v.Error}}</p>{{else}}
+  {{with $v.Why}}{{if .Outcome}}<p><strong>{{.Outcome}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
+  <dl class="facts">{{range $v.Fields}}{{$k := index . 0}}{{$val := index . 1}}{{if and (ne $k "severity") (ne $k "uid") (ne $k "request")}}
+    <dt>{{fieldLabel $k}}</dt><dd>{{if eq $k "detection"}}<a href="/detectors/{{$val}}"><code>{{$val}}</code></a>
+    {{else if eq $k "action"}}{{template "verdict" $val}}
+    {{else if eq $k "agent"}}<a href="/activity?agent={{$val}}" title="{{$val}}">{{agentName $val}}</a>
+    {{else if eq $k "route"}}<a href="/routes/{{$val}}">{{$val}}</a>
+    {{else if or (eq $k "category") (eq $k "resource_kind")}}{{words $val}}
+    {{else}}{{$val}}{{end}}</dd>{{end}}{{end}}
+  </dl>
+  <div class="drawer-actions">
+    <a class="btn btn-primary btn-sm" href="/findings/{{$v.UID}}">Open full record</a>
+    {{with $v.Agent}}<a class="btn btn-sm" href="/activity?agent={{.}}">Agent timeline</a>{{end}}
+  </div>
+  <details class="act-on"><summary>Suppress alerts like this</summary>
+    <p class="small">Hides alerts for this detection{{if $v.Agent}} from this agent{{end}} for a week. Blocked requests still count. Run with an approver key:</p>
+    <pre class="cmd small">cigua suppressions add --reason "why this is expected" --ttl 7d {{sharg (print "detection:" $v.Detection (and $v.Agent (print " agent:" $v.Agent))) "QUERY"}}</pre></details>
+  {{if $v.Detection}}<details class="act-on"><summary>Report a false positive</summary>
+    <p class="small">Adds this finding to the detector's evaluation set. FILE holds the content; the console keeps none.</p>
+    <pre class="cmd small">cigua feedback add --label false-positive --detection {{sharg $v.Detection "ID"}} --decision {{sharg $v.UID "UID"}} FILE</pre></details>{{end}}
+  {{if $v.Agent}}<details class="act-on"><summary>Stop this agent</summary>
+    <p class="small">Every guard refuses the agent's tool calls until someone releases it.</p>
+    <pre class="cmd small">cigua agent quarantine --api URL --agent {{sharg $v.Agent "ID"}} --reason TEXT</pre></details>{{end}}
+  {{with $v.Related}}<h3>Related</h3><ul class="plain">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
+  {{if $v.JSON}}<details class="act-on"><summary>Technical details</summary><p class="small muted">Finding id <code>{{$v.UID}}</code>, as an OCSF Detection Finding:</p><pre tabindex="0" aria-label="Full record" class="small">{{$v.JSON}}</pre></details>{{end}}
+  {{end}}
+</aside>{{end}}
+</div>
+{{end}}
 {{end}}

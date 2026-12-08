@@ -33,7 +33,7 @@ func parseTable(b []byte) (console.Table, error) {
 			}
 			if i == 0 {
 				if ts, err := time.Parse(time.RFC3339, v); err == nil {
-					v = ts.UTC().Format("2006-01-02 15:04:05Z")
+					v = ts.UTC().Format(console.TableTime)
 				}
 			}
 			row[i] = v

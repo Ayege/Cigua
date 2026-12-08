@@ -2,6 +2,7 @@ package console
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -41,7 +42,7 @@ type ToolCallsView struct {
 var toolCallSince = []string{"1h", "24h", "7d", "30d"}
 
 func (s *Server) toolCallsPage(r *http.Request, _ *Snapshot, _ user) any {
-	since := r.URL.Query().Get("since")
+	since := r.URL.Query().Get(fieldSince)
 	if !slices.Contains(toolCallSince, since) {
 		since = "24h"
 	}
@@ -50,7 +51,7 @@ func (s *Server) toolCallsPage(r *http.Request, _ *Snapshot, _ user) any {
 		v.Ranges = append(v.Ranges, Link{Label: d, Href: "?since=" + d, Current: d == since})
 	}
 	base := "kind:tool_call since:" + since
-	fields := []string{"tool", "server", "agent", "class", "control", "action", "untrusted", "off_plan"}
+	fields := []string{"tool", "server", "agent", fieldClass, "control", "action", "untrusted", "off_plan"}
 	all, err := s.Data.Facets(r.Context(), Search{Collection: collDecisions, Query: base}, fields)
 	if isNotConfigured(err) {
 		v.Configured = false
@@ -95,7 +96,7 @@ func (s *Server) toolCallsPage(r *http.Request, _ *Snapshot, _ user) any {
 		}
 		return out
 	}
-	v.Classes, v.Controls = facet("class"), facet("control")
+	v.Classes, v.Controls = facet(fieldClass), facet("control")
 	count := func(field, value string) int {
 		for _, c := range all[field] {
 			if c.Value == value {
@@ -135,10 +136,10 @@ func (v RecordView) Heading() string {
 
 // recordColumns are the columns a record page shows, per collection.
 var recordColumns = map[string][]string{
-	collFindings: {"severity", "detection", "category", "action", "source", "owasp", "owasp_2026", "agentic", "atlas", "agent", "route",
-		"tool", "server", "resource_kind", "resource", "location", "model", "score", "coverage", "request", "uid"},
-	collDecisions: {"kind", "action", "control", "agent", "session", "route", "tool", "server", "class", "detection",
-		"coverage", "untrusted", "off_plan", "tainted_arg", "off_allowlist", "grant", "approval", "args_digest", "actor", "request", "uid"},
+	collFindings: {keySeverity, "detection", fieldCategory, "action", "source", "owasp", "owasp_2026", "agentic", "atlas", "agent", "route",
+		"tool", "server", "resource_kind", "resource", "location", "model", "score", "coverage", fieldRequest, "uid"},
+	collDecisions: {"kind", "action", "control", "agent", "session", "route", "tool", "server", fieldClass, "detection",
+		"coverage", "untrusted", "off_plan", "tainted_arg", "off_allowlist", "grant", "approval", "args_digest", "actor", fieldRequest, "uid"},
 }
 
 // fieldDetection is the record column that holds the detection id.
@@ -149,65 +150,75 @@ var uidPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 func (s *Server) recordPage(collection string) func(*http.Request, *Snapshot, user) any {
 	return func(r *http.Request, _ *Snapshot, _ user) any {
-		uid := r.PathValue("uid")
-		if !uidPattern.MatchString(uid) {
-			return notFound{"That is not a record id."}
-		}
-		v := RecordView{Collection: collection, UID: uid}
-		q := "uid:" + uid
-		t, err := s.Data.Search(r.Context(), Search{Collection: collection, Query: q, Columns: recordColumns[collection], Limit: 1, Format: fmtCSV})
-		if isNotConfigured(err) {
-			return notFound{"Records need the findings store (--store-api)."}
-		}
-		if err != nil {
-			v.Error = err.Error()
-			return v
-		}
-		if len(t.Rows) == 0 {
-			return notFound{"No " + strings.TrimSuffix(collection, "s") + " has the id " + uid + "."}
-		}
-		request := ""
-		for i, h := range t.Header {
-			if c := t.Rows[0][i]; c != "" {
-				v.Fields = append(v.Fields, [2]string{h, c})
-				switch h {
-				case "request":
-					request = c
-				case fieldDetection:
-					v.Detection = c
-				case "agent":
-					v.Agent = c
-				}
-			}
-		}
-		rec := map[string]any{}
-		for _, f := range v.Fields {
-			rec[f[0]] = f[1]
-		}
-		format := fmtJSON
-		if collection == collFindings {
-			format = fmtOCSF
-		}
-		if b, _, err := s.Data.Export(r.Context(), Search{Collection: collection, Query: q, Format: format, Limit: 1}); err == nil {
-			var out bytes.Buffer
-			if json.Indent(&out, bytes.TrimSpace(b), "", "  ") == nil {
-				v.JSON = out.String()
-			}
-			// A decision's JSON is Decision's map: every flow fact, where the
-			// columns hold a few.
-			var full map[string]any
-			if collection == collDecisions && json.Unmarshal(bytes.TrimSpace(b), &full) == nil {
-				rec = full
-			}
-		}
-		v.Why = activity.Explain(rec)
-		if request != "" {
-			rq := "request:" + quoteTerm(request)
-			v.Related = append(v.Related, Link{Label: "Decisions of the same request", Href: "/activity" + qset(url.Values{}, "q", rq)},
-				Link{Label: "Findings of the same request", Href: "/findings" + qset(url.Values{}, "q", rq)})
+		v, missing := s.readRecord(r.Context(), collection, r.PathValue("uid"))
+		if missing != "" {
+			return notFound{missing}
 		}
 		return v
 	}
+}
+
+// readRecord reads one record for its page or the side panel of a list.
+// missing says why there is nothing to show (a bad id, no store, no such
+// record); a store error is in v.Error instead.
+func (s *Server) readRecord(ctx context.Context, collection, uid string) (v RecordView, missing string) {
+	if !uidPattern.MatchString(uid) {
+		return v, "That is not a record id."
+	}
+	v = RecordView{Collection: collection, UID: uid}
+	q := "uid:" + uid
+	t, err := s.Data.Search(ctx, Search{Collection: collection, Query: q, Columns: recordColumns[collection], Limit: 1, Format: fmtCSV})
+	if isNotConfigured(err) {
+		return v, "Records need the findings store."
+	}
+	if err != nil {
+		v.Error = err.Error()
+		return v, ""
+	}
+	if len(t.Rows) == 0 {
+		return v, "No " + strings.TrimSuffix(collection, "s") + " has the id " + uid + "."
+	}
+	request := ""
+	for i, h := range t.Header {
+		if c := t.Rows[0][i]; c != "" {
+			v.Fields = append(v.Fields, [2]string{h, c})
+			switch h {
+			case fieldRequest:
+				request = c
+			case fieldDetection:
+				v.Detection = c
+			case "agent":
+				v.Agent = c
+			}
+		}
+	}
+	rec := map[string]any{}
+	for _, f := range v.Fields {
+		rec[f[0]] = f[1]
+	}
+	format := fmtJSON
+	if collection == collFindings {
+		format = fmtOCSF
+	}
+	if b, _, err := s.Data.Export(ctx, Search{Collection: collection, Query: q, Format: format, Limit: 1}); err == nil {
+		var out bytes.Buffer
+		if json.Indent(&out, bytes.TrimSpace(b), "", "  ") == nil {
+			v.JSON = out.String()
+		}
+		// A decision's JSON is Decision's map: every flow fact, where the
+		// columns hold a few.
+		var full map[string]any
+		if collection == collDecisions && json.Unmarshal(bytes.TrimSpace(b), &full) == nil {
+			rec = full
+		}
+	}
+	v.Why = activity.Explain(rec)
+	if request != "" {
+		rq := "request:" + quoteTerm(request)
+		v.Related = append(v.Related, Link{Label: "Decisions of the same request", Href: "/activity" + qset(url.Values{}, "q", rq)},
+			Link{Label: "Findings of the same request", Href: "/findings" + qset(url.Values{}, "q", rq)})
+	}
+	return v, ""
 }
 
 // columnsFor returns the columns to ask for: the saved view's or the

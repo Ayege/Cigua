@@ -184,6 +184,77 @@ func tokenize(s string) ([]token, error) {
 	return out, nil
 }
 
+// QueryTerm is one term of a query as written, before its field is checked
+// against a registry. The console shows each one as a filter chip that can
+// be removed on its own.
+type QueryTerm struct {
+	Neg   bool
+	Field string // "" for free text
+	Op    domain.Op
+	Value string // without quotes
+}
+
+// opText is how each operator is written.
+var opText = map[domain.Op]string{domain.OpEq: ":", domain.OpNe: "!=", domain.OpGe: ">=", domain.OpGt: ">",
+	domain.OpLe: "<=", domain.OpLt: "<", domain.OpContains: "~"}
+
+// OpText is how op is written in a query ("!=", ">=", ":").
+func OpText(op domain.Op) string { return opText[op] }
+
+// SplitQuery splits a query into its terms with the grammar Parse uses, so a
+// term removed from the list leaves a query that parses the same way. It
+// does not check field names.
+func SplitQuery(s string) ([]QueryTerm, error) {
+	toks, err := tokenize(s)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]QueryTerm, 0, len(toks))
+	for _, t := range toks {
+		text, neg := t.text, false
+		if strings.HasPrefix(text, "-") && len(text) > 1 {
+			neg, text = true, text[1:]
+		}
+		field, op, value, ok := splitTerm(text)
+		if t.quoted || !ok {
+			out = append(out, QueryTerm{Value: strings.TrimSpace(t.text)})
+			continue
+		}
+		out = append(out, QueryTerm{Neg: neg, Field: field, Op: op, Value: strings.Trim(value, `"`)})
+	}
+	return out, nil
+}
+
+// String writes the term back in the query language, quoting a value that
+// holds spaces.
+func (t QueryTerm) String() string {
+	quote := func(v string) string {
+		if strings.ContainsAny(v, " \t") {
+			return `"` + strings.ReplaceAll(v, `"`, "") + `"`
+		}
+		return v
+	}
+	if t.Field == "" {
+		return quote(t.Value)
+	}
+	s := t.Field + opText[t.Op] + quote(t.Value)
+	if t.Neg {
+		s = "-" + s
+	}
+	return s
+}
+
+// JoinQuery writes terms back as one query.
+func JoinQuery(ts []QueryTerm) string {
+	parts := make([]string, 0, len(ts))
+	for _, t := range ts {
+		if s := t.String(); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // splitTerm finds the field and operator of a term, or reports free text.
 func splitTerm(t string) (field string, op domain.Op, value string, ok bool) {
 	i := strings.IndexAny(t, ":<>!~=")

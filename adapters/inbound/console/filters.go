@@ -2,6 +2,7 @@ package console
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -14,27 +15,62 @@ import (
 // handler, after the builder the JSON API shares, so the API stays
 // unfiltered and the page and its download always agree.
 
-// FilterSelect is one select of a filter bar.
+// FilterSelect is one field of a filter bar's "+ Filter" menu. Counted is
+// true when each option's Count is how many rows have it.
 type FilterSelect struct {
 	Key, Label string
 	Options    []Option
+	Counted    bool
+	Verbatim   bool // labels are names (agents, tools): shown as they are, not in sentence case
 }
 
-// FilterBar is the filter form of a page: a search box, selects, the
-// active filters as chips and how many rows match.
+// FilterBar is the filter bar of a list page (ADR-0052): default views, a
+// search box, a "+ Filter" menu whose fields take several values and "is
+// not", the active filters as chips, a time range where rows have a time,
+// and how many rows match. Its whole state is in the URL.
 type FilterBar struct {
 	Path        string // the page, for "Clear all"
 	Label       string // what is filtered, for the form's accessible name
 	Placeholder string
+	Noun        string // what a row is, plural ("rules"), for the count
+	NounOne     string // the same, for one row ("rule"); defaults to Noun
 	Query       url.Values
 	Selects     []FilterSelect
 	Chips       []Chip
+	Views       []Link   // default views, shown as tabs
+	Ranges      []Link   // time range presets, when rows have a time
+	Extra       []string // more URL keys the page filters on, kept by its forms
 	Shown       int
 	Total       int
 }
 
 // Active reports whether any filter is set.
 func (f FilterBar) Active() bool { return len(f.Chips) > 0 }
+
+// Count is the bar's count line: "3 calls in all", or "1 of 3 calls in
+// all" when a filter is set. The noun agrees with the total.
+func (f FilterBar) Count() string {
+	n := strconv.Itoa(f.Total)
+	if f.Active() {
+		n = strconv.Itoa(f.Shown) + " of " + n
+	}
+	noun := f.Noun
+	if f.Total == 1 && f.NounOne != "" {
+		noun = f.NounOne
+	}
+	return strings.TrimSpace(n + " " + noun)
+}
+
+// Keep lists the URL keys the bar's forms carry from one submit to the
+// next: the search, each field and its "is not", the sort and the views'
+// own keys.
+func (f FilterBar) Keep() []string {
+	keys := []string{"q"}
+	for _, s := range f.Selects {
+		keys = append(keys, s.Key, "op."+s.Key)
+	}
+	return append(keys, append([]string{"sort", "dir", "watch", fieldSince}, f.Extra...)...)
+}
 
 func newFilterBar(path, label, placeholder string, q url.Values, selects ...FilterSelect) FilterBar {
 	keys := []string{"q"}
@@ -44,17 +80,18 @@ func newFilterBar(path, label, placeholder string, q url.Values, selects ...Filt
 	return FilterBar{Path: path, Label: label, Placeholder: placeholder, Query: q, Selects: selects, Chips: chips(q, keys...)}
 }
 
-// matchAny reports whether ?key= is empty or equals one of values.
+// matchAny reports whether ?key= is unset or matches one of values (or,
+// negated, none of them).
 func matchAny(q url.Values, key string, values []string) bool {
-	if q.Get(key) == "" {
+	set, neg := filterSet(q, key)
+	if len(set) == 0 {
 		return true
 	}
+	hit := false
 	for _, v := range values {
-		if match(q, key, v) {
-			return true
-		}
+		hit = hit || inFold(set, v)
 	}
-	return false
+	return hit != neg
 }
 
 // Query keys and table names used in several places.
@@ -63,6 +100,8 @@ const (
 	keyDefault     = "default"
 	keyTrust       = "trust"
 	tblQuarantines = "quarantines"
+	keyRisk        = "risk"
+	keyState       = "state"
 )
 
 // Values of the state filters.
@@ -89,8 +128,8 @@ func routeProtocols(gp *v1alpha1.GatewayPolicy) []string {
 // FilterRoutes filters routes by ?q= ?protocol= ?risk=.
 func FilterRoutes(v RoutesView, q url.Values) RoutesView {
 	v.Filters = newFilterBar("/routes", "routes", "route, HTTPRoute, profile, risk", q,
-		FilterSelect{"protocol", "Protocol", options(q, "protocol", string(domain.ProtocolLLMChat), string(domain.ProtocolMCP), string(domain.ProtocolA2A))},
-		FilterSelect{"risk", "Risks", options(q, "risk", riskWith, riskNone)})
+		FilterSelect{Key: "protocol", Label: "Protocol", Options: options(q, "protocol", string(domain.ProtocolLLMChat), string(domain.ProtocolMCP), string(domain.ProtocolA2A))},
+		FilterSelect{Key: keyRisk, Label: "Risks", Options: options(q, keyRisk, riskWith, riskNone)})
 	v.Filters.Total = len(v.Routes)
 	var out []Route
 	for _, r := range v.Routes {
@@ -99,7 +138,7 @@ func FilterRoutes(v RoutesView, q url.Values) RoutesView {
 			risk = riskWith
 		}
 		p := r.Policy
-		if matchAny(q, "protocol", routeProtocols(p)) && match(q, "risk", risk) &&
+		if matchAny(q, "protocol", routeProtocols(p)) && match(q, keyRisk, risk) &&
 			contains(q.Get("q"), p.Name, p.Spec.TargetRef, p.Spec.Profile, strings.Join(r.RiskMessages(), " ")) {
 			out = append(out, r)
 		}
@@ -132,13 +171,13 @@ func FilterPlugins(v PluginsView, q url.Values) PluginsView {
 		kinds = append(kinds, r.Plugin.Spec.Kind)
 	}
 	v.Filters = newFilterBar("/plugins", "plugins", "name, image, detection id", q,
-		FilterSelect{"kind", "Kind", options(q, "kind", kinds...)},
-		FilterSelect{"state", "State", options(q, "state", stateReady, stateNotReady, stateUnverif, stateNotPinned)})
+		FilterSelect{Key: "kind", Label: "Kind", Options: options(q, "kind", kinds...)},
+		FilterSelect{Key: keyState, Label: "State", Options: options(q, keyState, stateReady, stateNotReady, stateUnverif, stateNotPinned)})
 	v.Filters.Total = len(v.Plugins)
 	var out []PluginRow
 	for _, r := range v.Plugins {
 		p := r.Plugin
-		if match(q, "kind", p.Spec.Kind) && matchAny(q, "state", pluginStates(r)) &&
+		if match(q, "kind", p.Spec.Kind) && matchAny(q, keyState, pluginStates(r)) &&
 			contains(q.Get("q"), p.Name, p.Namespace, p.Spec.Image, p.Spec.Endpoint, strings.Join(r.IDs, " ")) {
 			out = append(out, r)
 		}
@@ -163,8 +202,8 @@ func FilterAgents(v AgentsView, q url.Values) AgentsView {
 		defs = append(defs, defaultAction(p.Spec.DefaultAction))
 	}
 	v.Filters = newFilterBar("/agents", "agent policies", "policy, agent id, profile, tool, risk", q,
-		FilterSelect{keyDefault, "Default action", options(q, keyDefault, defs...)},
-		FilterSelect{"risk", "Risks", options(q, "risk", riskWith, riskNone)})
+		FilterSelect{Key: keyDefault, Label: "Default action", Options: options(q, keyDefault, defs...)},
+		FilterSelect{Key: keyRisk, Label: "Risks", Options: options(q, keyRisk, riskWith, riskNone)})
 	v.Filters.Total = len(v.Policies)
 	var out []*v1alpha1.AgentPolicy
 	for _, p := range v.Policies {
@@ -178,7 +217,7 @@ func FilterAgents(v AgentsView, q url.Values) AgentsView {
 		if len(rs) > 0 {
 			risk = riskWith
 		}
-		if match(q, keyDefault, defaultAction(p.Spec.DefaultAction)) && match(q, "risk", risk) &&
+		if match(q, keyDefault, defaultAction(p.Spec.DefaultAction)) && match(q, keyRisk, risk) &&
 			contains(q.Get("q"), p.Name, strings.Join(p.Spec.Agents, " "), p.Spec.Profile, strings.Join(tools, " "), strings.Join(riskMessages(rs), " ")) {
 			out = append(out, p)
 		}
@@ -212,7 +251,7 @@ func gateOf(c CampaignDetail) string {
 // FilterCampaigns filters campaigns by ?q= ?gate=.
 func FilterCampaigns(cs []CampaignDetail, q url.Values) CampaignsView {
 	v := CampaignsView{Filters: newFilterBar("/redteam", "campaigns", "name, target, suite", q,
-		FilterSelect{"gate", "Gate", options(q, "gate", gatePassed, gateFailed, gateNotRun)})}
+		FilterSelect{Key: "gate", Label: "Gate", Options: options(q, "gate", gatePassed, gateFailed, gateNotRun)})}
 	v.Filters.Total = len(cs)
 	for _, c := range cs {
 		s := c.Campaign.Spec
@@ -259,53 +298,21 @@ func FilterQuarantines(v QuarantinesView, q url.Values) QuarantinesView {
 	return v
 }
 
-// FilterApprovals filters both lists by ?q= (agent, server, tool, reason,
-// approver) and decided ones by ?status=.
-func FilterApprovals(v ApprovalsView, q url.Values) ApprovalsView {
-	var sts []string
-	for _, a := range v.Decided {
-		sts = append(sts, string(a.Status))
-	}
-	v.Filters = newFilterBar("/approvals", "approvals", "agent, server, tool, approver", q,
-		FilterSelect{"status", "Decision", options(q, "status", sts...)})
-	v.Filters.Total = len(v.Pending) + len(v.Decided)
-	keep := func(a domain.Approval) bool {
-		return contains(q.Get("q"), a.Agent, a.Server, a.Tool, a.Reason, a.Approver, a.ID)
-	}
-	pend := v.Pending[:0:0]
-	if q.Get("status") == "" {
-		for _, a := range v.Pending {
-			if keep(a) {
-				pend = append(pend, a)
-			}
-		}
-	}
-	dec := v.Decided[:0:0]
-	for _, a := range v.Decided {
-		if match(q, "status", string(a.Status)) && keep(a) {
-			dec = append(dec, a)
-		}
-	}
-	v.Pending, v.Decided = pend, dec
-	v.Filters.Shown = len(pend) + len(dec)
-	return v
-}
-
 // FilterAlerts filters rules by ?q= ?state= and suppressions by ?q=.
 func FilterAlerts(v AlertsView, q url.Values) AlertsView {
 	v.Filters = newFilterBar("/alerts", "alert rules and suppressions", "rule, view, query, reason", q,
-		FilterSelect{"state", "Rule state", options(q, "state", stateFiring, "quiet", "never")})
+		FilterSelect{Key: keyState, Label: "Rule state", Options: options(q, keyState, stateFiring, "quiet", "never")})
 	v.Filters.Total = len(v.Rules) + len(v.Active) + len(v.Expired)
 	needle := q.Get("q")
 	rules := v.Rules[:0:0]
 	for _, r := range v.Rules {
-		if match(q, "state", r.State) && contains(needle, r.Name, r.View, r.Query, r.Severity, strings.Join(r.Channels, " ")) {
+		if match(q, keyState, r.State) && contains(needle, r.Name, r.View, r.Query, r.Severity, strings.Join(r.Channels, " ")) {
 			rules = append(rules, r)
 		}
 	}
 	sup := func(xs []Suppression) []Suppression {
 		out := xs[:0:0]
-		if q.Get("state") != "" {
+		if q.Get(keyState) != "" {
 			return out // the state filter is about rules
 		}
 		for _, s := range xs {
@@ -327,7 +334,7 @@ func FilterSupply(v SupplyView, q url.Values) SupplyView {
 		states = append(states, string(t.State))
 	}
 	v.Filters = newFilterBar("/supply-chain", "supply chain", "name, digest, image, rule", q,
-		FilterSelect{keyTrust, "Trust state", options(q, keyTrust, states...)})
+		FilterSelect{Key: keyTrust, Label: "Trust state", Options: options(q, keyTrust, states...)})
 	v.Filters.Total = len(v.Trust) + len(v.Artifacts) + len(v.Malicious) + len(v.Policies) + len(v.AdmissionRows)
 	needle := q.Get("q")
 	trust := v.Trust[:0:0]

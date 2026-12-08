@@ -70,6 +70,7 @@ type Server struct {
 	pages  map[string]*template.Template
 	errorT *template.Template
 	secret []byte // CSRF and flash key, per process
+	nav    navCache
 }
 
 //go:embed templates/*.html
@@ -85,13 +86,13 @@ const (
 
 // page names, their titles and nav groups.
 var pageTitles = map[string]string{
-	"overview": "Overview", "approvals": "Approvals", collFindings: "Findings", "activity": "Activity",
-	"quarantines": "Quarantines & grants", pageAgents: "Agents", "agent": "Agent policy",
-	pageInventory: "Inventory & posture", pageRedteam: "Red teaming", "campaign": "Campaign",
-	pageDetectors: "Detectors & coverage", "detector": "Detection", pageCompliance: "Compliance evidence",
-	pageAudit: "Audit log", "alerts": "Alerts & suppressions", "sources": "Data sources",
+	pageOverview: "Overview", pageApprovals: "Approvals", collFindings: "Findings", pageActivity: "Activity",
+	pageQuarantines: "Access control", pageAgents: "Agents", "agent": "Agent policy",
+	pageInventory: "Inventory", pageRedteam: "Red teaming", "campaign": "Campaign",
+	pageDetectors: "Coverage", "detector": "Detection", pageCompliance: "Compliance",
+	pageAudit: "Audit log", "alerts": "Alerts", "sources": "Settings",
 	"tool-calls": "Tool calls", pageRoutes: "Routes", "route": "Route", pageSupply: "Supply chain", pageIntel: "Threat intel",
-	"plugins": "Plugins", "benchmarks": "Benchmarks", "library": "Attack library", "asset": "AI asset",
+	pagePlugins: "Plugins", pageBenchmarks: "Benchmarks", "library": "Attack library", pageAsset: "AI asset",
 	"finding": "Finding", "decision": "Decision", pageConfirm: "Approve this call?",
 }
 
@@ -103,7 +104,7 @@ var pageTemplate = map[string]string{"finding": "record", "decision": "record"}
 
 // pageHref is the path of a list page.
 func pageHref(name string) string {
-	if name == "overview" {
+	if name == pageOverview {
 		return "/"
 	}
 	return "/" + name
@@ -111,7 +112,7 @@ func pageHref(name string) string {
 
 // navParent highlights the list page of a detail page in the nav.
 var navParent = map[string]string{"agent": pageAgents, "campaign": pageRedteam, "detector": pageDetectors, "route": pageRoutes,
-	"library": pageRedteam, "asset": pageInventory, "finding": collFindings, "decision": "activity", pageConfirm: "approvals"}
+	"library": pageRedteam, pageAsset: pageInventory, "finding": collFindings, "decision": pageActivity, pageConfirm: pageApprovals}
 
 // routes are the GET pages that may be token-exchange redirect targets.
 var routes = []string{"/", "/approvals", "/alerts", "/findings", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
@@ -183,16 +184,41 @@ func New(s *Server) (*Server, error) {
 			}
 			return string(b)
 		},
-		"digest":     func(args map[string]any) string { return app.ArgsDigest(args) },
-		"reasons":    activity.ReasonSentences,
-		"qset":       qset,
-		"exportHref": exportHref,
-		"sortLink":   sortLink,
-		"sortDir":    sortDir,
-		"chips":      chips,
-		"short":      short,
-		"title":      func(name string) string { return pageTitles[name] },
+		"digest":       func(args map[string]any) string { return app.ArgsDigest(args) },
+		"reasons":      activity.ReasonSentences,
+		"qset":         qset,
+		"exportHref":   exportHref,
+		"sortLink":     sortLink,
+		"sortDir":      sortDir,
+		"chips":        chips,
+		"short":        short,
+		"title":        func(name string) string { return pageTitles[name] },
+		"sevKey":       sevKey,
+		"sevLabel":     sevLabel,
+		"severities":   func() []string { return severityKeys },
+		"tone":         tone,
+		"statusLabel":  statusLabel,
+		"agentName":    agentName,
+		"verdictLabel": verdictLabel,
+		"cap":          upperFirst,
+		"segs":         segs,
+		"filterVals":   func(q url.Values, key string) []string { v, _ := filterSet(q, key); return v },
+		"negated":      func(q url.Values, key string) bool { _, n := filterSet(q, key); return n },
+		"hidden":       hiddenFields,
+		"fresh":        func(t time.Time) string { return fresh(s.now().Sub(t)) },
+		"add":          func(a, b int) int { return a + b },
+		"sub":          func(a, b int) int { return a - b },
+		"pctOf": func(n, total int) int {
+			if total <= 0 {
+				return 0
+			}
+			return (n*100 + total/2) / total
+		},
 		"list":       func(v ...any) []any { return v },
+		"joinAnd":    joinAnd,
+		"fieldLabel": fieldLabel,
+		"words":      kindLabel,
+		"classLabel": classLabel,
 		"on":         func(active, name string) bool { return active == name || navParent[active] == name },
 	}
 	s.pages = map[string]*template.Template{}
@@ -264,8 +290,8 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	mux.HandleFunc("GET /{$}", s.page("overview", NeedAll, s.overview))
-	mux.HandleFunc("GET /approvals", s.page("approvals", NeedConfig, s.approvals))
+	mux.HandleFunc("GET /{$}", s.page(pageOverview, NeedAll, s.overview))
+	mux.HandleFunc("GET /approvals", s.page(pageApprovals, NeedConfig, s.approvals))
 	mux.HandleFunc("GET /alerts", s.page("alerts", 0, s.alerts))
 	mux.HandleFunc("GET /search", s.authed(s.globalSearch))
 	mux.HandleFunc("GET /findings/{uid}", s.page("finding", 0, s.recordPage(collFindings)))
@@ -275,21 +301,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /routes/{name}", s.page("route", NeedConfig|NeedScorecards, s.routePage))
 	mux.HandleFunc("GET /supply-chain", s.page(pageSupply, NeedConfig|NeedInventory, s.supplyPage))
 	mux.HandleFunc("GET /intel", s.page(pageIntel, NeedInventory, s.intelPage))
-	mux.HandleFunc("GET /inventory/asset", s.page("asset", NeedConfig|NeedInventory, s.assetPage))
-	mux.HandleFunc("GET /plugins", s.page("plugins", NeedConfig|NeedScorecards, s.pluginsWithShadows))
-	mux.HandleFunc("GET /benchmarks", s.page("benchmarks", NeedScorecards, s.benchPage))
+	mux.HandleFunc("GET /inventory/asset", s.page(pageAsset, NeedConfig|NeedInventory, s.assetPage))
+	mux.HandleFunc("GET /plugins", s.page(pagePlugins, NeedConfig|NeedScorecards, s.pluginsWithShadows))
+	mux.HandleFunc("GET /benchmarks", s.page(pageBenchmarks, NeedScorecards, s.benchPage))
 	mux.HandleFunc("GET /redteam/library", s.page("library", 0, s.libraryPage))
 	mux.HandleFunc("GET /sources", s.page("sources", NeedAll, s.sources))
 	mux.HandleFunc("POST /approvals/{id}/{decision}", s.authed(s.decide))
+	mux.HandleFunc("POST /setup/hide", s.authed(s.hideSetup))
 	mux.HandleFunc("GET /findings", s.page(collFindings, 0, s.findings))
 	mux.HandleFunc("GET /findings/export", s.authed(s.export))
-	mux.HandleFunc("GET /activity", s.page("activity", 0, s.activity))
+	mux.HandleFunc("GET /activity", s.page(pageActivity, 0, s.activity))
 	// Alert links are <link base>/<collection>?q=… (ADR-0030); the decision
 	// log lives at /activity. The target path is fixed: never an open redirect.
 	mux.HandleFunc("GET /decisions", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/activity?"+r.URL.Query().Encode(), http.StatusFound) // #nosec G710 -- fixed path; only the re-encoded query is copied
 	})
-	mux.HandleFunc("GET /quarantines", s.page("quarantines", 0, s.quarantines))
+	mux.HandleFunc("GET /quarantines", s.page(pageQuarantines, 0, s.quarantines))
 	mux.HandleFunc("GET /agents", s.page(pageAgents, NeedConfig|NeedInventory, s.agents))
 	mux.HandleFunc("GET /agents/{name}", s.page("agent", NeedConfig, s.agent))
 	mux.HandleFunc("GET /inventory", s.page(pageInventory, NeedInventory, s.inventory))
@@ -469,6 +496,8 @@ type view struct {
 	Flash                        string
 	Query                        url.Values
 	Parent                       *Link // detail pages: the list page, for the breadcrumb
+	Nav                          []NavGroup
+	Badge                        Badge
 	Body                         any
 }
 
@@ -483,6 +512,9 @@ func (s *Server) page(name string, need Need, body func(*http.Request, *Snapshot
 		snap := s.Data.Snapshot(r.Context(), need)
 		v := view{Title: pageTitles[name], Active: name, Version: s.Version, CSRF: s.csrf(u), User: u, Snap: snap,
 			Flash: s.takeFlash(w, r, u), Query: r.URL.Query()}
+		if !exporting(v.Query) {
+			v.Nav = buildNav(name, s.navCounts(r.Context()))
+		}
 		v.Body = body(r, &v.Snap, u)
 		if nf, ok := v.Body.(notFound); ok {
 			s.fail(w, http.StatusNotFound, "Not found", nf.what)
@@ -507,6 +539,10 @@ func (s *Server) render(w http.ResponseWriter, name string, v view) {
 	if p, ok := navParent[name]; ok {
 		v.Parent = &Link{Label: pageTitles[p], Href: pageHref(p)}
 	}
+	if v.Nav == nil {
+		v.Nav = buildNav(name, NavCounts{})
+	}
+	v.Badge = badge(v.Snap.Mode, v.User)
 	var buf bytes.Buffer
 	if err := s.pages[name].Execute(&buf, v); err != nil {
 		s.Log.Error("console render", "page", name, "err", err)
@@ -535,8 +571,20 @@ func errText(err error) string {
 }
 
 func (s *Server) overview(r *http.Request, snap *Snapshot, _ user) any {
-	o := BuildOverview(s.Catalog, *snap)
+	in, _ := s.Data.Intel(r.Context())
+	o := BuildOverview(s.Catalog, *snap, in.Advisories)
 	l := s.readLive(r.Context())
+	fs, err := s.Data.Facets(r.Context(), Search{Collection: collFindings, Query: "since:" + overviewWindow}, []string{keySeverity})
+	switch {
+	case errors.Is(err, ErrNotConfigured):
+	case err != nil:
+		o.Findings = FindingCounts{Error: err.Error(), Window: overviewWindow}
+	default:
+		o.Findings = buildFindingCounts(fs, overviewWindow)
+	}
+	if c, err := r.Cookie(setupHiddenName); err == nil && c.Value == "1" {
+		o.SetupHidden = true
+	}
 	if l.approvalsErr == nil {
 		o.Pending = len(BuildApprovals(l.approvals).Pending)
 	}
@@ -549,7 +597,23 @@ func (s *Server) overview(r *http.Request, snap *Snapshot, _ user) any {
 	o.Unpolicied = len(BuildAgents(*snap).Unpolicied)
 	o.Setup, o.Connected, o.SetupTotal = BuildSetup(s.Data.Sources())
 	o.Attention = BuildAttention(o, *snap, l, s.now())
+	o.AllClear = allClear(o)
 	return o
+}
+
+// setupHiddenName is the cookie that hides the overview's setup strip. It
+// holds no secret; Settings lists every source either way.
+const setupHiddenName = "cigua_setup_hidden"
+
+// hideSetup hides the setup strip for a year (POST, CSRF-checked).
+func (s *Server) hideSetup(w http.ResponseWriter, r *http.Request, u user) {
+	if !s.checkCSRF(r, u) {
+		s.fail(w, http.StatusForbidden, "Request refused", "The form expired or came from another site. Reload the page and try again.")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: setupHiddenName, Value: "1", Path: "/", MaxAge: 365 * 24 * 3600,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) detectors(r *http.Request, snap *Snapshot, _ user) any {
@@ -571,19 +635,17 @@ func (s *Server) coverageJSON(w http.ResponseWriter, r *http.Request) {
 		"counts": c.Counts, "rows": c.Rows})
 }
 
-func (s *Server) approvals(r *http.Request, snap *Snapshot, _ user) any {
+func (s *Server) approvals(r *http.Request, snap *Snapshot, u user) any {
 	as, err := s.Data.Approvals(r.Context())
 	if errors.Is(err, ErrNotConfigured) {
 		return ApprovalsView{}
 	}
-	v := FilterApprovals(BuildApprovals(as), r.URL.Query())
-	v.Error = errText(err)
-	v.Privileged = map[string]bool{}
-	for _, a := range v.Pending {
-		if privilegedCall(snap.AgentPolicies, a) {
-			v.Privileged[a.ID] = true
-		}
+	classes := map[string]string{}
+	for _, a := range as {
+		classes[a.ID] = toolClass(snap.AgentPolicies, a)
 	}
+	v := FilterApprovals(BuildApprovals(as), r.URL.Query(), classes, u.Name, s.now())
+	v.Error = errText(err)
 	return v
 }
 

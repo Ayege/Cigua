@@ -243,7 +243,7 @@ func (v AlertsView) Tables() []ExportTable {
 // Tables implements tabular.
 func (v ToolCallsView) Tables() []ExportTable {
 	rows := func(name string, rs []ToolRow) ExportTable {
-		t := ExportTable{Name: name, Header: []string{strings.TrimSuffix(name, "s"), "calls", "blocked", "approval", "since"}}
+		t := ExportTable{Name: name, Header: []string{strings.TrimSuffix(name, "s"), "calls", "blocked", "approval", fieldSince}}
 		for _, r := range rs {
 			t.Rows = append(t.Rows, []string{r.Name, strconv.Itoa(r.Total), strconv.Itoa(r.Blocked), strconv.Itoa(r.Approval), v.Since})
 		}

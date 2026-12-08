@@ -88,7 +88,7 @@ func TestApprovalsWatchReloadsOnlyWhenNothingWaits(t *testing.T) {
 	}
 	// A call is waiting: a reload would wipe a half-typed reason.
 	b := do(h, "GET", "/approvals?watch=1", nil, hdr).Body.String()
-	if strings.Contains(b, meta) || !strings.Contains(b, "paused while a call is waiting") || !strings.Contains(b, `name="watch" value="1"`) {
+	if strings.Contains(b, meta) || !strings.Contains(b, "Reloading pauses while a call waits") || !strings.Contains(b, `name="watch" value="1"`) {
 		t.Fatal("watch mode must pause while a call waits and travel with the form")
 	}
 	if loc, _ := flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {s.csrf(user{Name: "local"})}, "watch": {"1"}}); loc != "/approvals?watch=1" {
@@ -157,7 +157,7 @@ func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
 	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Server: "billing", Tool: "refund", Class: "privileged"}, {Tool: "*", Class: "read"}}
 	s, h, hdr := local(t, d)
 	csrf := s.csrf(user{Name: "local"})
-	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); !strings.Contains(b, "approving asks you to confirm") {
+	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); !strings.Contains(b, `<span class="status t-warn">Privileged tool</span>`) || !strings.Contains(b, "Review and approve</button>") {
 		t.Fatal("the card must say a confirm step follows")
 	}
 	w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {csrf}, "reason": {"ticket 42"}}, hdr)

@@ -75,8 +75,11 @@ type Coverage struct {
 	Counts map[string]int `json:"counts"`
 }
 
-// resultFail is the PolicyReport result for a failed check.
-const resultFail = "fail"
+// PolicyReport results the console treats specially.
+const (
+	resultFail = "fail"
+	resultWarn = "warn"
+)
 
 // meets reports whether a score reaches the target of its id's category.
 func meets(d domain.DetectionScore) bool {
@@ -163,7 +166,7 @@ func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
 		cov.Rows = append(cov.Rows, row)
 	}
 	order := map[string]int{StatusBelow: 0, StatusUnmeasured: 1, StatusMeets: 2, StatusDeterministic: 3}
-	sev := map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+	sev := map[string]int{sevCritical: 0, sevHigh: 1, sevMedium: 2, sevLow: 3, sevInfo: 4}
 	sort.SliceStable(cov.Rows, func(i, j int) bool {
 		a, b := cov.Rows[i], cov.Rows[j]
 		if order[a.Status] != order[b.Status] {
@@ -194,7 +197,7 @@ type CoverageList struct {
 	Query                        url.Values
 }
 
-var sevRank = map[string]int{"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+var sevRank = map[string]int{sevCritical: 4, sevHigh: 3, sevMedium: 2, sevLow: 1, sevInfo: 0}
 
 // BuildCoverageList filters the coverage rows by ?status= ?category=
 // ?severity= ?q= and sorts by ?sort=.
@@ -205,21 +208,21 @@ func BuildCoverageList(cat *domain.Catalog, snap Snapshot, q url.Values) Coverag
 		cats = append(cats, r.Category)
 	}
 	l.Status = options(q, "status", StatusBelow, StatusUnmeasured, StatusMeets, StatusDeterministic)
-	l.Category = options(q, "category", cats...)
-	l.Severities = options(q, "severity", "critical", "high", "medium", "low", "info")
+	l.Category = options(q, fieldCategory, cats...)
+	l.Severities = options(q, keySeverity, severityKeys...)
 	var rows []CoverageRow
 	for _, r := range l.Rows {
-		if match(q, "status", r.Status) && match(q, "category", r.Category) && match(q, "severity", r.Severity) &&
+		if match(q, "status", r.Status) && match(q, fieldCategory, r.Category) && match(q, keySeverity, r.Severity) &&
 			contains(q.Get("q"), r.ID, r.Title, r.Detector, r.Suite) {
 			rows = append(rows, r)
 		}
 	}
 	sortRows(rows, q, map[string]func(a, b CoverageRow) bool{
-		"id":       func(a, b CoverageRow) bool { return a.ID < b.ID },
-		"severity": func(a, b CoverageRow) bool { return sevRank[a.Severity] > sevRank[b.Severity] },
-		"status":   func(a, b CoverageRow) bool { return a.Status < b.Status },
-		"f1":       func(a, b CoverageRow) bool { return a.F1 < b.F1 },
-		"fpr":      func(a, b CoverageRow) bool { return a.FPR < b.FPR },
+		"id":        func(a, b CoverageRow) bool { return a.ID < b.ID },
+		keySeverity: func(a, b CoverageRow) bool { return sevRank[a.Severity] > sevRank[b.Severity] },
+		"status":    func(a, b CoverageRow) bool { return a.Status < b.Status },
+		"f1":        func(a, b CoverageRow) bool { return a.F1 < b.F1 },
+		"fpr":       func(a, b CoverageRow) bool { return a.FPR < b.FPR },
 	})
 	l.Shown, l.Pager = paginate(rows, q, PageSize)
 	return l
@@ -305,62 +308,12 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	return d, true
 }
 
-// Overview is the landing page.
-type Overview struct {
-	Coverage     Coverage
-	Failing      []ReportResult // first failing posture results
-	FailingTotal int
-	LatestRisk   *int
-	LatestPassed *bool
-	BlockRate    float64 // share of verdicts that blocked (with metrics)
-	Total        float64
-	Hourly       []Bar
-	Pending      int // -1: approvals not configured or unreachable
-	Quarantined  int // -1: unknown
-	Firing       int // alert rules firing; -1: unknown
-	Unpolicied   int // inventoried agents without an AgentPolicy
-	Attention    []Attention
-	Setup        []Source // sources still to connect (setup checklist)
-	Connected    int
-	SetupTotal   int
-}
-
 // Bar is one bar of a no-JavaScript chart: Level is a height step 0..10
 // (CSS classes, since the CSP forbids inline styles).
 type Bar struct {
 	Label          string
 	Total, Blocked float64
 	Level, Block   int
-}
-
-// BuildOverview summarizes the snapshot.
-func BuildOverview(cat *domain.Catalog, snap Snapshot) Overview {
-	o := Overview{Coverage: BuildCoverage(cat, snap), Pending: -1, Quarantined: -1, Firing: -1}
-	for _, f := range snap.Findings {
-		if f.Result == resultFail {
-			o.FailingTotal++
-			if len(o.Failing) < 6 {
-				o.Failing = append(o.Failing, f)
-			}
-		}
-	}
-	var last time.Time
-	for _, c := range snap.Campaigns {
-		if c.Status.LastRun != nil && c.Status.LastRun.After(last) {
-			last = c.Status.LastRun.Time
-			o.LatestRisk, o.LatestPassed = c.Status.RiskScore, c.Status.Passed
-		}
-	}
-	if m := snap.Metrics; m != nil {
-		for _, v := range m.Verdicts {
-			o.Total += v
-		}
-		if o.Total > 0 {
-			o.BlockRate = m.Verdicts["block"] / o.Total
-		}
-		o.Hourly = bars(m.Hourly)
-	}
-	return o
 }
 
 func bars(bs []Bucket) []Bar {
@@ -391,7 +344,10 @@ func level(f float64) int {
 // ApprovalsView splits approvals into pending and recently decided.
 type ApprovalsView struct {
 	Pending, Decided []domain.Approval
-	Privileged       map[string]bool // pending ids whose tool is classed privileged: approving asks to confirm
+	Held             []Held     // the queue: Pending as the page shows it
+	Decisions        []Decision // Decided with who decided and why
+	Waiting          int        // calls waiting before filters
+	Next             string     // time left on the most urgent call, before filters
 	Configured       bool
 	Error            string
 	Filters          FilterBar
@@ -642,7 +598,7 @@ func BuildInventory(snap Snapshot, q url.Values, now time.Time) InventoryView {
 		if f.Result == resultFail {
 			v.FailTotal++
 		}
-		if match(q, "result", f.Result) && match(q, "severity", f.Severity) &&
+		if match(q, "result", f.Result) && match(q, keySeverity, f.Severity) &&
 			contains(q.Get("q"), f.Policy, f.Rule, f.Resource, f.Message, f.Namespace) {
 			fs = append(fs, f)
 		}
@@ -668,8 +624,8 @@ func BuildInventory(snap Snapshot, q url.Values, now time.Time) InventoryView {
 		v.FindingPager.Next = qset(q, "fpage", strconv.Itoa(v.FindingPager.Page+1))
 	}
 	v.Kinds = options(q, "kind", kinds...)
-	v.Results = options(q, "result", resultFail, "warn", "error", "pass", "skip")
-	v.Severities = options(q, "severity", "critical", "high", "medium", "low", "info")
+	v.Results = options(q, "result", resultFail, resultWarn, "error", "pass", "skip")
+	v.Severities = options(q, keySeverity, severityKeys...)
 	return v
 }
 

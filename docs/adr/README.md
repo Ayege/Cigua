@@ -55,6 +55,7 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0049](0049-reasoning-items-bound-to-session.md) | Encrypted reasoning items are bound to the agent, session and model | Accepted |
 | [0050](0050-pickle-scanner-licences.md) | Pickle scanner licences | Accepted |
 | [0051](0051-campaign-images-and-namespaces.md) | Campaign images and namespaces: listed images by digest, listed namespaces, no token | Accepted |
+| [0052](0052-console-information-architecture.md) | Console information architecture and design system: one question per page, grouped navigation, shared components | Accepted |
 | [0066](0066-v1-crds.md) | The `v1` CRDs keep the `v1beta1` schema (strategy None); the conversion webhook design for the first schema that differs | Accepted (plan; not built) |
 | [0072](0072-structured-values-in-one-scan.md) | The strings of a structured value in one scan (`/v1/scan` `parts`) | Accepted |
 | [0073](0073-kubescape-posture-reports.md) | Kubescape reports as a Kubernetes hardening posture source (CNCF Incubating, read out of process, off by default) | Accepted |

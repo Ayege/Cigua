@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -110,10 +111,10 @@ func TestPageFilters(t *testing.T) {
 		t.Fatal("gate passed")
 	}
 	av := BuildApprovals(f.approvals)
-	if v := FilterApprovals(av, q("status=used")); len(v.Pending) != 0 || len(v.Decided) != 1 {
+	if v := FilterApprovals(av, q("status=used"), nil, "", time.Now()); len(v.Pending) != 0 || len(v.Decided) != 1 {
 		t.Fatalf("decision filter shows decided only: %d %d", len(v.Pending), len(v.Decided))
 	}
-	if v := FilterApprovals(av, q("q=refund")); len(v.Pending) != 1 || len(v.Decided) != 1 {
+	if v := FilterApprovals(av, q("q=refund"), nil, "", time.Now()); len(v.Pending) != 1 || len(v.Decided) != 1 {
 		t.Fatal("search covers both lists")
 	}
 	if v := FilterAgents(BuildAgents(snap), q("q=spiffe://x/a")); len(v.Policies) != 1 {
@@ -134,7 +135,7 @@ func TestFilteredPagesRender(t *testing.T) {
 		"/approvals?status=denied":    "No waiting call matches these filters",
 		"/alerts?state=never":         "No rule matches these filters",
 		"/supply-chain?trust=revoked": "evil-skill",
-		"/quarantines?q=nobody":       "Filter quarantines and grants",
+		"/quarantines?q=nobody":       "Search quarantines and grants",
 		"/inventory":                  "format=csv&amp;table=assets",
 		"/routes":                     "format=json&amp;table=routes",
 	} {
