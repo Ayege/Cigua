@@ -6,17 +6,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/flowstore/jetstream"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
-// flowStoreOptions are the -flow-store flags.
+// flowStoreOptions are the -flow-store flags, with the flow and plan bounds
+// the buckets are sized by.
 type flowStoreOptions struct {
 	Backend, URL, Bucket, CredsDir, KeysDir string
 	Replicas                                int
 	MaxBytes                                int64
-	MaxSessions, MaxValues                  int
+	MaxSessions, MaxValues, MaxPlans        int
+	PlanTTL                                 time.Duration
 }
 
 // flowStores builds the flow-state backend (ADR-0040, ADR-0041). "memory"
@@ -39,8 +42,8 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 		return nil, nil, err
 	}
 	cfg := jetstream.Config{URL: o.URL, Bucket: o.Bucket, Replicas: o.Replicas, Keys: keys,
-		LabelTTL: wiring.FlowTTL, PlanTTL: wiring.PlanTTL, MaxBytes: o.MaxBytes,
-		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues}
+		LabelTTL: wiring.FlowTTL, PlanTTL: o.PlanTTL, MaxBytes: o.MaxBytes,
+		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans}
 	if o.CredsDir != "" {
 		cfg.CredsFile = existing(filepath.Join(o.CredsDir, "nats.creds"))
 		cfg.CAFile = existing(filepath.Join(o.CredsDir, "ca.crt"))

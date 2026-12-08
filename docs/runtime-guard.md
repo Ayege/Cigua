@@ -422,6 +422,11 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   `-flow-store-keys`, `-flow-store-creds`, `-flow-store-bucket`,
   `-flow-store-replicas`, `-flow-store-max-bytes`; [ADR-0041](adr/0041-shared-flow-state.md),
   [operations](operations.md#flow-state-across-replicas-nats-jetstream)).
+- Task plans (B79): `-plan-ttl` (default 8h), `-plan-max` (default 10,000
+  live plans; a full registry refuses a new plan, no live plan is evicted)
+  and `-plan-max-per-agent` (default 1,000), chart `guard.plans`. With
+  `-flow-store=jetstream` the plan bucket is sized by `-plan-ttl` and its
+  index by `-plan-max`, so every replica must use the same values.
 - A2A ids per replica (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
   a context or task id belongs to the identity that first used it, and
   another identity's use is blocked as `CG-AG-005`. `-a2a-bind` (default

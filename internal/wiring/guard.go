@@ -111,6 +111,14 @@ type GuardOptions struct {
 	// Audit is the Phase 20 audit log the Scan API writes; quarantine
 	// releases by expiry are recorded in it too (B82). Nil: none.
 	Audit ports.Auditor
+	// PlanTTL is how long a task plan lives (default app.DefaultPlanTTL).
+	// PlanMax bounds the live plans (default app.DefaultMaxPlans; a
+	// registry full of live plans refuses a new one, no live plan is
+	// evicted) and PlanMaxPerAgent those of one agent identity (default
+	// app.DefaultMaxPlansPerAgent). A shared plan store must be opened
+	// with the same TTL and PlanMax (B79).
+	PlanTTL                  time.Duration
+	PlanMax, PlanMaxPerAgent int
 	// FlowStores, when set, replaces process memory for flow state and plans
 	// with stores every replica shares (cigua-guard -flow-store=jetstream,
 	// ADR-0041). Those stores key the value hashes with the deployment's
@@ -133,12 +141,10 @@ type FlowStores struct {
 	Plans      ports.PlanStore
 }
 
-// FlowTTL is how long a provenance label lives after its last content, and
-// PlanTTL how long a plan lives; a shared store sizes its buckets by them.
-const (
-	FlowTTL = 30 * time.Minute
-	PlanTTL = 8 * time.Hour
-)
+// FlowTTL is how long a provenance label lives after its last content; a
+// shared store sizes its flow bucket by it (and its plan bucket by
+// GuardOptions.PlanTTL).
+const FlowTTL = 30 * time.Minute
 
 // Guard is a built runtime guard.
 type Guard struct {
@@ -378,8 +384,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	inspect.Flow = &app.ProvenanceTracker{Store: prov, Clock: sys.Clock{}, Key: flowKey, TTL: FlowTTL}
 	tools := &app.DecideToolCall{Policy: pol, Inspect: inspect,
-		Plans: &app.PlanRegistry{Store: plans, Clock: sys.Clock{}, Decisions: decisions, TTL: PlanTTL},
-		Flow:  inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
+		Plans: &app.PlanRegistry{Store: plans, Clock: sys.Clock{}, Decisions: decisions,
+			TTL: o.PlanTTL, MaxPlans: o.PlanMax, MaxPlansPerAgent: o.PlanMaxPerAgent},
+		Flow: inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
 		Decisions: decisions}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions, Audit: o.Audit}

@@ -3,12 +3,14 @@ package wiring
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
@@ -268,7 +270,7 @@ func TestSharedFlowStores(t *testing.T) {
 	}
 	defer g.Close()
 	f := g.Inspect.Flow
-	if f.Store != prov || g.ToolCalls.Plans.Store != plans || f.Key != nil || f.TTL != FlowTTL || g.ToolCalls.Plans.TTL != PlanTTL {
+	if f.Store != prov || g.ToolCalls.Plans.Store != plans || f.Key != nil || f.TTL != FlowTTL {
 		t.Fatalf("shared stores not wired: %+v", f)
 	}
 	mem, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true})
@@ -278,5 +280,30 @@ func TestSharedFlowStores(t *testing.T) {
 	defer mem.Close()
 	if _, ok := mem.Inspect.Flow.Store.(*flowstore.Provenance); !ok || len(mem.Inspect.Flow.Key) != 32 {
 		t.Fatal("the memory store keeps a per-process key")
+	}
+}
+
+// The plan registry's bounds and TTL come from the options (B79), not only
+// the defaults: one agent past its own bound is refused, and the plan lives
+// for the TTL given.
+func TestPlanLimitsAreOptions(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "plugins.yaml")
+	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
+	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
+		PlanTTL: time.Hour, PlanMax: 5, PlanMaxPerAgent: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	plans := g.ToolCalls.Plans
+	p, err := plans.Submit(context.Background(), domain.Plan{Agent: "spiffe://a/b", Session: "s1", Tools: []string{"crm/*"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.ExpiresAt.Sub(p.Submitted); got != time.Hour {
+		t.Fatalf("plan lives %s, want the option's 1h", got)
+	}
+	if _, err := plans.Submit(context.Background(), domain.Plan{Agent: "spiffe://a/b", Session: "s2", Tools: []string{"crm/*"}}, ""); !errors.Is(err, app.ErrPlanLimit) {
+		t.Fatalf("a second live plan past PlanMaxPerAgent=1: %v, want ErrPlanLimit", err)
 	}
 }

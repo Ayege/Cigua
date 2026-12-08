@@ -17,19 +17,28 @@ import (
 type PlanRegistry struct {
 	Store ports.PlanStore
 	Clock ports.Clock
-	TTL   time.Duration // default 8h
-	// MaxPlans bounds the store (default 10000). Expired plans make room; a
-	// live plan is never evicted: a store full of live plans refuses the
-	// new one (ErrPlansFull).
+	TTL   time.Duration // default DefaultPlanTTL
+	// MaxPlans bounds the store (default DefaultMaxPlans). Expired plans
+	// make room; a live plan is never evicted: a store full of live plans
+	// refuses the new one (ErrPlansFull).
 	MaxPlans int
 	// MaxPlansPerAgent caps the live plans of one agent identity (default
-	// 1000), so one agent cannot fill the store (ErrPlanLimit).
+	// DefaultMaxPlansPerAgent), so one agent cannot fill the store
+	// (ErrPlanLimit).
 	MaxPlansPerAgent int
 	// Decisions records plan submissions (ADR-0029). Optional.
 	Decisions *DecisionLog
 	// OnError is called with "submit" or "get" when the store fails.
 	OnError func(op string)
 }
+
+// Plan registry defaults (cigua-guard -plan-ttl, -plan-max and
+// -plan-max-per-agent).
+const (
+	DefaultPlanTTL          = 8 * time.Hour
+	DefaultMaxPlans         = 10000
+	DefaultMaxPlansPerAgent = 1000
+)
 
 // Plan errors.
 var (
@@ -61,8 +70,8 @@ func (r *PlanRegistry) Submit(ctx context.Context, p domain.Plan, replacedBy str
 		return p, ErrPlanEmpty
 	}
 	now := r.Clock.Now()
-	p.Submitted, p.ExpiresAt, p.ReplacedBy = now, now.Add(positive(r.TTL, 8*time.Hour)), replacedBy
-	lim := ports.PlanLimits{Max: positive(r.MaxPlans, 10000), PerAgent: positive(r.MaxPlansPerAgent, 1000)}
+	p.Submitted, p.ExpiresAt, p.ReplacedBy = now, now.Add(positive(r.TTL, DefaultPlanTTL)), replacedBy
+	lim := ports.PlanLimits{Max: positive(r.MaxPlans, DefaultMaxPlans), PerAgent: positive(r.MaxPlansPerAgent, DefaultMaxPlansPerAgent)}
 	var got domain.Plan
 	var err error
 	if replacedBy == "" {
