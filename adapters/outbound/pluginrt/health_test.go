@@ -78,7 +78,7 @@ func TestHungPluginDegradesOnItsDeadline(t *testing.T) {
 	g, srv := hungDetector(t)
 	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
 	for i := 0; i < 2; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond) // the per-detector deadline
+		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 20*time.Millisecond)
 		_, err := g.Detect(ctx, "h", c)
 		cancel()
 		if status.Code(err) != codes.DeadlineExceeded {
@@ -118,7 +118,7 @@ func TestReplyAfterDeadlineIsATimeout(t *testing.T) {
 	}
 	c := domain.Content{Direction: domain.DirectionToolCall, Body: []byte("x")}
 	for i := 0; i < 2; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 10*time.Millisecond)
 		_, err := g.Detect(ctx, "late", c)
 		cancel()
 		if status.Code(err) != codes.DeadlineExceeded {
@@ -150,6 +150,39 @@ func TestCallerCancellationDoesNotDegradePlugin(t *testing.T) {
 	}
 	if d := g.Degraded(); len(d) != 0 {
 		t.Fatalf("cancelled calls degraded the plugin: %v", d)
+	}
+}
+
+// A deadline of the caller's that ends before the detector's own says
+// nothing about the plugin (B85): a request deadline on the guard path, or
+// a `cigua bench` timeout, which sets no detector deadline. Only a timeout
+// at the detector's own deadline (ports.WithDetectorDeadline) counts.
+func TestCallerDeadlineDoesNotDegradePlugin(t *testing.T) {
+	g, srv := hungDetector(t)
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	for i := 0; i < 4; i++ {
+		request, done := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		ctx, cancel := ports.WithDetectorDeadline(request, time.Minute)
+		_, err := g.Detect(ctx, "h", c)
+		cancel()
+		done()
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("call %d: want a deadline error, got %v", i, err)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		bench, done := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		_, err := g.Detect(bench, "h", c)
+		done()
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("bench call %d: want a deadline error, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("deadlines of the caller's degraded the plugin: %v", d)
+	}
+	if n := len(srv.entered); n != 8 {
+		t.Fatalf("%d calls reached the plugin, want 8", n)
 	}
 }
 
@@ -205,7 +238,7 @@ func TestOversizedTimeoutsDoNotDegrade(t *testing.T) {
 	t.Cleanup(g.Close)
 	g.health.DegradeAfter = 2
 	call := func(body string) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 20*time.Millisecond)
 		defer cancel()
 		_, err := g.Detect(ctx, "h", domain.Content{Direction: domain.DirectionPrompt, Body: []byte(body)})
 		return err
@@ -300,7 +333,7 @@ func TestDescribeDeclaresTheInputBudget(t *testing.T) {
 	t.Cleanup(g.Close)
 	g.health.DegradeAfter = 2
 	call := func(body string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 20*time.Millisecond)
 		defer cancel()
 		_, _ = g.Detect(ctx, "h", domain.Content{Direction: domain.DirectionPrompt, Body: []byte(body)})
 	}

@@ -49,7 +49,21 @@ func (r DetectResult) Partial() bool { return len(r.Unchecked) > 0 || len(r.Unin
 // local processes/containers in CLI mode or as Pods in the cluster.
 type DetectorRunner interface {
 	Detectors() []DetectorRef
+	// Detect runs one detector. A runner counts a timeout against the
+	// plugin's health (ADR-0019) only when ctx ended at the detector's own
+	// deadline (WithDetectorDeadline), never at a deadline of the caller's.
 	Detect(ctx context.Context, detector string, c domain.Content) (DetectResult, error)
+}
+
+// ErrDetectorDeadline is the cause of a context that ended at the
+// detector's own deadline (B85).
+var ErrDetectorDeadline = errors.New("detector deadline")
+
+// WithDetectorDeadline bounds a Detect call by the detector's deadline d.
+// A deadline of ctx that ends first is the caller's: a DetectorRunner does
+// not hold that timeout against the plugin.
+func WithDetectorDeadline(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, d, ErrDetectorDeadline)
 }
 
 // ScanTarget is something a batch scanner inspects.

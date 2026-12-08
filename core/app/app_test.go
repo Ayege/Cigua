@@ -134,6 +134,38 @@ func TestInspectContent(t *testing.T) {
 	}
 }
 
+// The per-detector deadline is marked as the detector's own, so a runner can
+// tell it from a deadline of the caller's request (B85): only the first says
+// anything about the plugin's health.
+func TestDetectorDeadlineIsTheDetectors(t *testing.T) {
+	causes := make(chan error, 2)
+	wait := func(ctx context.Context, _ domain.Content) (ports.DetectResult, error) {
+		<-ctx.Done()
+		causes <- context.Cause(ctx)
+		return ports.DetectResult{}, ctx.Err()
+	}
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "hung"}}, Funcs: map[string]fakes.DetectorFunc{"hung": wait}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+	uc, _ := newInspect(t, det, pol)
+	uc.NoNormalize = true // one detector call per inspection
+	p := domain.DefaultProfile()
+	p.DetectorTimeout = 20 * time.Millisecond
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	if _, err := uc.Inspect(context.Background(), p, c); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-causes; !errors.Is(got, ports.ErrDetectorDeadline) {
+		t.Fatalf("the detector deadline ended the call with cause %v, want ports.ErrDetectorDeadline", got)
+	}
+	request, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	p.DetectorTimeout = time.Minute
+	_, _ = uc.Inspect(request, p, c)
+	if got := <-causes; errors.Is(got, ports.ErrDetectorDeadline) {
+		t.Fatal("a request deadline that ended first was taken for the detector's")
+	}
+}
+
 // steppingClock is a clock that a fake detector moves forward.
 type steppingClock struct {
 	mu sync.Mutex
