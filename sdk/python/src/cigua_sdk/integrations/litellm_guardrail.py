@@ -89,9 +89,9 @@ def _event(chunk: Any) -> str:
 class CiguaGuardrail(CustomGuardrail):
     def __init__(self, api_base: str | None = None, api_key: str | None = None, max_concurrency: int = 8,
                  max_stream_bytes: int = 4 << 20, agent: str = "", route: str = "", **kwargs: Any):
-        # max_concurrency is accepted for configs written for earlier versions,
-        # which scanned each text on its own: a call is now one request.
-        self.max_concurrency = max_concurrency
+        # max_concurrency is accepted, and ignored, for configs written for
+        # earlier versions, which scanned each text on its own: a call is now
+        # one request.
         self.max_stream_bytes = max_stream_bytes
         self.client = CiguaScan(api_base or os.environ.get("CIGUA_API", "http://localhost:8080"),
                                 api_key=api_key or os.environ.get("CIGUA_API_KEY"), agent=agent, route=route)

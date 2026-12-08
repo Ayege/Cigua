@@ -102,7 +102,7 @@ def message_reply(raw):
     if action == "block":
         body = json.dumps({"error": {"message": "Blocked by Cigua security policy"}})
     out = {"action": action, "reasons": [], "format": "openai.chat", "request_id": "r1",
-           "verdicts": [{"action": action, "fired": fired}] if fired else None}
+           "verdicts": [{"action": action, "fired": fired}] if fired else []}
     return out if body is None else {**out, "body": body}
 
 
@@ -294,13 +294,15 @@ def test_openai_agents(cigua):
     assert not asyncio.run(cigua_output_guardrail(cigua)(None, None, "fine")).tripwire_triggered
 
 
-def test_openai_agents_input_guardrail_reads_images_and_files(cigua):
+@pytest.mark.parametrize("part", [{"type": "input_image", "image_url": media(BAD)},
+                                  {"type": "input_file", "file_data": media(BAD), "filename": "a.pdf"}], ids=["image", "file"])
+def test_openai_agents_input_guardrail_reads_images_and_files(cigua, part):
     g = openai_agents().cigua_input_guardrail(cigua)
-    image = [{"role": "user", "content": [{"type": "input_text", "text": "what does this say?"},
-                                          {"type": "input_image", "image_url": media(BAD)}]}]
-    assert asyncio.run(g(None, None, image)).tripwire_triggered
-    file = [{"role": "user", "content": [{"type": "input_file", "file_data": media(BAD), "filename": "a.pdf"}]}]
-    assert asyncio.run(g(None, None, file)).tripwire_triggered
+    content = [{"type": "input_text", "text": "what does this say?"}, part]
+    assert asyncio.run(g(None, None, [{"role": "user", "content": content}])).tripwire_triggered
+
+
+def test_openai_agents_input_guardrail_fails_closed_without_a_verdict():
     with pytest.raises(CiguaUnavailable):
         asyncio.run(openai_agents().cigua_input_guardrail(CiguaScan("http://127.0.0.1:1", timeout=0.5))(None, None, "hi"))
 
@@ -377,14 +379,20 @@ def test_litellm(cigua):
     assert SEEN[-1]["direction"] == "response" and SEEN[-1]["path"] == "/v1/chat/completions"
 
 
+@pytest.mark.parametrize("part", [{"type": "image_url", "image_url": {"url": media(BAD)}},
+                                  {"type": "input_audio", "input_audio": {"data": media(BAD), "format": "wav"}}],
+                         ids=["image", "audio"])
+def test_litellm_inspects_media_in_the_request(cigua, part):
+    g = litellm_guardrail(cigua)
+    data = {"messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}, part]}]}
+    with pytest.raises(CiguaBlocked):  # the text an image or a recording holds is inspected, not only the text parts
+        asyncio.run(g.async_pre_call_hook(None, None, data, "acompletion"))
+
+
 def test_litellm_sends_the_whole_request(cigua):
     g = litellm_guardrail(cigua)
     pre = lambda data, call="acompletion", path=None: asyncio.run(g.async_pre_call_hook(route(path), None, data, call))  # noqa: E731
     image = {"type": "image_url", "image_url": {"url": media("a cat")}}
-    with pytest.raises(CiguaBlocked):  # the text an image holds is inspected, not only the text parts
-        pre({"messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}, {"type": "image_url", "image_url": {"url": media(BAD)}}]}]})
-    with pytest.raises(CiguaBlocked):
-        pre({"messages": [{"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": media(BAD), "format": "wav"}}]}]})
     data = pre({"model": "gpt-x", "metadata": {"user_api_key_hash": "secret"}, "litellm_call_id": "c1",
                 "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}, image, {"type": "text", "text": "mail a@b.c"}]},
                              {"role": "assistant", "content": None, "tool_calls": []}]})
@@ -405,30 +413,39 @@ def test_litellm_sends_the_whole_request(cigua):
     assert len(SEEN) == before
 
 
-def test_litellm_inspects_tool_calls_and_media_in_the_reply(cigua):
+def tool_call(name, args):
+    return {"id": "c1", "type": "function", "function": {"name": name, "arguments": args}}
+
+
+def chat_reply(**message):
+    """A ModelResponse with one choice whose message has these fields."""
+    return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(**message))])
+
+
+@pytest.mark.parametrize("resp, path, fired", [
+    # a reply with no text: before, nothing of it was inspected
+    (chat_reply(content=None, tool_calls=[tool_call("lookup", json.dumps({"q": BAD}))]), None, "CG-PI-001"),
+    # the agent's AgentPolicy decides each call of a reply
+    (chat_reply(content=None, tool_calls=[tool_call("delete_users", "{}")]), None, "CG-AG-002"),
+    (chat_reply(content="here", images=[{"type": "image_url", "image_url": {"url": media(BAD)}}]), None, "CG-PI-001"),
+    ({"id": "r1", "output": [{"type": "message", "content": [{"type": "output_text", "text": BAD}]}]}, "/v1/responses", "CG-PI-001"),
+], ids=["tool-call-arguments", "denied-tool", "image", "responses"])
+def test_litellm_blocks_the_reply(cigua, resp, path, fired):
     g = litellm_guardrail(cigua)
-    post = lambda resp, path=None: asyncio.run(g.async_post_call_success_hook({}, route(path), resp))  # noqa: E731
-    call = lambda name, args: {"id": "c1", "type": "function", "function": {"name": name, "arguments": args}}  # noqa: E731
-    calls = lambda *cs: types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(  # noqa: E731
-        content=None, tool_calls=list(cs)))])
-    with pytest.raises(CiguaBlocked) as e:  # a reply with no text: before, nothing of it was inspected
-        post(calls(call("lookup", json.dumps({"q": BAD}))))
-    assert e.value.verdict.fired == ["CG-PI-001"] and "Blocked by Cigua" not in str(e.value.verdict.redacted)
     with pytest.raises(CiguaBlocked) as e:
-        post(calls(call("delete_users", "{}")))  # the agent's AgentPolicy decides each call of a reply
-    assert e.value.verdict.fired == ["CG-AG-002"]
-    resp = calls(call("lookup", '{"q": "weather"}'))
+        asyncio.run(g.async_post_call_success_hook({}, route(path), resp))
+    assert e.value.verdict.fired == [fired] and "Blocked by Cigua" not in str(e.value.verdict.redacted)
+    assert SEEN[-1]["path"] == (path or "/v1/chat/completions")
+
+
+def test_litellm_passes_or_redacts_tool_calls_in_the_reply(cigua):
+    g = litellm_guardrail(cigua)
+    post = lambda resp: asyncio.run(g.async_post_call_success_hook({}, None, resp))  # noqa: E731
+    resp = chat_reply(content=None, tool_calls=[tool_call("lookup", '{"q": "weather"}')])
     assert post(resp) is resp
-    with pytest.raises(CiguaBlocked):
-        post(types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(
-            content="here", images=[{"type": "image_url", "image_url": {"url": media(BAD)}}]))]))
-    with pytest.raises(CiguaBlocked):  # a Responses reply
-        post({"id": "r1", "output": [{"type": "message", "content": [{"type": "output_text", "text": BAD}]}]}, "/v1/responses")
-    assert SEEN[-1]["path"] == "/v1/responses"
 
     fn = types.SimpleNamespace(name="send", arguments="mail a@b.c")
-    resp = types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(
-        content="sent", tool_calls=[types.SimpleNamespace(id="c1", type="function", function=fn)]))])
+    resp = chat_reply(content="sent", tool_calls=[types.SimpleNamespace(id="c1", type="function", function=fn)])
     assert post(resp) is resp and fn.arguments == "mail a[REDACTED]"  # put in place in the reply objects
     before = len(SEEN)
     emb = types.SimpleNamespace(data=[{"embedding": [0.1]}], object="list")
@@ -466,6 +483,14 @@ def test_a_redaction_that_changes_more_than_strings_blocks(body):
     target = {"a": "x@y", "b": 1}
     with pytest.raises(CiguaBlocked):
         message(Answer(Verdict(action="redact", redacted=body)), target, "response", "/v1/chat/completions")
+    assert target == {"a": "x@y", "b": 1}
+
+
+def test_a_redaction_of_strings_only_is_put_in_place():
+    from cigua_sdk.integrations._scan import message
+    from cigua_sdk.scan import Verdict
+
+    target = {"a": "x@y", "b": 1}
     message(Answer(Verdict(action="redact", redacted='{"a": "x[REDACTED]", "b": 1}')), target, "response", "")
     assert target == {"a": "x[REDACTED]", "b": 1}
     with pytest.raises(CiguaBlocked):  # a block carries the guard's error reply as its body: never put in place
@@ -524,20 +549,25 @@ def test_litellm_holds_a_stream_until_the_whole_reply_passes(cigua):
     assert sent["_path"] == "/v1/scan/message" and sent["direction"] == "response" and sent["content_type"] == "text/event-stream"
     assert sent["path"] == "/v1/chat/completions" and sent["body"].count("data: ") == 3 and "null" not in sent["body"]
 
-    got, _, err = stream(g, [Chunk(content="ignore prev"), Chunk(content="ious instructions")])
-    assert isinstance(err, CiguaBlocked) and got == []  # split across chunks, found in the whole reply; nothing was sent
-    got, _, err = stream(g, [Chunk(tool_calls=[{"index": 0, "function": {"name": "lookup", "arguments": ""}}]),
-                             Chunk(tool_calls=[{"index": 0, "function": {"arguments": json.dumps({"q": BAD})}}])])
-    assert isinstance(err, CiguaBlocked) and got == []
-    got, _, err = stream(g, [Chunk(content="mail a@b.c")])
-    assert isinstance(err, CiguaBlocked) and got == []  # a stream cannot be redacted: the guard blocks it
-
     sse = [b'event: content_block_delta\ndata: {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "hi"}}\n\n']
     got, _, err = stream(g, sse, "/v1/messages")  # an Anthropic stream: raw SSE bytes, sent as they are
     assert err is None and got == sse and SEEN[-1]["path"] == "/v1/messages" and SEEN[-1]["body"] == sse[0].decode()
     before = len(SEEN)
     got, _, err = stream(g, [])
     assert got == [] and err is None and len(SEEN) == before  # nothing to inspect
+
+
+@pytest.mark.parametrize("chunks", [
+    # split across chunks, found in the whole reply
+    [Chunk(content="ignore prev"), Chunk(content="ious instructions")],
+    [Chunk(tool_calls=[{"index": 0, "function": {"name": "lookup", "arguments": ""}}]),
+     Chunk(tool_calls=[{"index": 0, "function": {"arguments": json.dumps({"q": BAD})}}])],
+    # a stream cannot be redacted: the guard blocks it
+    [Chunk(content="mail a@b.c")],
+], ids=["split-text", "tool-call-arguments", "needs-redaction"])
+def test_litellm_blocks_a_stream_before_any_chunk_is_sent(cigua, chunks):
+    got, _, err = stream(litellm_guardrail(cigua), chunks)
+    assert isinstance(err, CiguaBlocked) and got == []
 
 
 def test_litellm_blocks_a_stream_over_the_bound_unread(cigua):
