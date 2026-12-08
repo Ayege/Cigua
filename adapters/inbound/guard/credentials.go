@@ -132,10 +132,14 @@ func dropAgentCredentials(out *Outcome) {
 
 // queryCredentials are the query parameters that carry a credential on the
 // provider APIs the guard knows (lower case): API keys, bearer tokens and the
-// parts of a presigned AWS, Azure or Google URL.
+// parts of a presigned AWS, Azure or Google URL. Each header in
+// agentCredentialHeaders that an API also reads from the query is here
+// under that name: Google APIs read `oauth_token` beside `access_token`
+// (Gemini's discovery document, read 2026-12-08), Azure API Management
+// reads `subscription-key` (B48).
 var queryCredentials = map[string]bool{
 	"key": true, "api_key": true, "apikey": true, "api-key": true, "x-api-key": true, "x-goog-api-key": true,
-	"access_token": true, "token": true, "id_token": true, "authorization": true,
+	"subscription-key": true, "access_token": true, "oauth_token": true, "token": true, "id_token": true, "authorization": true,
 	"x-amz-signature": true, "x-amz-credential": true, "x-amz-security-token": true,
 	"x-goog-signature": true, "x-goog-credential": true, "sig": true, "signature": true,
 }

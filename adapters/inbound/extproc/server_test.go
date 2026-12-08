@@ -707,6 +707,19 @@ func TestBodylessCredentialRoute(t *testing.T) {
 			t.Fatalf("body phase: calls %d set %v", b.Calls, set)
 		}
 	})
+	// B48: a Gemini request with the agent's key in the query is stripped at
+	// headers and refused at the body, before anything is minted.
+	t.Run("POST with a credential in the query is refused at the body", func(t *testing.T) {
+		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+		out := run(t, newCredServer(t, b), withAttributes(reqHeaders(":method", "POST", ":path", "/v1beta/models/g:generateContent?oauth_token=agent-own", "x-agent", credAgent), "xds.route_name", "crm"),
+			reqBody(`{"contents":[{"parts":[{"text":"hi"}]}]}`))
+		if _, rm := mutation(out[0]); !rm["authorization"] || !rm["x-goog-api-key"] {
+			t.Fatalf("headers phase: remove %v", rm)
+		}
+		if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || b.Calls != 0 {
+			t.Fatalf("want 403 and no mint, got %v (calls %d)", out[1], b.Calls)
+		}
+	})
 	t.Run("route without a binding is untouched", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
 		out := run(t, newCredServer(t, b), reqHeadersOnly(":method", "GET", ":path", "/v1/items", "authorization", "Bearer k"))

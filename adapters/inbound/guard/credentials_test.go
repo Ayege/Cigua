@@ -230,6 +230,8 @@ func TestQueryCredentialIsRefusedOnACredentialRoute(t *testing.T) {
 		"/mcp?alt=sse&KEY=" + secret,          // names are compared without case
 		"/mcp?a=1;api%5Fkey=" + secret,        // ";" separates too, names are percent-decoded
 		"/mcp?access_token=" + secret + "#f",  // bearer token in the query
+		"/mcp?oauth_token=" + secret,          // Google's other OAuth parameter (Gemini discovery document, B48)
+		"/mcp?subscription-key=" + secret,     // Azure API Management's query key (B48)
 		"/model/x/invoke?X-Amz-Signature=abc", // a presigned URL
 		"/mcp?%zz=1",                          // unreadable: not forwarded with a credential
 	} {
