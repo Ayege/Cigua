@@ -196,10 +196,17 @@ headers the agent sent. A credential in the query string would still reach
 the upstream beside the minted one, so such a request is refused (403 for
 chat, a JSON-RPC error for MCP) before anything is minted. The parameters
 refused are API keys (`key`, `api_key`, `apikey`, `api-key`, `x-api-key`,
-`x-goog-api-key`), tokens (`access_token`, `token`, `id_token`,
+`x-goog-api-key`, and Azure API Management's `subscription-key`), tokens
+(`access_token`, Google's `oauth_token`, `token`, `id_token`,
 `authorization`) and presigned-URL parts (`X-Amz-Signature`,
 `X-Amz-Credential`, `X-Amz-Security-Token`, `X-Goog-Signature`,
-`X-Goog-Credential`, `sig`, `signature`). Names are compared without case
+`X-Goog-Credential`, `sig`, `signature`). Every credential header the guard
+removes that an API also reads from the query is on the list under that
+name: Gemini's discovery document lists `key`, `access_token` and
+`oauth_token` (read 2026-12-08; B48). Names are compared without case
 and after percent-decoding; a query string that cannot be decoded is
 refused too. The reason names the parameter, never its value. Routes
-without a credential audience are not affected.
+without a credential audience are not affected. The guard refuses rather
+than rewrite the URL: on a credential route the agent holds no credential,
+so one in the query is a misconfiguration or an attempt to use another
+key, and the refusal names the parameter to drop.
