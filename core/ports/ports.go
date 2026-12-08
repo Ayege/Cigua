@@ -290,9 +290,13 @@ type QuarantineStore interface {
 	Put(ctx context.Context, q domain.Quarantine) error
 	// Delete lifts a runtime quarantine; false when there was none.
 	Delete(ctx context.Context, agent string) (bool, error)
-	// Expire deletes the runtime quarantine of agent only if it is expired
-	// at now; true when this call deleted it (one replica wins).
+	// Expire ends the quarantines of agent that are expired at now: the
+	// runtime one is deleted, one made by hand is kept for its owner to
+	// delete but no longer listed until its until changes. True when this
+	// call ended one (one replica wins, so one replica records the release).
 	Expire(ctx context.Context, agent string, now time.Time) (bool, error)
+	// List returns the quarantines, live and expired, except the hand-made
+	// ones Expire ended.
 	List(ctx context.Context) ([]domain.Quarantine, error)
 }
 

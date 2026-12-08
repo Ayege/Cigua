@@ -303,7 +303,7 @@ rules:
     verbs: [get, list, watch, create, update, delete]   # delete: expired-state collection
   - apiGroups: [cigua.dev]
     resources: [agentquarantines]
-    verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry
+    verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry, and a hand-made one is marked when its expiry is recorded (B81)
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

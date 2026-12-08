@@ -38,6 +38,11 @@ type Quarantines struct {
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
 	fromCRD func() []domain.Quarantine
+	// crdFrom is when SetSource was called: a CRD-backed entry that ends
+	// after it has its release recorded once (crdEnded holds those queued),
+	// one that ended before was this guard's predecessor's to record (B81).
+	crdFrom  time.Time
+	crdEnded map[endKey]bool
 	// soonest is the earliest end among runtime entries (zero: none ends),
 	// so a check scans them only when one may have expired.
 	soonest time.Time
@@ -69,11 +74,13 @@ var (
 	ErrNoRuntimeQuarantine = errors.New("no runtime quarantine (CRD quarantines are lifted by deleting the AgentQuarantine)")
 )
 
-// SetSource sets the function returning CRD-backed entries.
+// SetSource sets the function returning CRD-backed entries. The release of
+// each one that ends from now on is recorded once, as for a runtime entry,
+// and the entry stays until its owner deletes the resource (B81).
 func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.fromCRD = f
+	q.fromCRD, q.crdFrom = f, q.Clock.Now()
 }
 
 // Add quarantines an identity at runtime.
@@ -179,8 +186,9 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	}
 	now := q.Clock.Now()
 	q.mu.Lock()
-	src, store := q.fromCRD, q.Store
+	store := q.Store
 	q.sweep(now)
+	crd := q.handMade(now)
 	e, ok := q.runtime[agent]
 	q.mu.Unlock()
 	if ok && live(e, now) {
@@ -197,11 +205,9 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 			}
 		}
 	}
-	if src != nil {
-		for _, e := range src() {
-			if e.Agent == agent && live(e, now) {
-				return e, true
-			}
+	for _, e := range crd {
+		if e.Agent == agent && live(e, now) {
+			return e, true
 		}
 	}
 	return domain.Quarantine{}, false
@@ -221,8 +227,9 @@ func (q *Quarantines) List() []domain.Quarantine {
 	}
 	now := q.Clock.Now()
 	q.mu.Lock()
-	src, store := q.fromCRD, q.Store
+	store := q.Store
 	q.sweep(now)
+	crd := q.handMade(now)
 	var out []domain.Quarantine
 	seen := map[string]bool{}
 	for _, e := range q.runtime {
@@ -244,9 +251,7 @@ func (q *Quarantines) List() []domain.Quarantine {
 		es, _ := q.stored(store, now)
 		add(es)
 	}
-	if src != nil {
-		add(src())
-	}
+	add(crd)
 	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out
 }
@@ -269,13 +274,53 @@ func (q *Quarantines) sweep(now time.Time) {
 	}
 }
 
+// endKey names one end of one CRD-backed entry: a renewed until is a new end.
+type endKey struct {
+	agent, by string
+	until     int64
+}
+
+// handMade returns the CRD-backed entries and queues the release of each one
+// that ended since SetSource, once. The caller holds q.mu.
+func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
+	if q.fromCRD == nil {
+		return nil
+	}
+	es := q.fromCRD()
+	for _, e := range es {
+		if live(e, now) || !e.Until.After(q.crdFrom) {
+			continue
+		}
+		k := endKey{e.Agent, e.By, e.Until.Unix()}
+		if q.crdEnded[k] || !q.enqueue(expiry{e: e, at: now}) {
+			continue
+		}
+		if q.crdEnded == nil {
+			q.crdEnded = map[endKey]bool{}
+		}
+		q.crdEnded[k] = true
+	}
+	// Forget the ends of entries their owners deleted.
+	if len(q.crdEnded) > len(es) {
+		keep := make(map[endKey]bool, len(es))
+		for _, e := range es {
+			if k := (endKey{e.Agent, e.By, e.Until.Unix()}); q.crdEnded[k] {
+				keep[k] = true
+			}
+		}
+		q.crdEnded = keep
+	}
+	return es
+}
+
 // storeUnread is the reason an agent is held while the guard has not read
 // the shared store's list yet: the kill switch fails closed (B80).
 const storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
 
 // stored returns the live entries of the shared store and queues the expiry
-// of the others. Only what the API stored is the guard's to delete; a
-// resource made by hand is lifted by its owner. When the store cannot be
+// of the others. The store ends them (ports.QuarantineStore.Expire): what
+// the API stored is deleted, a resource made by hand is kept for its owner
+// and no longer listed (B81). When the store cannot be
 // read, the last list read stands (its entries still end on time); read is
 // false when there is none.
 func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []domain.Quarantine, read bool) {
@@ -295,10 +340,9 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 	out = make([]domain.Quarantine, 0, len(es))
 	var expired []domain.Quarantine
 	for _, e := range es {
-		switch {
-		case live(e, now):
+		if live(e, now) {
 			out = append(out, e)
-		case e.Source == "api":
+		} else {
 			expired = append(expired, e)
 		}
 	}
@@ -326,8 +370,9 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 	return out, true
 }
 
-// expiry is an entry seen past its end: in memory (already dropped) or in
-// the shared store (still to delete).
+// expiry is an entry seen past its end: in memory (a runtime entry already
+// dropped, or a CRD-backed one its owner deletes) or in the shared store
+// (still to end).
 type expiry struct {
 	e     domain.Quarantine
 	at    time.Time
@@ -376,10 +421,10 @@ func (q *Quarantines) Wait() {
 	}
 }
 
-// expire is quarantined -> released by expiry, for memory and store entries
-// alike: the release is recorded once, as Lift does for a manual one, in the
-// decision log and in the audit log the Scan API writes (B82). With a store
-// only the replica whose delete went through records it.
+// expire is quarantined -> released by expiry, for runtime, hand-made and
+// store entries alike: the release is recorded once, as Lift does for a
+// manual one, in the decision log and in the audit log the Scan API writes
+// (B82). With a store only the replica whose Expire ended it records it.
 func (q *Quarantines) expire(x expiry) {
 	if x.store != nil {
 		ctx, cancel := storeCtx()

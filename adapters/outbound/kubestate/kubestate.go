@@ -35,6 +35,9 @@ const (
 	// annotationAt is when Put last quarantined the agent: an upsert keeps
 	// the object, so its creationTimestamp is the first quarantine's (B83).
 	annotationAt = "cigua.dev/quarantined-at"
+	// annotationEnded marks a hand-made AgentQuarantine whose end a guard
+	// recorded: its value is the spec.until that ended (B81).
+	annotationEnded = "cigua.dev/expiry-recorded"
 )
 
 // Store implements ports.ApprovalStore, ports.QuarantineStore and
@@ -249,9 +252,21 @@ func (s *Store) Delete(ctx context.Context, agent string) (bool, error) {
 	return true, nil
 }
 
-// Expire implements ports.QuarantineStore. The fresh object is read first and
-// deleted at that resourceVersion, so a quarantine renewed meanwhile stays.
+// Expire implements ports.QuarantineStore: it deletes the expired entry Put
+// wrote and marks the expired hand-made ones of agent.
 func (s *Store) Expire(ctx context.Context, agent string, now time.Time) (bool, error) {
+	deleted, err := s.expireOwn(ctx, agent, now)
+	if err != nil {
+		return false, err
+	}
+	marked, err := s.markHandMade(ctx, agent, now)
+	return deleted || marked, err
+}
+
+// expireOwn deletes the entry Put wrote for agent if it is expired at now.
+// The fresh object is read first and deleted at that resourceVersion, so a
+// quarantine renewed meanwhile stays.
+func (s *Store) expireOwn(ctx context.Context, agent string, now time.Time) (bool, error) {
 	var r v1alpha1.AgentQuarantine
 	if err := s.direct().Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: name("q", agent)}, &r); err != nil {
 		return false, client.IgnoreNotFound(err)
@@ -270,10 +285,55 @@ func (s *Store) Expire(ctx context.Context, agent string, now time.Time) (bool, 
 	return true, nil
 }
 
+// markHandMade marks each hand-made AgentQuarantine of agent that is expired
+// at now with the until it reached (annotationEnded). Its owner deletes it;
+// the mark only says its release was recorded. Each update is at the
+// resourceVersion read, so one replica marks it (B81).
+func (s *Store) markHandMade(ctx context.Context, agent string, now time.Time) (bool, error) {
+	var l v1alpha1.AgentQuarantineList
+	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
+		return false, err
+	}
+	marked := false
+	for i := range l.Items {
+		r := &l.Items[i]
+		if r.Spec.Agent != agent || own(r) || ended(r) {
+			continue
+		}
+		until, err := time.Parse(time.RFC3339, r.Spec.Until)
+		if err != nil || now.Before(until) {
+			continue // no end, or live
+		}
+		if r.Annotations == nil {
+			r.Annotations = map[string]string{}
+		}
+		r.Annotations[annotationEnded] = r.Spec.Until
+		if err := s.Client.Update(ctx, r); err != nil {
+			if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
+				continue // another replica was first, or its owner changed or deleted it
+			}
+			return marked, err
+		}
+		marked = true
+	}
+	return marked, nil
+}
+
+// own reports whether Put wrote r.
+func own(r *v1alpha1.AgentQuarantine) bool {
+	return r.Labels[labelManaged] == managedBy && r.Name == name("q", r.Spec.Agent)
+}
+
+// ended reports whether a guard recorded the end of r's current until.
+func ended(r *v1alpha1.AgentQuarantine) bool {
+	return r.Spec.Until != "" && r.Annotations[annotationEnded] == r.Spec.Until
+}
+
 // ListQuarantines returns every AgentQuarantine in the namespace, including
-// hand-made ones (ports.QuarantineStore.List via QuarantineStore()). Source
-// is "api" for the entries Put wrote, the only ones Expire deletes. Since is
-// when Put last wrote the entry, else the object's creation time.
+// hand-made ones, except those whose end Expire recorded
+// (ports.QuarantineStore.List via QuarantineStore()). Source is "api" for
+// the entries Put wrote, the only ones Expire deletes. Since is when Put
+// last wrote the entry, else the object's creation time.
 func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error) {
 	var l v1alpha1.AgentQuarantineList
 	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
@@ -281,12 +341,15 @@ func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error
 	}
 	out := make([]domain.Quarantine, 0, len(l.Items))
 	for _, r := range l.Items {
+		if !own(&r) && ended(&r) {
+			continue
+		}
 		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations[annotationBy],
 			Since: r.CreationTimestamp.Time, Source: "crd"}
 		if at, err := time.Parse(time.RFC3339Nano, r.Annotations[annotationAt]); err == nil {
 			q.Since = at
 		}
-		if r.Labels[labelManaged] == managedBy && r.Name == name("q", r.Spec.Agent) {
+		if own(&r) {
 			q.Source = "api"
 		}
 		if q.By == "" {
