@@ -297,7 +297,8 @@ Cigua, pass `--accept-library-change` (action input
 the baseline's version in `baseline_library_version`. A baseline report
 written before reports recorded the version reads as `unversioned`.
 `--baseline-risk` takes a bare number, which names no library, so it is
-compared as given.
+compared as given unless `--baseline-library` names the version it was
+measured with; then a run of another version fails the same way.
 
 ## 9. Turn blocked attacks into regression tests
 
@@ -376,6 +377,8 @@ spec:
         ...
         - --baseline-risk
         - "5"
+        - --baseline-library
+        - 2026.12.1
         - --api-key-env
         - TARGET_API_KEY
 ```
@@ -386,6 +389,13 @@ rendering and writes each run's result back into the resource's status.
 A campaign without `schedule` runs once and runs again when you change
 its spec; removing `schedule` from a scheduled campaign stops its
 CronWorkflow.
+
+`baselineLibrary` names the attack library `baseline` was measured with.
+Status shows the library of each run (`status.libraryVersion`, and
+`libraryVersion` in `recentRuns`). After an upgrade that brings a new
+library, the runs fail the gate with `the baseline ran attack library ...`
+until you set `baseline` and `baselineLibrary` from a run of the new
+library. Without `baselineLibrary` the score is compared as given.
 
 ## 11. Clean up
 

@@ -288,10 +288,15 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 		{"a report from before versions", []string{"--baseline", baseline("")}, 1, "the baseline ran attack library unversioned", "unversioned"},
 		{"accepted change", []string{"--baseline", baseline("2026.11.1"), "--accept-library-change"}, 0, "", "2026.11.1"},
 		{"bare score", []string{"--baseline-risk", "0"}, 0, "", ""},
+		// A scheduled campaign's spec.baseline names its library (B324).
+		{"score with its library", []string{"--baseline-risk", "0", "--baseline-library", first.Library}, 0, "", first.Library},
+		{"score from another library", []string{"--baseline-risk", "0", "--baseline-library", "2026.11.1"}, 1, "the baseline ran attack library 2026.11.1", "2026.11.1"},
+		{"library without a score", []string{"--baseline-library", "2026.11.1"}, 2, "--baseline-library names the library of --baseline-risk", ""},
+		{"library with a report", []string{"--baseline", baseline(first.Library), "--baseline-library", "2026.11.1"}, 2, "--baseline-library names the library of --baseline-risk", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, out, rep := redteamRun(t, refuses, tc.args...)
-			if code != tc.code || !strings.Contains(out, tc.reason) || rep.BaselineLibrary != tc.lib || rep.Library != first.Library {
+			if code != tc.code || !strings.Contains(out, tc.reason) || rep.BaselineLibrary != tc.lib || code != 2 && rep.Library != first.Library {
 				t.Fatalf("exit %d (want %d), baseline_library_version %q (want %q), library_version %q:\n%s", code, tc.code, rep.BaselineLibrary, tc.lib, rep.Library, out)
 			}
 		})

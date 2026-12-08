@@ -229,6 +229,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	profilePath := fs.String("profile", "", "SecurityProfile (maxRiskScore, maxRiskRegression)")
 	baselinePath := fs.String("baseline", "", "previous report.json to gate regressions against")
 	baselineRisk := fs.Int("baseline-risk", -1, "baseline risk score (alternative to --baseline)")
+	baselineLibrary := fs.String("baseline-library", "", "attack library version --baseline-risk was measured with (a report's library_version); the gate then fails a run of another library unless --accept-library-change")
 	out := fs.String("out", "redteam-report.json", "report output")
 	attestKey := fs.String("attest-key", "", "sign a red-team attestation with this key")
 	subject := fs.String("subject-digest", "", "attestation subject digest (model/image), sha256:<hex>")
@@ -240,6 +241,10 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	if *maxErrors < 0 {
 		fmt.Fprintln(env.Err, "--max-probe-errors must be 0 or more")
+		return 2
+	}
+	if *baselineLibrary != "" && (*baselineRisk < 0 || *baselinePath != "") {
+		fmt.Fprintln(env.Err, "--baseline-library names the library of --baseline-risk (a --baseline report names its own)")
 		return 2
 	}
 	t, err := tf.build(env)
@@ -280,7 +285,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	var baseline *domain.Baseline
 	if *baselineRisk >= 0 {
-		baseline = &domain.Baseline{Value: *baselineRisk}
+		baseline = &domain.Baseline{Value: *baselineRisk, Library: *baselineLibrary}
 	}
 	if *baselinePath != "" {
 		var prev rtReport

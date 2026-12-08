@@ -61,7 +61,20 @@ spec:
                 - name
                 type: object
               baseline:
+                description: |-
+                  Baseline is the risk score a run is compared with
+                  (cigua redteam run --baseline-risk).
                 type: integer
+              baselineLibrary:
+                description: |-
+                  BaselineLibrary is the attack library version Baseline was measured
+                  with (status.libraryVersion of that run). The gate then fails a run
+                  of another library, as after an image upgrade, instead of comparing
+                  scores of different probes (--baseline-library, B324). Without it the
+                  score is compared as given.
+                maxLength: 64
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+                type: string
               image:
                 description: |-
                   Image overrides the cigua image used by the workflow. It must be
@@ -130,6 +143,10 @@ spec:
             required:
             - target
             type: object
+            x-kubernetes-validations:
+            - message: 'baselineLibrary names the attack library of baseline: set
+                baseline too'
+              rule: '!has(self.baselineLibrary) || has(self.baseline)'
           status:
             description: |-
               RedTeamCampaignStatus reports the last run of the current spec, and the
@@ -201,6 +218,12 @@ spec:
               lastRun:
                 format: date-time
                 type: string
+              libraryVersion:
+                description: |-
+                  LibraryVersion is the attack library the last run ran (its report's
+                  library_version): the value for spec.baselineLibrary (B324).
+                maxLength: 64
+                type: string
               passed:
                 type: boolean
               recentRuns:
@@ -222,6 +245,11 @@ spec:
                     generation:
                       format: int64
                       type: integer
+                    libraryVersion:
+                      description: LibraryVersion is the attack library the run ran
+                        (B324).
+                      maxLength: 64
+                      type: string
                     passed:
                       type: boolean
                     riskScore:
@@ -298,7 +326,20 @@ spec:
                 - name
                 type: object
               baseline:
+                description: |-
+                  Baseline is the risk score a run is compared with
+                  (cigua redteam run --baseline-risk).
                 type: integer
+              baselineLibrary:
+                description: |-
+                  BaselineLibrary is the attack library version Baseline was measured
+                  with (status.libraryVersion of that run). The gate then fails a run
+                  of another library, as after an image upgrade, instead of comparing
+                  scores of different probes (--baseline-library, B324). Without it the
+                  score is compared as given.
+                maxLength: 64
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+                type: string
               image:
                 description: |-
                   Image overrides the cigua image used by the workflow. It must be
@@ -367,6 +408,10 @@ spec:
             required:
             - target
             type: object
+            x-kubernetes-validations:
+            - message: 'baselineLibrary names the attack library of baseline: set
+                baseline too'
+              rule: '!has(self.baselineLibrary) || has(self.baseline)'
           status:
             description: |-
               RedTeamCampaignStatus reports the last run of the current spec, and the
@@ -438,6 +483,12 @@ spec:
               lastRun:
                 format: date-time
                 type: string
+              libraryVersion:
+                description: |-
+                  LibraryVersion is the attack library the last run ran (its report's
+                  library_version): the value for spec.baselineLibrary (B324).
+                maxLength: 64
+                type: string
               passed:
                 type: boolean
               recentRuns:
@@ -459,6 +510,11 @@ spec:
                     generation:
                       format: int64
                       type: integer
+                    libraryVersion:
+                      description: LibraryVersion is the attack library the run ran
+                        (B324).
+                      maxLength: 64
+                      type: string
                     passed:
                       type: boolean
                     riskScore:

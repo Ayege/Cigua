@@ -1,6 +1,7 @@
 package k8s
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,27 @@ func TestCampaignKeepsRecentRuns(t *testing.T) {
 	e.reconcile()
 	if got := e.campaign().Status.RecentRuns; len(got) != 3 || got[2].Generation != 2 || got[2].RiskScore != 3 {
 		t.Fatalf("the run of generation 2 is appended: %+v", got)
+	}
+}
+
+// Each run records the attack library it ran, so a library change after an
+// image upgrade shows in status and in the run history, and a failed gate
+// says why (B324).
+func TestCampaignRecordsTheAttackLibraryOfEachRun(t *testing.T) {
+	e := newCampaignEnv(t, scheduledCampaign("nightly"), nil,
+		scheduledRun("nightly", "mon", "1", "Succeeded", "2026-12-01T02:10:00Z", `{"risk":5,"passed":true,"library_version":"2026.11.1"}`),
+		scheduledRun("nightly", "tue", "1", "Failed", "2026-12-02T02:10:00Z",
+			`{"risk":5,"passed":false,"library_version":"2026.12.1","reasons":["the baseline ran attack library 2026.11.1 and this run ran 2026.12.1: the risk scores are not comparable"]}`))
+	e.reconcile()
+	c := e.campaign()
+	if runs := c.Status.RecentRuns; len(runs) != 2 || runs[0].LibraryVersion != "2026.11.1" || runs[1].LibraryVersion != "2026.12.1" {
+		t.Fatalf("each run names its library: %+v", runs)
+	}
+	if c.Status.LibraryVersion != "2026.12.1" {
+		t.Fatalf("status names the library of the last run: %q", c.Status.LibraryVersion)
+	}
+	if cond := e.condition("LastRunSucceeded"); cond.Reason != "GateFailed" || !strings.Contains(cond.Message, "attack library 2026.11.1") {
+		t.Fatalf("a failed gate says why: %+v", cond)
 	}
 }
 

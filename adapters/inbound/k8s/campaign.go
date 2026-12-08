@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // RedTeamCampaignReconciler schedules campaigns as Argo CronWorkflows (or a
@@ -256,7 +258,7 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 		if rep, err := parseReport(r.report); err == nil {
 			history = recordRun(history, v1alpha1.CampaignRun{Finished: metav1.NewTime(r.finished), Generation: c.Generation,
 				RiskScore: min(max(*rep.Risk, 0), 100), Passed: *rep.Passed, Attempted: rep.Attempted, Succeeded: rep.Succeeded,
-				Errored: rep.Errored})
+				Errored: rep.Errored, LibraryVersion: domain.CapFieldN(rep.Library, maxLibraryVersion)})
 		}
 	}
 	cond := metav1.Condition{Type: lastRunCondition, ObservedGeneration: c.Generation}
@@ -267,9 +269,15 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	} else {
 		c.Status.RiskScore, c.Status.Passed = rep.Risk, rep.Passed
 		c.Status.Attempted, c.Status.Succeeded, c.Status.Errored = rep.Attempted, rep.Succeeded, rep.Errored
+		c.Status.LibraryVersion = domain.CapFieldN(rep.Library, maxLibraryVersion)
 		cond.Status, cond.Reason = metav1.ConditionTrue, "Reported"
 		if !*rep.Passed {
 			cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "GateFailed", fmt.Sprintf("risk score %d failed the gate", *rep.Risk)
+			if len(rep.Reasons) > 0 {
+				// The report comes from the campaign pod: capped as any
+				// text that enters a record.
+				cond.Message = domain.CapFieldN(cond.Message+": "+strings.Join(rep.Reasons, "; "), domain.MaxTextBytes)
+			}
 		}
 	}
 	lr := metav1.NewTime(latest.finished)
@@ -281,12 +289,17 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 // campaignReport is the part of a run's "report" output the status keeps.
 // Risk and Passed are required.
 type campaignReport struct {
-	Risk      *int  `json:"risk"`
-	Passed    *bool `json:"passed"`
-	Attempted int   `json:"attempted"`
-	Succeeded int   `json:"succeeded"`
-	Errored   int   `json:"errored"`
+	Risk      *int     `json:"risk"`
+	Passed    *bool    `json:"passed"`
+	Attempted int      `json:"attempted"`
+	Succeeded int      `json:"succeeded"`
+	Errored   int      `json:"errored"`
+	Library   string   `json:"library_version"`
+	Reasons   []string `json:"reasons"`
 }
+
+// maxLibraryVersion is the CRD's bound on status.libraryVersion.
+const maxLibraryVersion = 64
 
 // parseReport reads a run's report. Valid JSON without a risk score or a
 // verdict ({} or null) is no report, not a failed gate with risk 0 (B113).

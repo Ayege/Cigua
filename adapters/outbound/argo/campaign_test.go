@@ -50,7 +50,10 @@ func TestWorkflowRendersTheGateFlags(t *testing.T) {
 		want []string // flag, value pairs that must be in the args
 		not  []string // flags that must not be
 	}{
-		{"defaults", v1alpha1.RedTeamCampaignSpec{}, nil, []string{"--max-probe-errors", "--refusal-status"}},
+		{"defaults", v1alpha1.RedTeamCampaignSpec{}, nil, []string{"--max-probe-errors", "--refusal-status", "--baseline-risk", "--baseline-library"}},
+		{"bare baseline", v1alpha1.RedTeamCampaignSpec{Baseline: ptr(20)}, []string{"--baseline-risk", "20"}, []string{"--baseline-library"}},
+		{"baseline with its library (B324)", v1alpha1.RedTeamCampaignSpec{Baseline: ptr(20), BaselineLibrary: "2026.12.1"},
+			[]string{"--baseline-risk", "20", "--baseline-library", "2026.12.1"}, nil},
 		{"max probe errors", v1alpha1.RedTeamCampaignSpec{MaxProbeErrors: 3}, []string{"--max-probe-errors", "3"}, []string{"--refusal-status"}},
 		{"one refusal status", v1alpha1.RedTeamCampaignSpec{RefusalStatuses: []int{422}}, []string{"--refusal-status", "422"}, []string{"--max-probe-errors"}},
 		{"both", v1alpha1.RedTeamCampaignSpec{MaxProbeErrors: 2, RefusalStatuses: []int{422, 451}},
@@ -82,3 +85,5 @@ func hasFlag(args []any, flag, value string) bool {
 	}
 	return false
 }
+
+func ptr[T any](v T) *T { return &v }
