@@ -47,6 +47,26 @@ func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) 
 	return e.refuse(m, FormatText, domain.DirectionPrompt, http.StatusForbidden, reason), true
 }
 
+// SignsBody reports a request the agent signed over its body: AWS
+// Signature Version 4 or 4a, named by an Authorization line whose scheme
+// starts with AWS4- or by X-Amz-Signature in the query. The payload hash is
+// part of what is signed, so a body the guard changes fails the upstream's
+// check unless the guard signs the request again (B49). Every line counts,
+// and the query is read as queryPairs reads it.
+func SignsBody(path string, authorization []string) bool {
+	for _, a := range authorization {
+		if scheme, _, _ := strings.Cut(strings.TrimSpace(a), " "); len(scheme) > 5 && strings.EqualFold(scheme[:5], "AWS4-") {
+			return true
+		}
+	}
+	for _, kv := range queryPairs(path) {
+		if strings.EqualFold(strings.TrimSpace(kv.name), "x-amz-signature") {
+			return true
+		}
+	}
+	return false
+}
+
 // CredentialHeaders is the credential step at request headers on a route
 // that injects the upstream credential (B167). It removes every header that
 // can carry the agent's own credential, for every request, so no agent
@@ -57,10 +77,7 @@ func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) 
 // a body is minted when the body is inspected, after its tool call is
 // known. Other routes get a zero Outcome.
 func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) Outcome {
-	if e.Broker == nil || e.CredentialRoute == nil {
-		return Outcome{}
-	}
-	if cr, ok := e.CredentialRoute(m.Route); !ok || cr.Audience == "" {
+	if _, ok := e.credentialRoute(m.Route); !ok {
 		return Outcome{}
 	}
 	p := &parsed{format: DetectFormat(m.Path, nil)}
@@ -71,7 +88,6 @@ func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) O
 	}
 	e.injectCredential(ctx, m, p, nil, &out)
 	if out.Action == domain.ActionBlock {
-		e.finish(p, &out)
 		out.Status = http.StatusForbidden
 	}
 	return out

@@ -267,3 +267,67 @@ func FuzzQueryCredential(f *testing.F) {
 		}
 	})
 }
+
+// B49: SigV4 covers the payload hash. A redaction of a body the agent signed
+// is a block unless the guard signs the forwarded request itself, which it
+// does on an AWS credential route, over the redacted bytes.
+func TestRedactionOfASignedBody(t *testing.T) {
+	body := `{"messages":[{"role":"user","content":[{"text":"mail a.b@c.de"}]}]}`
+	m := Meta{Route: "bedrock", Path: "/model/m/converse", Method: "POST", Agent: "spiffe://a/b", SignedBody: true}
+	t.Run("the agent's signature: blocked", func(t *testing.T) {
+		e, _ := newEngine(t)
+		out := e.Request(context.Background(), m, []byte(body))
+		if out.Action != domain.ActionBlock || out.Mutated || !strings.Contains(strings.Join(out.Reasons, " "), "signed") {
+			t.Fatalf("action %v mutated %v reasons %v", out.Action, out.Mutated, out.Reasons)
+		}
+	})
+	t.Run("unsigned: redacted", func(t *testing.T) {
+		e, _ := newEngine(t)
+		unsigned := m
+		unsigned.SignedBody = false
+		if out := e.Request(context.Background(), unsigned, []byte(body)); out.Action != domain.ActionRedact || !out.Mutated {
+			t.Fatalf("action %v mutated %v", out.Action, out.Mutated)
+		}
+	})
+	t.Run("the guard signs: redacted and signed over the redacted body", func(t *testing.T) {
+		e, _ := newEngine(t)
+		e.Broker = awsBroker{}
+		e.Now = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) }
+		e.CredentialRoute = func(string) (CredentialRoute, bool) {
+			return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
+		}
+		out := e.Request(context.Background(), m, []byte(body))
+		if out.Action != domain.ActionRedact || !out.Mutated || strings.Contains(string(out.Body), "a.b@c.de") {
+			t.Fatalf("action %v mutated %v body %s (%v)", out.Action, out.Mutated, out.Body, out.Reasons)
+		}
+		u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
+		h := http.Header{}
+		credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, out.Body,
+			credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "secret", SessionToken: "tok"}, e.Now())
+		if h.Get("Authorization") != out.SetHeaders["authorization"] {
+			t.Fatal("the signature must cover the redacted body that is forwarded")
+		}
+	})
+}
+
+func TestSignsBody(t *testing.T) {
+	sig := "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261202/us-east-1/bedrock/aws4_request, SignedHeaders=host;x-amz-date, Signature=abc"
+	for _, c := range []struct {
+		path string
+		auth []string
+		want bool
+	}{
+		{"/model/m/converse", []string{sig}, true},
+		{"/model/m/converse", []string{"aws4-ecdsa-p256-sha256 Credential=x"}, true}, // SigV4a, any case
+		{"/model/m/converse", []string{"Bearer t", sig}, true},                       // any line
+		{"/model/m/converse?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc", nil, true},
+		{"/model/m/converse?x%2Damz%2Dsignature=abc", nil, true},
+		{"/model/m/converse", []string{"Bearer t"}, false},
+		{"/model/m/converse?X-Amz-Date=20261202T100000Z", nil, false},
+		{"/model/m/converse", nil, false},
+	} {
+		if got := SignsBody(c.path, c.auth); got != c.want {
+			t.Errorf("%s %v: %v, want %v", c.path, c.auth, got, c.want)
+		}
+	}
+}

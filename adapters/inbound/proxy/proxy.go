@@ -50,7 +50,8 @@ func (p *Proxy) Handler() http.Handler {
 		// Every line of a list header is read, as the upstream reads them
 		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
-			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type")}
+			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
+			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization"))}
 		// The session and its parent come from a signed claim, or from the
 		// client's headers only where its policy accepts them (ADR-0044,
 		// B235); the claim is for the guard, not the upstream.

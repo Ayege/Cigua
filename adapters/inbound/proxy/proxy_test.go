@@ -301,3 +301,34 @@ func TestLocalGuardBoundsABufferedReply(t *testing.T) {
 		t.Fatalf("status %d after reading %d bytes, want 413 after at most %d", resp.StatusCode, read, limit+1)
 	}
 }
+
+// B49: the local guard does not redact a body the agent signed with SigV4
+// (the upstream would refuse the changed body): it blocks it.
+func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { upstreamCalls++ }))
+	defer up.Close()
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004}})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		if i := bytes.Index(c.Body, []byte("a@b.co")); i >= 0 {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + 6}}}}}, nil
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		if len(in["detections"].([]any)) > 0 {
+			return domain.Decision{Action: domain.ActionRedact, Extra: map[string]any{"fired": []any{"CG-DLP-001"}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}}).Handler()
+	r := httptest.NewRequest(http.MethodPost, "/model/m/converse", strings.NewReader(`{"messages":[{"role":"user","content":[{"text":"mail a@b.co"}]}]}`))
+	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=AKID/20261208/us-east-1/bedrock/aws4_request, SignedHeaders=host, Signature=abc")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusForbidden || upstreamCalls != 0 {
+		t.Fatalf("status %d upstream calls %d, want 403 before the upstream", rec.Code, upstreamCalls)
+	}
+}

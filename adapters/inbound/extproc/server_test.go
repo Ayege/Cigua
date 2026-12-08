@@ -628,6 +628,22 @@ func TestRepeatedContentEncodingLinesAreMerged(t *testing.T) {
 	})
 }
 
+// B49: a body the agent signed with SigV4 is not redacted, since AWS would
+// refuse the changed body; without the guard's credentials it is blocked.
+func TestRedactionOfASigV4SignedBodyIsBlocked(t *testing.T) {
+	s, _ := newServer(t)
+	body := `{"messages":[{"role":"user","content":[{"text":"mail a@b.co"}]}]}`
+	out := run(t, s, reqHeaders(":path", "/model/m/converse", "authorization", "AWS4-HMAC-SHA256 Credential=AKID/20261208/us-east-1/bedrock/aws4_request, SignedHeaders=host, Signature=abc"),
+		reqBody(body))
+	if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+		t.Fatalf("want 403, got %v", out[1])
+	}
+	out = run(t, s, reqHeaders(":path", "/model/m/converse?X-Amz-Signature=abc"), reqBody(body))
+	if ir := out[1].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+		t.Fatalf("query signature: want 403, got %v", out[1])
+	}
+}
+
 // B165: two Authorization lines on an MCP OAuth route are a repeated token
 // (RFC 6750 §3.1 invalid_request): the guard would check one while the
 // server might read the other, so the request is refused with 400.

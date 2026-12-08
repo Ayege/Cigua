@@ -108,6 +108,9 @@ type Meta struct {
 	// ContentType is the request's Content-Type: a form body is split into
 	// its fields and files for inspection (B150).
 	ContentType string
+	// SignedBody reports that the agent signed the request over its body
+	// (SignsBody): a redaction would break the signature (B49).
+	SignedBody bool
 	// Untrusted lists, as "name=value", identity and x-cigua-* headers the
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
@@ -236,10 +239,33 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		}
 	}
 	out.System = []byte(strings.Join(system, "\n\n"))
-	e.injectCredential(ctx, m, p, body, &out)
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
+	e.keepSignature(m, &out)
 	e.finish(p, &out)
+	e.injectCredential(ctx, m, p, body, &out)
 	return out
+}
+
+// keepSignature blocks a redaction of a body the agent signed (B49): the
+// signature covers the body's hash, so the upstream would refuse the
+// changed body, and the decision would claim a redaction that never
+// reached it. On a credential route the agent's signing headers are
+// replaced and the guard signs what it forwards, so the redaction stands.
+func (e *Engine) keepSignature(m Meta, out *Outcome) {
+	if !m.SignedBody || out.Action != domain.ActionRedact || !out.Mutated {
+		return
+	}
+	if _, injects := e.credentialRoute(m.Route); injects {
+		return
+	}
+	out.block(m.RequestID, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
+}
+
+// block makes out a block for reason, recorded as a verdict of its own.
+func (o *Outcome) block(requestID, reason string) {
+	o.Action = domain.ActionBlock
+	o.Reasons = append(o.Reasons, reason)
+	o.Verdicts = append(o.Verdicts, domain.Verdict{RequestID: requestID, Action: domain.ActionBlock, Reasons: []string{reason}})
 }
 
 // Response inspects a response body for a request of format reqFormat.

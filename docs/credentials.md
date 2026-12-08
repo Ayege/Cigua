@@ -65,9 +65,24 @@ AWS's published SigV4 test suite):
 - the agent's own credential headers are removed, and `Authorization`,
   `X-Amz-Date`, `X-Amz-Security-Token` and `X-Amz-Content-Sha256` are set;
 - the signature covers the exact body forwarded: a request the guard
-  decoded (Content-Encoding) is forwarded identity-encoded;
+  decoded (Content-Encoding) is forwarded identity-encoded, and a redacted
+  request is signed over the redacted body, which the guard renders before
+  it signs (until 2026-12-08 it signed an empty body for a redaction, so
+  AWS refused the request; B49);
 - the upstream must receive the request with host = the audience: route it
   with an Envoy host rewrite (`host_rewrite_literal`) to that host.
+
+### AWS requests the agent signed
+
+On a route without a credential audience the agent signs its own AWS
+requests. SigV4 and SigV4a sign the hash of the body, so a body the guard
+changed would fail AWS's check. A redaction of a request the agent signed
+(an `Authorization` line with an `AWS4-` scheme, or `X-Amz-Signature` in
+the query) is therefore a block, with a reason that says why: the decision
+then records what happened, and the agent gets Cigua's reply rather than an
+AWS signature error (`guard.SignsBody`, B49). To keep redaction on such a
+route, give it a credential audience, so the guard holds the credential and
+signs what it forwards.
 
 ## Configuration
 

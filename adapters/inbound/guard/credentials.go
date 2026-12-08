@@ -3,7 +3,6 @@ package guard
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -22,41 +21,46 @@ type CredentialRoute struct {
 	Audience string
 }
 
-// injectCredential runs after inspection, for requests that will be
-// forwarded. The credential value only ever lives in Outcome.SetHeaders.
-// body is the request body as inspected (decoded); a signed request is
-// forwarded with exactly these bytes.
+// injectCredential runs after inspection and after finish, for requests
+// that will be forwarded: out.Body is then the body that goes upstream, so
+// a signature covers what is forwarded (B49). The credential value only
+// ever lives in Outcome.SetHeaders. body is the request body as inspected
+// (decoded). A refusal renders its own block reply.
 func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body []byte, out *Outcome) {
-	if e.Broker == nil || e.CredentialRoute == nil || out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
+	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 		return
 	}
-	cr, ok := e.CredentialRoute(m.Route)
-	if !ok || cr.Audience == "" {
+	cr, ok := e.credentialRoute(m.Route)
+	if !ok {
 		return
 	}
+	var reason string
 	// The agent's headers are replaced below, but a credential in the query
 	// string would still reach the upstream beside the minted one (Gemini's
 	// ?key=, a presigned AWS URL). On a credential route the agent holds no
 	// credential, so such a request is refused before anything is minted.
-	if name, found := queryCredential(m.Path); found {
-		reason := "the request carries a credential in the query string (" + name + "); this route injects the upstream credential"
-		if name == "" {
-			reason = "the request's query string cannot be read; this route injects the upstream credential"
-		}
-		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
-		out.Reasons = append(out.Reasons, reason)
-		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}})
-		return
-	}
-	if m.Agent == "" {
+	switch name, found := queryCredential(m.Path); {
+	case found && name == "":
+		reason = "the request's query string cannot be read; this route injects the upstream credential"
+	case found:
+		reason = "the request carries a credential in the query string (" + name + "); this route injects the upstream credential"
+	case m.Agent == "":
 		// No identity: a peer that is not the authenticated gateway, or a
 		// request the gateway did not identify. The broker would refuse it;
 		// the guard does not ask (T189, ADR-0042).
-		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
-		out.Reasons = append(out.Reasons, noIdentityReason)
-		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{noIdentityReason}})
-		return
+		reason = noIdentityReason
+	default:
+		reason = e.mint(ctx, m, p, cr.Audience, body, out)
 	}
+	if reason != "" {
+		out.block(m.RequestID, reason)
+		e.finish(p, out)
+	}
+}
+
+// mint asks the broker for the route's credential and sets it on out. It
+// returns a refusal reason, or "" when the credential is set.
+func (e *Engine) mint(ctx context.Context, m Meta, p *parsed, audience string, body []byte, out *Outcome) string {
 	tool := ""
 	if len(p.calls) > 0 {
 		tool = p.calls[0].tool
@@ -65,32 +69,38 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body [
 	if task == "" {
 		task = m.RequestID
 	}
-	cred, err := e.Broker.Mint(ctx, ports.MintRequest{Agent: m.Agent, Audience: cr.Audience, Tool: tool, Task: task})
-	reason := ""
+	cred, err := e.Broker.Mint(ctx, ports.MintRequest{Agent: m.Agent, Audience: audience, Tool: tool, Task: task})
 	switch {
 	case err != nil:
 		// The broker's error can name sources, grants and token endpoints:
 		// it goes to the guard log, and the agent gets a fixed reason (B168).
-		reason = mintFailedReason
 		slog.Warn("upstream credential mint failed", "route", domain.CapField(m.Route), "agent", domain.CapField(m.Agent),
-			"audience", cr.Audience, "request_id", domain.CapField(m.RequestID), "err", err)
-	case cred.Audience != "" && cred.Audience != cr.Audience:
-		reason = "the broker returned a credential for another audience"
+			"audience", audience, "request_id", domain.CapField(m.RequestID), "err", err)
+		return mintFailedReason
+	case cred.Audience != "" && cred.Audience != audience:
+		return "the broker returned a credential for another audience"
 	case cred.Header == "" || cred.Value == "":
 		// Structured credentials (AWS) sign the request instead.
-		reason = e.signAWS(m, cr.Audience, cred, body, out)
-	}
-	if reason != "" {
-		out.Action, out.Status = domain.ActionBlock, http.StatusForbidden
-		out.Reasons = append(out.Reasons, reason)
-		out.Verdicts = append(out.Verdicts, domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}})
-		return
-	}
-	if cred.Header != "" {
+		if reason := e.signAWS(m, audience, cred, body, out); reason != "" {
+			return reason
+		}
+	default:
 		dropAgentCredentials(out)
 		out.SetHeaders[strings.ToLower(cred.Header)] = cred.Value
 	}
 	keepSetHeaders(out)
+	return ""
+}
+
+// credentialRoute returns the credential binding of a route on which the
+// guard injects the upstream credential: a broker is set and the route
+// names an audience.
+func (e *Engine) credentialRoute(route string) (CredentialRoute, bool) {
+	if e.Broker == nil || e.CredentialRoute == nil {
+		return CredentialRoute{}, false
+	}
+	cr, ok := e.CredentialRoute(route)
+	return cr, ok && cr.Audience != ""
 }
 
 // mintFailedReason is all an agent learns about a failed mint.
@@ -144,6 +154,17 @@ var queryCredentials = map[string]bool{
 	"x-goog-signature": true, "x-goog-credential": true, "sig": true, "signature": true,
 }
 
+// queryPairs returns the parameters of path's query string, split and
+// decoded by formPairs; none without a query.
+func queryPairs(path string) []formPair {
+	_, raw, ok := strings.Cut(path, "?")
+	if !ok {
+		return nil
+	}
+	raw, _, _ = strings.Cut(raw, "#")
+	return formPairs(raw)
+}
+
 // queryCredential reports the first credential parameter in the query string
 // of path, by name only (never its value). A query string that does not
 // parse is reported with an empty name: what the upstream would read from it
@@ -151,12 +172,7 @@ var queryCredentials = map[string]bool{
 // compared after percent-decoding and without case, and both "&" and ";"
 // separate parameters, since upstreams differ on ";".
 func queryCredential(path string) (name string, found bool) {
-	_, raw, ok := strings.Cut(path, "?")
-	if !ok || raw == "" {
-		return "", false
-	}
-	raw, _, _ = strings.Cut(raw, "#")
-	for _, kv := range formPairs(raw) {
+	for _, kv := range queryPairs(path) {
 		if kv.badName {
 			return "", true
 		}
