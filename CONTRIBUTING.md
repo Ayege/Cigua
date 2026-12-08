@@ -45,7 +45,7 @@ invariants each area must keep; review those pull requests with the
 
 ```sh
 make build           # build the binaries into bin/ (needs Go 1.21 or later; fetches the pinned toolchain)
-make ci              # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, build, tests
+make ci              # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, actions-test, build, tests
 make lint            # golangci-lint v2 (depguard layer rules, gosec, dupl); rebuilt with go.mod's toolchain when stale
 make policy-test     # Rego unit tests
 make coverage        # coverage ratchet (core, adapters)
