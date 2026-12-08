@@ -72,8 +72,8 @@ func do(req *http.Request) ([]byte, error) {
 	return b, nil
 }
 
-// circuit is one backend's rate-limit state. After a 429 or 503 it is open
-// for the time the service asked: requests fail without a call, so the
+// circuit is the rate-limit state of one quota. After a 429 or 503 it is
+// open for the time the service asked: requests fail without a call, so the
 // throttled API is left alone and the failure is reported at once.
 type circuit struct {
 	mu    sync.Mutex
@@ -101,6 +101,28 @@ func (c *circuit) trip(d time.Duration) {
 	if until := c.now().Add(d); until.After(c.until) {
 		c.until = until
 	}
+}
+
+// circuits keeps one circuit per quota, by name, for a service that limits
+// its operations separately: a 429 on one leaves the others alone (B98).
+type circuits struct {
+	mu     sync.Mutex
+	byName map[string]*circuit
+	clock  func() time.Time // test clock of the circuits; nil is time.Now
+}
+
+func (c *circuits) get(name string) *circuit {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byName == nil {
+		c.byName = map[string]*circuit{}
+	}
+	k, ok := c.byName[name]
+	if !ok {
+		k = &circuit{clock: c.clock}
+		c.byName[name] = k
+	}
+	return k
 }
 
 // roomToWait reports a wait short enough for a retry within the deadline.

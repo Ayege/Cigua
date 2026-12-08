@@ -167,10 +167,11 @@ func (b *Bedrock) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, e
 // ----------------------------------------------- Azure AI Content Safety
 
 // Azure calls Prompt Shields (sent content) and text analysis (harm
-// categories) on an Azure AI Content Safety resource.
+// categories) on an Azure AI Content Safety resource. The two have separate
+// rate limits, so each operation has its own circuit.
 type Azure struct {
 	Endpoint, Key, APIVersion string
-	limit                     circuit
+	limits                    circuits
 }
 
 func azureFromEnv(getenv func(string) string) (Backend, error) {
@@ -245,7 +246,7 @@ func (a *Azure) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, err
 
 func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
 	u := strings.TrimRight(a.Endpoint, "/") + "/contentsafety/text:" + op + "?api-version=" + url.QueryEscape(a.APIVersion)
-	return a.limit.postJSON(ctx, u, body, map[string]string{"Ocp-Apim-Subscription-Key": a.Key}, nil)
+	return a.limits.get(op).postJSON(ctx, u, body, map[string]string{"Ocp-Apim-Subscription-Key": a.Key}, nil)
 }
 
 // shieldPrompt asks Prompt Shields about one chunk: content a tool or a

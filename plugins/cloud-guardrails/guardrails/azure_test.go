@@ -3,6 +3,7 @@ package guardrails
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,5 +185,36 @@ func TestAzureFailsOverTheChunkCapWithoutACall(t *testing.T) {
 	got, err := f.backend().Check(context.Background(), prompt(strings.Repeat("x", (maxChunks+1)*azureChars)))
 	if err == nil || len(got) != 0 || len(f.seen()) != 0 {
 		t.Fatalf("text over the cap must fail as a whole: %v %v, %d calls", ids(got), err, len(f.seen()))
+	}
+}
+
+// B98: Azure rate-limits Prompt Shields and text analysis separately, so a
+// 429 on one must not pause the other.
+func TestAzureThrottledShieldPromptLeavesAnalyzeAlone(t *testing.T) {
+	f := newFakeAzure(t, "")
+	f.before = func(w http.ResponseWriter, c azureCall, _ int) bool {
+		if !c.Shield {
+			return false
+		}
+		w.Header().Set("Retry-After", "30")
+		http.Error(w, `{"error":{"code":"429","message":"Rate limit is exceeded."}}`, http.StatusTooManyRequests)
+		return true
+	}
+	az := f.backend()
+	if _, err := az.Check(context.Background(), prompt("text")); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("the throttled shieldPrompt must fail the check: %v", err)
+	}
+	response := Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Text: "text"}
+	if _, err := az.Check(context.Background(), response); err != nil {
+		t.Fatalf("analyze has its own quota and must still be called: %v", err)
+	}
+	shields := 0
+	for _, c := range f.seen() {
+		if c.Shield {
+			shields++
+		}
+	}
+	if _, err := az.Check(context.Background(), prompt("text")); !errors.Is(err, errBackoff) || shields != 1 {
+		t.Fatalf("shieldPrompt must still be backing off: %v, %d shield calls", err, shields)
 	}
 }
