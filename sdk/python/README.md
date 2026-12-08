@@ -151,7 +151,10 @@ JSON values, or a raw body as a string (a stream, with `content_type=
 audio and files (with its extractors), and the tool calls of a reply: their
 arguments, and the agent's AgentPolicy for each call. The verdict's
 `redacted` is the new body when the guard redacted; the guard blocks a
-stream it would have to redact.
+stream it would have to redact. A reply sent without its request takes
+`system=` (the request's system prompt, for the prompt-leak rule) and
+`model=` (the model the request named: the reply's encrypted reasoning
+items are bound to it, CG-AG-009).
 
 ### Session identity (ADR-0044)
 
@@ -205,8 +208,10 @@ the agent's AgentPolicy. Name that agent with `agent` (and the profile with
 blocks every reply that calls a tool (zero trust, CG-AG-004), as the gateway
 does. `pre_call` sends the request's `model` and `messages` (and `system`),
 or a Responses call's `model`, `input` and `instructions`, never LiteLLM's
-own fields; embeddings, image and audio calls are not inspected. Redacted
-strings are put back in place; a redaction that changes anything else blocks.
+own fields; embeddings, image and audio calls are not inspected. `post_call`
+and the stream hook send the request's system prompt and `model` with the
+reply. Redacted strings are put back in place; a redaction that changes
+anything else blocks.
 LiteLLM runs `post_call` on a stream only after the client has it, so a
 stream goes through `async_post_call_streaming_iterator_hook`: the chunks are
 held back until the stream ends, and the whole reply is inspected before the

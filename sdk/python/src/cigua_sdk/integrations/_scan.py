@@ -186,18 +186,19 @@ def _edits(target: Any, before: Any, after: Any) -> list[tuple[Any, Any, str]]:
     return out
 
 
-def message(client: CiguaScan, target: Any, direction: str, path: str, keys: Sequence[str] = ()) -> Verdict:
+def message(client: CiguaScan, target: Any, direction: str, path: str, keys: Sequence[str] = (), **kw: str) -> Verdict:
     """Inspect target whole as the message of the format path names (/v1/scan/message); redact it in place.
 
     The guard reads it as the gateway does: text, images, audio and files,
     and the tool calls of a reply (their arguments, and the agent's
     AgentPolicy for each call). keys limits a dict target to those keys, the
-    content of a request without the framework's own fields. Each string the
-    guard redacts is replaced in target. Raises CiguaBlocked unless the guard
-    passes the message or redacts only its strings.
+    content of a request without the framework's own fields. kw are the
+    other arguments of CiguaScan.scan_message (system, model). Each string
+    the guard redacts is replaced in target. Raises CiguaBlocked unless the
+    guard passes the message or redacts only its strings.
     """
     before = document({k: target[k] for k in keys if k in target} if keys else target)
-    v = client.scan_message(before, direction, path)
+    v = client.scan_message(before, direction, path, **kw)
     if v.passes:
         return v
     if v.action != "redact" or v.redacted is None:

@@ -21,7 +21,9 @@ and the agent's AgentPolicy for each call).
 - pre_call: the request's messages (and system), or a Responses call's
   input and instructions, are inspected; redacted text replaces the
   original. Other calls (embeddings, images, audio) are not inspected.
-- post_call: the reply is inspected and redacted in place.
+- post_call: the reply is inspected and redacted in place. The request's
+  system prompt and model go with it, for the prompt-leak rule and the
+  binding of encrypted reasoning items (CG-AG-009).
 - post_call on a stream (async_post_call_streaming_iterator_hook): the
   chunks are held back until the stream ends, and the whole reply is
   inspected before the first chunk reaches the client. LiteLLM runs
@@ -50,6 +52,7 @@ from litellm.integrations.custom_guardrail import CustomGuardrail
 
 from ..scan import CiguaBlocked, CiguaScan, Verdict
 from ._scan import CHAT, as_text, message
+from ._text import texts
 
 # The fields of a model reply: chat and text completions, Responses, Anthropic messages.
 _REPLY = ("choices", "output", "content")
@@ -68,6 +71,18 @@ def _request(data: dict, call_type: Any) -> tuple[str, ...]:
     if "responses" in str(call_type):
         return ("model", "instructions", "input")
     return ()
+
+
+def _context(data: Any) -> dict[str, str]:
+    """What a reply scanned on its own needs from its request: the system prompt (joined as the guard joins it) and the model."""
+    if not isinstance(data, dict):
+        return {}
+    system = [data.get("system"), data.get("instructions")]  # Anthropic messages, Responses
+    for m in data.get("messages") or data.get("input") or []:
+        if isinstance(m, dict) and m.get("role") in ("system", "developer"):
+            system.append(m.get("content"))
+    model = data.get("model")
+    return {"system": "\n\n".join(t for x in system for t in texts(x)), "model": model if isinstance(model, str) else ""}
 
 
 def _reply(response: Any) -> bool:
@@ -105,7 +120,7 @@ class CiguaGuardrail(CustomGuardrail):
 
     async def async_post_call_success_hook(self, data: dict, user_api_key_dict: Any, response: Any) -> Any:
         if _reply(response):
-            await asyncio.to_thread(message, self.client, response, "response", _path(user_api_key_dict))
+            await asyncio.to_thread(message, self.client, response, "response", _path(user_api_key_dict), **_context(data))
         return response
 
     async def async_post_call_streaming_iterator_hook(self, user_api_key_dict: Any, response: Any,
@@ -125,7 +140,7 @@ class CiguaGuardrail(CustomGuardrail):
             events.append(event)
         if events:
             v = await asyncio.to_thread(self.client.scan_message, "".join(events), "response",
-                                        _path(user_api_key_dict), "text/event-stream")
+                                        _path(user_api_key_dict), "text/event-stream", **_context(request_data))
             if not v.passes:
                 raise CiguaBlocked(v)
         for chunk in chunks:
