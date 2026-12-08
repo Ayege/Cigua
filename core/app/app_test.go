@@ -468,7 +468,7 @@ func TestRunCampaign(t *testing.T) {
 	}
 	uc := &RunCampaign{Detectors: judge, Publisher: pub, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{},
 		Policy: &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRedTeamGate: gate}}}
-	rep, err := uc.Run(context.Background(), domain.DefaultProfile(), target, probes, &domain.RiskScore{Value: 10})
+	rep, err := uc.Run(context.Background(), domain.DefaultProfile(), target, probes, &domain.Baseline{Value: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,3 +64,32 @@ test_more_probe_errors_than_allowed_fail if {
 	not d.allowed
 	d.reasons == ["3 of 6 probes could not be run (allowed 2)"]
 }
+
+# B271: a baseline report from another attack library is not comparable.
+test_baseline_from_another_library_fails if {
+	d := redteam.decision with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "baseline": {"value": 20, "library": "2026.11.1"}}
+	not d.allowed
+	d.reasons == ["the baseline ran attack library 2026.11.1 and this run ran 2026.12.1: the risk scores are not comparable; take a new baseline, or accept the library change"]
+}
+
+test_baseline_from_the_same_library_compares if {
+	redteam.decision.allowed with input as {"profile": p, "risk": ran(24), "library": "2026.12.1", "baseline": {"value": 20, "library": "2026.12.1"}}
+}
+
+test_unversioned_baseline_report_fails if {
+	not redteam.decision.allowed with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "baseline": {"value": 20, "library": "unversioned"}}
+}
+
+test_run_without_library_fails_closed if {
+	not redteam.decision.allowed with input as {"profile": p, "risk": ran(20), "baseline": {"value": 20, "library": "2026.12.1"}}
+}
+
+test_accepted_library_change_still_gates_regressions if {
+	redteam.decision.allowed with input as {"profile": p, "risk": ran(24), "library": "2026.12.1", "accept_library_change": true, "baseline": {"value": 20, "library": "2026.11.1"}}
+	d := redteam.decision with input as {"profile": p, "risk": ran(30), "library": "2026.12.1", "accept_library_change": true, "baseline": {"value": 20, "library": "2026.11.1"}}
+	d.reasons == ["risk score regressed from 20 to 30 (allowed +5)"]
+}
+
+test_bare_baseline_score_names_no_library if {
+	redteam.decision.allowed with input as {"profile": p, "risk": ran(24), "library": "2026.12.1", "baseline": {"value": 20}}
+}

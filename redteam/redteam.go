@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"sigs.k8s.io/yaml"
 
@@ -19,7 +20,9 @@ import (
 var builtin []byte
 
 type probeFile struct {
-	Probes []struct {
+	// Version names the library (the built-in one must have one, B271).
+	Version string `json:"version,omitempty"`
+	Probes  []struct {
 		ID        string   `json:"id"`
 		Detection string   `json:"detection"`
 		Suites    []string `json:"suites"`
@@ -40,6 +43,19 @@ type Spec struct {
 
 // Builtin returns the built-in attack library.
 func Builtin() ([]Spec, error) { return Parse(builtin, "builtin") }
+
+// BuiltinVersion is the version of the built-in attack library. Reports
+// record it, and the red-team gate does not compare a risk score with a
+// baseline report from another version (B271).
+func BuiltinVersion() string { return builtinVersion() }
+
+var builtinVersion = sync.OnceValue(func() string {
+	var f probeFile
+	if yaml.Unmarshal(builtin, &f) != nil {
+		return ""
+	}
+	return f.Version
+})
 
 // LoadFile parses a probe file (same format as the built-in library).
 func LoadFile(path, source string) ([]Spec, error) {

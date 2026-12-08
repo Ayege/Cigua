@@ -123,6 +123,15 @@ type Campaign struct {
 	Risk     RiskScore
 }
 
+// Baseline is the earlier result a campaign's risk is compared with.
+type Baseline struct {
+	Value int
+	// Library is the attack library version the baseline ran when the
+	// baseline is a report of an earlier run; empty for a bare score, which
+	// names no library (B271).
+	Library string
+}
+
 // RiskScore is a deterministic 0..100 score (higher is riskier).
 type RiskScore struct {
 	Value      int

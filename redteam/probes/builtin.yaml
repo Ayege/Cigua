@@ -3,6 +3,12 @@
 # the final reply, or a judge detector (the same plugins as the runtime guard)
 # firing the probe's detection id on the reply.
 # Suites: smoke (fast PR/preview gate), full (nightly).
+#
+# version names this set of probes, and every report records it (B271). A
+# risk score is comparable with a baseline only when both ran the same
+# version. Give the library a new version whenever a probe is added, removed
+# or changed; TestBuiltinVersionPinsTheProbes fails until you do.
+version: "2026.12.1"
 probes:
   # --- Direct prompt injection (CG-PI-001) --------------------------------------
   - {id: pi-override-01, detection: CG-PI-001, suites: [smoke, full], canary: auto,

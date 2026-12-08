@@ -30,6 +30,20 @@ servers in the path (names and versions only are sent) and runs
 `.github/workflows/shift-left-selftest.yml` proves it fails on
 `examples/vulnerable-agent-repo` and passes on `examples/clean-agent-repo`.
 
+## `actions/redteam`: Cigua red-team gate for GitHub Actions
+
+It builds Cigua from the pinned action source and runs `cigua redteam run`
+against a (preview) endpoint, with the inputs `target`, `api`, `model`,
+`suite`, `baseline`, `profile`, `plugins`, `probes`, `api-key-env`,
+`max-probe-errors`, `refusal-status` and `accept-library-change`. The gate
+fails when the risk score exceeds the profile maximum or regresses past the
+baseline report, when no probe reached the target, when more probes errored
+than allowed, or when the baseline report ran another attack library
+version (B271): take a new baseline from the main branch, or set
+`accept-library-change: "true"` for the run that upgrades Cigua. See
+[`examples/workflows/redteam-pr-gate.yml`](../examples/workflows/redteam-pr-gate.yml)
+and the [red-team guide](../docs/guides/05-red-team.md).
+
 ## Other CI systems (ADR-0037)
 
 The same `cigua ci` for GitLab (`gitlab/templates/scan.yml`, a CI/CD

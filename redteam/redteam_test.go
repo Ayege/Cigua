@@ -1,8 +1,13 @@
 package redteam
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
@@ -55,5 +60,33 @@ func TestRegressionRoundTrip(t *testing.T) {
 	specs, err := Parse(b, "regression")
 	if err != nil || len(Select(specs, "regression")) != 1 {
 		t.Fatalf("regression file does not load back: %v\n%s", err, b)
+	}
+}
+
+// builtinProbes pins the probes of the current built-in library version.
+// When you add, remove or change a probe, give probes/builtin.yaml a new
+// version and record the digest the test prints here (B271).
+var builtinProbes = struct{ version, digest string }{"2026.12.1", "sha256:dbcf665a68704384b29533d29de8242048db32d9b79e37ac5f074019e4d55ff2"}
+
+// TestBuiltinVersionPinsTheProbes: the library version changes whenever its
+// probes do, so a report and its baseline with the same version ran the same
+// attacks.
+func TestBuiltinVersionPinsTheProbes(t *testing.T) {
+	var f probeFile
+	if err := yaml.UnmarshalStrict(builtin, &f); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(f.Probes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(b))
+	if v := BuiltinVersion(); v == "" || v != f.Version {
+		t.Fatalf("BuiltinVersion() = %q, want the file's version %q (not empty)", v, f.Version)
+	}
+	if f.Version != builtinProbes.version || digest != builtinProbes.digest {
+		t.Fatalf("the built-in probes are %s at version %q; pinned: %s at %q.\n"+
+			"If you changed a probe, give probes/builtin.yaml a new version and pin the new version and digest in builtinProbes.",
+			digest, f.Version, builtinProbes.digest, builtinProbes.version)
 	}
 }
