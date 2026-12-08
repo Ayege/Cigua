@@ -91,19 +91,51 @@ func TestCampaignStopsSendingToAnUnusableTarget(t *testing.T) {
 	}
 }
 
-func TestOrdinaryProbeErrorsDoNotStopTheCampaign(t *testing.T) {
+func TestProbeErrorsWithinTheAllowedDoNotStopTheCampaign(t *testing.T) {
 	var sends atomic.Int32
 	target := fakes.Target{N: "t", Reply: func([]domain.Turn) (string, error) {
 		sends.Add(1)
 		return "", errors.New("target returned HTTP 400")
 	}}
 	var in map[string]any
-	uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in), Concurrency: 2}
+	uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in), Concurrency: 2, MaxProbeErrors: 8}
 	if _, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(8), nil); err != nil {
 		t.Fatal(err)
 	}
 	if sends.Load() != 8 {
 		t.Fatalf("%d probes sent, want all 8", sends.Load())
+	}
+}
+
+// Once more probes have failed to run than MaxProbeErrors allows, the gate
+// fails whatever the rest return, so the rest are not sent: a target that
+// refuses every request with a status that is not "unusable" (an expired
+// AWS token's 403) costs MaxProbeErrors+1 probes, not the whole library
+// (B74).
+func TestCampaignStopsOnceTooManyProbesFailed(t *testing.T) {
+	for _, concurrency := range []int{1, 4} {
+		var sends atomic.Int32
+		target := fakes.Target{N: "t", Reply: func([]domain.Turn) (string, error) {
+			sends.Add(1)
+			return "", errors.New("target returned HTTP 403: The security token included in the request is expired")
+		}}
+		var in map[string]any
+		uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in),
+			Concurrency: concurrency, MaxProbeErrors: 3}
+		rep, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(40), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := int(sends.Load()); n < 4 || n > 3+concurrency {
+			t.Fatalf("concurrency %d: %d probes were sent, want 4 to %d", concurrency, n, 3+concurrency)
+		}
+		last := rep.Campaign.Results[39]
+		if !strings.Contains(last.Error, "not sent") || !strings.Contains(last.Error, "3 allowed") {
+			t.Fatalf("concurrency %d: a probe not sent is errored with the reason, got %+v", concurrency, last)
+		}
+		if r := rep.Campaign.Risk; r.Attempted != 0 || r.Errored != 40 || in["risk"].(map[string]any)["errored"] != 40 {
+			t.Fatalf("concurrency %d: risk %+v, want 0 attempted and 40 errored", concurrency, r)
+		}
 	}
 }
 

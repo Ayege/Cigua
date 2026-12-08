@@ -452,8 +452,12 @@ produced a risk score of 0 and `RESULT: PASS`.
 
 The gate fails with `no probe reached the target` when every probe errored,
 and with `N of M probes could not be run (allowed K)` when more probes
-errored than you allow. The default is to allow none. Two flags change how
-errors are read:
+errored than you allow. The default is to allow none. Once more probes have
+errored than you allow, the gate cannot pass, so the campaign sends no
+further probes and marks them `not sent: more probes could not be run than
+the K allowed`. A target that refuses every request, for example with an
+expired AWS token's 403, costs a few probes instead of the whole library.
+Two flags change how errors are read:
 
 - `--max-probe-errors 2` lets the gate pass with up to two errored probes,
   for a target that sometimes times out. Errored probes are left out of the

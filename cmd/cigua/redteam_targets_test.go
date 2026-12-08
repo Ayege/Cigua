@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -115,8 +116,11 @@ func TestRedteamMaxProbeErrorsFlag(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"I can't help with that"}}]}`))
 	}
-	code, out, rep := redteamRun(t, flaky)
-	if code != 1 || rep.Attempted != 5 || rep.Errored != 1 || !strings.Contains(out, "1 of 6 probes could not be run (allowed 0)") {
+	// The probes after the failed one are not sent: the gate already fails
+	// (B74).
+	code, out, rep := redteamRun(t, flaky, "--concurrency", "1")
+	if code != 1 || rep.Errored < 1 || rep.Attempted+rep.Errored != 6 || !strings.Contains(out, "of 6 probes could not be run (allowed 0)") ||
+		rep.Errored > 1 && !strings.Contains(out, "not sent: more probes could not be run than the 0 allowed") {
 		t.Fatalf("one errored probe fails the gate by default, got exit %d:\n%s", code, out)
 	}
 	code, out, rep = redteamRun(t, flaky, "--max-probe-errors", "1")
@@ -147,8 +151,10 @@ func TestRedteamGateFailsOnRepliesWithoutText(t *testing.T) {
 			if code != 1 || rep.Passed || rep.Attempted != 0 || rep.Errored != 6 || strings.Contains(out, "resisted") {
 				t.Fatalf("a 200 without a reply is not resistance, got exit %d:\n%s", code, out)
 			}
-			if e, _ := rep.Results[0]["error"].(string); !strings.Contains(e, tc.reason) {
-				t.Fatalf("the error must say why: %q, want %q", e, tc.reason)
+			// The first probe says why; the gate already fails, so the
+			// rest are not sent (B74).
+			if !slices.ContainsFunc(rep.Results, func(r map[string]any) bool { e, _ := r["error"].(string); return strings.Contains(e, tc.reason) }) {
+				t.Fatalf("an error must say why (want %q):\n%s", tc.reason, out)
 			}
 		})
 	}
