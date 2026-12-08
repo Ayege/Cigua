@@ -1,7 +1,14 @@
+# Written against langchain-core 1.9.2.
 """LangChain / LangGraph callbacks.
 
     from cigua_sdk.integrations.langchain import CiguaCallbackHandler
     llm.invoke(msgs, config={"callbacks": [CiguaCallbackHandler(cigua)]})
+
+A chat model call is sent to the guard whole, as a chat completions request
+(/v1/scan/message, the messages converted by LangChain's own
+convert_to_openai_messages), so the guard reads it as the gateway does:
+roles, tool messages as tool results, and the images, audio and files of
+the messages. Tool calls are decided when the tool runs (on_tool_start).
 
 Callbacks can stop a run but cannot rewrite its text, so a redact verdict is
 treated as a block here; use the gateway (network intercept) to redact.
@@ -12,8 +19,10 @@ from __future__ import annotations
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.messages import convert_to_openai_messages
 
-from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan
+from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan, Verdict
+from ._scan import CHAT, document
 from ._text import joined
 
 
@@ -24,24 +33,22 @@ class CiguaCallbackHandler(BaseCallbackHandler):
         super().__init__()
         self.client = client
 
-    def _scan(self, text: str, direction: str, **attrs: str) -> None:
+    def _scan(self, text: str, direction: str) -> None:
         if not text.strip():
             return
-        v = self.client.scan(text, direction, attributes=attrs or None)
+        v = self.client.scan(text, direction)
         if not v.passes:
             raise CiguaBlocked(v)
 
     def on_chat_model_start(self, serialized: Any, messages: list[list[Any]], **kwargs: Any) -> None:
         for batch in messages:
-            for m in batch:
-                kind = getattr(m, "type", "")
-                text = joined(getattr(m, "content", ""))
-                if kind == "tool":
-                    self._scan(text, TOOL_RESULT)
-                elif kind == "system":
-                    self._scan(text, PROMPT, role="system")
-                else:
-                    self._scan(text, PROMPT)
+            try:
+                body = {"messages": document(convert_to_openai_messages(batch, text_format="block"))}
+            except ValueError as e:  # a content block LangChain cannot read: never sent unread
+                raise CiguaBlocked(Verdict(action="block", reasons=[f"a message the hook cannot read: {e}"[:200]])) from None
+            v = self.client.scan_message(body, "request", CHAT)
+            if not v.passes:
+                raise CiguaBlocked(v)
 
     def on_llm_start(self, serialized: Any, prompts: list[str], **kwargs: Any) -> None:
         for p in prompts:

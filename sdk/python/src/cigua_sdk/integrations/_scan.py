@@ -11,7 +11,7 @@ import copy
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from ..scan import TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable, Verdict
 from ._text import slots
@@ -176,17 +176,15 @@ def document(obj: Any) -> Any:
     return json.loads(json.dumps(obj, default=_dump))
 
 
-def _edits(target: Any, before: Any, after: Any) -> list[tuple[Any, Any, str]]:
-    """(container, key, text) for each string of target that after changes; ValueError when anything else differs.
+def _changes(before: Any, after: Any) -> list[tuple[tuple[Any, ...], str]]:
+    """(path, text) for each string of before that after changes; ValueError when anything else differs.
 
-    before is document(target). The guard only rewrites strings when it
-    redacts, so a new key, a dropped item or a changed number means the
-    message cannot be redacted in place.
+    The guard only rewrites strings when it redacts, so a new key, a dropped
+    item or a changed number means the message cannot be redacted in place.
     """
-    out: list[tuple[Any, Any, str]] = []
+    out: list[tuple[tuple[Any, ...], str]] = []
 
-    def walk(obj: Any, b: Any, a: Any) -> None:
-        box = obj if isinstance(obj, (dict, list)) else Attr(obj)
+    def walk(b: Any, a: Any, at: tuple[Any, ...]) -> None:
         if isinstance(b, dict) and isinstance(a, dict) and b.keys() == a.keys():
             pairs: Any = ((k, b[k], a[k]) for k in b)
         elif isinstance(b, list) and isinstance(a, list) and len(b) == len(a):
@@ -197,13 +195,41 @@ def _edits(target: Any, before: Any, after: Any) -> list[tuple[Any, Any, str]]:
             if x == y:
                 continue
             if isinstance(x, str) and isinstance(y, str):
-                out.append((box, key, y))
+                out.append((at + (key,), y))
             else:
-                walk(box[key], x, y)
+                walk(x, y, at + (key,))
 
     if before != after:
-        walk(target, before, after)
+        walk(before, after, ())
     return out
+
+
+def _box(obj: Any) -> Any:
+    return obj if isinstance(obj, (dict, list)) else Attr(obj)
+
+
+def _at(target: Any, path: tuple[Any, ...]) -> tuple[Any, Any]:
+    """The (container, key) that path names in target; objects are read by attribute."""
+    for key in path[:-1]:
+        target = _box(target)[key]
+    return _box(target), path[-1]
+
+
+def _inspect(client: CiguaScan, before: Any, slot: Callable[[tuple[Any, ...]], tuple[Any, Any]], direction: str,
+             path: str, **kw: str) -> Verdict:
+    """Inspect before (JSON values) as a message; put each string the guard redacts at slot(its path)."""
+    v = client.scan_message(before, direction, path, **kw)
+    if v.passes:
+        return v
+    if v.action != "redact" or v.redacted is None:
+        raise CiguaBlocked(v)
+    try:
+        edits = [(slot(at), text) for at, text in _changes(before, json.loads(v.redacted))]
+        for (box, key), text in edits:
+            box[key] = text
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):  # cannot be put in place: never forwarded
+        raise CiguaBlocked(v) from None
+    return v
 
 
 def message(client: CiguaScan, target: Any, direction: str, path: str, keys: Sequence[str] = (), **kw: str) -> Verdict:
@@ -218,17 +244,52 @@ def message(client: CiguaScan, target: Any, direction: str, path: str, keys: Seq
     guard passes the message or redacts only its strings.
     """
     before = document({k: target[k] for k in keys if k in target} if keys else target)
-    v = client.scan_message(before, direction, path, **kw)
-    if v.passes:
+    return _inspect(client, before, lambda at: _at(target, at), direction, path, **kw)
+
+
+class Slot:
+    """A string of a framework's object placed in a provider document (converted): box[key] holds it."""
+
+    def __init__(self, box: Any, key: Any):
+        self.box, self.key = box, key
+
+
+def slot(box: Any, key: Any) -> Any:
+    """box[key] as it goes into a provider document: a Slot when it is a string, its JSON values otherwise."""
+    value = box[key]
+    return Slot(box, key) if isinstance(value, str) else slotted(value)
+
+
+def slotted(obj: Any) -> Any:
+    """obj as JSON values, each string of its dicts and lists a Slot: a redacted text goes back into obj."""
+    if isinstance(obj, dict):
+        return {k: slot(obj, k) for k in obj}
+    if isinstance(obj, list):
+        return [slot(obj, i) for i in range(len(obj))]
+    return document(obj)
+
+
+def converted(client: CiguaScan, doc: Any, direction: str, path: str, **kw: str) -> Verdict:
+    """message() for a provider document a hook built from its framework's objects (slot, slotted).
+
+    Each string taken from them is a Slot in doc, and a string the guard
+    redacts goes back to its slot. A change anywhere else (a string the hook
+    made, such as an image's data URI) cannot be put back: CiguaBlocked.
+    """
+    slots: dict[tuple[Any, ...], Slot] = {}
+
+    def fill(v: Any, at: tuple[Any, ...]) -> Any:
+        if isinstance(v, Slot):
+            slots[at] = v
+            return v.box[v.key]
+        if isinstance(v, dict):
+            return {k: fill(x, at + (k,)) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [fill(x, at + (i,)) for i, x in enumerate(v)]
         return v
-    if v.action != "redact" or v.redacted is None:
-        raise CiguaBlocked(v)
-    try:
-        for box, key, text in _edits(target, before, json.loads(v.redacted)):
-            box[key] = text
-    except (ValueError, TypeError, AttributeError, KeyError, IndexError):  # cannot be put in place: never forwarded
-        raise CiguaBlocked(v) from None
-    return v
+
+    before = document(fill(doc, ()))
+    return _inspect(client, before, lambda at: (slots[at].box, slots[at].key), direction, path, **kw)
 
 
 def arguments(args: Any) -> dict[str, Any]:

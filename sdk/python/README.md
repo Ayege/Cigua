@@ -254,11 +254,23 @@ search, hosted MCP, code interpreter), the built-in computer and shell tools,
 handoffs and `Agent.as_tool` do not run tool guardrails: use the gateway for
 those.
 
-The other hooks inspect text. The tool calls a model asks for are decided
-when the tool runs, by each framework's tool hook or `guard_tool`
-(`/v1/toolcall` inspects the arguments as well). Images, audio and files in
-their messages are not inspected by these hooks: route such calls through the
-gateway, or send the message to `scan_message` yourself.
+The model calls of the other frameworks are sent whole too, converted to the
+provider format the guard reads, so images, audio and files in their messages
+are inspected and tool messages count as tool results: LangChain chat models
+(`convert_to_openai_messages`, as a chat request), the LlamaIndex callback
+handler (its image, audio, video and document blocks), Google ADK's
+`before_model_callback` (a Gemini request, with inline data), CrewAI's
+`before_llm_call`, the AG2 / pyautogen hooks and reply function (their
+messages are OpenAI chat dicts already), and `guard_model_client` (autogen-core
+messages, images as data URIs). Where the hook can rewrite the message, the
+redacted strings are put back in place; a redaction that changes anything
+else blocks. The replies of these hooks are inspected as text, and the tool
+calls a model asks for are decided when the tool runs, by each framework's
+tool hook or `guard_tool` (`/v1/toolcall` inspects the arguments as well).
+What these hooks cannot see is not inspected: Semantic Kernel's rendered
+prompt and the Claude Agent SDK's prompt are text, and a LlamaIndex block
+given only by a local path is not read. Route such calls through the gateway,
+or send the message to `scan_message` yourself.
 
 The Claude Agent SDK hooks answer for themselves when the guard gives no
 verdict: the prompt is blocked, the tool call denied, the tool output withheld
