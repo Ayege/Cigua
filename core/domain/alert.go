@@ -104,7 +104,9 @@ type Alert struct {
 type AlertDeliveryError struct {
 	Err error
 	// Unknown: the channel may hold the alert anyway (a timeout or a server
-	// error on a create it does not deduplicate). It is not sent again.
+	// error on a create it can neither deduplicate nor look up). It is not
+	// sent again. The shipped ticket channels look their tickets up before
+	// a create, so they never set it.
 	Unknown bool
 	// RetryAfter is how long the channel asked to wait (0: it did not say).
 	RetryAfter time.Duration

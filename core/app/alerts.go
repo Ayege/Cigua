@@ -667,7 +667,7 @@ func (uc *Alerts) deliver(ctx context.Context, r domain.AlertRule, f *firing, no
 		f.failed = append(f.failed, ch)
 		why := "given up after " + strconv.Itoa(d.attempts) + " attempts"
 		if unknown {
-			// Sending again could open a second ticket.
+			// Sending again could deliver it twice (a second ticket).
 			why = "may hold the alert: not sent again"
 		}
 		errs = append(errs, fmt.Errorf("channel %s: %s", ch, why))

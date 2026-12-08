@@ -17,7 +17,7 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037),
   store (file stores, including the advisory cache and alert suppressions),
-  events (CloudEvents and alert channels: webhook, Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow), targets (red-team targets: OpenAI, Open Responses, Anthropic, Azure OpenAI, Bedrock, Gemini, Cohere, HTTP template; ADR-0037), credentials (credential
+  events (CloudEvents and alert channels: webhook, Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow; the ticket channels look a ticket key up before each create, ADR-0030), targets (red-team targets: OpenAI, Open Responses, Anthropic, Azure OpenAI, Bedrock, Gemini, Cohere, HTTP template; ADR-0037), credentials (credential
   broker sources, Phase 17; `credentials/mtls`, a leaf package with the
   standard library and `core/domain` only, holds the X.509-SVID TLS helpers
   and plugin mTLS with pinned identities, ADR-0046), containment (Tetragon, Falco and NetworkPolicy

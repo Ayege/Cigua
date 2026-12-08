@@ -33,7 +33,8 @@ type CloudEvents struct {
 	Retries int
 
 	// create: the receiver does not deduplicate (a ticket create), so a
-	// request is repeated only when it was certainly not processed.
+	// POST is repeated within one call only when it was certainly not
+	// processed. The alert channels look the ticket up before each call.
 	create bool
 	sleep  func(context.Context, time.Duration) error // tests; default sleepCtx
 }
@@ -93,24 +94,32 @@ const (
 	// maxRetryWait is the longest one call waits between attempts; a longer
 	// Retry-After goes back to the caller.
 	maxRetryWait = 10 * time.Second
+	// maxReply bounds a reply that is read (a ticket lookup).
+	maxReply = 1 << 20
 )
 
-// postError is a failed post and what a caller needs to retry it safely.
+// postError is a failed request and what a caller needs to retry it safely.
 type postError struct {
-	err     error
-	retry   bool          // another attempt may succeed
-	unknown bool          // the receiver may have processed the request
-	after   time.Duration // the wait the receiver asked for (0: none)
+	err    error
+	retry  bool          // another attempt may succeed
+	after  time.Duration // the wait the receiver asked for (0: none)
+	status int           // the HTTP status (0: no reply)
 }
 
 func (e *postError) Error() string { return e.err.Error() }
 func (e *postError) Unwrap() error { return e.err }
 
-// post sends b to the sink. Only 2xx is success. Network errors, 5xx and
-// rate-limit replies are retried with backoff, at least the Retry-After the
-// receiver gave; a create is retried only when it was certainly not
-// processed. The waits end with ctx and none follows the last attempt.
+// post sends b to the sink (see send).
 func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, contentType string) error {
+	return c.send(ctx, cl, http.MethodPost, c.Sink, b, contentType, nil)
+}
+
+// send makes one request to target. Only 2xx is success; read, if set,
+// reads the 2xx reply. Network errors, 5xx and rate-limit replies are
+// retried with backoff, at least the Retry-After the receiver gave; a
+// create is retried only when it was certainly not processed. The waits
+// end with ctx and none follows the last attempt.
+func (c *CloudEvents) send(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader) error) error {
 	retries := c.Retries
 	if retries <= 0 {
 		retries = 3
@@ -120,7 +129,7 @@ func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, conte
 		sleep = sleepCtx
 	}
 	for i := 0; ; i++ {
-		pe := c.attempt(ctx, cl, b, contentType)
+		pe := c.attempt(ctx, cl, method, target, b, contentType, read)
 		if pe == nil {
 			return nil
 		}
@@ -137,32 +146,50 @@ func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, conte
 	}
 }
 
-// attempt is one request (nil: delivered).
-func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, b []byte, contentType string) *postError {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Sink, bytes.NewReader(b))
+// attempt is one request (nil: done). Only a POST can be a create.
+func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader) error) *postError {
+	var body io.Reader
+	if b != nil {
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return &postError{err: errors.New("the sink URL is not valid")} // the parse error would quote it
 	}
-	req.Header.Set("Content-Type", contentType)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if read != nil {
+		req.Header.Set("Accept", "application/json")
+	}
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}
+	create := c.create && method == http.MethodPost
 	resp, err := cl.Do(req)
 	if err != nil {
-		sent := !notSent(err)
-		return &postError{err: transportErr(req.URL.Host, err), retry: !c.create || !sent, unknown: c.create && sent}
+		return &postError{err: transportErr(method, req.URL.Host, err), retry: !create || notSent(err)}
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}()
 	code := resp.StatusCode
-	pe := &postError{err: fmt.Errorf("sink %s returned HTTP %d", req.URL.Host, code)}
+	pe := &postError{err: fmt.Errorf("sink %s returned HTTP %d", req.URL.Host, code), status: code}
 	switch {
 	case code >= 200 && code < 300:
+		if read == nil {
+			return nil
+		}
+		if err := read(io.LimitReader(resp.Body, maxReply)); err != nil {
+			pe.err = fmt.Errorf("sink %s: the reply cannot be read: %w", req.URL.Host, err)
+			return pe
+		}
 		return nil
 	case rateLimited(resp):
 		pe.retry, pe.after = true, retryAfter(resp.Header, time.Now())
 	case code >= 500:
-		pe.retry, pe.unknown, pe.after = !c.create, c.create, retryAfter(resp.Header, time.Now())
+		pe.retry, pe.after = !create, retryAfter(resp.Header, time.Now())
 	case code >= 300 && code < 400:
 		pe.err = fmt.Errorf("sink %s returned HTTP %d: redirects are not followed", req.URL.Host, code)
 	}
@@ -218,10 +245,10 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 
 // transportErr names the host only: a sink URL can carry a secret in its
 // path, query or user info, and the client's error prints all of it.
-func transportErr(host string, err error) error {
+func transportErr(method, host string, err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return fmt.Errorf("post to %s: %w", host, err)
+	return fmt.Errorf("%s %s: %w", method, host, err)
 }

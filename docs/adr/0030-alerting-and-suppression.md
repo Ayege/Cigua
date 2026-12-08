@@ -104,3 +104,18 @@ disagreed whenever a cooldown was set.
   attempt cut short by shutdown does not count. The firing state has been
   rebuilt from the decision log since the pre-production review, so the
   consequence "cooldowns are in memory" no longer holds (B105).
+- Jira, GitHub and ServiceNow cannot deduplicate a create. Each ticket is
+  now filed under a ticket key (`cigua-alert-` and 16 hex characters of
+  the SHA-256 of the channel name and the dedup key: a label takes no
+  spaces, GitHub's at most 50 characters, and a ServiceNow query value
+  must not hold `^`). Jira and GitHub add it as a label; ServiceNow sets
+  it as `correlation_id` (this replaces "the dedup key as
+  `correlation_id`" of ADR-0037) and puts the dedup key in the
+  description. Before every create the channel looks the key up (Jira
+  `search/jql`, or `search` on Data Center; GitHub issues by label;
+  ServiceNow `sysparm_query=correlation_id=`), and a reply counts only if
+  a ticket in it carries the key. A create whose outcome is unknown is no
+  longer given up: it is retried, and the lookup finds the ticket. A
+  failed lookup stops the create and is retried. No shipped channel
+  reports `Unknown` any more; the evaluator still honours it for a
+  notifier that cannot look up (B45).

@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -46,6 +47,7 @@ func TestAlertDeliveryDoesNotFollowRedirects(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/teams", redirect)
 	mux.HandleFunc("/jira/rest/api/2/issue", redirect)
+	mux.HandleFunc("/jira/rest/api/2/search/jql", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"issues": []}`)) })
 	mux.HandleFunc("/login", func(http.ResponseWriter, *http.Request) { login.Add(1) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -64,45 +66,183 @@ func TestAlertDeliveryDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
-// A ticket create whose outcome is unknown (504, timeout) is not repeated:
-// every repeat could be another ticket.
-func TestTicketCreateIsNotRepeatedWhenItsOutcomeIsUnknown(t *testing.T) {
-	var calls atomic.Int32
-	release := make(chan struct{})
-	mux := http.NewServeMux()
-	mux.HandleFunc("/504/", func(w http.ResponseWriter, _ *http.Request) {
-		calls.Add(1)
-		w.WriteHeader(http.StatusGatewayTimeout)
-	})
-	mux.HandleFunc("/hang/", func(_ http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		_, _ = io.Copy(io.Discard, r.Body)
-		select {
-		case <-r.Context().Done():
-		case <-release:
+// ticketService is a fake Jira, GitHub and ServiceNow. A create files the
+// ticket under the ticket key in its body, then reply answers it (nil:
+// 201); a lookup answers from the filed keys unless lookup takes it.
+type ticketService struct {
+	reply  func(http.ResponseWriter, *http.Request)
+	lookup func(http.ResponseWriter, *http.Request) bool
+
+	mu      sync.Mutex
+	keys    map[string]bool
+	creates atomic.Int32
+}
+
+func (s *ticketService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var body struct {
+			Labels        []string `json:"labels"`         // github
+			CorrelationID string   `json:"correlation_id"` // servicenow
+			Fields        struct {
+				Labels []string `json:"labels"`
+			} `json:"fields"` // jira
 		}
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	defer close(release)
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		s.mu.Lock()
+		if s.keys == nil {
+			s.keys = map[string]bool{}
+		}
+		for _, k := range append(append(body.Labels, body.Fields.Labels...), body.CorrelationID) {
+			s.keys[k] = strings.HasPrefix(k, "cigua-alert-")
+		}
+		s.mu.Unlock()
+		s.creates.Add(1)
+		if s.reply != nil {
+			s.reply(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
+	if s.lookup != nil && s.lookup(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	filed := func(k string) bool { s.mu.Lock(); defer s.mu.Unlock(); return s.keys[k] }
+	var reply any
+	switch {
+	case strings.Contains(r.URL.Path, "/rest/api/2/search"):
+		key, issues := strings.TrimSuffix(strings.TrimPrefix(q.Get("jql"), `labels = "`), `"`), []any{}
+		if filed(key) {
+			issues = append(issues, map[string]any{"key": "SEC-1", "fields": map[string]any{"labels": []string{"cigua", key}}})
+		}
+		reply = map[string]any{"issues": issues}
+	case strings.HasSuffix(r.URL.Path, "/issues"):
+		key, issues := q.Get("labels"), []any{}
+		if filed(key) {
+			issues = append(issues, map[string]any{"number": 1, "labels": []map[string]string{{"name": "cigua"}, {"name": key}}})
+		}
+		reply = issues
+	default:
+		key, result := strings.TrimPrefix(q.Get("sysparm_query"), "correlation_id="), []any{}
+		if filed(key) {
+			result = append(result, map[string]string{"sys_id": "abc", "correlation_id": key})
+		}
+		reply = map[string]any{"result": result}
+	}
+	_ = json.NewEncoder(w).Encode(reply)
+}
+
+// ticketChannels are the three ticket channels at srv.
+func ticketChannels(srv string) map[string]AlertChannel {
 	hdr := map[string]string{"Authorization": "Basic x"}
-	for _, mode := range []string{"/504", "/hang"} {
-		for name, ch := range map[string]AlertChannel{
-			"jira":       {Type: ChannelJira, URL: srv.URL + mode + "/jira", Project: "SEC", Headers: hdr},
-			"github":     {Type: ChannelGitHub, URL: srv.URL + mode + "/repos/o/r/issues", Repo: "o/r", Headers: hdr},
-			"servicenow": {Type: ChannelServiceNow, URL: srv.URL + mode + "/snow", Headers: hdr},
-		} {
-			calls.Store(0)
-			s := &sleeps{}
-			n := &AlertChannels{Channels: map[string]AlertChannel{name: ch}, Timeout: 100 * time.Millisecond, sleep: s.sleep}
+	return map[string]AlertChannel{
+		"jira":       {Type: ChannelJira, URL: srv + "/jira", Project: "SEC", Headers: hdr},
+		"github":     {Type: ChannelGitHub, URL: srv + "/repos/o/r/issues", Repo: "o/r", Headers: hdr},
+		"servicenow": {Type: ChannelServiceNow, URL: srv + "/snow", Headers: hdr},
+	}
+}
+
+// A ticket create whose outcome is unknown (504, timeout) is not repeated
+// within the call, and the next call looks the ticket up before it creates:
+// the retry finds the ticket instead of opening a second one (B45).
+func TestTicketCreateWithUnknownOutcomeIsLookedUpBeforeARetry(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	for mode, reply := range map[string]func(http.ResponseWriter, *http.Request){
+		"504": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGatewayTimeout) },
+		"hang": func(_ http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+		},
+	} {
+		for name, ch := range ticketChannels("") {
+			svc := &ticketService{reply: reply}
+			srv := httptest.NewServer(svc)
+			ch.URL = srv.URL + ch.URL
+			n := &AlertChannels{Channels: map[string]AlertChannel{name: ch}, Timeout: 200 * time.Millisecond, sleep: (&sleeps{}).sleep}
 			err := n.Notify(context.Background(), name, testAlert)
-			if err == nil || calls.Load() != 1 {
-				t.Fatalf("%s %s: want one request and an error, got %d requests, %v", mode, name, calls.Load(), err)
+			if err == nil || svc.creates.Load() != 1 || deliveryError(t, err).Unknown {
+				t.Errorf("%s %s: want one create and a retryable error, got %d creates, %v", mode, name, svc.creates.Load(), err)
 			}
-			if !deliveryError(t, err).Unknown {
-				t.Errorf("%s %s: the error must say the ticket may exist: %v", mode, name, err)
+			if err := n.Notify(context.Background(), name, testAlert); err != nil || svc.creates.Load() != 1 {
+				t.Errorf("%s %s: the retry finds the ticket: %d creates, %v", mode, name, svc.creates.Load(), err)
 			}
+			srv.Close()
 		}
+	}
+}
+
+// A ticket is created only after a lookup that worked and found nothing
+// carrying the key. Jira Data Center, which has no search/jql, is searched
+// at search.
+func TestTicketLookupDecidesTheCreate(t *testing.T) {
+	answer := func(code int, body string) func(http.ResponseWriter, *http.Request) bool {
+		return func(w http.ResponseWriter, _ *http.Request) bool {
+			if code == http.StatusTooManyRequests {
+				w.Header().Set("Retry-After", "120")
+			}
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(body))
+			return true
+		}
+	}
+	// A service that ignored the filter lists a ticket without the key.
+	unrelated := func(w http.ResponseWriter, r *http.Request) bool {
+		reply := `{"issues": [{"fields": {"labels": ["cigua"]}}], "result": [{"correlation_id": "other"}]}`
+		if strings.HasSuffix(r.URL.Path, "/issues") {
+			reply = `[{"labels": [{"name": "cigua"}]}]`
+		}
+		_, _ = w.Write([]byte(reply))
+		return true
+	}
+	for name, tc := range map[string]struct {
+		lookup  func(http.ResponseWriter, *http.Request) bool
+		creates int32
+		err     string
+	}{
+		"nothing filed":  {nil, 1, ""},
+		"filter ignored": {unrelated, 1, ""},
+		"lookup refused": {answer(http.StatusForbidden, ""), 0, "ticket lookup"},
+		"lookup is HTML": {answer(http.StatusOK, "<html>login</html>"), 0, "cannot be read"},
+		"lookup 404":     {answer(http.StatusNotFound, ""), 0, "HTTP 404"},
+		"rate limited":   {answer(http.StatusTooManyRequests, ""), 0, "HTTP 429"},
+	} {
+		for ch, c := range ticketChannels("") {
+			svc := &ticketService{lookup: tc.lookup}
+			srv := httptest.NewServer(svc)
+			c.URL = srv.URL + c.URL
+			err := (&AlertChannels{Channels: map[string]AlertChannel{ch: c}, sleep: (&sleeps{}).sleep}).Notify(context.Background(), ch, testAlert)
+			if svc.creates.Load() != tc.creates || tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+				t.Errorf("%s %s: %d creates, %v", name, ch, svc.creates.Load(), err)
+			} else if name == "rate limited" && deliveryError(t, err).RetryAfter != 2*time.Minute {
+				t.Errorf("%s %s: the wait the lookup was asked for goes back to the evaluator: %v", name, ch, err)
+			}
+			srv.Close()
+		}
+	}
+
+	var searched []string
+	svc := &ticketService{lookup: func(w http.ResponseWriter, r *http.Request) bool {
+		searched = append(searched, r.URL.Path)
+		if strings.HasSuffix(r.URL.Path, "/search/jql") {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		return false
+	}}
+	srv := httptest.NewServer(svc)
+	defer srv.Close()
+	n := &AlertChannels{Channels: map[string]AlertChannel{"jira": {Type: ChannelJira, URL: srv.URL + "/jira/rest/api/2/issue", Project: "SEC"}}}
+	for range 2 {
+		if err := n.Notify(context.Background(), "jira", testAlert); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if svc.creates.Load() != 1 || len(searched) != 4 || searched[1] != "/jira/rest/api/2/search" {
+		t.Fatalf("Data Center: one create, found again at search: %d creates, %v", svc.creates.Load(), searched)
 	}
 }
 
@@ -110,7 +250,10 @@ func TestTicketCreateIsNotRepeatedWhenItsOutcomeIsUnknown(t *testing.T) {
 // 5xx on a channel that deduplicates by key.
 func TestDeliveryRetriesWhatIsSafeToRepeat(t *testing.T) {
 	var dials atomic.Int32
-	down := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+	down := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet { // the ticket lookup finds nothing
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"issues": []}`)), Header: http.Header{}}, nil
+		}
 		dials.Add(1)
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 	})}
@@ -144,7 +287,11 @@ func TestDeliveryRetriesWhatIsSafeToRepeat(t *testing.T) {
 func TestDeliveryHonoursRateLimits(t *testing.T) {
 	var calls atomic.Int32
 	reply := func(http.ResponseWriter) {}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // the ticket lookup finds nothing
+			_, _ = w.Write([]byte("[]"))
+			return
+		}
 		if calls.Add(1) == 1 {
 			reply(w)
 			return
