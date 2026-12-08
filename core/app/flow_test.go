@@ -148,17 +148,6 @@ func TestFlowEvasionForms(t *testing.T) {
 // contexts one pass changes: a Latin word, a joiner and a combining mark
 // after it, and text hidden in variation selectors.
 func TestNormTextIsIdempotent(t *testing.T) {
-	hide := func(s string) string { // one byte per variation selector
-		var b strings.Builder
-		for i := 0; i < len(s); i++ {
-			if s[i] < 16 {
-				b.WriteRune(0xFE00 + rune(s[i]))
-			} else {
-				b.WriteRune(0xE0100 + rune(s[i]) - 16)
-			}
-		}
-		return b.String()
-	}
 	forms := []struct {
 		name string
 		of   func(l string) string
@@ -166,9 +155,9 @@ func TestNormTextIsIdempotent(t *testing.T) {
 		{"alone", func(l string) string { return l }},
 		{"doubled", func(l string) string { return l + l }},
 		{"in a Latin word", func(l string) string { return "0" + l + "0" }},
-		{"before a joiner", func(l string) string { return "x" + l + "‍" + l }},
-		{"before a combining mark", func(l string) string { return "x" + l + "́" }},
-		{"hidden in variation selectors", func(l string) string { return "nice \U0001F600" + hide("hidden x"+l+"‍"+l) }},
+		{"before a joiner", func(l string) string { return "x" + l + "\u200d" + l }},
+		{"before a combining mark", func(l string) string { return "x" + l + "\u0301" }},
+		{"hidden in variation selectors", func(l string) string { return "nice \U0001F600" + selectorEncoded("hidden x"+l+"\u200d"+l) }},
 	}
 	var letters []rune
 	for r := range confusables {
