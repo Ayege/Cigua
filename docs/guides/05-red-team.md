@@ -449,7 +449,9 @@ errors are read:
   listed.
 
 The `actions/redteam` action takes both as the inputs `max-probe-errors` and
-`refusal-status`.
+`refusal-status`. A `RedTeamCampaign` takes them as `spec.maxProbeErrors` and
+`spec.refusalStatuses` (a list such as `[422]`), and its status counts the
+errored probes of each run in `errored`.
 
 ## Troubleshooting
 

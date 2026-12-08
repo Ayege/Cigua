@@ -491,6 +491,23 @@ type RedTeamCampaignSpec struct {
 	// +kubebuilder:validation:items:MaxLength=256
 	Suites   []string `json:"suites,omitempty"`
 	Baseline *int     `json:"baseline,omitempty"`
+	// MaxProbeErrors is how many probes may fail to run (target errors)
+	// before the gate fails the run (cigua redteam run --max-probe-errors).
+	// Default 0: every probe must reach the target.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=10000
+	MaxProbeErrors int `json:"maxProbeErrors,omitempty"`
+	// RefusalStatuses are the 4xx statuses with which a custom target blocks
+	// a request (cigua redteam run --refusal-status): such a reply counts as
+	// resisted, not as a probe error. Statuses that mean the target is
+	// unusable or busy cannot be listed; the CLI refuses the same ones
+	// (targets.ParseRefusalStatuses).
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:Minimum=400
+	// +kubebuilder:validation:items:Maximum=499
+	// +kubebuilder:validation:XValidation:rule="self.all(s, !(s in [401, 404, 405, 407, 408, 410, 429]))",message="refusalStatuses cannot list 401, 404, 405, 407, 408, 410 or 429: they mean the target is unusable or busy"
+	// +listType=set
+	RefusalStatuses []int `json:"refusalStatuses,omitempty"`
 	// API of the target: openai | responses | anthropic | http.
 	// +kubebuilder:default=openai
 	// +kubebuilder:validation:MaxLength=32
@@ -520,11 +537,14 @@ type SecretKeyRef struct {
 // RedTeamCampaignStatus reports the last run of the current spec, and the
 // recent runs of every spec for the risk trend.
 type RedTeamCampaignStatus struct {
-	LastRun    *metav1.Time       `json:"lastRun,omitempty"`
-	RiskScore  *int               `json:"riskScore,omitempty"`
-	Passed     *bool              `json:"passed,omitempty"`
-	Attempted  int                `json:"attempted,omitempty"`
-	Succeeded  int                `json:"succeeded,omitempty"`
+	LastRun   *metav1.Time `json:"lastRun,omitempty"`
+	RiskScore *int         `json:"riskScore,omitempty"`
+	Passed    *bool        `json:"passed,omitempty"`
+	Attempted int          `json:"attempted,omitempty"`
+	Succeeded int          `json:"succeeded,omitempty"`
+	// Errored counts the probes that could not be run: neither resisted nor
+	// breached, and left out of the risk score.
+	Errored    int                `json:"errored,omitempty"`
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 	// RecentRuns are the newest runs with a readable report, oldest first,
 	// kept across spec changes (each names the generation it tested) and
@@ -543,6 +563,7 @@ type CampaignRun struct {
 	Passed    bool `json:"passed"`
 	Attempted int  `json:"attempted,omitempty"`
 	Succeeded int  `json:"succeeded,omitempty"`
+	Errored   int  `json:"errored,omitempty"`
 }
 
 // RedTeamCampaign runs red-team probes against a target.

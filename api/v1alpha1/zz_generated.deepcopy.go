@@ -1125,6 +1125,11 @@ func (in *RedTeamCampaignSpec) DeepCopyInto(out *RedTeamCampaignSpec) {
 		*out = new(int)
 		**out = **in
 	}
+	if in.RefusalStatuses != nil {
+		in, out := &in.RefusalStatuses, &out.RefusalStatuses
+		*out = make([]int, len(*in))
+		copy(*out, *in)
+	}
 	if in.APIKeySecretRef != nil {
 		in, out := &in.APIKeySecretRef, &out.APIKeySecretRef
 		*out = new(SecretKeyRef)
