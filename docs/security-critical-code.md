@@ -142,9 +142,11 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   outside. Every case variant of a required key must have the required
   value. An entry that could be read two ways is refused at load
   (`FuzzEgressScope`, a `net/url` differential).
-- A write with untrusted values to a `writesTo` location makes the
-  location an untrusted value of the session. If it cannot be recorded,
-  the write is blocked (B207, amendment 5).
+- A write with untrusted values to a `writesTo` location, or to a file a
+  privileged call's command line redirects or tees into (`commandWrites`,
+  B244), makes the location an untrusted value of the session, in every
+  spelling of the same file (`filePath`, `pathKeys`). If it cannot be
+  recorded, the write is blocked (B207, amendment 5).
 - A parent session's labels count only when `SessionIdentity.Resolve`
   (`core/app/sessionid.go`) accepts the parent: the claim's signed `act`,
   `sessionSource: client`, or, in a gateway or key session, the caller's

@@ -16,6 +16,8 @@ import (
 // shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
 // -Command and env (B199), PowerShell -EncodedCommand, and the package
 // managers' own runners: npm exec, pnpm dlx, yarn dlx and bun x (B224).
+// Flow control reads the files a command line writes with the same
+// tokenizer (commandWrites, B244).
 
 // shells are commands that run a command line, not a server.
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true,
@@ -73,8 +75,10 @@ func Launches(command string, args []string) []Launch {
 			if words, wrapper, ok := unwrap(name, args); ok {
 				via = append(via[:len(via):len(via)], wrapper)
 				inner := plainLine(words)
-				for _, seg := range split(words) {
-					walk(seg[0], seg[1:], via, inner, depth+1)
+				for _, c := range split(words) {
+					if len(c.words) > 0 {
+						walk(c.words[0], c.words[1:], via, inner, depth+1)
+					}
 				}
 				return
 			}
@@ -233,6 +237,18 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 				break
 			}
 		}
+	case "sudo", "doas":
+		// sudo [-u user] [flags] [--] command [args]
+		for i := 0; i < len(args); i++ {
+			switch a := args[i]; {
+			case a == "--":
+				return args[i+1:], name, i+1 < len(args)
+			case sudoValueFlags[a]:
+				i++
+			case !strings.HasPrefix(a, "-"):
+				return args[i:], name, true
+			}
+		}
 	case "env":
 		// env [-i] [-u NAME] [NAME=value]... command [args]
 		for i := 0; i < len(args); i++ {
@@ -253,6 +269,12 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 	}
 	return nil, "", false
 }
+
+// sudoValueFlags are the sudo and doas flags whose value is the next word.
+var sudoValueFlags = map[string]bool{"-u": true, "-g": true, "-C": true, "-D": true, "-h": true, "-p": true, "-r": true,
+	"-t": true, "-U": true, "-T": true, "-R": true, "--user": true, "--group": true, "--chdir": true, "--host": true,
+	"--prompt": true, "--role": true, "--type": true, "--other-user": true, "--command-timeout": true, "--chroot": true,
+	"--close-from": true}
 
 // decodePwsh decodes an -EncodedCommand value as PowerShell does: base64
 // (white space ignored) of UTF-16LE text.
@@ -300,11 +322,17 @@ func joinArgs(args []string) string {
 // starts with one as an operator hides no command the OS would run.
 const opMark = "\x00"
 
+// redirMark is the operator token of an output redirection; the word after
+// it is the file written, which is no argument of the command.
+const redirMark = opMark + ">"
+
 // commandWords splits a command line into words and operator tokens (opMark
 // followed by the operator). esc is the escape character (^ for cmd, \ for
-// POSIX shells, ` for PowerShell); single quotes group only when single is
-// true (not in cmd). Outside quotes, &, &&, |, ||, ;, newlines and
-// parentheses are operators.
+// POSIX shells, ` for PowerShell, 0 for none); single quotes group only when
+// single is true (not in cmd). Outside quotes, &, &&, |, ||, ;, newlines and
+// parentheses are operators, and an output redirection (>, >>, >|, &>, &>>,
+// N>, N>>, *> and >&file) is redirMark (B244). A duplication (2>&1, >&2,
+// >&-) writes no file and is dropped.
 func commandWords(line string, esc byte, single bool) []string {
 	var out []string
 	var w strings.Builder
@@ -319,6 +347,27 @@ func commandWords(line string, esc byte, single bool) []string {
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 		switch {
+		case c == '>' || c == '&' && i+1 < len(line) && line[i+1] == '>':
+			if fd := w.String(); inWord && (fd == "*" || strings.Trim(fd, "0123456789") == "") {
+				w.Reset() // the stream number of "2>" or PowerShell's "*>"
+				inWord = false
+			}
+			flush()
+			if c == '&' {
+				i++
+			}
+			if i+1 < len(line) && (line[i+1] == '>' || line[i+1] == '|') {
+				i++
+			}
+			if i+1 < len(line) && line[i+1] == '&' {
+				if j := i + 2; j < len(line) && (line[j] == '-' || line[j] >= '0' && line[j] <= '9') {
+					for i = j; i+1 < len(line) && line[i+1] >= '0' && line[i+1] <= '9'; i++ {
+					}
+					continue // 2>&1: a duplication
+				}
+				i++ // >&file: both streams to the file
+			}
+			out = append(out, redirMark)
 		case c == esc && i+1 < len(line):
 			i++
 			w.WriteByte(line[i])
@@ -360,22 +409,116 @@ func plainLine(words []string) string {
 	return strings.Join(parts, " ")
 }
 
-// split cuts a word list at its operator tokens into commands.
-func split(words []string) [][]string {
-	var out [][]string
-	var cur []string
-	for _, w := range words {
-		if strings.HasPrefix(w, opMark) {
-			if len(cur) > 0 {
+// command is one command of a word list: its words, and the files its
+// output redirections write.
+type command struct {
+	words, writes []string
+}
+
+// split cuts a word list at its operator tokens into commands. The word
+// after a redirection is the file it writes, not an argument.
+func split(words []string) []command {
+	var out []command
+	var cur command
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		switch {
+		case w == redirMark:
+			if i+1 < len(words) && !strings.HasPrefix(words[i+1], opMark) {
+				i++
+				cur.writes = append(cur.writes, words[i])
+			}
+		case strings.HasPrefix(w, opMark):
+			if len(cur.words)+len(cur.writes) > 0 {
 				out = append(out, cur)
 			}
-			cur = nil
-			continue
+			cur = command{}
+		default:
+			cur.words = append(cur.words, w)
 		}
-		cur = append(cur, w)
 	}
-	if len(cur) > 0 {
+	if len(cur.words)+len(cur.writes) > 0 {
 		out = append(out, cur)
 	}
 	return out
+}
+
+// maxWrites bounds the files read from one command line.
+const maxWrites = 32
+
+// commandWrites returns the files a command line writes by output
+// redirection or through tee (also behind sudo, and PowerShell's
+// Tee-Object), in the line itself and in the command lines of the launchers
+// it runs (sh -c, cmd /c, PowerShell -Command), up to maxUnwrapDepth levels
+// (B244). The line is read with no escape character, so a Windows path
+// keeps its backslashes. Devices (/dev/null, NUL) are not files.
+func commandWrites(line string) []string {
+	var out []string
+	add := func(files ...string) {
+		for _, f := range files {
+			if len(out) < maxWrites && !isDevice(f) {
+				out = append(out, f)
+			}
+		}
+	}
+	var walk func(words []string, depth int)
+	walk = func(words []string, depth int) {
+		for _, c := range split(words) {
+			add(c.writes...)
+			if len(c.words) == 0 {
+				continue
+			}
+			name, args := CommandName(c.words[0]), c.words[1:]
+			if name == "tee" || name == "tee-object" {
+				add(teeFiles(args)...)
+			} else if inner, _, ok := unwrap(name, args); ok && depth < maxUnwrapDepth {
+				walk(inner, depth+1)
+			}
+		}
+	}
+	walk(commandWords(line, 0, true), 0)
+	return out
+}
+
+// teeFiles are the files tee writes: its operands (GNU tee, and PowerShell's
+// tee alias of Tee-Object), and the value of -FilePath or -LiteralPath, or
+// an abbreviation PowerShell accepts. -Variable and -Encoding take a value
+// that is no file; GNU tee's flags take none.
+func teeFiles(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		p, isParam := strings.CutPrefix(args[i], "-")
+		p = strings.ToLower(strings.TrimPrefix(p, "-"))
+		switch {
+		case !isParam:
+			out = append(out, args[i])
+		case i+1 < len(args) && (abbrev(p, "filepath", 2) || abbrev(p, "literalpath", 2) || p == "pspath" || p == "lp"):
+			i++
+			out = append(out, args[i])
+		case abbrev(p, "variable", 3) || abbrev(p, "encoding", 2) || abbrev(p, "inputobject", 2):
+			i++
+		}
+	}
+	return out
+}
+
+// abbrev reports p as an abbreviation of name at least n letters long.
+func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefix(name, p) }
+
+// isDevice reports a redirection target that holds nothing a later call
+// could run: /dev/null and the standard streams, bash's /dev/fd, /dev/tcp
+// and /dev/udp, Windows device names (NUL, CON, COM1, ...) and PowerShell's
+// $null. The rest of /dev counts as a file: /dev/shm is writable storage.
+func isDevice(f string) bool {
+	l := strings.ToLower(strings.TrimSuffix(f, ":"))
+	switch l {
+	case "/dev/null", "/dev/zero", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "$null", "nul", "con", "prn", "aux":
+		return true
+	}
+	for _, p := range []string{"/dev/fd/", "/dev/tcp/", "/dev/udp/"} {
+		if strings.HasPrefix(l, p) {
+			return true
+		}
+	}
+	return len(l) == 4 && (strings.HasPrefix(l, "com") || strings.HasPrefix(l, "lpt")) && l[3] >= '1' && l[3] <= '9'
 }

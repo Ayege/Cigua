@@ -295,6 +295,10 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"uv tool run", server("uv", "tool", "run", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"uv tool run pinned", server("uv", "tool", "run", "some-mcp==1.2.3"), nil, []string{"CG-SC-010"}},
 		{"pipx run pinned", server("pipx", "run", "--spec", "some-mcp==1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
+		// B244: sudo is unwrapped, and a redirection's target is no argument
+		// (here it was read as the image).
+		{"sudo docker --privileged", server("sudo", "-u", "svc", "docker", "run", "--privileged", "img"+digest), []string{"CG-SC-004 critical"}, nil},
+		{"redirected output is not the image", server("sh", "-c", "docker run img"+digest+" > /tmp/mcp.log"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fs := scanText(t, ".mcp.json", c.doc)

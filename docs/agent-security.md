@@ -83,8 +83,12 @@ Reduce them without weakening the rule:
 
   A write that carries a value from untrusted content makes its path
   untrusted, so a later call that runs, uploads or sends that path needs
-  approval. The guard does not see files written by a shell redirect, and
-  does not match a relative path to its absolute form;
+  approval. A privileged call (a shell, and every tool not named) needs no
+  `writesTo`: the files its command line redirects into (`>`, `>>`, `2>`,
+  `&>`) or pipes into `tee` count the same, also behind `sh -c`, `cmd /c`,
+  PowerShell or `sudo`. A `file://` URL, `./` and `..`, and a relative
+  spelling of a written absolute path (or the reverse) name the same file
+  (B244);
 - grant known flows ahead of time (`grants`, or `cigua agent grant`) so the
   approval is given once per task, not per call;
 - start in `monitor` mode, review `flow control:` reasons, then switch to
@@ -180,6 +184,7 @@ Flow control is a deterministic rule over values. It does not claim:
 - **Sessions across replicas** without session-affine routing (above).
 - **Data the agent never sends through a tool**, such as a value written
   into a later prompt to another model outside the guard.
-- **Files the guard does not see written.** A location is tracked only for
-  tools with `writesTo` (above); a file written by a shell command or by
-  code the agent runs is not.
+- **Files the guard does not see written.** A location is tracked for
+  tools with `writesTo` and for redirections and `tee` in privileged calls
+  (above); a file written by a program that takes the path as an option
+  (`curl -o`, `cp`, `dd of=`, `Out-File`) or by code the agent runs is not.

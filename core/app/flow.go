@@ -67,6 +67,12 @@ const (
 	nsShort   byte = 's' // short ids, for id-like arguments
 	nsWindow  byte = 'n' // identifier windows
 	nsExplain byte = 'e' // canonical values of user and trusted input
+	// Written locations only (pathKeys, B244): a relative spelling of a file
+	// is matched against the trailing segments of a written absolute path,
+	// and an absolute spelling's trailing segments against a written relative
+	// path.
+	nsPathTail byte = 't' // trailing segments of a written absolute path
+	nsPathRel  byte = 'r' // a written relative path, without its leading ../ and ~/
 )
 
 func (t *ProvenanceTracker) ttl() time.Duration { return positive(t.TTL, 30*time.Minute) }
@@ -613,6 +619,7 @@ func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
 	}
 	for _, s := range texts {
 		for _, f := range fields(s) {
+			pathProbe(add, f)
 			f = trimPunct(f)
 			// Alphabetic words match only in short arguments (below): in prose
 			// they would make every argument look tainted.
