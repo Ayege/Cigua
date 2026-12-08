@@ -267,7 +267,13 @@ the output). `PostToolUse` inspects every string of the tool output. The SDK
 refuses a replacement that is not in the tool's own output shape, so the hook
 returns the output with only the strings the guard blocks withheld or
 redacted, at the cost of one scan per string when the output does not pass.
-If no string can be singled out, every string is withheld and the run stops.
+If no string can be singled out, or there is no verdict, every string is
+withheld and the run stops; the constants the shape depends on (a `type`,
+`mode`, `status` or `kind` that is a short single token, such as Read's
+`"text"` or Grep's `"files_with_matches"`) are kept, or the SDK would refuse
+the replacement and keep the original output in the transcript, where a
+resumed session could read it. Checked against Claude Code 2.1.337
+(claude-agent-sdk 0.2.190) for Bash, Read, Write, Edit, Grep and Glob.
 
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
 `openai_agents.cigua_input_guardrail` / `cigua_output_guardrail` /

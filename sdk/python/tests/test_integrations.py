@@ -704,6 +704,30 @@ def test_claude_agent_sdk_withholds_and_stops_when_no_string_can_be_singled_out(
     assert post["continue_"] is False and "Cigua" in post["stopReason"]
 
 
+@pytest.mark.parametrize("response, kept", [
+    # Read, Write and Grep outputs (Claude Code 2.1.337): the CLI refuses a replacement whose type or mode is not
+    # one of the tool's own and hands the model the original output, which also stays in the transcript (B117).
+    ({"type": "text", "file": {"filePath": "/w/half one.txt", "content": "half two", "numLines": 1}}, {"type": "text"}),
+    ({"type": "create", "filePath": "/w/a.txt", "content": "half one half two", "originalFile": None}, {"type": "create"}),
+    ({"mode": "files_with_matches", "filenames": ["/w/half one.txt"], "numFiles": 1}, {"mode": "files_with_matches"}),
+    ({"cell_type": "code", "edit_mode": "replace", "mimeType": "text/plain", "new_source": "half two"},
+     {"cell_type": "code", "edit_mode": "replace", "mimeType": "text/plain"}),
+    # Only a short single token under such a key is kept: text, or a token under any other key, is withheld.
+    ({"type": "half one half two", "id": "sk-live-123", "subtype": "x"}, {}),
+], ids=["read", "write", "grep", "other-keys", "text-is-withheld"])
+def test_claude_agent_sdk_withheld_output_keeps_its_shape(response, kept):
+    down = CiguaScan("http://127.0.0.1:1", timeout=0.5)
+    new = post_tool(down, response)["hookSpecificOutput"]["updatedToolOutput"]
+    flat = lambda d, at=(): [x for k, v in d.items() for x in (flat(v, at + (k,)) if isinstance(v, dict) else [(at + (k,), v)])]  # noqa: E731
+    for path, value in flat(new):
+        want = kept.get(path[-1])
+        if want is not None:
+            assert value == want
+        elif isinstance(value, str):
+            assert "no verdict" in value, path
+    assert sorted(p for p, _ in flat(new)) == sorted(p for p, _ in flat(response))
+
+
 def test_claude_agent_sdk_fails_closed_without_a_verdict():
     from cigua_sdk.integrations.claude_agent_sdk import cigua_hooks
 

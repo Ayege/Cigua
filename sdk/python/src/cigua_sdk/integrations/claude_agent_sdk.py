@@ -20,8 +20,13 @@ lets the action go ahead.
   not in the tool's own output shape and hands the model the original, so
   the replacement is the output itself with only the strings the guard
   blocks withheld, or redacted, one by one. When no string can be singled
-  out, or there is no verdict, every string is withheld and the run stops
-  (continue_ False): the shape may then be refused.
+  out, or there is no verdict, every string is withheld except the
+  constants the shape depends on (a type, mode, status or kind such as
+  Read's "text" or Grep's "files_with_matches"), and the run stops
+  (continue_ False). Checked against Claude Code 2.1.337 (claude-agent-sdk
+  0.2.190) for Bash, Read, Write, Edit, Grep and Glob: the replacement is
+  taken, the model reads the notice and the transcript keeps it, not the
+  original.
 
 No import of the SDK is needed: hooks are plain async callables.
 """
