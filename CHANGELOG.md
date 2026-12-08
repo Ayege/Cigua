@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (red teaming, 2026-12-07)
+
+- RedTeamCampaign: `spec.maxProbeErrors` and `spec.refusalStatuses` render
+  as `--max-probe-errors` and `--refusal-status`. The CRD bounds both and
+  refuses the statuses the CLI refuses (a CEL rule, checked against the CLI
+  by a test). `status.errored` and `recentRuns[].errored` show the probes
+  that could not be run (B41).
+- RedTeamCampaign: a report that is valid JSON but has no `risk` or
+  `passed` (`{}`, `null`) is now `NoReport`, not risk 0 with `GateFailed`
+  (B113).
+- Red team: a 2xx reply with no text and no tool call (`{"choices":[]}`, a
+  gateway's own JSON, a reply cut off before any text) is an errored probe
+  (`empty reply`), not resisted, so `--max-probe-errors` applies. A provider
+  filter stop without text (`content_filter`, `refusal`, Gemini `SAFETY`,
+  Bedrock `guardrail_intervened`) stays a refusal. With `--api http
+  --response-path`, a non-JSON reply or a missing value is an error, and a
+  negative path index no longer panics (B71).
+- Red team: the built-in attack library has a version (`2026.12.1`),
+  recorded in reports (`library_version`) and in attestations. The gate
+  fails when a `--baseline` report ran another library version; a report
+  from before this change reads as `unversioned`. `--baseline-risk` is
+  unaffected (B271).
+- Upgrade notes: apply the new CRDs before `helm upgrade` (an older CRD
+  silently drops the new spec fields). A CI gate whose stored `--baseline`
+  report predates this change fails once with `the baseline ran attack
+  library unversioned`; store a new baseline from main, or pass
+  `--accept-library-change` (action input `accept-library-change`) for that
+  run.
+
 ### Security (guard robustness, 2026-12-07)
 
 - A buffered upstream reply is bounded as received, not only once decoded:
