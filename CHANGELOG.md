@@ -5,6 +5,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (guard robustness, 2026-12-07)
+
+- A buffered upstream reply is bounded as received, not only once decoded:
+  over `DecodeLimits.MaxBytes` (8 MiB), encoded or not, it is blocked with
+  413 and the same reason as a reply that decodes past the limit. The local
+  guard reads at most one byte past the limit instead of the whole reply
+  (B64).
+- When one window of a large body fails, the detections of the windows that
+  answered still count. The detector is still failed, so the failure mode
+  applies and content over one window still blocks whatever the mode
+  (T129, B94).
+- Flow control normalizes text to a fixed point (at most four passes), so a
+  token copied from normalized text is matched as taint: U+01A6, U+A7AE and
+  U+03D2, and a look-alike folded before a joiner or a combining mark, took
+  two passes. The `FuzzFlowAssess` seed is committed (B246).
+- A JSON-RPC reply on a provider path no longer takes its model from the
+  path (`/mcp/model/x/invoke` named model `x`) (B56).
+
+### Fixed (guard robustness, 2026-12-07)
+
+- The local guard forwards a request with no body on a provider path (for
+  example `GET /v1/chat/completions`) instead of answering 400; white space
+  or a byte order mark alone is still refused, and credential routes still
+  strip the agent's credentials and mint their own (B220).
+
 ### Fixed (Scan API correctness, 2026-12-07)
 
 - **The audit log never names a refused change (B129).** Quarantine,
