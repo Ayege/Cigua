@@ -77,7 +77,7 @@ types: `webhook`, `slack`, `pagerduty`, `cloudevents`, and since ADR-0037:
 | `teams` | Adaptive Card to a Teams workflow webhook | `urlEnv` |
 | `opsgenie` | Opsgenie alert, dedup key as `alias`, priority from severity | `routingKeyEnv` (API key), optional `url` (EU region) |
 | `jira` | Jira issue (REST v2), labelled with its ticket key | `urlEnv` (site), `project`, `issueType` (default Task), `labels`, `headersEnv: {Authorization: ...}` |
-| `github` | GitHub issue, labelled with its ticket key | `repo: owner/name`, `labels`, `headersEnv: {Authorization: ...}` |
+| `github` | GitHub issue labelled `cigua`, ticket key in the body (a hidden HTML comment) | `repo: owner/name`, `labels`, `headersEnv: {Authorization: ...}` |
 | `servicenow` | Incident (Table API), ticket key as `correlation_id`, dedup key in the description | `urlEnv` (instance), `headersEnv: {Authorization: ...}` |
 
 Alerts carry the rule, counts, the query, the dedup key and a link, never
@@ -124,7 +124,7 @@ instead of opening a second one. The lookups:
 | Type | Lookup | Account needs |
 |---|---|---|
 | `jira` | `GET /rest/api/2/search/jql?jql=labels = "<key>"`; on 404 (Jira Data Center) `GET /rest/api/2/search` with the same query | Browse projects |
-| `github` | `GET /repos/{owner}/{repo}/issues?labels=<key>&state=all` | read on issues, and push access so GitHub keeps the labels it is sent |
+| `github` | `GET /repos/{owner}/{repo}/issues?labels=cigua&state=all&since=<6 h before the firing>&per_page=50`, page by page on the same host, matching the key in each body | read on issues, and push access so GitHub keeps the labels it is sent |
 | `servicenow` | `GET /api/now/table/incident?sysparm_query=correlation_id=<key>` | read on `incident` |
 
 A reply counts only if a ticket in it carries the key. A lookup that fails
@@ -135,10 +135,16 @@ opens a ticket: grant read access. Limits:
   30 s after the failed create, which is usually enough.
 - GitHub drops labels when the token has no push access; the lookup then
   finds nothing, as before this check.
-- GitHub keeps every label it is sent, so the repository gains one
-  `cigua-alert-*` label per ticket. A label is needed only while its
-  firing is retried (at most about 90 minutes), so older ones can be
-  deleted.
+- GitHub keeps the key in the issue body, not as a label, so the
+  repository does not gain a label per ticket (B323). Every attempt of a
+  firing carries the firing's time, and the lookup reads the issues
+  labelled `cigua` updated since 6 hours before it: a crash during a first
+  create followed by more than 6 hours of downtime can open a second
+  ticket. More than 1,000 such issues (20 pages) fail the lookup. An issue
+  counts if it is labelled `cigua` and its body carries the key, so keep
+  the label (it needs triage access) to accounts you trust. Issues filed
+  before this change, with the key as a label, are still found, and their
+  `cigua-alert-*` labels can be deleted.
 
 ## Agent frameworks (API intercept)
 

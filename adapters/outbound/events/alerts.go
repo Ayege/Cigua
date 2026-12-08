@@ -233,7 +233,7 @@ func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert)
 	c := &CloudEvents{Sink: endpoint(ch), Headers: headers, Client: n.Client, create: !deduplicates(ch.Type), sleep: n.sleep}
 	cl := c.client()
 	if createsTicket(ch.Type) {
-		found, err := c.findTicket(ctx, cl, ch.Type, ticket)
+		found, err := c.findTicket(ctx, cl, ch.Type, ticket, a.Until.Add(-ticketLookback))
 		if err != nil || found {
 			return toDeliveryError(err)
 		}
@@ -307,17 +307,17 @@ func alertBody(ch AlertChannel, a domain.Alert, source, ticket string) ([]byte, 
 		return b, jsonType, err
 	case ChannelOpsgenie:
 		b, err := json.Marshal(map[string]any{"message": truncate(alertTitle(a), 130), "alias": a.DedupKey, "description": alertSummary(a),
-			"priority": opsgeniePriority(a.Severity), "source": cmp.Or(source, "cigua"), "tags": append([]string{"cigua"}, ch.Labels...),
+			"priority": opsgeniePriority(a.Severity), "source": cmp.Or(source, "cigua"), "tags": append([]string{ciguaLabel}, ch.Labels...),
 			"details": map[string]string{"rule": a.Rule, "count": strconv.Itoa(a.Count), "query": a.Query, "link": a.Link}})
 		return b, jsonType, err
 	case ChannelJira:
 		b, err := json.Marshal(map[string]any{"fields": map[string]any{"project": map[string]string{"key": ch.Project},
 			"issuetype": map[string]string{"name": cmp.Or(ch.IssueType, "Task")}, "summary": alertTitle(a),
-			"description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey, labels: append([]string{"cigua", ticket}, ch.Labels...)}})
+			"description": alertSummary(a) + "\n\nDedup key: " + a.DedupKey, labels: append([]string{ciguaLabel, ticket}, ch.Labels...)}})
 		return b, jsonType, err
 	case ChannelGitHub:
-		b, err := json.Marshal(map[string]any{"title": alertTitle(a), labels: append([]string{"cigua", ticket}, ch.Labels...),
-			"body": alertSummary(a) + "\n\nDedup key: `" + a.DedupKey + "`"})
+		b, err := json.Marshal(map[string]any{"title": alertTitle(a), labels: append([]string{ciguaLabel}, ch.Labels...),
+			"body": alertSummary(a) + "\n\nDedup key: `" + a.DedupKey + "`\n\n<!-- " + ticket + " -->"})
 		return b, jsonType, err
 	case ChannelServiceNow:
 		u := servicenowUrgency(a.Severity)

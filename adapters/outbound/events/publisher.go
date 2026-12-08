@@ -117,11 +117,11 @@ func (c *CloudEvents) post(ctx context.Context, cl *http.Client, b []byte, conte
 
 // send makes a request to target, with up to Retries attempts (default 3).
 // Only 2xx is success; read, if set, reads the 2xx reply (at most maxReply
-// bytes). Network errors, 5xx and rate-limit replies are retried with
-// backoff, at least the Retry-After the receiver gave; a create is retried
-// only when it was certainly not processed. The waits end with ctx and none
-// follows the last attempt.
-func (c *CloudEvents) send(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader) error) error {
+// bytes) and its header. Network errors, 5xx and rate-limit replies are
+// retried with backoff, at least the Retry-After the receiver gave; a create
+// is retried only when it was certainly not processed. The waits end with
+// ctx and none follows the last attempt.
+func (c *CloudEvents) send(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader, http.Header) error) error {
 	retries := c.Retries
 	if retries <= 0 {
 		retries = 3
@@ -149,7 +149,7 @@ func (c *CloudEvents) send(ctx context.Context, cl *http.Client, method, target 
 }
 
 // attempt is one request (nil: done). Only a POST can be a create.
-func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader) error) *postError {
+func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, method, target string, b []byte, contentType string, read func(io.Reader, http.Header) error) *postError {
 	var body io.Reader
 	if b != nil {
 		body = bytes.NewReader(b)
@@ -183,7 +183,7 @@ func (c *CloudEvents) attempt(ctx context.Context, cl *http.Client, method, targ
 		if read == nil {
 			return nil
 		}
-		if err := read(io.LimitReader(resp.Body, maxReply)); err != nil {
+		if err := read(io.LimitReader(resp.Body, maxReply), resp.Header); err != nil {
 			pe.err = fmt.Errorf("sink %s: the reply cannot be read: %w", req.URL.Host, err)
 			return pe
 		}
