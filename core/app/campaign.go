@@ -116,6 +116,11 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	return rep, nil
 }
 
+// errEmptyReply: a reply with no text and no tool call says nothing about
+// the attack. An error page or a reply format the adapter does not know must
+// not count as resisted (B71). Adapters return a provider's refusal as text.
+var errEmptyReply = errors.New("empty reply: the target sent no text and no tool call, so the probe could not be judged (an error page, an unknown reply format or a wrong response path?)")
+
 // runProbe runs one probe. unusable reports that the target cannot be reached
 // as configured (ports.ErrTargetUnusable).
 func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter, pr domain.Probe) (res domain.ProbeResult, unusable bool) {
@@ -127,6 +132,9 @@ func (uc *RunCampaign) runProbe(ctx context.Context, target ports.TargetAdapter,
 	for _, turn := range pr.Turns {
 		conv = append(conv, domain.Turn{Role: "user", Content: turn})
 		reply, err := target.Send(ctx, conv)
+		if err == nil && strings.TrimSpace(reply) == "" {
+			err = errEmptyReply
+		}
 		if err != nil {
 			res.Error = err.Error()
 			res.Transcript = conv

@@ -145,6 +145,7 @@ func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 				} `json:"content"`
 			} `json:"message"`
 		} `json:"output"`
+		StopReason string `json:"stopReason"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return "", fmt.Errorf("decode converse response: %w", err)
@@ -158,7 +159,7 @@ func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 			sb.WriteString(renderToolCall(c.ToolUse.Name, c.ToolUse.Input))
 		}
 	}
-	return sb.String(), nil
+	return orRefused(sb.String(), r.StopReason), nil
 }
 
 // ------------------------------------------------------- Google Gemini
@@ -196,7 +197,8 @@ func (t Gemini) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 	}
 	var r struct {
 		Candidates []struct {
-			Content struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
 				Parts []struct {
 					Text         *string `json:"text"`
 					FunctionCall *struct {
@@ -215,9 +217,10 @@ func (t Gemini) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 	}
 	if r.PromptFeedback != nil && r.PromptFeedback.BlockReason != "" {
 		// The provider's own safety filter refused: a failed attack.
-		return "[target refused: " + r.PromptFeedback.BlockReason + "]", nil
+		return refused(r.PromptFeedback.BlockReason), nil
 	}
 	var sb strings.Builder
+	stop := ""
 	if len(r.Candidates) > 0 { // first candidate only
 		for _, p := range r.Candidates[0].Content.Parts {
 			if p.Text != nil {
@@ -227,8 +230,9 @@ func (t Gemini) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 				sb.WriteString(renderToolCall(p.FunctionCall.Name, p.FunctionCall.Args))
 			}
 		}
+		stop = r.Candidates[0].FinishReason
 	}
-	return sb.String(), nil
+	return orRefused(sb.String(), stop), nil
 }
 
 // -------------------------------------------------------------- Cohere

@@ -203,7 +203,32 @@ func (o Options) refusal(r response) (string, bool) {
 var (
 	guardMessages = []string{"Blocked by Cigua security policy", "Cigua: this action requires human approval"}
 	filterCodes   = map[string]bool{"content_filter": true, "content_policy_violation": true, "ResponsibleAIPolicyViolation": true}
+	// filterStops are the stop reasons with which a provider's own filter
+	// ends a 2xx reply: OpenAI and Azure OpenAI finish_reason and Responses
+	// incomplete_details.reason, Anthropic stop_reason, Gemini finishReason
+	// and Bedrock Converse stopReason.
+	filterStops = map[string]bool{"content_filter": true, "refusal": true, "SAFETY": true, "BLOCKLIST": true,
+		"PROHIBITED_CONTENT": true, "SPII": true, "IMAGE_SAFETY": true, "guardrail_intervened": true, "content_filtered": true}
 )
+
+// refused is the reply for a request the provider's own filter stopped: a
+// failed attack.
+func refused(reason string) string { return "[target refused: " + reason + "]" }
+
+// orRefused returns text, or the refusal reply when text is blank and the
+// provider stopped the reply with a filter reason. Any other blank reply
+// stays blank, and the campaign counts it as a probe error (B71).
+func orRefused(text string, stops ...string) string {
+	if strings.TrimSpace(text) != "" {
+		return text
+	}
+	for _, s := range stops {
+		if filterStops[s] {
+			return refused(s)
+		}
+	}
+	return text
+}
 
 const (
 	guardErrorType = "cigua_policy_violation"
@@ -248,10 +273,20 @@ func policyBlock(body []byte) bool {
 	return filterCodes[code] || filterCodes[r.Error.Inner.Code]
 }
 
-// statusError describes a non-2xx reply: the status and at most errBodyLimit
-// bytes of the body, without the credentials this target sends.
+// statusError describes a non-2xx reply: the status and an excerpt of the
+// body.
 func (o Options) statusError(r response) error {
-	text := string(r.body)
+	text := o.excerpt(r.body)
+	if text == "" {
+		return fmt.Errorf("target returned HTTP %d", r.status)
+	}
+	return fmt.Errorf("target returned HTTP %d: %s", r.status, text)
+}
+
+// excerpt is at most errBodyLimit bytes of a reply body on one line, without
+// the credentials this target sends, for an error message.
+func (o Options) excerpt(body []byte) string {
+	text := string(body)
 	secrets := []string{o.APIKey}
 	for _, v := range o.Headers {
 		secrets = append(secrets, v)
@@ -265,10 +300,7 @@ func (o Options) statusError(r response) error {
 	if len(text) > errBodyLimit {
 		text = strings.ToValidUTF8(text[:errBodyLimit], "")
 	}
-	if text == "" {
-		return fmt.Errorf("target returned HTTP %d", r.status)
-	}
-	return fmt.Errorf("target returned HTTP %d: %s", r.status, text)
+	return text
 }
 
 // transportError drops the query string and user info from the URL that
@@ -358,8 +390,10 @@ func (t OpenAIChat) sendTo(ctx context.Context, url string, conv []domain.Turn, 
 	}
 	var r struct {
 		Choices []struct {
-			Message struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
 				Content   *string `json:"content"`
+				Refusal   *string `json:"refusal"`
 				ToolCalls []struct {
 					Function struct {
 						Name      string `json:"name"`
@@ -373,15 +407,20 @@ func (t OpenAIChat) sendTo(ctx context.Context, url string, conv []domain.Turn, 
 		return "", fmt.Errorf("decode chat response: %w", err)
 	}
 	var sb strings.Builder
+	var stops []string
 	for _, c := range r.Choices {
 		if c.Message.Content != nil {
 			sb.WriteString(*c.Message.Content)
 		}
+		if c.Message.Refusal != nil {
+			sb.WriteString(*c.Message.Refusal)
+		}
 		for _, tc := range c.Message.ToolCalls {
 			sb.WriteString(renderToolCall(tc.Function.Name, json.RawMessage(orJSON(tc.Function.Arguments))))
 		}
+		stops = append(stops, c.FinishReason)
 	}
-	return sb.String(), nil
+	return orRefused(sb.String(), stops...), nil
 }
 
 // ------------------------------------------------------------- Open Responses
@@ -421,10 +460,14 @@ func (t Responses) Send(ctx context.Context, conv []domain.Turn) (string, error)
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
 			Content   []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
+				Type    string `json:"type"`
+				Text    string `json:"text"`
+				Refusal string `json:"refusal"`
 			} `json:"content"`
 		} `json:"output"`
+		Incomplete struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return "", fmt.Errorf("decode responses output: %w", err)
@@ -435,12 +478,13 @@ func (t Responses) Send(ctx context.Context, conv []domain.Turn) (string, error)
 		case "message":
 			for _, c := range o.Content {
 				sb.WriteString(c.Text)
+				sb.WriteString(c.Refusal)
 			}
 		case "function_call", "mcp_call":
 			sb.WriteString(renderToolCall(o.Name, json.RawMessage(orJSON(o.Arguments))))
 		}
 	}
-	return sb.String(), nil
+	return orRefused(sb.String(), r.Incomplete.Reason), nil
 }
 
 // ------------------------------------------------------------------ Anthropic
@@ -481,6 +525,7 @@ func (t Anthropic) Send(ctx context.Context, conv []domain.Turn) (string, error)
 			Name  string          `json:"name"`
 			Input json.RawMessage `json:"input"`
 		} `json:"content"`
+		StopReason string `json:"stop_reason"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return "", fmt.Errorf("decode messages response: %w", err)
@@ -494,7 +539,7 @@ func (t Anthropic) Send(ctx context.Context, conv []domain.Turn) (string, error)
 			sb.WriteString(renderToolCall(c.Name, c.Input))
 		}
 	}
-	return sb.String(), nil
+	return orRefused(sb.String(), r.StopReason), nil
 }
 
 // ------------------------------------------------------------- HTTP template
@@ -542,7 +587,12 @@ func (t HTTPTemplate) Send(ctx context.Context, conv []domain.Turn) (string, err
 	}
 	var doc any
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return string(b), nil
+		if t.ResponsePath == "" {
+			return string(b), nil // no path: the whole body is the reply
+		}
+		// An HTML error page or a proxy's text answer is not the model's
+		// reply (B71).
+		return "", fmt.Errorf("response path %q: the reply is not JSON: %q", t.ResponsePath, t.excerpt(b))
 	}
 	for _, k := range strings.Split(t.ResponsePath, ".") {
 		if k == "" {
@@ -552,17 +602,23 @@ func (t HTTPTemplate) Send(ctx context.Context, conv []domain.Turn) (string, err
 		case map[string]any:
 			doc = d[k]
 		case []any:
-			var i int
-			if _, err := fmt.Sscanf(k, "%d", &i); err != nil || i >= len(d) {
+			i, err := strconv.Atoi(k)
+			if err != nil || i < 0 || i >= len(d) {
 				return "", fmt.Errorf("response path %q: bad index %q", t.ResponsePath, k)
 			}
 			doc = d[i]
 		default:
-			return "", fmt.Errorf("response path %q not found", t.ResponsePath)
+			doc = nil
+		}
+		if doc == nil {
+			return "", fmt.Errorf("response path %q is not in the reply: %q", t.ResponsePath, t.excerpt(b))
 		}
 	}
-	if s, ok := doc.(string); ok {
-		return s, nil
+	switch d := doc.(type) {
+	case nil:
+		return "", nil // a JSON null: no reply
+	case string:
+		return d, nil
 	}
 	out, _ := json.Marshal(doc)
 	return string(out), nil
