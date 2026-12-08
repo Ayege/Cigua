@@ -888,10 +888,10 @@ func norm(s string) string {
 	return strings.Join(ws, " ")
 }
 
-// maxNormPasses bounds the passes of normText. Two passes reach the fixed
-// point of any text, a third confirms it; each level of text hidden inside
-// hidden text (variation selectors that decode to more selectors) needs one
-// more. The bound keeps a crafted body from multiplying the work.
+// maxNormPasses bounds the passes of normText. A second pass folds what the
+// first leaves and a third finds nothing left; each level of text hidden
+// inside hidden text (variation selectors that decode to more selectors)
+// needs one more. The bound keeps a crafted body from multiplying the work.
 const maxNormPasses = 4
 
 // normText runs normPass to a fixed point (B246): a value copied out of
