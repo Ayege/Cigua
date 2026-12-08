@@ -246,7 +246,7 @@ worker:
 # `cigua findings --api` and GET /v1/findings. One replica with a volume.
 store:
   enabled: false
-  retention: 720h      # 30 days
+  retention: 720h      # 30 days; at least every alert rule's cooldown and 90m (alert state is read back from the decision log)
   size: 10Gi
   storageClass: ""
   # Secret with key "keys": read-only query keys (CIGUA_QUERY_KEYS, "name=token",

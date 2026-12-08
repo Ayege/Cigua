@@ -128,3 +128,10 @@ disagreed whenever a cooldown was set.
   give-up or a delivery at start. Events of the older form are still read:
   an event with no `error: ` reason is read without its last reason
   (B327).
+- The evaluator rebuilds its state from the decision log, so the store's
+  retention must cover each rule's cooldown and the 90-minute retry window
+  of its deliveries. A rule that would outlive the retention stops the
+  store at start (`app.Alerts.Retention`, from the store's `-retention`).
+  Forgetting a firing would only repeat an alert, never hide one, but the
+  refusal makes the dependency visible instead of a surprise after a
+  restart (B104).

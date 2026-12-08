@@ -92,6 +92,23 @@ func TestStoreAlertingRefusesSubSecondDurations(t *testing.T) {
 	}
 }
 
+// A rule whose state would outlive the store's retention stops the store at
+// start (B104).
+func TestStoreAlertingRefusesACooldownPastTheRetention(t *testing.T) {
+	st, err := findingstore.OpenStore(t.TempDir(), nil, 30*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	t.Setenv("OPS_URL", "https://hooks.example/x")
+	t.Setenv("PD_KEY", "k")
+	path := filepath.Join(t.TempDir(), "alerts.yaml")
+	_ = os.WriteFile(path, []byte(strings.Replace(alertsYAML, "%s", catalog.Views()[0].Name, 1)), 0o600)
+	if _, _, err := StoreAlerting(st, t.TempDir(), path, "", catalog.Views(), catalog.Default()); err == nil || !strings.Contains(err.Error(), "retention of 30m0s") {
+		t.Fatalf("want a start error naming the retention, got %v", err)
+	}
+}
+
 // The store service reads its alert state back from the decision log: a
 // restart inside a rule's cooldown sends nothing again.
 func TestStoreAlertingDoesNotFireAgainAfterARestart(t *testing.T) {

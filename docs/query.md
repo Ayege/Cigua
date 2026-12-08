@@ -205,6 +205,10 @@ channels:
 - A rule fires at most once per cooldown, with a dedup key and a link to
   the matching records (`-alert-link-base`).
 - An alert no channel accepted is retried at the next evaluation.
+- The alert state is read back from the decision log at start, so a rule's
+  cooldown, and the 90-minute retry window of its deliveries, must fit in
+  the store's retention: a rule that would outlive it stops the store at
+  start.
 
 Suppressions hide matching records from alerts until they expire (at most
 30 days). They never hide a record whose action is `block`, and they never

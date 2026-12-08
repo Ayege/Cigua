@@ -136,7 +136,7 @@ func StoreAlerting(st *findingstore.Store, dir, rulesPath, linkBase string, view
 		return nil, nil, err
 	}
 	al := &app.Alerts{FindingStore: st.Findings, DecisionStore: st.Decisions, FindingFields: ff, DecisionFields: df, Views: views,
-		Rules: rules, Suppressions: sup, Notifier: chans, Clock: sys.Clock{}, Log: log, LinkBase: linkBase}
+		Rules: rules, Suppressions: sup, Notifier: chans, Clock: sys.Clock{}, Log: log, LinkBase: linkBase, Retention: st.Decisions.Retention()}
 	if err := al.Validate(); err != nil {
 		return nil, nil, err
 	}
