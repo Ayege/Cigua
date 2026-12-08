@@ -5,6 +5,36 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Python SDK follow-ups, 2026-12-08)
+
+- LiteLLM guardrail: a block raises LiteLLM's `GuardrailRaisedException`
+  (400, `blocked_content`), so LiteLLM answers 400 and logs an intervention
+  instead of a 500 guardrail failure. No verdict still raises
+  `CiguaUnavailable`. **Upgrade note:** code that caught `CiguaBlocked` from
+  the guardrail must catch `GuardrailRaisedException`; the `CiguaBlocked` is
+  its `__cause__` (B318).
+- `CiguaScan.scan_message` takes `system` and `model`. The LiteLLM
+  `post_call` and stream hooks send the request's system prompt and model
+  with the reply, so the prompt-leak rule and CG-AG-009 apply (B320).
+- Claude Agent SDK `PostToolUse`: a withheld output keeps the constants its
+  shape depends on (a short `type`, `mode`, `status` or `kind`), so the CLI
+  takes the replacement instead of keeping the original output in the
+  transcript. Verified against Claude Code 2.1.337 (B117).
+- LangChain, LlamaIndex (callback handler), Google ADK, CrewAI and AutoGen
+  (classic hooks and `guard_model_client`) send each model call to the guard
+  whole, as one `/v1/scan/message` chat or Gemini request, so images, audio
+  and files in messages are inspected. **Behaviour change:** one request per
+  call instead of one `/v1/scan` per text. The LangChain hook imports
+  `langchain_core.messages.convert_to_openai_messages`.
+  `autogen.cigua_reply(max_concurrency=)` is accepted but unused (B116).
+- New nightly `hack/e2e/sdk-frameworks.sh` runs the hooks against the real
+  frameworks at pinned versions, including a real Claude Code run against a
+  fake Messages API (B119).
+- Documented why the SDK's repeated scans of a tool output that does not
+  pass, a retried request and LiteLLM's held stream need no Scan API
+  change, pinned by `TestSessionToolResultsCountNeitherProbingNorExfiltration`
+  and `TestResentToolCallWaitsForTheSameApproval` (B118, B123, B319).
+
 ### Changed (kill switch, task plans and plugin health, 2026-12-08)
 
 - A read error of the shared quarantine store no longer lifts a
