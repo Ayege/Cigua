@@ -146,7 +146,10 @@ or made explicit here. The state now sits behind ports (ADR-0040).
    hex-encoded token of untrusted text is decoded once and its values added
    (a model decodes what an injection encodes). Before matching, text is
    stripped of format characters (the hidden text they carry is added) and
-   mixed-script confusables are folded. A call argument is tainted when its
+   mixed-script confusables are folded, again until the text no longer
+   changes (at most four passes; B246, 2026-12-07: one pass could leave a
+   letter that a second pass folds, so a token copied from folded text was
+   not matched; `TestNormTextIsIdempotent`). A call argument is tainted when its
    whole value, compact or canonical form, a token, a URL host, a window,
    or the token decoded from percent, base64 or hex encoding was recorded;
    a short argument (up to 40 characters and three words) also when every

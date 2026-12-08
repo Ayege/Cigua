@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports/fakes"
@@ -136,6 +137,55 @@ func TestFlowEvasionForms(t *testing.T) {
 			}
 			if f.Match != match {
 				t.Errorf("%s/%s: match %q", match, tt.name, f.Match)
+			}
+		}
+	}
+}
+
+// normText is idempotent (B246): a token copied out of normalized text
+// normalizes to itself, so it is matched as taint. Every look-alike and
+// styled letter is tried in each upper and lower case, alone and inside the
+// contexts one pass changes: a Latin word, a joiner and a combining mark
+// after it, and text hidden in variation selectors.
+func TestNormTextIsIdempotent(t *testing.T) {
+	hide := func(s string) string { // one byte per variation selector
+		var b strings.Builder
+		for i := 0; i < len(s); i++ {
+			if s[i] < 16 {
+				b.WriteRune(0xFE00 + rune(s[i]))
+			} else {
+				b.WriteRune(0xE0100 + rune(s[i]) - 16)
+			}
+		}
+		return b.String()
+	}
+	forms := []struct {
+		name string
+		of   func(l string) string
+	}{
+		{"alone", func(l string) string { return l }},
+		{"doubled", func(l string) string { return l + l }},
+		{"in a Latin word", func(l string) string { return "0" + l + "0" }},
+		{"before a joiner", func(l string) string { return "x" + l + "‍" + l }},
+		{"before a combining mark", func(l string) string { return "x" + l + "́" }},
+		{"hidden in variation selectors", func(l string) string { return "nice \U0001F600" + hide("hidden x"+l+"‍"+l) }},
+	}
+	var letters []rune
+	for r := range confusables {
+		letters = append(letters, r)
+	}
+	for r := range styled {
+		letters = append(letters, r)
+	}
+	letters = append(letters, 0x01A6, 0xA7AE, 0x03D2) // capitals whose lower case is folded, or none
+	for _, r := range letters {
+		for _, c := range []rune{r, unicode.ToUpper(r), unicode.ToLower(r)} {
+			for _, f := range forms {
+				in := f.of(string(c))
+				once := normText(in)
+				if twice := normText(once); twice != once {
+					t.Errorf("%s %U: %q -> %q -> %q", f.name, c, in, once, twice)
+				}
 			}
 		}
 	}
