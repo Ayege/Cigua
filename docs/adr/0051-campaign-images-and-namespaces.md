@@ -32,7 +32,9 @@ operator list, by digest, and only in listed namespaces.
    namespace the chart creates the Role and RoleBinding
    `cigua-operator-campaigns` (Argo `workflows` and `cronworkflows`). No
    ClusterRole grants Argo objects any more. The operator reads Workflows
-   uncached (they are unstructured), so the Roles are enough. The
+   uncached (they are unstructured) and watches them through a cache of
+   its own, scoped to the campaign namespaces (amendment below), so the
+   Roles are enough. The
    operator still reads `RedTeamCampaign` objects everywhere, so that it
    can refuse one outside the list visibly.
 3. **`spec.image` is a digest.** A CEL rule on the CRD refuses a
@@ -116,6 +118,28 @@ decided, not missed (B111, threat T216):
   shows. Admission never reads status: it requires a red-team attestation
   signed with the attestation key, which the campaign Workflow does not
   hold. Treat campaign status as a report, not as evidence.
+
+## Amendment (2026-12-08): a finished run reaches status when it ends
+
+Until now the reconciler read a campaign's runs on each reconcile, and
+nothing woke it when a run finished: the result waited for the 5-minute
+resync. The operator now watches the campaigns' Workflows (B112):
+- A Workflow wakes the campaign its `cigua.dev/campaign` label names when
+  it appears, changes phase (starts or finishes) or is removed, not on
+  each step of a run. The reconciler then reads the runs uncached, as
+  before, so status still comes from the API server.
+- The watch has its own cache, scoped to the campaign namespaces and to
+  Workflows with the campaign label. The manager's cache would list
+  Workflows in every namespace, which the chart does not grant. Each
+  cached Workflow keeps only its metadata and phase. The Role already
+  grants `watch`: the watch needs no new rights.
+- The operator starts the watch only when it has campaign namespaces and
+  the Argo CRDs are installed. Otherwise, and when discovery fails, it logs
+  why and runs without the watch: the resync still reads every run, and
+  the other reconcilers are not stopped. Argo installed after the operator
+  started is read by the resync until the operator restarts.
+- A labelled Workflow that someone else made only wakes the campaign. What
+  it may post is the boundary of the amendment above (T216).
 
 ## Alternatives considered
 

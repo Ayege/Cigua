@@ -18,10 +18,19 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8slabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -229,7 +238,7 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 		if wf.GetAnnotations()[GenerationAnnotation] != generation {
 			continue // tested another spec
 		}
-		phase, _, _ := unstructured.NestedString(wf.Object, "status", "phase")
+		phase := runPhase(&wf)
 		if phase != "Succeeded" && phase != "Failed" && phase != "Error" {
 			continue
 		}
@@ -462,10 +471,107 @@ func mergeAnnotations(have, set map[string]string) map[string]string {
 	return out
 }
 
-// SetupWithManager registers the reconciler.
+// SetupWithManager registers the reconciler. It also watches the campaigns'
+// Workflows, so a run that finishes reaches status when it ends, not at the
+// next resync (B112).
 func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorder("cigua-operator")
 	}
-	return ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.RedTeamCampaign{}).Complete(r)
+	b := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.RedTeamCampaign{})
+	watch, err := r.watchesRuns(mgr.GetRESTMapper())
+	if !watch {
+		// The campaign watch is no reason to stop the operator's other
+		// reconcilers: the resync still reads every run.
+		msg := "campaign runs are not watched: finished runs are read every " + resync.String()
+		if err != nil {
+			mgr.GetLogger().Error(err, msg)
+		} else {
+			mgr.GetLogger().Info(msg+" (no campaign namespaces, or Argo Workflows is not installed)", "campaignNamespaces", r.Namespaces)
+		}
+		return b.Complete(r)
+	}
+	opts, err := runCacheOptions(r.Namespaces)
+	if err != nil {
+		return err
+	}
+	opts.Scheme, opts.Mapper, opts.HTTPClient = mgr.GetScheme(), mgr.GetRESTMapper(), mgr.GetHTTPClient()
+	// Its own cache: the manager's would list Workflows in every namespace,
+	// and the chart grants them by a Role in the campaign namespaces only.
+	runs, err := cache.New(mgr.GetConfig(), opts)
+	if err != nil {
+		return err
+	}
+	if err := mgr.Add(runs); err != nil {
+		return err
+	}
+	wf := &unstructured.Unstructured{}
+	wf.SetGroupVersionKind(argo.WorkflowGVK)
+	return b.WatchesRawSource(source.Kind[client.Object](runs, wf, handler.EnqueueRequestsFromMapFunc(campaignOfRun), runPhaseChanged)).
+		Complete(r)
+}
+
+// watchesRuns reports whether the campaigns' Workflows can be watched: there
+// are campaign namespaces (a cache without namespaces reads every one) and
+// Argo Workflows is installed. Argo installed later is read by the resync
+// until the operator restarts.
+func (r *RedTeamCampaignReconciler) watchesRuns(mapper meta.RESTMapper) (bool, error) {
+	if len(r.Namespaces) == 0 {
+		return false, nil
+	}
+	_, err := mapper.RESTMapping(argo.WorkflowGVK.GroupKind(), argo.WorkflowGVK.Version)
+	if meta.IsNoMatchError(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// runCacheOptions caches the Workflows that carry the campaign label in the
+// campaign namespaces, each cut to what the watch reads.
+func runCacheOptions(namespaces []string) (cache.Options, error) {
+	labelled, err := k8slabels.NewRequirement(argo.CampaignLabel, selection.Exists, nil)
+	if err != nil {
+		return cache.Options{}, err
+	}
+	nss := make(map[string]cache.Config, len(namespaces))
+	for _, n := range namespaces {
+		nss[n] = cache.Config{}
+	}
+	return cache.Options{DefaultNamespaces: nss, DefaultLabelSelector: k8slabels.NewSelector().Add(*labelled), DefaultTransform: trimRun}, nil
+}
+
+// trimRun keeps of a Workflow its metadata and phase: the cache only wakes
+// the reconciler, which reads Workflows uncached.
+func trimRun(o any) (any, error) {
+	wf, ok := o.(*unstructured.Unstructured)
+	if !ok {
+		return o, nil
+	}
+	wf.SetManagedFields(nil)
+	return &unstructured.Unstructured{Object: map[string]any{"apiVersion": wf.GetAPIVersion(), "kind": wf.GetKind(),
+		"metadata": wf.Object["metadata"], "status": map[string]any{"phase": runPhase(wf)}}}, nil
+}
+
+// campaignOfRun maps a Workflow to the campaign its label names.
+func campaignOfRun(_ context.Context, wf client.Object) []reconcile.Request {
+	name := wf.GetLabels()[argo.CampaignLabel]
+	if name == "" {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: wf.GetNamespace(), Name: name}}}
+}
+
+// runPhaseChanged wakes a campaign when one of its runs appears, changes
+// phase (it starts or finishes) or is removed, not on each step of a run.
+var runPhaseChanged = predicate.Funcs{UpdateFunc: func(e event.UpdateEvent) bool {
+	return runPhase(e.ObjectOld) != runPhase(e.ObjectNew)
+}}
+
+func runPhase(o client.Object) string {
+	wf, ok := o.(*unstructured.Unstructured)
+	if !ok {
+		return ""
+	}
+	phase, _, _ := unstructured.NestedString(wf.Object, "status", "phase")
+	return phase
 }
