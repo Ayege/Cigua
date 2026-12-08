@@ -888,7 +888,31 @@ func norm(s string) string {
 	return strings.Join(ws, " ")
 }
 
+// maxNormPasses bounds the passes of normText. Two passes reach the fixed
+// point of any text, a third confirms it; each level of text hidden inside
+// hidden text (variation selectors that decode to more selectors) needs one
+// more. The bound keeps a crafted body from multiplying the work.
+const maxNormPasses = 4
+
+// normText runs normPass to a fixed point (B246): a value copied out of
+// normalized text must normalize to itself, or the copy is not matched as
+// taint. One pass can leave work for the next: lower-casing U+01A6 gives
+// the small capital U+0280, which stripFormat folds to "r", and a
+// look-alike folded to a Latin letter makes a joiner or a combining mark
+// after it strippable. ASCII text without upper case is a fixed point, so
+// most text takes one pass.
 func normText(s string) string {
+	for range maxNormPasses {
+		n := normPass(s)
+		if n == s || isASCII(n) && !strings.ContainsFunc(n, unicode.IsUpper) {
+			return n
+		}
+		s = n
+	}
+	return s
+}
+
+func normPass(s string) string {
 	stripped, hidden, _ := stripFormat(s)
 	if len(hidden) > 0 {
 		stripped += "\n" + strings.Join(hidden, "\n")
