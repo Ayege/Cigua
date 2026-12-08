@@ -525,12 +525,12 @@ class Chunk:
         return {"id": "c1", "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta}]}
 
 
-def stream(g, chunks, path=None):
+def stream(g, chunks, path=None, data=None):
     """What reaches the client of a streamed call, the upstream, and what was raised."""
     up, got = Upstream(chunks), []
 
     async def run():
-        async for c in g.async_post_call_streaming_iterator_hook(route(path), up, {}):
+        async for c in g.async_post_call_streaming_iterator_hook(route(path), up, data or {}):
             got.append(c)
 
     try:
@@ -568,6 +568,24 @@ def test_litellm_holds_a_stream_until_the_whole_reply_passes(cigua):
 def test_litellm_blocks_a_stream_before_any_chunk_is_sent(cigua, chunks):
     got, _, err = stream(litellm_guardrail(cigua), chunks)
     assert isinstance(err, CiguaBlocked) and got == []
+
+
+@pytest.mark.parametrize("data, path, system", [
+    ({"model": "gpt-x", "messages": [{"role": "system", "content": "be nice"}, {"role": "user", "content": "hi"},
+                                     {"role": "developer", "content": [{"type": "text", "text": "be brief"}]}]},
+     None, "be nice\n\nbe brief"),
+    ({"model": "claude-x", "system": [{"type": "text", "text": "be nice"}], "messages": [{"role": "user", "content": "hi"}]},
+     "/v1/messages", "be nice"),
+    ({"model": "o-x", "instructions": "be nice", "input": [{"role": "developer", "content": "be brief"}, {"role": "user", "content": "hi"}]},
+     "/v1/responses", "be nice\n\nbe brief"),
+    ({"messages": [{"role": "user", "content": "hi"}]}, None, None),
+], ids=["chat", "anthropic", "responses", "none"])
+def test_litellm_sends_the_system_prompt_and_model_with_the_reply(cigua, data, path, system):
+    # A reply is scanned on its own: the prompt-leak rule needs the system prompt, CG-AG-009 the model the client named.
+    g = litellm_guardrail(cigua)
+    asyncio.run(g.async_post_call_success_hook(data, route(path), reply("fine")))
+    for sent in (SEEN[-1], (stream(g, [Chunk(content="fine")], path, data), SEEN[-1])[1]):
+        assert sent.get("system") == system and sent.get("model") == data.get("model")
 
 
 def test_litellm_blocks_a_stream_over_the_bound_unread(cigua):

@@ -320,7 +320,8 @@ class CiguaScan:
             body["route"] = self.route
         return self._post("/v1/scan", body)
 
-    def scan_message(self, body: Any, direction: str = "request", path: str = "", content_type: str = "") -> Verdict:
+    def scan_message(self, body: Any, direction: str = "request", path: str = "", content_type: str = "",
+                     system: str = "", model: str = "") -> Verdict:
         """Inspect a whole protocol message (an LLM, MCP or A2A request or response body) as the gateway does.
 
         body is the message as JSON values, or its raw body as a str (a
@@ -333,10 +334,15 @@ class CiguaScan:
         decides. direction is "request" or "response". The verdict's redacted
         is the new body when the guard redacted; the guard blocks a stream
         it would have to redact.
+
+        A response sent on its own does not carry its request: system is the
+        request's system prompt (the prompt-leak rule) and model the model
+        the request named (its encrypted reasoning items are bound to it,
+        CG-AG-009; default: the model the response names).
         """
         req: dict[str, Any] = {"body": body, "direction": direction}
         for k, v in (("path", path), ("content_type", content_type), ("agent", self.agent),
-                     ("session", self.session), ("route", self.route)):
+                     ("session", self.session), ("route", self.route), ("system", system), ("model", model)):
             if v:
                 req[k] = v
         return self._post("/v1/scan/message", req, Verdict.from_outcome)
