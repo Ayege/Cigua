@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -207,17 +208,31 @@ func (s Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, 
 	return domain.Statement{PredicateType: string(e.Payload)}, nil
 }
 
-// Approvals is an in-memory ApprovalStore.
+// Approvals is an in-memory ApprovalStore. Like the real stores it gives
+// every write a new Version and refuses an Update whose Version is not the
+// stored one, or a Create of an id that exists (ports.ErrConflict), so
+// use-case tests see conflicts (B92).
 type Approvals struct {
-	mu sync.Mutex
-	m  map[string]domain.Approval
+	mu  sync.Mutex
+	m   map[string]domain.Approval
+	rev int
 }
 
 func (a *Approvals) Create(_ context.Context, x domain.Approval) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	put(&a.m, x.ID, x)
+	if _, ok := a.m[x.ID]; ok {
+		return fmt.Errorf("%w: approval %s exists", ports.ErrConflict, x.ID)
+	}
+	a.put(x)
 	return nil
+}
+
+// put stores x under a new version. The caller holds mu.
+func (a *Approvals) put(x domain.Approval) {
+	a.rev++
+	x.Version = strconv.Itoa(a.rev)
+	put(&a.m, x.ID, x)
 }
 
 func (a *Approvals) Get(_ context.Context, id string) (domain.Approval, bool, error) {
@@ -231,7 +246,16 @@ func (a *Approvals) FindByHash(_ context.Context, h string) ([]domain.Approval, 
 	return a.where(func(x domain.Approval) bool { return x.CallHash == h }), nil
 }
 
-func (a *Approvals) Update(ctx context.Context, x domain.Approval) error { return a.Create(ctx, x) }
+// Update is a compare-and-swap on Version.
+func (a *Approvals) Update(_ context.Context, x domain.Approval) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if cur, ok := a.m[x.ID]; !ok || x.Version == "" || x.Version != cur.Version {
+		return fmt.Errorf("%w: approval %s", ports.ErrConflict, x.ID)
+	}
+	a.put(x)
+	return nil
+}
 
 func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
 	return a.where(func(x domain.Approval) bool { return st == "" || x.Status == st }), nil

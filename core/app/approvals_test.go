@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -103,48 +101,38 @@ func TestApprovalExpiry(t *testing.T) {
 	}
 }
 
-// casApprovals is an ApprovalStore whose Update is a compare-and-swap on
-// Version. beforeUpdate runs ahead of each Update, to interleave a writer.
-type casApprovals struct {
+// interleaved runs beforeUpdate ahead of each Update, to interleave another
+// writer, and counts the updates. The compare-and-swap is the fake's (B92).
+type interleaved struct {
 	fakes.Approvals
-	rev          int
 	updates      int
 	beforeUpdate func()
 }
 
-func (s *casApprovals) Create(ctx context.Context, a domain.Approval) error {
-	s.rev++
-	a.Version = strconv.Itoa(s.rev)
-	return s.Approvals.Create(ctx, a)
-}
-
-func (s *casApprovals) Update(ctx context.Context, a domain.Approval) error {
+func (s *interleaved) Update(ctx context.Context, a domain.Approval) error {
 	s.updates++
 	if s.beforeUpdate != nil {
 		s.beforeUpdate()
 	}
-	if cur, _, _ := s.Get(ctx, a.ID); cur.Version != a.Version {
-		return fmt.Errorf("%w: approval %s", ports.ErrConflict, a.ID)
-	}
-	return s.Create(ctx, a)
+	return s.Approvals.Update(ctx, a)
 }
 
 // touch rewrites an approval unchanged, as an unrelated writer would.
-func (s *casApprovals) touch(id string) {
+func (s *interleaved) touch(id string) {
 	a, _, _ := s.Get(context.Background(), id)
-	_ = s.Create(context.Background(), a)
+	_ = s.Approvals.Update(context.Background(), a)
 }
 
 // once runs f ahead of the next Update only.
-func (s *casApprovals) once(f func()) {
+func (s *interleaved) once(f func()) {
 	s.beforeUpdate = func() { s.beforeUpdate = nil; f() }
 }
 
 func TestApprovalTransitionsSurviveStoreConflicts(t *testing.T) {
 	ctx := context.Background()
 	call := domain.ToolCall{Agent: "spiffe://a/bot", Server: "payments", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
-	setup := func(t *testing.T) (*ApproveToolCalls, *casApprovals, string) {
-		st := &casApprovals{}
+	setup := func(t *testing.T) (*ApproveToolCalls, *interleaved, string) {
+		st := &interleaved{}
 		uc := &ApproveToolCalls{Store: st, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TTL: time.Hour}
 		a, err := uc.Request(ctx, call, "refund needs approval")
 		if err != nil {
@@ -152,7 +140,7 @@ func TestApprovalTransitionsSurviveStoreConflicts(t *testing.T) {
 		}
 		return uc, st, a.ID
 	}
-	status := func(st *casApprovals, id string) domain.ApprovalStatus {
+	status := func(st *interleaved, id string) domain.ApprovalStatus {
 		a, _, _ := st.Get(ctx, id)
 		return a.Status
 	}
