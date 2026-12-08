@@ -30,6 +30,7 @@ func TestRefusalKinds(t *testing.T) {
 		{ErrQuarantineInvalid, domain.ErrInvalid},
 		{ErrAlert, domain.ErrInvalid},
 		{ErrQuery, domain.ErrInvalid},
+		{ErrPlanEmpty, domain.ErrInvalid},
 		{ErrApproverRequired, domain.ErrForbidden},
 		{ErrSelfApproval, domain.ErrForbidden},
 		{selfGrant, domain.ErrForbidden},
@@ -40,9 +41,12 @@ func TestRefusalKinds(t *testing.T) {
 		{ErrFeedbackNotFound, domain.ErrNotFound},
 		{ErrSuppressionNotFound, domain.ErrNotFound},
 		{ErrApprovalNotPending, domain.ErrConflict},
+		{ErrPlanExists, domain.ErrConflict},
 		{ports.ErrConflict, domain.ErrConflict},
 		{ErrApprovalExpired, domain.ErrExpired},
 		{errStoreDown, nil},
+		{ErrPlansFull, nil}, // a store failure: retry
+		{ErrPlanLimit, nil}, // the Scan API answers 429
 	} {
 		if got := domain.ErrorKind(tc.err); got != tc.kind {
 			t.Errorf("%v is of kind %v, want %v", tc.err, got, tc.kind)

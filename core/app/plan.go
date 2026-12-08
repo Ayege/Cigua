@@ -42,8 +42,8 @@ const (
 
 // Plan errors.
 var (
-	ErrPlanExists = errors.New("a plan for this agent and session already exists; only an approver can replace it")
-	ErrPlanEmpty  = errors.New("a plan needs an agent, a session and at least one tool")
+	ErrPlanExists = domain.Refusal(domain.ErrConflict, "a plan for this agent and session already exists; only an approver can replace it")
+	ErrPlanEmpty  = domain.Refusal(domain.ErrInvalid, "a plan needs an agent, a session and at least one tool")
 	ErrPlanLimit  = errors.New("this agent has too many live plans; they expire, or an operator raises the limit")
 	ErrPlansFull  = errors.New("the plan store is full of live plans")
 	ErrPlanStore  = errors.New("the plan store failed")

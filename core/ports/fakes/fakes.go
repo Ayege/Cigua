@@ -280,13 +280,7 @@ func (a *Approvals) matching(keep func(domain.Approval) bool) []domain.Approval 
 			out = append(out, x)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].Created.Equal(out[j].Created) {
-			return out[i].Created.Before(out[j].Created)
-		}
-		return out[i].ID < out[j].ID // same instant: a stable order
-	})
-	return out
+	return domain.SortApprovals(out)
 }
 
 // Scorecards is an in-memory ScorecardStore.

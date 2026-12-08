@@ -119,4 +119,3 @@ an addition from v1.0; Cigua is not yet at v1.0, and the CHANGELOG marks it
 as breaking. From v1.0 the status of a kind does not change, and a new
 refusal takes an existing kind. The clients treat every 4xx but 408 and 429
 as a refusal, so none of them changes.
-

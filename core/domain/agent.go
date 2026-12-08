@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -291,6 +294,17 @@ func (a Approval) FinishedAt(now time.Time) (at time.Time, ok bool) {
 		return a.ExpiresAt, true
 	}
 	return time.Time{}, false
+}
+
+// SortApprovals orders as oldest first, then by id, and returns it. Every
+// approval store lists in this order, and ports.AdmitApproval ranks
+// identical requests by it, so replicas that list the same approvals agree
+// on which one stays.
+func SortApprovals(as []Approval) []Approval {
+	slices.SortFunc(as, func(a, b Approval) int {
+		return cmp.Or(a.Created.Compare(b.Created), strings.Compare(a.ID, b.ID))
+	})
+	return as
 }
 
 // ApprovalQuery selects approvals by agent and by their state at Now.

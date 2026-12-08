@@ -68,8 +68,8 @@ type ApproveToolCalls struct {
 	Retention time.Duration
 	// MaxPending caps the approvals of one agent that wait for a decision
 	// (default 100); a request beyond it fails with ErrApprovalLimit. The
-	// store checks and creates in one step, so racing requests cannot
-	// exceed it (B88).
+	// store checks it as it creates the approval, so racing requests do
+	// not exceed it (B88).
 	MaxPending int
 	// Decisions records requests, decisions and uses (ADR-0029). Optional.
 	Decisions *DecisionLog

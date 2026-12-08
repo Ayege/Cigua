@@ -168,13 +168,16 @@ objects, so `kubestate.Store` checks against the cache, creates the
 `cigua.dev/agent-hash`) and deletes its own approval when that listing
 refuses it:
 
-- The cap is never passed: of the requests that stay, the last one created
-  saw all the others. Racing requests at the cap may all be refused; each
-  call is held and named as over the cap, and a retry asks again.
-- Of two identical requests that see each other, the newer (by creation
-  time, then id) withdraws and returns the older. Two can remain when one
-  request created and read back before the other created, and the other
-  ranks first: the API server keeps creation times to the second, so this
-  needs both in the same second. Each is still single use.
+- The cap holds: of the requests that stay, the last one created saw all
+  the others. Racing requests at the cap may all be refused; each call is
+  held and named as over the cap, and a retry asks again. A `ToolApproval`
+  written before the agent label is not counted until its next update
+  (B86 amendment above).
+- Of two identical requests that see each other, the newer (by `created`,
+  then id) withdraws and returns the older. Both stay when one request
+  created and read back before the other created, and the other still
+  ranks first: `created` is the replica's clock when the request began,
+  kept to the second, so a slower request can rank before one that
+  finished first. Each is still single use.
 - A withdrawal that fails leaves one approval over the cap until it
   expires.

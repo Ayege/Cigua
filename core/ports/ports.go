@@ -150,12 +150,13 @@ type TrustStore interface {
 }
 
 // ApprovalStore persists human-approval requests. Create stores a and
-// returns it as stored. When a is pending at now, the store checks and
-// stores in one step (B88), by the rules of AdmitApproval: an older pending
-// approval for a's call is returned with ErrExists, and an agent that holds
-// perAgent pending approvals (0: no limit) gets ErrLimit, so racing
-// requests never exceed the cap or open two approvals for one call. An id
-// that exists is ErrConflict.
+// returns it as stored. When a is pending at now, the store applies the
+// rules of AdmitApproval as it creates a (B88): an older pending approval
+// for a's call is returned with ErrExists, and an agent with perAgent
+// other calls pending (0: no limit) gets ErrLimit, so racing requests do
+// not exceed the cap. A store without transactions checks again after it
+// writes and may keep two approvals for one call (AdmitApproval says
+// when). An id that exists is ErrConflict.
 type ApprovalStore interface {
 	Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error)
 	Get(ctx context.Context, id string) (domain.Approval, bool, error)
@@ -165,13 +166,15 @@ type ApprovalStore interface {
 }
 
 // AdmitApproval applies the rules of ApprovalStore.Create to agents, the
-// approvals of a's agent as the store lists them (any state, oldest first,
-// with or without a itself). It returns nil error when a may be stored.
-// Otherwise it returns ErrExists, with the pending approval of a's call
-// listed before a, or ErrLimit when perAgent other calls are pending. The
-// cap counts calls, so identical racing requests do not count against each
-// other. A store without transactions lists again after it wrote a: every
-// racing request that sees the same approvals gets the same answer.
+// approvals of a's agent as the store lists them (any state, in
+// domain.SortApprovals order, with or without a itself). It returns nil
+// error when a may be stored. Otherwise it returns ErrExists, with the
+// pending approval of a's call listed before a, or ErrLimit when perAgent
+// other calls are pending. The cap counts calls, so identical racing
+// requests do not count against each other. A store without transactions
+// lists again after it wrote a and withdraws a when refused: of two
+// identical requests that see each other the newer withdraws, but both
+// stay when one read back before the other wrote and the other ranks first.
 func AdmitApproval(a domain.Approval, now time.Time, perAgent int, agents []domain.Approval) (domain.Approval, error) {
 	pending := domain.ApprovalQuery{Status: domain.ApprovalPending, Now: now}
 	if !pending.Matches(a) {
