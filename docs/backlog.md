@@ -273,6 +273,8 @@ already exposes in part (the CG-POS-027 policy gap). Each field it returns
 then becomes a CG-POS-028 risk line through the same core review the agent
 and route pages use.
 
+### Open items from the hardening review
+
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
