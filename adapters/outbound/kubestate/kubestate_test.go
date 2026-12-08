@@ -24,13 +24,16 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-func newStore(t *testing.T) *Store {
+func newStore(t *testing.T) *Store { return storeWith(t, interceptor.Funcs{}) }
+
+// storeWith is a Store on a fake API server whose calls go through f.
+func storeWith(t *testing.T, f interceptor.Funcs) *Store {
 	t.Helper()
 	s := runtime.NewScheme()
 	if err := v1alpha1.AddToScheme(s); err != nil {
 		t.Fatal(err)
 	}
-	return &Store{Client: fake.NewClientBuilder().WithScheme(s).Build(), Namespace: "cigua-system"}
+	return &Store{Client: fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(f).Build(), Namespace: "cigua-system"}
 }
 
 var now = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
@@ -317,20 +320,15 @@ func TestQuarantineSinceIsTheLatestPut(t *testing.T) {
 // Another replica changing the entry between the read and the update is
 // retried against the fresh object, never reported as done.
 func TestQuarantinePutRetriesOnConflict(t *testing.T) {
-	s := runtime.NewScheme()
-	if err := v1alpha1.AddToScheme(s); err != nil {
-		t.Fatal(err)
-	}
 	conflicts := 1
-	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+	st := storeWith(t, interceptor.Funcs{
 		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
 			if conflicts > 0 {
 				conflicts--
 				return apierrors.NewConflict(schema.GroupResource{Group: "cigua.dev", Resource: "agentquarantines"}, o.GetName(), errors.New("stale"))
 			}
 			return c.Update(ctx, o, opts...)
-		}}).Build()
-	st := &Store{Client: cl, Namespace: "cigua-system"}
+		}})
 	ctx := context.Background()
 	if err := st.Put(ctx, domain.Quarantine{Agent: "spiffe://x/a", By: "alice", Reason: "first", Until: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
@@ -515,12 +513,8 @@ func TestApprovalSessionRoundTrip(t *testing.T) {
 // serves, so a test can tell a per-agent read from a full one.
 func listings(t *testing.T) (*Store, *[]string) {
 	t.Helper()
-	s := runtime.NewScheme()
-	if err := v1alpha1.AddToScheme(s); err != nil {
-		t.Fatal(err)
-	}
 	var selectors []string
-	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+	st := storeWith(t, interceptor.Funcs{
 		List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
 			if _, ok := l.(*v1alpha1.ToolApprovalList); ok {
 				lo := (&client.ListOptions{}).ApplyOptions(opts)
@@ -531,8 +525,8 @@ func listings(t *testing.T) (*Store, *[]string) {
 				selectors = append(selectors, sel)
 			}
 			return c.List(ctx, l, opts...)
-		}}).Build()
-	return &Store{Client: cl, Namespace: "cigua-system"}, &selectors
+		}})
+	return st, &selectors
 }
 
 // The shared store filters approvals in place and removes finished ones
@@ -589,25 +583,20 @@ func TestApprovalSelectAndPruneOnSharedStore(t *testing.T) {
 // write.
 func racing(t *testing.T, racer *domain.Approval) *Store {
 	t.Helper()
-	s := runtime.NewScheme()
-	if err := v1alpha1.AddToScheme(s); err != nil {
-		t.Fatal(err)
-	}
-	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+	return storeWith(t, interceptor.Funcs{
 		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
 			if r := racer; r != nil {
 				racer = nil
-				t, err := fromApproval(*r, o.GetNamespace())
+				first, err := fromApproval(*r, o.GetNamespace())
 				if err != nil {
 					return err
 				}
-				if err := c.Create(ctx, t); err != nil {
+				if err := c.Create(ctx, first); err != nil {
 					return err
 				}
 			}
 			return c.Create(ctx, o, opts...)
-		}}).Build()
-	return &Store{Client: cl, Namespace: "cigua-system"}
+		}})
 }
 
 // A request that another replica raced past the cap, or to the same call,

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -155,7 +154,7 @@ func (s *MemoryApprovals) all(keep func(domain.Approval) bool) []domain.Approval
 			out = append(out, a)
 		}
 	}
-	return oldestFirst(out)
+	return domain.SortApprovals(out)
 }
 
 // pick is all over the approvals named by ids. The caller holds mu.
@@ -166,16 +165,5 @@ func (s *MemoryApprovals) pick(ids map[string]struct{}, keep func(domain.Approva
 			out = append(out, a)
 		}
 	}
-	return oldestFirst(out)
-}
-
-// oldestFirst orders by creation time, then id, so a listing is stable.
-func oldestFirst(as []domain.Approval) []domain.Approval {
-	sort.Slice(as, func(i, j int) bool {
-		if !as[i].Created.Equal(as[j].Created) {
-			return as[i].Created.Before(as[j].Created)
-		}
-		return as[i].ID < as[j].ID
-	})
-	return as
+	return domain.SortApprovals(out)
 }

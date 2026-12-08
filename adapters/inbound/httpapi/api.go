@@ -649,18 +649,12 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := a.Engine.ToolCalls.Plans.Submit(r.Context(), domain.Plan{Agent: in.Agent, Session: sess.ID, Tools: in.Tools}, replacedBy)
 	switch {
-	case errors.Is(err, app.ErrPlanExists):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
-		return
 	case errors.Is(err, app.ErrPlanLimit):
 		// The agent's own limit: retry once a plan expires (B78).
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		return
-	case errors.Is(err, app.ErrPlanStore), errors.Is(err, app.ErrPlansFull):
-		writeUnavailable(w, err)
-		return
-	case err != nil:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	case err != nil: // a full or failed plan store is of no kind: 503
+		refuse(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"agent": plan.Agent, "session": plan.Session, "session_source": string(sess.Origin), "tools": plan.Tools,

@@ -132,12 +132,14 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 // Create implements ports.ApprovalStore. Kubernetes has no transaction over
 // several objects, so a pending approval is checked against the agent's
 // approvals in the cache, created, then checked again against a listing
-// from the API server, which shows every racing request that created
-// first. A request refused by that second check withdraws its own resource
-// (B88): the cap is never exceeded, though racing requests at the cap may
-// all be refused, and of identical racing requests the older approval
-// stays. A withdrawal that fails leaves one approval over the cap until it
-// expires.
+// from the API server, which shows every request that created before this
+// one read back. A request refused by that second check withdraws its own
+// resource (B88). Of the requests that stay, the last one created saw all
+// the others, so the cap holds; racing requests at the cap may all be
+// refused. Of two identical requests that see each other, the newer
+// withdraws; both stay when one read back before the other created and the
+// other ranks first (ADR-0027). A withdrawal that fails leaves one approval
+// over the cap until it expires.
 func (s *Store) Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	a.Version = ""
 	t, err := fromApproval(a, s.Namespace)
@@ -160,8 +162,7 @@ func (s *Store) Create(ctx context.Context, a domain.Approval, now time.Time, pe
 // admit applies ports.AdmitApproval to a's agent's approvals as r lists
 // them.
 func (s *Store) admit(ctx context.Context, r client.Reader, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
-	agents, err := s.approvals(ctx, r, func(o domain.Approval) bool { return o.Agent == a.Agent },
-		client.MatchingLabels{labelAgent: hashLabel(a.Agent)})
+	agents, err := s.selectFrom(ctx, r, domain.ApprovalQuery{Agent: a.Agent})
 	if err != nil {
 		return a, err
 	}
@@ -208,11 +209,16 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 // (B86). A ToolApproval written before the label existed is found by the
 // other queries only, until its next update adds the label.
 func (s *Store) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
+	return s.selectFrom(ctx, s.Client, q)
+}
+
+// selectFrom is Select from r.
+func (s *Store) selectFrom(ctx context.Context, r client.Reader, q domain.ApprovalQuery) ([]domain.Approval, error) {
 	var by []client.ListOption
 	if q.Agent != "" {
 		by = append(by, client.MatchingLabels{labelAgent: hashLabel(q.Agent)})
 	}
-	return s.approvals(ctx, s.Client, q.Matches, by...)
+	return s.approvals(ctx, r, q.Matches, by...)
 }
 
 // Prune implements ports.ApprovalPruner (B86). A finished approval never
@@ -233,7 +239,7 @@ func (s *Store) Prune(ctx context.Context, drop func(domain.Approval) bool) (int
 }
 
 // approvals lists the ToolApprovals in the namespace that the options
-// select and keep accepts, oldest first (then by id, a stable order).
+// select and keep accepts, in domain.SortApprovals order.
 func (s *Store) approvals(ctx context.Context, r client.Reader, keep func(domain.Approval) bool, opts ...client.ListOption) ([]domain.Approval, error) {
 	var l v1alpha1.ToolApprovalList
 	if err := r.List(ctx, &l, append([]client.ListOption{client.InNamespace(s.Namespace)}, opts...)...); err != nil {
@@ -245,13 +251,7 @@ func (s *Store) approvals(ctx context.Context, r client.Reader, keep func(domain
 			out = append(out, a)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].Created.Equal(out[j].Created) {
-			return out[i].Created.Before(out[j].Created)
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out, nil
+	return domain.SortApprovals(out), nil
 }
 
 // -------------------------------------------------------------- quarantines
