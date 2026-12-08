@@ -11,7 +11,7 @@ import (
 // and reports for a while. Neither ever changes an enforcement decision.
 
 // Decision kinds of alert delivery: a channel took an alert on a retry, or
-// was given up after repeated failures.
+// an attempt failed (the channel is retried later, or given up).
 const (
 	KindAlertDelivered      DecisionKind = "alert_delivered"
 	KindAlertDeliveryFailed DecisionKind = "alert_delivery_failed"

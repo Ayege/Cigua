@@ -95,3 +95,12 @@ disagreed whenever a cooldown was set.
   evaluation takes about N/4 notification bounds (15 s each) instead of N.
   Each rule touches only its own firing, and the shared state stays under
   one lock (B102).
+- Every failed delivery attempt is an `alert_delivery_failed` event: one
+  that is retried carries `retry: <channel>`, the attempts so far and when
+  the next is due; the last carries `failed: <channel>`. At start the
+  evaluator reads them back with the firings, so a store that restarts
+  (or crash-loops) keeps the backoff and gives a channel up after 6
+  attempts in all, instead of trying once per start without end. An
+  attempt cut short by shutdown does not count. The firing state has been
+  rebuilt from the decision log since the pre-production review, so the
+  consequence "cooldowns are in memory" no longer holds (B105).

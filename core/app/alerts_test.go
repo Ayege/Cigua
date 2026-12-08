@@ -299,8 +299,12 @@ func TestAlertDeliveryGivesUpAfterBoundedAttempts(t *testing.T) {
 	if st := r.alerts.Status()[0]; len(st.Pending) != 0 || len(st.Failed) != 1 || st.Failed[0] != "jira" {
 		t.Fatalf("status shows the channel that was given up: %+v", st)
 	}
-	if fired, gaveUp := countKind(r.sink.events, domain.KindAlertFired), countKind(r.sink.events, domain.KindAlertDeliveryFailed); fired != 1 || gaveUp != 1 {
-		t.Fatalf("the firing and the give-up are recorded once each: %d %d", fired, gaveUp)
+	failed, gaveUp := countKind(r.sink.events, domain.KindAlertDeliveryFailed), 0
+	for _, e := range r.sink.events {
+		gaveUp += len(reasonValues(e, reasonFailed))
+	}
+	if fired := countKind(r.sink.events, domain.KindAlertFired); fired != 1 || failed != alertDeliveryAttempts || gaveUp != 1 {
+		t.Fatalf("the firing, every failed attempt and the give-up are recorded: %d fired, %d failed, %d given up", fired, failed, gaveUp)
 	}
 }
 
@@ -523,6 +527,48 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 	r.clock.T = t0.Add(time.Hour)
 	if got, err := r.alerts.Evaluate(ctx); err != nil || len(got) != 1 || got[0].DedupKey == first[0].DedupKey {
 		t.Fatalf("after the cooldown the rule fires again under a new key: %+v %v", got, err)
+	}
+}
+
+// Every failed attempt is in the decision log, so a store that restarts
+// before each evaluation (a crash loop) keeps the backoff the channel asked
+// for and gives the channel up after alertDeliveryAttempts in all (B105).
+func TestAlertRetryLimitHoldsAcrossRestarts(t *testing.T) {
+	r := newAlertRig(t, domain.AlertRule{Name: "blocked", View: "blocked-calls", Window: 4 * time.Hour, Channels: []string{"teams", "jira"}})
+	r.alerts.Log = &DecisionLog{Publisher: storeLog{r.decisions}, Clock: r.clock, IDs: &fakes.IDGen{}}
+	n := &flakyNotifier{}
+	n.Fail = map[string]error{"jira": &domain.AlertDeliveryError{Err: errors.New("HTTP 429"), RetryAfter: 10 * time.Minute}}
+	r.alerts.Notifier = n
+	ctx := context.Background()
+	_ = r.decisions.Put(ctx, domain.DecisionEvent{ID: "call", Kind: domain.KindToolCall, Action: domain.ActionBlock, Time: t0})
+	for i := 0; i < 3*alertDeliveryAttempts; i++ { // an evaluation every 5 minutes, each in a new process
+		got, _ := r.alerts.Evaluate(ctx)
+		if len(got) != map[bool]int{true: 1}[i == 0] {
+			t.Fatalf("evaluation %d: the rule fires once: %+v", i, got)
+		}
+		// The channel asked for 10 minutes: one attempt every other evaluation.
+		if want := min(1+i/2, alertDeliveryAttempts); n.attempts["jira"] != want {
+			t.Fatalf("evaluation %d: %d attempts, want %d", i, n.attempts["jira"], want)
+		}
+		r.restart()
+		r.clock.T = r.clock.T.Add(5 * time.Minute)
+	}
+	_, _ = r.alerts.Evaluate(ctx)
+	if n.attempts["teams"] != 1 {
+		t.Fatalf("teams took the alert once: %d", n.attempts["teams"])
+	}
+	if st := r.alerts.Status()[0]; len(st.Pending) != 0 || len(st.Failed) != 1 || st.Failed[0] != "jira" {
+		t.Fatalf("after the restarts jira is given up: %+v", st)
+	}
+	page, _ := r.decisions.Query(ctx, domain.Query{})
+	var failed []domain.DecisionEvent
+	for _, e := range page.Items {
+		if e.Kind == domain.KindAlertDeliveryFailed {
+			failed = append(failed, e)
+		}
+	}
+	if len(failed) != alertDeliveryAttempts || !strings.Contains(failed[0].Reasons[len(failed[0].Reasons)-1], "HTTP 429") {
+		t.Fatalf("each failed attempt is recorded with its error: %+v", failed)
 	}
 }
 

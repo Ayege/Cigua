@@ -84,7 +84,9 @@ from disk. Indexed fields are answered from in-memory postings.
 - `grant_created`, `grant_used`, `plan_submitted`;
 - `quarantined`, `released`;
 - `suppression_created`, `suppression_removed`, `alert_fired`,
-  `alert_delivered`, `alert_delivery_failed` (ADR-0030).
+  `alert_delivered` (a channel took an alert on a retry),
+  `alert_delivery_failed` (one failed attempt: retried later, or the
+  channel is given up) (ADR-0030).
 
 A `tool_call` event records the final outcome of the call: `allow` with the
 `approval` id when a human approval let it through, `require_approval` with
