@@ -382,10 +382,11 @@ func TestQuarantineExpiryBacklogIsBounded(t *testing.T) {
 	}
 }
 
-// flakyStore fails List while listErr is set.
+// flakyStore fails List while listErr is set, and has Expire return
+// expireErr after it ended what it could.
 type flakyStore struct {
 	sharedQuarantines
-	listErr error
+	listErr, expireErr error
 }
 
 func (s *flakyStore) List(ctx context.Context) ([]domain.Quarantine, error) {
@@ -393,6 +394,37 @@ func (s *flakyStore) List(ctx context.Context) ([]domain.Quarantine, error) {
 		return nil, s.listErr
 	}
 	return s.sharedQuarantines.List(ctx)
+}
+
+func (s *flakyStore) Expire(ctx context.Context, agent string, now time.Time) (bool, error) {
+	ok, _ := s.sharedQuarantines.Expire(ctx, agent, now)
+	return ok, s.expireErr
+}
+
+// An Expire that ended one entry and failed on another (kubestate: the
+// runtime entry deleted, a hand-made one not marked) still has the release
+// it made recorded: the deleted entry is not listed again, so no later
+// check would record it.
+func TestPartlyFailedExpireIsRecorded(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &decisionSink{}
+	var errs []string
+	q := &Quarantines{Clock: clk, Store: &flakyStore{expireErr: errors.New("update refused")},
+		Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}},
+		OnError:   func(op string) { errs = append(errs, op) }}
+	agent := "spiffe://a/b"
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "alice", Until: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	q.Get(agent)
+	q.Wait()
+	if n := releases(sink.events, agent); n != 1 {
+		t.Fatalf("want the release that was made recorded, got %d: %+v", n, sink.events)
+	}
+	if fmt.Sprint(errs) != "[expire]" {
+		t.Fatalf("the failed part must be reported: %v", errs)
+	}
 }
 
 // A store read error never lifts the kill switch (B80): the last list read

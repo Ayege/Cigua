@@ -61,9 +61,9 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
 1. **Buckets.** `<bucket>` holds flow state, `<bucket>-plans` plans. Each
    uses file storage, `replicas` copies (three by default) and allow_direct
    off. Its TTL is the label TTL (30 min) or the plan TTL (8 h by default,
-   `-plan-ttl` since B79) plus two
-   renewal slacks of ttl/40: one for counted expiries, one for clock skew
-   between the guards and NATS. The guard refuses a server older than 2.14.
+   `-plan-ttl` since B79) plus two renewal slacks of ttl/40: one for
+   counted expiries, one for clock skew between the guards and NATS. The
+   guard refuses a server older than 2.14.
 2. **Keys.** One key per (agent, session, label) holds the sorted value
    hashes, the label's expiry and a write counter. An agent key holds the
    agent-wide expiries, and index keys of up to 512 entries hold the live
