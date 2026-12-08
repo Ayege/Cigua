@@ -62,8 +62,9 @@ and external suites. Scorecards are published, including the bad numbers
 ([ADR-0017](docs/adr/0017-detector-strategy.md)).
 
 **No silent gaps.** `cigua coverage` and the console show, per detection,
-whether a deterministic control, a measured detector or nothing covers it.
-Nothing shows green without evidence
+whether a deterministic control, a measured detector or nothing covers it,
+and which policy settings weaken protection (`CG-POS-028`). Nothing shows
+green without evidence
 ([ADR-0018](docs/adr/0018-coverage-honesty.md)).
 
 It also:
@@ -122,8 +123,8 @@ flowchart LR
 | [**Red Teaming**](docs/red-teaming.md) | Multi-turn, encoded, multilingual and agentic attack library, per-run canaries, custom and cloud targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak | ✅ |
 | [**AI-SPM**](docs/inventory-posture.md) | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and AWS, Azure and Google Cloud AI services; model registries; posture rules fed by OSV advisories; AI-BOM; PolicyReports; Falco rules | ✅ |
 | [**Governance & compliance**](docs/compliance.md) | OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act and SOC 2 mappings; signed OSCAL evidence; AI system register; system cards; tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
-| [**Search & alerts**](docs/query.md) | Query language over findings and decisions, saved views, OCSF/SARIF/CSV export, activity timelines, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) with tracked delivery, expiring suppressions | ✅ |
-| [**Console**](docs/console.md) | Built-in web console (`cigua ui`, Helm) and a Backstage plugin: approvals, findings, coverage, agents, routes, supply chain, red teaming, compliance, audit log | ✅ |
+| [**Search & alerts**](docs/query.md) | Query language over findings and decisions, facets, saved views (shipped and your own), OCSF/SARIF/CSV export, activity timelines, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) with tracked delivery, expiring suppressions | ✅ |
+| [**Console**](docs/console.md) | Built-in web console (`cigua ui`, Helm) and a Backstage plugin: approvals, findings, coverage, agents and their protection risks, routes, supply chain, red teaming with risk trends, compliance, audit log; every decision explained in plain words | ✅ |
 | [**Integrations**](docs/integrations.md) | SIEM pipelines (Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake), OCSF CloudEvents, Prometheus and Grafana, SARIF, PolicyReports | ✅ |
 | [**Developer surface**](docs/guides/README.md) | CLI, pre-commit hooks, GitHub Actions and templates for GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton, Python Scan API client with agent-framework hooks, local guard for AI coding assistants, Cigua MCP server | ✅ |
 
@@ -141,7 +142,10 @@ actual binaries and detector plugins.
 `cigua ui` (or `console.enabled=true` in Helm) shows which detections meet
 their measured target and which are gaps, what the guard decided for each
 agent and why, who is quarantined, which tools agents call, what enters the
-supply chain, and what the compliance evidence and the audit log say.
+supply chain, and what the compliance evidence and the audit log say. Each
+agent page shows the policy's protection settings and the ones that weaken
+it, each decision page says in plain words why it happened, and campaign
+and Bench pages chart their history.
 
 Approving or denying a held tool call is its only action. A denial needs a
 reason, and a call to a `privileged` tool is approved in two steps. For every

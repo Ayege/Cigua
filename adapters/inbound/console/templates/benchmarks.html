@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Every Cigua Bench scorecard: a detector run against a labelled suite. The latest scorecard of each detector and suite rates coverage; older ones show the trend. Target: F1 ≥ 90% and false-positive rate ≤ 1% per id.</p>{{end}}
+{{define "lead"}}<p class="lead">Every Cigua Bench scorecard: a detector run against a labelled suite. The latest scorecard of each detector and suite rates coverage; older ones show the trend. Each id is rated against the quality target of its category in <code>catalog/targets.yaml</code>, the targets <code>cigua coverage</code> uses (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%).</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if and (not $v.Rows) (not ($v.Query.Get "detector"))}}{{template "setup" (list "No scorecards loaded" "Scorecards are the evidence behind detection coverage. Run Cigua Bench against a suite and point the console at the output folder." "cigua bench run --endpoint HOST:PORT --suite SUITE.yaml   # writes bench/scorecards, the console default")}}
 {{else}}

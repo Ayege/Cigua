@@ -675,7 +675,7 @@ type ExportParams struct {
 	View string
 	// Records to return, 1 to 1000 a page.
 	Limit int64
-	// `ocsf` (default) and `json` are JSON lines; `sarif` is for findings only; `csv` and `table` use `columns`.
+	// `ocsf` (default) and `json` are JSON lines; `sarif` is for findings only; `csv` and `table` use `columns`; `explain` is for decisions only: plain text, each record's outcome and why in sentences that name arguments, never their values.
 	Format string
 	// Field names, comma separated (default, the view's columns).
 	Columns string

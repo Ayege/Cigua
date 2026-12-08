@@ -569,7 +569,9 @@ paths:
           in: query
           description: |
             `ocsf` (default) and `json` are JSON lines; `sarif` is for findings
-            only; `csv` and `table` use `columns`.
+            only; `csv` and `table` use `columns`; `explain` is for decisions
+            only: plain text, each record's outcome and why in sentences that
+            name arguments, never their values.
           schema: {type: string}
         - name: columns
           in: query

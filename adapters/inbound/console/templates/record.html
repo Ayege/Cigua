@@ -1,6 +1,10 @@
 {{define "content"}}{{$v := .Body}}
 {{if $v.Error}}<div class="warn" role="alert"><strong>Findings store:</strong> {{$v.Error}}</div>
 {{else}}
+{{with $v.Why}}{{if .Lines}}<div class="card"><h2>Why <span class="muted small">in plain words, from the recorded facts; names arguments, never their values</span></h2>
+{{if .Outcome}}<p><strong>{{.Outcome}}</strong></p>{{end}}
+{{if .Why}}<ul>{{range .Why}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</div>{{end}}{{end}}
 <div class="card"><h2>Fields</h2><table class="kv"><tbody>
 {{range $v.Fields}}{{$k := index . 0}}{{$val := index . 1}}<tr><th scope="row">{{$k}}</th><td>{{if eq $k "severity"}}<span class="sev {{$val}}">{{$val}}</span>
 {{else if eq $k "action"}}<span class="pill">{{$val}}</span>

@@ -160,7 +160,8 @@ store. The field docs (`Grant.maxCalls`, `AgentGrant.maxCalls`,
 `GrantUsage`) and `cigua agent grant --max-calls` say so.
 
 **Residual risk.** Under `sessionSource: client`, decisions show
-`session_source: client`. `cigua coverage` does not show it yet.
+`session_source: client`, and `cigua coverage` and the console's agent
+page report the policy as posture id `CG-POS-028` (medium, B238).
 
 
 ## Amendment (2026-12-07)

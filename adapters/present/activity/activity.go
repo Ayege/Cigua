@@ -80,6 +80,10 @@ func Decision(e domain.DecisionEvent) map[string]any {
 	put("coverage", e.CoverageStatus)
 	put("reasons", e.Reasons)
 	put("actor", e.Actor)
+	put("detector", e.Detector)
+	if e.Kind == domain.KindShadowDisagreement {
+		put("live_action", e.LiveAction.String())
+	}
 	return m
 }
 
@@ -168,8 +172,12 @@ func RenderFindings(fs *app.FieldSet[domain.Finding], recs []domain.Finding, for
 	return renderColumns(fs, recs, format, cols)
 }
 
-// RenderDecisions renders decisions as json lines, csv or table.
+// RenderDecisions renders decisions as json lines, csv, table or explain
+// (each record and its Explanation in plain text).
 func RenderDecisions(fs *app.FieldSet[domain.DecisionEvent], recs []domain.DecisionEvent, format string, cols []string) ([]byte, string, error) {
+	if format == "explain" {
+		return renderExplain(recs), "text/plain", nil
+	}
 	if format == "" || format == "json" {
 		var buf strings.Builder
 		for _, e := range recs {

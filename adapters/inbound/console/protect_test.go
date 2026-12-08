@@ -36,7 +36,7 @@ func TestBuildRoutesRisksAndCoverage(t *testing.T) {
 			t.Fatalf("posture and scan ids are not route coverage: %s", r.ID)
 		}
 	}
-	if len(safe.Risks) != 1 || !strings.Contains(safe.Risks[0], "1 detection is disabled") {
+	if len(safe.Risks) != 1 || !strings.Contains(safe.Risks[0].Message, "1 detection is disabled") {
 		t.Fatalf("risks: %v", safe.Risks)
 	}
 }
@@ -187,7 +187,7 @@ func TestRouteCoverageChecksDeployedPlugins(t *testing.T) {
 	if r := row(d, "CG-EXF-001"); !r.Deployed || r.ServedBy != "guard" {
 		t.Fatalf("built-in detectors run in the guard: %+v", r)
 	}
-	if !strings.Contains(strings.Join(d.Risks, ";"), "1 measured detection has no ready plugin") {
+	if !strings.Contains(strings.Join(d.RiskMessages(), ";"), "1 measured detection has no ready plugin") {
 		t.Fatalf("risks: %v", d.Risks)
 	}
 	// Ready under its name, without reporting the id: the scorecard's

@@ -139,7 +139,10 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
 ```
 
 - **Formats:** `table`, `json` and `csv` for both; `ocsf` and `sarif` for
-  findings.
+  findings; `explain` for decisions, which prints each decision's outcome and
+  why in plain sentences. Arguments are named, never their values. These are
+  the sentences the console's record page and timeline show
+  (`cigua decisions --format explain 'kind:tool_call action:require_approval since:1h'`).
 - **Remote mode** renders on the server through the same presenters, so
   local and remote output are identical.
 - **API key:** set it in `CIGUA_QUERY_KEY`.

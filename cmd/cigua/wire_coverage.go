@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -146,6 +148,30 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 		}
 		fmt.Fprintln(env.Out)
 	}
+	printProtection(env, rep.Findings)
+}
+
+// printProtection lists the CG-POS-028 findings: each setting that weakens
+// an AgentPolicy, route or profile, with its fix.
+func printProtection(env *cli.Env, fs []domain.Finding) {
+	var risks []domain.Finding
+	for _, f := range fs {
+		if f.DetectionID == app.IDWeakProtection {
+			risks = append(risks, f)
+		}
+	}
+	if len(risks) == 0 {
+		return
+	}
+	sort.SliceStable(risks, func(i, j int) bool { return risks[i].Severity > risks[j].Severity })
+	fmt.Fprintf(env.Out, "\nSettings that weaken protection (%s), most severe first:\n", app.IDWeakProtection)
+	tw := tabwriter.NewWriter(env.Out, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "SEVERITY\tOBJECT\tSETTING\tRISK\tFIX")
+	for _, f := range risks {
+		msg := strings.TrimPrefix(f.Message, f.Resource.Kind+" "+f.Resource.Name+": ")
+		fmt.Fprintf(tw, "%s\t%s/%s\t%s\t%s\t%s\n", f.Severity, f.Resource.Kind, f.Resource.Name, f.Attributes["setting"], msg, f.Remediation)
+	}
+	_ = tw.Flush()
 }
 
 func dash(s string) string {
@@ -238,7 +264,35 @@ func coverageReport(ctx context.Context, o coverageOpts) (app.CoverageReport, er
 			return app.CoverageReport{}, err
 		}
 	}
-	return app.ComputeCoverage(in), nil
+	rep := app.ComputeCoverage(in)
+	// Settings that weaken protection (CG-POS-028), as the console shows
+	// them on the agent and route pages.
+	rep.Findings = append(rep.Findings, app.ReviewConfig(protectionConfig(bundle))...)
+	return rep, nil
+}
+
+// protectionConfig converts a configuration directory for app.ReviewConfig.
+// An object that does not convert is reviewed as unloadable.
+func protectionConfig(b *v1alpha1.Bundle) app.ProtectionConfig {
+	var c app.ProtectionConfig
+	for _, p := range b.AgentPolicies {
+		if dp, err := p.ToDomain(); err != nil {
+			c.Unloadable = append(c.Unloadable, app.UnloadableObject{Kind: "AgentPolicy", Name: p.Name, Err: err})
+		} else {
+			c.Agents = append(c.Agents, dp)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(b.Profiles)) {
+		if dp, err := b.Profiles[name].ToDomain(); err != nil {
+			c.Unloadable = append(c.Unloadable, app.UnloadableObject{Kind: "SecurityProfile", Name: name, Err: err})
+		} else {
+			c.Profiles = append(c.Profiles, dp)
+		}
+	}
+	for _, g := range b.GatewayPolicies {
+		c.Routes = append(c.Routes, g.ToDomain())
+	}
+	return c
 }
 
 // coverageSource turns a plugin index entry into a coverage source, named as

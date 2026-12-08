@@ -9,15 +9,28 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
-// Coverage targets (maturity plan Phase 10; ADR-0017). A detection id "meets
-// target" only with a Bench scorecard at or above both.
+// TargetF1 and TargetFPR are the prompt-injection target, which
+// /api/v1/coverage reports as "targets" for compatibility. Ids are rated
+// against the target of their own category (qualityTargets).
 const (
 	TargetF1  = 0.90
 	TargetFPR = 0.01
 )
+
+// qualityTargets are the per-category quality targets (catalog/targets.yaml),
+// the ones Bench and `cigua coverage` rate against (ADR-0017, ADR-0018). A
+// detection id "meets target" only with a Bench scorecard that reaches the
+// target of its category.
+var qualityTargets = catalog.Targets()
+
+// targetCatalog gives the category of a score rated without its catalog
+// entry (meets).
+var targetCatalog = catalog.Default()
 
 // Coverage statuses (ADR-0018).
 const (
@@ -41,6 +54,17 @@ type CoverageRow struct {
 	FPR      float64 `json:"fpr"`
 	// Directions the id inspects (catalog); empty means every direction.
 	Directions []string `json:"directions,omitempty"`
+	// Target is the quality target of the id's category, the one Status
+	// is rated against.
+	Target CoverageTarget `json:"target"`
+}
+
+// CoverageTarget is a category's quality target, with the keys of
+// catalog/targets.yaml.
+type CoverageTarget struct {
+	MinF1     float64 `json:"min_f1"`
+	MinRecall float64 `json:"min_recall"`
+	MaxFPR    float64 `json:"max_fpr"`
 }
 
 // Coverage is the per-id coverage view. It is a preview of ADR-0018: it
@@ -51,12 +75,57 @@ type Coverage struct {
 	Counts map[string]int `json:"counts"`
 }
 
-// meets reports whether a score reaches both targets.
-
 // resultFail is the PolicyReport result for a failed check.
 const resultFail = "fail"
 
-func meets(d domain.DetectionScore) bool { return d.F1 >= TargetF1 && d.FPR <= TargetFPR }
+// meets reports whether a score reaches the target of its id's category.
+func meets(d domain.DetectionScore) bool {
+	var c domain.Category // unknown ids get the default target
+	if e, ok := targetCatalog.Lookup(d.ID); ok {
+		c = e.Category
+	}
+	return qualityTargets.For(c).Met(d)
+}
+
+// pct formats a ratio as a percentage with at most one decimal: 0.955 is
+// "95.5%", 0.9 is "90%".
+func pct(f float64) string {
+	return strings.TrimRight(strings.TrimRight(formatFloat(f*100, 1), "0"), ".") + "%"
+}
+
+// targetText says a quality target in words: "F1 ≥ 90%, false-positive
+// rate ≤ 1%".
+func targetText(t domain.QualityTarget) string {
+	var parts []string
+	if t.MinF1 > 0 {
+		parts = append(parts, "F1 ≥ "+pct(t.MinF1))
+	}
+	if t.MinRecall > 0 {
+		parts = append(parts, "recall ≥ "+pct(t.MinRecall))
+	}
+	if t.MaxFPR > 0 {
+		parts = append(parts, "false-positive rate ≤ "+pct(t.MaxFPR))
+	} else {
+		parts = append(parts, "no false positives")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// misses names each metric of s that misses t, with its value and the
+// target: "recall 90% (target ≥ 95%)".
+func misses(t domain.QualityTarget, s domain.DetectionScore) []string {
+	var out []string
+	if s.F1 < t.MinF1 {
+		out = append(out, "F1 "+pct(s.F1)+" (target ≥ "+pct(t.MinF1)+")")
+	}
+	if s.Recall < t.MinRecall {
+		out = append(out, "recall "+pct(s.Recall)+" (target ≥ "+pct(t.MinRecall)+")")
+	}
+	if s.FPR > t.MaxFPR {
+		out = append(out, "false-positive rate "+pct(s.FPR)+" (target ≤ "+pct(t.MaxFPR)+")")
+	}
+	return out
+}
 
 // BuildCoverage rates every catalog id from the best scorecard that scores it.
 func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
@@ -65,7 +134,9 @@ func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
 		return cov
 	}
 	for _, e := range cat.All() {
-		row := CoverageRow{ID: string(e.ID), Title: e.Title, Category: string(e.Category), Severity: e.DefaultSeverity.String(), Status: StatusUnmeasured}
+		t := qualityTargets.For(e.Category)
+		row := CoverageRow{ID: string(e.ID), Title: e.Title, Category: string(e.Category), Severity: e.DefaultSeverity.String(), Status: StatusUnmeasured,
+			Target: CoverageTarget{MinF1: t.MinF1, MinRecall: t.MinRecall, MaxFPR: t.MaxFPR}}
 		for _, d := range e.Directions {
 			row.Directions = append(row.Directions, string(d))
 		}
@@ -80,7 +151,7 @@ func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
 		if best != nil {
 			row.F1, row.Recall, row.FPR = best.F1, best.Recall, best.FPR
 			row.Status = StatusBelow
-			if meets(*best) {
+			if t.Met(*best) {
 				row.Status = StatusMeets
 			}
 		}
@@ -159,7 +230,10 @@ func BuildCoverageList(cat *domain.Catalog, snap Snapshot, q url.Values) Coverag
 type DetectorDetail struct {
 	Entry    domain.CatalogEntry
 	Row      CoverageRow
+	Target   string   // the category's quality target in words
+	Why      []string // why the id has its status, in sentences (explainCoverage)
 	Scores   []ScoreRow
+	Shadows  []ShadowRow // shadow plugins that report the id
 	Controls []domain.Control
 	Profiles []ProfileRule
 }
@@ -169,6 +243,9 @@ type ScoreRow struct {
 	Detector, Suite string
 	Score           domain.DetectionScore
 	Meets           bool
+	Misses          []string // each metric below target, with value and target
+	NoPositives     bool     // the suite has no attack sample for the id
+	Internal        bool     // a suite Cigua wrote itself (internalSuites)
 }
 
 // ProfileRule is a profile's rule for an id.
@@ -190,7 +267,8 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	if !ok {
 		return DetectorDetail{}, false
 	}
-	d := DetectorDetail{Entry: e}
+	t := qualityTargets.For(e.Category)
+	d := DetectorDetail{Entry: e, Target: targetText(t)}
 	for _, r := range BuildCoverage(cat, snap).Rows {
 		if r.ID == id {
 			d.Row = r
@@ -198,10 +276,17 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	}
 	for _, sc := range snap.Scorecards {
 		if s, ok := sc.Score(e.ID); ok {
-			d.Scores = append(d.Scores, ScoreRow{Detector: sc.Detector + "@" + sc.Version, Suite: sc.Suite, Score: s, Meets: (s.TP+s.FN) > 0 && meets(s)})
+			row := ScoreRow{Detector: sc.Detector + "@" + sc.Version, Suite: sc.Suite, Score: s,
+				NoPositives: s.TP+s.FN == 0, Internal: qualityTargets.Internal[sc.Suite]}
+			row.Meets = !row.NoPositives && t.Met(s)
+			if !row.NoPositives {
+				row.Misses = misses(t, s)
+			}
+			d.Scores = append(d.Scores, row)
 		}
 	}
 	sort.SliceStable(d.Scores, func(i, j int) bool { return d.Scores[i].Score.F1 > d.Scores[j].Score.F1 })
+	d.Why = explainCoverage(d, t, snap)
 	for _, c := range controls {
 		for _, x := range c.Detections {
 			if x == e.ID {
@@ -342,7 +427,27 @@ type AgentsView struct {
 	Policies   []*v1alpha1.AgentPolicy
 	Profiles   []*v1alpha1.SecurityProfile
 	Unpolicied []v1alpha1.AIAsset // agent assets no AgentPolicy covers (CG-POS-010)
-	Filters    FilterBar
+	// Risks are each policy's settings that weaken it (app.ReviewAgentPolicy,
+	// CG-POS-028), most severe first, by namespace/name.
+	Risks   map[string][]app.ProtectionRisk
+	Filters FilterBar
+}
+
+// RisksOf returns the risks of policy p.
+func (v AgentsView) RisksOf(p *v1alpha1.AgentPolicy) []app.ProtectionRisk {
+	return v.Risks[p.Namespace+"/"+p.Name]
+}
+
+// Severe counts the policies with a high or critical risk (the overview's
+// attention list).
+func (v AgentsView) Severe() int {
+	n := 0
+	for _, rs := range v.Risks {
+		if app.MostSevere(rs) >= domain.SeverityHigh {
+			n++
+		}
+	}
+	return n
 }
 
 // governs reports whether policy p names agent id, as the guard matches it
@@ -353,7 +458,10 @@ func governs(p *v1alpha1.AgentPolicy, id string) bool {
 
 // BuildAgents lists policies and the inventoried agents without one.
 func BuildAgents(snap Snapshot) AgentsView {
-	v := AgentsView{Policies: snap.AgentPolicies, Profiles: snap.Profiles}
+	v := AgentsView{Policies: snap.AgentPolicies, Profiles: snap.Profiles, Risks: map[string][]app.ProtectionRisk{}}
+	for _, p := range snap.AgentPolicies {
+		v.Risks[p.Namespace+"/"+p.Name] = reviewAgent(p)
+	}
 	for _, a := range snap.Assets {
 		if a.Spec.Kind != "agent" {
 			continue
@@ -374,11 +482,66 @@ func BuildAgents(snap Snapshot) AgentsView {
 // AgentDetail is one AgentPolicy with the runtime state of its agents.
 type AgentDetail struct {
 	Policy      *v1alpha1.AgentPolicy
-	Profile     *v1alpha1.SecurityProfile
+	Profile     *v1alpha1.SecurityProfile // the SecurityProfile spec.profile names (the guard does not read it)
 	Quarantines []domain.Quarantine
 	Grants      []Grant
 	Concrete    []string // agent ids without globs: timeline links
 	StateErrors []string
+	// Risks are the policy's settings that weaken it (app.ReviewAgentPolicy,
+	// CG-POS-028), most severe first.
+	Risks []app.ProtectionRisk
+	// Coverage rates the ids that inspect tool calls and results under the
+	// profile the guard runs when a route names none (B250): the guard picks
+	// a profile per route, not per agent.
+	Coverage ProfileRating
+	// CoverageProfile names that profile; BuiltinProfile is true when no
+	// SecurityProfile named default is loaded.
+	CoverageProfile string
+	BuiltinProfile  bool
+	// ToolRoutes are the routes that carry tool calls and name another
+	// profile: an agent's calls through them run that profile instead.
+	ToolRoutes []*v1alpha1.GatewayPolicy
+}
+
+// Urgent is true when a risk is medium or worse.
+func (d AgentDetail) Urgent() bool { return urgent(d.Risks) }
+
+// AgentProtection is what an AgentPolicy turns on beyond its rules, with
+// the defaults the guard applies to unset fields (Protection card).
+type AgentProtection struct {
+	FlowMode, FlowMatch string // approve|strict|monitor, taint|explained
+	Egress              []string
+	TrustedValues       int
+	SessionSource       string // verified|client
+	SessionKeys         int
+	Containment         string // "" (none), "detect only" or "enforced"
+	ToolClasses         []v1alpha1.ToolClass
+}
+
+// Protection reads the policy's protection settings.
+func (d AgentDetail) Protection() AgentProtection {
+	s := d.Policy.Spec
+	pr := AgentProtection{FlowMode: domain.FlowApprove, FlowMatch: domain.FlowMatchTaint, SessionSource: domain.SessionSourceVerified,
+		SessionKeys: len(s.SessionKeys), ToolClasses: s.ToolClasses}
+	if f := s.Flow; f != nil {
+		pr.Egress, pr.TrustedValues = f.EgressDestinations, len(f.TrustedValues)
+		if f.Mode != "" {
+			pr.FlowMode = f.Mode
+		}
+		if f.Match != "" {
+			pr.FlowMatch = f.Match
+		}
+	}
+	if s.SessionSource != "" {
+		pr.SessionSource = s.SessionSource
+	}
+	if c := s.Containment; c != nil {
+		pr.Containment = "detect only"
+		if c.Enforce {
+			pr.Containment = "enforced"
+		}
+	}
+	return pr
 }
 
 // BuildAgentDetail returns the policy named name with the quarantines and
@@ -391,7 +554,7 @@ func (d AgentDetail) Heading() string {
 	return d.Policy.Name
 }
 
-func BuildAgentDetail(snap Snapshot, name string, qs []domain.Quarantine, gs []Grant) (AgentDetail, bool) {
+func BuildAgentDetail(cat *domain.Catalog, snap Snapshot, name string, qs []domain.Quarantine, gs []Grant) (AgentDetail, bool) {
 	var d AgentDetail
 	for _, p := range snap.AgentPolicies {
 		if p.Name == name {
@@ -404,6 +567,15 @@ func BuildAgentDetail(snap Snapshot, name string, qs []domain.Quarantine, gs []G
 	for _, p := range snap.Profiles {
 		if p.Name == d.Policy.Spec.Profile {
 			d.Profile = p
+		}
+	}
+	d.Risks = reviewAgent(d.Policy)
+	def := findProfile(snap, "")
+	d.CoverageProfile, d.BuiltinProfile = "default", def == nil
+	d.Coverage = rateProfile(BuildCoverage(cat, snap), snap, def, []string{string(domain.ProtocolMCP)})
+	for _, gp := range snap.Routes {
+		if p := gp.Spec.Profile; p != "" && p != "default" && protocolDirections(gp.Spec.Protocols)[string(domain.DirectionToolCall)] {
+			d.ToolRoutes = append(d.ToolRoutes, gp)
 		}
 	}
 	for _, q := range qs {

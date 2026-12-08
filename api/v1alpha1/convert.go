@@ -143,6 +143,15 @@ func (ss *SessionSpec) toDomain() (domain.SessionPolicy, error) {
 	return out, nil
 }
 
+// ToDomain converts a GatewayPolicy into the settings that decide how its
+// route is protected (app.ReviewRoute). It cannot fail: every field is
+// optional.
+func (g *GatewayPolicy) ToDomain() domain.GatewayRoute {
+	s := g.Spec
+	return domain.GatewayRoute{Name: g.Name, Profile: s.Profile, FailureMode: s.FailureMode, Protocols: s.Protocols,
+		MCPAuth: s.MCPAuth != nil, RequestsPerMinute: s.RequestsPerMinute, TokensPerMinute: s.TokensPerMinute}
+}
+
 // ToDomain converts an AgentPolicy into the domain form.
 func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	out := domain.AgentPolicy{Name: p.Name, Agents: p.Spec.Agents, AllowedPeers: p.Spec.AllowedPeers, DefaultAction: domain.ActionBlock}
@@ -211,6 +220,9 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		}
 	}
 	out.SessionKeys = p.Spec.SessionKeys
+	if c := p.Spec.Containment; c != nil {
+		out.Containment = &domain.Containment{Enforce: c.Enforce}
+	}
 	out.RequireGrant = p.Spec.RequireGrant
 	for _, g := range p.Spec.Grants {
 		dg := domain.Grant{ID: p.Name + "/" + g.Name, Name: g.Name, Tools: conv(g.Tools), MaxCalls: g.MaxCalls,

@@ -54,6 +54,7 @@ func TestFindingsCLIEqualsAPI(t *testing.T) {
 		{"findings", "action>=require_approval", "table", ""},
 		{"decisions", "control:flow", "json", ""},
 		{"decisions", "", "csv", "blocked-tool-calls"},
+		{"decisions", "control:flow action:block", "explain", ""},
 	} {
 		args := []string{c.collection, "--store", dir, "--format", c.format, "--limit", "100"}
 		if c.view != "" {

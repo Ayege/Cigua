@@ -292,3 +292,7 @@ details.card>summary h2{display:inline}
 .chart.trend{height:110px}
 .chart.trend .col:nth-child(even) span{visibility:visible}
 .chart.trend .col span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+
+/* WP-B: reason lists inside a card row (why held, why) and the timeline's "Why, in full" */
+.ag>ul.plain{margin:2px 0 0}
+.ag>ul.plain li,details.small>ul.plain li{padding:2px 0;border-bottom:0}

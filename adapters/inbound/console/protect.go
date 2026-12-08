@@ -34,10 +34,67 @@ type Route struct {
 	Policy         *v1alpha1.GatewayPolicy
 	Profile        *v1alpha1.SecurityProfile // nil when not found
 	ProfileMissing bool
-	Counts         map[string]int // coverage status of enabled ids, plus "disabled" and "not deployed"
-	Risks          []string       // configuration that weakens the route
-	PluginsKnown   bool           // CiguaPlugins are listed, so deployment was checked
-	OutOfScope     int            // runtime ids skipped: none of their directions is carried by the route's protocols
+	Counts         map[string]int       // coverage status of enabled ids, plus "disabled" and "not deployed"
+	Risks          []app.ProtectionRisk // the route's settings that weaken it (app.ReviewRoute)
+	ProfileRisks   []app.ProtectionRisk // its profile's (app.ReviewProfile; the built-in default when none is named)
+	PluginsKnown   bool                 // CiguaPlugins are listed, so deployment was checked
+	OutOfScope     int                  // runtime ids skipped: none of their directions is carried by the route's protocols
+}
+
+// AllRisks are the route's and its profile's risks, most severe first.
+func (r Route) AllRisks() []app.ProtectionRisk {
+	all := append(slices.Clone(r.Risks), r.ProfileRisks...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Severity > all[j].Severity })
+	return all
+}
+
+// RiskMessages are AllRisks as text, for search, downloads and the JSON API.
+func (r Route) RiskMessages() []string { return riskMessages(r.AllRisks()) }
+
+// Urgent is true when a risk is medium or worse: the page shows them as an
+// alert, and only low ones as a plain card.
+func (r Route) Urgent() bool { return urgent(r.AllRisks()) }
+
+func urgent(rs []app.ProtectionRisk) bool { return app.MostSevere(rs) >= domain.SeverityMedium }
+
+func riskMessages(rs []app.ProtectionRisk) []string {
+	out := make([]string, 0, len(rs))
+	for _, x := range rs {
+		out = append(out, x.Message)
+	}
+	return out
+}
+
+// reviewProfile reviews a SecurityProfile (app.ReviewProfile); nil is the
+// built-in default profile. A profile that does not convert is one risk.
+func reviewProfile(p *v1alpha1.SecurityProfile) []app.ProtectionRisk {
+	if p == nil {
+		return app.ReviewProfile(domain.DefaultProfile())
+	}
+	dp, err := p.ToDomain()
+	if err != nil {
+		return []app.ProtectionRisk{app.UnloadableRisk(err)}
+	}
+	return app.ReviewProfile(dp)
+}
+
+// reviewAgent reviews an AgentPolicy (app.ReviewAgentPolicy). A policy that
+// does not convert is one risk: the guard refuses it.
+func reviewAgent(p *v1alpha1.AgentPolicy) []app.ProtectionRisk {
+	dp, err := p.ToDomain()
+	if err != nil {
+		return []app.ProtectionRisk{app.UnloadableRisk(err)}
+	}
+	return app.ReviewAgentPolicy(dp)
+}
+
+// loadedProfiles is the set of profile names in the snapshot.
+func loadedProfiles(snap Snapshot) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range snap.Profiles {
+		out[p.Name] = true
+	}
+	return out
 }
 
 // RoutesView is the routes page.
@@ -67,26 +124,35 @@ func findProfile(snap Snapshot, name string) *v1alpha1.SecurityProfile {
 	return nil
 }
 
-// buildRoute rates a route: each catalog id the profile does not disable is
-// covered as well as its best scorecard says; a disabled id is a gap.
-func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDetail {
-	d := RouteDetail{Route: Route{Policy: gp, Profile: findProfile(snap, gp.Spec.Profile), Counts: map[string]int{}}}
-	d.ProfileMissing = d.Profile == nil && gp.Spec.Profile != "" && gp.Spec.Profile != "default"
+// ProfileRating is a profile's runtime ids rated for the directions a set
+// of protocols carries.
+type ProfileRating struct {
+	Rows         []RouteCoverage
+	Counts       map[string]int // coverage status of enabled ids, plus "disabled" and "not deployed"
+	OutOfScope   int            // runtime ids none of whose directions is carried
+	PluginsKnown bool           // CiguaPlugins are listed, so deployment was checked
+}
+
+// rateProfile rates each catalog runtime id under profile (nil: the
+// built-in default): covered as well as its best scorecard says, unless the
+// profile disables it or its plugin is not deployed. Routes and agent
+// policies share it.
+func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile, protocols []string) ProfileRating {
+	pr := ProfileRating{Counts: map[string]int{}, PluginsKnown: len(snap.Plugins) > 0}
 	rules := map[string]v1alpha1.DetectionRule{}
-	if d.Profile != nil {
-		for _, r := range d.Profile.Spec.Detections {
+	if profile != nil {
+		for _, r := range profile.Spec.Detections {
 			rules[r.ID] = r
 		}
 	}
 	served := servedBy(snap.Plugins)
-	d.PluginsKnown = len(snap.Plugins) > 0
-	carried := protocolDirections(gp.Spec.Protocols)
+	carried := protocolDirections(protocols)
 	for _, row := range cov.Rows {
 		if !runtimeCategory(row.Category) {
-			continue // posture and artifact-scan ids never run on a route
+			continue // posture and artifact-scan ids never run on traffic
 		}
 		if !carriesAny(carried, row.Directions) {
-			d.OutOfScope++ // e.g. a response check on an MCP-only route
+			pr.OutOfScope++ // e.g. a response check on an MCP-only route
 			continue
 		}
 		rc := RouteCoverage{CoverageRow: row, Enabled: true, Deployed: true}
@@ -94,21 +160,21 @@ func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDe
 			rc.Enabled = r.Enabled == nil || *r.Enabled
 			rc.Action, rc.Threshold = r.Action, r.Threshold
 		}
-		rc.ServedBy, rc.Deployed = deployment(row, served, d.PluginsKnown)
+		rc.ServedBy, rc.Deployed = deployment(row, served, pr.PluginsKnown)
 		switch {
 		case !rc.Enabled:
-			d.Counts["disabled"]++
+			pr.Counts["disabled"]++
 		case !rc.Deployed:
-			d.Counts["not deployed"]++
+			pr.Counts["not deployed"]++
 		default:
-			d.Counts[row.Status]++
+			pr.Counts[row.Status]++
 		}
-		d.Rows = append(d.Rows, rc)
+		pr.Rows = append(pr.Rows, rc)
 	}
 	// Disabled, then not deployed, then weakest first.
 	rank := map[string]int{"below target": 1, "not measured": 2, "meets target": 3, "deterministic": 4}
-	sort.SliceStable(d.Rows, func(i, j int) bool {
-		a, b := d.Rows[i], d.Rows[j]
+	sort.SliceStable(pr.Rows, func(i, j int) bool {
+		a, b := pr.Rows[i], pr.Rows[j]
 		if a.Enabled != b.Enabled {
 			return !a.Enabled
 		}
@@ -117,26 +183,22 @@ func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDe
 		}
 		return rank[a.Status] < rank[b.Status]
 	})
-	s := gp.Spec
-	if s.FailureMode == "open" {
-		d.Risks = append(d.Risks, "fails open: traffic passes uninspected when the guard is unavailable")
-	}
-	if d.ProfileMissing {
-		d.Risks = append(d.Risks, "profile "+s.Profile+" is not loaded")
-	}
-	for _, p := range s.Protocols {
-		if p == "MCP" && s.MCPAuth == nil {
-			d.Risks = append(d.Risks, "MCP without OAuth (mcpAuth)")
-		}
-	}
-	if s.RequestsPerMinute == 0 && s.TokensPerMinute == 0 {
-		d.Risks = append(d.Risks, "no rate or token limit")
-	}
-	if n := d.Counts["not deployed"]; n > 0 {
-		d.Risks = append(d.Risks, plural(n, "measured detection has", "measured detections have")+" no ready plugin")
-	}
-	if d.Counts["disabled"] > 0 {
-		d.Risks = append(d.Risks, plural(d.Counts["disabled"], "detection is", "detections are")+" disabled")
+	return pr
+}
+
+// buildRoute rates a route and reviews its settings and its profile's
+// (app.ReviewRoute, app.ReviewProfile): the console has no risk rules of
+// its own.
+func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDetail {
+	loaded := loadedProfiles(snap)
+	d := RouteDetail{Route: Route{Policy: gp, Profile: findProfile(snap, gp.Spec.Profile)}}
+	d.ProfileMissing = !app.ProfileLoaded(gp.Spec.Profile, loaded)
+	pr := rateProfile(cov, snap, d.Profile, gp.Spec.Protocols)
+	d.Rows, d.Counts, d.OutOfScope, d.PluginsKnown = pr.Rows, pr.Counts, pr.OutOfScope, pr.PluginsKnown
+	d.Risks = app.ReviewRoute(gp.ToDomain(), app.RouteFacts{ProfileLoaded: !d.ProfileMissing,
+		NotDeployed: d.Counts["not deployed"], Disabled: d.Counts["disabled"]})
+	if d.Profile != nil || app.BuiltinProfile(gp.Spec.Profile, loaded) {
+		d.ProfileRisks = reviewProfile(d.Profile)
 	}
 	return d
 }
@@ -235,7 +297,8 @@ func carriesAny(carried map[string]bool, dirs []string) bool {
 	return false
 }
 
-// BuildRoutes rates every GatewayPolicy, routes with risks first.
+// BuildRoutes rates every GatewayPolicy: the most severe risk first, then
+// the most risks, then by name.
 func BuildRoutes(cat *domain.Catalog, snap Snapshot) RoutesView {
 	cov := BuildCoverage(cat, snap)
 	var v RoutesView
@@ -243,8 +306,12 @@ func BuildRoutes(cat *domain.Catalog, snap Snapshot) RoutesView {
 		v.Routes = append(v.Routes, buildRoute(cov, snap, gp).Route)
 	}
 	sort.SliceStable(v.Routes, func(i, j int) bool {
-		if len(v.Routes[i].Risks) != len(v.Routes[j].Risks) {
-			return len(v.Routes[i].Risks) > len(v.Routes[j].Risks)
+		a, b := v.Routes[i].AllRisks(), v.Routes[j].AllRisks()
+		if sa, sb := app.MostSevere(a), app.MostSevere(b); sa != sb {
+			return sa > sb
+		}
+		if len(a) != len(b) {
+			return len(a) > len(b)
 		}
 		return v.Routes[i].Policy.Name < v.Routes[j].Policy.Name
 	})

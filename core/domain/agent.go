@@ -177,6 +177,32 @@ type AgentPolicy struct {
 	// SessionKeys name the guard's session keys a claim may be signed with.
 	SessionSource string
 	SessionKeys   []string
+	// Containment is the node-level containment of these agents (Phase
+	// 17.7), nil when the policy has none. The renderers read the CRD; the
+	// core needs only whether it is enforced (app.ReviewAgentPolicy).
+	Containment *Containment
+}
+
+// Containment says how an AgentPolicy's containment is applied.
+type Containment struct {
+	// Enforce kills violating processes and applies the NetworkPolicy;
+	// false renders detection and alerts only.
+	Enforce bool
+}
+
+// GatewayRoute is the domain form of a GatewayPolicy: the settings of one
+// gateway route that decide how well its traffic is protected.
+type GatewayRoute struct {
+	Name    string
+	Profile string // SecurityProfile name; "" is the default profile
+	// FailureMode is "open" when traffic passes uninspected while the guard
+	// is unavailable; "" or "closed" otherwise.
+	FailureMode string
+	Protocols   []string // LLM_CHAT (default), MCP, A2A
+	MCPAuth     bool     // the route checks MCP OAuth 2.1 access tokens
+	// RequestsPerMinute and TokensPerMinute are the route's limits; 0 is
+	// no limit.
+	RequestsPerMinute, TokensPerMinute int
 }
 
 // ApprovalStatus is the state of a human-approval request.

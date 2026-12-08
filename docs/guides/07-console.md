@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and are we covered?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 63 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; below, 27 of 64 detection ids meet their target, 4 posture failures, 0 pending approvals, gaps to close and failing posture checks](../assets/guides/07-overview.png)
 
 **Needs attention** comes first: one line per thing a person should act
 on, most severe first, each with a button to the page that handles it.
@@ -228,10 +228,12 @@ those calls in the decision log, with the control that decided each one.
 ## 9. Check detector coverage and routes
 
 Open **Detectors & coverage**. Every detection id is rated from the best
-Bench scorecard: **meets target** (F1 ≥ 90% and false-positive rate ≤ 1%),
+Bench scorecard against the quality target of its category in
+`catalog/targets.yaml` (for prompt injection, F1 ≥ 90% and false-positive
+rate ≤ 1%): **meets target**,
 **below target**, **not measured** or **deterministic**.
 
-![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 35 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Detectors and coverage page: 27 meet target, 1 deterministic, 0 below target, 36 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
@@ -241,10 +243,14 @@ rules that use it. A green status always has a scorecard behind it.
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
 traffic: `20 meet · 1 deterministic · 0 below · 9 not measured`. Its
-**Risks** column says `MCP without OAuth (mcpAuth)`: the route carries MCP
-traffic without requiring OAuth. Open the route to see its limits, its
-failure mode and, for every runtime detection id, what runs it and how well
-it is measured.
+**Risks** column starts with `medium MCP without OAuth (mcpAuth)`: the
+route carries MCP traffic without requiring OAuth. Two low risks of the
+`default` profile follow: session assessment is off, and media no extractor
+can read passes with a flag. Open the route to see the field and the
+command that fix each risk, its limits, its failure mode and, for every
+runtime detection id, what runs it and how well it is measured.
+`cigua coverage --config examples/guard/config` lists the same risks
+(posture id `CG-POS-028`).
 
 ## 10. Check the supply chain
 
@@ -265,8 +271,13 @@ whether each is pinned by a digest.
 
 Open **Agents**. The `support-agents` card shows which identities the policy
 covers and its rule counts: `3 allow · 1 approval · 1 deny`, with
-`default: block` for any tool not listed. Open the card to see the rules,
-the agents' quarantines and grants, and links to their activity timelines.
+`default: block` for any tool not listed. Its risks line reads
+`low 1 setting weakens it`. Open the card: the `refund` tool needs approval
+but has no `toolClasses` entry, so the console approved it in step 7
+without a confirm page. The page also shows the rules, a Protection card
+(flow control `approve`, session source, containment, tool classes), the
+coverage of the agents' tool calls, the agents' quarantines and grants, and
+links to their activity timelines.
 
 If you inventory a cluster, this page also lists agents that **no** policy
 covers. Each one is a posture finding (`CG-POS-010`): write a policy for it.

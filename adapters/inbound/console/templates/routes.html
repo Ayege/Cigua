@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Routes with risks come first.</p>{{end}}
+{{define "lead"}}<p class="lead">Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Risks are the route's and its profile's settings that weaken protection (posture id <code>CG-POS-028</code>, the same review as <code>cigua coverage</code>); the most severe come first.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Filters.Total}}{{template "setup" (list "No routes yet" "A GatewayPolicy attaches the guard to a Gateway API HTTPRoute (Envoy Gateway, agentgateway) and names the SecurityProfile it runs. Without one, only traffic sent to the guard directly is inspected." "kubectl apply -f gatewaypolicy.yaml   # or add it to --config DIR")}}
 {{else}}
@@ -11,7 +11,7 @@
   <td>{{if .Profile}}{{.Profile.Name}}{{else if .ProfileMissing}}<span class="bad">{{$p.Spec.Profile}} (not loaded)</span>{{else}}<span class="muted">default</span>{{end}}</td>
   <td>{{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}<span class="pill">LLM_CHAT</span>{{end}}</td>
   <td class="small"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="good">{{index .Counts "deterministic"}} deterministic</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</td>
-  <td class="small">{{range .Risks}}<div class="warnc">{{.}}</div>{{else}}<span class="good">none found</span>{{end}}</td>
+  <td class="small">{{range .AllRisks}}<div><span class="sev {{.Severity}}">{{.Severity}}</span> {{.Message}}</div>{{else}}<span class="good">none found</span>{{end}}</td>
 </tr>{{end}}
 </tbody></table></div>
 {{template "export" (list $.Query "routes" "routes")}}</div>

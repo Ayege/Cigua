@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -141,9 +142,7 @@ func New(s *Server) (*Server, error) {
 		return nil, err
 	}
 	funcs := template.FuncMap{
-		"pct": func(f float64) string {
-			return strings.TrimRight(strings.TrimRight(formatFloat(f*100, 1), "0"), ".") + "%"
-		},
+		"pct":   pct,
 		"num":   func(f float64) string { return formatFloat(f, 0) },
 		"ago":   func(t time.Time) string { return ago(s.now().Sub(t)) },
 		"until": func(t time.Time) string { return until(t.Sub(s.now())) },
@@ -185,6 +184,7 @@ func New(s *Server) (*Server, error) {
 			return string(b)
 		},
 		"digest":     func(args map[string]any) string { return app.ArgsDigest(args) },
+		"reasons":    activity.ReasonSentences,
 		"qset":       qset,
 		"exportHref": exportHref,
 		"sortLink":   sortLink,
@@ -276,7 +276,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /supply-chain", s.page(pageSupply, NeedConfig|NeedInventory, s.supplyPage))
 	mux.HandleFunc("GET /intel", s.page(pageIntel, NeedInventory, s.intelPage))
 	mux.HandleFunc("GET /inventory/asset", s.page("asset", NeedConfig|NeedInventory, s.assetPage))
-	mux.HandleFunc("GET /plugins", s.page("plugins", NeedConfig|NeedScorecards, s.pluginsPage))
+	mux.HandleFunc("GET /plugins", s.page("plugins", NeedConfig|NeedScorecards, s.pluginsWithShadows))
 	mux.HandleFunc("GET /benchmarks", s.page("benchmarks", NeedScorecards, s.benchPage))
 	mux.HandleFunc("GET /redteam/library", s.page("library", 0, s.libraryPage))
 	mux.HandleFunc("GET /sources", s.page("sources", NeedAll, s.sources))
@@ -561,6 +561,7 @@ func (s *Server) detector(r *http.Request, snap *Snapshot, _ user) any {
 	if !ok {
 		return notFound{"The detection catalog has no id " + r.PathValue("id") + "."}
 	}
+	d.Shadows = s.shadowRows(r.Context(), *snap, string(d.Entry.ID))
 	return d
 }
 
@@ -656,7 +657,7 @@ func (s *Server) agents(r *http.Request, snap *Snapshot, _ user) any {
 func (s *Server) agent(r *http.Request, snap *Snapshot, _ user) any {
 	qs, qerr := s.Data.Quarantines(r.Context())
 	gs, gerr := s.Data.Grants(r.Context())
-	d, ok := BuildAgentDetail(*snap, r.PathValue("name"), qs, gs)
+	d, ok := BuildAgentDetail(s.Catalog, *snap, r.PathValue("name"), qs, gs)
 	if !ok {
 		return notFound{"No AgentPolicy is named " + r.PathValue("name") + "."}
 	}

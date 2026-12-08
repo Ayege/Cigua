@@ -20,8 +20,10 @@
         {{else}}<span class="pill">{{.Kind}}</span> <span class="act {{.Action}}">{{.Action}}</span>{{if .Control}} <span class="muted small">by {{.Control}}</span>{{end}}
           {{if .Tool}} <span class="pill">{{.Server}}</span> <strong>{{.Tool}}</strong>{{end}}
           {{range .Detections}} <a href="/detectors/{{.}}"><code>{{.}}</code></a>{{end}}
-          {{if .Flags}}<div>{{template "flags" .Flags}}</div>{{end}}
-          {{if .Reasons}}<div class="small muted">{{join .Reasons "; "}}</div>{{end}}
+          {{$why := .Explanation.Why}}{{$lead := and $why (or .Flags (ne .Action "allow"))}}
+          {{if or .Flags $lead}}<div>{{template "flags" .Flags}}{{if $lead}}<span class="small">{{index $why 0}}</span>{{end}}</div>{{end}}
+          {{if $why}}<details class="small"><summary>Why, in full</summary><ul class="plain">{{range $why}}<li>{{.}}</li>{{end}}</ul></details>
+          {{else if .Reasons}}<div class="small muted">{{join .Reasons "; "}}</div>{{end}}
           {{if or .Approval .Grant .Actor}}<div class="small muted">{{if .Approval}}approval <code>{{.Approval}}</code> {{end}}{{if .Grant}}grant <code>{{.Grant}}</code> {{end}}{{if .Actor}}by {{.Actor}}{{end}}</div>{{end}}
         {{end}}
         {{if .Session}}<div class="small muted">session <a href="/activity?agent={{$a.Agent}}&amp;session={{.Session}}&amp;since={{$a.Since}}">{{.Session}}</a>{{if .Request}} · request {{.Request}}{{end}}</div>{{end}}

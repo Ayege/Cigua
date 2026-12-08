@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/adapters/present/oscal"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
@@ -193,9 +194,12 @@ type ActivityItem struct {
 	Message    string
 	Reasons    []string
 	Flags      []string // flow facts: untrusted, off_plan, tainted:arg, off_allowlist:host
-	Approval   string
-	Grant      string
-	Actor      string
+	// Explanation is the decision in plain sentences (activity.Explain):
+	// the outcome, then why. It names arguments, never their values.
+	Explanation activity.Explanation
+	Approval    string
+	Grant       string
+	Actor       string
 }
 
 // ComplianceReport is one evidence report directory.
