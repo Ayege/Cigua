@@ -119,3 +119,12 @@ disagreed whenever a cooldown was set.
   failed lookup stops the create and is retried. No shipped channel
   reports `Unknown` any more; the evaluator still honours it for a
   notifier that cannot look up (B45).
+
+## Amendment (2026-12-08): alert delivery follow-ups
+
+- A failed attempt's error text is stored after `error: `, the last
+  reason of its `alert_delivery_failed` event. Before, the bare text came
+  last, and an error that began with `failed: ` or `delivered: ` read as a
+  give-up or a delivery at start. Events of the older form are still read:
+  an event with no `error: ` reason is read without its last reason
+  (B327).

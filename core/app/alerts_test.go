@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -604,4 +605,61 @@ type notifyFunc func(context.Context, string, domain.Alert) error
 
 func (f notifyFunc) Notify(ctx context.Context, ch string, a domain.Alert) error {
 	return f(ctx, ch, a)
+}
+
+// publishFunc is a decision publisher.
+type publishFunc func(context.Context, ...domain.DecisionEvent) error
+
+func (f publishFunc) PublishDecisions(ctx context.Context, es ...domain.DecisionEvent) error {
+	return f(ctx, es...)
+}
+
+// An error text that reads like a stored marker is never read as one after
+// a restart: the error is stored after "error: ", and an event written
+// before that, which ends with the bare error text, is read without it
+// (B327).
+func TestAlertErrorTextIsNotReadAsAMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		bare       bool // stored as before B327
+	}{
+		{"delivered", "delivered: jira", false},
+		{"failed", "failed: jira", false},
+		{"delivered stored bare", "delivered: jira", true},
+		{"failed stored bare", "failed: jira", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newAlertRig(t, domain.AlertRule{Name: "blocked", View: "blocked-calls", Window: time.Hour, Channels: []string{"teams", "jira"}})
+			store := storeLog{r.decisions}
+			r.alerts.Log = &DecisionLog{Clock: r.clock, IDs: &fakes.IDGen{}, Publisher: publishFunc(func(ctx context.Context, es ...domain.DecisionEvent) error {
+				for i, e := range es {
+					if tc.bare {
+						e.Reasons = slices.Clone(e.Reasons)
+						for j, reason := range e.Reasons {
+							e.Reasons[j] = strings.TrimPrefix(reason, reasonError)
+						}
+						es[i] = e
+					}
+				}
+				return store.PublishDecisions(ctx, es...)
+			})}
+			n := &flakyNotifier{}
+			n.Fail = map[string]error{"jira": errors.New(tc.text)}
+			r.alerts.Notifier = n
+			ctx := context.Background()
+			_ = r.decisions.Put(ctx, domain.DecisionEvent{ID: "call", Kind: domain.KindToolCall, Action: domain.ActionBlock, Time: t0})
+			if got, err := r.alerts.Evaluate(ctx); len(got) != 1 || err == nil {
+				t.Fatalf("the rule fires and jira fails: %+v %v", got, err)
+			}
+			r.restart()
+			n.Fail = nil
+			r.clock.T = r.clock.T.Add(time.Minute)
+			if _, err := r.alerts.Evaluate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if n.attempts["jira"] != 2 || len(n.Sent["jira"]) != 1 {
+				t.Fatalf("jira is retried after the restart: %d attempts, sent %+v", n.attempts["jira"], n.Sent["jira"])
+			}
+		})
+	}
 }
