@@ -108,7 +108,7 @@ func (fs *FieldSet[T]) Lookup(name string) (Field[T], bool) {
 }
 
 // ErrQuery wraps every query parse and validation error.
-var ErrQuery = errors.New("invalid query")
+var ErrQuery = domain.Refusal(domain.ErrInvalid, "invalid query")
 
 // ErrTooBroad is returned by stores when a query would read more records
 // than their bound (threat T153).

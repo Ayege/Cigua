@@ -2,7 +2,8 @@
 
 Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 
-- `inbound/`: grpc, http Scan API, cli, ext_proc (peer trust, the XFCC parser, route and server from Envoy's request attributes; ADR-0042, ADR-0043) and the guard (wire formats
+- `inbound/`: grpc, http Scan API (a refusal answers the status of its
+  error kind, mapped once in `httpapi.refuse`, B314), cli, ext_proc (peer trust, the XFCC parser, route and server from Envoy's request attributes; ADR-0042, ADR-0043) and the guard (wire formats
   chosen by `catalog/providers.yaml`, including Bedrock's binary event stream;
   ADR-0037; A2A 0.3 and 1.0.0 JSON-RPC, whose context and task ids it reads
   for `app.A2ABindings`, ADR-0048; encrypted reasoning items, OpenAI
@@ -17,6 +18,10 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037),
   store (file stores, including the advisory cache and alert suppressions),
+  kubestate (shared guard state in `cigua.dev` resources: approvals, grants
+  and quarantines, written with compare-and-swap; one agent's approvals
+  are listed by label, finished ones pruned, and the pending cap checked
+  again after each create; ADR-0027),
   events (CloudEvents and alert channels: webhook, Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow; the ticket channels look a ticket key up before each create, ADR-0030), targets (red-team targets: OpenAI, Open Responses, Anthropic, Azure OpenAI, Bedrock, Gemini, Cohere, HTTP template; ADR-0037), credentials (credential
   broker sources, Phase 17; `credentials/mtls`, a leaf package with the
   standard library and `core/domain` only, holds the X.509-SVID TLS helpers

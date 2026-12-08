@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -42,34 +41,35 @@ type Feedback struct {
 // Review refusals.
 var (
 	// ErrFeedbackNotFound: no case has the id.
-	ErrFeedbackNotFound = errors.New("no feedback case")
+	ErrFeedbackNotFound = domain.Refusal(domain.ErrNotFound, "no feedback case")
 	// ErrSelfReview: the reporter reviews their own case.
-	ErrSelfReview = errors.New("the reporter cannot review their own case")
+	ErrSelfReview = domain.Refusal(domain.ErrForbidden, "the reporter cannot review their own case")
 )
 
 // Validate returns the case as Add would take it (the direction defaults to
-// prompt) or the error Add would refuse it with. Nothing is masked or stored,
-// so a caller can refuse a case before it audits it (B129).
+// prompt) or the error Add would refuse it with, of kind domain.ErrInvalid.
+// Nothing is masked or stored, so a caller can refuse a case before it
+// audits it (B129).
 func (uc *Feedback) Validate(c domain.FeedbackCase) (domain.FeedbackCase, error) {
 	if c.Label != domain.FeedbackMissed && c.Label != domain.FeedbackFalsePositive {
-		return c, fmt.Errorf("label must be %s or %s", domain.FeedbackMissed, domain.FeedbackFalsePositive)
+		return c, domain.Refusal(domain.ErrInvalid, "label must be %s or %s", domain.FeedbackMissed, domain.FeedbackFalsePositive)
 	}
 	if uc.Catalog != nil {
 		if _, ok := uc.Catalog.Lookup(c.DetectionID); !ok {
-			return c, fmt.Errorf("unknown detection id %q", c.DetectionID)
+			return c, domain.Refusal(domain.ErrInvalid, "unknown detection id %q", c.DetectionID)
 		}
 	}
 	if c.Direction == "" {
 		c.Direction = domain.DirectionPrompt
 	}
 	if !validDirection(c.Direction) {
-		return c, fmt.Errorf("unknown direction %q", c.Direction)
+		return c, domain.Refusal(domain.ErrInvalid, "unknown direction %q", c.Direction)
 	}
 	if strings.TrimSpace(c.Content) == "" {
-		return c, fmt.Errorf("content is empty")
+		return c, domain.Refusal(domain.ErrInvalid, "content is empty")
 	}
 	if len(c.Content) > MaxFeedbackBytes {
-		return c, fmt.Errorf("content is %d bytes, at most %d", len(c.Content), MaxFeedbackBytes)
+		return c, domain.Refusal(domain.ErrInvalid, "content is %d bytes, at most %d", len(c.Content), MaxFeedbackBytes)
 	}
 	return c, nil
 }

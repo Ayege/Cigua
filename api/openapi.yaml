@@ -60,6 +60,15 @@ info:
     binding, when the agent was already recorded in it; decisions record
     `parent_source` (B235).
 
+    Refusals. A change the guard refuses answers by the kind of refusal,
+    the same on every route (B314): 400 the request is invalid or
+    incomplete; 403 the key may not make it, which includes acting on
+    yourself (an agent approving its own call, granting or quarantining
+    itself, a reporter reviewing their own case); 404 no such record, or
+    one outside the key's agents; 409 the record's state refuses the
+    change, or another writer changed it first; 410 the record expired.
+    Anything else is a failure: 503, retry.
+
     Clients. A reply without a known `action` is not a verdict and must never
     be read as allow. An outage is a network error, a timeout, 408, 429 or
     5xx (501 excepted); a client that is configured to fail open may allow on
@@ -268,7 +277,11 @@ paths:
               schema: {$ref: "#/components/schemas/Grant"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
+        "403":
+          description: Not an approver key, or the approver granting itself (the agent the grant is for).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "415": {$ref: "#/components/responses/UnsupportedEncoding"}
         "501": {$ref: "#/components/responses/NotImplemented"}
@@ -307,7 +320,11 @@ paths:
               schema: {$ref: "#/components/schemas/Quarantine"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
+        "403":
+          description: Not an approver key, or the approver quarantining itself.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "415": {$ref: "#/components/responses/UnsupportedEncoding"}
         "501": {$ref: "#/components/responses/NotImplemented"}
@@ -787,10 +804,14 @@ paths:
               schema: {$ref: "#/components/schemas/FeedbackCase"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
+        "403":
+          description: Not an approver key, or the reporter reviewing their own case.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409":
-          description: Already reviewed, reviewed by another approver at the same time, or the reporter's own case.
+          description: Already reviewed, or reviewed by another approver at the same time.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -853,7 +874,7 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
     Forbidden:
-      description: The key is of the wrong kind for the route, may not act for the agent, or is not an approver key.
+      description: The key is of the wrong kind for the route, may not act for the agent, or is not an approver key, or the caller acts on itself (an agent approving, granting or quarantining itself, a reporter reviewing their own case).
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}

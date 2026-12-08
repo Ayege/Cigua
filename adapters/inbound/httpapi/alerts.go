@@ -97,7 +97,7 @@ func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
 	}
 	s := domain.Suppression{Collection: in.Collection, Query: in.Query, Reason: in.Reason, By: by, Expires: in.Expires}
 	if err := a.Query.Suppressions.Validate(s); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		refuse(w, err)
 		return
 	}
 	if !a.audited(w, r, by, "suppression.create", in.Collection+": "+in.Query,
@@ -117,7 +117,7 @@ func (a *API) removeSuppression(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if err := a.Query.Suppressions.Removable(r.Context(), id); err != nil {
-		refuseChange(w, err)
+		refuse(w, err)
 		return
 	}
 	if !a.audited(w, r, by, "suppression.remove", id, nil, func() error { return a.Query.Suppressions.Remove(r.Context(), id, by) }) {

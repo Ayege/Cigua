@@ -3,15 +3,12 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
-	"github.com/ayege/cigua/core/ports"
 )
 
 // Kill switch and task grants (Phase 17.5, 17.9). Both change what an agent
@@ -44,7 +41,7 @@ func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
 // audited records a change, then makes it with apply, and reports whether
 // it was made. A change that cannot be recorded is not made (503, T112,
 // T120); one that fails after its record gets a ".refused" record and the
-// answer refuseChange gives.
+// answer refuse gives.
 func (a *API) audited(w http.ResponseWriter, r *http.Request, actor, action, subject string, detail map[string]string, apply func() error) bool {
 	if err := a.audit(r.Context(), actor, action, subject, detail); err != nil {
 		writeUnavailable(w, fmt.Errorf("audit log unavailable: %w", err))
@@ -52,40 +49,29 @@ func (a *API) audited(w http.ResponseWriter, r *http.Request, actor, action, sub
 	}
 	if err := apply(); err != nil {
 		_ = a.audit(r.Context(), actor, action+".refused", subject, map[string]string{"error": err.Error()})
-		refuseChange(w, err)
+		refuse(w, err)
 		return false
 	}
 	return true
 }
 
-// refusals maps the use cases' refusals to a status.
-var refusals = []struct {
-	err  error
-	code int
-}{
-	{app.ErrReasonRequired, http.StatusBadRequest},
-	{app.ErrApproverRequired, http.StatusForbidden},
-	{app.ErrSelfApproval, http.StatusForbidden},
-	{app.ErrApprovalNotFound, http.StatusNotFound},
-	{app.ErrNoRuntimeQuarantine, http.StatusNotFound},
-	{app.ErrFeedbackNotFound, http.StatusNotFound},
-	{app.ErrSuppressionNotFound, http.StatusNotFound},
-	{app.ErrApprovalNotPending, http.StatusConflict},
-	{domain.ErrApprovalTransition, http.StatusConflict},
-	{domain.ErrFeedbackTransition, http.StatusConflict},
-	{app.ErrSelfReview, http.StatusConflict},
-	{ports.ErrConflict, http.StatusConflict},
-	{app.ErrApprovalExpired, http.StatusGone},
+// statusOf maps the core's error kinds to a status, once for every use case
+// (B314). Acting on yourself is 403 on every route: the request is valid
+// and its record exists, but the caller may not make it.
+var statusOf = map[error]int{
+	domain.ErrInvalid:   http.StatusBadRequest,
+	domain.ErrForbidden: http.StatusForbidden,
+	domain.ErrNotFound:  http.StatusNotFound,
+	domain.ErrConflict:  http.StatusConflict,
+	domain.ErrExpired:   http.StatusGone,
 }
 
-// refuseChange answers a change that was not made with the status of its
-// refusal; any other error is a store failure: 503, retryable.
-func refuseChange(w http.ResponseWriter, err error) {
-	for _, r := range refusals {
-		if errors.Is(err, r.err) {
-			writeJSON(w, r.code, map[string]any{"error": err.Error()})
-			return
-		}
+// refuse answers a request a use case refused with the status of the
+// error's kind; an error of no kind is a store failure: 503, retryable.
+func refuse(w http.ResponseWriter, err error) {
+	if code, ok := statusOf[domain.ErrorKind(err)]; ok {
+		writeJSON(w, code, map[string]any{"error": err.Error()})
+		return
 	}
 	writeUnavailable(w, err)
 }
@@ -134,7 +120,7 @@ func (a *API) quarantine(w http.ResponseWriter, r *http.Request) {
 		e.Until = t
 	}
 	if err := a.Engine.Quarantine.Validate(e); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		refuse(w, err)
 		return
 	}
 	var got domain.Quarantine
@@ -158,7 +144,7 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) {
 	}
 	agent := r.URL.Query().Get("agent")
 	if err := a.Engine.Quarantine.Liftable(agent); err != nil {
-		refuseChange(w, err)
+		refuse(w, err)
 		return
 	}
 	if !a.audited(w, r, by, "agent.release", agent, nil, func() error { return a.Engine.Quarantine.Lift(agent) }) {
@@ -218,12 +204,8 @@ func (a *API) createGrant(w http.ResponseWriter, r *http.Request) {
 		}
 		g.Tools = append(g.Tools, domain.ToolRule{Server: server, Tool: tool})
 	}
-	switch err := a.Engine.ToolCalls.Grants.Validate(g, by); {
-	case errors.Is(err, app.ErrSelfGrant):
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
-		return
-	case err != nil:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if err := a.Engine.ToolCalls.Grants.Validate(g, by); err != nil {
+		refuse(w, err)
 		return
 	}
 	var got domain.Grant
