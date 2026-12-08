@@ -57,6 +57,10 @@ type ScanTarget struct {
 	Kind   string // "path", "model", "mcp_config", "skill", "agents_md", "image"
 	Ref    string // local path, URL or OCI reference
 	Config map[string]string
+	// Origin is the registry reference Ref is a local copy of (pinned, no
+	// credentials), when the artifact was fetched. Findings name it instead
+	// of the temporary path.
+	Origin string
 }
 
 // ScannerRef describes one batch scanner plugin.

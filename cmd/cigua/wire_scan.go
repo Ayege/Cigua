@@ -87,22 +87,35 @@ func scanEngine(env *cli.Env, pluginsFile string, policy policyFlags) (*app.Scan
 
 // scanAll scans every path; the result passes only if every path passes.
 func scanAll(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string, kind ...string) (findings []domain.Finding, passed bool, reasons []string, err error) {
-	passed = true
 	k := "path"
 	if len(kind) > 0 && kind[0] != "" {
 		k = kind[0]
 	}
+	return scanFetched(ctx, uc, p, paths, k, resolveArtifact)
+}
+
+// fetchFunc turns a path or registry reference into a local artifact and the
+// function that removes what it fetched (resolveArtifact).
+type fetchFunc func(ctx context.Context, ref string) (ports.Artifact, func(), error)
+
+// scanFetched is scanAll with the fetch step given. A registry reference
+// (hf://, oci://, ...) is scanned from its local copy, and its findings name
+// the reference (ScanTarget.Origin), not the temporary path.
+func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string, k string, fetch fetchFunc) (findings []domain.Finding, passed bool, reasons []string, err error) {
+	passed = true
 	for _, path := range paths {
-		target, release := path, func() {}
+		target, release := ports.ScanTarget{Kind: k, Ref: path}, func() {}
 		if k == "path" {
-			// A registry reference (hf://, oci://, ...) is fetched first.
-			art, done, err := resolveArtifact(ctx, path)
+			art, done, err := fetch(ctx, path)
 			if err != nil {
 				return nil, false, nil, err
 			}
-			target, release = art.Path, done
+			target.Ref, release = art.Path, done
+			if art.Ref != art.Path {
+				target.Origin = art.Ref
+			}
 		}
-		rep, err := uc.Scan(ctx, p, ports.ScanTarget{Kind: k, Ref: target})
+		rep, err := uc.Scan(ctx, p, target)
 		release()
 		if err != nil {
 			return nil, false, nil, err

@@ -301,6 +301,37 @@ func TestScanArtifact(t *testing.T) {
 	}
 }
 
+// TestScanNamesTheFetchedReference (B133): a fetched artifact is scanned
+// from a temporary copy; its findings, and the gate input, name the
+// reference the copy came from. Expected locations are written by hand.
+func TestScanNamesTheFetchedReference(t *testing.T) {
+	const tmp, ref = "/tmp/cigua-fetch-1", "hf://acme/model@0123"
+	for _, c := range []struct{ origin, loc, want string }{
+		{ref, tmp + "/model.bin", ref + "/model.bin"},
+		{ref, tmp + "/sub/dir/x.pkl", ref + "/sub/dir/x.pkl"},
+		{ref, tmp, ref},
+		{ref, tmp + "0/model.bin", tmp + "0/model.bin"}, // a sibling directory, not under the copy
+		{ref, "https://scanner.example/report", "https://scanner.example/report"},
+		{"", tmp + "/model.bin", tmp + "/model.bin"}, // a local path is reported as it is
+	} {
+		sc := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle"}},
+			Results: map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001", Resource: domain.Resource{Location: c.loc}}}}}
+		pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleCIGate: gatePolicy}}
+		uc := &ScanArtifact{Scanners: sc, Policy: pol, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+		rep, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: tmp + "/", Origin: c.origin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Findings) != 1 || rep.Findings[0].Resource.Location != c.want {
+			t.Errorf("origin %q, location %q: findings %+v, want location %q", c.origin, c.loc, rep.Findings, c.want)
+		}
+		gate := pol.Calls[0].Input["findings"].([]any)[0].(map[string]any)
+		if gate["location"] != c.want {
+			t.Errorf("origin %q, location %q: the gate saw %q, want %q", c.origin, c.loc, gate["location"], c.want)
+		}
+	}
+}
+
 func TestDecideToolCall(t *testing.T) {
 	allowIf := func(tool string) func(map[string]any) domain.Decision {
 		return func(in map[string]any) domain.Decision {

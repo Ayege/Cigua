@@ -1,11 +1,8 @@
 package rules
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -157,53 +154,10 @@ func TestClaudeLocalScopeKeepsBothProjects(t *testing.T) {
 	}
 }
 
-func TestStripJSONC(t *testing.T) {
-	for in, want := range map[string]string{
-		`{"a":1}`:                            `{"a":1}`,
-		"{\"a\":1, // c\n\"b\":2,}":          "{\"a\":1,     \n\"b\":2 }",
-		`{"a":"// not a comment","b":[1,],}`: `{"a":"// not a comment","b":[1 ] }`,
-		`{"a":"x\"y,}",/* c */"b":1}`:        `{"a":"x\"y,}",       "b":1}`,
-		`{"a":1 /* open`:                     `{"a":1        `,
-		`{"a":[1,2 , /*x*/ ] }`:              `{"a":[1,2         ] }`,
-		`{"a":"unterminated`:                 `{"a":"unterminated`,
-		`{"a":"trailing\`:                    `{"a":"trailing\`,
-	} {
-		if got := string(stripJSONC([]byte(in))); got != want {
-			t.Errorf("stripJSONC(%q) = %q, want %q", in, got, want)
-		}
-	}
-	// A config that is broken beyond comments still reports as invalid.
+// A config that is broken beyond comments still reports as invalid. The
+// comment stripper is tested with the shared reader (core/app, B133).
+func TestBrokenJSONCIsReported(t *testing.T) {
 	if fs := scanMCPConfig("mcp.json", []byte(`{"mcpServers": // c`)); len(fs) != 1 || !strings.Contains(fs[0].Message, "not valid JSON") {
 		t.Errorf("broken JSONC: %+v", fs)
 	}
-}
-
-// FuzzStripJSONC: the comment stripper runs on untrusted files before the
-// JSON decoder. It must not panic, must keep length and line breaks (finding
-// line numbers depend on it), and must leave valid JSON meaning the same.
-func FuzzStripJSONC(f *testing.F) {
-	for _, c := range append(poisonedClients, cleanClients...) {
-		if strings.HasSuffix(c.path, ".json") {
-			f.Add([]byte(c.content))
-		}
-	}
-	f.Add([]byte(`{"a":"\\","b":[1,],/**/}//`))
-	f.Add([]byte(`/*/ {"a":1} */`))
-	f.Fuzz(func(t *testing.T, b []byte) {
-		if len(b) > 1<<16 {
-			return
-		}
-		out := stripJSONC(b)
-		if len(out) != len(b) || bytes.Count(out, []byte("\n")) != bytes.Count(b, []byte("\n")) {
-			t.Fatalf("length or line count changed: %q -> %q", b, out)
-		}
-		var before, after any
-		if json.Unmarshal(b, &before) == nil {
-			if err := json.Unmarshal(out, &after); err != nil || !reflect.DeepEqual(before, after) {
-				t.Fatalf("valid JSON changed meaning: %q -> %q (%v)", b, out, err)
-			}
-		}
-		_, _ = decodeJSONC(b)
-		_ = scanMCPConfig("mcp.json", b)
-	})
 }
