@@ -143,7 +143,11 @@ longer matches) and a checkpoint from an untrusted key.
 every approval, grant and quarantine (a change that cannot be recorded is
 refused), and every quarantine the guard releases when its `until` passes
 (`agent.release` by `cigua-guard` with `cause: expired`, written by the
-replica that released it; B82). On S3 each pod writes its own chain under `PREFIX/<pod name>/`
+replica that released it; B82). A change that fails after its record gets a
+second record: `<action>.refused` when it was refused, so nothing changed,
+and `<action>.unknown` when the store failed in a way that may have made it
+(a timeout after the write reached the store); read the record's state
+before you act on an `.unknown` (B91). On S3 each pod writes its own chain under `PREFIX/<pod name>/`
 (`POD_NAME`, else the host name), so replicas never race for a sequence
 number and per-pod logs ship straight to WORM storage. With
 `-audit-key signer.key` the guard signs a checkpoint every
