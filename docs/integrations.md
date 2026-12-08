@@ -188,10 +188,17 @@ Agent SDK's prompt are text, and a LlamaIndex block given only by a local
 path is not read: route such calls through the gateway, or send the message
 to `CiguaScan.scan_message` (`/v1/scan/message`) yourself.
 
-The hooks hold no logic of their own, import no framework, and are tested in
-the repository with stand-ins. The five newest (LlamaIndex, ADK, Semantic
-Kernel, CrewAI, AutoGen) were also run once against the installed frameworks
-with a fake guard; none was run end to end against a live model.
+The hooks hold no logic of their own and import no framework; `sdk/python/tests`
+runs them against stand-ins. `hack/e2e/sdk-frameworks.sh` (nightly) runs
+`sdk/python/tests-frameworks` against the real packages, each at the version its
+module names, with the tests' fake guard: a real Claude Code run (claude-agent-sdk
+0.2.190, its bundled CLI 2.1.337) against a fake Messages API, where a withheld
+output replaces the original in the transcript, `continue_: False` stops the run,
+a denied call does not run and a blocked prompt never reaches the model; LiteLLM
+1.112.3's own `CustomGuardrail`, responses and streams; and the message classes
+of langchain-core 1.9.2, llama-index-core 0.14.26, autogen-core 0.7.5, google-adk
+2.16.0 and crewai 1.15.49, media included. Semantic Kernel, the OpenAI Agents SDK
+and AG2 are covered by the stand-ins only, and no hook is run against a live model.
 
 The agent-config scanner reads MCP server configuration for Claude Code
 (`.mcp.json`, `managed-mcp.json`, plugin manifests, and the per-project

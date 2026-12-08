@@ -77,7 +77,7 @@ at start. Without `CIGUA_TLS_CERT` it serves plaintext, for loopback.
 Check it with `cigua plugin verify --endpoint localhost:50051`. Over mTLS,
 add `--tls --identity PLUGIN_ID --tls-cert CERT --tls-key KEY --tls-bundle CA`.
 
-Generated stubs (`src/cigua/plugin/v1`) come from `contracts/proto` via `make proto-python`. Tests: `uv run --extra dev pytest`.
+Generated stubs (`src/cigua/plugin/v1`) come from `contracts/proto` via `make proto-python`. Tests: `uv run --extra dev pytest`. The framework hooks are also tested against the real frameworks, outside the dev environment: `hack/e2e/sdk-frameworks.sh` runs `tests-frameworks/` once per framework, with the version pinned there.
 
 ## Scan API client and framework hooks
 
