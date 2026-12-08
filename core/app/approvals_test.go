@@ -403,15 +403,18 @@ func TestApprovalsAreFilteredByTheStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := st.queries[0]; q.Agent != call.Agent || q.Status != domain.ApprovalPending || !q.Now.Equal(t0) {
-		t.Fatalf("the cap counted with %+v, want this agent's pending approvals at the clock's time", q)
+	if len(st.queries) != 0 {
+		t.Fatalf("Request queried %+v; the store's Create counts the pending approvals (B88)", st.queries)
 	}
 	clock.T = t0.Add(2 * time.Hour)
 	fresh, _ := uc.Request(ctx, call, "")
-	for st, want := range map[domain.ApprovalStatus]string{domain.ApprovalPending: fresh.ID, domain.ApprovalExpired: stale.ID} {
-		as, err := uc.List(ctx, st, "")
-		if err != nil || len(as) != 1 || as[0].ID != want || as[0].Status != st {
-			t.Errorf("List(%q) = %+v %v, want %s with that status", st, as, err, want)
+	for status, want := range map[domain.ApprovalStatus]string{domain.ApprovalPending: fresh.ID, domain.ApprovalExpired: stale.ID} {
+		as, err := uc.List(ctx, status, "")
+		if err != nil || len(as) != 1 || as[0].ID != want || as[0].Status != status {
+			t.Errorf("List(%q) = %+v %v, want %s with that status", status, as, err, want)
+		}
+		if q := st.queries[len(st.queries)-1]; q.Status != status || !q.Now.Equal(clock.T) {
+			t.Errorf("List(%q) selected with %+v, want that status at the clock's time", status, q)
 		}
 	}
 }

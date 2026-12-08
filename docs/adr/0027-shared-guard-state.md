@@ -152,3 +152,29 @@ the chart).
   its fixed hour after expiry could delete a denial that still stood when
   the TTL was above one hour, and it ignored the retention flag.
 - The Role keeps `delete` on `toolapprovals`; it is now used by the prune.
+
+## Amendment (2026-12-08): the approval cap under racing replicas (B88)
+
+The per-agent cap on pending approvals (`-approval-max-pending`) was checked
+by the use case and then the approval was created, so racing requests
+passed it by the number in flight, and two identical first calls could open
+two approvals for one call. The check is now part of
+`ApprovalStore.Create`, by one rule (`ports.AdmitApproval`): an older
+pending approval for the same call is returned instead, and an agent with
+as many pending calls as the cap is refused. The memory store applies it
+under its lock. The Kubernetes API has no transaction over several
+objects, so `kubestate.Store` checks against the cache, creates the
+`ToolApproval`, lists the agent's approvals again from the API server (by
+`cigua.dev/agent-hash`) and deletes its own approval when that listing
+refuses it:
+
+- The cap is never passed: of the requests that stay, the last one created
+  saw all the others. Racing requests at the cap may all be refused; each
+  call is held and named as over the cap, and a retry asks again.
+- Of two identical requests that see each other, the newer (by creation
+  time, then id) withdraws and returns the older. Two can remain when one
+  request created and read back before the other created, and the other
+  ranks first: the API server keeps creation times to the second, so this
+  needs both in the same second. Each is still single use.
+- A withdrawal that fails leaves one approval over the cap until it
+  expires.

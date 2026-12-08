@@ -1325,8 +1325,10 @@ sequenceDiagram
 ```
 
 In strict mode the call in step 8 is blocked, not held. An expired approval
-answers 410; at most 100 undecided approvals are kept per agent; an approver
-key cannot make the call it approves.
+answers 410; at most 100 undecided approvals are kept per agent, a limit the
+store checks and applies in one step so racing calls cannot pass it, and
+identical racing calls share one approval (B88); an approver key cannot make
+the call it approves.
 
 ### Model admission
 

@@ -3,6 +3,7 @@ package kubestate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -82,7 +83,7 @@ func TestSingleUseApprovalAcrossReplicas(t *testing.T) {
 func TestStaleUpdateConflicts(t *testing.T) {
 	st := newStore(t)
 	a := domain.Approval{ID: "a1", CallHash: "h", Agent: "x", Tool: "t", Status: domain.ApprovalPending, Created: now, ExpiresAt: now.Add(time.Hour)}
-	if err := st.Create(context.Background(), a); err != nil {
+	if _, err := st.Create(context.Background(), a, now, 0); err != nil {
 		t.Fatal(err)
 	}
 	first, _, _ := st.Get(context.Background(), "a1")
@@ -224,7 +225,7 @@ func TestCollect(t *testing.T) {
 	ctx := context.Background()
 	old, fresh := now.Add(-48*time.Hour), now.Add(time.Hour)
 	for id, exp := range map[string]time.Time{"expired": old, "live": fresh} {
-		if err := st.Create(ctx, domain.Approval{ID: id, CallHash: id, Agent: "a", Tool: "t", Status: domain.ApprovalUsed, Created: old, ExpiresAt: exp}); err != nil {
+		if _, err := st.Create(ctx, domain.Approval{ID: id, CallHash: id, Agent: "a", Tool: "t", Status: domain.ApprovalUsed, Created: old, ExpiresAt: exp}, now, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -580,5 +581,97 @@ func TestApprovalSelectAndPruneOnSharedStore(t *testing.T) {
 	}
 	if left, _ := st.List(ctx, ""); len(left) != 1 || left[0].Agent != "spiffe://x/other" {
 		t.Fatalf("stored after the prune: %+v, want the approval that expired within retention", left)
+	}
+}
+
+// racing returns a store whose next ToolApproval create is preceded by
+// racer's, as if another replica created it between the checks and the
+// write.
+func racing(t *testing.T, racer *domain.Approval) *Store {
+	t.Helper()
+	s := runtime.NewScheme()
+	if err := v1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithInterceptorFuncs(interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			if r := racer; r != nil {
+				racer = nil
+				t, err := fromApproval(*r, o.GetNamespace())
+				if err != nil {
+					return err
+				}
+				if err := c.Create(ctx, t); err != nil {
+					return err
+				}
+			}
+			return c.Create(ctx, o, opts...)
+		}}).Build()
+	return &Store{Client: cl, Namespace: "cigua-system"}
+}
+
+// A request that another replica raced past the cap, or to the same call,
+// withdraws its own ToolApproval after creating it (B88).
+func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
+	ctx := context.Background()
+	pending := func(id, hash string, created time.Time) domain.Approval {
+		return domain.Approval{ID: id, CallHash: hash, Agent: "spiffe://x/bot", Tool: "refund", Status: domain.ApprovalPending,
+			Created: created, ExpiresAt: now.Add(time.Hour)}
+	}
+	t.Run("over the cap", func(t *testing.T) {
+		other := pending("other", "h-other", now)
+		st := racing(t, &other)
+		if _, err := st.Create(ctx, pending("mine", "h-mine", now), now, 1); !errors.Is(err, ports.ErrLimit) {
+			t.Fatalf("create = %v, want ErrLimit", err)
+		}
+		if left, _ := st.List(ctx, ""); len(left) != 1 || left[0].ID != "other" {
+			t.Fatalf("stored %+v, want only the racer's approval", left)
+		}
+	})
+	t.Run("the same call", func(t *testing.T) {
+		older := pending("older", "h", now.Add(-time.Minute))
+		st := racing(t, &older)
+		got, err := st.Create(ctx, pending("mine", "h", now), now, 10)
+		if !errors.Is(err, ports.ErrExists) || got.ID != "older" {
+			t.Fatalf("create = %+v %v, want the older approval with ErrExists", got, err)
+		}
+		if left, _ := st.List(ctx, ""); len(left) != 1 || left[0].ID != "older" {
+			t.Fatalf("stored %+v, want only the older approval", left)
+		}
+	})
+	t.Run("a newer request for the same call", func(t *testing.T) {
+		newer := pending("newer", "h", now.Add(time.Minute))
+		st := racing(t, &newer)
+		if got, err := st.Create(ctx, pending("mine", "h", now), now, 10); err != nil || got.ID != "mine" {
+			t.Fatalf("create = %+v %v, want mine kept (the newer request withdraws)", got, err)
+		}
+	})
+}
+
+// Replicas racing requests of one agent never leave more pending approvals
+// than the cap (B88). Racing requests at the cap may all be refused.
+func TestApprovalCapHoldsAcrossReplicas(t *testing.T) {
+	const parallel, limit = 12, 3
+	ctx := context.Background()
+	st := newStore(t)
+	ids := &fakes.IDGen{}
+	replicas := []*app.ApproveToolCalls{
+		{Store: st, Clock: fakes.Clock{T: now}, IDs: ids, MaxPending: limit},
+		{Store: st, Clock: fakes.Clock{T: now}, IDs: ids, MaxPending: limit},
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < parallel; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			call := domain.ToolCall{Agent: "spiffe://x/bot", Server: "billing", Tool: "refund", Arguments: map[string]any{"order": fmt.Sprintf("o%d", i)}}
+			if _, err := replicas[i%2].Request(ctx, call, "refund needs approval"); err != nil && !errors.Is(err, app.ErrApprovalLimit) {
+				t.Errorf("request: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if l, _ := st.List(ctx, domain.ApprovalPending); len(l) > limit {
+		t.Fatalf("racing replicas left %d pending approvals, over the cap of %d", len(l), limit)
 	}
 }

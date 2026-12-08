@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,13 +26,29 @@ func approvals(st *MemoryApprovals) *app.ApproveToolCalls {
 	return &app.ApproveToolCalls{Store: st, Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TTL: time.Hour}
 }
 
+// concurrently runs f parallel times at once and waits for them all.
+func concurrently(parallel int, f func(i int)) {
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < parallel; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			f(i)
+		}()
+	}
+	close(start)
+	wg.Wait()
+}
+
 func TestMemoryApprovalsUpdateIsCompareAndSwap(t *testing.T) {
 	ctx := context.Background()
 	st := &MemoryApprovals{}
-	if err := st.Create(ctx, domain.Approval{ID: "a1", Status: domain.ApprovalApproved}); err != nil {
+	if _, err := st.Create(ctx, domain.Approval{ID: "a1", Status: domain.ApprovalApproved}, t0, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Create(ctx, domain.Approval{ID: "a1"}); !errors.Is(err, ports.ErrConflict) {
+	if _, err := st.Create(ctx, domain.Approval{ID: "a1"}, t0, 0); !errors.Is(err, ports.ErrConflict) {
 		t.Fatalf("creating an existing id = %v, want ErrConflict", err)
 	}
 	first, _, _ := st.Get(ctx, "a1")
@@ -77,7 +94,7 @@ func TestMemoryApprovalsSelectAndPrune(t *testing.T) {
 		{ID: "other-waiting", Agent: "spiffe://a/other", CallHash: "h3", Status: domain.ApprovalPending, ExpiresAt: live},
 	} {
 		a.Created = t0.Add(time.Duration(i) * time.Second)
-		if err := st.Create(ctx, a); err != nil {
+		if _, err := st.Create(ctx, a, t0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -220,27 +237,18 @@ func TestApprovalIsUsedOnceUnderConcurrentCalls(t *testing.T) {
 		if _, err := uc.Decide(ctx, a.ID, true, "alice", "ok"); err != nil {
 			t.Fatal(err)
 		}
-		var used int64
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		for i := 0; i < parallel; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				<-start
-				ok, _, err := uc.Consume(ctx, call)
-				if err != nil {
-					t.Errorf("consume: %v", err)
-				}
-				if ok {
-					atomic.AddInt64(&used, 1)
-				}
-			}()
-		}
-		close(start)
-		wg.Wait()
-		if used != 1 {
-			t.Fatalf("round %d: one approval authorized %d calls, want exactly 1", r, used)
+		var used atomic.Int64
+		concurrently(parallel, func(int) {
+			ok, _, err := uc.Consume(ctx, call)
+			if err != nil {
+				t.Errorf("consume: %v", err)
+			}
+			if ok {
+				used.Add(1)
+			}
+		})
+		if used.Load() != 1 {
+			t.Fatalf("round %d: one approval authorized %d calls, want exactly 1", r, used.Load())
 		}
 	}
 }
@@ -256,21 +264,13 @@ func TestApprovalHasOneDecisionUnderConcurrentDeciders(t *testing.T) {
 			t.Fatal(err)
 		}
 		var errApprove, errDeny error
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			<-start
-			_, errApprove = uc.Decide(ctx, a.ID, true, "alice", "")
-		}()
-		go func() {
-			defer wg.Done()
-			<-start
-			_, errDeny = uc.Decide(ctx, a.ID, false, "bob", "not this one")
-		}()
-		close(start)
-		wg.Wait()
+		concurrently(2, func(i int) {
+			if i == 0 {
+				_, errApprove = uc.Decide(ctx, a.ID, true, "alice", "")
+			} else {
+				_, errDeny = uc.Decide(ctx, a.ID, false, "bob", "not this one")
+			}
+		})
 		if (errApprove == nil) == (errDeny == nil) {
 			t.Fatalf("round %d: approve = %v, deny = %v, want exactly one winner", r, errApprove, errDeny)
 		}
@@ -284,6 +284,59 @@ func TestApprovalHasOneDecisionUnderConcurrentDeciders(t *testing.T) {
 		}
 		if got, _, _ := st.Get(ctx, a.ID); got.Status != want {
 			t.Fatalf("round %d: stored status %s, want the winner's %s", r, got.Status, want)
+		}
+	}
+}
+
+// The per-agent cap holds when requests race: the store checks and creates
+// in one step (B88).
+func TestPendingCapHoldsUnderConcurrentRequests(t *testing.T) {
+	const rounds, parallel, limit = 200, 16, 3
+	ctx := context.Background()
+	for r := 0; r < rounds; r++ {
+		st := &MemoryApprovals{}
+		uc := approvals(st)
+		uc.MaxPending = limit
+		var refused atomic.Int64
+		concurrently(parallel, func(i int) {
+			_, err := uc.Request(ctx, refund(fmt.Sprintf("o%d", i)), "refund needs approval")
+			switch {
+			case errors.Is(err, app.ErrApprovalLimit):
+				refused.Add(1)
+			case err != nil:
+				t.Errorf("request: %v", err)
+			}
+		})
+		pending, _ := st.List(ctx, domain.ApprovalPending)
+		if len(pending) != limit || refused.Load() != parallel-limit {
+			t.Fatalf("round %d: %d pending and %d refused, want %d and %d", r, len(pending), refused.Load(), limit, parallel-limit)
+		}
+	}
+}
+
+// Identical first calls sent at once share one pending approval (B88).
+func TestIdenticalFirstCallsShareOnePendingApproval(t *testing.T) {
+	const rounds, parallel = 200, 16
+	ctx := context.Background()
+	for r := 0; r < rounds; r++ {
+		st := &MemoryApprovals{}
+		uc := approvals(st)
+		got := make([]string, parallel)
+		concurrently(parallel, func(i int) {
+			a, err := uc.Request(ctx, refund("o1"), "refund needs approval")
+			if err != nil {
+				t.Errorf("request: %v", err)
+			}
+			got[i] = a.ID
+		})
+		pending, _ := st.List(ctx, domain.ApprovalPending)
+		if len(pending) != 1 {
+			t.Fatalf("round %d: %d pending approvals for one call, want 1", r, len(pending))
+		}
+		for _, id := range got {
+			if id != pending[0].ID {
+				t.Fatalf("round %d: a caller got %q, want the one pending approval %s", r, id, pending[0].ID)
+			}
 		}
 	}
 }

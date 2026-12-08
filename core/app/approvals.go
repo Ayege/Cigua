@@ -67,8 +67,9 @@ type ApproveToolCalls struct {
 	// stands its full TTL). The decision log keeps the history.
 	Retention time.Duration
 	// MaxPending caps the approvals of one agent that wait for a decision
-	// (default 100); a request beyond it fails with ErrApprovalLimit.
-	// Concurrent requests may exceed it by the number in flight.
+	// (default 100); a request beyond it fails with ErrApprovalLimit. The
+	// store checks and creates in one step, so racing requests cannot
+	// exceed it (B88).
 	MaxPending int
 	// Decisions records requests, decisions and uses (ADR-0029). Optional.
 	Decisions *DecisionLog
@@ -236,16 +237,18 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	if limit <= 0 {
 		limit = defaultMaxPending
 	}
-	waiting, err := uc.query(ctx, domain.ApprovalQuery{Status: domain.ApprovalPending, Agent: c.Agent, Now: now})
-	if err != nil {
-		return domain.Approval{}, false, err
-	}
-	if len(waiting) >= limit {
-		return domain.Approval{}, false, fmt.Errorf("%w: agent %s has %d (limit %d)", ErrApprovalLimit, c.Agent, len(waiting), limit)
-	}
 	a := domain.Approval{ID: uc.IDs.NewID(), CallHash: hash, Agent: c.Agent, Server: c.Server, Tool: c.Tool, Session: c.Session,
 		Arguments: c.Arguments, Status: domain.ApprovalPending, Reason: reason, Created: now, ExpiresAt: now.Add(uc.ttl())}
-	return a, true, uc.Store.Create(ctx, a)
+	got, err := uc.Store.Create(ctx, a, now, limit)
+	switch {
+	case errors.Is(err, ports.ErrExists): // an identical call created it first
+		return got, false, nil
+	case errors.Is(err, ports.ErrLimit):
+		return domain.Approval{}, false, fmt.Errorf("%w: agent %s has %d (the limit)", ErrApprovalLimit, c.Agent, limit)
+	case err != nil:
+		return domain.Approval{}, false, err
+	}
+	return got, true, nil
 }
 
 // Decide approves or denies a pending approval of any agent.

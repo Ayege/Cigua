@@ -211,21 +211,25 @@ func (s Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, 
 // Approvals is an in-memory ApprovalStore. Like the real stores it gives
 // every write a new Version and refuses an Update whose Version is not the
 // stored one, or a Create of an id that exists (ports.ErrConflict), so
-// use-case tests see conflicts (B92).
+// use-case tests see conflicts (B92); Create admits a pending approval by
+// ports.AdmitApproval (B88).
 type Approvals struct {
 	mu  sync.Mutex
 	m   map[string]domain.Approval
 	rev int
 }
 
-func (a *Approvals) Create(_ context.Context, x domain.Approval) error {
+func (a *Approvals) Create(_ context.Context, x domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, ok := a.m[x.ID]; ok {
-		return fmt.Errorf("%w: approval %s exists", ports.ErrConflict, x.ID)
+		return x, fmt.Errorf("%w: approval %s exists", ports.ErrConflict, x.ID)
+	}
+	if got, err := ports.AdmitApproval(x, now, perAgent, a.matching(func(y domain.Approval) bool { return y.Agent == x.Agent })); err != nil {
+		return got, err
 	}
 	a.put(x)
-	return nil
+	return a.m[x.ID], nil
 }
 
 // put stores x under a new version. The caller holds mu.
@@ -265,6 +269,11 @@ func (a *Approvals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.
 func (a *Approvals) where(keep func(domain.Approval) bool) []domain.Approval {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.matching(keep)
+}
+
+// matching is where for a caller that holds mu.
+func (a *Approvals) matching(keep func(domain.Approval) bool) []domain.Approval {
 	var out []domain.Approval
 	for _, x := range a.m {
 		if keep(x) {

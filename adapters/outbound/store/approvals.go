@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -29,8 +30,9 @@ var (
 	_ ports.ApprovalPruner   = (*MemoryApprovals)(nil)
 )
 
-// Create implements ports.ApprovalStore. An id is created once.
-func (s *MemoryApprovals) Create(_ context.Context, a domain.Approval) error {
+// Create implements ports.ApprovalStore: an id is created once, and the
+// checks of a pending approval and its write happen under one lock (B88).
+func (s *MemoryApprovals) Create(_ context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m == nil {
@@ -39,11 +41,17 @@ func (s *MemoryApprovals) Create(_ context.Context, a domain.Approval) error {
 		s.byAgent = map[string]map[string]struct{}{}
 	}
 	if _, ok := s.m[a.ID]; ok {
-		return fmt.Errorf("%w: approval %s exists", ports.ErrConflict, a.ID)
+		return a, fmt.Errorf("%w: approval %s exists", ports.ErrConflict, a.ID)
+	}
+	if got, err := ports.AdmitApproval(a, now, perAgent, s.pick(s.byAgent[a.Agent], keepAll)); err != nil {
+		return got, err
 	}
 	s.put(a)
-	return nil
+	return s.m[a.ID], nil
 }
+
+// keepAll keeps every approval.
+func keepAll(domain.Approval) bool { return true }
 
 // put stores a under a new version. The caller holds mu.
 func (s *MemoryApprovals) put(a domain.Approval) {
@@ -92,7 +100,7 @@ func (s *MemoryApprovals) Get(_ context.Context, id string) (domain.Approval, bo
 func (s *MemoryApprovals) FindByHash(_ context.Context, h string) ([]domain.Approval, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.pick(s.byHash[h], func(domain.Approval) bool { return true }), nil
+	return s.pick(s.byHash[h], keepAll), nil
 }
 
 // Update implements ports.ApprovalStore: a compare-and-swap on Version, so
