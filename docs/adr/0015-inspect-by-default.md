@@ -198,3 +198,20 @@ leave generic JSON APIs working.
   protocol: the operator's configuration names the upstream's protocol,
   which a method name shared by both cannot. Test:
   `TestTaskMethodsFollowTheProtocolThatDefinesThem`.
+- **§1, constants in data (B61).** A short single token under a
+  structural key (`id`, `status`, `category`, `kind`, ...) was skipped in
+  every known format, including inside a tool result and an MCP or A2A
+  message, where those keys are the tool's or the agent's own fields: an
+  AWS key id under `category` in an MCP `structuredContent` was not
+  inspected. Constants are now skipped only in the provider's envelope.
+  Below the object that holds a tool result (a `tool` message, a
+  `tool_result` block, a `functionResponse`, a provider-run tool's output)
+  every string is inspected; the result's own envelope (`role`,
+  `tool_call_id`, `type`) is not. An MCP or A2A message is walked like an
+  unknown JSON API, ids included, except its version (`"2.0"`) and a
+  method that is an identifier: the guard reads those to dispatch the
+  message, and an A2A method seen as content of the untrusted message that
+  names it would read to flow control as a tool name the content chose.
+  Remaining: short tokens in the provider's envelope (a `tool_call_id`, a
+  `model`) and in LLM provider streams are still skipped. Test:
+  `TestConstantsInDataAreInspected`.
