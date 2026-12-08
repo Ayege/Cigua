@@ -18,6 +18,7 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 | Open Responses | `input_image` (`image_url`), `input_file` (`file_data`) |
 | Anthropic Messages | `image` and `document` blocks with a base64 `source` (also inside `tool_result`) |
 | Gemini | `inlineData` (`mimeType` + `data`), `fileData` (`fileUri`, never fetched) |
+| Bedrock Converse | `image`, `document`, `video` and `audio` blocks (`format` + `source.bytes`; `source.s3Location` is never fetched); binary payloads of event-stream frames in replies |
 | MCP | tool-result `image` and `audio` content (`data` + `mimeType`), resource `blob`s |
 | A2A | `file` parts (`bytes` or `uri`) |
 | Any JSON | any `data:` URL, and any base64 string of 512+ characters that does not decode to text |

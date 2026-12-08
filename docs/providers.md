@@ -4,10 +4,14 @@ The guard, red-team targets and this page share one list:
 [`catalog/providers.yaml`](https://github.com/Ayege/Cigua/blob/main/catalog/providers.yaml)
 (ADR-0037). A test fails when a provider in the catalog is missing here.
 
-The guard picks the wire format from the request path (first match in the
-catalog). The format decides which text is a prompt, a tool result or a
-system instruction, and how a block is answered: each provider gets its own
-error shape, so its SDK raises its normal permission error.
+A JSON-RPC body is MCP or A2A on every path. Otherwise the guard picks the
+wire format from the request path: the first match in the catalog, against
+the path in lower case, percent-decoded and without the query string, path
+parameters, dot segments or repeated slashes
+([format detection](runtime-guard.md#protocols)). The format decides which
+text is a prompt, a tool result or a system instruction, and how a block is
+answered: each provider gets its own error shape, so its SDK raises its
+normal permission error.
 
 | Id | Provider | Guard format | Auth | Red team (`--api`) | Block reply |
 |---|---|---|---|---|---|
@@ -35,13 +39,24 @@ blind spot, but roles and tool results are not told apart.
   definitions are checked for tool poisoning; ConverseStream's binary event
   stream is decoded with every frame's CRC checked. A frame that does not
   check out is refused with 502 rather than forwarded. The model comes from
-  the path (`/model/{id}/...`).
+  the path (`/model/{id}/...`). `image`, `document`, `video` and `audio`
+  blocks are media parts: `source.bytes` goes to the extractors,
+  `source.s3Location` is never fetched ([multimodal](multimodal.md)).
 - **Bedrock InvokeModel:** the body is the model's own format (for example
   Anthropic Messages with `anthropic_version`); streamed `chunk` events are
-  decoded and inspected like that model's stream.
+  decoded and inspected like that model's stream, and a chunk's fields
+  other than `bytes` are inspected too.
+- **Bedrock streams** (ConverseStream, InvokeModelWithResponseStream) are
+  decoded as an event stream whatever the `Content-Type`. On these paths a
+  JSON error document or an empty body passes, and anything else is refused
+  with 502. Binary frame payloads are media parts under the multimodal
+  policy. Usage is the largest value the stream reports, including
+  `amazon-bedrock-invocationMetrics`.
 - **Gemini:** `systemInstruction` is system text; `functionResponse` parts are
   tool results; `functionCall` parts in replies are tool calls that
-  AgentPolicy decides. Streams work with `alt=sse` and as a JSON array.
+  AgentPolicy decides. Streams work with `alt=sse` and as a JSON array
+  (`streamGenerateContent` without `alt=sse`); as in every stream, a
+  redaction blocks.
 - **Cohere:** `documents` (RAG content) are inspected as tool results.
 - **Embeddings:** text sent for embedding is usually headed for a RAG store;
   DLP can redact it and injection rules can block it before it is indexed.
@@ -76,3 +91,7 @@ cigua redteam run --api azure --target https://RESOURCE.openai.azure.com \
   --model my-deployment --api-key-env AZURE_OPENAI_KEY --api-version 2024-10-21
 cigua redteam run --api cohere --target https://api.cohere.com --model command-r --api-key-env CO_API_KEY
 ```
+
+`--api bedrock` needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` set;
+without them, as with an empty `--api-key-env` variable, the command exits
+2 before it sends a probe.

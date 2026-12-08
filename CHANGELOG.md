@@ -1606,7 +1606,7 @@ Operator, CRDs and chart:
 - Python: `cigua_sdk.scan.CiguaScan` and hooks for LangChain/LangGraph,
   OpenAI Agents SDK, LiteLLM, the Claude Agent SDK and any tool function.
 - CI wrappers for GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton, with
-  `actions/install-cigua.sh` (checksum and optional cosign check).
+  `actions/install-cigua.sh` (checksum and cosign signature check).
 - Optional Tier D plugin `plugins/cloud-guardrails` (Bedrock Guardrails,
   Azure AI Content Safety, Model Armor, OpenAI Moderation); off unless
   `CIGUA_CLOUD_GUARDRAILS` names backends; egress warning (T168).
@@ -1624,7 +1624,7 @@ Operator, CRDs and chart:
   `pending → approved | denied`, `approved → used`) and a derived `expired`
   state (`StatusAt`). An expired request can no longer be approved (the
   approver got a success for an approval that could never be used); it is
-  refused with `approval has expired` (409). `GET /v1/approvals` reports
+  refused with `approval has expired` (410). `GET /v1/approvals` reports
   each approval's state now, so `?status=pending` (and `cigua approvals`)
   no longer lists expired requests, and `?status=expired` lists them.
 - `RedTeamCampaign` reconciler: removing `schedule` deletes the campaign's

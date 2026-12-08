@@ -175,6 +175,16 @@ content.
   is small and stdlib only. Writing the spec, and generating clients for Python,
   TypeScript and Go, was backlog B31 (done, see the amendment below).
 
+## Amendment (2026-12-03): installer checks
+
+`actions/install-cigua.sh` now requires both the checksum and the cosign
+signature of `checksums.txt` by the release workflow at the tag (this
+replaces "its cosign signature when cosign is present");
+`CIGUA_INSECURE_SKIP_SIGNATURE=1` installs on the checksum alone, with a
+warning. Each shell template runs the installer only when its SHA-256
+equals the one pinned in the template, and the Tekton Task's `image`
+parameter has no default.
+
 ## Amendment (2026-12-04): Phase 11 completion
 
 - **Generated clients.** `api/openapi.yaml` (OpenAPI 3.1) now describes the

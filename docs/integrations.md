@@ -14,10 +14,21 @@ distribution) forwards them; the pipelines are configuration in
 one file per destination, merged with repeated `--config` flags:
 
 ```sh
-otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel.yaml
-# then point Cigua's sink at the collector:
-helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/events
+export CIGUA_SIEM_AUTHORIZATION="Basic $(printf 'cigua:%s' "$TOKEN" | base64)"
+otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
+# then point Cigua's sink at the collector, with the same token:
+helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
 ```
+
+The collector accepts only senders that present the `Authorization` header
+in `CIGUA_SIEM_AUTHORIZATION`, and does not start without it. A sink sends it
+from the user and token in its URL; an alert channel sends it with
+`headersEnv`. The header crosses the network in clear unless the receiver
+has TLS. Events wait on disk until the SIEM has taken them (`file_storage`
+in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the pod) and failed
+exports are retried, so a SIEM outage or a collector restart loses nothing.
+`secops.yaml` and `sentinel.yaml` queue on disk but have no exporter retry
+setting: their clients retry on their own.
 
 | SIEM | File | Path |
 |---|---|---|
@@ -73,6 +84,18 @@ Alerts carry the rule, counts, the query, the dedup key and a link, never
 prompt or tool content (T170). A rule fires once per cooldown, so a ticket
 channel opens at most one ticket per rule per cooldown.
 
+Each channel is delivered on its own. One notification, retries included,
+is bounded to 15 s, and redirects are not followed. A channel that fails is
+retried at later evaluations, 30 s after the failure and doubling to
+15 minutes (longer when the channel asks with `Retry-After`), 6 attempts in
+all. Each failed attempt is an `alert_delivery_failed` record in the
+decision log, and a success on a retry an `alert_delivered` record
+([search](query.md)). A channel URL must be https; plain http is allowed
+only for loopback and for a `webhook` or `cloudevents` receiver at a `*.svc`
+host, such as the Knative broker
+`http://broker-ingress.knative-eventing.svc/...`. A URL with user info stops
+the store at start: put credentials in `headersEnv`.
+
 Jira, GitHub and ServiceNow cannot deduplicate a create, so each ticket is
 filed under a ticket key, `cigua-alert-` and 16 hex characters (a hash of
 the channel name and the dedup key), and the channel looks the key up
@@ -113,7 +136,10 @@ cigua = CiguaScan("http://cigua-guard:8080", api_key=os.environ["CIGUA_API_KEY"]
 ```
 
 The client fails closed by default (`fail_open=False`): if the guard is
-unreachable the hook blocks. Match the profile's failure mode.
+unreachable the hook blocks. Match the profile's failure mode. `fail_open`
+covers outages only: a refused request (a bad API key, a wrong URL, 501)
+raises `CiguaConfigError` whatever it is set to, and a reply without a known
+action is never read as allow.
 
 Information-flow control ([ADR-0016](adr/0016-agent-information-flow-control.md))
 works on this path too. Give the client the agent identity and one session id
@@ -136,12 +162,11 @@ result sent as a plain PROMPT is not recorded.
 
 | Framework | Hook | Notes |
 |---|---|---|
-| Any Python tool | `@guard_tool(cigua)` (`cigua_sdk.integrations.generic`) | AgentPolicy decides before the call; the result is inspected as TOOL_RESULT. CrewAI, AutoGen/AG2, Semantic Kernel or plain code |
+| Any Python tool | `@guard_tool(cigua)` (`cigua_sdk.integrations.generic`) | AgentPolicy decides before the call; the result is inspected as TOOL_RESULT. On a redact verdict a string result is returned redacted and any other result raises `CiguaBlocked`. CrewAI, AutoGen/AG2, Semantic Kernel or plain code |
 | LangChain / LangGraph | `CiguaCallbackHandler(cigua)` | prompts, tool messages, tool calls and replies; callbacks cannot rewrite text, so a redact verdict blocks |
-| OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block trips an agent guardrail; the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
+| OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block or redact verdict trips an agent guardrail (guardrails cannot rewrite text); the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
 | LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | each call and reply is sent whole (`/v1/scan/message`): text, images, audio, files and the tool calls of a reply, each call decided by the AgentPolicy of the guardrail's `agent` (without one, a guard with AgentPolicies blocks replies that call a tool). `pre_call` and `post_call` redact in place. A streamed reply is held until it ends and inspected whole before the first chunk is sent; one the guard does not pass, or longer than `max_stream_bytes` (4 MiB), fails and sends nothing |
-| Claude Agent SDK | `cigua_hooks(cigua)` | `UserPromptSubmit`, `PreToolUse` (deny), `PostToolUse` (withholds a poisoned tool output); register with `on_failure="block"` so a failing hook blocks |
-
+| Claude Agent SDK | `cigua_hooks(cigua)` | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string is withheld and the run stopped when none can be singled out or there is no verdict). The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
 | LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
 | Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; redacts in place and answers in place of what it blocks |
 | Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts, function results, model-chosen function calls; streamed results are not inspected |
@@ -256,9 +281,14 @@ systems run the same `cigua ci`:
 | Tekton | `actions/tekton/cigua-scan-task.yaml` | Task running the signed release image directly |
 
 The release image is distroless (no shell), so the shell-based systems
-install a pinned release with `actions/install-cigua.sh`, which checks the
-archive against `checksums.txt` (and its cosign signature when cosign is on
-PATH) before anything runs.
+install a pinned release with `actions/install-cigua.sh`. It requires both
+the archive's checksum in `checksums.txt` and the cosign signature of
+`checksums.txt` by the release workflow at the tag before anything runs
+(`CIGUA_INSECURE_SKIP_SIGNATURE=1` installs on the checksum alone, with a
+warning). Each template runs the installer only when its SHA-256 equals the
+one pinned in the template. The Tekton Task's `image` parameter has no
+default: give the release image by digest
+([actions](https://github.com/Ayege/Cigua/tree/main/actions#other-ci-systems-adr-0037)).
 
 ## Cloud guardrail APIs (optional, Tier D)
 
@@ -281,6 +311,13 @@ cloud-guardrails -listen 0.0.0.0:50071
 | `modelarmor` | `CIGUA_MODEL_ARMOR_TEMPLATE` (`projects/P/locations/L/templates/T`), `CIGUA_MODEL_ARMOR_TOKEN_FILE` | CG-PI-001/002/003, CG-DLP-001, CG-URL-001, CG-TOX-001 |
 | `openai` | `CIGUA_OPENAI_MODERATION_KEY[_FILE]` | CG-TOX-001 |
 
-Register it like any detector plugin. If every named backend fails, the
-plugin returns an error and the profile's failure mode applies. There is no
-scorecard yet (needs accounts; backlog B34).
+Register it like any detector plugin. A backend fails when it is
+unreachable, answers 401, 429 or 5xx, sends an answer the plugin cannot read
+as a full inspection, or has not answered before the deadline. The ids that
+only the failed backend covers are then reported as not checked, and the
+guard applies the route's failure mode to them; when no backend answered,
+the plugin returns an error. Detections that were found are always returned.
+Cloud round trips often exceed the 200 ms default: raise `detectorTimeoutMs`
+on routes that use this plugin. Details, including rate limits and
+shutdown: [`plugins/cloud-guardrails`](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md).
+There is no scorecard yet (needs accounts; backlog B34).

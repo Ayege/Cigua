@@ -74,6 +74,7 @@ plugin SDK. Plugins never link into Go binaries.
 | LLM providers | `catalog/providers.yaml` (wire format, path patterns, auth, red-team API, base URL) ([ADR-0037](adr/0037-vendor-integrations.md)) | Guard format detection, `cigua redteam --api`, [providers](providers.md) page (a test checks it names every id) |
 | SIEM delivery | `deploy/otel/siem/*.yaml` (OTel Collector pipelines; OCSF CloudEvents as the payload) | Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake |
 | Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture CG-POS-012/013, `cigua intel`, daily intel workflow, GitHub Action `intel` input |
+| Red-team reply reading | `targets.Options.postSigned` and `refusal` in `adapters/outbound/targets`, the one place a target's HTTP status is read | Every built-in target; the `RedTeamCampaign` CRD's CEL rule for `refusalStatuses` (kept equal by `TestCRDRefusalStatusesAgreeWithTheCLI`); the guard's block replies (a test runs the real `adapters/inbound/guard` engine as the target) |
 | Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
 | Standard versions | `contracts/VERSIONS` | Codegen, presenters, docs |
@@ -159,6 +160,24 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   compare-and-swap, keys names and hashes with the deployment's HMAC key,
   and returns an error for a lost or forged record. Every store error fails
   closed in the core.
+- **Optional port capabilities:** a use case may test a store for an
+  extra interface and fall back without it. `ports.ApprovalSelector` and
+  `ports.ApprovalPruner` let an `ApprovalStore` filter and prune in place;
+  `store.MemoryApprovals` has both, `kubestate.Store` neither yet, so with
+  shared state every listing loads all `ToolApproval` resources and none is
+  removed (B86).
+- **Errors in port contracts:** `ports.ErrConflict` (a shared store lost a
+  compare-and-swap; the caller fails closed); `ports.ErrTargetUnusable`
+  (wrapped by `TargetAdapter.Send` when the credentials, URL or model are
+  wrong; `RunCampaign` sends no further probe and records the rest as
+  errored); `domain.AlertDeliveryError` (returned by an `AlertNotifier`:
+  `RetryAfter` delays the next attempt, `Unknown` means the channel may
+  hold the alert and it is not sent again; the shipped channels never set
+  `Unknown`).
+- **Alert state** (firings, cooldowns, delivery attempts) is rebuilt at the
+  first evaluation from the `alert_fired`, `alert_delivered` and
+  `alert_delivery_failed` events in the decision store, so `Alerts.Log`
+  must write to the store that `Alerts.DecisionStore` reads.
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`, and the guard-state kinds `ToolApproval`, `AgentGrant`,
@@ -176,163 +195,3 @@ mapping exists once (ADR-0002) and plugin authors never track OCSF versions.
 
 See the [README](../README.md#repository-layout). Each top-level folder has a
 `README.md` stating its purpose and the phase in which it fills in.
-
-## Changes from the pre-production review of Phase 11 (2026-12-03)
-
-- format detection order is now body (JSON-RPC) first, then the provider path
-  table, then generic JSON/text; routes match the normalized path (lower case,
-  percent-decoded, no path parameters, dot segments or repeated slashes).
-- Bedrock Converse media blocks (bytes and s3Location) are inspected as parts;
-  session assessment covers Bedrock, Gemini and Cohere chat; embed/rerank
-  calls are excluded from conversation fingerprints. catalog/providers.yaml
-  header comment was updated to describe the normalized path.
-- the fingerprint now exists for bedrock.converse, bedrock.invoke, gemini and
-  cohere; not for paths containing "embed" or ending in /rerank.
-- Operator docs for metrics: the model label can be "other"; characters
-  outside [A-Za-z0-9._-:/@+] are shown as _ and names are cut to 128 bytes.
-- mention strict JSON-RPC envelope (HTTP 400 on ambiguous messages) as a
-  behavior clients may notice.
-- a windowed stream is kept for the final pass up to DecodeLimits.MaxBytes
-  (default 8 MiB); beyond it the stream ends with the protocol's error event
-  (Outcome 502). An event with a duplicate key ends the stream the same way.
-  The state holding no longer covers oversize streams.
-- Bedrock stream replies are decoded whatever the Content-Type; JSON error
-  documents and empty bodies pass, anything else is 502. Binary frame payloads
-  become parts under the multimodal policy. Chunk envelope fields other than
-  bytes are inspected as {"chunk": {...}}. Gemini streamGenerateContent
-  without alt=sse (JSON array) is read as a stream; a redaction in it blocks.
-  Usage per stream is the largest value reported; amazon-bedrock-
-  invocationMetrics is read.
-- new limit of 131072 stream events per response; windowed stream size limit
-  equals the decode limit.
-- eventStreamEvents was replaced by parseEventStream; Response delegates to
-  readResponse.
-- Targets row says "guard/provider blocks count as resisted"; add "other HTTP
-  errors are probe errors, never resistance; 401/404/405/407/410 stop the
-  campaign; 408/429/5xx are retried". Gates row: add "fails when no probe
-  reached the target or more probes errored than --max-probe-errors (default
-  0)". Mention --refusal-status for custom targets.
-- new port sentinel ports.ErrTargetUnusable (TargetAdapter.Send);
-  RunCampaign.MaxProbeErrors; RiskScore.Errored; gate input contract is now
-  risk{value,attempted,succeeded,errored,total} plus max_probe_errors.
-- outbound/targets reads the HTTP status in one place (Options.postSigned)
-  with retries; Options.RefusalStatuses; Bedrock.Validate;
-  targets.ParseRefusalStatuses. A test in adapters/outbound/targets imports
-  adapters/inbound/guard to keep block-reply recognition in step.
-- red-team CLI gains --max-probe-errors and --refusal-status; exit code 2 for
-  target configuration errors.
-- 0."
-- docs/providers.md red-team examples stay valid; note that Bedrock needs
-  AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY set or the command exits 2.
-- QuarantineStore gained Expire (conditional delete of an expired runtime
-  entry); quarantine expiry is handled by a background worker in core/app
-  (Quarantines.Wait drains it), not on the request path.
-- POST /v1/plan can be refused with 'this agent has too many live plans' or
-  'the plan registry is full of live plans'.
-- kubestate quarantine Put is an upsert; ListQuarantines reports source api
-  for guard-written entries and crd for hand-made ones; pluginrt counts
-  detector deadline failures toward degradation (ADR-0019).
-- Guard RBAC: Expire uses get and delete on agentquarantines, the same verbs
-  Lift and Put already need (Put now also needs update).
-- an expired request 'cannot be decided (409)' is now 410; add the 24 h
-  retention, the 100 pending per agent cap and that keys bound to an identity
-  pattern list and decide only their agents' approvals.
-- CHANGELOG.md Unreleased, existing entry 'refused with `approval has expired`
-  (409)': the status is now 410.
-- ports.ApprovalSelector and ports.ApprovalPruner are optional capabilities of
-  an ApprovalStore; store.MemoryApprovals implements both, kubestate.Store
-  neither yet.
-- store.MemoryApprovals is indexed by call hash and agent and supports Select
-  and Prune; Scan API decide status codes 404/409/410/403/503.
-- a successful decision still writes one approval.approve record.
-- replace 'If every named backend fails, the plugin returns an error and the
-  profile's failure mode applies.' with: 'A backend that fails (unreachable,
-  401/429/5xx, unreadable or incomplete answer, no answer before the deadline)
-  is an error when it is the only enabled backend for one of its ids and no
-  detection was found, so the profile's failure mode applies; a failure
-  another backend covers is logged. Detections that were found are always
-  returned. Cloud round trips often exceed the 200 ms default: raise
-  detectorTimeoutMs on routes that use this plugin. Details: plugins/cloud-
-  guardrails/README.md.' Also add '[-grace 10s]' to the usage line if flags
-  are listed.
-- cloud-guardrails chunks Azure and OpenAI input (10,000 characters, 1,000
-  overlap, 16 chunks, 8 in flight), keeps a per-backend rate-limit circuit,
-  and drains on SIGTERM.
-- no status change; if the plugin is listed, link plugins/cloud-
-  guardrails/README.md (new file).
-- add the two backlog lines under deferred, plus the CG-PI-002 item under
-  new_issues.
-- document per-channel retry (30s doubling to 15m, 6 attempts), the
-  alert_delivered / alert_delivery_failed decision kinds, the 'may hold the
-  alert: not sent again' outcome for Jira/GitHub/ServiceNow, no redirects, the
-  15s bound per notification, and the URL rules (https; http only for loopback
-  or webhook/cloudevents at *.svc). The documented bus example http://broker-
-  ingress.knative-eventing.svc/... stays valid.
-- alert state is no longer memory-only; it is rebuilt from alert_fired /
-  alert_delivered / alert_delivery_failed events in the decision store on the
-  first evaluation, so Alerts.Log must publish to Alerts.DecisionStore.
-  domain.AlertDeliveryError (Unknown, RetryAfter) is the contract between a
-  notifier and the evaluator.
-- events.AlertChannels gained Timeout (default 15s) and Check(name); delivery
-  classifies ticket creates as non-idempotent.
-- add the deferred line (lookup before create for Jira, GitHub, ServiceNow).
-- deploy/helm/cigua/values.yaml comment near line 96 (alert channels): mention
-  that URLs must be https except loopback and *.svc webhook/cloudevents.
-- results are per generation. Say: a one-shot campaign runs once per spec
-  generation and is not re-run when its Workflow is removed; status is cleared
-  on a spec change and LastRunSucceeded is Unknown (Pending/Running) until a
-  run of the new spec finishes; scheduled runs carry the cigua.dev/campaign-
-  generation annotation.
-- list the conditions. LastRunSucceeded reasons: Pending, Running, Reported,
-  GateFailed, NoReport, RunLost. Ready reasons: Reconciled, NameConflict (an
-  object named cigua-rt-<campaign> exists that the campaign does not control:
-  remove or rename it), ArgoNotInstalled (install the Argo Workflows CRDs;
-  retried every minute).
-- Upgrade note (CHANGELOG or docs/red-teaming.md): the first reconcile after
-  the upgrade updates each campaign CronWorkflow once to add
-  spec.workflowMetadata.annotations; results of scheduled runs started before
-  that are not counted. To re-run a one-shot campaign, change its spec.
-- RedTeamCampaign reconciler writes Ready and LastRunSucceeded conditions and
-  writes only on change.
-- add that `fail_open` covers outages only, a refused request (bad key, wrong
-  URL, 501) raises `CiguaConfigError` regardless, and a reply without a known
-  action is never allow.
-- a string result is returned redacted; a non-string result with a redact
-  verdict raises `CiguaBlocked`.
-- 'a block or redact verdict trips the guardrail (guardrails cannot rewrite
-  text)'.
-- '`pre_call` redacts messages, including the text parts of multimodal
-  content; `post_call` redacts the reply; texts are scanned concurrently
-  (`max_concurrency`, default 8); streamed replies and non-text parts are not
-  inspected'.
-- '`UserPromptSubmit` (block, also on redact), `PreToolUse` (deny),
-  `PostToolUse` (every string of the output inspected; blocked or redacted
-  strings replaced in the tool's own output shape; all withheld and the run
-  stopped when no string can be singled out or there is no verdict); the hooks
-  fail closed themselves, `on_failure="block"` still recommended'.
-- sdk/README.md and sdk/python/README.md are already updated in the commits
-  (error table, redact table, LiteLLM, Claude hooks, connection reuse and
-  Retry-After).
-- Makefile / ci.yml (integrator): add `sh actions/tests/install_test.sh && sh
-  actions/tests/templates_test.sh` to `make ci`; without it nothing catches an
-  installer edit that leaves the four pinned hashes stale (templates then fail
-  closed for users).
-- Any later edit to actions/install-cigua.sh (including a merge) must update
-  the SHA-256 in the four templates; templates_test.sh prints the expected
-  value. Current pin:
-  e58a969dc4316ba5c7b9aca06d21bc79db83906b681da17929ef3abf0d8ba40d.
-- the example `--set guard.sink=http://cigua-siem:8088/events` no longer works
-  unauthenticated. Replace with: set `CIGUA_SIEM_AUTHORIZATION` on the
-  collector (e.g. `Basic <base64 of cigua:TOKEN>`), point the sink at
-  `http://cigua:TOKEN@cigua-siem:8088/events`, mount a volume at
-  `CIGUA_SIEM_QUEUE_DIR`; state that events queue on disk and are retried, and
-  that Sentinel and SecOps have the disk queue but no exporter retry setting.
-- replace 'checks checksums.txt, and its cosign signature when cosign is
-  present' with: checksum and cosign signature are both required (opt-out
-  `CIGUA_INSECURE_SKIP_SIGNATURE=1`); templates verify the installer against a
-  pinned SHA-256; Tekton image has no default.
-- the SIEM e2e still has not run against a real collector locally;
-  hack/README.md entry for e2e/siem.sh should mention the authentication and
-  queue checks.
-- CHANGELOG.md line 81 says 'checksum and optional cosign check': now
-  mandatory.
