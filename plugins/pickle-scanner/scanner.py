@@ -17,12 +17,13 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   ``torch.save``) is scanned the same way
 * NumPy ``.npy`` object arrays (a pickle after the header)
 * structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
-  GGUF chat templates with Jinja sandbox escapes, ONNX external data that
-  points outside the model directory
+  chat templates with Jinja sandbox escapes (GGUF metadata, and the
+  ``chat_template`` field of tokenizer JSON such as tokenizer_config.json),
+  ONNX external data that points outside the model directory
 
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
-                      GGUF template escape
+                      chat template escape (GGUF or tokenizer JSON)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
                       ONNX path traversal; not scanned (attributes.not_scanned:
                       too large, encrypted, unreadable, nested too deep): an
@@ -348,9 +349,12 @@ LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
 # protocol 2+ opcodes without a PROTO header included.
 START_OPS = frozenset(op.code.encode("latin-1") for op in pickletools.opcodes if not op.stack_before and op.code != ".")
 LAMBDA = re.compile(rb'"class_name"\s*:\s*"Lambda"|__lambda__')
-GGUF_TEMPLATE = re.compile(rb"chat_template")
-GGUF_ESCAPE = re.compile(rb"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
-                         rb"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
+CHAT_TEMPLATE = re.compile(rb"chat_template")
+TEMPLATE_ESCAPE = re.compile(rb"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
+                             rb"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
+TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
+MAX_TEMPLATE_JSON = 16 * 1024**2    # tokenizer JSON decoded to read its chat_template field
+TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
 
 
@@ -426,6 +430,42 @@ def unwrap(data) -> tuple[bytes | None, bool]:
     return None, False
 
 
+def template_escape(text) -> str:
+    """The first Jinja sandbox escape in a chat template, or "". GGUF metadata
+    and tokenizer JSON share it."""
+    esc = TEMPLATE_ESCAPE.search(text)
+    return esc.group().decode("latin-1") if esc else ""
+
+
+def raw_template_escape(data) -> str:
+    """The template check over raw bytes: the window after each
+    "chat_template" (a GGUF metadata key, or a JSON key too large to decode)."""
+    for m in CHAT_TEMPLATE.finditer(data):
+        esc = template_escape(bytes(data[m.start(): m.start() + TEMPLATE_WINDOW]))
+        if esc:
+            return esc
+    return ""
+
+
+def json_chat_templates(data) -> list[tuple[str, bytes]]:
+    r"""The (name, template) pairs of a JSON object's chat_template field, as
+    transformers reads tokenizer_config.json and chat_template.json: one
+    string, or a list of {"name", "template"}. Decoded, so escapes in the JSON
+    text (\u005f) are read as the loader reads them."""
+    try:
+        doc = json.loads(bytes(data))
+    except (ValueError, RecursionError):
+        return []
+    tpl = doc.get("chat_template") if isinstance(doc, dict) else None
+    if isinstance(tpl, str):
+        return [("", tpl.encode("utf-8", "replace"))]
+    out = []
+    for t in tpl if isinstance(tpl, list) else []:
+        if isinstance(t, dict) and isinstance(t.get("template"), str):
+            out.append((str(t.get("name", "")), t["template"].encode("utf-8", "replace")))
+    return out
+
+
 def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     """Checks on non-pickle model formats; data is bytes or an mmap."""
     out = []
@@ -446,13 +486,9 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if LAMBDA.search(data):
             add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
     elif head[:4] == b"GGUF":
-        for m in GGUF_TEMPLATE.finditer(data):
-            window = bytes(data[m.start(): m.start() + 65536])
-            esc = GGUF_ESCAPE.search(window)
-            if esc:
-                add("critical", "GGUF chat template contains a Jinja sandbox escape: code execution when rendered",
-                    esc.group().decode("latin-1"))
-                break
+        esc = raw_template_escape(data)
+        if esc:
+            add("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)
     elif low.endswith(".onnx"):
         for m in ONNX_LOCATION.finditer(data):
             n = m.group(1)[0]
@@ -460,6 +496,18 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             norm = val.replace("\\", "/")
             if norm.startswith("/") or re.match(r"^[A-Za-z]:/", norm) or ".." in norm.split("/"):
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
+                break
+    # A tokenizer config's chat_template is rendered like GGUF metadata. The
+    # key is in the text literally or with \u escapes; JSON past
+    # MAX_TEMPLATE_JSON is searched raw, as GGUF is.
+    if low.endswith(".json") and (CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0):
+        if len(data) <= MAX_TEMPLATE_JSON:
+            found = [(f'"{n[:64]}" ' if n else "", template_escape(t)) for n, t in json_chat_templates(data)]
+        else:
+            found = [("", raw_template_escape(data))]
+        for tname, esc in found:
+            if esc:
+                add("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)
                 break
     return out
 
