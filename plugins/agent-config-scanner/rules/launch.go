@@ -2,7 +2,6 @@ package rules
 
 import (
 	"encoding/base64"
-	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -144,10 +143,21 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 			}
 		}
 	case "npm", "pnpm", "yarn", "bun":
-		// The subcommand is the first word that is not a flag: npm -y exec pkg.
-		if i := positional(args); i >= 0 {
-			if runner, ok := packageRunners[name+" "+args[i]]; ok {
-				return slices.Concat([]string{runner}, args[:i], args[i+1:]), name + " " + args[i], true
+		// The subcommand is the first word that is not a flag or a flag's
+		// value: npm -y exec pkg, npm --prefix /x exec pkg. Which flags take a
+		// value is not known here, so a word right after a flag without "="
+		// may be either; any other word ends the search (npm run x). The
+		// manager's own flags are dropped, so the runner's checks read the
+		// package as its first word.
+		for i, a := range args {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			if runner, ok := packageRunners[name+" "+a]; ok {
+				return append([]string{runner}, args[i+1:]...), name + " " + a, true
+			}
+			if i == 0 || !strings.HasPrefix(args[i-1], "-") || strings.Contains(args[i-1], "=") {
+				break
 			}
 		}
 	case "env":
