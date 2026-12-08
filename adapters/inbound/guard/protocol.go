@@ -1034,7 +1034,17 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		}
 		// What a lenient server would still read decides the format, so a
 		// malformed JSON-RPC body is refused and not inspected as text.
-		return formatOf(path, body, peekJSON(body)), nil, errMalformed
+		f := formatOf(path, body, peekJSON(body))
+		if lines, ok := ndjsonEvents(body); ok && f == FormatJSON && !rpc.on {
+			p, err := jsonLines(body, lines)
+			return f, p, err
+		}
+		// Anything else that starts like JSON is refused, as a reply is
+		// (B144): a lenient server reads a document from it (Go's
+		// json.Decoder and Jackson ignore what follows the first value,
+		// Python's json reads NaN), with fields that plain text would not
+		// show the guard (B59).
+		return f, nil, errMalformed
 	}
 	f := formatOf(path, body, doc)
 	if hasDuplicateKeys(body) {
@@ -1069,10 +1079,45 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		}
 	}
 	p := &parsed{format: f, doc: doc}
+	p.requestDoc(doc)
+	return p, p.ambiguousArgs()
+}
+
+// jsonLines reads a request body of JSON lines (NDJSON) on a route with no
+// JSON format, under every reading a server may give it (B59): each line
+// as a request document, since a reader may take only the first line (Go's
+// json.Decoder, Jackson) or every line, and the raw text. A line that
+// claims JSON-RPC is refused: its tool call would be read as generic JSON.
+// Nothing is written back, so a redaction blocks.
+func jsonLines(body []byte, lines [][]byte) (*parsed, error) {
+	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
+	for _, line := range lines {
+		doc, err := decodeJSON(line)
+		if err != nil {
+			return nil, err
+		}
+		if len(rpcClaims(doc)) > 0 {
+			return nil, errEnvelope
+		}
+		p.requestDoc(doc)
+	}
+	for i := range p.segments {
+		p.segments[i].set = nil
+	}
+	return p, p.ambiguousArgs()
+}
+
+// requestDoc reads one decoded request document into p.
+func (p *parsed) requestDoc(doc any) {
+	f := p.format
 	root := obj(doc)
 	if root != nil {
-		p.model, _ = str(root["model"])
-		p.stream, _ = root["stream"].(bool)
+		if p.model == "" {
+			p.model, _ = str(root["model"])
+		}
+		if stream, _ := root["stream"].(bool); stream {
+			p.stream = true
+		}
 	}
 	req := walkOpts{request: true, strict: f == FormatJSON}
 	switch f {
@@ -1134,7 +1179,6 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 		p.addReasoning(doc) // B208
 		p.walkRoot(doc, domain.DirectionPrompt, "", req)
 	}
-	return p, p.ambiguousArgs()
 }
 
 // walkRoot walks a decoded document. A document that is one JSON string is
