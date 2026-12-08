@@ -186,7 +186,7 @@ func TestActivityTimeline(t *testing.T) {
 	clk := fakes.Clock{T: qat}
 	log := &app.DecisionLog{Publisher: st, Clock: clk, IDs: &fakes.IDGen{}}
 	plans := &app.PlanRegistry{Store: &fakes.Plans{}, Clock: clk, Decisions: log}
-	approvals := &app.ApproveToolCalls{Store: &memApprovals{m: map[string]domain.Approval{}}, Clock: clk, IDs: &fakes.IDGen{}, Decisions: log}
+	approvals := &app.ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clk, IDs: &fakes.IDGen{}, Decisions: log}
 	grants := &app.GrantLedger{Clock: clk, IDs: &fakes.IDGen{}, Decisions: log}
 	quar := &app.Quarantines{Clock: clk, Decisions: log}
 	agent := "spiffe://acme/ns/support/sa/bot"
@@ -229,31 +229,4 @@ func TestActivityTimeline(t *testing.T) {
 	if strings.Contains(string(raw), "secret-recipient") || !strings.Contains(string(raw), "sha256:") {
 		t.Fatal("exports carry the argument digest, never the values")
 	}
-}
-
-type memApprovals struct{ m map[string]domain.Approval }
-
-func (s *memApprovals) Create(_ context.Context, a domain.Approval) error { s.m[a.ID] = a; return nil }
-func (s *memApprovals) Get(_ context.Context, id string) (domain.Approval, bool, error) {
-	a, ok := s.m[id]
-	return a, ok, nil
-}
-func (s *memApprovals) Update(_ context.Context, a domain.Approval) error { s.m[a.ID] = a; return nil }
-func (s *memApprovals) FindByHash(_ context.Context, h string) ([]domain.Approval, error) {
-	var out []domain.Approval
-	for _, a := range s.m {
-		if a.CallHash == h {
-			out = append(out, a)
-		}
-	}
-	return out, nil
-}
-func (s *memApprovals) List(_ context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
-	var out []domain.Approval
-	for _, a := range s.m {
-		if st == "" || a.Status == st {
-			out = append(out, a)
-		}
-	}
-	return out, nil
 }

@@ -129,14 +129,43 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	return t, nil
 }
 
-// Create implements ports.ApprovalStore.
-func (s *Store) Create(ctx context.Context, a domain.Approval) error {
+// Create implements ports.ApprovalStore. Kubernetes has no transaction over
+// several objects, so a pending approval is checked against the agent's
+// approvals in the cache, created, then checked again against a listing
+// from the API server, which shows every racing request that created
+// first. A request refused by that second check withdraws its own resource
+// (B88): the cap is never exceeded, though racing requests at the cap may
+// all be refused, and of identical racing requests the older approval
+// stays. A withdrawal that fails leaves one approval over the cap until it
+// expires.
+func (s *Store) Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	a.Version = ""
 	t, err := fromApproval(a, s.Namespace)
 	if err != nil {
-		return err
+		return a, err
 	}
-	return conflict(s.Client.Create(ctx, t))
+	if got, err := s.admit(ctx, s.Client, a, now, perAgent); err != nil {
+		return got, err
+	}
+	if err := conflict(s.Client.Create(ctx, t)); err != nil {
+		return a, err
+	}
+	if got, err := s.admit(ctx, s.direct(), a, now, perAgent); err != nil {
+		_ = client.IgnoreNotFound(s.Client.Delete(ctx, t))
+		return got, err
+	}
+	return toApproval(t), nil
+}
+
+// admit applies ports.AdmitApproval to a's agent's approvals as r lists
+// them.
+func (s *Store) admit(ctx context.Context, r client.Reader, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
+	agents, err := s.approvals(ctx, r, func(o domain.Approval) bool { return o.Agent == a.Agent },
+		client.MatchingLabels{labelAgent: hashLabel(a.Agent)})
+	if err != nil {
+		return a, err
+	}
+	return ports.AdmitApproval(a, now, perAgent, agents)
 }
 
 // Get implements ports.ApprovalStore.

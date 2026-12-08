@@ -304,6 +304,12 @@ Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
   a `maxCalls` counter cannot be overspent by racing replicas; the loser gets
   `ErrConflict` and fails closed.
 - A lifted quarantine is read live, never from a lagging rendered copy.
+- A pending approval is admitted in one step by the rule every approval
+  store applies (`ports.AdmitApproval`, B88): no second pending approval
+  for one call, no more pending calls per agent than the cap. The memory
+  store holds its lock; the Kubernetes store creates, reads the agent's
+  approvals back from the API server and withdraws its own approval when a
+  replica raced it past the cap or to the same call.
 - `ToolApproval` resources are deleted only by the approval use case's
   prune (`ApproveToolCalls.sweep`, `Store.Prune`), which keeps a denial for
   at least the approval TTL so a retry of a denied call stays blocked;
