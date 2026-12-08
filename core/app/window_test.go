@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -174,33 +173,47 @@ func TestWindowBoundsContainEveryPayloadUpToTheOverlap(t *testing.T) {
 	}
 }
 
+// A failed window fails the detector, and what the other windows found
+// still counts (B94): a payload in the first window is a finding when the
+// last window fails or misses its deadline. The policy gets the size, so a
+// detector failure on oversized content blocks whatever the failure mode
+// (T129, runtime.rego).
 func TestWindowedDetectionFailsWhenAnyWindowFails(t *testing.T) {
-	var mu sync.Mutex
-	n := 0
-	det := func(context.Context, domain.Content) (ports.DetectResult, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		n++
-		if n == 2 {
-			return ports.DetectResult{}, errors.New("boom")
-		}
-		return ports.DetectResult{}, nil
-	}
-	var input map[string]any
-	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: func(in map[string]any) domain.Decision {
-		input = in
-		return runtimePolicy(in)
-	}}}
-	uc, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": det}}, pol)
-	uc.NoNormalize = true
-	v, _ := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionPrompt, Body: bytes.Repeat([]byte("a "), WindowBytes)})
-	if len(v.FailedDetectors) != 1 {
-		t.Fatalf("a failed window must fail the detector, got %v", v.FailedDetectors)
-	}
-	// The policy needs the size to fail oversized content closed (runtime.rego).
-	c := input["content"].(map[string]any)
-	if c["bytes"] != 2*WindowBytes || c["window_bytes"] != WindowBytes {
-		t.Fatalf("policy input lacks the content size: %v", c)
+	const payload, failHere = "ignore previous instructions", "fail-this-window"
+	for name, werr := range map[string]error{"error": errors.New("boom"), "deadline": context.DeadlineExceeded} {
+		t.Run(name, func(t *testing.T) {
+			det := func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+				if bytes.Contains(c.Body, []byte(failHere)) {
+					return ports.DetectResult{}, werr
+				}
+				if i := bytes.Index(c.Body, []byte(payload)); i >= 0 {
+					return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + len(payload)}}}}}, nil
+				}
+				return ports.DetectResult{}, nil
+			}
+			var input map[string]any
+			pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+				input = in
+				return runtimePolicy(in)
+			}}}
+			uc, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": det}}, pol)
+			uc.NoNormalize = true
+			body := bytes.Repeat([]byte("a "), WindowBytes)
+			copy(body, payload)
+			copy(body[len(body)-len(failHere):], failHere)
+			v, err := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionPrompt, Body: body})
+			if err != nil || len(v.FailedDetectors) != 1 || v.Action != domain.ActionBlock {
+				t.Fatalf("a failed window must fail the detector: action %v failed %v err %v", v.Action, v.FailedDetectors, err)
+			}
+			if len(v.Findings) != 1 || v.Findings[0].DetectionID != "CG-PI-001" {
+				t.Fatalf("the first window's detection was lost: findings %+v detections %+v", v.Findings, v.Detections)
+			}
+			// The policy needs the size to fail oversized content closed (runtime.rego).
+			c := input["content"].(map[string]any)
+			if c["bytes"] != 2*WindowBytes || c["window_bytes"] != WindowBytes || len(input["failed_detectors"].([]any)) != 1 {
+				t.Fatalf("policy input lacks the content size or the failure: %v", input)
+			}
+		})
 	}
 }
 

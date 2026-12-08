@@ -68,12 +68,13 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 // collectOutcomes gathers the detections of the detectors that answered,
 // the detectors that failed and the coverage gaps of those that answered
 // in part (ADR-0046). A detector with a gap is also failed, so the route's
-// failure mode applies, but its detections count, like a late answer's.
+// failure mode applies, but its detections count, like a late answer's and
+// those of the windows that answered when another failed (B94).
 func collectOutcomes(p domain.Profile, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
-			if !errors.Is(o.err, errLateAnswer) {
+			if !errors.Is(o.err, errLateAnswer) && !errors.Is(o.err, errWindowFailed) {
 				continue
 			}
 		}

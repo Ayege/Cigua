@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"unicode/utf8"
 
@@ -72,11 +74,19 @@ func deadlineFactor(n int) int {
 	return max(1, min(maxDeadlineFactor, (w+windowParallel-1)/windowParallel))
 }
 
+// errWindowFailed marks a windowed answer in which a window failed. The
+// detector failed: the failure mode applies, and content over one window
+// blocks whatever the mode (T129). What the other windows found still
+// counts, as for a late answer (B94): it can only make the verdict stricter.
+var errWindowFailed = errors.New("a window failed")
+
 // detectWindowed runs a detector over c window by window and merges the
 // detections per id (highest score wins; spans are shifted to body offsets).
-// Any failing window fails the detector: partial inspection is not reported
-// as a clean result. Coverage gaps (ADR-0046) merge too: skipped ranges
-// move to body offsets, and an id left unchecked in any window is unchecked.
+// Any failing window fails the detector (errWindowFailed): partial
+// inspection is not reported as a clean result, but the detections of the
+// other windows are returned with the error. Coverage gaps (ADR-0046) merge
+// too: skipped ranges move to body offsets, and an id left unchecked in any
+// window is unchecked.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
 	bounds := windowBounds(c.Body)
 	if len(bounds) == 1 {
@@ -104,10 +114,14 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 	}
 	wg.Wait()
 	var out ports.DetectResult
+	var failed error
 	idx := map[domain.DetectionID]int{}
 	for i, res := range results {
 		if errs[i] != nil {
-			return ports.DetectResult{}, errs[i]
+			if failed == nil {
+				failed = fmt.Errorf("%w (bytes %d-%d): %w", errWindowFailed, bounds[i][0], bounds[i][1], errs[i])
+			}
+			continue
 		}
 		out.Unchecked = unionIDs(out.Unchecked, res.Unchecked)
 		out.Uninspected = append(out.Uninspected, shiftUninspected(res.Uninspected, bounds[i][0])...)
@@ -130,5 +144,5 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 	}
 	// Per-window redacted bodies cannot be stitched back together; redaction
 	// of windowed content uses the merged spans.
-	return out, nil
+	return out, failed
 }
