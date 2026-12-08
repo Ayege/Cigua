@@ -249,7 +249,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	}
 	// The reply is bounded as received too, not only once decoded: an
 	// identity reply over the limit is refused like one that decodes past
-	// it (B64), and an adapter can stop reading at MaxBody.
+	// it (B64), and an adapter can stop reading past MaxReply.
 	if err := e.Decode.withDefaults().bound(len(body)); err != nil {
 		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, err)
 	}

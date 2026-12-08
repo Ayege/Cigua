@@ -55,10 +55,10 @@ func (l DecodeLimits) bound(n int) error {
 	return nil
 }
 
-// MaxBody is the largest reply Response inspects, as received or decoded
-// (Decode.MaxBytes). An adapter that buffers a reply reads at most one byte
-// more, so Response refuses a longer one before it is read whole (B64).
-func (e *Engine) MaxBody() int64 { return e.Decode.withDefaults().MaxBytes }
+// MaxReply is the largest reply Response inspects, as received or decoded
+// (Decode.MaxBytes). An adapter that buffers a reply need read only one byte
+// more: Response refuses a longer reply, so the rest is never read (B64).
+func (e *Engine) MaxReply() int64 { return e.Decode.withDefaults().MaxBytes }
 
 // Decoding errors. Each maps to an HTTP status in DecodeStatus.
 var (
