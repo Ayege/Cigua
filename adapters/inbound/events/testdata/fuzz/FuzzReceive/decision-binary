@@ -1,0 +1,5 @@
+go test fuzz v1
+string("application/json")
+string("dev.cigua.decision.v1")
+string("cigua/guard")
+[]byte("{\"ID\":\"d1\",\"Time\":\"2026-12-07T10:00:00Z\",\"Kind\":\"tool_call\",\"Action\":4,\"Tool\":\"delete_all\",\"Reasons\":[\"tool not allowed\"]}")

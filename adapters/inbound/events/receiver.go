@@ -115,7 +115,7 @@ func (rc *Receiver) scan(ctx context.Context, ev event) error {
 		Config  map[string]string `json:"config"`
 	}
 	if err := json.Unmarshal(ev.Data, &req); err != nil {
-		return err
+		return badEvent{err}
 	}
 	if req.Kind == "" {
 		req.Kind = "path"
@@ -132,7 +132,7 @@ func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
 	scanner := strings.TrimPrefix(ev.Source, "cigua/scanner/")
 	fs, err := pluginrt.ParseScannerOutput(append(ev.Data, '\n'), scanner, "", "")
 	if err != nil {
-		return err
+		return badEvent{err} // a retry reads the same bytes
 	}
 	now := time.Now()
 	for i := range fs {

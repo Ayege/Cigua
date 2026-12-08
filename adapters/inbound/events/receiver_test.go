@@ -47,3 +47,26 @@ func TestReceiver(t *testing.T) {
 		t.Fatal("unknown event type must be rejected")
 	}
 }
+
+// A malformed scan request or scanner output is a 400, as a malformed finding
+// or decision is: a 5xx makes the broker retry bytes that cannot change
+// (found with FuzzReceive, B263).
+func TestMalformedEventsAreNotRetried(t *testing.T) {
+	cat, _ := domain.NewCatalog(nil)
+	sa := &app.ScanArtifact{Scanners: &fakes.Scanners{}, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}, Policy: &fakes.Policy{}}
+	rc := &Receiver{Scan: sa, Publisher: &fakes.Publisher{}, Catalog: cat, IDs: &fakes.IDGen{}}
+	for _, c := range []struct{ name, ceType, body string }{
+		{"scan request that is not JSON", TypeScanRequested, `{"kind":`},
+		{"scan request with a wrong field type", TypeScanRequested, `{"kind":1}`},
+		{"scanner output that is not a finding", TypeScannerOutput, `[]`},
+		{"scanner output without a detection id", TypeScannerOutput, `{"message":"x"}`},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(c.body))
+		req.Header.Set("Ce-Type", c.ceType)
+		rec := httptest.NewRecorder()
+		rc.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", c.name, rec.Code)
+		}
+	}
+}

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("application/json")
+string("dev.cigua.finding.v1")
+string("cigua/guard")
+[]byte("{\"action\":\"Denied\",\"action_id\":2,\"activity_id\":1,\"activity_name\":\"Create\",\"category_name\":\"Findings\",\"category_uid\":2,\"class_name\":\"Detection Finding\",\"class_uid\":2004,\"confidence_score\":0,\"disposition\":\"Blocked\",\"disposition_id\":2,\"finding_info\":{\"analytic\":{\"name\":\"\",\"type\":\"Rule\",\"type_id\":1,\"uid\":\"CG-PI-001\"},\"desc\":\"ignore previous\",\"product\":{\"name\":\"Cigua\",\"vendor_name\":\"\",\"version\":\"\"},\"title\":\"\",\"types\":[\"\"],\"uid\":\"f1\"},\"message\":\"ignore previous\",\"metadata\":{\"product\":{\"name\":\"Cigua\",\"vendor_name\":\"\",\"version\":\"\"},\"uid\":\"f1\",\"version\":\"1.8.0\"},\"resources\":[{\"name\":\"\",\"type\":\"content\",\"uid\":\"route/chat\"}],\"severity\":\"High\",\"severity_id\":4,\"status\":\"New\",\"status_id\":1,\"time\":1796637600000,\"type_uid\":200401,\"unmapped\":{\"agent\":\"a\",\"cigua\":{\"action\":\"block\",\"agent\":\"a\",\"detection_id\":\"CG-PI-001\",\"source\":\"\"},\"cigua_action\":\"block\",\"cigua_source\":\"\"}}")

@@ -1,0 +1,5 @@
+go test fuzz v1
+string("application/json")
+string("dev.cigua.scanner.output.v1")
+string("cigua/scanner/pickle")
+[]byte("{\"detection_id\":\"CG-SC-001\",\"message\":\"os.system\",\"location\":\"m.pkl\",\"line\":3,\"severity\":\"critical\",\"attributes\":{\"member\":\"data.pkl\"}}\n{\"detection_id\":\"CG-SC-009\",\"message\":\"import builtins.set\",\"location\":\"m.pkl\",\"severity\":\"info\"}")
