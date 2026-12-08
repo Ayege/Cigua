@@ -438,10 +438,9 @@ func (q *Quarantines) expire(x expiry) {
 		cancel()
 		if err != nil {
 			q.failed("expire")
-			return
 		}
 		if !ok {
-			return
+			return // another replica ended it, it was renewed, or the store failed
 		}
 	}
 	until := x.e.Until.UTC().Format(time.RFC3339)

@@ -307,7 +307,8 @@ type QuarantineStore interface {
 	// Expire ends the quarantines of agent that are expired at now: the
 	// runtime one is deleted, one made by hand is kept for its owner to
 	// delete but no longer listed until its until changes. True when this
-	// call ended one (one replica wins, so one replica records the release).
+	// call ended one (one replica wins, so one replica records the release),
+	// even when it also returns the error of one it could not end.
 	Expire(ctx context.Context, agent string, now time.Time) (bool, error)
 	// List returns the quarantines, live and expired, except the hand-made
 	// ones Expire ended.

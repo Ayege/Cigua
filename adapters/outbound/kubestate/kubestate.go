@@ -271,8 +271,7 @@ func (s *Store) expireOwn(ctx context.Context, agent string, now time.Time) (boo
 	if err := s.direct().Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: name("q", agent)}, &r); err != nil {
 		return false, client.IgnoreNotFound(err)
 	}
-	until, err := time.Parse(time.RFC3339, r.Spec.Until)
-	if err != nil || now.Before(until) {
+	if !expired(&r, now) {
 		return false, nil // no end, or live again
 	}
 	rv := r.ResourceVersion
@@ -297,17 +296,10 @@ func (s *Store) markHandMade(ctx context.Context, agent string, now time.Time) (
 	marked := false
 	for i := range l.Items {
 		r := &l.Items[i]
-		if r.Spec.Agent != agent || own(r) || ended(r) {
+		if r.Spec.Agent != agent || own(r) || ended(r) || !expired(r, now) {
 			continue
 		}
-		until, err := time.Parse(time.RFC3339, r.Spec.Until)
-		if err != nil || now.Before(until) {
-			continue // no end, or live
-		}
-		if r.Annotations == nil {
-			r.Annotations = map[string]string{}
-		}
-		r.Annotations[annotationEnded] = r.Spec.Until
+		metav1.SetMetaDataAnnotation(&r.ObjectMeta, annotationEnded, r.Spec.Until)
 		if err := s.Client.Update(ctx, r); err != nil {
 			if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
 				continue // another replica was first, or its owner changed or deleted it
@@ -329,6 +321,21 @@ func ended(r *v1alpha1.AgentQuarantine) bool {
 	return r.Spec.Until != "" && r.Annotations[annotationEnded] == r.Spec.Until
 }
 
+// untilOf is r's spec.until; zero when it has none or it does not parse.
+func untilOf(r *v1alpha1.AgentQuarantine) time.Time {
+	t, err := time.Parse(time.RFC3339, r.Spec.Until)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// expired reports whether r has an until that now has reached.
+func expired(r *v1alpha1.AgentQuarantine, now time.Time) bool {
+	u := untilOf(r)
+	return !u.IsZero() && !now.Before(u)
+}
+
 // ListQuarantines returns every AgentQuarantine in the namespace, including
 // hand-made ones, except those whose end Expire recorded
 // (ports.QuarantineStore.List via QuarantineStore()). Source is "api" for
@@ -340,25 +347,21 @@ func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error
 		return nil, err
 	}
 	out := make([]domain.Quarantine, 0, len(l.Items))
-	for _, r := range l.Items {
-		if !own(&r) && ended(&r) {
+	for i := range l.Items {
+		r := &l.Items[i]
+		if !own(r) && ended(r) {
 			continue
 		}
 		q := domain.Quarantine{Agent: r.Spec.Agent, Reason: r.Spec.Reason, By: r.Annotations[annotationBy],
-			Since: r.CreationTimestamp.Time, Source: "crd"}
+			Since: r.CreationTimestamp.Time, Until: untilOf(r), Source: "crd"}
 		if at, err := time.Parse(time.RFC3339Nano, r.Annotations[annotationAt]); err == nil {
 			q.Since = at
 		}
-		if own(&r) {
+		if own(r) {
 			q.Source = "api"
 		}
 		if q.By == "" {
 			q.By = "AgentQuarantine " + r.Name
-		}
-		if r.Spec.Until != "" {
-			if t, err := time.Parse(time.RFC3339, r.Spec.Until); err == nil {
-				q.Until = t
-			}
 		}
 		out = append(out, q)
 	}

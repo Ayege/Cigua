@@ -123,11 +123,12 @@ the chart).
   the latest one in the `cigua.dev/quarantined-at` annotation, and the
   listed `since` comes from it (B83).
 - The end of a hand-made `AgentQuarantine` (`spec.until`) is recorded once,
-  like a runtime one (B81). The guard does not delete it: whoever made it
-  owns it. `QuarantineStore.Expire` marks it instead, with the
-  `cigua.dev/expiry-recorded` annotation set to the `until` that ended, by
-  an update at the resourceVersion it read, so one replica wins and records
-  the release. The store's list leaves a marked resource out until its
-  owner sets another `until`. In memory state (`AgentQuarantine` read from
-  the rendered config) the guard records the ends that fall after it
-  started.
+  like a runtime one (B81). As the 2026-12-03 amendment says, the guard
+  does not delete it: whoever made it owns it. `QuarantineStore.Expire`
+  still deletes only the entries the guard wrote; a hand-made one it marks
+  with the `cigua.dev/expiry-recorded` annotation set to the `until` that
+  ended, by an update at the resourceVersion it read, so one replica wins
+  and records the release. The store's list leaves a marked resource out
+  until its owner sets another `until`. In memory state (`AgentQuarantine`
+  read from the rendered config) the guard records the ends that fall
+  after it started.
