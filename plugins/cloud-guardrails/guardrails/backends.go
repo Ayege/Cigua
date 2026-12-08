@@ -10,7 +10,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
@@ -76,16 +75,33 @@ func (e bedrockEntry) msg(what string) string {
 	return what + " (" + strings.ToLower(e.Action) + ")"
 }
 
-// Check implements Backend. Detections come from the assessments; text the
-// guardrail did not assess is an error, never a clean result.
+// Check implements Backend. The text goes out in overlapping chunks; with a
+// grounding source each chunk carries it, and holds at most what contextual
+// grounding takes as a response.
 func (b *Bedrock) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
-	source := "INPUT"
+	source, grounding, size := "INPUT", "", chunkChars
 	if isOutput(in.Direction) {
 		source = "OUTPUT"
+		if in.Grounding != "" {
+			grounding, size = in.Grounding, bedrockGroundedChars
+		}
 	}
-	content := []any{map[string]any{"text": map[string]any{"text": in.Text, "qualifiers": []string{"guard_content"}}}}
-	if in.Grounding != "" && source == "OUTPUT" {
-		content = append(content, map[string]any{"text": map[string]any{"text": in.Grounding, "qualifiers": []string{"grounding_source"}}})
+	calls, err := perChunk(in.Text, size, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+		return b.apply(ctx, in.Direction, source, part, grounding)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return collect(ctx, calls)
+}
+
+// apply asks the guardrail about one chunk. Detections come from the
+// assessments; text the guardrail did not assess is an error, never a clean
+// result.
+func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, text, grounding string) ([]*pluginv1.Detection, error) {
+	content := []any{map[string]any{"text": map[string]any{"text": text, "qualifiers": []string{"guard_content"}}}}
+	if grounding != "" {
+		content = append(content, map[string]any{"text": map[string]any{"text": grounding, "qualifiers": []string{"grounding_source"}}})
 	}
 	u := strings.TrimRight(b.Endpoint, "/") + "/guardrail/" + url.PathEscape(b.ID) + "/version/" + url.PathEscape(b.Version) + "/apply"
 	now := time.Now
@@ -142,7 +158,7 @@ func (b *Bedrock) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, e
 	for _, a := range r.Assessments {
 		add(a.ContentPolicy.Filters, func(e bedrockEntry) (string, float64, string) {
 			if e.Type == "PROMPT_ATTACK" {
-				return injectionID(in.Direction), confidence(e.Confidence), "prompt attack"
+				return injectionID(dir), confidence(e.Confidence), "prompt attack"
 			}
 			return idToxic, confidence(e.Confidence), strings.ToLower(e.Type)
 		})
@@ -192,56 +208,21 @@ func (*Azure) Name() string { return "azure" }
 // IDs implements Backend.
 func (*Azure) IDs() []string { return []string{idInjection, idIndirect, idToxic} }
 
-// azureChars is the documented limit of one request: 10k characters for
-// text analysis, for a Prompt Shields prompt and for its documents together.
-const azureChars = 10000
-
 // Check implements Backend. The text goes out in overlapping chunks, a
 // bounded number at a time; what was found is kept when a request fails.
 func (a *Azure) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
-	parts, err := capped(in.Text, azureChars)
+	requests := []func(context.Context, string) ([]*pluginv1.Detection, error){a.analyze}
+	// System instructions are trusted: Prompt Shields would read them as an attack.
+	if !isOutput(in.Direction) && in.Role != "system" {
+		requests = append(requests, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+			return a.shieldPrompt(ctx, part, in)
+		})
+	}
+	calls, err := perChunk(in.Text, chunkChars, requests...)
 	if err != nil {
 		return nil, err
 	}
-	var (
-		mu     sync.Mutex
-		attack bool
-		worst  int
-		cat    string
-		calls  []func(context.Context) error
-	)
-	// System instructions are trusted: Prompt Shields would read them as an attack.
-	shield := !isOutput(in.Direction) && in.Role != "system"
-	for _, part := range parts {
-		if shield {
-			calls = append(calls, func(ctx context.Context) error {
-				hit, err := a.shieldPrompt(ctx, part, in.thirdParty())
-				mu.Lock()
-				attack = attack || hit
-				mu.Unlock()
-				return err
-			})
-		}
-		calls = append(calls, func(ctx context.Context) error {
-			severity, category, err := a.analyze(ctx, part)
-			mu.Lock()
-			if severity > worst {
-				worst, cat = severity, category
-			}
-			mu.Unlock()
-			return err
-		})
-	}
-	err = fanOut(ctx, calls)
-	var out []*pluginv1.Detection
-	if attack {
-		out = append(out, det("azure", injectionID(in.Direction), 0.9, "prompt shields: attack detected"))
-	}
-	if worst > 0 {
-		// Severity 0, 2, 4, 6: 2 is "low", reported below a 0.5 threshold.
-		out = append(out, det("azure", idToxic, float64(worst)/6, fmt.Sprintf("%s severity %d", strings.ToLower(cat), worst)))
-	}
-	return out, err
+	return collect(ctx, calls)
 }
 
 func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
@@ -251,14 +232,15 @@ func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
 
 // shieldPrompt asks Prompt Shields about one chunk: content a tool or a
 // retrieval returned is a document, anything else the user prompt.
-func (a *Azure) shieldPrompt(ctx context.Context, text string, document bool) (bool, error) {
+func (a *Azure) shieldPrompt(ctx context.Context, text string, in Input) ([]*pluginv1.Detection, error) {
+	document := in.thirdParty()
 	body := map[string]any{"userPrompt": text, "documents": []string{}}
 	if document {
 		body = map[string]any{"userPrompt": "", "documents": []string{text}}
 	}
 	raw, err := a.post(ctx, "shieldPrompt", body)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	var r struct {
 		UserPromptAnalysis struct {
@@ -269,23 +251,26 @@ func (a *Azure) shieldPrompt(ctx context.Context, text string, document bool) (b
 		} `json:"documentsAnalysis"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		return false, fmt.Errorf("decode shieldPrompt: %w", err)
+		return nil, fmt.Errorf("decode shieldPrompt: %w", err)
+	}
+	if document && len(r.DocumentsAnalysis) == 0 {
+		err = errors.New("shieldPrompt: no analysis for the document")
 	}
 	hit := r.UserPromptAnalysis.AttackDetected
 	for _, d := range r.DocumentsAnalysis {
 		hit = hit || d.AttackDetected
 	}
-	if document && len(r.DocumentsAnalysis) == 0 {
-		return hit, errors.New("shieldPrompt: no analysis for the document")
+	if !hit {
+		return nil, err
 	}
-	return hit, nil
+	return []*pluginv1.Detection{det("azure", injectionID(in.Direction), 0.9, "prompt shields: attack detected")}, err
 }
 
-// analyze returns the worst harm category of one chunk.
-func (a *Azure) analyze(ctx context.Context, text string) (worst int, cat string, err error) {
+// analyze reports the worst harm category of one chunk.
+func (a *Azure) analyze(ctx context.Context, text string) ([]*pluginv1.Detection, error) {
 	raw, err := a.post(ctx, "analyze", map[string]any{"text": text, "outputType": "FourSeverityLevels"})
 	if err != nil {
-		return 0, "", err
+		return nil, err
 	}
 	var r struct {
 		CategoriesAnalysis []struct {
@@ -294,17 +279,22 @@ func (a *Azure) analyze(ctx context.Context, text string) (worst int, cat string
 		} `json:"categoriesAnalysis"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		return 0, "", fmt.Errorf("decode analyze: %w", err)
+		return nil, fmt.Errorf("decode analyze: %w", err)
 	}
 	if len(r.CategoriesAnalysis) == 0 {
-		return 0, "", errors.New("analyze: no category analysis in the reply")
+		return nil, errors.New("analyze: no category analysis in the reply")
 	}
+	worst, cat := 0, ""
 	for _, ca := range r.CategoriesAnalysis {
 		if ca.Severity > worst {
 			worst, cat = ca.Severity, ca.Category
 		}
 	}
-	return worst, cat, nil
+	if worst == 0 {
+		return nil, nil
+	}
+	// Severity 0, 2, 4, 6: 2 is "low", reported below a 0.5 threshold.
+	return []*pluginv1.Detection{det("azure", idToxic, float64(worst)/6, fmt.Sprintf("%s severity %d", strings.ToLower(cat), worst))}, nil
 }
 
 // --------------------------------------------------- Google Model Armor
@@ -413,16 +403,28 @@ func armorFilters(raw json.RawMessage) (map[string]armorFilter, error) {
 	return out, nil
 }
 
-// Check implements Backend. A filter that did not run or an invocation that
-// is not a success is an error, never a clean result.
+// Check implements Backend. The text goes out in overlapping chunks, each
+// well within the filters' token limits.
 func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
 	tok, err := m.Token()
 	if err != nil {
 		return nil, err
 	}
-	verb, body := "sanitizeUserPrompt", map[string]any{"userPromptData": map[string]string{"text": in.Text}}
-	if isOutput(in.Direction) {
-		verb, body = "sanitizeModelResponse", map[string]any{"modelResponseData": map[string]string{"text": in.Text}}
+	calls, err := perChunk(in.Text, chunkChars, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+		return m.sanitize(ctx, tok, in.Direction, part)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return collect(ctx, calls)
+}
+
+// sanitize asks the template about one chunk. A filter that did not run or
+// an invocation that is not a success is an error, never a clean result.
+func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Direction, text string) ([]*pluginv1.Detection, error) {
+	verb, body := "sanitizeUserPrompt", map[string]any{"userPromptData": map[string]string{"text": text}}
+	if isOutput(dir) {
+		verb, body = "sanitizeModelResponse", map[string]any{"modelResponseData": map[string]string{"text": text}}
 	}
 	raw, err := m.limit.postJSON(ctx, strings.TrimRight(m.Endpoint, "/")+"/v1/"+m.Template+":"+verb, body, map[string]string{"Authorization": "Bearer " + tok}, nil)
 	if err != nil {
@@ -471,7 +473,7 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 	for _, name := range names {
 		f := filters[name]
 		if read(name, f.PI) {
-			out = append(out, det("modelarmor", injectionID(in.Direction), confidence(f.PI.ConfidenceLevel), "prompt injection or jailbreak"))
+			out = append(out, det("modelarmor", injectionID(dir), confidence(f.PI.ConfidenceLevel), "prompt injection or jailbreak"))
 		}
 		if read(name, f.URI) {
 			out = append(out, det("modelarmor", idURL, 0.9, "malicious URI"))
@@ -540,46 +542,21 @@ func (*OpenAIModeration) Name() string { return "openai" }
 // IDs implements Backend.
 func (*OpenAIModeration) IDs() []string { return []string{idToxic} }
 
-// openAIChars is the chunk size for moderation input. The API documents no
-// limit, and long inputs are throttled, so it follows the other services.
-const openAIChars = 10000
-
 // Check implements Backend: the highest category score over the chunks.
 func (o *OpenAIModeration) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
-	parts, err := capped(in.Text, openAIChars)
+	calls, err := perChunk(in.Text, chunkChars, o.moderate)
 	if err != nil {
 		return nil, err
 	}
-	var (
-		mu   sync.Mutex
-		best float64
-		cat  string
-	)
-	calls := make([]func(context.Context) error, len(parts))
-	for i, part := range parts {
-		calls[i] = func(ctx context.Context) error {
-			score, category, err := o.moderate(ctx, part)
-			mu.Lock()
-			if score > best {
-				best, cat = score, category
-			}
-			mu.Unlock()
-			return err
-		}
-	}
-	err = fanOut(ctx, calls)
-	if best < 0.1 {
-		return nil, err
-	}
-	return []*pluginv1.Detection{det("openai", idToxic, best, cat)}, err
+	return collect(ctx, calls)
 }
 
-// moderate returns the highest category score of one chunk.
-func (o *OpenAIModeration) moderate(ctx context.Context, text string) (best float64, cat string, err error) {
+// moderate reports the highest category score of one chunk, from 0.1.
+func (o *OpenAIModeration) moderate(ctx context.Context, text string) ([]*pluginv1.Detection, error) {
 	raw, err := o.limit.postJSON(ctx, strings.TrimRight(o.BaseURL, "/")+"/moderations", map[string]any{"model": o.Model, "input": text},
 		map[string]string{"Authorization": "Bearer " + o.Key}, nil)
 	if err != nil {
-		return 0, "", err
+		return nil, err
 	}
 	var r struct {
 		Results []struct {
@@ -587,11 +564,12 @@ func (o *OpenAIModeration) moderate(ctx context.Context, text string) (best floa
 		} `json:"results"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		return 0, "", fmt.Errorf("decode: %w", err)
+		return nil, fmt.Errorf("decode: %w", err)
 	}
 	if len(r.Results) == 0 {
-		return 0, "", errors.New("no moderation result in the reply")
+		return nil, errors.New("no moderation result in the reply")
 	}
+	best, cat := 0.0, ""
 	for _, res := range r.Results {
 		for k, v := range res.Scores {
 			if v > best {
@@ -599,5 +577,8 @@ func (o *OpenAIModeration) moderate(ctx context.Context, text string) (best floa
 			}
 		}
 	}
-	return best, cat, nil
+	if best < 0.1 {
+		return nil, nil
+	}
+	return []*pluginv1.Detection{det("openai", idToxic, best, cat)}, nil
 }

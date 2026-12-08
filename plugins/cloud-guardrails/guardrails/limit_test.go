@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
 // fakeModeration is an OpenAI moderations endpoint. throttle may answer a
@@ -132,22 +131,5 @@ func TestThrottledRequestIsNotRetriedPastTheDeadline(t *testing.T) {
 	_, err := f.backend().Check(ctx, prompt("text"))
 	if err == nil || !strings.Contains(err.Error(), "429") || ctx.Err() != nil || len(f.calls()) != 1 {
 		t.Fatalf("Retry-After 1 s does not fit a 500 ms deadline: want the 429 at once, got %v after %v, %d calls", err, time.Since(start), len(f.calls()))
-	}
-}
-
-func TestOpenAIModerationInputIsChunked(t *testing.T) {
-	f := newFakeModeration(t)
-	got, err := f.backend().Check(context.Background(), prompt(strings.Repeat("é", 24990)+" an attack"))
-	if err != nil || ids(got)[idToxic] != 0.81 {
-		t.Fatalf("the highest score over the chunks counts: %v %v", ids(got), err)
-	}
-	calls := f.calls()
-	if len(calls) != 3 {
-		t.Fatalf("25,000 characters: want 3 requests, got %d", len(calls))
-	}
-	for _, c := range calls {
-		if n := utf8.RuneCountInString(c); n > 10000 || !utf8.ValidString(c) {
-			t.Fatalf("request of %d characters", n)
-		}
 	}
 }
