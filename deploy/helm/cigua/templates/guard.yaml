@@ -23,6 +23,23 @@
 {{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
 {{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
 {{- end }}
+{{- $audit := .Values.guard.auditLog }}
+{{- $auditOn := or $audit.location $audit.volume }}
+{{- if and $audit.location $audit.volume }}
+{{- fail "guard.auditLog: set location (s3://) or volume, not both" }}
+{{- end }}
+{{- if and $audit.location (not (hasPrefix "s3://" $audit.location)) }}
+{{- fail "guard.auditLog.location must be s3://BUCKET/PREFIX?region=R (S3 Object Lock); for a directory, set guard.auditLog.volume" }}
+{{- end }}
+{{- if and $audit.location (not $audit.credentialsSecret) }}
+{{- fail "guard.auditLog.location on S3 needs guard.auditLog.credentialsSecret (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)" }}
+{{- end }}
+{{- if and (not $auditOn) (or $audit.keySecret $audit.rekor) }}
+{{- fail "guard.auditLog.keySecret needs guard.auditLog.location or guard.auditLog.volume" }}
+{{- end }}
+{{- if and $audit.rekor (not $audit.keySecret) }}
+{{- fail "guard.auditLog.rekor needs guard.auditLog.keySecret: only signed checkpoints are anchored" }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -87,6 +104,10 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: cigua-guard
+      {{- if $audit.volume }}
+      # The audit volume is written as the image's user.
+      securityContext: {fsGroup: 65532}
+      {{- end }}
       {{- include "cigua.spread" "cigua-guard" | nindent 6 }}
       containers:
         - name: guard
@@ -155,6 +176,18 @@ spec:
             {{- if .Values.guard.allowUnauthenticatedScanAPI }}
             - -allow-unauthenticated-scan-api
             {{- end }}
+            {{- if $auditOn }}
+            # Tamper-evident audit log, one hash chain per pod: on S3 the
+            # guard adds the pod name to the prefix (docs/compliance.md).
+            - {{ printf "-audit-log=%s" ($audit.location | default "/var/lib/cigua/audit/$(POD_NAME)") | quote }}
+            {{- if $audit.keySecret }}
+            - -audit-key=/var/run/cigua/audit-key/key
+            - -audit-checkpoint-every={{ $audit.checkpointEvery }}
+            {{- with $audit.rekor }}
+            - -rekor={{ . }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- if $pb.configMap }}
             - -policy-dir=/etc/cigua/policy
             {{- if $pb.publicKey }}
@@ -180,6 +213,18 @@ spec:
             {{- $sinkEnv | nindent 12 }}
             {{- else if .Values.store.enabled }}
             - {name: K_SINK, value: "http://cigua-store.{{ .Release.Namespace }}.svc/"}
+            {{- end }}
+            {{- if $auditOn }}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            {{- end }}
+            {{- with $audit.credentialsSecret }}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: AWS_ACCESS_KEY_ID}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: AWS_SECRET_ACCESS_KEY}}
+            - name: AWS_SESSION_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: AWS_SESSION_TOKEN, optional: true}}
             {{- end }}
           ports:
             - {name: extproc, containerPort: 9002}
@@ -209,6 +254,12 @@ spec:
             {{- end }}
             {{- if .Values.guard.sessionKeysSecret }}
             - {name: session-keys, mountPath: /var/run/cigua/session-keys, readOnly: true}
+            {{- end }}
+            {{- if $audit.volume }}
+            - {name: audit, mountPath: /var/lib/cigua/audit}
+            {{- end }}
+            {{- if $audit.keySecret }}
+            - {name: audit-key, mountPath: /var/run/cigua/audit-key, readOnly: true}
             {{- end }}
             {{- if eq $fs.backend "jetstream" }}
             - {name: flow-keys, mountPath: /var/run/cigua/flow-keys, readOnly: true}
@@ -248,6 +299,13 @@ spec:
         {{- end }}
         {{- if .Values.guard.sessionKeysSecret }}
         - {name: session-keys, secret: {secretName: {{ .Values.guard.sessionKeysSecret }}}}
+        {{- end }}
+        {{- with $audit.volume }}
+        - name: audit
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $audit.keySecret }}
+        - {name: audit-key, secret: {secretName: {{ . }}}}
         {{- end }}
         {{- if eq $fs.backend "jetstream" }}
         - {name: flow-keys, secret: {secretName: {{ $fs.hmacKeySecret }}}}

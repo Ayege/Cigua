@@ -289,7 +289,9 @@ counters are kept.
   - configuration: profiles, policies, campaigns, assets;
   - state: approvals, grants, quarantines.
 - **Audit log:** `--audit-log` writes a hash-chained log with signed
-  checkpoints (Phase 20). Ship it to WORM storage, and verify it with
+  checkpoints (Phase 20), one chain per guard pod; the chart sets it with
+  `guard.auditLog` ([compliance](compliance.md#audit-log)). Ship it to WORM
+  storage (an `s3://` location writes there directly), and verify it with
   `cigua compliance verify`.
 - **Threat-intel cache and scorecards:** these can be rebuilt with
   `cigua intel sync` and Bench. No backup is needed.

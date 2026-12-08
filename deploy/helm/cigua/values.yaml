@@ -187,6 +187,32 @@ guard:
   approverKeysSecret: ""
   # Serve the Scan API without keys. Not recommended.
   allowUnauthenticatedScanAPI: false
+  # Tamper-evident audit log (docs/compliance.md#audit-log), passed as
+  # -audit-log: every approval, grant and quarantine changed through the Scan
+  # API is recorded, and a change that cannot be recorded is refused. Off
+  # while location and volume are both empty. One hash chain per pod, so
+  # replicas never race; a pod started by a rollout starts a new chain.
+  auditLog:
+    # s3://BUCKET/PREFIX?region=R[&endpoint=URL][&path-style=true][&retention=DAYS]:
+    # S3 Object Lock in compliance mode (WORM). Each pod writes under
+    # PREFIX/<pod name>/. credentialsSecret holds AWS_ACCESS_KEY_ID,
+    # AWS_SECRET_ACCESS_KEY and, optionally, AWS_SESSION_TOKEN. S3 is reached
+    # on 443, open while networkPolicy.apiServerTo is empty; when you narrow
+    # it, add the S3 endpoint (and rekor) to networkPolicy.egressTo.
+    location: ""
+    credentialsSecret: ""
+    # Or a volume, mounted at /var/lib/cigua/audit; each pod writes
+    # /var/lib/cigua/audit/<pod name>/. Use a PersistentVolumeClaim,
+    # ReadWriteMany with more than one replica, e.g.
+    # {persistentVolumeClaim: {claimName: cigua-audit}}. A file log can still
+    # be truncated after its last checkpoint; S3 Object Lock cannot.
+    volume: {}
+    # Secret with key "key": the private key PEM (`cigua keygen`) that signs a
+    # checkpoint every checkpointEvery when the log grew. Without signed
+    # checkpoints anyone who can write the log can rewrite the whole chain.
+    keySecret: ""
+    checkpointEvery: 5m
+    rekor: ""          # Rekor URL: anchor every signed checkpoint (needs keySecret)
   # With broker.enabled: routes whose upstream credential the guard injects
   # (the agent never holds it). Example: [{route: crm, audience: api.crm.example}]
   credentialRoutes: []

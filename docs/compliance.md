@@ -154,6 +154,32 @@ number and per-pod logs ship straight to WORM storage. With
 `-audit-checkpoint-every` (default 5 minutes) when the log grew, and with
 `-rekor URL` anchors it.
 
+**In the chart** `guard.auditLog` turns it on (B216). Each pod keeps its own
+chain, so replicas never race; a pod that a rollout replaces leaves its
+chain behind and its successor starts a new one. Verify each chain on its own.
+
+| Value | What the guard gets |
+|---|---|
+| `location: s3://BUCKET/PREFIX?region=R` and `credentialsSecret` | `-audit-log` as given; the guard writes under `PREFIX/<pod name>/`. The Secret holds `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and optionally `AWS_SESSION_TOKEN` |
+| `volume` (a PersistentVolumeClaim; ReadWriteMany with more than one replica) | `-audit-log=/var/lib/cigua/audit/<pod name>`, the volume written as the image user (`fsGroup: 65532`) |
+| `keySecret` (key `key`: the private key from `cigua keygen`), `checkpointEvery` | `-audit-key`, `-audit-checkpoint-every` (default 5m) |
+| `rekor` | `-rekor`; needs `keySecret` |
+
+```sh
+kubectl -n cigua-system create secret generic cigua-audit-key --from-file=key=signer.key
+helm upgrade cigua deploy/helm/cigua --set guard.auditLog.keySecret=cigua-audit-key \
+  --set guard.auditLog.location='s3://audit-bucket/cigua/prod?region=eu-west-1' \
+  --set guard.auditLog.credentialsSecret=cigua-audit-s3
+cigua audit verify --log 's3://audit-bucket/cigua/prod/<pod name>?region=eu-west-1' --key signer.pub
+```
+
+Set `location` or `volume`, not both; a directory `location` is refused
+because the guard's root filesystem is read-only. Without `keySecret` the
+log has no signed checkpoints, so anyone who can write it can rewrite the
+whole chain: set a key. S3 and Rekor are reached on port 443, which the
+guard's NetworkPolicy allows while `guard.networkPolicy.apiServerTo` is
+empty; when you narrow it, add them to `guard.networkPolicy.egressTo`.
+
 ## Try it
 
 ```sh
