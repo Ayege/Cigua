@@ -119,3 +119,4 @@ jobs:
       - run: hack/chart-flow-store-test.sh
       - run: hack/chart-views-test.sh
       - run: hack/chart-sink-test.sh
+      - run: hack/chart-audit-log-test.sh
