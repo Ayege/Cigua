@@ -5,6 +5,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (docs cleanup, 2026-12-08)
+
+- `make ci` runs `actions-test` (the installer and CI template tests in
+  `actions/tests`), so an installer edit that leaves the templates' pinned
+  SHA-256 stale fails CI instead of failing closed for users.
+- The editing notes left at the end of `docs/architecture.md` by the
+  Phase 11 pre-production review are gone. What they said is now prose in
+  the pages they were meant for, checked against the current code:
+  - `docs/runtime-guard.md`: format detection, the strict JSON-RPC
+    envelope, stream limits and metric labels.
+  - `docs/providers.md`: Bedrock and Gemini decoding, and the red-team
+    exit codes.
+  - `docs/red-teaming.md`: the target, gate and scheduled-campaign rows.
+  - `docs/integrations.md`: alert delivery, cloud guardrail failures, SDK
+    `fail_open` and the authenticated SIEM sink.
+  - `docs/agent-security.md`: an expired approval is 410.
+  - architecture Contracts: optional port capabilities, port errors and
+    alert state.
+  - An ADR-0027 amendment (runtime quarantines) and an ADR-0037 amendment
+    (the installer checksum and signature are both required).
+  Notes that later work made outdated were not copied.
+- Two older entries below are corrected: an expired approval is refused
+  with 410, not 409, and the installer's cosign signature check is
+  mandatory, not optional.
+
 ### Fixed (scanners, CLI and tooling, 2026-12-07)
 
 - The agent-config scanner unwraps PowerShell `-EncodedCommand` (base64
