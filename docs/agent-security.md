@@ -57,7 +57,9 @@ Reduce them without weakening the rule:
 - list your own domains and partners in `flow.egressDestinations`.
   Destinations are read as URL clients read them (WHATWG and RFC 3986, B156):
   `https://a.com,@b.com` goes to `b.com`, and `https:\\b.com`, `//b.com`,
-  bare IPv4 addresses and `name.anytld/path` are destinations too. Only
+  bare IPv4 addresses and `name.anytld/path` are destinations too. An
+  address on the list matches in any spelling browsers accept (`127.1`,
+  `0x7f000001`, `2130706433` are `127.0.0.1`; B331). Only
   plain ASCII names and IP addresses can match the list: the guard does not
   convert internationalized names, so a host written in Unicode is always
   off it (list the `xn--` form, which matches URLs written that way);

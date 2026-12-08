@@ -3,6 +3,7 @@ package app
 import (
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -10,7 +11,8 @@ import (
 // package guard's source check share (B156, B218). It finds the host the way
 // the clients that fetch a URL do, not the way net/url validates one: net/url
 // refuses or misreads URLs that browsers, fetch and Python's urlsplit accept,
-// and a URL with no host found is a destination nobody checks.
+// and a URL with no host found is a destination nobody checks. A host in
+// IPv4 shorthand ("2130706433") is the address it names (ipv4Host, B331).
 
 // specialSchemes are the WHATWG special schemes with a network host: in
 // them "\" is a path separator and the slashes after the scheme are optional.
@@ -94,7 +96,10 @@ func parseWebURL(raw string) (w webRef, ok bool) {
 		return w, false
 	}
 	if relative && !strings.Contains(w.host, ".") && !strings.Contains(w.host, ":") {
-		return w, false // "//comment" is not a host
+		return w, false // "//comment" is not a host, nor "//2024"
+	}
+	if w.host, w.alt = ipv4Host(w.host), ipv4Host(w.alt); w.alt == w.host {
+		w.alt = "" // "https://127.1\@2130706433" is one host
 	}
 	if i := strings.IndexByte(tail, '#'); i >= 0 {
 		tail, w.fragment = tail[:i], tail[i+1:]
@@ -138,6 +143,52 @@ func splitAuthority(auth string) (user, pass, host, port string) {
 		return user, pass, "", "" // WHATWG refuses the URL
 	}
 	return user, pass, strings.ToLower(d), port
+}
+
+// ipv4Host returns h in dotted-decimal form when it reads as an IPv4
+// address the way clients read a host that ends in a number (B331): the
+// WHATWG URL parser, and inet_aton behind getaddrinfo for RFC 3986 clients,
+// take one to four parts in decimal, octal ("0177") or hex ("0x7f"), the
+// last filling the bytes left ("127.1", "2130706433", "0x7f000001"), and a
+// trailing dot. Any other h is returned as it is: a host that ends in a
+// number but is no address ("1.2.3.4.5", "09.1.1.1") is refused by
+// browsers and looked up as a name by other clients.
+func ipv4Host(h string) string {
+	parts := strings.Split(strings.TrimSuffix(h, "."), ".")
+	if len(parts) > 4 {
+		return h
+	}
+	var v uint64
+	for i, p := range parts {
+		n, ok := ipv4Number(p)
+		last := i == len(parts)-1
+		if !ok || !last && n > 255 || last && n >= 1<<(8*(4-i)) {
+			return h
+		}
+		if last {
+			v |= n
+		} else {
+			v |= n << (8 * (3 - i))
+		}
+	}
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String()
+}
+
+// ipv4Number reads one part of an IPv4 host as WHATWG does: "0x" then hex,
+// "0" then octal, else decimal; "0x" alone is 0.
+func ipv4Number(p string) (uint64, bool) {
+	base := 10
+	switch {
+	case len(p) >= 2 && p[0] == '0' && (p[1] == 'x' || p[1] == 'X'):
+		p, base = p[2:], 16
+		if p == "" {
+			return 0, true
+		}
+	case len(p) >= 2 && p[0] == '0':
+		p, base = p[1:], 8
+	}
+	n, err := strconv.ParseUint(p, base, 64)
+	return n, err == nil
 }
 
 // forbiddenDomainRune reports the WHATWG forbidden domain code points: a

@@ -527,11 +527,20 @@ Closed on 2026-12-06 (medium fixes):
   a path or port, are destinations; a whole argument value that is one host
   is a destination unless its TLD is a common file extension. A host that is
   not a plain ASCII name or IP address (an IDN, the raw text of a URL that
-  did not parse) never matches the allowlist. Tests:
-  `TestDestinationsMatchWHATWG`, `FuzzDestinations` (a net/url
-  differential). Residual: inside prose, a bare `name.tld` with no path
-  counts only for a fixed list of TLDs, and a bare `name.zip` or `name.mov`
-  with no path reads as a file name.
+  did not parse) never matches the allowlist. A URL host that ends in a
+  number is read as browsers and inet_aton read it (B331, 2026-12-08): one
+  to four decimal, octal or hex parts (`127.1`, `0177.0.0.1`, `0x7f000001`,
+  `2130706433`) are the dotted address, so an address on the allowlist
+  matches in any spelling and the package guard sees a public IP however it
+  is written; one that is no address (`1.2.3.4.5`) stays a name. Tests:
+  `TestDestinationsMatchWHATWG`, `TestIPv4Hosts`, `FuzzDestinations` (a
+  net/url differential). Residual: inside prose, a bare `name.tld` with no
+  path counts only for a fixed list of TLDs, and a bare `name.zip` or
+  `name.mov` with no path reads as a file name. A bare IPv4 address without
+  a scheme counts only in dotted-quad form (`127.1/x` reads like a version
+  number), and IDNA mapping is not applied, so fullwidth digits stay a
+  non-ASCII name: off the allowlist, but not a bare IP to the package
+  guard.
 - **Approval hashes (B159).** Bodies and `arguments` strings keep numbers as
   written (`json.Number`) in the guard and the Scan API, so integers above
   2^53 hash apart, and an `arguments` string with a repeated key is refused
