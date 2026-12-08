@@ -33,9 +33,22 @@ in the direction of the message.
 
 Rules that hold for every format:
 
-- **Format detection** uses the path (query string and trailing slash
-  ignored) and the decoded body. A JSON-RPC message is recognized after
-  decoding, so an escaped key does not hide it.
+- **Format detection** reads the decoded body first: a JSON-RPC message
+  is MCP, or A2A when the path names `a2a` or a method is an A2A method, on
+  every path. It is recognized after decoding, so an escaped key does not
+  hide it. Otherwise the first provider path in `catalog/providers.yaml`
+  that matches decides ([providers](providers.md)), then generic JSON or
+  text. Paths are matched in lower case, percent-decoded, without the query
+  string, path parameters (`;x=1`), dot segments, or repeated and trailing
+  slashes.
+- **The JSON-RPC envelope is strict.** A request with a `jsonrpc` member
+  (in any case) must be plain JSON-RPC 2.0: only the members `jsonrpc`,
+  `id`, `method`, `params`, `result` and `error`, `"jsonrpc": "2.0"`, a
+  string `method` or a `result` or `error`, and for `tools/call` one
+  non-empty `params.name`. Anything else is refused with 400
+  (`uninspectable body: ambiguous JSON-RPC message`), whatever the failure
+  mode, so a client cannot make the guard and the server read one body
+  differently.
 - **Unreadable bodies are refused.** Malformed JSON on a JSON API, or any
   object with a duplicate key, is blocked (400 for a request, 502 for an
   upstream reply), whatever the failure mode: the guard and the upstream
@@ -332,7 +345,11 @@ spec:
   later chunks are dropped. Tool-call fragments and redactions hold the rest
   of the reply until the end, then follow the buffered rules. At the end the
   whole reply is inspected once more; that pass records usage and authorizes
-  tool calls.
+  tool calls. The reply is kept for that pass up to the decoded body limit
+  (8 MiB by default): a longer stream ends with the protocol's error event,
+  recorded as a 502, and so does an event the guard cannot read, such as
+  one that repeats a key.
+- In both modes a reply of more than 131,072 events is refused.
 
 Windowed applies to Chat Completions, Open Responses and Anthropic Messages
 streams that are identity-encoded. MCP, A2A and encoded streams stay
@@ -372,7 +389,10 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   `cigua_policy_bundle_rejected_total{reason}` (a policy directory reload
   was refused; the bundle in effect still decides) and
   `cigua_policy_bundles_unsigned` (directories running without a verified
-  signature, ADR-0045).
+  signature, ADR-0045). The `model` label of the token and cost metrics is
+  cut to 128 bytes, and characters outside `A-Za-z0-9._-:/@+` are shown as
+  `_`. After 256 distinct names in one process, further names are counted
+  as `other`; a model priced in the GatewayPolicy keeps its name.
 - Request values in records (B174): the model, agent, session, peer, route,
   request id, tool and server names a request carries, and the token issuer,
   key id, algorithm and audience in an MCP authorization refusal, are capped
@@ -503,7 +523,11 @@ spec:
   ([session identity](#session-identity)). Without one, chat APIs get a conversation
   fingerprint: a hash of the route, identity, system prompt, first user
   message and first reply, so a conversation is recognized from its second
-  turn. Probing is also counted per identity across sessions, because an
+  turn. The chat APIs are OpenAI Chat Completions, Open Responses,
+  Anthropic Messages, Bedrock Converse and InvokeModel, Gemini, Cohere and
+  generic JSON. Embed and rerank calls (a path containing `embed` or ending
+  in `/rerank`) get none: they carry batches of documents, not a
+  conversation. Probing is also counted per identity across sessions, because an
   attacker can open a new conversation for every retry.
 - **No content is kept.** Per turn: a hash of the text, its highest
   suspicious score, its direction and time. Plus the times of recent blocks

@@ -256,6 +256,8 @@ store:
     # name: {type: webhook|slack|pagerduty|cloudevents|teams|opsgenie|jira|github|servicenow, url | urlEnv,
     # routingKeyEnv, headersEnv: {Header: ENV}}. Secrets go by env name only;
     # a URL with user info (user:password@host) is refused: use headersEnv.
+    # URLs must be https; plain http only for loopback and for a webhook or
+    # cloudevents receiver at a *.svc host.
     channels: {}
     secret: ""     # Secret whose keys are the env vars the channels name
     linkBase: ""   # console URL, for links in alerts

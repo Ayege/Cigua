@@ -84,6 +84,20 @@ take a minute or more. That misses the 5-second target.
 - **Sticky sessions to one replica:** breaks on rollouts and doesn't share
   the kill switch.
 
+## Amendment (2026-12-03): runtime quarantines
+
+- Quarantining an agent again replaces its stored `AgentQuarantine`
+  (`Put` is an upsert), so the Role needs `update` on quarantines too.
+- An expired runtime quarantine is removed by `QuarantineStore.Expire`, a
+  delete with a `resourceVersion` precondition: one replica wins, a renewed
+  quarantine is not lifted, and the release is recorded once. A background
+  worker in `core/app` does it, not the request path.
+- Only the entries the guard wrote (`source: api` in a listing) are
+  deleted. A resource made by hand (`source: crd`) stops applying at its
+  `until` and stays until its owner deletes it.
+- The chart's Role therefore has get, list, watch, create, update and
+  delete on every state kind, not the verbs in decision 5.
+
 ## Amendment (2026-12-04): flow state and plans
 
 Flow provenance and declared plans are not in the Kubernetes store: they
