@@ -26,15 +26,18 @@ func contentCandidate(path string) bool {
 	return false
 }
 
-var (
-	tomlMCPSection = regexp.MustCompile(`(?m)^[ \t]*\[mcp_servers\.`)
-	yamlMCPHint    = regexp.MustCompile(`(?m)^(extensions|mcpServers|mcp_servers|servers|mcp)[ \t]*:`)
-)
-
 // ClassifyContent returns the file type for a file whose name says nothing:
 // any JSON or YAML document with an MCP server map, a Codex TOML config, a
 // tool manifest, or markdown with HTML comments.
 func ClassifyContent(path string, b []byte) string {
+	switch app.MCPConfigFormat(path, b) { // the inventory's recognition too (B328)
+	case app.MCPTOML:
+		return "mcp_toml"
+	case app.MCPYAML:
+		if len(yamlServers(b)) > 0 {
+			return "mcp_yaml"
+		}
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json", ".jsonc":
 		doc, err := app.DecodeJSONC(b)
@@ -46,14 +49,6 @@ func ClassifyContent(path string, b []byte) string {
 		}
 		if isToolManifest(doc) {
 			return "mcp_tools"
-		}
-	case ".toml":
-		if tomlMCPSection.Match(b) {
-			return "mcp_toml"
-		}
-	case ".yaml", ".yml":
-		if yamlMCPHint.Match(b) && len(yamlServers(b)) > 0 {
-			return "mcp_yaml"
 		}
 	case ".md", ".markdown":
 		if bytes.Contains(b, []byte("<!--")) || tagRun.Match(b) {
@@ -107,117 +102,6 @@ func yamlServers(b []byte) map[string]app.MCPServer {
 		return nil
 	}
 	return app.MCPServers(doc)
-}
-
-var (
-	tomlSection = regexp.MustCompile(`^\[\s*mcp_servers\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))(\.env|\.headers|\.http_headers)?\s*\]$`)
-	tomlKV      = regexp.MustCompile(`^("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)\s*=\s*(.+)$`)
-	tomlPair    = regexp.MustCompile(`("[^"]+"|'[^']+'|[A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')`)
-)
-
-// tomlServers is a small reader for the [mcp_servers.NAME] tables of a Codex
-// config.toml: string values, string arrays and inline or sub-tables for env.
-// It is not a TOML parser; anything else in the file is ignored.
-func tomlServers(b []byte) map[string]app.MCPServer {
-	servers := map[string]app.MCPServer{}
-	name, sub := "", ""
-	lines := strings.Split(string(b), "\n")
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") {
-			name, sub = "", ""
-			if m := tomlSection.FindStringSubmatch(line); m != nil {
-				name, sub = m[1]+m[2]+m[3], m[4]
-				if _, ok := servers[name]; !ok {
-					servers[name] = app.MCPServer{}
-				}
-			}
-			continue
-		}
-		m := tomlKV.FindStringSubmatch(line)
-		if name == "" || m == nil {
-			continue
-		}
-		key, val := tomlUnquote(m[1]), strings.TrimSpace(m[2])
-		// A multi-line array continues until its bracket closes.
-		for strings.HasPrefix(val, "[") && !strings.Contains(val, "]") && i+1 < len(lines) && len(val) < 1<<16 {
-			i++
-			val += " " + strings.TrimSpace(lines[i])
-		}
-		s := servers[name]
-		switch {
-		case sub == ".env":
-			if s.Env == nil {
-				s.Env = map[string]string{}
-			}
-			s.Env[key] = tomlUnquote(val)
-		case sub != "":
-			if s.Headers == nil {
-				s.Headers = map[string]string{}
-			}
-			s.Headers[key] = tomlUnquote(val)
-		case key == "command":
-			s.Command = tomlUnquote(val)
-		case key == "url":
-			s.URL = tomlUnquote(val)
-		case key == "http_headers_helper":
-			s.Helper = tomlUnquote(val)
-		case key == "args":
-			s.Args = tomlArray(val)
-		case key == "env" || key == "headers" || key == "http_headers":
-			pairs := map[string]string{}
-			for _, p := range tomlPair.FindAllStringSubmatch(val, -1) {
-				pairs[tomlUnquote(p[1])] = tomlUnquote(p[2])
-			}
-			if key == "env" {
-				s.Env = pairs
-			} else {
-				s.Headers = pairs
-			}
-		}
-		servers[name] = s
-	}
-	for n, s := range servers {
-		if s.Command == "" && s.URL == "" {
-			delete(servers, n)
-		}
-	}
-	return servers
-}
-
-var tomlString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'`)
-
-func tomlArray(v string) []string {
-	var out []string
-	for _, s := range tomlString.FindAllString(v, -1) {
-		out = append(out, tomlUnquote(s))
-	}
-	return out
-}
-
-func tomlUnquote(v string) string {
-	v = strings.TrimSpace(v)
-	if len(v) >= 2 && v[0] == '"' {
-		if end := tomlString.FindString(v); end != "" {
-			var s string
-			if json.Unmarshal([]byte(end), &s) == nil {
-				return s
-			}
-			return strings.Trim(end, `"`)
-		}
-	}
-	if len(v) >= 2 && v[0] == '\'' {
-		if end := strings.IndexByte(v[1:], '\''); end >= 0 {
-			return v[1 : 1+end]
-		}
-	}
-	if i := strings.Index(v, " #"); i >= 0 {
-		v = strings.TrimSpace(v[:i])
-	}
-	return v
 }
 
 // envSecret matches NAME=value lines whose name says the value is a secret.

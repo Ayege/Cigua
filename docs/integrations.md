@@ -252,7 +252,10 @@ launch commands, URLs, pins and secrets, it checks headers-helper commands
 and reports Gemini servers marked `trust: true`, which run every tool call
 without confirmation. `cigua inventory --path` lists MCP servers with the
 same reader (`core/app.MCPServers`), so it sees the per-project servers in
-`~/.claude.json` too, and it reads launch lines with the scanner's launcher
+`~/.claude.json` too. It picks configs as the scanner does, by the same file
+names and, under any other name, by content: a JSON, TOML or YAML file is
+decoded only when its bytes hold a server map key (`core/app.MCPConfigFormat`,
+B328). It reads launch lines with the scanner's launcher
 unwrapping and package-runner table (`core/app.Launches`, B333), so a package
 started through `cmd /c`, a shell, `npm exec` or `bun x` is listed.
 

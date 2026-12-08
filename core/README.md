@@ -18,6 +18,11 @@ The engine, stdlib only (ADR-0003).
   from it (ADR-0015 amendment).
 - `ports/`: interfaces the use cases need (including `ProvenanceStore` and `PlanStore` for flow state, ADR-0040, `A2ABindingStore` for the owners of A2A contexts and tasks, ADR-0048, and `ReasoningItemStore` for the encrypted reasoning items issued per agent, session and model, ADR-0049), and `AdmitApproval`, the rule every approval store applies when it creates a pending approval (one per call, a cap per agent, B88); `ports/fakes/`: in-memory fakes for tests, with error injection for the fail-closed paths. The approval fake versions every write and refuses a stale `Update` with `ports.ErrConflict`, as the real stores do, so use-case tests see conflicts (B92).
 - `app/`: use cases, shared by every surface. `app/gaps.go` turns a detector's coverage gaps (ids it did not check, content it did not inspect; ADR-0046) into a failed detector and verdict reasons, so the route's failure mode applies. `app/protection.go` reviews AgentPolicies, routes and profiles for settings that weaken them (`CG-POS-028`); `cigua coverage` and the console both call it, so they report the same risks. `app/unicode_tables.go` is generated from the Unicode data by `hack/unicodegen` (`go generate ./core/app`); do not edit it by hand.
+  `app/mcpconfig.go` is the MCP client configuration reader the
+  agent-config scanner and the filesystem inventory share: the file names,
+  the look at a file's bytes that picks a config under any other name
+  (`MCPConfigFormat`), JSON with comments, Codex TOML and every client's
+  server layout (B133, B328).
   `app/launch.go` unwraps MCP launch lines (`cmd /c`, shells, `env`,
   PowerShell, the package managers' runners) and holds the one package-runner
   table (`Launch.Package`) that the agent-config scanner and the filesystem

@@ -5,9 +5,18 @@
 | Source | What it finds | Command |
 |---|---|---|
 | Kubernetes | Model servers (vLLM, TGI, Ollama, Triton, SGLang, llama.cpp, KServe), LLM gateways, MCP servers, agents (image patterns or `cigua.dev/*` labels); exposure, auth, privileged, literal secrets, cluster-admin, SPIFFE id, AgentPolicy coverage, modelcar signing enforcement. AgentPolicy coverage counts only AgentPolicies in `--policy-namespaces` (default `cigua-system`, as the operator's `-policy-namespaces`; ADR-0047, B217), so an AgentPolicy elsewhere, which no guard enforces, does not hide `CG-POS-010`. An agent is covered only when its SPIFFE id is valid and a policy pattern matches it (B192) | `cigua inventory --cluster [--policy-namespaces NS[,NS]]` (also `cigua posture`) |
-| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`), Agent Skills (trust state), AGENTS.md, prompts | `cigua inventory --path DIR` |
+| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328), Agent Skills (trust state), AGENTS.md, prompts | `cigua inventory --path DIR` |
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
 | Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
+
+The filesystem source reads every JSON, JSONC, TOML and YAML file up to
+5 MiB (the agent-config scanner's limit; symlinks and other non-regular
+files are skipped) to find MCP configs under any name, but decodes only those
+whose bytes hold a server map key or a key letter written as a `\u` escape.
+On the Go module cache (157,000 files, 18,000 of them JSON, TOML or YAML,
+260 MiB) that adds about 3 s with a warm disk cache, mostly reading; under
+400 files are decoded. A source tree of a few hundred such files is not
+measurably slower.
 
 ## Posture rules (Rego `cigua.posture`)
 

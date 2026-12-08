@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/ayege/cigua/core/app"
 )
 
 // Severities, target kinds and pattern labels used across the rules.
@@ -35,8 +37,6 @@ type Finding struct {
 
 var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": true, ".venv": true, "venv": true, "dist": true, "__pycache__": true}
 
-var mcpConfigNames = map[string]bool{".mcp.json": true, "mcp.json": true, "claude_desktop_config.json": true, "mcp_config.json": true, "mcp_settings.json": true}
-
 var instructionNames = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, "gemini.md": true, ".cursorrules": true,
 	"copilot-instructions.md": true, ".windsurfrules": true, ".clinerules": true, ".goosehints": true, ".roorules": true, "agent.md": true,
 	"conventions.md": true}
@@ -46,7 +46,9 @@ func Classify(path string) string {
 	base := filepath.Base(path)
 	lower := strings.ToLower(base)
 	switch {
-	case mcpConfigNames[lower] || strings.HasSuffix(lower, ".mcp.json"):
+	case (lower == "settings.json" || lower == "settings.local.json") && strings.Contains(filepath.ToSlash(path), ".claude/"):
+		return "claude_settings"
+	case app.IsMCPConfigName(path): // the inventory's list too (B328)
 		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
 		return "mcp_tools"
@@ -57,13 +59,9 @@ func Classify(path string) string {
 		return "agents_md"
 	case isEnvFile(lower):
 		return "env"
-	case (lower == "settings.json" || lower == "settings.local.json") && strings.Contains(filepath.ToSlash(path), ".claude/"):
-		return "claude_settings"
 	case strings.HasSuffix(lower, ".prompt") || strings.HasSuffix(lower, ".prompt.md") ||
 		(strings.HasPrefix(lower, "system_prompt") || strings.HasPrefix(lower, "system-prompt")):
 		return "prompt"
-	case lower == "settings.json" && (strings.Contains(path, ".gemini") || strings.Contains(path, ".vscode")):
-		return kindMCPConfig
 	}
 	return ""
 }
@@ -138,7 +136,7 @@ func scanFile(path string) ([]Finding, error) {
 	case kindMCPConfig:
 		return scanMCPConfig(path, b), nil
 	case "mcp_toml":
-		return scanMCPServers(path, b, tomlServers(b)), nil
+		return scanMCPServers(path, b, app.MCPServersTOML(b)), nil
 	case "mcp_yaml":
 		return scanMCPServers(path, b, yamlServers(b)), nil
 	case "mcp_tools":
