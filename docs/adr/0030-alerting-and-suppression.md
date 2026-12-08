@@ -82,3 +82,11 @@ over). `domain.AlertRule.StateAt` decides the state; the evaluator and the
 console both use it. Before, the console showed `firing` within the
 window while the evaluator muted the rule for the cooldown, so the two
 disagreed whenever a cooldown was set.
+
+## Amendment (2026-12-07): alert delivery
+
+- A channel URL with user info (`https://user:password@host`) stops the
+  store at start. The password would sit in the alerts file or in a
+  variable read as a URL; credentials go in a header from a Secret
+  (`headersEnv: {Authorization: VAR}`). The error names the rule and the
+  channel, never the URL (B106).

@@ -31,6 +31,10 @@ func TestAlertChannelValidationIsStrict(t *testing.T) {
 		"repo o/..":             {Type: ChannelGitHub, Repo: "o/..", Headers: auth},
 		"repo o/r?x":            {Type: ChannelGitHub, Repo: "o/r?x", Headers: auth},
 		"repo with a space":     {Type: ChannelGitHub, Repo: "o/r r", Headers: auth},
+		"user and password":     {Type: ChannelJira, URL: "https://bot:" + secret + "@jira.example.com", Project: "SEC"},
+		"user only":             {Type: ChannelWebhook, URL: "https://" + secret + "@hooks.example.com/x"},
+		"empty user info":       {Type: ChannelServiceNow, URL: "https://@acme.service-now.com"},
+		"user info on loopback": {Type: ChannelWebhook, URL: "http://bot:" + secret + "@127.0.0.1:8080/hook"},
 	} {
 		err := (&AlertChannels{Channels: map[string]AlertChannel{"chan-1": ch}}).Validate()
 		if err == nil {
@@ -40,6 +44,11 @@ func TestAlertChannelValidationIsStrict(t *testing.T) {
 		if !strings.Contains(err.Error(), "chan-1") || strings.Contains(err.Error(), secret) {
 			t.Errorf("%s: the error names the channel and never the value: %v", name, err)
 		}
+	}
+	// User info is refused with a pointer to the secret-based way.
+	err := (&AlertChannels{Channels: map[string]AlertChannel{"jira": {Type: ChannelJira, URL: "https://bot:pw@jira.example.com", Project: "SEC"}}}).Validate()
+	if err == nil || !strings.Contains(err.Error(), "user info") || !strings.Contains(err.Error(), "headersEnv") {
+		t.Errorf("user info: want an error naming headersEnv, got %v", err)
 	}
 	ok := &AlertChannels{Channels: map[string]AlertChannel{
 		"https":     {Type: ChannelSlack, URL: "https://hooks.example.com/services/T/B/x?sig=1"},
