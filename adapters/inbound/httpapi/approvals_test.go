@@ -213,6 +213,27 @@ func TestApprovedToolCallPassesOnceUnderConcurrentRequests(t *testing.T) {
 	}
 }
 
+// A tool call sent again, as a client's retry of a request the guard had
+// already handled (B123), waits for the same approval, not a second one.
+func TestResentToolCallWaitsForTheSameApproval(t *testing.T) {
+	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok")})
+	call := `{"agent":"spiffe://acme/bot","server":"payments","tool":"refund","arguments":{"order":"o1"}}`
+	var ids []any
+	for range 2 {
+		code, out := do(t, srv, "POST", "/v1/toolcall", "apptok", call)
+		if code != http.StatusOK || out["action"] != "require_approval" || out["approval_id"] == "" {
+			t.Fatalf("tool call: %d %v", code, out)
+		}
+		ids = append(ids, out["approval_id"])
+	}
+	if ids[0] != ids[1] {
+		t.Fatalf("a resent call asked for a second approval: %v", ids)
+	}
+	if _, out := do(t, srv, "GET", "/v1/approvals?status=pending", "atok", ""); len(out["approvals"].([]any)) != 1 {
+		t.Fatalf("pending approvals: %v", out)
+	}
+}
+
 // GET /v1/approvals/{id} answers one approval, with its session, to the keys
 // that may see it; another agent's approval is not found, as an unknown id.
 func TestGetApprovalByID(t *testing.T) {

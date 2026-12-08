@@ -107,6 +107,17 @@ outage as above. `close()`, or a `with CiguaScan(...) as scan:` block, closes
 every thread's connection; the client stays usable. The guard closes a
 connection that has been idle for two minutes.
 
+A retry goes out only when the request most likely never reached the guard:
+the guard answers a scan or tool call with neither 429 nor a 503 with
+`Retry-After` (those come from a proxy in front of it). If it did reach it
+(the guard read the request and the connection then broke), the guard handles
+it twice, and that fails closed: a tool call waiting for approval gets the
+same approval back, not a second one; an approval or a grant's call that the
+first request used is gone for the second; and the guard records the findings
+twice. There is no idempotency key, on purpose: a verdict kept to answer a
+retry could allow a call after the agent was quarantined or its approval
+revoked.
+
 A redact verdict is never read as allow. `Verdict.passes` is true for allow
 and flag only; `Verdict.apply(text)` (and `CiguaScan.check`) returns the text
 to forward, redacted when the guard redacted, and raises `CiguaBlocked` when
