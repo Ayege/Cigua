@@ -42,10 +42,19 @@ acceptable answer for those ids.
 
 ## Rate limits
 
-A 429 or 503 opens a circuit for that backend for the time the service asked
-(`Retry-After-Ms` or `Retry-After`; 1 second without the header, 30 seconds at
-most). While it is open the backend fails at once without a call, and the
-table above applies. The throttled request itself is sent once more after
+A 429 or 503 opens a circuit for the quota that answered it, for the time the
+service asked (`Retry-After-Ms` or `Retry-After`; 1 second without the header,
+30 seconds at most). There is one circuit per quota:
+
+- Azure: one for Prompt Shields and one for text analysis, which have
+  separate rate limits ([query rates](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/overview#query-rates)).
+  A throttled Prompt Shields leaves text analysis running, and the reverse.
+- Model Armor: one, because its quota (1,200 queries per minute per project)
+  counts every method ([quotas](https://docs.cloud.google.com/model-armor/quotas)).
+- Bedrock and OpenAI: one each (one endpoint).
+
+While a circuit is open, the calls behind it fail at once without a request,
+and the table above applies. The throttled request itself is sent once more after
 that wait, only when the wait is at most 2 seconds and the caller's deadline
 leaves 100 ms after it; with the default 200 ms deadline there is no retry.
 
