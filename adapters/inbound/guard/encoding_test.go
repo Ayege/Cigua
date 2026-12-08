@@ -123,6 +123,40 @@ func TestCompressedResponseIsInspected(t *testing.T) {
 	}
 }
 
+// B64: a reply over Decode.MaxBytes is refused when it arrives identity
+// encoded, the way one that decodes past the limit is (413, the same
+// reason), whatever the failure mode. A reply of exactly the limit passes.
+func TestOversizedReplyIsRefusedLikeAnEncodedOne(t *testing.T) {
+	const limit = 1024
+	reply := func(n int) []byte { // a chat reply of exactly n bytes
+		const head, tail = `{"choices":[{"message":{"role":"assistant","content":"`, `"}}]}`
+		return []byte(head + strings.Repeat("a", n-len(head)-len(tail)) + tail)
+	}
+	e, _ := newEngine(t)
+	e.Decode = DecodeLimits{MaxBytes: limit}
+	encoded := e.Response(context.Background(), Meta{RequestID: "r", ResponseEncoding: "gzip"}, FormatChatCompletions, "application/json", gz(t, reply(limit+1)))
+	if encoded.Action != domain.ActionBlock || encoded.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("encoded reply past the limit: %v %d %v", encoded.Action, encoded.Status, encoded.Reasons)
+	}
+	for _, c := range []struct {
+		name string
+		body []byte
+		want domain.Action
+	}{
+		{"at the limit", reply(limit), domain.ActionAllow},
+		{"one byte past", reply(limit + 1), domain.ActionBlock},
+		{"far past", reply(4 * limit), domain.ActionBlock},
+	} {
+		out := e.Response(context.Background(), Meta{RequestID: "r"}, FormatChatCompletions, "application/json", c.body)
+		if out.Action != c.want {
+			t.Errorf("%s (%d bytes): %v %v, want %v", c.name, len(c.body), out.Action, out.Reasons, c.want)
+		}
+		if c.want == domain.ActionBlock && (out.Status != encoded.Status || strings.Join(out.Reasons, ";") != strings.Join(encoded.Reasons, ";")) {
+			t.Errorf("%s: %d %v, want the encoded reply's %d %v", c.name, out.Status, out.Reasons, encoded.Status, encoded.Reasons)
+		}
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add("gzip", gz(f, []byte(`{"a":1}`)))
 	f.Add("deflate", []byte{0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01})

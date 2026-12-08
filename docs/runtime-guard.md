@@ -257,7 +257,11 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
 | Guard (ext_proc, Scan API, local guard) | decoded in process (Go standard library) | **blocked (415)** | **blocked** (415, or 400 if corrupt) |
 
 - Limits: 8 MiB decoded, a 100:1 ratio above 1 MiB, and one encoding per body
-  (`gzip, gzip` is refused). A decompression bomb is blocked with 413.
+  (`gzip, gzip` is refused). A decompression bomb is blocked with 413. A
+  buffered reply is bounded as received too: over 8 MiB, encoded or not, it
+  is blocked with 413 the same way, and the local guard reads at most one
+  byte past the limit (B64). A windowed stream past the limit ends with the
+  protocol's error event.
 - Every `Content-Encoding` line is read. Repeated lines are one list joined
   with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
   `gzip` on one line and `br` on the next is a stacked coding and is

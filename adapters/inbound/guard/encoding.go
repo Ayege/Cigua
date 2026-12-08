@@ -47,6 +47,19 @@ func (l DecodeLimits) withDefaults() DecodeLimits {
 	return l
 }
 
+// bound refuses n bytes over MaxBytes (l has its defaults).
+func (l DecodeLimits) bound(n int) error {
+	if int64(n) > l.MaxBytes {
+		return fmt.Errorf("%w: more than %d bytes", ErrDecodeLimit, l.MaxBytes)
+	}
+	return nil
+}
+
+// MaxBody is the largest reply Response inspects, as received or decoded
+// (Decode.MaxBytes). An adapter that buffers a reply reads at most one byte
+// more, so Response refuses a longer one before it is read whole (B64).
+func (e *Engine) MaxBody() int64 { return e.Decode.withDefaults().MaxBytes }
+
 // Decoding errors. Each maps to an HTTP status in DecodeStatus.
 var (
 	ErrUnsupportedEncoding = errors.New("unsupported content-encoding")
@@ -104,8 +117,8 @@ func Decode(contentEncoding string, body []byte, lim DecodeLimits) (out []byte, 
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %v", ErrCorruptEncoding, err)
 	}
-	if int64(len(out)) > lim.MaxBytes {
-		return nil, false, fmt.Errorf("%w: more than %d bytes", ErrDecodeLimit, lim.MaxBytes)
+	if err := lim.bound(len(out)); err != nil {
+		return nil, false, err
 	}
 	if n := int64(len(out)); n > lim.RatioFloor && n > lim.MaxRatio*int64(max(len(body), 1)) {
 		return nil, false, fmt.Errorf("%w: ratio above %d:1", ErrDecodeLimit, lim.MaxRatio)
