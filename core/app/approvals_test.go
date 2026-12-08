@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -427,9 +428,16 @@ func TestApprovalsAreFilteredByTheStore(t *testing.T) {
 	}
 }
 
-type decisionSink struct{ events []domain.DecisionEvent }
+// decisionSink keeps published events. Alert rules publish from several
+// goroutines, so it locks; tests read events once the work is done.
+type decisionSink struct {
+	mu     sync.Mutex
+	events []domain.DecisionEvent
+}
 
 func (s *decisionSink) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.events = append(s.events, es...)
 	return nil
 }
