@@ -76,6 +76,9 @@ func main() {
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
 	flowMaxSessions := flag.Int("flow-max-sessions", 10000, "agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked")
 	flowMaxValues := flag.Int("flow-max-values", 50000, "values kept per agent session and label; past it every argument of a sensitive call counts as tainted")
+	planTTL := flag.Duration("plan-ttl", app.DefaultPlanTTL, "how long a task plan lives (with -flow-store=jetstream every replica must use the same value)")
+	planMax := flag.Int("plan-max", app.DefaultMaxPlans, "live task plans the plan store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, a new plan is refused")
+	planMaxPerAgent := flag.Int("plan-max-per-agent", app.DefaultMaxPlansPerAgent, "live task plans of one agent identity; past it the agent's new plan is refused until one expires")
 	var fso flowStoreOptions
 	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state and task plans live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
 	flag.StringVar(&fso.URL, "flow-store-url", "", "NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222)")
@@ -106,7 +109,11 @@ func main() {
 		log.Error("shared state", "err", err)
 		os.Exit(1)
 	}
-	fso.MaxSessions, fso.MaxValues = *flowMaxSessions, *flowMaxValues
+	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 {
+		log.Error("-plan-ttl, -plan-max and -plan-max-per-agent must be positive")
+		os.Exit(1)
+	}
+	fso.MaxSessions, fso.MaxValues, fso.MaxPlans, fso.PlanTTL = *flowMaxSessions, *flowMaxValues, *planMax, *planTTL
 	flows, closeFlows, err := flowStores(ctx, fso)
 	if err != nil {
 		log.Error("flow store", "err", err)
@@ -138,6 +145,7 @@ func main() {
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
+		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent,
 		FlowStores: flows, Audit: auditor,
 	})
 	if err != nil {

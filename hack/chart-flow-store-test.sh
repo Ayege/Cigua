@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The guard's flow store (ADR-0041): memory by default with no flags, the
 # jetstream flags, mounts and NATS egress when chosen, refusals without a
-# URL or an HMAC key Secret, and the multi-replica warning only for memory.
-# Needs helm.
+# URL or an HMAC key Secret, the multi-replica warning only for memory, and
+# the plan registry's TTL and bounds (B79). Needs helm.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -35,5 +35,8 @@ check "jetstream without hmacKeySecret refused" \
 check "unknown backend refused" '! o=$(helm template t "$C" --set guard.flowStore.backend=redis 2>&1) && [[ $o == *"use memory or jetstream"* ]]'
 check "two replicas on memory warn" '[[ $(notes) == *"guard.flowRouting is not"* ]]'
 check "two replicas on jetstream do not warn" '[[ $(notes "${js[@]}") != *"guard.flowRouting is not"* ]]'
+check "plan defaults" '[[ $def == *"-plan-ttl=8h"* && $def == *"-plan-max=10000"* && $def == *"-plan-max-per-agent=1000"* ]]'
+plans=$(helm template t "$C" --set guard.plans.ttl=2h --set guard.plans.max=50000 --set guard.plans.maxPerAgent=20)
+check "plan values" '[[ $plans == *"-plan-ttl=2h"* && $plans == *"-plan-max=50000"* && $plans == *"-plan-max-per-agent=20"* ]]'
 [ $fail -eq 0 ] || { echo "==> chart flow store: FAIL"; exit 1; }
 echo "==> chart flow store: PASS"
