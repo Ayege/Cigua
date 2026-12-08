@@ -151,4 +151,11 @@ func TestLoadAlertsRefusesBadChannelURLs(t *testing.T) {
 			t.Errorf("%q: the error quotes the URL: %v", bad, err)
 		}
 	}
+	// A password in the URL is refused at load, and the error says where
+	// credentials go instead.
+	env := map[string]string{"OPS_URL": "https://bot:TOKEN@hooks.example/x", "PD_KEY": "k"}
+	_, _, err := LoadAlerts(path, func(k string) string { return env[k] })
+	if err == nil || !strings.Contains(err.Error(), "channel ops") || !strings.Contains(err.Error(), "headersEnv") || strings.Contains(err.Error(), "TOKEN") {
+		t.Errorf("user info: want an error naming the channel and headersEnv, without the password: %v", err)
+	}
 }

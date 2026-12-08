@@ -130,9 +130,9 @@ func hasControl(s string, tabOK bool) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return (r < ' ' || r == 0x7f) && (r != '\t' || !tabOK) })
 }
 
-// checkURL requires an absolute https URL with a host. Plain http is for
-// loopback, and for a webhook or CloudEvents receiver inside the cluster
-// (a *.svc host, such as a Knative broker).
+// checkURL requires an absolute https URL with a host and no user info.
+// Plain http is for loopback, and for a webhook or CloudEvents receiver
+// inside the cluster (a *.svc host, such as a Knative broker).
 func checkURL(ch AlertChannel) error {
 	raw := endpoint(ch)
 	if raw == "" {
@@ -144,6 +144,11 @@ func checkURL(ch AlertChannel) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Opaque != "" || u.Hostname() == "" {
 		return errors.New("url must be absolute: https://host/path")
+	}
+	if u.User != nil {
+		// A password in a URL sits in the alerts file or in a variable
+		// read as a URL; a header from a Secret keeps it out of both.
+		return errors.New("url has user info (user:password@host): give credentials as a header from a Secret, e.g. headersEnv: {Authorization: VAR}")
 	}
 	host := strings.ToLower(u.Hostname())
 	ip := net.ParseIP(host)

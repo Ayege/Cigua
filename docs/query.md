@@ -198,6 +198,8 @@ channels:
 ```
 
 - Secrets are named by environment variable, never written in the file.
+  A URL with user info (`https://user:password@host`) is refused at start:
+  give credentials as a header instead (`headersEnv: {Authorization: VAR}`).
 - A rule fires at most once per cooldown, with a dedup key and a link to
   the matching records (`-alert-link-base`).
 - An alert no channel accepted is retried at the next evaluation.
