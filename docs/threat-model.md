@@ -243,7 +243,12 @@ are live since 2026-12-06, and T197 and T200 since 2026-12-07 (with the new T201
   campaign's status.
 - record the mitigations for G-1, G-2 and G-4, and the residual risk that if
   the Claude Agent SDK refuses the withheld replacement, the original tool
-  output stays in the transcript (the run is stopped).
+  output stays in the transcript (the run is stopped). Narrowed on
+  2026-12-08 (B117): a withheld output keeps the constants its shape depends
+  on (a `type`, `mode`, `status` or `kind` that is a short single token), and
+  Claude Code 2.1.337 takes it for Bash, Read, Write, Edit, Grep and Glob, so
+  the model reads the notice and the transcript keeps it. A built-in tool
+  whose output has a literal under another key would still be refused.
 - installer and CI templates (supply chain: pinned installer hash, signature
   pinned to release.yml at the tag) and SIEM collector (sender authentication
   by shared header, in clear unless receiver TLS is configured; disk queue).

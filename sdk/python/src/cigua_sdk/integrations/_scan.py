@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Sequence
 
@@ -68,13 +69,31 @@ def replaced(v: Verdict) -> str:
     return v.redacted if v.action == "redact" and v.redacted is not None else reason(v) + ": tool output withheld"
 
 
+# A short single token (the guard's constant, protocol.go isConstant) under a key that names a kind, mode or state.
+_CONSTANT = re.compile(r"[A-Za-z0-9_\-.:/]{1,64}")
+_SHAPE_WORDS = ("type", "mode", "status", "kind")
+
+
+def _shape(key: Any, value: str) -> bool:
+    """value is part of the output's shape (Read's type, Grep's mode, cell_type): never content."""
+    if not isinstance(key, str) or not _CONSTANT.fullmatch(value):
+        return False
+    return re.split(r"_|(?<=[a-z0-9])(?=[A-Z])", key)[-1].lower() in _SHAPE_WORDS
+
+
 def withheld(out: Any, why: str) -> Any:
-    """out with every string replaced by why."""
+    """out with every string replaced by why, except the constants its shape depends on.
+
+    A framework that checks a replacement against the tool's output schema
+    refuses one whose type or mode is not the tool's own and keeps the
+    original (the Claude Agent SDK, B117), so those stay as they are.
+    """
     if not isinstance(out, (dict, list)) or _opaque(out):
         return why
     new = copy.deepcopy(out)
     for box, key in slots(new, every=True):
-        box[key] = why
+        if not _shape(key, box[key]):
+            box[key] = why
     return new
 
 
@@ -109,8 +128,9 @@ def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT, limit: 
 
     Every string is inspected. One the guard redacts is replaced by the
     redacted text, one it blocks by a notice, and the fields the shape
-    depends on stay as they are. When no string can be singled out, every
-    string is withheld and the verdict is returned as well (None otherwise).
+    depends on stay as they are. When no string can be singled out, the
+    output is withheld (withheld) and the verdict is returned as well (None
+    otherwise).
     An output that is not made of JSON values cannot be changed in place: it
     is inspected whole and CiguaBlocked is raised unless it passes.
     """
