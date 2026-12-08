@@ -430,6 +430,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
+		quarantines.OnError = func(op string) { metrics.QuarantineErrors.WithLabelValues(op).Inc() }
 		if a2a != nil {
 			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
 		}

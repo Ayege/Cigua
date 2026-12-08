@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -366,5 +367,61 @@ func TestQuarantineExpiryBacklogIsBounded(t *testing.T) {
 	defer sink.mu.Unlock()
 	if len(sink.events) != n {
 		t.Fatalf("want %d release events, got %d", n, len(sink.events))
+	}
+}
+
+// flakyStore fails List while listErr is set.
+type flakyStore struct {
+	sharedQuarantines
+	listErr error
+}
+
+func (s *flakyStore) List(ctx context.Context) ([]domain.Quarantine, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	return s.sharedQuarantines.List(ctx)
+}
+
+// A store read error never lifts the kill switch (B80): the last list read
+// stands, and a guard that has not read the list yet holds agent traffic.
+func TestQuarantineStoreErrorKeepsLast(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	st := &flakyStore{}
+	var errs []string
+	q := &Quarantines{Clock: clk, Store: st, OnError: func(op string) { errs = append(errs, op) }}
+	agent := "spiffe://a/b"
+	if _, err := q.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident", Until: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := q.Get(agent); !ok {
+		t.Fatal("not quarantined")
+	}
+	st.listErr = errors.New("cache read timed out")
+	if got, ok := q.Get(agent); !ok || got.Reason != "incident" {
+		t.Fatalf("a store read error lifted the quarantine: %+v %v", got, ok)
+	}
+	if l := q.List(); len(l) != 1 || l[0].Agent != agent {
+		t.Fatalf("a store read error emptied the list: %+v", l)
+	}
+	if _, ok := q.Get("spiffe://a/other"); ok {
+		t.Fatal("the last list read quarantines only its agents")
+	}
+	// The last list still ends on time.
+	clk.T = t0.Add(2 * time.Hour)
+	if _, ok := q.Get(agent); ok {
+		t.Fatal("an entry of the last list outlived its expiry")
+	}
+	if len(errs) == 0 || errs[0] != "list" {
+		t.Fatalf("store read errors must be reported: %v", errs)
+	}
+
+	cold := &Quarantines{Clock: clk, Store: &flakyStore{listErr: errors.New("not synced")}}
+	got, ok := cold.Get(agent)
+	if !ok || !strings.Contains(got.BlockReason(), "could not be read") {
+		t.Fatalf("a guard that never read the list must hold agent traffic: %+v %v", got, ok)
+	}
+	if _, ok := cold.Get(""); ok {
+		t.Fatal("a request without an identity is not an agent's")
 	}
 }

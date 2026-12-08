@@ -109,3 +109,12 @@ inspection. They now sit behind `ports.ProvenanceStore` and
 more than one replica needs session-affine routing (`guard.flowRouting` in
 the chart).
 
+## Amendment (2026-12-08): kill switch reads and expiries
+
+- A read error of the quarantine store never lifts a quarantine (B80).
+  `Quarantines` keeps the last list it read and applies it until a read
+  succeeds; its entries still end at their `until`. A guard that has not
+  read the list yet holds the traffic of every agent identity. Failures
+  count in `cigua_quarantine_errors_total{op}`. With `--state=kubernetes`
+  reads come from the watch cache, which fails only before its first sync,
+  and the guard does not start until the cache has synced.

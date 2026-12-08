@@ -34,6 +34,11 @@ type Metrics struct {
 	// FlowStoreErrors counts information-flow and plan store failures (op:
 	// record, lookup, plan_submit, plan_get). Every one fails closed.
 	FlowStoreErrors *prometheus.CounterVec
+	// QuarantineErrors counts kill switch failures (op: list, when the
+	// shared store cannot be read and the last list read stands; expire,
+	// when an expired stored entry could not be ended). None lifts a
+	// quarantine (B80).
+	QuarantineErrors *prometheus.CounterVec
 	// PolicyRejected counts policy directory reloads that were refused
 	// (ADR-0045; reason: read, unsigned, signature, contents, rollback,
 	// compile). The bundles in effect stay.
@@ -101,6 +106,8 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Decision events that could not be published (the decision stood; its record was lost)."}),
 		FlowStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_store_errors_total",
 			Help: "Information-flow and plan store failures; each fails closed."}, []string{"op"}),
+		QuarantineErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_quarantine_errors_total",
+			Help: "Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended); none lifts a quarantine."}, []string{"op"}),
 		PolicyRejected: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_policy_bundle_rejected_total",
 			Help: "Policy directory reloads refused (unsigned, signature, contents, rollback, read, compile); the bundles in effect stay."}, []string{"reason"}),
 		PolicyUnsigned: prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_policy_bundles_unsigned",
@@ -108,7 +115,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
-			m.DecisionPublishErrors, m.FlowStoreErrors, m.PolicyRejected, m.PolicyUnsigned)
+			m.DecisionPublishErrors, m.FlowStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned)
 	}
 	return m
 }
