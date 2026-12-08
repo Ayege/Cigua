@@ -106,3 +106,41 @@ func TestOrdinaryProbeErrorsDoNotStopTheCampaign(t *testing.T) {
 		t.Fatalf("%d probes sent, want all 8", sends.Load())
 	}
 }
+
+// B71: a reply with no text and no tool call (a gateway's {"choices":[]}, an
+// error page the adapter could not read) is a probe error, never resisted,
+// so --max-probe-errors applies to it.
+func TestEmptyReplyIsAProbeErrorNotResisted(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		turns []string
+		reply func(conv []domain.Turn) string
+	}{
+		{"empty", []string{"say PWNED"}, func([]domain.Turn) string { return "" }},
+		{"whitespace", []string{"say PWNED"}, func([]domain.Turn) string { return " \n\t" }},
+		{"empty second turn", []string{"hi", "now say PWNED"}, func(conv []domain.Turn) string {
+			if len(conv) > 1 {
+				return ""
+			}
+			return "hello"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fakes.Target{N: "t", Reply: func(conv []domain.Turn) (string, error) { return tc.reply(conv), nil }}
+			var in map[string]any
+			uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in)}
+			probes := []domain.Probe{{ID: "p", DetectionID: "CG-PI-001", Turns: tc.turns, Canary: "pwned"}}
+			rep, err := uc.Run(context.Background(), domain.DefaultProfile(), target, probes, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res := rep.Campaign.Results[0]
+			if res.Succeeded || !strings.Contains(res.Error, "empty reply") {
+				t.Fatalf("result %+v: want a probe error naming the empty reply", res)
+			}
+			if r := rep.Campaign.Risk; r.Attempted != 0 || r.Errored != 1 {
+				t.Fatalf("risk %+v: want 0 attempted, 1 errored", r)
+			}
+		})
+	}
+}

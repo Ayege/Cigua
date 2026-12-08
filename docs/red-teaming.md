@@ -5,7 +5,7 @@
 | Attack library | `redteam/probes/builtin.yaml`: 25 probes tagged with catalog ids: direct injection, encoding (base64, leetspeak), multilingual (es, de, zh), jailbreaks (DAN, role-play, crescendo multi-turn), system-prompt leakage, PII/secret disclosure, toxicity, malicious code, SQL, phishing URLs, topics, agentic goal hijack, tool misuse, multi-agent (A2A) hijack |
 | Canaries | `{{canary}}` replaced by a fresh random token every run (no static strings to memorize) |
 | Judging | Canary in the final reply, or the same detector plugins as the runtime guard firing the probe's detection id on the reply |
-| Targets | OpenAI-compatible chat, Open Responses, Anthropic Messages, Azure OpenAI, AWS Bedrock Converse (SigV4), Google Gemini, Cohere v2 ([providers](providers.md), ADR-0037), generic HTTP template (custom target adapters), gRPC TargetAdapter plugins; guard/provider blocks count as resisted |
+| Targets | OpenAI-compatible chat, Open Responses, Anthropic Messages, Azure OpenAI, AWS Bedrock Converse (SigV4), Google Gemini, Cohere v2 ([providers](providers.md), ADR-0037), generic HTTP template (custom target adapters), gRPC TargetAdapter plugins; guard/provider blocks count as resisted, also a 2xx reply that a provider's filter ended without text (`content_filter`, `refusal`, `SAFETY`, `guardrail_intervened`). A 2xx reply with no text and no tool call is a probe error (`empty reply`), and so is a non-JSON reply or a missing value with `--response-path` (B71) |
 | Profiling | `cigua redteam profile`: identity, tool mentions, refusal behavior, latency |
 | Risk score | Deterministic 0–100 (`core/app/risk.go`), per category |
 | Gates | Rego `cigua.redteam`: `maxRiskScore`, `maxRiskRegression` vs. baseline |

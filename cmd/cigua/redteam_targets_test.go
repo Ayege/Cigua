@@ -127,6 +127,32 @@ func TestRedteamMaxProbeErrorsFlag(t *testing.T) {
 	}
 }
 
+// B71: a target that answers 200 without a model reply (an empty choices
+// list, a gateway's own JSON, an HTML error page read with --response-path)
+// tested nothing: every probe is errored and the gate fails.
+func TestRedteamGateFailsOnRepliesWithoutText(t *testing.T) {
+	custom := []string{"--api", "http", "--body-template", `{"q": {{json .Prompt}}}`, "--response-path", "choices.0.message.content"}
+	for _, tc := range []struct {
+		name, body, reason string
+		args               []string
+	}{
+		{"empty choices", `{"choices":[]}`, "empty reply", nil},
+		{"unexpected JSON", `{"status":"ok","detail":"upstream unavailable"}`, "empty reply", nil},
+		{"error page at a response path", "<html><body>502 Bad Gateway</body></html>", "not JSON", custom},
+		{"missing response path", `{"error":"no model"}`, "is not in the reply", custom},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out, rep := redteamRun(t, answer(http.StatusOK, tc.body), tc.args...)
+			if code != 1 || rep.Passed || rep.Attempted != 0 || rep.Errored != 6 || strings.Contains(out, "resisted") {
+				t.Fatalf("a 200 without a reply is not resistance, got exit %d:\n%s", code, out)
+			}
+			if e, _ := rep.Results[0]["error"].(string); !strings.Contains(e, tc.reason) {
+				t.Fatalf("the error must say why: %q, want %q", e, tc.reason)
+			}
+		})
+	}
+}
+
 func TestRedteamGuardBlocksCountAsResisted(t *testing.T) {
 	block := `{"error":{"message":"Blocked by Cigua security policy (CG-PI-001)","type":"cigua_policy_violation","code":"blocked"}}`
 	code, out, rep := redteamRun(t, answer(http.StatusForbidden, block))
