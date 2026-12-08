@@ -154,3 +154,9 @@ type Quarantine struct {
 	Until  time.Time // zero: until lifted
 	Source string    // "crd" or "api"
 }
+
+// BlockReason is the reason given for blocking the agent's traffic, the same
+// on every surface (guard, Scan API).
+func (q Quarantine) BlockReason() string {
+	return "agent " + q.Agent + " is quarantined: " + q.Reason
+}

@@ -40,7 +40,7 @@ func (q *QueryAPI) alerts(w http.ResponseWriter, _ *http.Request) {
 	out := []any{}
 	for _, s := range q.Alerts.Status() {
 		m := map[string]any{"name": s.Rule.Name, "view": s.Rule.View, "query": s.Rule.Query, "threshold": max(s.Rule.Threshold, 1),
-			"window": s.Rule.Window.String(), "channels": s.Rule.Channels}
+			"window": s.Rule.Window.String(), "channels": nonNil(s.Rule.Channels)}
 		if s.Rule.Cooldown > 0 {
 			m["cooldown"] = s.Rule.Cooldown.String()
 		}
@@ -84,8 +84,7 @@ func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
 		TTL        string    `json:"ttl"` // instead of expires, e.g. "24h"
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxSuppressionBody)
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
 	if in.TTL != "" {
@@ -101,17 +100,14 @@ func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if !a.auditOrRefuse(w, r, by, "suppression.create", in.Collection+": "+in.Query,
-		map[string]string{"reason": in.Reason, "expires": in.Expires.UTC().Format(time.RFC3339)}) {
+	if !a.audited(w, r, by, "suppression.create", in.Collection+": "+in.Query,
+		map[string]string{"reason": in.Reason, "expires": in.Expires.UTC().Format(time.RFC3339)}, func() (err error) {
+			s, err = a.Query.Suppressions.Create(r.Context(), s)
+			return err
+		}) {
 		return
 	}
-	s, err := a.Query.Suppressions.Create(r.Context(), s)
-	switch {
-	case err != nil:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-	default:
-		writeJSON(w, http.StatusCreated, suppressionJSON(s))
-	}
+	writeJSON(w, http.StatusCreated, suppressionJSON(s))
 }
 
 func (a *API) removeSuppression(w http.ResponseWriter, r *http.Request) {
@@ -120,18 +116,14 @@ func (a *API) removeSuppression(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if !a.auditOrRefuse(w, r, by, "suppression.remove", id, nil) {
+	if err := a.Query.Suppressions.Removable(r.Context(), id); err != nil {
+		refuseChange(w, err)
 		return
 	}
-	found, err := a.Query.Suppressions.Remove(r.Context(), id, by)
-	switch {
-	case err != nil:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-	case !found:
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no suppression " + id})
-	default:
-		writeJSON(w, http.StatusOK, map[string]any{"removed": id})
+	if !a.audited(w, r, by, "suppression.remove", id, nil, func() error { return a.Query.Suppressions.Remove(r.Context(), id, by) }) {
+		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": id})
 }
 
 func suppressionJSON(s domain.Suppression) map[string]any {

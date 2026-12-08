@@ -1,18 +1,26 @@
 // Package feedbackfile keeps feedback cases (ADR-0035) in a JSON Lines file:
 // one case per line, rewritten atomically on every change. The file holds
 // masked reproductions of prompts, so it is created with mode 0600.
+//
+// A case's Version is a digest of its line, so the format needs no extra
+// field and a review compares what it read with what is on disk (B50). The
+// check runs under the store's lock: it holds within one process (the worker
+// or one CLI run), not between two processes writing the same file.
 package feedbackfile
 
 import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -85,12 +93,21 @@ func (s *Store) read() ([]domain.FeedbackCase, error) {
 		if err := json.Unmarshal(line, &r); err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", s.Path, n, err)
 		}
-		out = append(out, r.toCase())
+		c := r.toCase()
+		c.Version = version(line)
+		out = append(out, c)
 	}
 	return out, sc.Err()
 }
 
-// Put adds c, or replaces the case with the same id, and rewrites the file.
+// version is the digest of a stored line, the case's Version.
+func version(line []byte) string {
+	sum := sha256.Sum256(line)
+	return hex.EncodeToString(sum[:8])
+}
+
+// Put adds c (empty Version), or replaces the case with the same id when it
+// still has c.Version, and rewrites the file; ports.ErrConflict otherwise.
 func (s *Store) Put(_ context.Context, c domain.FeedbackCase) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -98,14 +115,19 @@ func (s *Store) Put(_ context.Context, c domain.FeedbackCase) error {
 	if err != nil {
 		return err
 	}
-	replaced := false
-	for i := range all {
-		if all[i].ID == c.ID {
-			all[i], replaced = c, true
-		}
+	// A stored case always has a version, so a missing one counts as "".
+	i := slices.IndexFunc(all, func(x domain.FeedbackCase) bool { return x.ID == c.ID })
+	cur := ""
+	if i >= 0 {
+		cur = all[i].Version
 	}
-	if !replaced {
+	if c.Version != cur {
+		return fmt.Errorf("%w: feedback case %s", ports.ErrConflict, c.ID)
+	}
+	if i < 0 {
 		all = append(all, c)
+	} else {
+		all[i] = c
 	}
 	var buf bytes.Buffer
 	for _, x := range all {

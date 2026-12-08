@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -38,8 +39,18 @@ type Feedback struct {
 	MaskDetector string
 }
 
-// Add records a new pending case after masking its content.
-func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.FeedbackCase, error) {
+// Review refusals.
+var (
+	// ErrFeedbackNotFound: no case has the id.
+	ErrFeedbackNotFound = errors.New("no feedback case")
+	// ErrSelfReview: the reporter reviews their own case.
+	ErrSelfReview = errors.New("the reporter cannot review their own case")
+)
+
+// Validate returns the case as Add would take it (the direction defaults to
+// prompt) or the error Add would refuse it with. Nothing is masked or stored,
+// so a caller can refuse a case before it audits it (B129).
+func (uc *Feedback) Validate(c domain.FeedbackCase) (domain.FeedbackCase, error) {
 	if c.Label != domain.FeedbackMissed && c.Label != domain.FeedbackFalsePositive {
 		return c, fmt.Errorf("label must be %s or %s", domain.FeedbackMissed, domain.FeedbackFalsePositive)
 	}
@@ -59,6 +70,15 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 	}
 	if len(c.Content) > MaxFeedbackBytes {
 		return c, fmt.Errorf("content is %d bytes, at most %d", len(c.Content), MaxFeedbackBytes)
+	}
+	return c, nil
+}
+
+// Add records a new pending case after masking its content.
+func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.FeedbackCase, error) {
+	c, err := uc.Validate(c)
+	if err != nil {
+		return c, err
 	}
 	c.Content, c.Masked = MaskPersonal(c.Content)
 	if uc.Masker != nil {
@@ -92,7 +112,7 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 		}
 	}
 	c.ID, c.Time, c.Status = "fb-"+uc.IDs.NewID(), uc.Clock.Now(), domain.FeedbackPending
-	c.Reviewer, c.Reason, c.ReviewedAt = "", "", time.Time{}
+	c.Reviewer, c.Reason, c.ReviewedAt, c.Version = "", "", time.Time{}, "" // no version: a new case
 	return c, uc.Store.Put(ctx, c)
 }
 
@@ -113,38 +133,51 @@ func (uc *Feedback) List(ctx context.Context, status domain.FeedbackStatus) ([]d
 }
 
 // Review accepts or rejects a pending case. The reporter cannot review
-// their own case; a rejection needs a reason.
+// their own case; a rejection needs a reason. The case is written only if
+// no other review changed it since it was read (ports.ErrConflict, B50), so
+// two concurrent reviews of one case cannot both succeed.
 func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
+	c, err := uc.Reviewable(ctx, id, accept, reviewer, reason)
+	if err != nil {
+		return c, err
+	}
+	c.Reviewer, c.Reason, c.ReviewedAt = reviewer, reason, uc.Clock.Now()
+	return c, uc.Store.Put(ctx, c)
+}
+
+// Reviewable returns the case moved to its reviewed state, not yet stored,
+// or the error Review would return: ErrApproverRequired,
+// ErrFeedbackNotFound, domain.ErrFeedbackTransition, ErrSelfReview,
+// ErrReasonRequired, or the store's error. A caller can refuse a review
+// before it audits it (B129).
+func (uc *Feedback) Reviewable(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
 	if strings.TrimSpace(reviewer) == "" {
-		return domain.FeedbackCase{}, fmt.Errorf("reviewer is required")
+		return domain.FeedbackCase{}, ErrApproverRequired
 	}
 	all, err := uc.Store.List(ctx)
 	if err != nil {
 		return domain.FeedbackCase{}, err
 	}
-	for _, c := range all {
-		if c.ID != id {
-			continue
-		}
-		to := domain.FeedbackRejected
-		if accept {
-			to = domain.FeedbackAccepted
-		}
-		next := c
-		if err := next.Transition(to); err != nil {
-			return c, fmt.Errorf("case %s: %w", id, err)
-		}
-		if c.Reporter != "" && c.Reporter == reviewer {
-			return c, fmt.Errorf("the reporter cannot review their own case")
-		}
-		if !accept && strings.TrimSpace(reason) == "" {
-			return c, fmt.Errorf("a rejection needs a reason")
-		}
-		c = next
-		c.Reviewer, c.Reason, c.ReviewedAt = reviewer, reason, uc.Clock.Now()
-		return c, uc.Store.Put(ctx, c)
+	i := slices.IndexFunc(all, func(c domain.FeedbackCase) bool { return c.ID == id })
+	if i < 0 {
+		return domain.FeedbackCase{}, fmt.Errorf("%w %q", ErrFeedbackNotFound, id)
 	}
-	return domain.FeedbackCase{}, fmt.Errorf("no feedback case %q", id)
+	c := all[i]
+	to := domain.FeedbackRejected
+	if accept {
+		to = domain.FeedbackAccepted
+	}
+	next := c
+	if err := next.Transition(to); err != nil {
+		return c, fmt.Errorf("case %s: %w", id, err)
+	}
+	if c.Reporter != "" && c.Reporter == reviewer {
+		return c, ErrSelfReview
+	}
+	if !accept && strings.TrimSpace(reason) == "" {
+		return c, fmt.Errorf("reject: %w", ErrReasonRequired)
+	}
+	return next, nil
 }
 
 // Suite returns the accepted cases as a Bench regression suite: a miss is a

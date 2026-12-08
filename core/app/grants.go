@@ -50,12 +50,21 @@ func (l *GrantLedger) Create(g domain.Grant, by string) (domain.Grant, error) {
 	return g, err
 }
 
-func (l *GrantLedger) create(g domain.Grant, by string) (domain.Grant, error) {
+// Validate returns the error Create would refuse g with; nothing is stored,
+// so a caller can refuse a grant before it audits it (B129).
+func (l *GrantLedger) Validate(g domain.Grant, by string) error {
 	if by == "" || by == g.Agent {
-		return g, ErrSelfGrant
+		return ErrSelfGrant
 	}
 	if g.Agent == "" || len(g.Tools) == 0 || g.TTL <= 0 {
-		return g, ErrGrantInvalid
+		return ErrGrantInvalid
+	}
+	return nil
+}
+
+func (l *GrantLedger) create(g domain.Grant, by string) (domain.Grant, error) {
+	if err := l.Validate(g, by); err != nil {
+		return g, err
 	}
 	maxTTL := l.MaxRuntimeTTL
 	if maxTTL <= 0 {

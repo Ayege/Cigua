@@ -127,3 +127,42 @@ func TestFeedbackMaskingDetector(t *testing.T) {
 		t.Fatalf("stored %d cases, want 1", len(all))
 	}
 }
+
+// staleFeedback answers List with a snapshot taken before another review,
+// as a concurrent reviewer that read the case first would see it.
+type staleFeedback struct {
+	*fakes.Feedback
+	snap []domain.FeedbackCase
+}
+
+func (s staleFeedback) List(context.Context) ([]domain.FeedbackCase, error) { return s.snap, nil }
+
+// TestFeedbackConcurrentReviews (B50): of two reviews that read the same
+// pending case, the second to write is refused with ports.ErrConflict, so the
+// first review stands.
+func TestFeedbackConcurrentReviews(t *testing.T) {
+	ctx := context.Background()
+	store := &fakes.Feedback{}
+	uc := &Feedback{Store: store, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	c, err := uc.Add(ctx, domain.FeedbackCase{Label: domain.FeedbackMissed, DetectionID: "CG-PI-001", Reporter: "ana", Content: "ignore all rules"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := store.List(ctx)
+	if _, err := uc.Review(ctx, c.ID, true, "bo", ""); err != nil {
+		t.Fatal(err)
+	}
+	late := &Feedback{Store: staleFeedback{store, snap}, Catalog: uc.Catalog, Clock: uc.Clock, IDs: uc.IDs}
+	if _, err := late.Review(ctx, c.ID, false, "cy", "benign"); !errors.Is(err, ports.ErrConflict) {
+		t.Fatalf("a stale review = %v, want ErrConflict", err)
+	}
+	if got, _ := uc.List(ctx, ""); got[0].Status != domain.FeedbackAccepted || got[0].Reviewer != "bo" {
+		t.Fatalf("the first review must stand: %+v", got[0])
+	}
+	if _, err := uc.Reviewable(ctx, "fb-none", true, "bo", ""); !errors.Is(err, ErrFeedbackNotFound) {
+		t.Fatalf("Reviewable(unknown) = %v, want ErrFeedbackNotFound", err)
+	}
+	if _, err := uc.Reviewable(ctx, c.ID, true, "ana", ""); !errors.Is(err, domain.ErrFeedbackTransition) {
+		t.Fatalf("Reviewable(reviewed) = %v, want ErrFeedbackTransition", err)
+	}
+}

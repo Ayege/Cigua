@@ -179,9 +179,11 @@ paths:
       summary: Ask the agent's AgentPolicy whether a tool call may run.
       description: |
         A quarantined agent, or one without an AgentPolicy, gets a `block`
-        verdict that carries only `action` and `reasons`. A call that needs a
-        human answers `require_approval` with `approval_id`; repeat the same
-        call after the approval is decided.
+        verdict decided before any inspection: it has a `request_id` and
+        every verdict field, with an empty `decision_id` because no decision
+        is recorded. A call that needs a human answers `require_approval`
+        with `approval_id`; repeat the same call after the approval is
+        decided.
       # Application keys only: approver keys decide approvals and cannot act
       # as an agent (security-critical code §3).
       security:
@@ -211,7 +213,10 @@ paths:
       operationId: submitPlan
       tags: [agents]
       summary: Declare the tools an agent will use in a session, before it starts.
-      description: The first plan wins (409 after that). Replacing a plan (`replace`) needs an approver.
+      description: |
+        The first plan wins (409 after that). Replacing a plan (`replace`)
+        needs an approver. An agent over its limit of live plans gets 429;
+        retry once one of its plans expires.
       security:
         - bearerAuth: [application]
         - bearerAuth: [approver]
@@ -234,7 +239,13 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "415": {$ref: "#/components/responses/UnsupportedEncoding"}
+        "429":
+          description: The agent holds as many live plans as allowed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "501": {$ref: "#/components/responses/NotImplemented"}
+        "503": {$ref: "#/components/responses/StoreUnavailable"}
 
   /v1/grants:
     post:
@@ -267,7 +278,7 @@ paths:
     get:
       operationId: listQuarantines
       tags: [agents]
-      summary: The agents that are quarantined now.
+      summary: The agents that are quarantined now, limited to the agents the key is bound to.
       responses:
         "200":
           description: The quarantines.
@@ -344,8 +355,8 @@ paths:
               schema: {$ref: "#/components/schemas/ApprovalList"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/ServerError"}
         "501": {$ref: "#/components/responses/NotImplemented"}
+        "503": {$ref: "#/components/responses/StoreUnavailable"}
 
   /v1/approvals/{id}:
     get:
@@ -370,11 +381,7 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "501": {$ref: "#/components/responses/NotImplemented"}
-        "503":
-          description: The approval store is unavailable; retry.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/StoreUnavailable"}
 
   /v1/approvals/{id}/{decision}:
     post:
@@ -384,7 +391,8 @@ paths:
       description: |
         The approver is the authenticated key, never a value the caller
         writes. An approval of an agent outside the key's agents answers 404,
-        as an unknown id does.
+        as an unknown id does. A denial needs a `reason`; the body may be
+        left out to approve, but a body that is there must be valid JSON.
       security:
         - bearerAuth: [approver]
         - localApprover: []
@@ -408,7 +416,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Approval"}
-        "400": {$ref: "#/components/responses/BadRequest"}
+        "400":
+          description: The body is not valid JSON, or a denial has no reason.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Not an approver key, no approver identity, or the agent deciding its own call.
@@ -677,7 +689,7 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/ServerError"}
+        "413": {$ref: "#/components/responses/TooLarge"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
   /v1/suppressions/{id}:
@@ -702,7 +714,6 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
   /v1/feedback:
@@ -747,6 +758,7 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
   /v1/feedback/{id}/review:
@@ -777,7 +789,12 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
+        "409":
+          description: Already reviewed, reviewed by another approver at the same time, or the reporter's own case.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413": {$ref: "#/components/responses/TooLarge"}
         "503": {$ref: "#/components/responses/Unavailable"}
 
 components:
@@ -851,7 +868,7 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
     TooLarge:
-      description: A compressed request body is unreadable or decodes beyond the guard's limits.
+      description: The request body is over the size limit, or a compressed body is unreadable or decodes beyond the guard's limits.
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -876,7 +893,24 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
     Unavailable:
-      description: The audit log is unavailable, so the change was not made.
+      description: |
+        The change was not made: the audit log is unavailable, or the store
+        (or, for feedback, the masking detector) failed after the change was
+        audited, in which case the audit log has a `.refused` record. Retry
+        (`Retry-After` is set for a store failure).
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    StoreUnavailable:
+      description: The store is unavailable; retry.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: {type: string}
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -1119,8 +1153,8 @@ components:
           type: string
         request_id: {type: string}
         verdicts:
-          description: One verdict per inspected part; null when nothing was inspected.
-          type: [array, "null"]
+          description: One verdict per inspected part; empty when nothing was inspected.
+          type: array
           items: {$ref: "#/components/schemas/Verdict"}
         body:
           description: The body to use instead, when the guard changed or blocked the message.
@@ -1156,7 +1190,8 @@ components:
           description: Where the plan's session came from (claim, key, client); empty when an approver replaced the plan.
           type: string
         tools:
-          type: [array, "null"]
+          description: "`server/tool` globs; never empty (a plan without tools is refused)."
+          type: array
           items: {type: string}
         expires_at: {type: string, format: date-time}
         replaced_by:
@@ -1240,7 +1275,9 @@ components:
     DecisionRequest:
       type: object
       properties:
-        reason: {type: string}
+        reason:
+          description: Why. Required to deny; it is kept in the audit record.
+          type: string
 
     Approval:
       type: object
@@ -1252,7 +1289,7 @@ components:
         server: {type: string}
         tool: {type: string}
         arguments:
-          type: [object, "null"]
+          type: object
           additionalProperties: true
         reason: {type: string}
         approver: {type: string}
@@ -1301,7 +1338,7 @@ components:
         collection: {type: string}
         query: {type: string}
         columns:
-          type: [array, "null"]
+          type: array
           items: {type: string}
         description: {type: string}
 
@@ -1336,21 +1373,22 @@ components:
           type: integer
 
     FacetCount:
-      description: A value and how many records have it. The keys are capitalised on the wire.
+      description: A value and how many records have it.
       type: object
-      required: [Value, Count]
+      required: [value, count]
       properties:
-        Value: {type: string}
-        Count: {type: integer}
+        value: {type: string}
+        count: {type: integer}
 
     Facets:
       type: object
       required: [facets]
       properties:
         facets:
-          type: [object, "null"]
+          description: The counts per field asked for, most frequent first.
+          type: object
           additionalProperties:
-            type: [array, "null"]
+            type: array
             items: {$ref: "#/components/schemas/FacetCount"}
 
     Activity:
@@ -1375,7 +1413,7 @@ components:
           description: A duration, such as 10m0s.
           type: string
         channels:
-          type: [array, "null"]
+          type: array
           items: {type: string}
         cooldown: {type: string}
         severity: {type: string}

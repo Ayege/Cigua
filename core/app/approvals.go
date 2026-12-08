@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +30,12 @@ var (
 	ErrApproverRequired = errors.New("approver identity is required")
 	ErrSelfApproval     = errors.New("an agent cannot approve its own action")
 )
+
+// ErrReasonRequired refuses a denial (B51) or a feedback rejection without a
+// reason: the audit record must say why. The Scan API and the CLI get it
+// from the use case; the console checks first, because it sends the
+// person's name inside the reason (B315).
+var ErrReasonRequired = errors.New("a reason is required")
 
 // ErrApprovalLimit is returned when an agent already has MaxPending
 // approvals waiting for a decision.
@@ -270,7 +277,7 @@ func (uc *ApproveToolCalls) decide(ctx context.Context, scope, id string, approv
 }
 
 func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
-	a, now, err := uc.decidable(ctx, scope, id, approver)
+	a, now, err := uc.decidable(ctx, scope, id, approve, approver, reason)
 	if err != nil {
 		return a, err
 	}
@@ -288,23 +295,23 @@ func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, ap
 	return a, uc.Store.Update(ctx, a)
 }
 
-// Decidable returns the approval when approver may decide it now, and the
-// error DecideWithin would return otherwise. Nothing is stored, so a caller
-// can refuse a decision before it records one.
-func (uc *ApproveToolCalls) Decidable(ctx context.Context, scope, id, approver string) (domain.Approval, error) {
-	a, _, err := uc.decidable(ctx, scope, id, approver)
+// Decidable returns the approval when approver may make this decision now,
+// and the error DecideWithin would return otherwise. Nothing is stored, so a
+// caller can refuse a decision before it records one.
+func (uc *ApproveToolCalls) Decidable(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
+	a, _, err := uc.decidable(ctx, scope, id, approve, approver, reason)
 	return a, err
 }
 
 // decidable also returns the time the state was read at. An error that is
 // none of the package's approval errors is a store failure.
-func (uc *ApproveToolCalls) decidable(ctx context.Context, scope, id, approver string) (domain.Approval, time.Time, error) {
+func (uc *ApproveToolCalls) decidable(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, time.Time, error) {
 	now := uc.Clock.Now()
 	a, ok, err := uc.Store.Get(ctx, id)
 	if err != nil {
 		return domain.Approval{}, now, err
 	}
-	if !ok || !a.InScope(scope) {
+	if !ok || !domain.InScope(scope, a.Agent) {
 		return domain.Approval{}, now, fmt.Errorf("%w: %s", ErrApprovalNotFound, id)
 	}
 	switch a.StatusAt(now) {
@@ -320,6 +327,9 @@ func (uc *ApproveToolCalls) decidable(ctx context.Context, scope, id, approver s
 	if approver == a.Agent {
 		return a, now, ErrSelfApproval
 	}
+	if !approve && strings.TrimSpace(reason) == "" {
+		return a, now, fmt.Errorf("deny: %w", ErrReasonRequired)
+	}
 	return a, now, nil
 }
 
@@ -331,7 +341,7 @@ func (uc *ApproveToolCalls) Get(ctx context.Context, scope, id string) (domain.A
 	if err != nil {
 		return domain.Approval{}, err
 	}
-	if !ok || !a.InScope(scope) {
+	if !ok || !domain.InScope(scope, a.Agent) {
 		return domain.Approval{}, fmt.Errorf("%w: %s", ErrApprovalNotFound, id)
 	}
 	a.Status = a.StatusAt(uc.Clock.Now())

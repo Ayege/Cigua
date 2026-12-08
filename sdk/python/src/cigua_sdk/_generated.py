@@ -46,7 +46,7 @@ class _AlertRuleRequired(TypedDict):
     threshold: int
     # A duration, such as 10m0s.
     window: str
-    channels: list[str] | None
+    channels: list[str]
 
 
 class AlertRule(_AlertRuleRequired, total=False):
@@ -65,7 +65,7 @@ class _ApprovalRequired(TypedDict):
     agent: str
     server: str
     tool: str
-    arguments: dict[str, Any] | None
+    arguments: dict[str, Any]
     reason: str
     approver: str
     created: str
@@ -83,6 +83,7 @@ class ApprovalList(TypedDict):
 
 
 class DecisionRequest(TypedDict, total=False):
+    # Why. Required to deny; it is kept in the audit record.
     reason: str
 
 
@@ -110,14 +111,15 @@ class Error(TypedDict):
 
 
 class FacetCount(TypedDict):
-    """A value and how many records have it. The keys are capitalised on the wire."""
+    """A value and how many records have it."""
 
-    Value: str
-    Count: int
+    value: str
+    count: int
 
 
 class Facets(TypedDict):
-    facets: dict[str, list[FacetCount] | None] | None
+    # The counts per field asked for, most frequent first.
+    facets: dict[str, list[FacetCount]]
 
 
 class _FeedbackCaseRequired(TypedDict):
@@ -230,8 +232,8 @@ class MessageOutcome(_MessageOutcomeRequired, total=False):
     format: str
     reasons: list[str]
     request_id: str
-    # One verdict per inspected part; null when nothing was inspected.
-    verdicts: list[Verdict] | None
+    # One verdict per inspected part; empty when nothing was inspected.
+    verdicts: list[Verdict]
 
 
 class _MessageRequestRequired(TypedDict):
@@ -268,7 +270,8 @@ class Page(TypedDict):
 class _PlanRequired(TypedDict):
     agent: str
     session: str
-    tools: list[str] | None
+    # `server/tool` globs; never empty (a plan without tools is refused).
+    tools: list[str]
     expires_at: str
     # The approver that replaced the plan; empty otherwise.
     replaced_by: str
@@ -442,7 +445,7 @@ class View(TypedDict):
     name: str
     collection: str
     query: str
-    columns: list[str] | None
+    columns: list[str]
     description: str
 
 
@@ -579,7 +582,7 @@ class Client(Transport):
         return self._request("POST", "/v1/plans", body=body)
 
     def list_quarantines(self) -> QuarantineList:
-        """The agents that are quarantined now.
+        """The agents that are quarantined now, limited to the agents the key is bound to.
 
         GET /v1/quarantine
         """

@@ -19,7 +19,7 @@ export interface AlertRule {
   threshold: number;
   /** A duration, such as 10m0s. */
   window: string;
-  channels: string[] | null;
+  channels: string[];
   cooldown?: string;
   last_fired?: string;
   severity?: string;
@@ -35,7 +35,7 @@ export interface Approval {
   agent: string;
   server: string;
   tool: string;
-  arguments: Record<string, unknown> | null;
+  arguments: Record<string, unknown>;
   reason: string;
   approver: string;
   created: string;
@@ -56,6 +56,7 @@ export type Collection = "findings" | "decisions";
 export const CollectionValues = ["findings", "decisions"] as const;
 
 export interface DecisionRequest {
+  /** Why. Required to deny; it is kept in the audit record. */
   reason?: string;
 }
 
@@ -84,14 +85,15 @@ export interface Error {
   error: string;
 }
 
-/** A value and how many records have it. The keys are capitalised on the wire. */
+/** A value and how many records have it. */
 export interface FacetCount {
-  Value: string;
-  Count: number;
+  value: string;
+  count: number;
 }
 
 export interface Facets {
-  facets: Record<string, FacetCount[] | null> | null;
+  /** The counts per field asked for, most frequent first. */
+  facets: Record<string, FacetCount[]>;
 }
 
 /** The field names are those of the feedback file. */
@@ -193,8 +195,8 @@ export interface MessageOutcome {
   format?: string;
   reasons?: string[];
   request_id?: string;
-  /** One verdict per inspected part; null when nothing was inspected. */
-  verdicts?: Verdict[] | null;
+  /** One verdict per inspected part; empty when nothing was inspected. */
+  verdicts?: Verdict[];
 }
 
 export interface MessageRequest {
@@ -228,7 +230,8 @@ export interface Page {
 export interface Plan {
   agent: string;
   session: string;
-  tools: string[] | null;
+  /** `server/tool` globs; never empty (a plan without tools is refused). */
+  tools: string[];
   expires_at: string;
   /** The approver that replaced the plan; empty otherwise. */
   replaced_by: string;
@@ -374,7 +377,7 @@ export interface View {
   name: string;
   collection: string;
   query: string;
-  columns: string[] | null;
+  columns: string[];
   description: string;
 }
 
@@ -492,7 +495,7 @@ export class CiguaClient extends Transport {
     return this.request<Plan>(call);
   }
 
-  /** The agents that are quarantined now. `GET /v1/quarantine` */
+  /** The agents that are quarantined now, limited to the agents the key is bound to. `GET /v1/quarantine` */
   listQuarantines(): Promise<QuarantineList> {
     const call: Call = { method: "GET", path: `/v1/quarantine` };
     return this.request<QuarantineList>(call);

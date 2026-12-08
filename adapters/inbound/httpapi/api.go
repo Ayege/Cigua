@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -209,8 +210,7 @@ type scanReq struct {
 
 func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	var in scanReq
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
 	if in.Direction == "" {
@@ -243,7 +243,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if q, ok := a.Engine.Quarantine.Get(agent); ok {
-			writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"agent " + q.Agent + " is quarantined: " + q.Reason}})
+			writeBlocked(w, in.RequestID, q.BlockReason())
 			return
 		}
 	}
@@ -292,8 +292,7 @@ type messageReq struct {
 
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	var in messageReq
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
 	body := []byte(in.Body)
@@ -318,7 +317,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		out = a.Engine.Request(r.Context(), m, body)
 	}
 	resp := map[string]any{"action": out.Action.String(), "reasons": nonNil(out.Reasons), "format": out.Format, "request_id": m.RequestID}
-	var vs []any
+	vs := make([]any, 0, len(out.Verdicts))
 	for _, v := range out.Verdicts {
 		vs = append(vs, verdictJSON(v, v.Latency))
 	}
@@ -350,8 +349,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	var in toolReq
 	dec := json.NewDecoder(r.Body)
 	dec.UseNumber() // as the guard decodes calls: same digits, same approval hash (B159)
-	if err := dec.Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, dec, &in) {
 		return
 	}
 	if a.Engine.ToolCalls == nil || a.Engine.AgentPolicy == nil {
@@ -367,13 +365,14 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	requestID := a.IDs.NewID()
 	if q, ok := a.Engine.Quarantine.Get(in.Agent); ok {
-		writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"agent " + q.Agent + " is quarantined: " + q.Reason}})
+		writeBlocked(w, requestID, q.BlockReason())
 		return
 	}
 	pol, ok := a.Engine.AgentPolicy(in.Agent)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"action": "block", "reasons": []string{"no AgentPolicy for " + in.Agent}})
+		writeBlocked(w, requestID, "no AgentPolicy for "+in.Agent)
 		return
 	}
 	sess, ok := a.session(w, r, in.Agent, app.SessionSources{Client: in.Session, ParentClient: in.ParentSession, ParentAgentClient: in.ParentAgent})
@@ -390,7 +389,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
-		RequestID: a.IDs.NewID(), Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,
+		RequestID: requestID, Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,
 		SessionSource: sess.Origin, ParentAgent: sess.ParentAgent, ParentSession: sess.Parent, ParentSource: sess.ParentOrigin,
 	})
 	if err != nil {
@@ -442,7 +441,7 @@ func (a *API) listApprovals(w http.ResponseWriter, r *http.Request) {
 	// A key bound to an identity pattern lists only those agents' approvals.
 	as, err := a.Engine.Approvals.List(r.Context(), st, agentScope(r))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeUnavailable(w, err)
 		return
 	}
 	out := make([]any, 0, len(as))
@@ -465,8 +464,7 @@ func (a *API) getApproval(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, app.ErrApprovalNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case err != nil:
-		w.Header().Set("Retry-After", "1")
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+		writeUnavailable(w, err)
 	default:
 		writeJSON(w, http.StatusOK, approvalJSON(x))
 	}
@@ -485,7 +483,12 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Reason string `json:"reason"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	// The body is optional (an approval needs no reason); a body that is
+	// there must decode (B131).
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		refuseBody(w, err)
+		return
+	}
 	// The approver is the authenticated principal, never a header the caller
 	// writes. Only approver keys may decide; an application key (which the
 	// agent itself may hold) cannot approve the agent's own action (T15).
@@ -493,51 +496,28 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, scope := r.PathValue("id"), agentScope(r)
-	// A decision that cannot be made is refused before the audit record, so
-	// the log never names a decision that was refused; one that cannot be
-	// audited is not made.
-	if _, err := a.Engine.Approvals.Decidable(r.Context(), scope, id, approver); err != nil {
-		refuseDecision(w, err)
+	id, scope, approve := r.PathValue("id"), agentScope(r), d == "approve"
+	if _, err := a.Engine.Approvals.Decidable(r.Context(), scope, id, approve, approver, in.Reason); err != nil {
+		refuseChange(w, err)
 		return
 	}
-	if !a.auditOrRefuse(w, r, approver, "approval."+d, id, map[string]string{"reason": in.Reason}) {
-		return
-	}
-	x, err := a.Engine.Approvals.DecideWithin(r.Context(), scope, id, d == "approve", approver, in.Reason)
-	if err != nil {
-		// Lost to another writer after the record: the log says so.
-		_ = a.audit(r.Context(), approver, "approval."+d+".refused", id, map[string]string{"error": err.Error()})
-		refuseDecision(w, err)
+	var x domain.Approval
+	if !a.audited(w, r, approver, "approval."+d, id, map[string]string{"reason": in.Reason}, func() (err error) {
+		x, err = a.Engine.Approvals.DecideWithin(r.Context(), scope, id, approve, approver, in.Reason)
+		return err
+	}) {
 		return
 	}
 	writeJSON(w, http.StatusOK, approvalJSON(x))
 }
 
-// refuseDecision answers a decision that was not made: 404 unknown (or out
-// of the key's scope), 410 expired, 409 already decided or changed
-// concurrently, 403 approver not allowed, and 503 (retryable) for a store
-// failure.
-func refuseDecision(w http.ResponseWriter, err error) {
-	code := http.StatusServiceUnavailable
-	switch {
-	case errors.Is(err, app.ErrApprovalNotFound):
-		code = http.StatusNotFound
-	case errors.Is(err, app.ErrApprovalExpired):
-		code = http.StatusGone
-	case errors.Is(err, app.ErrApprovalNotPending), errors.Is(err, ports.ErrConflict), errors.Is(err, domain.ErrApprovalTransition):
-		code = http.StatusConflict
-	case errors.Is(err, app.ErrApproverRequired), errors.Is(err, app.ErrSelfApproval):
-		code = http.StatusForbidden
-	default:
-		w.Header().Set("Retry-After", "1")
-	}
-	writeJSON(w, code, map[string]any{"error": err.Error()})
-}
-
 func approvalJSON(x domain.Approval) map[string]any {
+	args := x.Arguments
+	if args == nil {
+		args = map[string]any{}
+	}
 	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
-		"arguments": x.Arguments, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+		"arguments": args, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
 	}
@@ -593,6 +573,39 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// writeUnavailable answers a store failure: 503, retryable.
+func writeUnavailable(w http.ResponseWriter, err error) {
+	w.Header().Set("Retry-After", "1")
+	writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+}
+
+// writeBlocked answers a block decided before any inspection (a quarantined
+// agent, a tool call without an AgentPolicy) as a verdict, so it carries a
+// request id and every field of one, like the guard's refusals (B131).
+func writeBlocked(w http.ResponseWriter, requestID, reason string) {
+	writeJSON(w, http.StatusOK, verdictJSON(domain.Verdict{RequestID: requestID, Action: domain.ActionBlock, Reasons: []string{reason}}, 0))
+}
+
+// readJSON decodes a request body into v. When it cannot, it answers as
+// refuseBody does and returns false.
+func readJSON(w http.ResponseWriter, dec *json.Decoder, v any) bool {
+	if err := dec.Decode(v); err != nil {
+		refuseBody(w, err)
+		return false
+	}
+	return true
+}
+
+// refuseBody answers a body that did not decode: 413 when it is over the
+// limit, 400 otherwise (B131).
+func refuseBody(w http.ResponseWriter, err error) {
+	if tooBig, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": fmt.Sprintf("request body is over %d bytes", tooBig.Limit)})
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+}
+
 // submitPlan records the tools an agent declares for a session before it
 // starts (Phase 17.6). The first plan wins; replacing one needs an approver
 // key, so a hijacked agent cannot widen its own plan.
@@ -607,8 +620,7 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 		Tools   []string `json:"tools"`
 		Replace bool     `json:"replace"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
 	if refuseActingFor(w, r, in.Agent) {
@@ -643,8 +655,12 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, app.ErrPlanExists):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		return
+	case errors.Is(err, app.ErrPlanLimit):
+		// The agent's own limit: retry once a plan expires (B78).
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+		return
 	case errors.Is(err, app.ErrPlanStore), errors.Is(err, app.ErrPlansFull):
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+		writeUnavailable(w, err)
 		return
 	case err != nil:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})

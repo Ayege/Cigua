@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -44,8 +46,15 @@ const (
 	expireRetry = time.Minute
 )
 
-// ErrQuarantineInvalid rejects an entry without one exact identity.
-var ErrQuarantineInvalid = errors.New("a quarantine names one agent identity (no globs) and an approver")
+// Quarantine refusals. Validate and Liftable return them before anything
+// changes, so a caller can refuse a change before it audits it (B129).
+var (
+	// ErrQuarantineInvalid rejects an entry without one exact identity.
+	ErrQuarantineInvalid = errors.New("a quarantine names one agent identity (no globs) and an approver")
+	// ErrNoRuntimeQuarantine: Lift has nothing to release. A quarantine from
+	// an AgentQuarantine made by hand is lifted by deleting the resource.
+	ErrNoRuntimeQuarantine = errors.New("no runtime quarantine (CRD quarantines are lifted by deleting the AgentQuarantine)")
+)
 
 // SetSource sets the function returning CRD-backed entries.
 func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
@@ -64,12 +73,22 @@ func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 	return got, err
 }
 
-func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
+// Validate returns the error Add would refuse e with; nothing is stored.
+func (q *Quarantines) Validate(e domain.Quarantine) error {
 	if e.Agent == "" || strings.ContainsAny(e.Agent, "*?") || e.By == "" {
-		return e, ErrQuarantineInvalid
+		return ErrQuarantineInvalid
 	}
 	if e.By == e.Agent {
-		return e, errors.New("an agent cannot quarantine or release itself")
+		return errSelfQuarantine
+	}
+	return nil
+}
+
+var errSelfQuarantine = errors.New("an agent cannot quarantine itself")
+
+func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
+	if err := q.Validate(e); err != nil {
+		return e, err
 	}
 	e.Since, e.Source = q.Clock.Now(), "api"
 	if q.Store != nil {
@@ -89,28 +108,53 @@ func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 	return e, nil
 }
 
-// Lift releases a runtime quarantine. CRD-backed entries are lifted by
-// deleting the resource, so the record of who decided stays in Kubernetes.
-func (q *Quarantines) Lift(agent string) bool {
-	ok := q.lift(agent)
-	if ok {
+// Lift releases a runtime quarantine: ErrNoRuntimeQuarantine when there is
+// none, or the store's error. CRD-backed entries are lifted by deleting the
+// resource, so the record of who decided stays in Kubernetes.
+func (q *Quarantines) Lift(agent string) error {
+	err := q.lift(agent)
+	if err == nil {
 		q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent})
 	}
-	return ok
+	return err
 }
 
-func (q *Quarantines) lift(agent string) bool {
+// Liftable returns ErrNoRuntimeQuarantine when Lift would surely release
+// nothing; nothing is changed. With a shared store it cannot tell: the
+// store's list is a cache that may not show a quarantine set a moment ago,
+// so only Lift's delete decides.
+func (q *Quarantines) Liftable(agent string) error {
+	if q.Store != nil {
+		return nil
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if _, ok := q.runtime[agent]; !ok {
+		return fmt.Errorf("agent %s: %w", agent, ErrNoRuntimeQuarantine)
+	}
+	return nil
+}
+
+func (q *Quarantines) lift(agent string) error {
 	if q.Store != nil {
 		ctx, cancel := storeCtx()
 		defer cancel()
 		ok, err := q.Store.Delete(ctx, agent)
-		return err == nil && ok
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("agent %s: %w", agent, ErrNoRuntimeQuarantine)
+		}
+		return nil
+	}
+	if err := q.Liftable(agent); err != nil {
+		return err
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	_, ok := q.runtime[agent]
 	delete(q.runtime, agent)
-	return ok
+	return nil
 }
 
 // Get reports whether an identity is quarantined now. It runs on every
@@ -143,6 +187,13 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 		}
 	}
 	return domain.Quarantine{}, false
+}
+
+// ListWithin is List for a caller bound to the identity pattern scope ("" for
+// any agent): another agent's quarantine and reason are not listed, as for
+// approvals (B130).
+func (q *Quarantines) ListWithin(scope string) []domain.Quarantine {
+	return slices.DeleteFunc(q.List(), func(e domain.Quarantine) bool { return !domain.InScope(scope, e.Agent) })
 }
 
 // List returns the live entries, sorted by agent.

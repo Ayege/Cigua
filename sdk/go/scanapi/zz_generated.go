@@ -115,6 +115,7 @@ func (e Collection) Valid() bool {
 }
 
 type DecisionRequest struct {
+	// Why. Required to deny; it is kept in the audit record.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -159,13 +160,14 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// FacetCount: A value and how many records have it. The keys are capitalised on the wire.
+// FacetCount: A value and how many records have it.
 type FacetCount struct {
-	Value string `json:"Value"`
-	Count int64  `json:"Count"`
+	Value string `json:"value"`
+	Count int64  `json:"count"`
 }
 
 type Facets struct {
+	// The counts per field asked for, most frequent first.
 	Facets map[string][]FacetCount `json:"facets"`
 }
 
@@ -297,7 +299,7 @@ type MessageOutcome struct {
 	Format    string   `json:"format,omitempty"`
 	Reasons   []string `json:"reasons,omitempty"`
 	RequestID string   `json:"request_id,omitempty"`
-	// One verdict per inspected part; null when nothing was inspected.
+	// One verdict per inspected part; empty when nothing was inspected.
 	Verdicts []Verdict `json:"verdicts,omitempty"`
 }
 
@@ -343,8 +345,9 @@ type Page struct {
 }
 
 type Plan struct {
-	Agent     string    `json:"agent"`
-	Session   string    `json:"session"`
+	Agent   string `json:"agent"`
+	Session string `json:"session"`
+	// `server/tool` globs; never empty (a plan without tools is refused).
 	Tools     []string  `json:"tools"`
 	ExpiresAt time.Time `json:"expires_at"`
 	// The approver that replaced the plan; empty otherwise.
@@ -876,7 +879,7 @@ func (c *Client) SubmitPlan(ctx context.Context, body PlanRequest) (*Plan, error
 	return &out, nil
 }
 
-// ListQuarantines: The agents that are quarantined now
+// ListQuarantines: The agents that are quarantined now, limited to the agents the key is bound to
 //
 //	GET /v1/quarantine
 func (c *Client) ListQuarantines(ctx context.Context) (*QuarantineList, error) {

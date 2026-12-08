@@ -95,7 +95,7 @@ func (q *QueryAPI) fields(w http.ResponseWriter, _ *http.Request) {
 func (q *QueryAPI) views(w http.ResponseWriter, _ *http.Request) {
 	out := []any{}
 	for _, v := range q.Views {
-		out = append(out, map[string]any{"name": v.Name, "collection": v.Collection, "query": v.Query, "columns": v.Columns, "description": v.Description})
+		out = append(out, map[string]any{"name": v.Name, "collection": v.Collection, "query": v.Query, "columns": nonNil(v.Columns), "description": v.Description})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"views": out})
 }
@@ -185,7 +185,27 @@ func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
 		queryError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"facets": out})
+	writeJSON(w, http.StatusOK, map[string]any{"facets": facetsJSON(out)})
+}
+
+// facetJSON is a facet count on the wire: lower-case keys, as every other
+// reply has (B131).
+type facetJSON struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// facetsJSON renders facet counts, with [] for a field with no values.
+func facetsJSON(in map[string][]domain.FacetCount) map[string][]facetJSON {
+	out := make(map[string][]facetJSON, len(in))
+	for field, counts := range in {
+		cs := make([]facetJSON, 0, len(counts))
+		for _, c := range counts {
+			cs = append(cs, facetJSON(c))
+		}
+		out[field] = cs
+	}
+	return out
 }
 
 func facetsOf[T any](r *http.Request, q *QueryAPI, fs *app.FieldSet[T], st ports.RecordStore[T], fields []string, top int) (map[string][]domain.FacetCount, error) {

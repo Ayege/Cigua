@@ -113,8 +113,14 @@ func TestSuppressionsNeverHideBlocks(t *testing.T) {
 	if got, _ := r.alerts.Evaluate(ctx); len(got) != 1 || got[0].Suppressed != 0 {
 		t.Fatalf("an expired suppression hides nothing: %+v", got)
 	}
-	if ok, err := r.sup.Remove(ctx, s.ID, "bob"); !ok || err != nil {
-		t.Fatal("remove", ok, err)
+	if err := r.sup.Removable(ctx, "no-such-id"); !errors.Is(err, ErrSuppressionNotFound) {
+		t.Fatalf("Removable(unknown) = %v, want ErrSuppressionNotFound", err)
+	}
+	if err := r.sup.Remove(ctx, s.ID, "bob"); err != nil {
+		t.Fatal("remove", err)
+	}
+	if err := r.sup.Remove(ctx, s.ID, "bob"); !errors.Is(err, ErrSuppressionNotFound) {
+		t.Fatalf("second remove = %v, want ErrSuppressionNotFound", err)
 	}
 	kinds := map[domain.DecisionKind]string{}
 	for _, e := range r.sink.events {

@@ -282,6 +282,10 @@ Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 - The WORM store never overwrites: `PutIfAbsent` keyed by sequence number, so
   two writers cannot both take a position.
 - No secret or content is written to the audit log.
+- The log never names a change that was refused (B129): a Scan API write is
+  validated without changing anything (`Validate`, `Liftable`, `Decidable`,
+  `Reviewable`, `Removable`), then audited, then made; a write that fails
+  after its record is followed by a `<action>.refused` record.
 - No unbounded request values in records (B174): a value a client chose is
   capped by `domain.CapField` (256 bytes, cut on a UTF-8 boundary, control
   characters replaced by U+FFFD) where it enters a finding, a decision event,
