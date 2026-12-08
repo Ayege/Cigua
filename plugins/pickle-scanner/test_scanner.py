@@ -472,6 +472,50 @@ class StructuralTest(ContentSniffingTest):
         ok = b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00{% for m in messages %}{{ m.content }}{% endfor %}"
         self.assertEqual(self.scan("model.gguf", ok), [])
 
+    def test_tokenizer_chat_template(self):
+        # B264: the GGUF template check runs on the chat_template field of
+        # tokenizer JSON, a string or a list of {name, template}.
+        evil = "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
+        ok = "{% for m in messages %}<|{{ m.role }}|>{{ m.content }}{% endfor %}"
+        for name, doc in (("tokenizer_config.json", {"tokenizer_class": "LlamaTokenizer", "chat_template": evil}),
+                          ("chat_template.json", {"chat_template": evil}),
+                          ("tokenizer_config.json", {"chat_template": [{"name": "default", "template": ok},
+                                                                       {"name": "tool_use", "template": evil}]})):
+            self.assertCritical(name, json.dumps(doc).encode())
+        # Escaped in the JSON text, in the template or in the key: read decoded.
+        escaped = json.dumps({"chat_template": evil}, ensure_ascii=False).replace("_", "\\u005f")
+        self.assertNotIn(b"__", escaped.encode())
+        self.assertCritical("tokenizer_config.json", escaped.encode())
+        self.assertCritical("tokenizer_config.json", ('{"chat\\u005ftemplate": ' + json.dumps(evil) + "}").encode())
+        # Clean, not an object, or not JSON: nothing to report.
+        for name, data in (("tokenizer_config.json", json.dumps({"chat_template": ok, "name": "__class__"})),
+                           ("tokenizer_config.json", json.dumps({"chat_template": [{"name": "x", "template": ok}, "__class__"]})),
+                           ("data.json", json.dumps(["chat_template", evil])),
+                           ("tokenizer_config.json", '{"chat_template": "' + evil + '"'),
+                           ("notes.txt", json.dumps({"chat_template": evil}))):
+            self.assertEqual(self.scan(name, data.encode()), [], name)
+
+    def test_tokenizer_chat_template_message(self):
+        doc = {"chat_template": [{"name": "tool_use", "template": "{{ ''.__class__.__mro__ }}"}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "tokenizer_config.json")
+            with open(p, "w") as f:
+                json.dump(doc, f)
+            got = scanner.scan(d)
+        self.assertEqual(len(got), 1, got)
+        self.assertEqual(got[0]["message"], 'tokenizer chat template "tool_use" contains a Jinja sandbox escape: '
+                                            "code execution when rendered")
+        self.assertEqual(got[0]["evidence"], "__class__")
+
+    def test_large_tokenizer_json_is_searched_raw(self):
+        evil = json.dumps({"pad": " " * 2048, "chat_template": "{{ lipsum.__globals__.os.popen('id') }}"}).encode()
+        saved = scanner.MAX_TEMPLATE_JSON
+        scanner.MAX_TEMPLATE_JSON = 1024
+        try:
+            self.assertCritical("tokenizer_config.json", evil)
+        finally:
+            scanner.MAX_TEMPLATE_JSON = saved
+
     def test_onnx_external_data(self):
         def entry(v):
             return b"\x08\x07\x12\x04test\x0a\x08location\x12" + bytes([len(v)]) + v
