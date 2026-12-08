@@ -31,23 +31,23 @@ func TestStripJSONC(t *testing.T) {
 
 // TestMCPServers reads the server maps of the clients the scanner and the
 // inventory support from one reader (B133). Expected commands are written by
-// hand, as "name: command args" or "name: url".
+// hand, as "name: command args" or "name: url", sorted.
 func TestMCPServers(t *testing.T) {
 	for _, c := range []struct {
 		client, doc string
-		want, or    []string // sorted; or is also right (Go does not keep the order of JSON objects)
+		want        []string
 	}{
-		{"Claude Desktop, Cursor", `{"mcpServers":{"fs":{"command":"npx","args":["-y","pkg@1.0.0"]}}}`, []string{"fs: npx -y pkg@1.0.0"}, nil},
-		{"VS Code mcp.json with comments", "{\"servers\":{\"gh\":{\"type\":\"http\",\"url\":\"https://api.example/mcp\"},}, // c\n}", []string{"gh: https://api.example/mcp"}, nil},
-		{"VS Code settings", `{"mcp":{"servers":{"fs":{"command":"node","args":["s.js"]}}}}`, []string{"fs: node s.js"}, nil},
-		{"Zed", `{"context_servers":{"z":{"command":{"path":"uvx","args":["mcp-z"]}}}}`, []string{"z: uvx mcp-z"}, nil},
-		{"opencode", `{"mcp":{"o":{"type":"local","command":["npx","-y","o-mcp"]}}}`, []string{"o: npx -y o-mcp"}, nil},
-		{"goose", `{"extensions":{"g":{"cmd":"uvx","args":["g-mcp"]}}}`, []string{"g: uvx g-mcp"}, nil},
-		{"Claude Code ~/.claude.json", `{"projects":{"/home/dev/app":{"mcpServers":{"docs":{"command":"npx","args":["docs-mcp"]}}},` +
-			`"/home/dev/other":{"mcpServers":{"docs":{"type":"http","url":"https://docs.example/mcp"}}}},"mcpServers":{"fs":{"command":"fs-mcp"}}}`,
-			[]string{"docs [/home/dev/other]: https://docs.example/mcp", "docs: npx docs-mcp", "fs: fs-mcp"},
-			[]string{"docs [/home/dev/app]: npx docs-mcp", "docs: https://docs.example/mcp", "fs: fs-mcp"}},
-		{"entries without a command or URL", `{"mcpServers":{"x":{"env":{"A":"1"}},"y":"npx"},"projects":{"/p":[]}}`, nil, nil},
+		{"Claude Desktop, Cursor", `{"mcpServers":{"fs":{"command":"npx","args":["-y","pkg@1.0.0"]}}}`, []string{"fs: npx -y pkg@1.0.0"}},
+		{"VS Code mcp.json with comments", "{\"servers\":{\"gh\":{\"type\":\"http\",\"url\":\"https://api.example/mcp\"},}, // c\n}", []string{"gh: https://api.example/mcp"}},
+		{"VS Code settings", `{"mcp":{"servers":{"fs":{"command":"node","args":["s.js"]}}}}`, []string{"fs: node s.js"}},
+		{"Zed", `{"context_servers":{"z":{"command":{"path":"uvx","args":["mcp-z"]}}}}`, []string{"z: uvx mcp-z"}},
+		{"opencode", `{"mcp":{"o":{"type":"local","command":["npx","-y","o-mcp"]}}}`, []string{"o: npx -y o-mcp"}},
+		{"goose", `{"extensions":{"g":{"cmd":"uvx","args":["g-mcp"]}}}`, []string{"g: uvx g-mcp"}},
+		// Projects are read in path order: the second "docs" carries its project.
+		{"Claude Code ~/.claude.json", `{"projects":{"/home/dev/other":{"mcpServers":{"docs":{"type":"http","url":"https://docs.example/mcp"}}},` +
+			`"/home/dev/app":{"mcpServers":{"docs":{"command":"npx","args":["docs-mcp"]}}}},"mcpServers":{"fs":{"command":"fs-mcp"}}}`,
+			[]string{"docs [/home/dev/other]: https://docs.example/mcp", "docs: npx docs-mcp", "fs: fs-mcp"}},
+		{"entries without a command or URL", `{"mcpServers":{"x":{"env":{"A":"1"}},"y":"npx"},"projects":{"/p":[]}}`, nil},
 	} {
 		doc, err := DecodeJSONC([]byte(c.doc))
 		if err != nil {
@@ -58,7 +58,7 @@ func TestMCPServers(t *testing.T) {
 			got = append(got, name+": "+strings.TrimSpace(s.URL+" "+strings.Join(append([]string{s.Command}, s.Args...), " ")))
 		}
 		slices.Sort(got)
-		if !slices.Equal(got, c.want) && (c.or == nil || !slices.Equal(got, c.or)) {
+		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: servers %q, want %q", c.client, got, c.want)
 		}
 	}

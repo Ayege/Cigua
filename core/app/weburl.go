@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// The URL reader that flow control and the exfiltration detector share
-// (B156). It finds the host the way the clients that fetch a URL do, not the
-// way net/url validates one: net/url refuses or misreads URLs that browsers,
-// fetch and Python's urlsplit accept, and a URL with no host found is a
-// destination nobody checks.
+// The URL reader that flow control, the exfiltration detector and the
+// package guard's source check share (B156, B218). It finds the host the way
+// the clients that fetch a URL do, not the way net/url validates one: net/url
+// refuses or misreads URLs that browsers, fetch and Python's urlsplit accept,
+// and a URL with no host found is a destination nobody checks.
 
 // specialSchemes are the WHATWG special schemes with a network host: in
 // them "\" is a path separator and the slashes after the scheme are optional.

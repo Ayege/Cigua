@@ -83,7 +83,7 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 			out = append(out, domain.Asset{Kind: domain.AssetAgentsMD, Name: d.Name(), Location: rel, Digest: fileSHA(p)})
 		case strings.HasSuffix(base, ".prompt") || strings.HasSuffix(base, ".prompt.md"):
 			out = append(out, domain.Asset{Kind: domain.AssetPrompt, Name: d.Name(), Location: rel})
-		case base == ".mcp.json" || base == "mcp.json" || base == "claude_desktop_config.json" || base == ".claude.json" || strings.HasSuffix(base, ".mcp.json"):
+		case base == "mcp.json" || base == "claude_desktop_config.json" || base == ".claude.json" || strings.HasSuffix(base, ".mcp.json"):
 			out = append(out, mcpServers(p, rel)...)
 		case len(watch) > 0 && isManifest(base):
 			out = append(out, packageAssets(p, rel, base, watch)...)

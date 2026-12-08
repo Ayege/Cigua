@@ -31,7 +31,8 @@ func (e storeErrors) wrap(err error, op string, onError func(string)) error {
 	return fmt.Errorf("%w: %v", e.Failed, err)
 }
 
-// toStrings converts a policy output list to strings.
+// toStrings keeps the strings of a JSON list (policy output, MCP config
+// args).
 func toStrings(v any) []string {
 	arr, _ := v.([]any)
 	out := make([]string, 0, len(arr))

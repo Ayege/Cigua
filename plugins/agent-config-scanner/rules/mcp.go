@@ -28,17 +28,6 @@ func scanMCPConfig(path string, b []byte) []Finding {
 	return scanMCPServers(path, b, app.MCPServers(doc))
 }
 
-func anyStrings(v any) []string {
-	a, _ := v.([]any)
-	out := make([]string, 0, len(a))
-	for _, x := range a {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // scanMCPServers applies the server rules to servers read from any format.
 func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []Finding {
 	out := secrets(path, b, "CG-SC-005")
@@ -152,11 +141,14 @@ func scanMCPTools(path string, b []byte) []Finding {
 	return out
 }
 
+// positional is the index of the first argument that is not a flag, or -1.
+func positional(args []string) int {
+	return slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") })
+}
+
 func firstPositional(args []string) string {
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			return a
-		}
+	if i := positional(args); i >= 0 {
+		return args[i]
 	}
 	return ""
 }

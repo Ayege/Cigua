@@ -497,14 +497,17 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             if norm.startswith("/") or re.match(r"^[A-Za-z]:/", norm) or ".." in norm.split("/"):
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
                 break
-    # A tokenizer config's chat_template is rendered like GGUF metadata. The
-    # key is in the text literally or with \u escapes; JSON past
-    # MAX_TEMPLATE_JSON is searched raw, as GGUF is.
-    if low.endswith(".json") and (CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0):
-        if len(data) <= MAX_TEMPLATE_JSON:
+    # A tokenizer config's chat_template is rendered like GGUF metadata. Up to
+    # MAX_TEMPLATE_JSON the JSON is decoded when it holds the key or any \u
+    # escape (the key may be escaped); past it the text is searched raw, as
+    # GGUF is, in one pass.
+    if low.endswith(".json"):
+        if len(data) > MAX_TEMPLATE_JSON:
+            found = [("", raw_template_escape(data))]
+        elif CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0:
             found = [(f'"{n[:64]}" ' if n else "", template_escape(t)) for n, t in json_chat_templates(data)]
         else:
-            found = [("", raw_template_escape(data))]
+            found = []
         for tname, esc in found:
             if esc:
                 add("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)
@@ -665,8 +668,9 @@ def scan_file(path: str) -> list[dict]:
                 return scan_bytes(path, path, f.read(), legacy_ok)
             if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json")):
                 # Any size: a Keras config padded past a cap would otherwise
-                # be skipped. JSON without "class_name" (tokenizers) costs one
-                # literal search, about half a second per GiB.
+                # be skipped. Large JSON without "class_name" (tokenizers)
+                # costs two literal searches ("class_name", "chat_template"),
+                # each about half a second per GiB.
                 with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
                     return structural(path, path, m)
             if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
