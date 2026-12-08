@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
@@ -85,14 +84,6 @@ func prompt(text string) Input {
 	return Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text}
 }
 
-func TestAzureSeesAPayloadThatStraddlesAChunkBoundary(t *testing.T) {
-	f := newFakeAzure(t, attack)
-	got, err := f.backend().Check(context.Background(), prompt(strings.Repeat("a", 10000-20)+attack+strings.Repeat(" b", 100)))
-	if err != nil || ids(got)[idInjection] == 0 {
-		t.Fatalf("a payload across character 10000 must reach Prompt Shields whole: %v %v", ids(got), err)
-	}
-}
-
 func TestAzureKeepsADetectionWhenALaterChunkFails(t *testing.T) {
 	f := newFakeAzure(t, attack)
 	var seen sync.WaitGroup // the 429 waits for the request that holds the attack
@@ -119,18 +110,6 @@ func TestAzureKeepsADetectionWhenALaterChunkFails(t *testing.T) {
 	resp, err := (&logs{}).server(f.backend(), clean("openai", idToxic)).Detect(context.Background(), promptReq(text))
 	if err != nil || ids(resp.GetDetections())[idInjection] == 0 {
 		t.Fatalf("the plugin must return the detection: %v %v", resp, err)
-	}
-}
-
-func TestAzureNeverSplitsACharacterAndStaysInTheLimit(t *testing.T) {
-	f := newFakeAzure(t, "")
-	if _, err := f.backend().Check(context.Background(), prompt(strings.Repeat("é", 9999)+"€"+strings.Repeat("日本", 3000))); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range f.seen() {
-		if s := c.all(); !utf8.ValidString(s) || strings.ContainsRune(s, utf8.RuneError) || utf8.RuneCountInString(s) > 10000 {
-			t.Fatalf("request of %d characters, valid=%v: over the documented 10000 or a split character", utf8.RuneCountInString(s), utf8.ValidString(s))
-		}
 	}
 }
 
@@ -177,14 +156,6 @@ func TestAzureSendsThirdPartyTextAsDocumentsAndSkipsSystemText(t *testing.T) {
 	calls := req(pluginv1.Direction_DIRECTION_PROMPT, map[string]string{"role": "system"})
 	if _, n := shield(calls); n != 0 || len(calls) != 1 {
 		t.Fatalf("system instructions are not a user prompt: want text analysis only, got %+v", calls)
-	}
-}
-
-func TestAzureFailsOverTheChunkCapWithoutACall(t *testing.T) {
-	f := newFakeAzure(t, "")
-	got, err := f.backend().Check(context.Background(), prompt(strings.Repeat("x", (maxChunks+1)*azureChars)))
-	if err == nil || len(got) != 0 || len(f.seen()) != 0 {
-		t.Fatalf("text over the cap must fail as a whole: %v %v, %d calls", ids(got), err, len(f.seen()))
 	}
 }
 

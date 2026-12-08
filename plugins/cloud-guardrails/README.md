@@ -91,21 +91,47 @@ reported too. The message says what the guardrail did (`(blocked)`,
 characters, or when the guardrail intervened without an assessment the plugin
 can map (for example automated reasoning or image policies).
 
-**Azure AI Content Safety.** One request holds at most 10,000 characters
-(the documented limit of text analysis, of a Prompt Shields prompt and of its
-documents together). Longer text is sent in chunks that overlap by 1,000
-characters, so a payload up to that length is whole in one chunk; at most 8
-requests are in flight. Text that needs more than 16 chunks (about 145,000
-characters) is a backend failure, not a partial inspection. A detection found
-in one chunk is kept when another request fails. Prompt Shields receives a
-user prompt as `userPrompt`, and a tool result or text extracted from an
-attachment (`part_kind` attribute) as a document. System instructions
-(`role=system`) are trusted and skip Prompt Shields; text analysis still runs.
+**Azure AI Content Safety.** Prompt Shields receives a user prompt as
+`userPrompt`, and a tool result or text extracted from an attachment
+(`part_kind` attribute) as a document. System instructions (`role=system`)
+are trusted and skip Prompt Shields; text analysis still runs.
 
-**OpenAI Moderation.** The input is chunked like Azure text (10,000
-characters, 1,000 overlap, 16 chunks at most, 8 requests in flight); the
-highest category score over the chunks counts. A reply without a result is a
-backend failure.
+**OpenAI Moderation.** The highest category score over the chunks counts. A
+reply without a result is a backend failure.
+
+## Large inputs
+
+Every backend gets the text in chunks of at most 10,000 characters (code
+points), and consecutive chunks share 1,000 characters, so a payload up to
+1,000 characters long is whole in one of them. At most 8 requests per backend
+are in flight. Text that needs more than 16 chunks (about 145,000 characters)
+is a backend failure without a call, not a partial inspection. A detection
+found in one chunk is kept when another request fails, and one found in two
+overlapping chunks is reported once.
+
+| Backend | Documented per-request limit | Chunk |
+|---|---|---|
+| Azure AI Content Safety | 10,000 characters for text analysis, and for a Prompt Shields prompt and its documents together ([service limits](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability#service-limits)) | 10,000 characters |
+| Google Model Armor | 65,536 tokens for prompt injection and jailbreak, responsible AI and CSAM; 130,000 for Sensitive Data Protection; "a token of text is equivalent to about 4 characters" ([quotas](https://docs.cloud.google.com/model-armor/quotas)) | 10,000 characters: at most 40,000 bytes, so under 65,536 tokens even at one token per byte |
+| AWS Bedrock ApplyGuardrail | Each policy has a "maximum input size in text units" quota, from 25 to 1,000 text units by Region, policy and tier ([quotas](https://docs.aws.amazon.com/general/latest/gr/bedrock.html)); a text unit holds up to 1,000 characters ([pricing](https://aws.amazon.com/bedrock/pricing/)). Contextual grounding takes a response of at most 5 text units and a source of 50 (100 in us-east-1 and us-west-2) | 10,000 characters (10 text units); 5,000 with a grounding source, which every chunk carries |
+| OpenAI Moderation | None documented | 10,000 characters |
+
+Past a limit the plugin did not plan for (a raised or lowered quota, a
+tokenizer that counts more than the bound above, a grounding source over its
+limit), the service refuses the request or reports what it skipped (Model
+Armor's `EXECUTION_SKIPPED` "Detection skipped as token limit exceeded",
+Bedrock's `guardrailCoverage`), and the backend fails: it never reads as
+clean.
+
+What the services count: the overlap adds about a tenth. Bedrock also counts
+text units per policy per second (25 per second for content filters in many
+Regions), so a full 64 KiB guard window, about 66 text units per policy, can
+exceed one second of that quota and come back throttled (see Rate limits); a
+grounding source is counted again with every chunk.
+
+Known gap: Model Armor's malicious URL filter "scans only the first 256 URLs"
+of a request ([quotas](https://docs.cloud.google.com/model-armor/quotas)),
+and a 10,000-character chunk can hold more.
 
 ## Shutdown
 
