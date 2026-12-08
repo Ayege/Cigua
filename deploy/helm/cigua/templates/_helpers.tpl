@@ -209,6 +209,35 @@ detector). Arguments: root, detector (bool).
 - {name: CIGUA_TLS_CLIENTS, value: {{ join "," $clients | quote }}}
 {{- end -}}
 
+{{/*
+K_SINK and its headers (B46) for an event publisher (guard, worker, bench).
+Arguments: name (the values key), sink (URL; "" renders nothing) and
+headers ({Header: {secret, key}}). Each header's value comes from its Secret
+key in CIGUA_SINK_HEADER_<n>; CIGUA_SINK_HEADERS_ENV names them
+(wiring.SinkPublisher), so no credential sits in the sink URL.
+*/}}
+{{- define "cigua.sinkEnv" -}}
+{{- if and .headers (not .sink) -}}
+{{- fail (printf "%s.sinkHeaders is set without %s.sink: the headers go only to that sink" .name .name) -}}
+{{- end -}}
+{{- if .sink -}}
+- {name: K_SINK, value: {{ .sink | quote }}}
+{{- $names := list -}}
+{{- range $i, $h := keys (.headers | default dict) | sortAlpha }}
+{{- $ref := index $.headers $h }}
+{{- if not (and $ref.secret $ref.key) }}
+{{- fail (printf "%s.sinkHeaders.%s needs secret and key" $.name $h) }}
+{{- end }}
+- name: CIGUA_SINK_HEADER_{{ $i }}
+  valueFrom: {secretKeyRef: {name: {{ $ref.secret }}, key: {{ $ref.key | quote }}}}
+{{- $names = append $names (printf "%s=CIGUA_SINK_HEADER_%d" $h $i) }}
+{{- end }}
+{{- with $names }}
+- {name: CIGUA_SINK_HEADERS_ENV, value: {{ join "," . | quote }}}
+{{- end }}
+{{- end -}}
+{{- end -}}
+
 {{/* The shared threat-intel volume (worker writes, guard reads). */}}
 {{- define "cigua.intelVolume" -}}
 - name: intel

@@ -114,7 +114,16 @@ func checkChannel(ch AlertChannel) error {
 	default:
 		return fmt.Errorf("unknown type %q", ch.Type)
 	}
-	for h, v := range ch.Headers {
+	if err := checkHeaders(ch.Headers); err != nil {
+		return err
+	}
+	return checkURL(ch)
+}
+
+// checkHeaders refuses a header name that is not a token and a value with a
+// control character. The error never shows a value.
+func checkHeaders(headers map[string]string) error {
+	for h, v := range headers {
 		if h == "" || strings.ContainsFunc(h, func(r rune) bool { return r <= ' ' || r >= 0x7f || r == ':' }) {
 			return errors.New("a header name is not valid")
 		}
@@ -122,7 +131,7 @@ func checkChannel(ch AlertChannel) error {
 			return fmt.Errorf("header %s has a control character (a trailing newline?)", h)
 		}
 	}
-	return checkURL(ch)
+	return nil
 }
 
 // hasControl reports a control character in s (a tab may be allowed).

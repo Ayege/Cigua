@@ -1,7 +1,7 @@
 # Cigua findings and decisions to a SIEM through the OpenTelemetry Collector
 # (contrib distribution), maturity plan 11.3, ADR-0037.
 #
-# Cigua already emits OCSF CloudEvents (guard.sink, worker.sink, store.sink).
+# Cigua already emits OCSF CloudEvents (guard.sink, worker.sink, bench.sink).
 # Point the sink at this collector; each event becomes one log record whose
 # body is the CloudEvent JSON with the OCSF finding in `data`. Pick SIEMs by
 # adding their files:
@@ -11,10 +11,16 @@
 #
 # Senders are authenticated: CIGUA_SIEM_AUTHORIZATION holds the exact
 # Authorization header they must send, and the collector does not start
-# without it. An alert channel sends it with headersEnv. A sink takes it from
-# its URL, as Basic credentials (a token of URL-safe characters):
-#   CIGUA_SIEM_AUTHORIZATION="Basic $(printf 'cigua:%s' "$TOKEN" | base64)"
-#   guard.sink=http://cigua:$TOKEN@cigua-siem:8088/events
+# without it. Cigua's publishers send it from a Secret: guard.sinkHeaders
+# (worker.sinkHeaders, bench.sinkHeaders) for a sink, headersEnv for an
+# alert channel (B46):
+#   CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN"
+#   kubectl create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
+#   guard.sink=http://cigua-siem:8088/events
+#   guard.sinkHeaders={Authorization: {secret: cigua-siem, key: authorization}}
+# Credentials in the sink URL (http://cigua:$TOKEN@...) still work as Basic
+# auth, but put the token in the Helm values: README.md, "Moving the
+# credential out of the sink URL".
 # The header crosses the network in clear unless the receiver has `tls`
 # (cert_file, key_file); keep the port closed to everything but Cigua.
 #

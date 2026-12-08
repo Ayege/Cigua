@@ -175,8 +175,9 @@ spec:
             - name: CIGUA_APPROVER_KEYS
               valueFrom: {secretKeyRef: {name: {{ .Values.guard.approverKeysSecret }}, key: keys}}
             {{- end }}
-            {{- if .Values.guard.sink }}
-            - {name: K_SINK, value: {{ .Values.guard.sink | quote }}}
+            {{- $sinkEnv := include "cigua.sinkEnv" (dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders) }}
+            {{- if $sinkEnv }}
+            {{- $sinkEnv | nindent 12 }}
             {{- else if .Values.store.enabled }}
             - {name: K_SINK, value: "http://cigua-store.{{ .Release.Namespace }}.svc/"}
             {{- end }}

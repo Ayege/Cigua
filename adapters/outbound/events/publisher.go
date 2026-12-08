@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/present/ocsf"
@@ -75,6 +76,28 @@ func (c *CloudEvents) PublishDecisions(ctx context.Context, es ...domain.Decisio
 }
 
 var _ ports.DecisionPublisher = (*CloudEvents)(nil)
+
+// Validate checks the sink before anything is sent: an http or https URL
+// with a host, valid headers, and no Authorization header next to user info
+// in the URL (the client would drop the URL's credentials). The error never
+// shows the URL or a header value.
+func (c *CloudEvents) Validate() error {
+	u, err := url.Parse(c.Sink)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("the sink must be an http or https URL with a host")
+	}
+	if err := checkHeaders(c.Headers); err != nil {
+		return err
+	}
+	if u.User != nil {
+		for h := range c.Headers {
+			if strings.EqualFold(h, "Authorization") {
+				return errors.New("the sink URL has user info and an Authorization header is set: remove the credentials from the URL")
+			}
+		}
+	}
+	return nil
+}
 
 // client is the configured client (default: a 10 s timeout) that does not
 // follow redirects: a POST redirected to a login page is not a delivery.
