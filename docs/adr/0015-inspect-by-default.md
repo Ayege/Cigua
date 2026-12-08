@@ -154,3 +154,20 @@ Closed on 2026-12-06 (medium fixes):
 
 The planned rule that closes the reply-side gaps is SEC-22 (proposed,
 [ADR-0012 amendment](0012-expansion-security-baseline.md#amendment-2026-12-04-proposed-sec-21-to-sec-27)).
+
+## Amendment (2026-12-08): request formats
+
+Triage of the request-format items left by the Phase 11 review. The rule
+for each: fail closed where the guard cannot tell what a request is, and
+leave generic JSON APIs working.
+
+- **§2, routes configured for JSON-RPC (B55).** The guard now reads a
+  route's GatewayPolicy `spec.protocols` (and `spec.mcpAuth`, which only an
+  MCP server's route has; `domain.GatewayRoute.Carries`). On a route that
+  carries MCP or A2A, an object that names a `method` (in any case) without
+  a `jsonrpc` member is refused as an ambiguous JSON-RPC message: a server
+  that does not check the version would run it, while the guard would read
+  generic JSON and record no tool call. It is not refused on other routes,
+  where a JSON API may use `method` for its own purposes, and where the
+  guard has no configuration that says the upstream speaks JSON-RPC. Test:
+  `TestUnversionedCallOnAJSONRPCRoute`.

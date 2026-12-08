@@ -71,7 +71,7 @@ func TestReasoningItemsParsed(t *testing.T) {
 		{"an item's text inside a string is not an item", "/v1/chat/completions", `{"model":"m","messages":[{"role":"user","content":"{\"type\":\"reasoning\",\"encrypted_content\":\"` + encA + `\"}"}]}`, nil},
 	}
 	for _, tt := range requests {
-		_, p, err := readRequest(tt.path, "application/json", []byte(tt.body))
+		_, p, err := readRequest(tt.path, "application/json", jsonRPC{}, []byte(tt.body))
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}

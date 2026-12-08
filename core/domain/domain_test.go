@@ -107,3 +107,23 @@ func TestGlobMatch(t *testing.T) {
 		}
 	}
 }
+
+// B55: the guard reads a route's JSON-RPC protocols from its GatewayPolicy.
+func TestGatewayRouteCarries(t *testing.T) {
+	for _, c := range []struct {
+		r    GatewayRoute
+		p    Protocol
+		want bool
+	}{
+		{GatewayRoute{Protocols: []string{"MCP"}}, ProtocolMCP, true},
+		{GatewayRoute{Protocols: []string{"LLM_CHAT", " a2a "}}, ProtocolA2A, true},
+		{GatewayRoute{MCPAuth: true}, ProtocolMCP, true},
+		{GatewayRoute{MCPAuth: true}, ProtocolA2A, false},
+		{GatewayRoute{}, ProtocolLLMChat, false},
+		{GatewayRoute{Protocols: []string{"LLM_CHAT"}}, ProtocolMCP, false},
+	} {
+		if got := c.r.Carries(c.p); got != c.want {
+			t.Errorf("%+v carries %s: %v, want %v", c.r, c.p, got, c.want)
+		}
+	}
+}

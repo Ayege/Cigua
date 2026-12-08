@@ -230,30 +230,48 @@ func rpcMessages(doc any) []map[string]any {
 }
 
 // rpcClaims returns the objects of doc (one message or a batch) that have a
-// "jsonrpc" member. The name is folded, as decoders that match member names
-// without case (Go's encoding/json) read it.
+// "jsonrpc" member, by hasMember.
 func rpcClaims(doc any) []map[string]any {
-	claims := func(m map[string]any) bool {
-		for k := range m {
-			if strings.EqualFold(k, "jsonrpc") {
-				return true
-			}
-		}
-		return false
-	}
-	if m := obj(doc); m != nil {
-		if claims(m) {
-			return []map[string]any{m}
-		}
-		return nil
-	}
 	var out []map[string]any
-	for _, e := range arr(doc) {
-		if m := obj(e); m != nil && claims(m) {
+	for _, e := range docMessages(doc) {
+		if m := obj(e); m != nil && hasMember(m, "jsonrpc") {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+// unversionedCall reports a document (one message or a batch) with an
+// object that names a method but has no "jsonrpc" member, both by
+// hasMember: a JSON-RPC request to a server that does not check the
+// version (B55).
+func unversionedCall(doc any) bool {
+	for _, e := range docMessages(doc) {
+		if m := obj(e); m != nil && hasMember(m, "method") && !hasMember(m, "jsonrpc") {
+			return true
+		}
+	}
+	return false
+}
+
+// docMessages returns the messages of doc: the object itself, or the
+// elements of a batch array.
+func docMessages(doc any) []any {
+	if m := obj(doc); m != nil {
+		return []any{m}
+	}
+	return arr(doc)
+}
+
+// hasMember reports whether m has a member named name, without case, as
+// decoders that match member names that way (Go's encoding/json) read it.
+func hasMember(m map[string]any, name string) bool {
+	for k := range m {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // rpcKeys are the members of a JSON-RPC 2.0 message.
@@ -263,11 +281,7 @@ var rpcKeys = map[string]bool{"jsonrpc": true, "id": true, "method": true, "para
 // must be one the guard and every server read alike. A loose envelope would
 // let a client move a body between the JSON-RPC and the model reading.
 func rpcEnvelope(doc any) error {
-	msgs := arr(doc)
-	if m := obj(doc); m != nil {
-		msgs = []any{m}
-	}
-	for _, e := range msgs {
+	for _, e := range docMessages(doc) {
 		m := obj(e)
 		if m == nil {
 			return errEnvelope
@@ -996,7 +1010,8 @@ func (p *parsed) findCalls(v any) {
 // readRequest detects the format of a request and parses it, decoding the
 // body once. contentType is the request's Content-Type: on a route the guard
 // reads as text, a form or binary upload is split for inspection (B150).
-func readRequest(path, contentType string, body []byte) (Format, *parsed, error) {
+// rpc is what the route's configuration says about JSON-RPC.
+func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *parsed, error) {
 	if !looksJSON(body) {
 		f := formatOf(path, body, nil)
 		if f == FormatText {
@@ -1024,6 +1039,11 @@ func readRequest(path, contentType string, body []byte) (Format, *parsed, error)
 	f := formatOf(path, body, doc)
 	if hasDuplicateKeys(body) {
 		return f, nil, errDuplicateKey
+	}
+	if rpc.on && unversionedCall(doc) {
+		// A server that does not require the member would run it, while
+		// the guard would read generic JSON and record no call (B55).
+		return f, nil, errEnvelope
 	}
 	p, err := parseDoc(f, doc)
 	return f, p, err

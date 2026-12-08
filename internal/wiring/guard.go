@@ -175,6 +175,9 @@ type snapshot struct {
 	mcpAuth     map[string]*guard.MCPAuthPolicy
 	credAud     map[string]string
 	quarantines []domain.Quarantine
+	// protocols are the protocols each route is configured for
+	// (domain.GatewayRoute.Carries), for guard.Engine.Protocols.
+	protocols map[string][]domain.Protocol
 }
 
 // Reload re-reads the config directory; on error the previous configuration
@@ -233,7 +236,8 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		profiles[name] = dp
 	}
 	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
-		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{}}
+		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{},
+		protocols: map[string][]domain.Protocol{}}
 	for _, q := range b.Quarantines {
 		e, err := quarantineOf(q)
 		if err != nil {
@@ -258,6 +262,13 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		if err != nil {
 			return nil, err
 		}
+		var protocols []domain.Protocol
+		route := gp.ToDomain()
+		for _, p := range []domain.Protocol{domain.ProtocolLLMChat, domain.ProtocolMCP, domain.ProtocolA2A} {
+			if route.Carries(p) {
+				protocols = append(protocols, p)
+			}
+		}
 		for _, key := range routeKeys(gp) {
 			if gp.Spec.TokensPerMinute > 0 {
 				sn.budget[key] = gp.Spec.TokensPerMinute
@@ -270,6 +281,9 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			}
 			if gp.Spec.CredentialAudience != "" {
 				sn.credAud[key] = gp.Spec.CredentialAudience
+			}
+			if len(protocols) > 0 {
+				sn.protocols[key] = protocols
 			}
 		}
 		for _, pr := range gp.Spec.Providers {
@@ -481,6 +495,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		MCPAuth: func(route string) *guard.MCPAuthPolicy {
 			return g.snap.Load().mcpAuth[route]
 		},
+		Protocols: func(route string) []domain.Protocol { return g.snap.Load().protocols[route] },
 		CredentialRoute: func(route string) (guard.CredentialRoute, bool) {
 			aud, ok := g.snap.Load().credAud[route]
 			return guard.CredentialRoute{Audience: aud}, ok

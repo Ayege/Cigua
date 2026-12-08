@@ -598,7 +598,7 @@ func TestCallHashLargeIntegers(t *testing.T) {
 	}
 	read := func(s src, body string) (*parsed, error) {
 		if s.request {
-			_, p, err := readRequest(s.path, "application/json", []byte(body))
+			_, p, err := readRequest(s.path, "application/json", jsonRPC{}, []byte(body))
 			return p, err
 		}
 		return readResponse(s.path, s.f, "application/json", []byte(body))

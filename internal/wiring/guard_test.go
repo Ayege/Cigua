@@ -236,7 +236,7 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 	dir := t.TempDir()
 	y := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: strict\nspec: {}\n---\n" +
 		"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: chat\n  namespace: cigua-system\nspec:\n  targetRef: chat\n  profile: strict\n  tokensPerMinute: 10\n  credentialAudience: api.example\n---\n" +
-		"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: other\nspec:\n  targetRef: apps/mcp\n  profile: strict\n"
+		"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: other\nspec:\n  targetRef: apps/mcp\n  profile: strict\n  protocols: [mcp]\n"
 	if err := os.WriteFile(filepath.Join(dir, "gp.yaml"), []byte(y), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +254,10 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 	}
 	if sn.budget["cigua-system/chat"] != 10 || sn.credAud["cigua-system/chat"] != "api.example" {
 		t.Errorf("budget %v credential audiences %v", sn.budget, sn.credAud)
+	}
+	// B55: the guard reads a route's JSON-RPC protocols.
+	if got := sn.protocols["apps/mcp"]; len(got) != 1 || got[0] != domain.ProtocolMCP || sn.protocols["chat"] != nil {
+		t.Errorf("protocols %v", sn.protocols)
 	}
 }
 

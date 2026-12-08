@@ -13,7 +13,9 @@ The engine, stdlib only (ADR-0003).
   `AuditRecord` have `Capped()`, which the core sinks call.
   `DecisionEvent.UntrustedInputs` records the identity and `x-cigua-*`
   headers the guard ignored because they did not come from the
-  authenticated gateway (ADR-0042, ADR-0043).
+  authenticated gateway (ADR-0042, ADR-0043). `GatewayRoute.Carries` says
+  which protocols a route is configured for; the guard reads MCP and A2A
+  from it (ADR-0015 amendment).
 - `ports/`: interfaces the use cases need (including `ProvenanceStore` and `PlanStore` for flow state, ADR-0040, `A2ABindingStore` for the owners of A2A contexts and tasks, ADR-0048, and `ReasoningItemStore` for the encrypted reasoning items issued per agent, session and model, ADR-0049), and `AdmitApproval`, the rule every approval store applies when it creates a pending approval (one per call, a cap per agent, B88); `ports/fakes/`: in-memory fakes for tests, with error injection for the fail-closed paths. The approval fake versions every write and refuses a stale `Update` with `ports.ErrConflict`, as the real stores do, so use-case tests see conflicts (B92).
 - `app/`: use cases, shared by every surface. `app/gaps.go` turns a detector's coverage gaps (ids it did not check, content it did not inspect; ADR-0046) into a failed detector and verdict reasons, so the route's failure mode applies. `app/protection.go` reviews AgentPolicies, routes and profiles for settings that weaken them (`CG-POS-028`); `cigua coverage` and the console both call it, so they report the same risks. `app/unicode_tables.go` is generated from the Unicode data by `hack/unicodegen` (`go generate ./core/app`); do not edit it by hand.
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
