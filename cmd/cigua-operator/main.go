@@ -92,7 +92,8 @@ func main() {
 	must((&k8s.SkillTrustReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr))
 	// Campaigns run only in the campaign namespaces, where the chart grants
 	// Workflows by a Role, and only with listed images (ADR-0051). Workflows
-	// are read uncached (unstructured), so the Roles suffice.
+	// are read uncached (unstructured) and watched through the reconciler's
+	// own cache of those namespaces (B112), so the Roles suffice.
 	images, err := argo.ParseImages(*campaignImages)
 	must(err)
 	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient(), Namespaces: v1alpha1.PolicyNamespaces(*ns, *campaignNS),
