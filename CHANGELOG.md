@@ -30,6 +30,33 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   or a byte order mark alone is still refused, and credential routes still
   strip the agent's credentials and mint their own (B220).
 
+### Added (Python SDK integrations, 2026-12-07)
+
+- The LiteLLM guardrail inspects streamed replies. The chunks are held until
+  the stream ends, and the whole reply is inspected before the first chunk
+  reaches the client. A stream the guard does not pass, one that needs
+  redaction, or one longer than `max_stream_bytes` (default 4 MiB) fails and
+  sends nothing; no verdict fails closed unless `fail_open` is set (B115).
+- `CiguaScan.scan_message` (`/v1/scan/message`) inspects a whole LLM, MCP or
+  A2A message as the gateway does and reads the reply as one verdict. The
+  LiteLLM guardrail sends each call and reply whole, in the format of the
+  route called (chat, Responses, Anthropic), so images, audio, files and the
+  tool calls of a reply are inspected, and each call is decided by the
+  AgentPolicy of the new `agent` setting (`route` picks the SecurityProfile).
+  Redacted strings are put back in place; a redaction that changes anything
+  else blocks. The OpenAI Agents input guardrail inspects `input_image` and
+  `input_file` items (B116, partly: the other hooks still inspect text only).
+- OpenAI Agents tool guardrails (`cigua_tool_guardrails`, openai-agents 0.3.3
+  or later). The AgentPolicy decides each function-tool call through
+  `/v1/toolcall`, and a denial or no verdict becomes the result the model
+  reads. The tool's output is inspected as TOOL_RESULT, and the model reads
+  it redacted in its own shape, or a notice (B120).
+- Upgrade note: set `agent` on `CiguaGuardrail`. Without it, a guard that has
+  any AgentPolicy blocks every LiteLLM reply that calls a tool (zero trust,
+  CG-AG-004), as the gateway does. `max_concurrency` is accepted but ignored,
+  since a call is now one request, and the internal `scan_all` helper is
+  removed.
+
 ### Fixed (Scan API correctness, 2026-12-07)
 
 - **The audit log never names a refused change (B129).** Quarantine,
