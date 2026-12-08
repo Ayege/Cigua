@@ -61,7 +61,7 @@ take a minute or more. That misses the 5-second target.
 - Each held or granted tool call costs one or two API-server round trips.
   Plain chat and allowed tool calls are unaffected.
 - State objects are collected by the guards themselves, every 10 minutes
-  with one hour of grace:
+  with one hour of grace (approvals: see the amendment of 2026-12-08):
   - expired approvals and runtime grants are deleted, along with counters of
     runtime grants that are gone;
   - counters of AgentPolicy grants are kept, so their `maxCalls` budget
@@ -132,3 +132,23 @@ the chart).
   until its owner sets another `until`. In memory state (`AgentQuarantine`
   read from the rendered config) the guard records the ends that fall
   after it started.
+
+## Amendment (2026-12-08): approvals are pruned and selected in place (B86)
+
+`kubestate.Store` now implements `ports.ApprovalSelector` and
+`ports.ApprovalPruner`, as the memory store does:
+
+- Every `ToolApproval` carries the label `cigua.dev/agent-hash` (a short
+  SHA-256 of the agent identity, which is not a valid label value). One
+  agent's approvals are listed by it, so the per-agent count and a bound
+  key's listing no longer load every approval. A resource written before
+  the label existed gets it at its next update; until then only the
+  other queries (by call hash, all approvals) find it.
+- Approvals are removed by the approval use case's sweep, as in memory:
+  a denied, used or expired approval is deleted once it has been finished
+  for `-approval-retention` (default 24 h). The retention is never shorter
+  than the approval TTL, so a denial is kept for as long as it stands. The
+  guards' periodic collection no longer deletes `ToolApproval` resources:
+  its fixed hour after expiry could delete a denial that still stood when
+  the TTL was above one hour, and it ignored the retention flag.
+- The Role keeps `delete` on `toolapprovals`; it is now used by the prune.

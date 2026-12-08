@@ -303,7 +303,7 @@ metadata:
 rules:
   - apiGroups: [cigua.dev]
     resources: [toolapprovals, agentgrants, grantusages]
-    verbs: [get, list, watch, create, update, delete]   # delete: expired-state collection
+    verbs: [get, list, watch, create, update, delete]   # delete: pruning finished approvals (B86), expired grants and counters
   - apiGroups: [cigua.dev]
     resources: [agentquarantines]
     verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry, and a hand-made one is marked when its expiry is recorded (B81)

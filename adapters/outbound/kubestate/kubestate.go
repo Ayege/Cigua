@@ -29,9 +29,12 @@ import (
 // Labels used for lookups.
 const (
 	labelCallHash = "cigua.dev/call-hash"
-	labelManaged  = "cigua.dev/managed-by"
-	managedBy     = "cigua-guard"
-	annotationBy  = "cigua.dev/quarantined-by"
+	// labelAgent holds hashLabel(agent): a SPIFFE id is not a valid label
+	// value. One agent's approvals are listed by it (B86).
+	labelAgent   = "cigua.dev/agent-hash"
+	labelManaged = "cigua.dev/managed-by"
+	managedBy    = "cigua-guard"
+	annotationBy = "cigua.dev/quarantined-by"
 	// annotationAt is when Put last quarantined the agent: an upsert keeps
 	// the object, so its creationTimestamp is the first quarantine's (B83).
 	annotationAt = "cigua.dev/quarantined-at"
@@ -62,15 +65,21 @@ func (s *Store) direct() client.Reader {
 }
 
 var (
-	_ ports.ApprovalStore   = (*Store)(nil)
-	_ ports.QuarantineStore = quarantines{}
-	_ ports.GrantStore      = grants{}
+	_ ports.ApprovalStore    = (*Store)(nil)
+	_ ports.ApprovalSelector = (*Store)(nil)
+	_ ports.ApprovalPruner   = (*Store)(nil)
+	_ ports.QuarantineStore  = quarantines{}
+	_ ports.GrantStore       = grants{}
 )
 
-func name(prefix, key string) string {
-	h := sha256.Sum256([]byte(key))
-	return prefix + "-" + hex.EncodeToString(h[:10])
+// hashLabel is a short hash of v that is valid as a name part and a label
+// value.
+func hashLabel(v string) string {
+	h := sha256.Sum256([]byte(v))
+	return hex.EncodeToString(h[:10])
 }
+
+func name(prefix, key string) string { return prefix + "-" + hashLabel(key) }
 
 func shortHash(h string) string {
 	if len(h) > 63 {
@@ -108,7 +117,7 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	}
 	t := &v1alpha1.ToolApproval{
 		ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: ns, ResourceVersion: a.Version,
-			Labels: map[string]string{labelCallHash: shortHash(a.CallHash), labelManaged: managedBy}},
+			Labels: map[string]string{labelCallHash: shortHash(a.CallHash), labelAgent: hashLabel(a.Agent), labelManaged: managedBy}},
 		Spec: v1alpha1.ToolApprovalSpec{CallHash: a.CallHash, Agent: a.Agent, Server: a.Server, Tool: a.Tool, Session: a.Session,
 			Arguments: string(args), Status: string(a.Status), Reason: a.Reason, Approver: a.Approver,
 			Created: metav1.NewTime(a.Created), ExpiresAt: metav1.NewTime(a.ExpiresAt)},
@@ -144,23 +153,8 @@ func (s *Store) Get(ctx context.Context, id string) (domain.Approval, bool, erro
 
 // FindByHash implements ports.ApprovalStore.
 func (s *Store) FindByHash(ctx context.Context, hash string) ([]domain.Approval, error) {
-	var l v1alpha1.ToolApprovalList
-	if err := s.direct().List(ctx, &l, client.InNamespace(s.Namespace), client.MatchingLabels{labelCallHash: shortHash(hash)}); err != nil {
-		return nil, err
-	}
-	var out []domain.Approval
-	for i := range l.Items {
-		if l.Items[i].Spec.CallHash == hash {
-			out = append(out, toApproval(&l.Items[i]))
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].Created.Equal(out[j].Created) {
-			return out[i].Created.Before(out[j].Created)
-		}
-		return out[i].ID < out[j].ID // same instant: a stable order
-	})
-	return out, nil
+	return s.approvals(ctx, s.direct(), func(a domain.Approval) bool { return a.CallHash == hash },
+		client.MatchingLabels{labelCallHash: shortHash(hash)})
 }
 
 // Update implements ports.ApprovalStore: a compare-and-swap on Version.
@@ -177,13 +171,48 @@ func (s *Store) Update(ctx context.Context, a domain.Approval) error {
 
 // List implements ports.ApprovalStore.
 func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Approval, error) {
+	return s.approvals(ctx, s.Client, func(a domain.Approval) bool { return st == "" || a.Status == st })
+}
+
+// Select implements ports.ApprovalSelector: one agent's approvals are
+// listed by its label, so a per-agent count never loads every ToolApproval
+// (B86). A ToolApproval written before the label existed is found by the
+// other queries only, until its next update adds the label.
+func (s *Store) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
+	var by []client.ListOption
+	if q.Agent != "" {
+		by = append(by, client.MatchingLabels{labelAgent: hashLabel(q.Agent)})
+	}
+	return s.approvals(ctx, s.Client, q.Matches, by...)
+}
+
+// Prune implements ports.ApprovalPruner (B86). A finished approval never
+// changes again, so the cached listing is enough; each delete is
+// conditional on the version listed, and one that fails is left for the
+// next prune.
+func (s *Store) Prune(ctx context.Context, drop func(domain.Approval) bool) (int, error) {
+	as, err := s.approvals(ctx, s.Client, drop)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, a := range as {
+		t := &v1alpha1.ToolApproval{ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: s.Namespace}}
+		n += s.gone(ctx, t, client.Preconditions{ResourceVersion: &a.Version})
+	}
+	return n, nil
+}
+
+// approvals lists the ToolApprovals in the namespace that the options
+// select and keep accepts, oldest first (then by id, a stable order).
+func (s *Store) approvals(ctx context.Context, r client.Reader, keep func(domain.Approval) bool, opts ...client.ListOption) ([]domain.Approval, error) {
 	var l v1alpha1.ToolApprovalList
-	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
+	if err := r.List(ctx, &l, append([]client.ListOption{client.InNamespace(s.Namespace)}, opts...)...); err != nil {
 		return nil, err
 	}
 	var out []domain.Approval
 	for i := range l.Items {
-		if a := toApproval(&l.Items[i]); st == "" || a.Status == st {
+		if a := toApproval(&l.Items[i]); keep(a) {
 			out = append(out, a)
 		}
 	}
@@ -191,7 +220,7 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 		if !out[i].Created.Equal(out[j].Created) {
 			return out[i].Created.Before(out[j].Created)
 		}
-		return out[i].ID < out[j].ID // same instant: a stable order
+		return out[i].ID < out[j].ID
 	})
 	return out, nil
 }
@@ -488,26 +517,17 @@ func (g grants) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, err
 
 // ---------------------------------------------------------- garbage collection
 
-// Collect deletes state objects that can never matter again:
-//   - ToolApprovals expired more than grace ago (any status; the audit log
-//     keeps the decision record);
+// Collect deletes grant objects that can never matter again:
 //   - AgentGrants expired more than grace ago;
 //   - GrantUsage counters of runtime grants that no longer exist.
 //
 // Counters of AgentPolicy grants (ids "<policy>/<grant>") are kept, so a
-// policy grant's maxCalls budget never silently resets. Deletes are
-// idempotent: every replica may run Collect concurrently.
+// policy grant's maxCalls budget never silently resets. ToolApprovals are
+// removed by the approval use case through Prune, after its retention and
+// never while a denial stands (B86). Deletes are idempotent: every replica
+// may run Collect concurrently.
 func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration) (deleted int, err error) {
 	cutoff := now.Add(-grace)
-	var al v1alpha1.ToolApprovalList
-	if err := s.Client.List(ctx, &al, client.InNamespace(s.Namespace)); err != nil {
-		return 0, err
-	}
-	for i := range al.Items {
-		if al.Items[i].Spec.ExpiresAt.Time.Before(cutoff) {
-			deleted += s.gone(ctx, &al.Items[i])
-		}
-	}
 	var gl v1alpha1.AgentGrantList
 	if err := s.Client.List(ctx, &gl, client.InNamespace(s.Namespace)); err != nil {
 		return deleted, err
@@ -533,8 +553,8 @@ func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration)
 	return deleted, nil
 }
 
-func (s *Store) gone(ctx context.Context, o client.Object) int {
-	if err := s.Client.Delete(ctx, o); err == nil {
+func (s *Store) gone(ctx context.Context, o client.Object, opts ...client.DeleteOption) int {
+	if err := s.Client.Delete(ctx, o, opts...); err == nil {
 		return 1
 	}
 	return 0

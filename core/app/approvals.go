@@ -63,7 +63,8 @@ type ApproveToolCalls struct {
 	IDs   ports.IDGen
 	TTL   time.Duration // default 1h
 	// Retention is how long a denied, used or expired approval is kept
-	// before it is removed (default 24h). The decision log keeps the history.
+	// before it is removed (default 24h, never less than TTL, so a denial
+	// stands its full TTL). The decision log keeps the history.
 	Retention time.Duration
 	// MaxPending caps the approvals of one agent that wait for a decision
 	// (default 100); a request beyond it fails with ErrApprovalLimit.
@@ -113,6 +114,8 @@ func (uc *ApproveToolCalls) query(ctx context.Context, q domain.ApprovalQuery) (
 
 // sweep removes the approvals finished for Retention, at most once per
 // approvalSweepEvery. Best effort: a failed sweep is retried by the next.
+// A denial is kept for at least the TTL: Request needs it to refuse a
+// retry of the denied call (ErrApprovalDenied).
 func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 	p, ok := uc.Store.(ports.ApprovalPruner)
 	if !ok {
@@ -126,6 +129,7 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 	if keep <= 0 {
 		keep = defaultApprovalRetention
 	}
+	keep = max(keep, uc.ttl())
 	_, _ = p.Prune(ctx, func(a domain.Approval) bool {
 		at, done := a.FinishedAt(now)
 		return done && !now.Before(at.Add(keep))

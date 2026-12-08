@@ -259,9 +259,13 @@ accepts it. To make sure an old signed bundle never loads again, rotate the
 key (see key rotation).
 
 ### Approvals pile up
-`cigua ui` or `cigua approvals list` shows pending approvals. The guards
-delete expired approvals, expired runtime grants and their counters every 10
-minutes (one hour of grace). Policy-grant counters are kept.
+`cigua ui` or `cigua approvals list` shows pending approvals. A guard
+removes denied, used and expired approvals once they have been finished for
+`-approval-retention` (default 24 h, never less than the one-hour approval
+TTL, so a denial stands its full hour); with `guard.state: kubernetes` it
+deletes the `ToolApproval` resources (B86). It deletes expired runtime grants
+and their counters every 10 minutes (one hour of grace). Policy-grant
+counters are kept.
 
 ## Key rotation
 

@@ -636,7 +636,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `SuppressionStore` | `Suppressions` | `store.Suppressions` | `suppressions.json` |
 | `AlertNotifier` | `Alerts` | `events.AlertChannels` | Alert channels |
 | `FeedbackStore` | `Feedback` | `feedbackfile.Store` | `feedback.jsonl` |
-| `ApprovalStore` (+ `ApprovalSelector`, `ApprovalPruner`) | `ApproveToolCalls` | `store.MemoryApprovals` *(memory)*; `kubestate.Store` | `ToolApproval` CRs |
+| `ApprovalStore` (+ `ApprovalSelector`, `ApprovalPruner`) | `ApproveToolCalls` | `store.MemoryApprovals` *(memory)*; `kubestate.Store` (both filter in place and prune, B86) | `ToolApproval` CRs |
 | `QuarantineStore` | `Quarantines` | `kubestate.Store.QuarantineStore()`; a runtime map in `Quarantines` *(memory)* | `AgentQuarantine` CRs |
 | `GrantStore` | `GrantLedger` | `kubestate.Store.GrantStore()`; the ledger's runtime list *(memory)* | `AgentGrant`, `GrantUsage` CRs |
 | `ProvenanceStore`, `PlanStore` | `ProvenanceTracker`, `PlanRegistry` | `flowstore.Provenance`, `flowstore.Plans` *(memory)*; `jetstream.Provenance`, `jetstream.Plans` (NATS JetStream KV, `-flow-store=jetstream`, [ADR-0041](adr/0041-shared-flow-state.md)); contract suite `flowstoretest` | — |
