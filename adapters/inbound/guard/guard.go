@@ -247,6 +247,12 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	if out, ok := e.quarantined(m, domain.DirectionResponse); ok {
 		return out // drain: an in-flight reply does not reach a quarantined agent
 	}
+	// The reply is bounded as received too, not only once decoded: an
+	// identity reply over the limit is refused like one that decodes past
+	// it (B64), and an adapter can stop reading at MaxBody.
+	if err := e.Decode.withDefaults().bound(len(body)); err != nil {
+		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, err)
+	}
 	body, decoded, derr := Decode(m.ResponseEncoding, body, e.Decode)
 	if derr != nil {
 		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, derr)

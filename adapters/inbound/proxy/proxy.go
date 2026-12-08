@@ -141,7 +141,10 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		resp.Header.Set("X-Cigua-Action", "windowed")
 		return nil
 	}
-	body, err := io.ReadAll(resp.Body)
+	// One byte past the limit is enough for Response to refuse a longer
+	// reply, as it refuses one that decodes past it (B64): the rest is
+	// never read.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, p.Engine.MaxBody()+1))
 	if err != nil {
 		return err
 	}

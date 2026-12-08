@@ -281,3 +281,45 @@ func TestLocalGuardForwardsABodylessGetOnAProviderPath(t *testing.T) {
 		t.Fatalf("status %d upstream calls %d (%s), want 200 and one", rec.Code, upstreamCalls, rec.Body)
 	}
 }
+
+// B64: the local guard reads a buffered reply only up to the engine's limit
+// (one byte more), and the engine refuses a longer one as it refuses one
+// that decodes past the limit (413). The rest of the reply is never read.
+func TestLocalGuardBoundsABufferedReply(t *testing.T) {
+	const limit = 1 << 10
+	eng := attackEngine()
+	eng.Decode = guard.DecodeLimits{MaxBytes: limit}
+	p := &Proxy{Engine: eng, InspectResponses: true}
+	up := &countingReader{r: io.MultiReader(strings.NewReader(`{"choices":[{"message":{"content":"`),
+		io.LimitReader(fill('a'), 16<<20), strings.NewReader(`"}}]}`))}
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	req = req.WithContext(contextWith(req, &state{meta: guard.Meta{RequestID: "r"}, format: guard.FormatChatCompletions}))
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(up), Request: req}
+	if err := p.modifyResponse(resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || up.n > limit+1 {
+		t.Fatalf("status %d after reading %d bytes, want 413 after at most %d", resp.StatusCode, up.n, limit+1)
+	}
+}
+
+// fill is an endless reader of one byte.
+type fill byte
+
+func (f fill) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(f)
+	}
+	return len(p), nil
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}

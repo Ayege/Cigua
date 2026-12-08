@@ -115,7 +115,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 		return StreamChunk{Done: true}
 	}
 	// The whole stream is kept for the final pass, so it is bounded.
-	if lim := s.e.Decode.withDefaults().MaxBytes; int64(len(s.all)+len(chunk)) > lim {
+	if lim := s.e.MaxBody(); int64(len(s.all)+len(chunk)) > lim {
 		return s.refuse("uninspectable upstream body: stream exceeds " + strconv.FormatInt(lim, 10) + " bytes")
 	}
 	s.pending = append(s.pending, chunk...)
