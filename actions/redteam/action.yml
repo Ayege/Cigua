@@ -3,7 +3,7 @@ description: >-
   Run a Cigua red-team campaign against a (preview) endpoint and fail when the
   risk score exceeds the profile maximum or regresses past the baseline, when
   no probe reached the target, when more probes errored than allowed, or
-  when the baseline report ran another attack library version.
+  when the baseline report ran another attack library version or probe set.
 inputs:
   target: {description: OpenAI-compatible (or responses/anthropic) base URL, required: true}
   api: {description: "openai | responses | anthropic | azure | bedrock | gemini | cohere | http", default: openai}
@@ -16,7 +16,7 @@ inputs:
   api-key-env: {description: Env var holding the target API key, default: ""}
   max-probe-errors: {description: "Probes that may fail to run (target errors) before the gate fails", default: "0"}
   refusal-status: {description: "4xx statuses (comma separated) with which a custom target blocks a request, e.g. 422", default: ""}
-  accept-library-change: {description: "Compare with a baseline report that ran another attack library version (the gate fails otherwise)", default: "false"}
+  accept-library-change: {description: "Compare with a baseline report that ran another attack library version or probe set (the gate fails otherwise)", default: "false"}
 outputs:
   report: {description: Report path, value: redteam-report.json}
 runs:

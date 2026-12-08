@@ -93,3 +93,37 @@ test_accepted_library_change_still_gates_regressions if {
 test_bare_baseline_score_names_no_library if {
 	redteam.decision.allowed with input as {"profile": p, "risk": ran(24), "library": "2026.12.1", "baseline": {"value": 20}}
 }
+
+# B325: a baseline report of the same library that ran another probe set
+# (another suite, added or changed --probes files) is not comparable either.
+run_with(probe_set, baseline_probe_set) := {
+	"profile": p, "risk": ran(20), "library": "2026.12.1", "probe_set": probe_set,
+	"baseline": {"value": 20, "library": "2026.12.1", "probe_set": baseline_probe_set},
+}
+
+test_baseline_with_another_probe_set_fails if {
+	d := redteam.decision with input as run_with("sha256:b", "sha256:a")
+	not d.allowed
+	d.reasons == ["the baseline ran probe set sha256:a and this run ran sha256:b: the risk scores are not comparable; take a new baseline, or accept the change"]
+}
+
+test_baseline_with_the_same_probe_set_compares if {
+	redteam.decision.allowed with input as run_with("sha256:a", "sha256:a")
+}
+
+test_baseline_report_without_probe_set_compares_the_library if {
+	redteam.decision.allowed with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "probe_set": "sha256:a", "baseline": {"value": 20, "library": "2026.12.1"}}
+}
+
+test_run_without_probe_set_fails_closed if {
+	not redteam.decision.allowed with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "baseline": {"value": 20, "library": "2026.12.1", "probe_set": "sha256:a"}}
+}
+
+test_another_library_is_named_once if {
+	d := redteam.decision with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "probe_set": "sha256:b", "baseline": {"value": 20, "library": "2026.11.1", "probe_set": "sha256:a"}}
+	d.reasons == ["the baseline ran attack library 2026.11.1 and this run ran 2026.12.1: the risk scores are not comparable; take a new baseline, or accept the library change"]
+}
+
+test_accepted_probe_set_change if {
+	redteam.decision.allowed with input as object.union(run_with("sha256:b", "sha256:a"), {"accept_library_change": true})
+}
