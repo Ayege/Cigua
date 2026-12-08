@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -55,12 +55,30 @@ func (in Input) thirdParty() bool {
 	return in.Direction == pluginv1.Direction_DIRECTION_TOOL_RESULT || in.PartKind != ""
 }
 
-// Backend is one cloud guardrail service. Check may return detections
-// together with an error: what it found before a part of the check failed.
+// Backend is one cloud guardrail service.
 type Backend interface {
 	Name() string
+	// IDs lists every id the backend may report, as configured: Describe
+	// declares them.
 	IDs() []string
+	// Checks lists the ids the backend evaluates for in: those of its IDs
+	// that apply to the content's direction and trust (B96).
+	Checks(in Input) []string
+	// Check may return detections together with an error: what it found
+	// before a part of the check failed. Detect keeps only the detections of
+	// ids in Checks(in).
 	Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error)
+}
+
+// within returns the ids that are also in allowed, in their order.
+func within(ids, allowed []string) []string {
+	var out []string
+	for _, id := range ids {
+		if slices.Contains(allowed, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // Server implements cigua.plugin.v1.Detector over the enabled backends.
@@ -76,23 +94,25 @@ type Server struct {
 	logged map[string]time.Time
 }
 
+// declared is the union of the backends' ids, sorted.
+func (s *Server) declared() []string {
+	var ids []string
+	for _, b := range s.Backends {
+		ids = append(ids, b.IDs()...)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
 // Describe lists the union of the backends' ids.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
-	seen := map[string]bool{}
-	var ids, names []string
+	var names []string
 	for _, b := range s.Backends {
 		names = append(names, b.Name())
-		for _, id := range b.IDs() {
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
-		}
 	}
-	sort.Strings(ids)
 	return &pluginv1.PluginDescriptor{
 		Name: "cloud-guardrails", Version: Version, Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
-		DetectionIds: ids, Upstream: "cloud guardrail APIs: " + strings.Join(names, ", ") + " (Tier D, content leaves the cluster)",
+		DetectionIds: s.declared(), Upstream: "cloud guardrail APIs: " + strings.Join(names, ", ") + " (Tier D, content leaves the cluster)",
 	}, nil
 }
 
@@ -101,18 +121,59 @@ type result struct {
 	err  error
 }
 
-// Detect asks every backend in parallel. A detection that was found is
-// always returned. A failed backend that is the only one answering for one
-// of its ids leaves that id unchecked: a guard that reads coverage gets the
-// checked ids in checked_ids (B43), an older one an error when nothing was
-// found, so the guard's failure mode applies either way; a failure the
-// other backends cover is logged. A backend that has not answered shortly
-// before the caller's deadline counts as failed.
+// outcome is one backend's part in a request: the ids it checks for the
+// content, and its answer.
+type outcome struct {
+	b      Backend
+	checks []string
+	result
+}
+
+// keepApplicable keeps the detections of ids o checks for the content. One
+// of an id that does not apply to it is dropped. One of an id the backend
+// does not declare is dropped too, and fails the backend: the guard would
+// refuse the whole reply, and the backend's configured detections are out of
+// step with what the cloud runs.
+func (o *outcome) keepApplicable() {
+	var kept []*pluginv1.Detection
+	var stray []string
+	for _, d := range o.dets {
+		switch {
+		case slices.Contains(o.checks, d.DetectionId):
+			kept = append(kept, d)
+		case !slices.Contains(o.b.IDs(), d.DetectionId):
+			stray = append(stray, d.DetectionId)
+		}
+	}
+	o.dets = kept
+	if len(stray) > 0 {
+		slices.Sort(stray)
+		o.err = errors.Join(o.err, fmt.Errorf("found %s, which its configured detections do not list", strings.Join(slices.Compact(stray), ", ")))
+	}
+}
+
+// Detect asks, in parallel, every backend that checks something for the
+// content. A detection that was found is always returned. A failed backend
+// that is the only one checking one of its ids for this content leaves that
+// id unchecked: a guard that reads coverage gets the checked ids in
+// checked_ids (B43), an older one an error when nothing was found, so the
+// guard's failure mode applies either way; a failure the other backends
+// cover is logged. A backend that has not answered shortly before the
+// caller's deadline counts as failed.
 func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
 	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
 		Role: req.GetAttributes()["role"], PartKind: req.GetAttributes()["part_kind"]}
-	if strings.TrimSpace(in.Text) == "" || len(s.Backends) == 0 {
+	if strings.TrimSpace(in.Text) == "" {
 		return &pluginv1.DetectResponse{}, nil
+	}
+	var outs []outcome
+	for _, b := range s.Backends {
+		if checks := b.Checks(in); len(checks) > 0 {
+			outs = append(outs, outcome{b: b, checks: checks, result: result{err: errNoAnswer}})
+		}
+	}
+	if len(outs) == 0 {
+		return &pluginv1.DetectResponse{}, nil // nothing any backend checks applies
 	}
 	bctx, wait, cancel := budgets(ctx)
 	defer cancel()
@@ -120,35 +181,33 @@ func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*plug
 		i int
 		result
 	}
-	done := make(chan answer, len(s.Backends)) // buffered: a late backend never blocks
-	for i, b := range s.Backends {
-		go func(i int, b Backend) {
-			d, err := b.Check(bctx, in)
+	done := make(chan answer, len(outs)) // buffered: a late backend never blocks
+	for i, o := range outs {
+		go func() {
+			d, err := o.b.Check(bctx, in)
 			done <- answer{i, result{d, err}}
-		}(i, b)
+		}()
 	}
-	res := make([]result, len(s.Backends))
-	for i := range res {
-		res[i].err = errNoAnswer
-	}
-collect:
-	for range s.Backends {
+gather:
+	for range outs {
 		select {
 		case a := <-done:
-			res[a.i] = a.result
+			outs[a.i].result = a.result
 		case <-wait.Done():
-			break collect
+			break gather
 		}
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return nil, ctx.Err() // the caller left: no backend failed
 	}
-	for i, b := range s.Backends {
-		if res[i].err != nil {
-			res[i].err = fmt.Errorf("%s: %w", b.Name(), res[i].err)
+	for i := range outs {
+		o := &outs[i]
+		o.keepApplicable()
+		if o.err != nil {
+			o.err = fmt.Errorf("%s: %w", o.b.Name(), o.err)
 		}
 	}
-	return s.merge(res, req.GetReadsCoverage())
+	return s.merge(outs, req.GetReadsCoverage())
 }
 
 var errNoAnswer = errors.New("no answer before the deadline")
@@ -168,49 +227,57 @@ func budgets(ctx context.Context) (backends, collect context.Context, cancel con
 	return backends, collect, func() { stopBackends(); stopCollect() }
 }
 
-// merge applies the coverage rule to the backends' results. When some id
-// has no backend that answered, a guard that reads coverage (ADR-0046, B43)
-// gets the ids that were answered in checked_ids, with whatever was found,
-// so it applies the route's failure mode to the rest. An older guard reads
-// no checked_ids: without a detection it gets an error instead, as before.
-// With no id answered at all the call fails either way, because an empty
-// checked_ids means every id.
-func (s *Server) merge(res []result, readsCoverage bool) (*pluginv1.DetectResponse, error) {
+// merge applies the coverage rule to the backends' outcomes: a failed
+// backend is covered when backends that answered check each of its ids for
+// this content. When some id is not covered, a guard that reads coverage
+// (ADR-0046, B43) gets checked_ids with whatever was found, so it applies
+// the route's failure mode to the rest; ids that do not apply to the content
+// count as checked, as with any plugin, since there is nothing to check. An
+// older guard reads no checked_ids: without a detection it gets an error
+// instead, as before. With no backend answered the call fails either way,
+// as a failed plugin.
+func (s *Server) merge(outs []outcome, readsCoverage bool) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
 	answered := map[string]bool{}
-	for i, r := range res {
-		resp.Detections = append(resp.Detections, r.dets...)
-		if r.err == nil {
-			for _, id := range s.Backends[i].IDs() {
+	someAnswered := false
+	for _, o := range outs {
+		resp.Detections = append(resp.Detections, o.dets...)
+		if o.err == nil {
+			someAnswered = true
+			for _, id := range o.checks {
 				answered[id] = true
 			}
 		}
 	}
+	unchecked := map[string]bool{}
 	var uncovered []error
-	for i, r := range res {
-		if r.err == nil {
+	for _, o := range outs {
+		if o.err == nil {
 			continue
 		}
 		covered := true
-		for _, id := range s.Backends[i].IDs() {
-			covered = covered && answered[id]
+		for _, id := range o.checks {
+			if !answered[id] {
+				covered, unchecked[id] = false, true
+			}
 		}
 		if !covered {
-			uncovered = append(uncovered, r.err)
+			uncovered = append(uncovered, o.err)
 		}
 		// The gRPC reply carries detections or an error, never both.
-		if covered || len(resp.Detections) > 0 || readsCoverage && len(answered) > 0 {
-			s.logDegraded(s.Backends[i].Name(), r.err, covered)
+		if covered || len(resp.Detections) > 0 || readsCoverage && someAnswered {
+			s.logDegraded(o.b.Name(), o.err, covered)
 		}
 	}
 	if len(uncovered) == 0 {
 		return resp, nil
 	}
-	if readsCoverage && len(answered) > 0 {
-		for id := range answered {
-			resp.CheckedIds = append(resp.CheckedIds, id)
+	if readsCoverage && someAnswered {
+		for _, id := range s.declared() {
+			if !unchecked[id] {
+				resp.CheckedIds = append(resp.CheckedIds, id)
+			}
 		}
-		sort.Strings(resp.CheckedIds)
 		return resp, nil
 	}
 	if len(resp.Detections) == 0 {
@@ -296,6 +363,32 @@ func secret(getenv func(string) string, name string) (string, error) {
 		return strings.TrimSpace(string(b)), nil
 	}
 	return "", nil
+}
+
+// configuredDetections reads the ids an operator lists in the variable name
+// (comma separated): what the cloud-side configuration checks. Each must be
+// one of can, the ids the backend maps. Unset is nil: all of them.
+func configuredDetections(getenv func(string) string, name string, can []string) ([]string, error) {
+	var out []string
+	for _, id := range strings.Split(getenv(name), ",") {
+		switch id = strings.TrimSpace(id); {
+		case id == "":
+		case !slices.Contains(can, id):
+			return nil, fmt.Errorf("%s: %q is not an id this backend maps (%s)", name, id, strings.Join(can, ", "))
+		default:
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// configured is the backend's ids as the operator configured them: all it
+// maps when the list is empty.
+func configured(all, list []string) []string {
+	if len(list) == 0 {
+		return all
+	}
+	return within(all, list)
 }
 
 // FromEnv builds the backends CIGUA_CLOUD_GUARDRAILS names (comma

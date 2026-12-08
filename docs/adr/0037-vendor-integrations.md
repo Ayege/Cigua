@@ -98,6 +98,9 @@ with open detectors. Safeguards:
 - It is listed as Tier D, `unpublished` and `community` in the plugin index.
 - When every backend fails, it returns an error, so the profile's failure mode
   applies. When only some fail, the healthy backends still answer.
+- Coverage is judged per request from what each backend checks for the
+  content, and the operator lists what a Bedrock guardrail or a Model Armor
+  template is configured to check (B96, ADR-0046 amendment 2026-12-08).
 
 **SIEM delivery is configuration, not code.** Cigua already emits OCSF
 CloudEvents. `deploy/otel/siem/` holds OpenTelemetry Collector (contrib)

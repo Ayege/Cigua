@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/ayege/cigua/adapters/outbound/credentials"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
@@ -21,8 +22,9 @@ type stub struct {
 	fn   func(ctx context.Context, in Input) ([]*pluginv1.Detection, error)
 }
 
-func (s stub) Name() string  { return s.name }
-func (s stub) IDs() []string { return s.ids }
+func (s stub) Name() string          { return s.name }
+func (s stub) IDs() []string         { return s.ids }
+func (s stub) Checks(Input) []string { return s.ids }
 func (s stub) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
 	return s.fn(ctx, in)
 }
@@ -226,5 +228,52 @@ func TestDetectDoesNotBlameBackendsWhenTheCallerCancels(t *testing.T) {
 	_, err := l.server(slow, clean("openai", idToxic)).Detect(ctx, promptReq("text"))
 	if !errors.Is(err, context.Canceled) || len(l.lines) != 0 {
 		t.Fatalf("a cancelled call is not a degraded backend: %v, log %q", err, l.lines)
+	}
+}
+
+// cloudBackends are the four backends against fakeClouds; bedrock signs
+// with creds.
+func cloudBackends(f *fakeCloud, creds credentials.AWSCredentials) (az *Azure, oa *OpenAIModeration, armor *ModelArmor, bed *Bedrock) {
+	return &Azure{Endpoint: f.URL, Key: "azk", APIVersion: "2024-09-01"},
+		&OpenAIModeration{BaseURL: f.URL + "/v1", Key: "k"},
+		&ModelArmor{Endpoint: f.URL, Template: "projects/p/locations/us/templates/t", Token: func() (string, error) { return "tok", nil }},
+		&Bedrock{Endpoint: f.URL, Region: "us-east-1", ID: "gr1", Version: "DRAFT", Creds: creds}
+}
+
+// B96: a failed backend is covered only by backends that check its ids for
+// this content, and checked_ids leaves out only the ids that apply to the
+// content and went unchecked.
+func TestDetectCoverageFollowsWhatAppliesToTheContent(t *testing.T) {
+	f := fakeClouds(t)
+	az, _, armor, _ := cloudBackends(f, credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "s"})
+	_, _, _, unsigned := cloudBackends(f, credentials.AWSCredentials{AccessKeyID: "WRONG", SecretAccessKey: "s"}) // 403
+	injectionOnResponses := stub{"modelarmor", []string{idInjection}, func(context.Context, Input) ([]*pluginv1.Detection, error) {
+		return nil, errors.New("HTTP 503")
+	}}
+	reads := func(dir pluginv1.Direction) *pluginv1.DetectRequest {
+		return &pluginv1.DetectRequest{Direction: dir, Content: []byte("some text"), ReadsCoverage: true}
+	}
+	for _, tt := range []struct {
+		name     string
+		backends []Backend
+		req      *pluginv1.DetectRequest
+		checked  []string // nil: every declared id
+		fails    bool
+	}{
+		{"azure runs no Prompt Shields on a response, so it does not cover a failed injection check there",
+			[]Backend{injectionOnResponses, az}, &pluginv1.DetectRequest{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Content: []byte("some text")}, nil, true},
+		{"the same with a guard that reads coverage: the injection id is unchecked",
+			[]Backend{injectionOnResponses, az}, reads(pluginv1.Direction_DIRECTION_RESPONSE), []string{idIndirect, idToxic}, false},
+		{"a failed bedrock leaves only the ids that apply to a prompt unchecked (topics), not grounding",
+			[]Backend{unsigned, armor, az}, reads(pluginv1.Direction_DIRECTION_PROMPT), []string{idPII, idGround, idInjection, idIndirect, idToxic, idURL}, false},
+	} {
+		resp, err := (&logs{}).server(tt.backends...).Detect(context.Background(), tt.req)
+		if (err != nil) != tt.fails {
+			t.Errorf("%s: err = %v, want failure=%v (reply %v)", tt.name, err, tt.fails, resp)
+			continue
+		}
+		if err == nil && strings.Join(resp.GetCheckedIds(), ",") != strings.Join(tt.checked, ",") {
+			t.Errorf("%s: checked_ids %v, want %v", tt.name, resp.GetCheckedIds(), tt.checked)
+		}
 	}
 }

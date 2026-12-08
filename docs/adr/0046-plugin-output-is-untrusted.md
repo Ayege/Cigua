@@ -264,3 +264,27 @@ degrade the plugin (B181). Test: `TestDescribeDeclaresTheInputBudget`.
 - The chart renders no spiffe-helper sidecar. With SPIRE but without
   csi-driver-spiffe, the sidecar has to be added outside the chart, and
   `plugins.overrides` points each pod at the volume it writes.
+
+## Amendment (2026-12-08): coverage per content in cloud-guardrails (B96)
+
+cloud-guardrails judged its `checked_ids` from every id each backend can
+report. A failed backend could then count as covered by one that does not
+check that id for the request (Azure runs no Prompt Shields on a response),
+and a guardrail configured without a check still claimed it. Now:
+
+- Each backend says which ids it checks for the content (direction and
+  trust). A failed backend is covered only by backends that answered and
+  check each of those ids. `checked_ids` leaves out only ids that apply to
+  the content and went unchecked; an id that does not apply (grounding on a
+  prompt) counts as checked. This matches every other plugin, which reports
+  no gap for a check it skips because it does not apply.
+- What a Bedrock guardrail or a Model Armor template checks is configured in
+  the cloud, so the operator lists it (`CIGUA_BEDROCK_DETECTIONS`,
+  `CIGUA_MODEL_ARMOR_DETECTIONS`). `Describe` declares only those ids. A
+  finding outside the list fails that backend rather than the whole reply
+  (the guard refuses an undeclared id). Model Armor's reply names the filters
+  that ran, so a listed id without its filter's result fails the backend.
+  Bedrock's reply does not name the policies, so its list is not checked.
+
+Tests: `TestDetectCoverageFollowsWhatAppliesToTheContent`,
+`TestOperatorConfiguredDetections`, `TestModelArmorFilterTheTemplateDoesNotRun`.

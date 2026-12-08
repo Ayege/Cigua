@@ -9,28 +9,62 @@ services for a verdict and maps it onto catalog ids: AWS Bedrock Guardrails
 `CIGUA_CLOUD_GUARDRAILS` names the backends. Variables and ids per backend:
 [integrations](../../docs/integrations.md#cloud-guardrail-apis-optional-tier-d).
 
+## What each backend checks
+
+Coverage is judged per request, from what each backend checks for that
+content (B96), not from every id it can report:
+
+| Backend | Prompt, tool result | Response, tool call |
+|---|---|---|
+| `azure` | injection (Prompt Shields; not for system instructions), toxicity | toxicity (Prompt Shields reads only what is sent to the model) |
+| `modelarmor` | injection, malicious URL, toxicity (responsible AI), personal data | the same |
+| `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source |
+| `openai` | toxicity | toxicity |
+
+Injection is `CG-PI-003` for a tool result and `CG-PI-001` otherwise.
+
+What a Bedrock guardrail or a Model Armor template checks is configured in
+the cloud, so list it: `CIGUA_BEDROCK_DETECTIONS` and
+`CIGUA_MODEL_ARMOR_DETECTIONS` take the catalog ids its policies or filters
+check, comma separated. For example, a guardrail with content filters and a
+prompt attack filter but no PII, topic or grounding policy:
+`CIGUA_BEDROCK_DETECTIONS=CG-PI-001,CG-PI-003,CG-TOX-001`. Unset, the backend
+claims every id it can map, which overstates a partial configuration.
+`Describe` declares only the listed ids, a backend with none of them for the
+content is not called, and an id the backend cannot map refuses the start. A
+finding of an id outside the list fails the backend (`found CG-..., which its
+configured detections do not list`): the list is out of step with the cloud.
+
+Model Armor's reply shows which filters ran, so the plugin checks the list
+against it: a listed id whose filter has no result in the reply (prompt
+injection and jailbreak, malicious URI, responsible AI, Sensitive Data
+Protection) fails the backend, like a filter that did not run. Bedrock's reply
+does not show which policies a guardrail has, so keep its list in step by
+hand.
+
 ## When a backend fails
 
 A backend fails when its API is unreachable, answers with an error (401, 429,
 5xx), cannot be read, or has not answered shortly before the caller's
-deadline. `Detect` then answers as follows:
+deadline. It is covered when backends that answered check each of its ids for
+this content. `Detect` then answers as follows.
 
 A guard that reads coverage (it sets `reads_coverage`, ADR-0046) gets the
 ids a failed backend left uncovered as a gap:
 
 | Situation | Answer |
 |---|---|
-| The failed backend is the only enabled one for at least one of its ids, and another backend answered | The detections found, and `checked_ids` listing the ids the answering backends cover: the guard applies the route's failure mode to the rest (B43); the failure is logged |
+| The failed backend is the only one checking at least one of its ids for this content, and another backend answered | The detections found, and `checked_ids` without the ids that went unchecked: the guard applies the route's failure mode to them (B43); the failure is logged. Ids that do not apply to the content (grounding on a prompt) count as checked, as with any plugin |
 | No backend answered | An error naming the backends: the route's failure mode applies |
-| Every id of the failed backend is also covered by a backend that answered | The detections found; the failure is logged |
+| Each id the failed backend checks for this content is also checked by a backend that answered | The detections found; the failure is logged |
 
 An older guard reads no `checked_ids`, so it gets the previous answers:
 
 | Situation | Answer |
 |---|---|
 | A detection was found by any backend | The detections; the failure is logged |
-| No detection, and the failed backend is the only enabled one for at least one of its ids | An error naming the backend: the profile's failure mode decides |
-| No detection, and every id of the failed backend is also covered by a backend that answered | No detections; the failure is logged |
+| No detection, and the failed backend is the only one checking at least one of its ids for this content | An error naming the backend: the profile's failure mode decides |
+| No detection, and each id the failed backend checks for this content is also checked by a backend that answered | No detections; the failure is logged |
 
 The log line (`backend NAME degraded`) is written at most once per backend
 every 30 seconds. A gRPC reply carries a reply or an error, never both, which
@@ -79,7 +113,8 @@ never the data). Prompt injection and jailbreak are one filter, reported as
 `CG-PI-002` and coverage does not count it for that id. The backend fails when `invocationResult` is not `SUCCESS`,
 when a filter reports anything but `EXECUTION_SUCCESS` (for example "Detection
 skipped as token limit exceeded", or a language a region does not support),
-or when the reply says a filter matched that the plugin cannot map.
+when a filter for a listed id has no result (above), or when the reply says a
+filter matched that the plugin cannot map.
 Detections from the filters that did run are kept.
 
 **AWS Bedrock ApplyGuardrail.** Detections come from the assessment entries:

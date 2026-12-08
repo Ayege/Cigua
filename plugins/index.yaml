@@ -229,11 +229,14 @@ plugins:
     source: plugins/cloud-guardrails
     upstream: cigua
     license: Apache-2.0
-    detections: [CG-PI-001, CG-PI-002, CG-PI-003, CG-DLP-001, CG-URL-001, CG-TOX-001, CG-TOP-001, CG-GND-001]
+    detections: [CG-PI-001, CG-PI-003, CG-DLP-001, CG-URL-001, CG-TOX-001, CG-TOP-001, CG-GND-001]
     note: >-
       Calls AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and
       OpenAI Moderation. Content leaves the cluster; the plugin refuses to start until
-      CIGUA_CLOUD_GUARDRAILS names backends. No scorecard yet (needs cloud accounts).
+      CIGUA_CLOUD_GUARDRAILS names backends. The detections are the most it can
+      declare: Describe lists those of the enabled backends, narrowed to what the
+      operator configured (CIGUA_BEDROCK_DETECTIONS, CIGUA_MODEL_ARMOR_DETECTIONS).
+      No scorecard yet (needs cloud accounts).
     status: unpublished
     tier: community
     owner: cigua-maintainers

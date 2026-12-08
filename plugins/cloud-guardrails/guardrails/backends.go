@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,9 +23,15 @@ import (
 type Bedrock struct {
 	Endpoint, Region, ID, Version string
 	Creds                         credentials.AWSCredentials
-	Now                           func() time.Time
-	limit                         circuit
+	// Detections are the ids the guardrail's policies check
+	// (CIGUA_BEDROCK_DETECTIONS); empty means every id Bedrock maps.
+	Detections []string
+	Now        func() time.Time
+	limit      circuit
 }
+
+// bedrockIDs are the ids Bedrock's policies map onto.
+var bedrockIDs = []string{idInjection, idIndirect, idPII, idToxic, idTopic, idGround}
 
 func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	b := &Bedrock{ID: getenv("CIGUA_BEDROCK_GUARDRAIL_ID"), Version: getenv("CIGUA_BEDROCK_GUARDRAIL_VERSION"),
@@ -37,6 +44,10 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 		return nil, errors.New("bedrock: set CIGUA_BEDROCK_GUARDRAIL_ID, AWS_REGION and AWS credentials")
 	}
 	b.Creds = creds
+	var err error
+	if b.Detections, err = configuredDetections(getenv, "CIGUA_BEDROCK_DETECTIONS", bedrockIDs); err != nil {
+		return nil, fmt.Errorf("bedrock: %w", err)
+	}
 	if b.Endpoint == "" {
 		b.Endpoint = "https://bedrock-runtime." + b.Region + ".amazonaws.com"
 	}
@@ -47,8 +58,18 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 func (*Bedrock) Name() string { return "bedrock" }
 
 // IDs implements Backend.
-func (*Bedrock) IDs() []string {
-	return []string{idInjection, idIndirect, idPII, idToxic, idTopic, idGround}
+func (b *Bedrock) IDs() []string { return configured(bedrockIDs, b.Detections) }
+
+// Checks implements Backend. Prompt attack filters read input only, and
+// contextual grounding needs a grounding source.
+func (b *Bedrock) Checks(in Input) []string {
+	ids := []string{idPII, idToxic, idTopic}
+	if !isOutput(in.Direction) {
+		ids = append(ids, injectionID(in.Direction))
+	} else if in.Grounding != "" {
+		ids = append(ids, idGround)
+	}
+	return within(ids, b.IDs())
 }
 
 // bedrockEntry is one assessment entry of any policy.
@@ -208,12 +229,24 @@ func (*Azure) Name() string { return "azure" }
 // IDs implements Backend.
 func (*Azure) IDs() []string { return []string{idInjection, idIndirect, idToxic} }
 
+// shields reports content Prompt Shields reads: what is sent to the model,
+// except system instructions, which are trusted and which it would read as
+// an attack.
+func shields(in Input) bool { return !isOutput(in.Direction) && in.Role != "system" }
+
+// Checks implements Backend.
+func (*Azure) Checks(in Input) []string {
+	if shields(in) {
+		return []string{injectionID(in.Direction), idToxic}
+	}
+	return []string{idToxic}
+}
+
 // Check implements Backend. The text goes out in overlapping chunks, a
 // bounded number at a time; what was found is kept when a request fails.
 func (a *Azure) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
 	requests := []func(context.Context, string) ([]*pluginv1.Detection, error){a.analyze}
-	// System instructions are trusted: Prompt Shields would read them as an attack.
-	if !isOutput(in.Direction) && in.Role != "system" {
+	if shields(in) {
 		requests = append(requests, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 			return a.shieldPrompt(ctx, part, in)
 		})
@@ -305,14 +338,27 @@ func (a *Azure) analyze(ctx context.Context, text string) ([]*pluginv1.Detection
 type ModelArmor struct {
 	Endpoint, Template, TokenFile string
 	Token                         func() (string, error)
-	limit                         circuit
+	// Detections are the ids the template's filters check
+	// (CIGUA_MODEL_ARMOR_DETECTIONS); empty means every id Model Armor maps.
+	Detections []string
+	limit      circuit
 }
+
+// modelArmorIDs are the ids Model Armor's filters map onto. Prompt
+// injection and jailbreak are one filter, reported as CG-PI-001 (CG-PI-003
+// for tool results), so Model Armor does not claim CG-PI-002: coverage would
+// count a detection it never emits.
+var modelArmorIDs = []string{idInjection, idIndirect, idPII, idURL, idToxic}
 
 func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 	m := &ModelArmor{Template: getenv("CIGUA_MODEL_ARMOR_TEMPLATE"), TokenFile: getenv("CIGUA_MODEL_ARMOR_TOKEN_FILE"), Endpoint: getenv("CIGUA_MODEL_ARMOR_ENDPOINT")}
 	parts := strings.Split(m.Template, "/")
 	if len(parts) != 6 || parts[0] != "projects" || parts[2] != "locations" || parts[4] != "templates" || m.TokenFile == "" {
 		return nil, errors.New("modelarmor: set CIGUA_MODEL_ARMOR_TEMPLATE (projects/P/locations/L/templates/T) and CIGUA_MODEL_ARMOR_TOKEN_FILE")
+	}
+	var err error
+	if m.Detections, err = configuredDetections(getenv, "CIGUA_MODEL_ARMOR_DETECTIONS", modelArmorIDs); err != nil {
+		return nil, fmt.Errorf("modelarmor: %w", err)
 	}
 	if m.Endpoint == "" {
 		m.Endpoint = "https://modelarmor." + parts[3] + ".rep.googleapis.com"
@@ -330,11 +376,12 @@ func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 // Name implements Backend.
 func (*ModelArmor) Name() string { return "modelarmor" }
 
-// IDs implements Backend. Model Armor has one filter for prompt injection
-// and jailbreak, reported as CG-PI-001 (CG-PI-003 for tool results), so it
-// does not claim CG-PI-002: coverage would count a detection it never emits.
-func (*ModelArmor) IDs() []string {
-	return []string{idInjection, idIndirect, idPII, idURL, idToxic}
+// IDs implements Backend.
+func (m *ModelArmor) IDs() []string { return configured(modelArmorIDs, m.Detections) }
+
+// Checks implements Backend: every filter reads prompts and responses.
+func (m *ModelArmor) Checks(in Input) []string {
+	return within([]string{injectionID(in.Direction), idURL, idToxic, idPII}, m.IDs())
 }
 
 // armorState is the part every Model Armor filter result shares.
@@ -410,8 +457,9 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 	if err != nil {
 		return nil, err
 	}
+	want := m.Checks(in)
 	calls, err := perChunk(in.Text, chunkChars, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
-		return m.sanitize(ctx, tok, in.Direction, part)
+		return m.sanitize(ctx, tok, in.Direction, want, part)
 	})
 	if err != nil {
 		return nil, err
@@ -419,9 +467,11 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 	return collect(ctx, calls)
 }
 
-// sanitize asks the template about one chunk. A filter that did not run or
-// an invocation that is not a success is an error, never a clean result.
-func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Direction, text string) ([]*pluginv1.Detection, error) {
+// sanitize asks the template about one chunk. A filter that did not run,
+// one that want needs and the reply has no result for (the template lacks
+// it), or an invocation that is not a success is an error, never a clean
+// result.
+func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Direction, want []string, text string) ([]*pluginv1.Detection, error) {
 	verb, body := "sanitizeUserPrompt", map[string]any{"userPromptData": map[string]string{"text": text}}
 	if isOutput(dir) {
 		verb, body = "sanitizeModelResponse", map[string]any{"modelResponseData": map[string]string{"text": text}}
@@ -501,6 +551,19 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		}
 		read(name, f.Virus) // no catalog id: a match is caught below
 	}
+	for _, filter := range []struct {
+		id, name string
+		ran      func(armorFilter) bool
+	}{
+		{injectionID(dir), "prompt injection and jailbreak", func(f armorFilter) bool { return f.PI != nil }},
+		{idURL, "malicious URI", func(f armorFilter) bool { return f.URI != nil }},
+		{idToxic, "responsible AI", func(f armorFilter) bool { return f.RAI != nil }},
+		{idPII, "Sensitive Data Protection", func(f armorFilter) bool { return f.SDP != nil }},
+	} {
+		if slices.Contains(want, filter.id) && !slices.ContainsFunc(names, func(n string) bool { return filter.ran(filters[n]) }) {
+			skipped = append(skipped, "no "+filter.name+" result: the template does not run that filter (CIGUA_MODEL_ARMOR_DETECTIONS lists what it checks)")
+		}
+	}
 	res := r.SanitizationResult
 	switch {
 	case len(skipped) > 0:
@@ -541,6 +604,9 @@ func (*OpenAIModeration) Name() string { return "openai" }
 
 // IDs implements Backend.
 func (*OpenAIModeration) IDs() []string { return []string{idToxic} }
+
+// Checks implements Backend.
+func (o *OpenAIModeration) Checks(Input) []string { return o.IDs() }
 
 // Check implements Backend: the highest category score over the chunks.
 func (o *OpenAIModeration) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
