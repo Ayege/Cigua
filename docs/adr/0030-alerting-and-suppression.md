@@ -90,3 +90,8 @@ disagreed whenever a cooldown was set.
   variable read as a URL; credentials go in a header from a Secret
   (`headersEnv: {Authorization: VAR}`). The error names the rule and the
   channel, never the URL (B106).
+- Rules are evaluated four at a time (the channels of one firing were
+  already notified together). With N rules whose channels all hang, an
+  evaluation takes about N/4 notification bounds (15 s each) instead of N.
+  Each rule touches only its own firing, and the shared state stays under
+  one lock (B102).

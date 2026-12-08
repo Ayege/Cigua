@@ -33,6 +33,10 @@ const (
 	// alertCountCap bounds the records read per rule evaluation; counts at
 	// the cap are reported as at least the cap.
 	alertCountCap = 10000
+	// alertRuleWorkers bounds the rules evaluated at once: a rule whose
+	// channels hang does not hold the others, and the store and the
+	// channels see a few rules at a time.
+	alertRuleWorkers = 4
 )
 
 // ErrAlert wraps rule and suppression validation errors.
@@ -325,8 +329,11 @@ func (uc *Alerts) query(r domain.AlertRule, now time.Time) (domain.View, domain.
 }
 
 // Evaluate checks every rule once and returns the alerts that fired, and
-// retries the deliveries that earlier firings still owe. A rule whose query
-// or delivery fails is reported in the error; the other rules still run.
+// retries the deliveries that earlier firings still owe. Rules are checked
+// alertRuleWorkers at a time, so channels that hang cost one notification
+// bound per batch of rules, not per rule. A rule whose query or delivery
+// fails is reported in the error; the other rules still run. Alerts and
+// errors come in rule order.
 func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 	uc.run.Lock()
 	defer uc.run.Unlock()
@@ -338,16 +345,34 @@ func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 		}
 		uc.restored = true
 	}
+	type outcome struct {
+		alert domain.Alert
+		fired bool
+		err   error
+	}
+	// Each rule touches only its own firing; the map is shared under mu.
+	out := make([]outcome, len(uc.Rules))
+	slots := make(chan struct{}, alertRuleWorkers)
+	var wg sync.WaitGroup
+	for i, r := range uc.Rules {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			a, ok, err := uc.evaluate(ctx, r, now)
+			if err != nil {
+				err = fmt.Errorf("rule %s: %w", r.Name, err)
+			}
+			out[i] = outcome{a, ok, err}
+		})
+	}
+	wg.Wait()
 	var fired []domain.Alert
 	var errs []error
-	for _, r := range uc.Rules {
-		a, ok, err := uc.evaluate(ctx, r, now)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("rule %s: %w", r.Name, err))
+	for _, o := range out {
+		if o.fired {
+			fired = append(fired, o.alert)
 		}
-		if ok {
-			fired = append(fired, a)
-		}
+		errs = append(errs, o.err)
 	}
 	return fired, errors.Join(errs...)
 }

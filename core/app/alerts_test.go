@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -341,6 +343,80 @@ func TestAlertChannelsAreNotifiedTogether(t *testing.T) {
 		if len(n.Sent[ch]) != 1 {
 			t.Errorf("%s: %d alerts", ch, len(n.Sent[ch]))
 		}
+	}
+}
+
+// gateNotifier holds every notification until released, and counts how many
+// are held at once.
+type gateNotifier struct {
+	fakes.Notifier
+	entered chan struct{}
+	release chan struct{}
+	held    atomic.Int32
+	most    atomic.Int32
+}
+
+func (n *gateNotifier) Notify(ctx context.Context, ch string, a domain.Alert) error {
+	held := n.held.Add(1)
+	defer n.held.Add(-1)
+	for m := n.most.Load(); held > m && !n.most.CompareAndSwap(m, held); m = n.most.Load() {
+	}
+	n.entered <- struct{}{}
+	select {
+	case <-n.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return n.Notifier.Notify(ctx, ch, a)
+}
+
+// Rules are evaluated together, a bounded number at a time: rules whose
+// channels hang do not wait for one another (B102).
+func TestAlertRulesAreEvaluatedTogetherUpToABound(t *testing.T) {
+	var rules []domain.AlertRule
+	for i := range alertRuleWorkers + 2 {
+		rules = append(rules, domain.AlertRule{Name: fmt.Sprintf("blocked-%d", i), View: "blocked-calls", Window: time.Hour, Channels: []string{"ops"}})
+	}
+	r := newAlertRig(t, rules...)
+	n := &gateNotifier{entered: make(chan struct{}, len(rules)), release: make(chan struct{})}
+	r.alerts.Notifier = n
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = r.decisions.Put(ctx, domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionBlock, Time: t0})
+	type result struct {
+		fired []domain.Alert
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		fired, err := r.alerts.Evaluate(ctx)
+		done <- result{fired, err}
+	}()
+	for i := range alertRuleWorkers {
+		select {
+		case <-n.entered:
+		case <-ctx.Done():
+			t.Fatalf("only %d rules were notified before the first one finished: rules are evaluated one after another", i)
+		}
+	}
+	// No further rule starts while the bound is taken.
+	select {
+	case <-n.entered:
+		t.Fatalf("a rule started beyond the bound of %d", alertRuleWorkers)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(n.release)
+	res := <-done
+	if res.err != nil || len(res.fired) != len(rules) || len(n.Sent["ops"]) != len(rules) {
+		t.Fatalf("every rule fires and is delivered: %d fired, %d sent, %v", len(res.fired), len(n.Sent["ops"]), res.err)
+	}
+	for i, a := range res.fired {
+		if a.Rule != rules[i].Name {
+			t.Errorf("alert %d is %s: alerts come in rule order", i, a.Rule)
+		}
+	}
+	if most := n.most.Load(); most > alertRuleWorkers {
+		t.Fatalf("%d rules were notified at once, the bound is %d", most, alertRuleWorkers)
 	}
 }
 
