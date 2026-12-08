@@ -77,12 +77,12 @@ def test_shared_scans_keep_the_guarantees(cigua, refused):
 
     box = {"a": OK, "b": MAIL, "c": BAD}
     with pytest.raises(CiguaBlocked):  # nothing is replaced when one text blocks
-        redact(cigua, [(box, k, PROMPT, None) for k in box])
+        redact(cigua, [(box, k) for k in box], PROMPT)
     assert box["b"] == MAIL
     with pytest.raises(CiguaBlocked):
-        redact(cigua, [({"a": SSN}, "a", PROMPT, None)])
+        redact(cigua, [({"a": SSN}, "a")], PROMPT)
     with pytest.raises(CiguaConfigError):
-        redact(refused, [(box, "a", PROMPT, None)])
+        redact(refused, [(box, "a")], PROMPT)
     assert denied(refused, "lookup", {}) and denied(down(), "lookup", {}) and not denied(down(True), "lookup", {})
     assert arguments('{"q": 1}') == {"q": 1} and arguments("x") == {"input": "x"} and arguments({"o": object}) == {"o": repr(object)}
 
