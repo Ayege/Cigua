@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from .session import CLAIM_HEADER, SessionSigner
 
@@ -121,9 +121,32 @@ class Verdict:
         return cls(action=action, fired=list(d.get("fired") or []), reasons=list(d.get("reasons") or []),
                    redacted=redacted, request_id=d.get("request_id", ""), approval_id=d.get("approval_id", ""), raw=d)
 
+    @classmethod
+    def from_outcome(cls, d: Any) -> "Verdict":
+        """Parse a /v1/scan/message reply (MessageOutcome) as one verdict for the whole message.
+
+        fired and approval_id come from the verdicts of its parts. redacted is
+        the new body when the guard redacted; the body of a block is the
+        guard's error reply, which a hook never forwards.
+        """
+        if not isinstance(d, dict):
+            raise ValueError("the reply is not a JSON object")
+        body, parts = d.get("body"), d.get("verdicts") or []
+        if body is not None and not isinstance(body, str):
+            raise ValueError("the reply's body is not a string")
+        if not isinstance(parts, list):
+            raise ValueError("the reply's verdicts are not a list")
+        v = cls.from_json({"action": d.get("action"), "reasons": d.get("reasons"), "request_id": d.get("request_id", "")})
+        parts = [p for p in parts if isinstance(p, dict)]
+        v.fired = sorted({str(f) for p in parts for f in p.get("fired") or []})
+        v.approval_id = next((str(p["approval_id"]) for p in parts if p.get("action") == "require_approval" and p.get("approval_id")), "")
+        v.redacted = body if v.action == "redact" else None
+        v.raw = d
+        return v
+
 
 class CiguaScan:
-    """Client for POST /v1/scan and /v1/toolcall.
+    """Client for POST /v1/scan, /v1/scan/message and /v1/toolcall.
 
     fail_open decides what happens when the guard is unavailable (network
     error, timeout, a connection closed or reply cut short, HTTP 408, 429 or
@@ -189,7 +212,7 @@ class CiguaScan:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _post(self, path: str, body: dict[str, Any]) -> Verdict:
+    def _post(self, path: str, body: dict[str, Any], parse: Callable[[Any], Verdict] = Verdict.from_json) -> Verdict:
         url, data, headers = self.api + path, json.dumps(body).encode(), {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
@@ -207,7 +230,7 @@ class CiguaScan:
                 self._sleep(wait)
                 status, reply, raw = self._send(url, data, headers, max(deadline - time.monotonic(), 0.1))
             if 200 <= status < 300:
-                return Verdict.from_json(json.loads(raw))
+                return parse(json.loads(raw))
             if not _transient(status):
                 raise CiguaConfigError(status, _detail(status, raw))
             return self._unavailable(f"HTTP Error {status}: {http.client.responses.get(status, '')}")
@@ -297,6 +320,27 @@ class CiguaScan:
         if self.route:
             body["route"] = self.route
         return self._post("/v1/scan", body)
+
+    def scan_message(self, body: Any, direction: str = "request", path: str = "", content_type: str = "") -> Verdict:
+        """Inspect a whole protocol message (an LLM, MCP or A2A request or response body) as the gateway does.
+
+        body is the message as JSON values, or its raw body as a str (a
+        stream, with content_type "text/event-stream"). path is the request
+        path the message was sent to: it names the format
+        ("/v1/chat/completions", "/v1/responses", "/v1/messages", ...). The
+        guard reads the message as the provider does: its text, its images,
+        audio and files (the guard's extractors), and the arguments of the
+        tool calls in a reply, each of which the agent's AgentPolicy
+        decides. direction is "request" or "response". The verdict's redacted
+        is the new body when the guard redacted; the guard blocks a stream
+        it would have to redact.
+        """
+        req: dict[str, Any] = {"body": body, "direction": direction}
+        for k, v in (("path", path), ("content_type", content_type), ("agent", self.agent),
+                     ("session", self.session), ("route", self.route)):
+            if v:
+                req[k] = v
+        return self._post("/v1/scan/message", req, Verdict.from_outcome)
 
     def toolcall(self, tool: str, arguments: dict[str, Any] | None = None, server: str = "") -> Verdict:
         """Ask the agent's AgentPolicy whether a tool call may run."""

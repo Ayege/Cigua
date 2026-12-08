@@ -1,4 +1,4 @@
-"""Scans shared by the hooks: several texts in one call, tool outputs in their own shape, tool calls.
+"""Scans shared by the hooks: several texts in one call, tool outputs in their own shape, tool calls, whole messages.
 
 The decision is always the guard's. What is here is how a verdict is put in
 place: a redacted text replaces the original, anything else that does not
@@ -7,7 +7,6 @@ pass is withheld, and no verdict is never read as allow.
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -17,19 +16,12 @@ from ..scan import TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable, Verdi
 from ._text import slots
 
 
-async def scan_all(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: int = 8) -> list[Verdict]:
-    """Scan each item (the arguments of CiguaScan.scan) at most limit at a time; verdicts come back in order."""
-    gate = asyncio.Semaphore(max(1, limit))
-
-    async def one(args: tuple[Any, ...]) -> Verdict:
-        async with gate:
-            return await asyncio.to_thread(client.scan, *args)
-
-    return list(await asyncio.gather(*(one(a) for a in items)))
+# Request paths that name a message format for /v1/scan/message (catalog/providers.yaml).
+CHAT, RESPONSES = "/v1/chat/completions", "/v1/responses"
 
 
 def scan_each(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: int = 8) -> list[Verdict]:
-    """scan_all for code that is not async: threads, at most limit at a time."""
+    """Scan each item (the arguments of CiguaScan.scan), in threads at most limit at a time; verdicts come back in order."""
     if len(items) < 2:
         return [client.scan(*a) for a in items]
     with ThreadPoolExecutor(max_workers=max(1, min(limit, len(items)))) as pool:
@@ -157,6 +149,65 @@ def safe_output(client: CiguaScan, out: Any, limit: int = 8) -> Any:
         return reason(e.verdict) + ": tool output withheld"
     except CiguaUnavailable as e:
         return withheld(out, no_verdict(e))
+
+
+def document(obj: Any) -> Any:
+    """obj as JSON values, as a provider would send it: models and objects are dumped."""
+    return json.loads(json.dumps(obj, default=_dump))
+
+
+def _edits(target: Any, before: Any, after: Any) -> list[tuple[Any, Any, str]]:
+    """(container, key, text) for each string of target that after changes; ValueError when anything else differs.
+
+    before is document(target). The guard only rewrites strings when it
+    redacts, so a new key, a dropped item or a changed number means the
+    message cannot be redacted in place.
+    """
+    out: list[tuple[Any, Any, str]] = []
+
+    def walk(obj: Any, b: Any, a: Any) -> None:
+        box = obj if isinstance(obj, (dict, list)) else Attr(obj)
+        if isinstance(b, dict) and isinstance(a, dict) and b.keys() == a.keys():
+            pairs: Any = ((k, b[k], a[k]) for k in b)
+        elif isinstance(b, list) and isinstance(a, list) and len(b) == len(a):
+            pairs = ((i, x, y) for i, (x, y) in enumerate(zip(b, a)))
+        else:
+            raise ValueError("the guard changed the shape of the message")
+        for key, x, y in pairs:
+            if x == y:
+                continue
+            if isinstance(x, str) and isinstance(y, str):
+                out.append((box, key, y))
+            else:
+                walk(box[key], x, y)
+
+    if before != after:
+        walk(target, before, after)
+    return out
+
+
+def message(client: CiguaScan, target: Any, direction: str, path: str, keys: Sequence[str] = ()) -> Verdict:
+    """Inspect target whole as the message of the format path names (/v1/scan/message); redact it in place.
+
+    The guard reads it as the gateway does: text, images, audio and files,
+    and the tool calls of a reply (their arguments, and the agent's
+    AgentPolicy for each call). keys limits a dict target to those keys, the
+    content of a request without the framework's own fields. Each string the
+    guard redacts is replaced in target. Raises CiguaBlocked unless the guard
+    passes the message or redacts only its strings.
+    """
+    before = document({k: target[k] for k in keys if k in target} if keys else target)
+    v = client.scan_message(before, direction, path)
+    if v.passes:
+        return v
+    if v.action != "redact" or v.redacted is None:
+        raise CiguaBlocked(v)
+    try:
+        for box, key, text in _edits(target, before, json.loads(v.redacted)):
+            box[key] = text
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):  # cannot be put in place: never forwarded
+        raise CiguaBlocked(v) from None
+    return v
 
 
 def arguments(args: Any) -> dict[str, Any]:

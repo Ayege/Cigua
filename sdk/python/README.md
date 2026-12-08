@@ -117,8 +117,8 @@ replace the content forwards the redacted text; one that cannot blocks:
 |---|---|
 | `guard_tool` | a string result is returned redacted; any other result raises `CiguaBlocked` |
 | LangChain callbacks | raises `CiguaBlocked` (callbacks cannot rewrite text) |
-| OpenAI Agents guardrails | trips the guardrail (guardrails cannot rewrite text) |
-| LiteLLM guardrail | messages (`pre_call`) and the reply (`post_call`) are redacted |
+| OpenAI Agents guardrails | the input and output guardrails trip (they cannot rewrite text); the tool output guardrail hands the model the redacted output |
+| LiteLLM guardrail | messages (`pre_call`) and the reply (`post_call`) are redacted; a streamed reply is blocked (a stream cannot be redacted) |
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
 | Google ADK callbacks | request parts, the reply and tool results are redacted in place |
@@ -142,6 +142,16 @@ text = cigua.check(user_text)          # redacted text, or raises CiguaBlocked
 @guard_tool(cigua)                     # AgentPolicy before, TOOL_RESULT check after
 def search(query: str) -> str: ...
 ```
+
+`cigua.scan_message(body, direction, path)` inspects a whole protocol message
+(`/v1/scan/message`) as the gateway does: `body` is a request or reply as
+JSON values, or a raw body as a string (a stream, with `content_type=
+"text/event-stream"`), and `path` names its format (`/v1/chat/completions`,
+`/v1/responses`, `/v1/messages`, ...). The guard reads its text, its images,
+audio and files (with its extractors), and the tool calls of a reply: their
+arguments, and the agent's AgentPolicy for each call. The verdict's
+`redacted` is the new body when the guard redacted; the guard blocks a
+stream it would have to redact.
 
 ### Session identity (ADR-0044)
 
@@ -186,10 +196,57 @@ it (B235). Another identity's parent also needs that identity's AgentPolicy
 to list the key. `submit_plan` sends the claim too: the guard takes the
 plan's session from it, not from the body.
 
-The LiteLLM guardrail inspects string content and the text parts of
-multimodal (list) content; images, audio and files are not inspected here.
-The Scan API takes one text per request, so the texts of a call are scanned
-concurrently, `max_concurrency` (default 8) at a time.
+The LiteLLM guardrail sends each call and each reply to the guard whole
+(`scan_message`), in the format of the route the client called (chat
+completions, Responses, Anthropic messages), so images, audio, files and the
+tool calls of a reply are inspected, and each call of a reply is decided by
+the agent's AgentPolicy. Name that agent with `agent` (and the profile with
+`route`) in `litellm_params`: without one, a guard that has any AgentPolicy
+blocks every reply that calls a tool (zero trust, CG-AG-004), as the gateway
+does. `pre_call` sends the request's `messages` (and
+`system`), or a Responses call's `input` and `instructions`, never LiteLLM's
+own fields; embeddings, image and audio calls are not inspected. Redacted
+strings are put back in place; a redaction that changes anything else blocks.
+LiteLLM runs `post_call` on a stream only after the client has it, so a
+stream goes through `async_post_call_streaming_iterator_hook`: the chunks are
+held back until the stream ends, and the whole reply is inspected before the
+first chunk is sent. The client then gets the reply at once, at the end
+(LiteLLM's SSE keepalive pings keep the connection open meanwhile). A stream
+the guard does not pass, or longer than `max_stream_bytes` (4 MiB of events,
+a `litellm_params` key), fails and sends nothing; keep the bound below the
+guard's request limit (8 MiB by default). The guard has no incremental scan,
+so releasing a stream in windows would mean rescanning it whole for each
+window. `max_concurrency` is still accepted but no longer used: a call is one
+request.
+
+The OpenAI Agents input guardrail sends the run's input whole, as a Responses
+request, so `input_image` and `input_file` items are inspected and tool
+outputs count as tool results. The tool guardrails (openai-agents 0.3.3 or
+later) cover what the agent guardrails do not: `cigua_tool_input_guardrail`
+asks the AgentPolicy (`/v1/toolcall`, which also inspects the arguments) and
+rejects a denied call, so the model reads the reason instead of a result;
+`cigua_tool_output_guardrail` inspects the output as TOOL_RESULT and hands the
+model the redacted output, or a notice. No verdict rejects too.
+
+```python
+from agents import Agent, function_tool
+from cigua_sdk.integrations.openai_agents import cigua_tool_guardrails
+
+agent = Agent(name="bot", tools=[function_tool(fetch, **cigua_tool_guardrails(cigua))])
+```
+
+They run for function tools and, with `tool_input_guardrails=` and
+`tool_output_guardrails=`, for every tool of a local MCP server (pass
+`server=` to name it to the AgentPolicy). Hosted tools (web search, file
+search, hosted MCP, code interpreter), the built-in computer and shell tools,
+handoffs and `Agent.as_tool` do not run tool guardrails: use the gateway for
+those.
+
+The other hooks inspect text. The tool calls a model asks for are decided
+when the tool runs, by each framework's tool hook or `guard_tool`
+(`/v1/toolcall` inspects the arguments as well). Images, audio and files in
+their messages are not inspected by these hooks: route such calls through the
+gateway, or send the message to `scan_message` yourself.
 
 The Claude Agent SDK hooks answer for themselves when the guard gives no
 verdict: the prompt is blocked, the tool call denied, the tool output withheld
@@ -201,7 +258,8 @@ redacted, at the cost of one scan per string when the output does not pass.
 If no string can be singled out, every string is withheld and the run stops.
 
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
-`openai_agents.cigua_input_guardrail` / `cigua_output_guardrail`,
+`openai_agents.cigua_input_guardrail` / `cigua_output_guardrail` /
+`cigua_tool_guardrails`,
 `litellm_guardrail.CiguaGuardrail`, `claude_agent_sdk.cigua_hooks` (register
 with `on_failure="block"`), and:
 
@@ -224,7 +282,7 @@ What a framework lets a hook do differs, and each module's docstring says it:
 - ADK callbacks and the Semantic Kernel auto function filter answer in place
   of what they stop, so the run goes on with the guard's notice.
 - Streams: `guard_model_client` holds an autogen-core stream back until the
-  whole reply is inspected. A Semantic Kernel streamed result and a LlamaIndex
+  whole reply is inspected, as the LiteLLM guardrail does. A Semantic Kernel streamed result and a LlamaIndex
   streaming response are not inspected by these hooks (the query engine
   wrapper blocks one); use the gateway for streamed replies.
 

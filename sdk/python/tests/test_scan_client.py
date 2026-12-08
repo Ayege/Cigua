@@ -23,6 +23,8 @@ REPLIES: dict[str, tuple[int, bytes]] = {
     "html": (200, b"<html>login</html>"),
     "bad-redacted": (200, b'{"action": "redact", "redacted": 7}'),
     "flag": (200, b'{"action": "flag", "fired": ["CG-PI-001"]}'),
+    "bad-body": (200, b'{"action": "redact", "body": 7}'),
+    "bad-verdicts": (200, b'{"action": "allow", "verdicts": "allow"}'),
     "401": (401, b'{"error": "invalid or missing API key"}'),
 }
 for _code in (400, 403, 404, 405, 408, 413, 429, 500, 501, 502, 503, 504):
@@ -90,6 +92,27 @@ def test_reply_without_a_verdict_is_not_allow(base, reply):
         CiguaScan(f"{base}/{reply}").toolcall("lookup")
     v = CiguaScan(f"{base}/{reply}", fail_open=True).scan("x")
     assert v.action == "allow" and "fail open" in v.reasons[0]
+
+
+@pytest.mark.parametrize("reply", ["empty", "no-action", "unknown-action", "list", "html", "bad-body", "bad-verdicts"])
+def test_message_reply_without_a_verdict_is_not_allow(base, reply):
+    with pytest.raises(CiguaUnavailable):
+        CiguaScan(f"{base}/{reply}").scan_message({"messages": []})
+    v = CiguaScan(f"{base}/{reply}", fail_open=True).scan_message({"messages": []})
+    assert v.action == "allow" and "fail open" in v.reasons[0]
+
+
+def test_message_outcome_is_one_verdict_for_the_message():
+    parts = [{"action": "allow", "fired": []}, {"action": "require_approval", "fired": ["CG-AG-002"], "approval_id": "ap1"},
+             {"action": "redact", "fired": ["CG-DLP-001", "CG-AG-002"]}]
+    v = Verdict.from_outcome({"action": "require_approval", "reasons": ["needs a human"], "verdicts": parts,
+                              "body": '{"error": "approval"}', "request_id": "r1"})
+    assert v.blocked and v.fired == ["CG-AG-002", "CG-DLP-001"] and v.approval_id == "ap1" and v.request_id == "r1"
+    assert v.redacted is None  # the body of a block is the guard's error reply, never the content to forward
+    v = Verdict.from_outcome({"action": "redact", "verdicts": None, "body": '{"a": "x"}'})
+    assert v.apply("ignored") == '{"a": "x"}' and v.fired == []
+    with pytest.raises(ValueError):
+        Verdict.from_outcome({"action": "allow", "body": {"not": "a string"}})
 
 
 @pytest.mark.parametrize("doc", [{}, {"action": None}, {"action": "ALLOW "}, {"action": ["allow"]}, [], "allow", None])
