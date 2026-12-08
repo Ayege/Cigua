@@ -13,12 +13,17 @@ Classic API (ag2 0.x and pyautogen 0.2: ConversableAgent):
     register(user_proxy, cigua, sends=PROMPT)
     user_proxy.register_for_execution()(guard_tool(cigua, fetch))
 
-- process_all_messages_before_reply: every message the agent is about to
-  answer is inspected (tool messages as TOOL_RESULT). The hook returns the
-  messages with redacted text in place; CiguaBlocked stops the reply.
-- process_message_before_send: the message the agent sends is inspected, as
-  RESPONSE unless sends says otherwise (a user proxy sends prompts), and
-  returned redacted. CiguaBlocked stops the send.
+- process_all_messages_before_reply: the messages the agent is about to
+  answer (OpenAI chat dicts) are sent to the guard whole, as a chat
+  completions request (/v1/scan/message), so their images, audio and files
+  are inspected too, and tool messages count as tool results. The hook
+  returns the messages with redacted text in place; CiguaBlocked stops the
+  reply.
+- process_message_before_send: the message the agent sends is inspected as
+  a reply (the content of a chat completion; its tool calls are decided
+  when the tool runs) unless sends says otherwise (a user proxy sends
+  prompts: a request), and returned redacted. A string message is
+  inspected as text. CiguaBlocked stops the send.
 - safeguard_tool_inputs / safeguard_tool_outputs (ag2 only): the agent's
   AgentPolicy decides before a tool runs (CiguaBlocked), and the tool's
   result is replaced when the guard redacts or blocks it. ag2 calls these
@@ -32,9 +37,10 @@ autogen-agentchat / autogen-core (0.4 and later):
     agent = AssistantAgent("bot", model_client=guard_model_client(cigua, model_client),
                            tools=[guard_tool(cigua, tool)])
 
-- guard_model_client: the messages of create and create_stream are
-  inspected and redacted in place, and the reply is inspected and redacted
-  (CiguaBlocked on a block). A stream is held back until its end, when the
+- guard_model_client: the messages of create and create_stream are sent to
+  the guard whole, as a chat completions request (images as data URIs,
+  function results as tool messages), and redacted in place; the reply's
+  text is inspected and redacted (CiguaBlocked on a block). A stream is held back until its end, when the
   whole reply has been inspected: only the final CreateResult is yielded.
 - guard_tool: a function, or a tool with run_json. The agent's AgentPolicy
   decides before it runs (CiguaBlocked); the result is inspected as
@@ -53,23 +59,19 @@ import functools
 import inspect
 from typing import Any, Callable
 
-from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import Attr, arguments, no_verdict, reason, redact, safe_output, subclassed
-from ._text import slots
-
-_SYSTEM = {"role": "system"}
+from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
+from ._scan import CHAT, Attr, arguments, converted, document, message, no_verdict, reason, redact, safe_output, slot, subclassed
 
 
-def _dicts(messages: Any, default: str = PROMPT) -> list[tuple[Any, Any, str, Any]]:
-    """The texts of ConversableAgent messages (dicts): content, multimodal text parts and tool responses."""
-    out: list[tuple[Any, Any, str, Any]] = []
-    for m in messages or []:
-        if not isinstance(m, dict):
-            continue
-        role = m.get("role", "")
-        direction = TOOL_RESULT if role in ("tool", "function") or m.get("tool_responses") else default
-        out += [(box, key, direction, _SYSTEM if role == "system" else None) for box, key in slots(m)]
-    return out
+def _request(client: CiguaScan, messages: list[Any]) -> None:
+    """ConversableAgent messages (OpenAI chat dicts) inspected whole as a chat request; redacted in place."""
+    message(client, {"messages": messages}, "request", CHAT)
+
+
+def _sent(client: CiguaScan, msg: dict[str, Any]) -> None:
+    """A message the agent sends, inspected as the content of a chat completion; redacted in place."""
+    reply = {"role": msg.get("role") or "assistant", "content": slot(msg, "content") if "content" in msg else None}
+    converted(client, {"choices": [{"index": 0, "message": reply}]}, "response", CHAT)
 
 
 def cigua_hooks(client: CiguaScan, sends: str = RESPONSE, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:
@@ -77,14 +79,20 @@ def cigua_hooks(client: CiguaScan, sends: str = RESPONSE, server: str = "", max_
 
     def process_all_messages_before_reply(messages: Any) -> Any:
         new = copy.deepcopy(messages)
-        redact(client, _dicts(new), max_concurrency)
+        if new:
+            _request(client, new)
         return new
 
     def process_message_before_send(sender: Any = None, message: Any = None, recipient: Any = None, silent: Any = None) -> Any:
         if isinstance(message, str):
             return client.check(message, sends) if message.strip() else message
+        if not isinstance(message, dict):
+            return message
         new = copy.deepcopy(message)
-        redact(client, _dicts([new], sends), max_concurrency)
+        if sends == PROMPT:
+            _request(client, [new])
+        else:
+            _sent(client, new)
         return new
 
     def safeguard_tool_inputs(tool_input: Any) -> Any:
@@ -120,7 +128,8 @@ def cigua_reply(client: CiguaScan, max_concurrency: int = 8) -> Callable:
         if messages is None and recipient is not None and sender is not None:
             messages = recipient.chat_messages[sender]
         try:
-            redact(client, _dicts(messages), max_concurrency)  # in place: the next reply function reads these
+            if messages:
+                _request(client, messages)  # in place: the next reply function reads these
         except CiguaBlocked as e:
             return True, reason(e.verdict)
         except CiguaUnavailable as e:
@@ -163,21 +172,36 @@ def guard_tool(client: CiguaScan, tool: Any, name: str | None = None, server: st
     return subclassed(tool, run_json=run_json)
 
 
-def _llm_messages(messages: Any) -> list[tuple[Any, Any, str, Any]]:
-    """The texts of autogen-core LLMMessages: string content, the strings of a list, and function results."""
-    out: list[tuple[Any, Any, str, Any]] = []
+_ROLES = {"SystemMessage": "system", "AssistantMessage": "assistant"}
+
+
+def _part(content: list[Any], i: int) -> Any:
+    """One item of a UserMessage's content as a chat content part: text, an image (autogen_core.Image) as a data URI."""
+    x = content[i]
+    if isinstance(x, str):
+        return {"type": "text", "text": slot(content, i)}
+    uri = getattr(x, "data_uri", None)
+    return {"type": "image_url", "image_url": {"url": uri}} if isinstance(uri, str) else document(x)
+
+
+def _llm_messages(messages: Any) -> dict[str, Any]:
+    """autogen-core LLMMessages as a chat completions request whose strings are slots of the messages."""
+    out: list[dict[str, Any]] = []
     for m in messages or []:
         kind = str(getattr(m, "type", type(m).__name__))
-        attrs = _SYSTEM if kind == "SystemMessage" else None
         content = getattr(m, "content", None)
-        if isinstance(content, str):
-            out.append((Attr(m), "content", PROMPT, attrs))
-        for i, x in enumerate(content if isinstance(content, list) else []):
-            if isinstance(x, str):
-                out.append((content, i, PROMPT, attrs))
-            elif kind == "FunctionExecutionResultMessage" and isinstance(getattr(x, "content", None), str):
-                out.append((Attr(x), "content", TOOL_RESULT, None))
-    return out
+        if kind == "FunctionExecutionResultMessage":
+            out += [{"role": "tool", "tool_call_id": str(getattr(r, "call_id", "")), "content": slot(Attr(r), "content")}
+                    for r in content or []]
+        elif isinstance(content, list) and kind == "AssistantMessage":  # FunctionCalls the model made
+            out.append({"role": "assistant", "tool_calls": [
+                {"id": str(getattr(c, "id", "")), "type": "function",
+                 "function": {"name": str(getattr(c, "name", "")), "arguments": slot(Attr(c), "arguments")}} for c in content]})
+        elif isinstance(content, list):
+            out.append({"role": _ROLES.get(kind, "user"), "content": [_part(content, i) for i in range(len(content))]})
+        else:
+            out.append({"role": _ROLES.get(kind, "user"), "content": slot(Attr(m), "content")})
+    return {"messages": out}
 
 
 def guard_model_client(client: CiguaScan, model_client: Any, max_concurrency: int = 8) -> Any:
@@ -189,11 +213,11 @@ def guard_model_client(client: CiguaScan, model_client: Any, max_concurrency: in
         return result
 
     async def create(self: Any, messages: Any, *a: Any, **kw: Any) -> Any:
-        await asyncio.to_thread(redact, client, _llm_messages(messages), max_concurrency)
+        await asyncio.to_thread(converted, client, _llm_messages(messages), "request", CHAT)
         return await asyncio.to_thread(reply, await kind.create(self, messages, *a, **kw))
 
     async def create_stream(self: Any, messages: Any, *a: Any, **kw: Any) -> Any:
-        await asyncio.to_thread(redact, client, _llm_messages(messages), max_concurrency)
+        await asyncio.to_thread(converted, client, _llm_messages(messages), "request", CHAT)
         last: Any = None
         async for item in kind.create_stream(self, messages, *a, **kw):
             last = item  # the chunks are held back: the reply is inspected whole

@@ -13,8 +13,11 @@
 - register(cigua) adds the four hooks of cigua_hooks to CrewAI's global
   hooks. CrewAI discards whatever a hook raises and goes on (it fails open),
   so these hooks never raise: they answer.
-  - before_llm_call: every message is inspected and redacted in place. A
-    block, or no verdict, returns False: CrewAI does not call the model.
+  - before_llm_call: the messages (OpenAI chat dicts) are sent to the
+    guard whole, as a chat completions request (/v1/scan/message), so their
+    images, audio and files are inspected too, and tool messages count as
+    tool results. Redacted strings are put back in place. A block, or no
+    verdict, returns False: CrewAI does not call the model.
   - after_llm_call: the reply is inspected. The hook returns the redacted
     text, or a notice in place of a reply that is blocked or has no verdict.
   - before_tool_call: the agent's AgentPolicy decides. A denial, or no
@@ -38,27 +41,19 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Callable
 
-from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import arguments, denied, no_verdict, reason, redact, safe_output, subclassed
-from ._text import slots
+from ..scan import RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
+from ._scan import CHAT, arguments, denied, message, no_verdict, reason, safe_output, subclassed
 
 _FAILED = "Blocked: the Cigua hook failed"
 
 
-def _messages(messages: Any) -> list[tuple[Any, Any, str, Any]]:
-    out: list[tuple[Any, Any, str, Any]] = []
-    for m in messages or []:
-        role = m.get("role", "") if isinstance(m, dict) else ""
-        direction = TOOL_RESULT if role in ("tool", "function") else PROMPT
-        attrs = {"role": "system"} if role in ("system", "developer") else None
-        out += [(box, key, direction, attrs) for box, key in slots(m)]
-    return out
-
-
 def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:
     def before_llm_call(context: Any) -> bool | None:
+        messages = getattr(context, "messages", None)
+        if not messages:
+            return None
         try:
-            redact(client, _messages(getattr(context, "messages", None)), max_concurrency)
+            message(client, {"messages": messages}, "request", CHAT)  # the list is CrewAI's: redacted in place
         except Exception:  # CrewAI would discard it and call the model
             return False
         return None

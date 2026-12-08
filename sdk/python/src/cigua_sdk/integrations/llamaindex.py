@@ -15,9 +15,13 @@
 What each one can do:
 
 - CiguaCallbackHandler (the CallbackManager API): every LLM call's messages
-  or prompt, and its reply, are inspected. CallbackManager does not catch
-  what a handler raises, so CiguaBlocked stops the call. A handler cannot
-  rewrite the text, so a redact verdict blocks too.
+  or prompt, and its reply, are inspected. The messages go to the guard
+  whole, as a chat completions request (/v1/scan/message): text blocks,
+  image, audio, video and document blocks (their inline data; a URL is a
+  reference the guard never fetches, and a block given only by a local path
+  is not read), and tool messages as tool results. CallbackManager does not
+  catch what a handler raises, so CiguaBlocked stops the call. A handler
+  cannot rewrite the text, so a redact verdict blocks too.
 - The instrumentation API (dispatcher event and span handlers) is
   observe-only: the dispatcher discards whatever a handler raises
   ("except BaseException: pass"), so nothing can be blocked there and no
@@ -38,11 +42,16 @@ methods the framework calls.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 from typing import Any, Iterable
 
-from ..scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan, Verdict
-from ._scan import arguments, safe_output, subclassed
+from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, Verdict
+from ._scan import CHAT, arguments, document, safe_output, subclassed
 from ._text import joined
+
+# The payload and media type fields of LlamaIndex's media blocks.
+_MEDIA = (("image", "image_mimetype"), ("audio", "format"), ("video", "video_mimetype"), ("data", "document_mimetype"))
 
 
 def _role(m: Any) -> str:
@@ -59,6 +68,40 @@ def _text(m: Any) -> str:
     return joined([getattr(b, "text", "") for b in getattr(m, "blocks", None) or []])
 
 
+def _base64(data: bytes) -> str:
+    """A block's payload as base64: LlamaIndex stores it encoded, raw bytes are encoded here."""
+    try:
+        base64.b64decode(data, validate=True)
+        return data.decode("ascii")
+    except (binascii.Error, ValueError):
+        return base64.b64encode(data).decode()
+
+
+def _block(b: Any) -> Any:
+    """A content block as a chat content part: text, media inline as a data URI, a URL as a reference."""
+    if isinstance(getattr(b, "text", None), str):
+        return {"type": "text", "text": b.text}
+    for field, kind in _MEDIA:
+        data = getattr(b, field, None)
+        if isinstance(data, (bytes, bytearray)):
+            mime = str(getattr(b, kind, None) or "")
+            uri = f"data:{'audio/' + mime if field == 'audio' else mime};base64,{_base64(bytes(data))}"
+            return {"type": "image_url", "image_url": {"url": uri}} if field == "image" else {"type": "file", "file": {"file_data": uri}}
+    url = getattr(b, "url", None)
+    return {"type": "image_url", "image_url": {"url": str(url)}} if url else document(b)
+
+
+def _chat(m: Any) -> dict[str, Any]:
+    """A ChatMessage as an OpenAI chat message."""
+    role = {"chatbot": "assistant", "model": "assistant"}.get(_role(m), _role(m) or "user")
+    blocks = getattr(m, "blocks", None)
+    out: dict[str, Any] = {"role": role, "content": [_block(b) for b in blocks] if blocks else _text(m)}
+    call_id = (getattr(m, "additional_kwargs", None) or {}).get("tool_call_id")
+    if role == "tool" and call_id:
+        out["tool_call_id"] = str(call_id)
+    return out
+
+
 class CiguaCallbackHandler:
     """CallbackManager handler (the shape of llama_index.core.callbacks.base_handler.BaseCallbackHandler)."""
 
@@ -67,23 +110,20 @@ class CiguaCallbackHandler:
         self.event_starts_to_ignore: list[Any] = []
         self.event_ends_to_ignore: list[Any] = []
 
-    def _scan(self, text: Any, direction: str, **attrs: str) -> None:
+    def _scan(self, text: Any, direction: str) -> None:
         if not isinstance(text, str) or not text.strip():
             return
-        v = self.client.scan(text, direction, attributes=attrs or None)
+        v = self.client.scan(text, direction)
         if not v.passes:
             raise CiguaBlocked(v)
 
     def on_event_start(self, event_type: Any, payload: dict | None = None, event_id: str = "", parent_id: str = "", **kwargs: Any) -> str:
         if str(getattr(event_type, "value", event_type)) == "llm" and payload:
-            for m in payload.get("messages") or []:
-                role = _role(m)
-                if role in ("tool", "function"):
-                    self._scan(_text(m), TOOL_RESULT)
-                elif role in ("system", "developer"):
-                    self._scan(_text(m), PROMPT, role="system")
-                else:
-                    self._scan(_text(m), PROMPT)
+            messages = payload.get("messages")
+            if messages:
+                v = self.client.scan_message({"messages": document([_chat(m) for m in messages])}, "request", CHAT)
+                if not v.passes:
+                    raise CiguaBlocked(v)
             self._scan(payload.get("formatted_prompt"), PROMPT)
         return event_id
 
