@@ -105,8 +105,7 @@ def cigua_callbacks(client: CiguaScan, server: str = "", max_concurrency: int = 
 
     async def after_model_callback(callback_context: Any, llm_response: Any) -> Any:
         parts = getattr(getattr(llm_response, "content", None), "parts", None) or []
-        texts = [(Attr(p), "text", RESPONSE, None) for p in parts if isinstance(getattr(p, "text", None), str)]
-        return await model(redact, texts, max_concurrency)
+        return await model(redact, [(Attr(p), "text") for p in parts], RESPONSE, max_concurrency)
 
     async def before_tool_callback(tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str, Any] | None:
         why = await asyncio.to_thread(denied, client, str(getattr(tool, "name", "")), args, server)

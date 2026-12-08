@@ -42,17 +42,17 @@ class Attr:
         setattr(self.obj, name, value)
 
 
-def redact(client: CiguaScan, items: Sequence[tuple[Any, Any, str, dict[str, str] | None]], limit: int = 8) -> None:
-    """Scan every (container, key, direction, attributes) text; put each redacted text in place.
+def redact(client: CiguaScan, items: Sequence[tuple[Any, Any]], direction: str, limit: int = 8) -> None:
+    """Scan the text in every (container, key) slot as direction; put each redacted text in place.
 
     Raises CiguaBlocked when the guard blocks one, or redacts it without a replacement.
     """
-    items = [i for i in items if isinstance(i[0][i[1]], str) and i[0][i[1]].strip()]
-    verdicts = scan_each(client, [(box[key], direction, "", attrs) for box, key, direction, attrs in items], limit)
+    items = [(box, key) for box, key in items if isinstance(box[key], str) and box[key].strip()]
+    verdicts = scan_each(client, [(box[key], direction) for box, key in items], limit)
     for v in verdicts:  # nothing is replaced when one of them blocks
         if not v.passes and (v.action != "redact" or v.redacted is None):
             raise CiguaBlocked(v)
-    for (box, key, _, _), v in zip(items, verdicts):
+    for (box, key), v in zip(items, verdicts):
         if not v.passes:
             box[key] = v.redacted
 
@@ -69,8 +69,11 @@ def replaced(v: Verdict) -> str:
     return v.redacted if v.action == "redact" and v.redacted is not None else reason(v) + ": tool output withheld"
 
 
-# A short single token (the guard's constant, protocol.go isConstant) under a key that names a kind, mode or state.
+# The token is the guard's constant (protocol.go isConstant: at most 64 of these characters). The keys are not the
+# guard's structural keys but those a tool output's shape depends on: one whose last word (type, cell_type, edit_mode,
+# mimeType) names a kind, mode or state.
 _CONSTANT = re.compile(r"[A-Za-z0-9_\-.:/]{1,64}")
+_WORDS = re.compile(r"_|(?<=[a-z0-9])(?=[A-Z])")
 _SHAPE_WORDS = ("type", "mode", "status", "kind")
 
 
@@ -78,7 +81,7 @@ def _shape(key: Any, value: str) -> bool:
     """value is part of the output's shape (Read's type, Grep's mode, cell_type): never content."""
     if not isinstance(key, str) or not _CONSTANT.fullmatch(value):
         return False
-    return re.split(r"_|(?<=[a-z0-9])(?=[A-Z])", key)[-1].lower() in _SHAPE_WORDS
+    return _WORDS.split(key)[-1].lower() in _SHAPE_WORDS
 
 
 def withheld(out: Any, why: str) -> Any:
@@ -215,16 +218,16 @@ def _at(target: Any, path: tuple[Any, ...]) -> tuple[Any, Any]:
     return _box(target), path[-1]
 
 
-def _inspect(client: CiguaScan, before: Any, slot: Callable[[tuple[Any, ...]], tuple[Any, Any]], direction: str,
+def _inspect(client: CiguaScan, before: Any, where: Callable[[tuple[Any, ...]], tuple[Any, Any]], direction: str,
              path: str, **kw: str) -> Verdict:
-    """Inspect before (JSON values) as a message; put each string the guard redacts at slot(its path)."""
+    """Inspect before (JSON values) as a message; put each string the guard redacts at where(its path)."""
     v = client.scan_message(before, direction, path, **kw)
     if v.passes:
         return v
     if v.action != "redact" or v.redacted is None:
         raise CiguaBlocked(v)
     try:
-        edits = [(slot(at), text) for at, text in _changes(before, json.loads(v.redacted))]
+        edits = [(where(at), text) for at, text in _changes(before, json.loads(v.redacted))]
         for (box, key), text in edits:
             box[key] = text
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):  # cannot be put in place: never forwarded

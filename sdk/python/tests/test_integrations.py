@@ -668,7 +668,7 @@ def test_shared_scans_run_concurrently_within_a_bound(cigua):
     from cigua_sdk.integrations._scan import redact
 
     INFLIGHT.__init__()
-    redact(cigua, [({"a": f"slow {i}"}, "a", PROMPT, None) for i in range(8)], limit=4)
+    redact(cigua, [({"a": f"slow {i}"}, "a") for i in range(8)], PROMPT, limit=4)
     assert 2 <= INFLIGHT.peak <= 4
 
 

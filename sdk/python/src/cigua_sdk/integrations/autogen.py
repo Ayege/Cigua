@@ -213,7 +213,7 @@ def guard_model_client(client: CiguaScan, model_client: Any, max_concurrency: in
     kind = type(model_client)
 
     def reply(result: Any) -> Any:
-        redact(client, [(Attr(result), "content", RESPONSE, None), (Attr(result), "thought", RESPONSE, None)], max_concurrency)
+        redact(client, [(Attr(result), "content"), (Attr(result), "thought")], RESPONSE, max_concurrency)
         return result
 
     async def create(self: Any, messages: Any, *a: Any, **kw: Any) -> Any:

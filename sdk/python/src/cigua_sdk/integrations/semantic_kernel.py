@@ -40,19 +40,19 @@ Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
 _auto: contextvars.ContextVar[bool] = contextvars.ContextVar("cigua_sk_auto", default=False)
 
 
-def _reply(result: Any) -> list[tuple[Any, Any, str, Any]] | None:
-    """The texts of a prompt function's result; None when it holds something that is not text."""
+def _reply(result: Any) -> list[tuple[Any, Any]] | None:
+    """The (container, key) of each text of a prompt function's result; None when it holds something that is not text."""
     value = result.value
     if isinstance(value, str):
-        return [(Attr(result), "value", RESPONSE, None)]
-    out: list[tuple[Any, Any, str, Any]] = []
+        return [(Attr(result), "value")]
+    out: list[tuple[Any, Any]] = []
     for i, x in enumerate(value if isinstance(value, list) else [value]):
         if isinstance(x, str) and isinstance(value, list):
-            out.append((value, i, RESPONSE, None))
+            out.append((value, i))
         elif isinstance(getattr(x, "content", None), str):  # ChatMessageContent
-            out.append((Attr(x), "content", RESPONSE, None))
+            out.append((Attr(x), "content"))
         elif isinstance(getattr(x, "text", None), str):  # TextContent
-            out.append((Attr(x), "text", RESPONSE, None))
+            out.append((Attr(x), "text"))
         else:
             return None
     return out
@@ -71,7 +71,7 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
             return
         texts = _reply(result) if getattr(context.function, "is_prompt", False) else None
         if texts is not None:
-            await asyncio.to_thread(redact, client, texts, max_concurrency)
+            await asyncio.to_thread(redact, client, texts, RESPONSE, max_concurrency)
         else:
             new = await asyncio.to_thread(safe_output, client, result.value, max_concurrency)
             if new is not result.value:
