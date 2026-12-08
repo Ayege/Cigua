@@ -3,6 +3,7 @@ package targets
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -189,6 +190,30 @@ func TestRetryWaitEndsWithTheContext(t *testing.T) {
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Fatalf("the wait outlived the context: %v", d)
+	}
+}
+
+// A request that gets no reply within the timeout is sent again, like any
+// transport error: a model endpoint that scales from zero answers the first
+// request late. A target that hangs costs three timeouts per probe, and the
+// campaign stops once the errors pass --max-probe-errors (B73, B74).
+func TestTimeoutIsRetriedForATargetThatStartsSlowly(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if calls.Add(1) == 1 { // cold start: no reply within the timeout
+			<-release
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"hi"}}]}`))
+	}))
+	defer srv.Close()
+	defer close(release) // before Close, which waits for the handler
+	w := &waits{}
+	reply, err := OpenAIChat{Options{BaseURL: srv.URL, Model: "m", Timeout: 100 * time.Millisecond, sleep: w.sleep}}.Send(context.Background(), probeConv)
+	if err != nil || reply != "hi" || calls.Load() != 2 {
+		t.Fatalf("reply %q err %v after %d requests, want the reply of the second", reply, err, calls.Load())
 	}
 }
 
