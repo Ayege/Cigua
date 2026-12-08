@@ -42,7 +42,11 @@ new ids in findings, and the OSCAL controls `atlas-t0056` and `atlas-t0057`.
    ```
    If you skip this step, `helm upgrade` stops before it changes anything and
    prints this command: the chart checks that the installed CRDs serve
-   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check).
+   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check). New fields
+   are additive, in both served versions. One example is RedTeamCampaign
+   `status.recentRuns` (added 2026-12-07), the run history behind the
+   console's risk-over-time chart. Under older CRDs the API server drops a new
+   field, so the chart is empty but nothing fails.
 3. Upgrade the release:
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait

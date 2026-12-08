@@ -30,6 +30,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/internal/commalist"
+	"github.com/ayege/cigua/internal/wiring"
 	"github.com/ayege/cigua/redteam"
 )
 
@@ -53,6 +54,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	intelDir := fs.String("intel", defaultIntelDir(env), "`DIR`: the threat-intel cache (cigua intel sync); used when it exists or is given")
 	trustFile := fs.String("trust", filepath.Join(".cigua", "trust.json"), "`FILE`: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust")
 	auditDir := fs.String("audit", "", "audit log directory (or s3:// location) to verify and show")
+	viewsFile := fs.String("views-file", env.Getenv("CIGUA_CONSOLE_VIEWS_FILE"), "`FILE`: saved views added to catalog/views.yaml (same format; a shipped name is refused); give the store the same file with -views-file")
 	var auditKeys, invPaths cli.StringList
 	fs.Var(&invPaths, "inventory", "`PATH`: local mode: inventory this source tree and run the posture rules on it, like cigua posture (repeatable; rescanned every 5 minutes)")
 	fs.Var(&auditKeys, "audit-key", "public key trusted for audit checkpoints (repeatable)")
@@ -68,6 +70,11 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	}
 
 	keys, err := loadPubs(auditKeys)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	views, err := wiring.LoadViews(*viewsFile, env.Catalog)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -132,7 +139,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	for _, f := range ctl.Frameworks {
 		controls = append(controls, ctl.For(f.ID)...)
 	}
-	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Controls: controls, Views: catalog.Views(), Probes: probeLibrary(env.Catalog), Auth: auth,
+	srv, err := console.New(&console.Server{Data: src, Catalog: env.Catalog, Controls: controls, Views: views, Probes: probeLibrary(env.Catalog), Auth: auth,
 		Version: env.Version, Log: slog.New(slog.NewJSONHandler(env.Err, nil))})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

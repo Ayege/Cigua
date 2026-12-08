@@ -30,11 +30,20 @@ const (
 	fmtSARIF      = "sarif"
 )
 
-// facetFields are the facets shown beside each collection.
+// facetFields are the facets shown beside each collection, most used first.
+// Each is an indexed field of the registry (core/app/fields.go), so the
+// store counts it from postings without reading records.
 var facetFields = map[string][]string{
-	collFindings:  {"severity", "detection", "action", "agent"},
-	collDecisions: {"kind", "action", "control", "agent"},
+	collFindings: {"severity", fieldDetection, "category", "action", fieldControl, fieldCoverage, "agent", "route", "tool",
+		"owasp", "owasp_2026", "agentic", "atlas"},
+	collDecisions: {"kind", "action", fieldControl, fieldCoverage, fieldDetection, "agent", "route", "tool"},
 }
+
+// Field names that both collections facet on.
+const (
+	fieldControl  = "control"
+	fieldCoverage = "coverage"
+)
 
 // SearchView is a findings or decisions search (ADR-0028).
 type SearchView struct {
@@ -124,12 +133,12 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	for _, e := range searchExamples[collection] {
 		v.Examples = append(v.Examples, Link{Label: e, Href: qset(url.Values{}, "q", e)})
 	}
-	req := Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV, Columns: s.columnsFor(collection, v.View)}
+	req := s.withView(Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV, Columns: s.columnsFor(collection, v.View)})
 	v.UIDCol, v.RecordBase = -1, "/"+collection+"/"
 	// The query travels in the URL of every link on the page; a very long
 	// one breaks them before the store sees it.
 	if len(v.Query) > MaxQuery {
-		v.Error = "the query is longer than " + strconv.Itoa(MaxQuery) + " characters. Save it as a view in catalog/views.yaml and narrow that"
+		v.Error = "the query is longer than " + strconv.Itoa(MaxQuery) + " characters. Save it as a view (catalog/views.yaml, or a --views-file) and narrow that"
 		v.Query = ""
 		return v
 	}
@@ -213,6 +222,20 @@ func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 	return v
 }
 
+// withView expands a saved view the console knows into the query it sends,
+// as the store would (the view's query, then the page's query), so a user
+// view (--views-file) works against a store that was not given the file. A
+// name the console does not know goes to the store as is, which reports it.
+func (s *Server) withView(req Search) Search {
+	for _, v := range s.Views {
+		if v.Name == req.View && v.Collection == req.Collection {
+			req.Query, req.View = strings.TrimSpace(v.Query+" "+req.Query), ""
+			break
+		}
+	}
+	return req
+}
+
 // exportTypes are the download formats and their file extensions.
 var exportTypes = map[string]string{fmtCSV: fmtCSV, fmtJSON: "jsonl", fmtOCSF: "jsonl", fmtSARIF: fmtSARIF}
 
@@ -224,7 +247,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, _ user) {
 		s.fail(w, http.StatusBadRequest, "Bad request", "Choose findings (csv, ocsf, sarif) or decisions (csv, json).")
 		return
 	}
-	b, ctype, err := s.Data.Export(r.Context(), Search{Collection: coll, Query: q.Get("q"), View: q.Get("view"), Format: format, Limit: MaxDownload})
+	b, ctype, err := s.Data.Export(r.Context(), s.withView(Search{Collection: coll, Query: q.Get("q"), View: q.Get("view"), Format: format, Limit: MaxDownload}))
 	if errors.Is(err, ErrNotConfigured) {
 		s.fail(w, http.StatusNotFound, "Search is not configured", "Start the console with --store-api URL and a query key in CIGUA_CONSOLE_QUERY_KEY.")
 		return

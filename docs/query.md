@@ -104,6 +104,31 @@ Defined once in `catalog/views.yaml`:
 
 Use them with `--view NAME` or `?view=NAME`. Extra terms narrow the view.
 
+**Your own views** (B253) go in a file of the same format, given to the
+store-mode worker (`-views-file FILE`, env `CIGUA_VIEWS_FILE`) and to the
+console (`cigua ui --views-file FILE`); Helm renders the `views:` value into
+both. They are added after the shipped ones: a shipped name is refused, and
+each query and column is checked against the field registry at start-up,
+so a mistake stops the process with an error that names the file. The
+store's API, `GET /v1/views` and alert rules then know them. The console
+expands a view itself before it searches, so it also works against a store
+started without the file. `cigua findings --view` and a guard's built-in
+store still know only the shipped views.
+
+```yaml
+views:
+  - name: team-refunds
+    collection: decisions
+    query: tool:refund since:7d
+    columns: [agent, tool, action, control]
+```
+
+**Facets** count indexed fields only (marked in `cigua findings --fields`),
+from the index's postings without reading records. The console shows the
+findings facets severity, detection, category, action, control, coverage,
+agent, route, tool, owasp, owasp_2026, agentic and atlas, and the decisions
+facets kind, action, control, coverage, detection, agent, route and tool.
+
 ## CLI
 
 ```sh

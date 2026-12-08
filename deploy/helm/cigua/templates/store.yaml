@@ -43,9 +43,14 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-store, app.kubernetes.io/part-of: cigua}
-      {{- if $alerts.rules }}
+      {{- if or $alerts.rules .Values.views }}
       annotations:
+        {{- if $alerts.rules }}
         checksum/alerts: {{ toYaml (dict "rules" $alerts.rules "channels" $alerts.channels) | sha256sum }}
+        {{- end }}
+        {{- with .Values.views }}
+        checksum/views: {{ toYaml . | sha256sum }}
+        {{- end }}
       {{- end }}
     spec:
       serviceAccountName: cigua-store
@@ -72,6 +77,9 @@ spec:
             {{- else }}
             - -feedback-mask-plaintext
             {{- end }}
+            {{- end }}
+            {{- if .Values.views }}
+            - -views-file=/etc/cigua/views/views.yaml
             {{- end }}
             {{- if $alerts.rules }}
             - -alerts=/etc/cigua/alerts/alerts.yaml
@@ -100,6 +108,9 @@ spec:
             {{- if $alerts.rules }}
             - {name: alerts, mountPath: /etc/cigua/alerts, readOnly: true}
             {{- end }}
+            {{- if .Values.views }}
+            - {name: views, mountPath: /etc/cigua/views, readOnly: true}
+            {{- end }}
             {{- if $maskTLS }}
             {{- include "cigua.svidMount" . | nindent 12 }}
             {{- end }}
@@ -109,6 +120,9 @@ spec:
         - {name: tmp, emptyDir: {}}
         {{- if $alerts.rules }}
         - {name: alerts, configMap: {name: cigua-store-alerts}}
+        {{- end }}
+        {{- if .Values.views }}
+        - {name: views, configMap: {name: cigua-views}}
         {{- end }}
         {{- if $maskTLS }}
         {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-store") | nindent 8 }}

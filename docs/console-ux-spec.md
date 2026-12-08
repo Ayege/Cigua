@@ -456,6 +456,22 @@ Microcopy:
 | Count | "50 record(s), more available" |
 | Facet link title | "Add FIELD:VALUE to the query" |
 
+Facets (B249) are indexed fields only, so the store counts them from its
+postings without reading records. Findings: severity, detection, category,
+action, control, coverage, agent, route, tool, owasp, owasp_2026, agentic,
+atlas. Decisions (the log of 6.6): kind, action, control, coverage,
+detection, agent, route, tool. Each shows its top values for the current
+query; a value is a link that adds `FIELD:VALUE`.
+
+Saved views (B253) are the shipped `catalog/views.yaml` plus the operator's
+own from `cigua ui --views-file FILE` (Helm `views:`), listed after the
+shipped ones. A user view may not reuse a shipped name, and its query and
+columns are checked at start-up: a bad one stops the console with an error
+that names the file. The console expands a view itself (its query first,
+then the box) before it calls the store, so a user view works on a store
+that does not know it; the store gets the same file (`-views-file`) for its
+alert rules.
+
 States:
 
 | State | Design |
@@ -467,8 +483,8 @@ States:
 
 Edge cases: the query is in the URL, so a query over 2,000 characters is
 refused before the store is called ("**Search failed:** the query is longer
-than 2000 characters. Save it as a view in catalog/views.yaml and narrow
-that"); "Show more" extends the page rather than
+than 2000 characters. Save it as a view (catalog/views.yaml, or a
+--views-file) and narrow that"); "Show more" extends the page rather than
 paging, so the Back button returns to the shorter list; export failure is a
 502 page "Export failed".
 
@@ -645,12 +661,22 @@ cluster, check the worker's advisory sync (`intel.syncAdvisories`)."
 | **Lead** | "Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the attack library." |
 
 States: empty (setup card "No red-team campaigns yet", `cigua redteam run
---target URL`); never run ("not run", risk "–").
+--target URL`); never run ("not run", risk "–"). Risk over time is on
+each campaign's page (6.18).
 
 ### 6.18 Campaign `/redteam/{name}`
 
-Cards "Configuration" and "Conditions" (Type, Status, Reason, Message,
-Since). Empty: "No conditions reported."
+KPIs (risk, baseline, attacks succeeded, last run). Card "Risk over time"
+(B252): one bar per run, oldest first, newest 12, on the 0–100 risk scale;
+a run whose gate failed is filled red and its label carries ✕, and the
+legend says "✕ gate failed". `<details>` "Show the numbers": Run (UTC),
+Risk, Notes ("N of M attacks succeeded; gate passed|failed; spec generation
+G"). The heading names the baseline when one is set. The runs come from the
+operator's `status.recentRuns` (newest 20 with a readable report, kept across
+spec changes, each naming the generation it tested). Empty: "The chart
+appears after two runs with a report." Then cards "Configuration" and
+"Conditions" (Type, Status, Reason, Message, Since). Empty: "No conditions
+reported."
 
 ### 6.19 Attack library `/redteam/library`
 
@@ -691,6 +717,15 @@ Notes; the latest run per detector and suite carries a "latest" pill.
 States: setup card "No scorecards loaded" (`cigua bench run --endpoint
 HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
 case: a run with errors shows the error count in Notes with a warning pill.
+
+Card "Bench history" (B252), under the table, for each detector and suite
+with two or more scorecards that match the detector filter: one bar per run,
+oldest first, newest 12, height the share of ids meeting the target. A bar
+is labelled with the detector version when every run has its own, else the
+date. A run where that share fell is filled red with ✕ ("✕ fewer ids meet
+the target than the run before"). `<details>` "Show the numbers": Run (UTC),
+Ids meeting target ("9 / 12"), Notes (version, samples). Absent when no
+series has two runs.
 
 ### 6.23 Plugins `/plugins`
 

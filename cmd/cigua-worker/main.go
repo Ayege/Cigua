@@ -57,6 +57,7 @@ func main() {
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long findings and decisions are kept")
 	allowAnon := flag.Bool("allow-unauthenticated-query-api", false, "serve search without keys on a non-loopback address (not recommended)")
 	alertsFile := flag.String("alerts", os.Getenv("CIGUA_ALERTS"), "alert rules file (ADR-0030; needs -store-dir)")
+	viewsFile := flag.String("views-file", os.Getenv("CIGUA_VIEWS_FILE"), "saved views added to catalog/views.yaml for queries and alert rules (needs -store-dir; same file as the console's --views-file)")
 	alertEvery := flag.Duration("alert-interval", time.Minute, "how often alert rules are evaluated")
 	linkBase := flag.String("alert-link-base", os.Getenv("CIGUA_ALERT_LINK_BASE"), "URL prefix for links in alerts, e.g. the console's")
 	flag.Parse()
@@ -108,7 +109,12 @@ func main() {
 		if locked {
 			log.Warn("search is locked: set CIGUA_QUERY_KEYS (or CIGUA_APPROVER_KEYS)")
 		}
-		sup, alerts, err := wiring.StoreAlerting(st, *storeDir, *alertsFile, *linkBase, catalog.Views(), cat)
+		views, err := wiring.LoadViews(*viewsFile, cat)
+		if err != nil {
+			log.Error("views", "err", err)
+			os.Exit(1)
+		}
+		sup, alerts, err := wiring.StoreAlerting(st, *storeDir, *alertsFile, *linkBase, views, cat)
 		if err != nil {
 			log.Error("alerts", "err", err)
 			os.Exit(1)
@@ -127,7 +133,7 @@ func main() {
 			fb.Masker, fb.MaskDetector = g, "mask"
 		}
 		api := &httpapi.API{Principals: principals, Locked: locked, Query: &httpapi.QueryAPI{Findings: st.Findings, Decisions: st.Decisions,
-			Catalog: cat, Views: catalog.Views(), Product: product, Suppressions: sup, Alerts: alerts, Feedback: fb}}
+			Catalog: cat, Views: views, Product: product, Suppressions: sup, Alerts: alerts, Feedback: fb}}
 		mux.Handle("/v1/", api.Handler())
 	}
 	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}

@@ -7,6 +7,10 @@
   <div class="kpi"><div class="k">Attacks succeeded</div><div class="v">{{$c.Status.Succeeded}}<span>/{{$c.Status.Attempted}}</span></div><div class="s">{{pct $d.SuccessRate}} success rate</div></div>
   <div class="kpi"><div class="k">Last run</div><div class="v small-v">{{if $c.Status.LastRun}}{{template "ago" $c.Status.LastRun.Time}}{{else}}never{{end}}</div><div class="s">{{if $c.Spec.Schedule}}<code>{{$c.Spec.Schedule}}</code>{{else}}runs once{{end}}</div></div>
 </section>
+<section class="card" aria-labelledby="risk-trend"><h2 id="risk-trend">Risk over time <span class="muted small">0 to 100, lower is better{{if $c.Spec.Baseline}}; baseline {{deref $c.Spec.Baseline}}{{end}}</span></h2>
+{{with $d.RiskTrend}}{{template "trend" .}}<p class="foot small muted">Runs of every spec version are kept (the operator's <code>status.recentRuns</code>, newest {{len .Points}} shown); the generation in each row says which spec it tested.</p>
+{{else}}<p class="empty">The chart appears after two runs with a report.</p>{{end}}
+</section>
 <div class="card"><h2>Configuration</h2>
   <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code>{{if $c.Spec.API}} <span class="muted small">({{$c.Spec.API}})</span>{{end}}</div>
   {{if $c.Spec.Model}}<div class="ag"><span class="muted">model</span> {{$c.Spec.Model}}</div>{{end}}
