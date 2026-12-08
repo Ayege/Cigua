@@ -254,6 +254,9 @@ type Alerts struct {
 	// LinkBase prefixes links to the matching records, e.g. the console URL
 	// or the store's "https://…/v1"; the link is LinkBase/<collection>?q=…
 	LinkBase string
+	// Retention is how long DecisionStore keeps events (0: not known).
+	// Validate refuses a rule whose state would outlive it (B104).
+	Retention time.Duration
 
 	run      sync.Mutex // one evaluation at a time: a delivery is never sent twice
 	restored bool       // the firings were read back from the decision log
@@ -292,8 +295,23 @@ func (uc *Alerts) Validate() error {
 		if _, _, err := uc.query(r, time.Now()); err != nil {
 			return fmt.Errorf("rule %s: %w", r.Name, err)
 		}
+		// The state is read back from the decision log at start: a firing
+		// the store has dropped is forgotten, and the rule fires again.
+		if need := stateHorizon(r); uc.Retention > 0 && need > uc.Retention {
+			return fmt.Errorf("%w: rule %s: its state lasts %s (the cooldown, or the retry window of its deliveries), longer than the store's retention of %s: after a restart it could fire again; shorten the cooldown or raise -retention",
+				ErrAlert, r.Name, need, uc.Retention)
+		}
 	}
 	return nil
+}
+
+// alertRetryWindow bounds the deliveries of a firing.
+const alertRetryWindow = alertDeliveryAttempts * alertRetryMax
+
+// stateHorizon is how far back restore must read to rebuild the rule's
+// state: its cooldown, or the retry window of its deliveries.
+func stateHorizon(r domain.AlertRule) time.Duration {
+	return max(alertRetryWindow, r.EffectiveCooldown())
 }
 
 // query builds the rule's query: the view's, then the rule's, bounded to
@@ -498,10 +516,10 @@ func (uc *Alerts) restore(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	rules := map[string]domain.AlertRule{}
-	horizon := alertDeliveryAttempts * alertRetryMax // a firing's deliveries end within it
+	var horizon time.Duration
 	for _, r := range uc.Rules {
 		rules[r.Name] = r
-		horizon = max(horizon, r.EffectiveCooldown())
+		horizon = max(horizon, stateHorizon(r))
 	}
 	q, err := uc.DecisionFields.Parse("kind:"+string(domain.KindAlertFired)+","+string(domain.KindAlertDelivered)+","+string(domain.KindAlertDeliveryFailed), now)
 	if err != nil {

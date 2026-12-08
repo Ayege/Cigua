@@ -192,6 +192,33 @@ func TestAlertRuleValidationAndFailingChannel(t *testing.T) {
 	}
 }
 
+// The alert state is read back from the decision log, so a rule whose state
+// outlives the store's retention (its cooldown, or the retry window of its
+// deliveries) is refused at load: after a restart it could fire again
+// (B104).
+func TestAlertRuleStateMustFitTheRetention(t *testing.T) {
+	r := newAlertRig(t)
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name      string
+		cooldown  time.Duration
+		retention time.Duration
+		ok        bool
+	}{
+		{"retention not known", 60 * day, 0, true},
+		{"cooldown within the retention", 7 * day, 30 * day, true},
+		{"cooldown as long as the retention", 30 * day, 30 * day, true},
+		{"cooldown past the retention", 31 * day, 30 * day, false},
+		{"retry window past the retention", time.Minute, time.Hour, false},
+	} {
+		r.alerts.Rules = []domain.AlertRule{{Name: "slow", View: "blocked-calls", Window: time.Minute, Cooldown: tc.cooldown, Channels: []string{"ops"}}}
+		r.alerts.Retention = tc.retention
+		if err := r.alerts.Validate(); (err == nil) != tc.ok || err != nil && !strings.Contains(err.Error(), "retention") {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}
+
 // A window or cooldown under a second is refused at load, and a rule that
 // carries one anyway is evaluated without a crash.
 func TestAlertSubSecondWindowAndCooldown(t *testing.T) {

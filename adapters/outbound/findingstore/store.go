@@ -251,6 +251,10 @@ func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 	return nil
 }
 
+// Retention is how long a record is kept at least: a segment goes once its
+// last hour is past the retention.
+func (c *Collection[T]) Retention() time.Duration { return c.retention }
+
 // expire drops segments past retention (caller holds mu or is opening).
 func (c *Collection[T]) expire() {
 	cutoff := hourOf(c.now().Add(-c.retention))
