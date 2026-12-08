@@ -7,10 +7,11 @@ import (
 )
 
 // TestFlowAndExfilShareOneURLReader is the drift test for host parsing (B205,
-// S-AIS-6): flow control (destinations) and the exfiltration detector
-// (DetectExfil) must read the same hosts from the same URL, because both go
-// through parseWebURL. A second parser on either side breaks one of these
-// rows. The expected hosts are written by hand.
+// S-AIS-6): flow control (destinations), the exfiltration detector
+// (DetectExfil) and the package guard's source check (sourceTrust, B218)
+// must read the same hosts from the same URL, because all three go through
+// parseWebURL. A second parser in any of them breaks one of these rows. The
+// expected hosts are written by hand.
 func TestFlowAndExfilShareOneURLReader(t *testing.T) {
 	bs := string(rune(92)) // a backslash
 	const data = "?d=c2stcHJvai1BYkNkRWZHaEloSktsTW5PcFFyU3RVdld4WXo"
@@ -39,6 +40,10 @@ func TestFlowAndExfilShareOneURLReader(t *testing.T) {
 		dets := DetectExfil("![x]("+c.url+data+")", allow)
 		if len(dets) != 1 || !strings.Contains(dets[0].Message, " URL to "+want+" ") {
 			t.Errorf("exfil: DetectExfil(%q, %v) = %+v, want a detection naming %q", c.url, allow, dets, want)
+		}
+		// No host here is a registry, so the package guard names the first.
+		if host, insecure, canonical := sourceTrust(c.url); host != c.hosts[0] || insecure || canonical {
+			t.Errorf("packages: sourceTrust(%q) = %q, %v, %v, want %q, false, false", c.url, host, insecure, canonical, c.hosts[0])
 		}
 	}
 }

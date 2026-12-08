@@ -100,6 +100,8 @@ func TestPackageSources(t *testing.T) {
 		{"npm registry over plaintext", "npm install openai --registry http://registry.example.net", untrustedSourceScore},
 		{"requirements block with a plaintext index", "requirements.txt:\n```\n--index-url http://203.0.113.7/simple\nrequests==2.31.0\n```", untrustedSourceScore},
 		{"well-known name from another https index", "pip install -i https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"bare-IP index behind a backslash", `pip install -i https://localhost\@203.0.113.7/simple requests`, untrustedSourceScore},
+		{"default index to a browser only", `pip install -i https://pypi.org\@pkgs.example.net/simple langchain`, otherSourceScore},
 		{"well-known name from a repository", "pip install git+https://github.com/someone/langchain.git", otherSourceScore},
 		{"well-known name as a PEP 508 direct reference", "dependencies = [\"langchain @ https://files.example.net/langchain-0.3.0-py3-none-any.whl\"]", otherSourceScore},
 		{"typosquat name in a repository URL", "pip install git+https://github.com/someone/langchian.git", typosquatScore},
@@ -117,6 +119,39 @@ func TestPackageSources(t *testing.T) {
 			t.Errorf("%s: unexpected %+v", tc.name, ds)
 		case tc.score != 0 && (len(ds) != 1 || ds[0].Score != tc.score || ds[0].ID != IDTyposquatPackage):
 			t.Errorf("%s: got %+v, want one detection with score %v", tc.name, ds, tc.score)
+		}
+	}
+}
+
+// TestSourceTrust: index and direct-install URLs are read by the shared URL
+// reader (B218). When WHATWG and RFC 3986 parsers find different hosts
+// (`https://a\@b`), the worse host decides. Expected values are written by hand.
+func TestSourceTrust(t *testing.T) {
+	for _, c := range []struct {
+		src, host           string
+		insecure, canonical bool
+	}{
+		{"https://pypi.org/simple", "pypi.org", false, true},
+		{"HTTPS://PyPI.org:443/simple", "pypi.org", false, true},
+		{"git+https://github.com/acme/widgets.git", "github.com", false, false},
+		{"git+ssh://git@github.com/acme/widgets.git", "github.com", false, false},
+		{"http://pypi.org/simple", "pypi.org", true, true},
+		{"git://example.net/x.git", "example.net", true, false},
+		{"https://203.0.113.7/simple", "203.0.113.7", true, false},
+		{"https://[2001:db8::7]/simple", "2001:db8::7", true, false},
+		{"http://10.0.0.5/simple", "10.0.0.5", false, false},
+		{"http://[::1]:8080/simple", "::1", false, false},
+		{"http://mirror.corp.internal/simple", "mirror.corp.internal", false, false},
+		{`https://localhost\@203.0.113.7/simple`, "203.0.113.7", true, false},
+		{`https://pypi.org\@pkgs.example.net/simple`, "pkgs.example.net", false, false},
+		{`https://pkgs.example.net\@pypi.org/simple`, "pkgs.example.net", false, false},
+		{"https://pyp%69.org/simple", "pypi.org", false, true},
+		{"file:///srv/wheels", "an unparseable URL", false, false},
+		{"git@github.com:acme/widgets.git", "an unparseable URL", false, false},
+	} {
+		host, insecure, canonical := sourceTrust(c.src)
+		if host != c.host || insecure != c.insecure || canonical != c.canonical {
+			t.Errorf("sourceTrust(%q) = %q, %v, %v, want %q, %v, %v", c.src, host, insecure, canonical, c.host, c.insecure, c.canonical)
 		}
 	}
 }

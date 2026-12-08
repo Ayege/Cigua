@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"net"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -154,23 +153,41 @@ var canonicalIndexHosts = map[string]bool{
 }
 
 // sourceTrust classifies an index or direct-install URL without resolving or
-// fetching it (SEC-14). insecure: plaintext HTTP to a non-local host, or a
-// public IP literal. canonical: a default registry.
+// fetching it (SEC-14). Hosts are read by the URL reader flow control and
+// the exfiltration detector share (parseWebURL, B218); when WHATWG and RFC
+// 3986 parsers find different hosts, both must pass. insecure: plaintext to
+// a non-local host, or a public IP literal. canonical: every host is a
+// default registry. host is the one that decided: the first insecure, else
+// the first not canonical.
 func sourceTrust(src string) (host string, insecure, canonical bool) {
-	src = strings.TrimPrefix(src, "git+")
-	u, err := url.Parse(src)
-	if err != nil || u.Hostname() == "" {
+	w, ok := parseWebURL(strings.TrimPrefix(src, "git+"))
+	if !ok {
 		return "an unparseable URL", false, false
 	}
-	host = strings.ToLower(u.Hostname())
-	local := host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal")
-	ipLiteral := false
-	if ip := net.ParseIP(host); ip != nil {
-		ipLiteral = true
-		local = ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	plaintext := w.scheme == "http" || w.scheme == "git" || w.scheme == "ftp"
+	host, canonical = w.host, true
+	bad := ""
+	for _, h := range w.hosts() {
+		if bad == "" && !localHost(h) && (plaintext || net.ParseIP(h) != nil) {
+			bad = h
+		}
+		if canonical && !canonicalIndexHosts[h] {
+			host, canonical = h, false
+		}
 	}
-	insecure = !local && (ipLiteral || u.Scheme == "http" || u.Scheme == "git" || u.Scheme == "ftp")
-	return host, insecure, canonicalIndexHosts[host]
+	if bad != "" {
+		return bad, true, canonical
+	}
+	return host, false, canonical
+}
+
+// localHost reports a loopback, private or link-local address, or a name
+// reserved for local use.
+func localHost(h string) bool {
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	return h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal")
 }
 
 func maliciousMatch(advs []domain.Advisory, ref domain.PackageRef) (string, bool) {
