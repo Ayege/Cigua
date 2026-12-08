@@ -108,6 +108,7 @@ contains "kind: CronWorkflow"
 contains "name: cigua-rt-support-bot-nightly"
 contains "- 0 2 * * *"
 contains "- --baseline-risk"
+contains "- --baseline-library"
 contains "- TARGET_API_KEY"
 
 pass

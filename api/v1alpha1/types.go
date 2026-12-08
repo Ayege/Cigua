@@ -476,6 +476,7 @@ type AgentPolicyList struct {
 // -------------------------------------------------------------- RedTeamCampaign
 
 // RedTeamCampaignSpec schedules a campaign.
+// +kubebuilder:validation:XValidation:rule="!has(self.baselineLibrary) || has(self.baseline)",message="baselineLibrary names the attack library of baseline: set baseline too"
 type RedTeamCampaignSpec struct {
 	// Target is an OpenAI-compatible URL or the name of a TargetAdapter plugin.
 	// +kubebuilder:validation:MaxLength=2048
@@ -489,8 +490,18 @@ type RedTeamCampaignSpec struct {
 	// Suites: smoke, full, regression (built-in attack library and probe files).
 	// +kubebuilder:validation:MaxItems=16
 	// +kubebuilder:validation:items:MaxLength=256
-	Suites   []string `json:"suites,omitempty"`
-	Baseline *int     `json:"baseline,omitempty"`
+	Suites []string `json:"suites,omitempty"`
+	// Baseline is the risk score a run is compared with
+	// (cigua redteam run --baseline-risk).
+	Baseline *int `json:"baseline,omitempty"`
+	// BaselineLibrary is the attack library version Baseline was measured
+	// with (status.libraryVersion of that run). The gate then fails a run
+	// of another library, as after an image upgrade, instead of comparing
+	// scores of different probes (--baseline-library, B324). Without it the
+	// score is compared as given.
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
+	BaselineLibrary string `json:"baselineLibrary,omitempty"`
 	// MaxProbeErrors is how many probes may fail to run (target errors)
 	// before the gate fails the run (cigua redteam run --max-probe-errors).
 	// Default 0: every probe must reach the target.
@@ -544,8 +555,12 @@ type RedTeamCampaignStatus struct {
 	Succeeded int          `json:"succeeded,omitempty"`
 	// Errored counts the probes that could not be run: neither resisted nor
 	// breached, and left out of the risk score.
-	Errored    int                `json:"errored,omitempty"`
-	Conditions []metav1.Condition `json:"conditions,omitempty"`
+	Errored int `json:"errored,omitempty"`
+	// LibraryVersion is the attack library the last run ran (its report's
+	// library_version): the value for spec.baselineLibrary (B324).
+	// +kubebuilder:validation:MaxLength=64
+	LibraryVersion string             `json:"libraryVersion,omitempty"`
+	Conditions     []metav1.Condition `json:"conditions,omitempty"`
 	// RecentRuns are the newest runs with a readable report, oldest first,
 	// kept across spec changes (each names the generation it tested) and
 	// after their Workflows are gone. The console charts their risk.
@@ -564,6 +579,9 @@ type CampaignRun struct {
 	Attempted int  `json:"attempted,omitempty"`
 	Succeeded int  `json:"succeeded,omitempty"`
 	Errored   int  `json:"errored,omitempty"`
+	// LibraryVersion is the attack library the run ran (B324).
+	// +kubebuilder:validation:MaxLength=64
+	LibraryVersion string `json:"libraryVersion,omitempty"`
 }
 
 // RedTeamCampaign runs red-team probes against a target.

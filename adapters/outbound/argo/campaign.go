@@ -112,6 +112,9 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	}
 	if s.Baseline != nil {
 		args = append(args, "--baseline-risk", fmt.Sprint(*s.Baseline))
+		if s.BaselineLibrary != "" {
+			args = append(args, "--baseline-library", s.BaselineLibrary)
+		}
 	}
 	if s.MaxProbeErrors > 0 {
 		args = append(args, "--max-probe-errors", strconv.Itoa(s.MaxProbeErrors))

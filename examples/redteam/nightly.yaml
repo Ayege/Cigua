@@ -10,6 +10,7 @@ spec:
   schedule: "0 2 * * *"
   suites: [full]
   baseline: 5
+  baselineLibrary: "2026.12.1"  # the attack library baseline was measured with (status.libraryVersion)
   # maxProbeErrors: 2       # probes that may error before the gate fails (default 0)
   # refusalStatuses: [422]  # 4xx statuses with which a custom target blocks a request
   apiKeySecretRef: {name: support-bot-llm, key: api-key}
