@@ -284,8 +284,13 @@ Tests: `make policy-test`, `adapters/outbound/opa/schema_test.go`.
 - No secret or content is written to the audit log.
 - The log never names a change that was refused (B129): a Scan API write is
   validated without changing anything (`Validate`, `Liftable`, `Decidable`,
-  `Reviewable`, `Removable`), then audited, then made; a write that fails
-  after its record is followed by a `<action>.refused` record.
+  `Reviewable`, `Removable`), then audited, then made. A write that fails
+  after its record is followed by a second record that never claims more
+  than is known (B91): `<action>.refused` when it was refused (an error of a
+  kind, `domain.ErrorKind`: a rule, or a store that rejected a stale write),
+  so nothing changed; `<action>.unknown` for any other failure, such as a
+  timeout after the write reached the store, which may have made the change.
+  The 503 answer says so too.
 - No unbounded request values in records (B174): a value a client chose is
   capped by `domain.CapField` (256 bytes, cut on a UTF-8 boundary, control
   characters replaced by U+FFFD) where it enters a finding, a decision event,

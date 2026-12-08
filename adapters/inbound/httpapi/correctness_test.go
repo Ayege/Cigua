@@ -80,24 +80,27 @@ func TestDenialNeedsAReasonOverHTTP(t *testing.T) {
 	}
 }
 
-// TestFailedWriteAfterAuditIsRecorded (B129): a write that fails after its
-// audit record gets a ".refused" record.
+// TestFailedWriteAfterAuditIsRecorded (B129, B91): a write that fails after
+// its audit record gets a second record. A store failure may have made the
+// change, so the record says ".unknown", never ".refused", and so does the
+// answer.
 func TestFailedWriteAfterAuditIsRecorded(t *testing.T) {
 	a, srv, audited := auditedAPI(t)
 	a.Engine.Quarantine.Store = failingQuarantines{}
-	if code, _ := do(t, srv, "POST", "/v1/quarantine", "atok", `{"agent":"spiffe://acme/bot","reason":"x"}`); code != http.StatusServiceUnavailable {
-		t.Fatalf("a store failure = %d, want 503", code)
+	code, out := do(t, srv, "POST", "/v1/quarantine", "atok", `{"agent":"spiffe://acme/bot","reason":"x"}`)
+	if msg, _ := out["error"].(string); code != http.StatusServiceUnavailable || !strings.Contains(msg, "may have been made") {
+		t.Fatalf("a store failure = %d %v, want 503 saying the change may have been made", code, out)
 	}
-	want := "agent.quarantine spiffe://acme/bot,agent.quarantine.refused spiffe://acme/bot"
+	want := "agent.quarantine spiffe://acme/bot,agent.quarantine.unknown spiffe://acme/bot"
 	if got := strings.Join(audited(), ","); got != want {
 		t.Fatalf("audit = %q, want %q", got, want)
 	}
 	// With a shared store only the delete knows whether there is a
-	// quarantine, so a failed release is followed by its ".refused" record.
+	// quarantine, so a failed release is followed by its second record.
 	if code, _ := do(t, srv, "DELETE", "/v1/quarantine?agent=spiffe://acme/bot", "atok", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("a release while the store fails = %d, want 503", code)
 	}
-	want += ",agent.release spiffe://acme/bot,agent.release.refused spiffe://acme/bot"
+	want += ",agent.release spiffe://acme/bot,agent.release.unknown spiffe://acme/bot"
 	if got := strings.Join(audited(), ","); got != want {
 		t.Fatalf("audit = %q, want %q", got, want)
 	}

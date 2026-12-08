@@ -463,7 +463,7 @@ paths:
         "415": {$ref: "#/components/responses/UnsupportedEncoding"}
         "501": {$ref: "#/components/responses/NotImplemented"}
         "503":
-          description: The approval store or the audit log failed. Retry (`Retry-After` is set for a store failure).
+          description: The audit log failed (the decision was not made), or the approval store failed, when the decision may have been made (the error says so, B91); `GET /v1/approvals/{id}` tells. Retry (`Retry-After` is set for a store failure).
           headers:
             Retry-After:
               description: Seconds to wait.
@@ -915,10 +915,12 @@ components:
           schema: {$ref: "#/components/schemas/Error"}
     Unavailable:
       description: |
-        The change was not made: the audit log is unavailable, or the store
-        (or, for feedback, the masking detector) failed after the change was
-        audited, in which case the audit log has a `.refused` record. Retry
-        (`Retry-After` is set for a store failure).
+        Either the audit log is unavailable, and the change was not made, or
+        the store (or, for feedback, the masking detector) failed after the
+        change was audited. Then the change may have been made: the error
+        says so and the audit log has an `.unknown` record, so read the
+        record before you retry (B91). `Retry-After` is set for a store
+        failure.
       headers:
         Retry-After:
           description: Seconds to wait.

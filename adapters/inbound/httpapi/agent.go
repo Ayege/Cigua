@@ -40,15 +40,22 @@ func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 // audited records a change, then makes it with apply, and reports whether
 // it was made. A change that cannot be recorded is not made (503, T112,
-// T120); one that fails after its record gets a ".refused" record and the
-// answer refuse gives.
+// T120). One that fails after its record gets a second record and the
+// answer refuse gives: ".refused" when it was refused (an error of a kind:
+// a rule, or a store that rejected a stale write), so nothing changed, and
+// ".unknown" for any other failure, which may have made the change, such as
+// a timeout after the write reached the store (B91).
 func (a *API) audited(w http.ResponseWriter, r *http.Request, actor, action, subject string, detail map[string]string, apply func() error) bool {
 	if err := a.audit(r.Context(), actor, action, subject, detail); err != nil {
 		writeUnavailable(w, fmt.Errorf("audit log unavailable: %w", err))
 		return false
 	}
 	if err := apply(); err != nil {
-		_ = a.audit(r.Context(), actor, action+".refused", subject, map[string]string{"error": err.Error()})
+		outcome := ".refused"
+		if domain.ErrorKind(err) == nil {
+			outcome, err = ".unknown", fmt.Errorf("the change may have been made: %w", err)
+		}
+		_ = a.audit(r.Context(), actor, action+outcome, subject, map[string]string{"error": err.Error()})
 		refuse(w, err)
 		return false
 	}

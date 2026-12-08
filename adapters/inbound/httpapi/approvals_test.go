@@ -71,6 +71,17 @@ func (s brokenApprovals) Get(ctx context.Context, id string) (domain.Approval, b
 
 func (s brokenApprovals) Update(context.Context, domain.Approval) error { return s.write }
 
+// landedThenTimedOut stores every update, then fails it as a timeout would
+// after the write reached the store.
+type landedThenTimedOut struct{ ports.ApprovalStore }
+
+func (s landedThenTimedOut) Update(ctx context.Context, a domain.Approval) error {
+	if err := s.ApprovalStore.Update(ctx, a); err != nil {
+		return err
+	}
+	return context.DeadlineExceeded
+}
+
 // A refused decision answers with what happened and leaves no audit record
 // of a decision; the record of a decision that was stored names its outcome.
 func TestDecideApprovalStatusAndAudit(t *testing.T) {
@@ -153,6 +164,23 @@ func TestDecideApprovalStatusAndAudit(t *testing.T) {
 	appr.Store = mem
 	if got, want := actions(), "approval.approve "+third+" by alice; approval.approve.refused "+third+" by alice"; got != want {
 		t.Errorf("audit records of a lost decision = %q, want %q", got, want)
+	}
+
+	// A write whose outcome is unknown (here: stored, then a timeout) is
+	// never recorded as refused (B91).
+	recs = nil
+	fourth := request("fourth")
+	appr.Store = landedThenTimedOut{mem}
+	code, _ := decide(fourth, "approve")
+	appr.Store = mem
+	if code != http.StatusServiceUnavailable {
+		t.Errorf("a write with an unknown outcome = %d, want 503", code)
+	}
+	if got, want := actions(), "approval.approve "+fourth+" by alice; approval.approve.unknown "+fourth+" by alice"; got != want {
+		t.Errorf("audit records of a write with an unknown outcome = %q, want %q", got, want)
+	}
+	if x, _, _ := mem.Get(context.Background(), fourth); x.Status != domain.ApprovalApproved {
+		t.Fatalf("the decision that reached the store is %s", x.Status)
 	}
 
 	// A decision that cannot be audited is not made.
