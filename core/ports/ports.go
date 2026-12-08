@@ -272,9 +272,11 @@ type CredentialBroker interface {
 	Mint(ctx context.Context, r MintRequest) (Credential, error)
 }
 
-// MintAuditor records every credential issuance (SEC-12). Records never
-// carry credential values. The Phase 20 audit log can implement it.
-type MintAuditor interface {
+// Auditor writes one record to an audit log: every credential issuance
+// (SEC-12; records never carry credential values) and every quarantine
+// release by expiry (B82). The Phase 20 audit log (app.AuditTrail)
+// implements it.
+type Auditor interface {
 	Record(ctx context.Context, r domain.AuditRecord) error
 }
 

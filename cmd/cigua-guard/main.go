@@ -28,7 +28,8 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/catalog"
-	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/internal/wiring"
 )
@@ -115,6 +116,17 @@ func main() {
 	if flows != nil {
 		log.Info("flow state and plans are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas)
 	}
+	// The audit log takes the Scan API's changes and the guard's own
+	// quarantine releases by expiry (B82).
+	var trail *app.AuditTrail
+	var auditor ports.Auditor
+	if *auditDir != "" {
+		if trail, err = guardAuditTrail(*auditDir, *auditKey, *rekorURL); err != nil {
+			log.Error("audit log", "err", err)
+			os.Exit(1)
+		}
+		auditor = trail
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		StoreDir: *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
@@ -126,7 +138,7 @@ func main() {
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
-		FlowStores: flows,
+		FlowStores: flows, Audit: auditor,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
@@ -194,13 +206,8 @@ func main() {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
 			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}
 	}
-	if *auditDir != "" {
-		trail, err := guardAuditTrail(*auditDir, *auditKey, *rekorURL)
-		if err != nil {
-			log.Error("audit log", "err", err)
-			os.Exit(1)
-		}
-		api.Audit = func(ctx context.Context, rec domain.AuditRecord) error { _, err := trail.Append(ctx, rec); return err }
+	if trail != nil {
+		api.Audit = trail.Record
 		if trail.Signer != nil {
 			go checkpointLoop(ctx, trail, *auditEvery, log)
 		}

@@ -35,7 +35,7 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 | Grants | `GrantCheck` | No grant check, or no matching grant, denies (SEC-01). The grants come from the broker configuration; AgentPolicy grants (17.5) are not fed to the broker yet |
 | Cache | use case | One credential per (agent, audience, tool, task), replaced a minute (or a fifth of its life) before expiry. A cached credential that would outlive the requested TTL is not reused: the request gets a fresh one with the shorter life |
 | Rate limit | use case | `ratePerMinute` fresh mints per agent (cache hits are not counted) → HTTP 429 |
-| Audit | `ports.MintAuditor` | Every issuance (also from the cache) and every denial is recorded before the credential is returned. If the record cannot be written, the request is refused (HTTP 503). Records never contain credential values |
+| Audit | `ports.Auditor` | Every issuance (also from the cache) and every denial is recorded before the credential is returned. If the record cannot be written, the request is refused (HTTP 503). Records never contain credential values |
 | Only the guard asks | `cigua-broker` | mTLS with X.509-SVIDs; the caller's SPIFFE id must match `--allowed-callers`. Agents are refused at the TLS handshake and again in the handler |
 | Secrets stay out of logs | sources, server | Credential values, subject tokens and JWT-SVIDs are never logged; transport errors are stripped of URLs; source errors carry the HTTP status and OAuth error code only |
 
@@ -149,7 +149,7 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
 | Item | Next step |
 |---|---|
 | The broker's grants come from its own configuration | Feed AgentPolicy `spec.grants` (17.5) through the `GrantCheck` hook |
-| Audit is a JSON-lines stream per replica | Implement `MintAuditor` with the hash-chained audit log (Phase 20) |
+| Audit is a JSON-lines stream per replica | Give the broker the hash-chained audit log (Phase 20): `app.AuditTrail` implements `ports.Auditor` |
 | No in-cluster run with SPIRE and the broker | Add it to `hack/e2e/phase17-containment.sh` |
 
 ## Requests without a body

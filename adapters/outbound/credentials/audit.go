@@ -13,8 +13,8 @@ import (
 
 // FileAuditor appends one JSON line per issuance or denial. Records never
 // carry credential values (the use case builds them without). It is the
-// per-component log of SEC-12 until the hash-chained audit log (Phase 20)
-// implements ports.MintAuditor.
+// per-component log of SEC-12; the hash-chained audit log (Phase 20,
+// app.AuditTrail) implements ports.Auditor too.
 type FileAuditor struct {
 	mu sync.Mutex
 	w  io.Writer
@@ -36,7 +36,7 @@ func NewFileAuditor(path string) (*FileAuditor, error) {
 // NewWriterAuditor writes records to w.
 func NewWriterAuditor(w io.Writer) *FileAuditor { return &FileAuditor{w: w} }
 
-// Record implements ports.MintAuditor. A record is written and synced
+// Record implements ports.Auditor. A record is written and synced
 // before the credential is handed out.
 func (a *FileAuditor) Record(_ context.Context, r domain.AuditRecord) error {
 	b, err := json.Marshal(map[string]any{"time": r.Time.UTC(), "actor": r.Actor, "action": r.Action, "subject": r.Subject, "detail": r.Detail})
@@ -62,4 +62,4 @@ func (a *FileAuditor) Close() error {
 	return nil
 }
 
-var _ ports.MintAuditor = (*FileAuditor)(nil)
+var _ ports.Auditor = (*FileAuditor)(nil)

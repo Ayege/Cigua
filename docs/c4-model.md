@@ -642,7 +642,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `ProvenanceStore`, `PlanStore` | `ProvenanceTracker`, `PlanRegistry` | `flowstore.Provenance`, `flowstore.Plans` *(memory)*; `jetstream.Provenance`, `jetstream.Plans` (NATS JetStream KV, `-flow-store=jetstream`, [ADR-0041](adr/0041-shared-flow-state.md)); contract suite `flowstoretest` | — |
 | `SessionStore` | `AssessSession` | `sessionstore.Memory` *(memory)* | — |
 | `CredentialBroker` | `MintCredential` (broker); guard engine | Broker sources: `KubernetesSecret`, `TokenExchange`, `AWSWebIdentity`, `GCPWorkloadIdentity`, `AzureFederated`. Guard side: `credentials.Client` | STS, Secrets; cigua-broker |
-| `MintAuditor` | `MintCredential` (required) | `credentials.FileAuditor` | JSON lines on stdout |
+| `Auditor` | `MintCredential` (required); `Quarantines` (releases by expiry, B82) | `credentials.FileAuditor` (broker); `app.AuditTrail` (guard, `-audit-log`) | JSON lines on stdout; the audit log |
 | `AuditStore`, `AnchorReceiptStore` | `AuditTrail` | `audit.FileStore`, `audit.WORMStore`; `audit` receipts | Directory; S3 Object Lock |
 | `CheckpointAnchor` | `AuditTrail` | `attest.Rekor` | Sigstore Rekor |
 | `AttestationSigner` | `AdmitArtifact`, `AuditTrail` checkpoints, `cigua sign`, `cigua attest` | `attest.Signer` | — |
@@ -808,7 +808,7 @@ flowchart LR
     tls["credentials.ServerTLS<br/>mTLS :8443, X.509-SVID"]:::component
     h["Mint handler<br/>[cmd/cigua-broker/server.go]<br/>caller SPIFFE id in -allowed-callers,<br/>agent must be spiffe://"]:::component
     mc["app.MintCredential<br/>grant check, per-agent rate limit,<br/>cache, MaxTTL"]:::component
-    aud["credentials.FileAuditor<br/>[MintAuditor, required]"]:::component
+    aud["credentials.FileAuditor<br/>[Auditor, required]"]:::component
     src["Sources [CredentialBroker]<br/>KubernetesSecret, TokenExchange,<br/>AWSWebIdentity, GCPWorkloadIdentity,<br/>AzureFederated"]:::component
     jwt["FileJWTSource<br/>broker JWT-SVID"]:::component
     m["Metrics :9090<br/>cigua_broker_mints_total,<br/>cigua_broker_mint_seconds"]:::component
@@ -1439,7 +1439,7 @@ sequenceDiagram
   participant GU as cigua-guard
   participant BR as cigua-broker
   participant MC as MintCredential
-  participant AU as MintAuditor
+  participant AU as Auditor
   participant SRC as Credential source
   participant U as Upstream
 

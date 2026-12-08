@@ -387,8 +387,9 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   event was lost; the decision stood), `cigua_flow_store_errors_total{op}`
   (a flow or plan store failed; the core failed closed, ADR-0040),
   `cigua_quarantine_errors_total{op}` (the kill switch store could not be
-  read, `list`, and the last list read stands; or an expired entry could
-  not be ended, `expire`; B80),
+  read, `list`, and the last list read stands; an expired entry could
+  not be ended, `expire`; or the audit log refused the record of a release
+  by expiry, `audit`; B80, B82),
   `cigua_policy_bundle_rejected_total{reason}` (a policy directory reload
   was refused; the bundle in effect still decides) and
   `cigua_policy_bundles_unsigned` (directories running without a verified

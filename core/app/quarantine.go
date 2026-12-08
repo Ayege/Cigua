@@ -25,9 +25,14 @@ type Quarantines struct {
 	Store ports.QuarantineStore
 	// Decisions records quarantines and releases (ADR-0029). Optional.
 	Decisions *DecisionLog
+	// Audit is the Phase 20 audit log, where the Scan API records manual
+	// quarantines and releases; a release by expiry is written there too
+	// (B82). Optional.
+	Audit ports.Auditor
 	// OnError is called with "list" when the shared store cannot be read
-	// (the last list read stands, B80) and with "expire" when an expired
-	// stored entry could not be ended. Optional.
+	// (the last list read stands, B80), with "expire" when an expired
+	// stored entry could not be ended, and with "audit" when the audit log
+	// refused the record of a release by expiry. Optional.
 	OnError func(op string)
 
 	mu      sync.Mutex
@@ -372,8 +377,9 @@ func (q *Quarantines) Wait() {
 }
 
 // expire is quarantined -> released by expiry, for memory and store entries
-// alike: the release is recorded once, as Lift does for a manual one. With a
-// store only the replica whose delete went through records it.
+// alike: the release is recorded once, as Lift does for a manual one, in the
+// decision log and in the audit log the Scan API writes (B82). With a store
+// only the replica whose delete went through records it.
 func (q *Quarantines) expire(x expiry) {
 	if x.store != nil {
 		ctx, cancel := storeCtx()
@@ -387,8 +393,18 @@ func (q *Quarantines) expire(x expiry) {
 			return
 		}
 	}
+	until := x.e.Until.UTC().Format(time.RFC3339)
 	q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
-		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{"quarantine expired at " + x.e.Until.UTC().Format(time.RFC3339)}})
+		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{"quarantine expired at " + until}})
+	if q.Audit == nil {
+		return
+	}
+	ctx, cancel := storeCtx()
+	defer cancel()
+	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: "cigua-guard", Action: "agent.release", Subject: x.e.Agent,
+		Detail: map[string]string{"cause": "expired", "until": until, "source": x.e.Source}}); err != nil {
+		q.failed("audit")
+	}
 }
 
 func (q *Quarantines) failed(op string) {

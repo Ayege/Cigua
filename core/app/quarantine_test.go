@@ -425,3 +425,49 @@ func TestQuarantineStoreErrorKeepsLast(t *testing.T) {
 		t.Fatal("a request without an identity is not an agent's")
 	}
 }
+
+// An expiry is written to the audit log that holds the manual quarantine
+// and release (Phase 20, B82): once, by the replica that released it.
+func TestQuarantineExpiryIsAudited(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	st := &sharedQuarantines{}
+	memAudit, auditA, auditB := &fakes.Auditor{}, &fakes.Auditor{}, &fakes.Auditor{}
+	mem := &Quarantines{Clock: clk, Audit: memAudit}
+	a := &Quarantines{Clock: clk, Store: st, Audit: auditA}
+	b := &Quarantines{Clock: clk, Store: st, Audit: auditB}
+	until := t0.Add(time.Minute)
+	for _, q := range []*Quarantines{mem, a} {
+		if _, err := q.Add(domain.Quarantine{Agent: "spiffe://a/b", By: "alice", Reason: "incident", Until: until}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	for range 3 {
+		for _, q := range []*Quarantines{mem, a, b} {
+			if _, ok := q.Get("spiffe://a/b"); ok {
+				t.Fatal("expired quarantine still applies")
+			}
+			q.Wait()
+		}
+	}
+	want := domain.AuditRecord{Time: clk.T, Actor: "cigua-guard", Action: "agent.release", Subject: "spiffe://a/b",
+		Detail: map[string]string{"cause": "expired", "until": until.Format(time.RFC3339), "source": "api"}}
+	if len(memAudit.Records) != 1 || fmt.Sprint(memAudit.Records[0]) != fmt.Sprint(want) {
+		t.Fatalf("memory: want %+v, got %+v", want, memAudit.Records)
+	}
+	if n := len(auditA.Records) + len(auditB.Records); n != 1 {
+		t.Fatalf("shared store: want one record across replicas, got %+v and %+v", auditA.Records, auditB.Records)
+	}
+
+	var errs []string
+	broken := &Quarantines{Clock: clk, Audit: &fakes.Auditor{Err: errors.New("disk full")}, OnError: func(op string) { errs = append(errs, op) }}
+	if _, err := broken.Add(domain.Quarantine{Agent: "spiffe://a/c", By: "alice", Until: clk.T.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	clk.T = clk.T.Add(2 * time.Minute)
+	broken.Get("spiffe://a/c")
+	broken.Wait()
+	if fmt.Sprint(errs) != "[audit]" {
+		t.Fatalf("a record the audit log refused must be reported: %v", errs)
+	}
+}
