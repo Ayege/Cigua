@@ -128,9 +128,9 @@ def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT, limit: 
 
     Every string is inspected. One the guard redacts is replaced by the
     redacted text, one it blocks by a notice, and the fields the shape
-    depends on stay as they are. When no string can be singled out, the
-    output is withheld (withheld) and the verdict is returned as well (None
-    otherwise).
+    depends on stay as they are. When no string can be singled out, every
+    string but those constants is withheld (withheld) and the verdict is
+    returned as well (None otherwise).
     An output that is not made of JSON values cannot be changed in place: it
     is inspected whole and CiguaBlocked is raised unless it passes.
     """
@@ -276,11 +276,11 @@ def converted(client: CiguaScan, doc: Any, direction: str, path: str, **kw: str)
     redacts goes back to its slot. A change anywhere else (a string the hook
     made, such as an image's data URI) cannot be put back: CiguaBlocked.
     """
-    slots: dict[tuple[Any, ...], Slot] = {}
+    placed: dict[tuple[Any, ...], Slot] = {}
 
     def fill(v: Any, at: tuple[Any, ...]) -> Any:
         if isinstance(v, Slot):
-            slots[at] = v
+            placed[at] = v
             return v.box[v.key]
         if isinstance(v, dict):
             return {k: fill(x, at + (k,)) for k, x in v.items()}
@@ -289,7 +289,7 @@ def converted(client: CiguaScan, doc: Any, direction: str, path: str, **kw: str)
         return v
 
     before = document(fill(doc, ()))
-    return _inspect(client, before, lambda at: (slots[at].box, slots[at].key), direction, path, **kw)
+    return _inspect(client, before, lambda at: (placed[at].box, placed[at].key), direction, path, **kw)
 
 
 def arguments(args: Any) -> dict[str, Any]:

@@ -122,7 +122,11 @@ def register(agent: Any, client: CiguaScan, sends: str = RESPONSE, server: str =
 
 
 def cigua_reply(client: CiguaScan, max_concurrency: int = 8) -> Callable:
-    """A reply function: (True, reason) ends the reply when the messages are blocked, (False, None) lets the next one answer."""
+    """A reply function: (True, reason) ends the reply when the messages are blocked, (False, None) lets the next one answer.
+
+    The messages are one request to the guard, so max_concurrency is still
+    accepted but no longer used.
+    """
 
     def reply(recipient: Any = None, messages: Any = None, sender: Any = None, config: Any = None) -> tuple[bool, Any]:
         if messages is None and recipient is not None and sender is not None:
