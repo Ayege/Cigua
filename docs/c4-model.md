@@ -792,9 +792,9 @@ flowchart TB
 | `POST /v1/scan` | application | `InspectContent.Inspect` on raw text |
 | `POST /v1/scan/message` | application | `Engine.Request` or `Engine.Response` on a wire-format body |
 | `POST /v1/toolcall` | application | `DecideToolCall.Decide` |
-| `POST /v1/plans` | any but query (replacing a plan needs an approver) | `PlanRegistry.Submit` |
-| `POST /v1/grants` | approver | `GrantLedger.Create`, audited |
-| `GET`, `POST`, `DELETE /v1/quarantine` | any but query (writes need an approver) | `Quarantines.List`, `Add`, `Lift`, audited |
+| `POST /v1/plans` | any but query (replacing a plan needs an approver) | `PlanRegistry.Submit` (429 over the agent's limit) |
+| `POST /v1/grants` | approver | `GrantLedger.Validate`, audit, then `Create` |
+| `GET`, `POST`, `DELETE /v1/quarantine` | any but query (writes need an approver) | `Quarantines.ListWithin` (the key's agents), `Validate` or `Liftable`, audit, then `Add` or `Lift` |
 | `GET /v1/approvals`, `GET /v1/approvals/{id}` | any but query | `ApproveToolCalls.List`, `Get` |
 | `POST /v1/approvals/{id}/{approve,deny}` | approver | `Decidable`, audit, then `DecideWithin` |
 | `GET /v1/fields`, `views`, `findings`, `decisions`, `facets`, `export`, `activity` | query or approver | Search the local store; only with `-store-dir` |

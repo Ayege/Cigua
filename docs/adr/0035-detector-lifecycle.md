@@ -37,7 +37,9 @@ Four parts, each reusing an existing mechanism.
   the case is stored (`app.MaskPersonal`). The mask is best effort.
 - `cigua feedback review ID` shows the case. A **different person** then
   accepts it, or rejects it with a reason. The reporter cannot review their
-  own case.
+  own case. A review is stored only if the case did not change since it was
+  read (a version check in the store, B50), so of two reviews made at the
+  same time the second is refused.
 - `cigua feedback export` writes the accepted cases as a Bench suite
   (default `bench/datasets/regressions/feedback.yaml`). A miss is a positive
   sample, a false positive a negative one, and sample ids are case ids.

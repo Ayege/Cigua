@@ -150,7 +150,7 @@ func TestFinishedApprovalsAreRemovedAfterRetention(t *testing.T) {
 		return ids(all)
 	}
 	undecided, denied, used := request("undecided"), request("denied"), request("used")
-	if _, err := uc.Decide(ctx, denied.ID, false, "alice", ""); err != nil {
+	if _, err := uc.Decide(ctx, denied.ID, false, "alice", "wrong order"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := uc.Decide(ctx, used.ID, true, "alice", ""); err != nil {
@@ -245,7 +245,7 @@ func TestApprovalHasOneDecisionUnderConcurrentDeciders(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errDeny = uc.Decide(ctx, a.ID, false, "bob", "")
+			_, errDeny = uc.Decide(ctx, a.ID, false, "bob", "not this one")
 		}()
 		close(start)
 		wg.Wait()

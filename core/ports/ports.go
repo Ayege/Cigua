@@ -354,8 +354,12 @@ type AnchorReceiptStore interface {
 
 // FeedbackStore keeps reported misses and false positives (ADR-0035).
 type FeedbackStore interface {
+	// List returns every case, each with its Version.
 	List(ctx context.Context) ([]domain.FeedbackCase, error)
-	// Put adds a case or replaces the case with the same id.
+	// Put adds c when its Version is empty, and ErrConflict when the id
+	// exists. Otherwise it replaces the case with the same id only if that
+	// case still has c.Version, and returns ErrConflict when it does not or
+	// the case is gone (B50).
 	Put(ctx context.Context, c domain.FeedbackCase) error
 }
 

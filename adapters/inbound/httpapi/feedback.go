@@ -75,8 +75,7 @@ func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
 		Decision  string `json:"decision"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, app.MaxFeedbackBytes*2)
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
 	reporter, _ := a.caller(r)
@@ -84,15 +83,18 @@ func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "name the reporter (X-Cigua-Approver) on a keyless API"})
 		return
 	}
-	c := domain.FeedbackCase{Label: domain.FeedbackLabel(in.Label), DetectionID: domain.DetectionID(in.Detection),
+	c, err := a.Query.Feedback.Validate(domain.FeedbackCase{Label: domain.FeedbackLabel(in.Label), DetectionID: domain.DetectionID(in.Detection),
 		Direction: domain.Direction(strings.ToUpper(in.Direction)), Content: in.Content, Language: in.Language,
-		Note: in.Note, DecisionRef: in.Decision, Reporter: reporter}
-	if !a.auditOrRefuse(w, r, reporter, "feedback.add", in.Detection, map[string]string{"label": in.Label, "decision": in.Decision}) {
-		return
-	}
-	c, err := a.Query.Feedback.Add(r.Context(), c)
+		Note: in.Note, DecisionRef: in.Decision, Reporter: reporter})
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	// What can fail now is masking or the store: the case is not kept.
+	if !a.audited(w, r, reporter, "feedback.add", in.Detection, map[string]string{"label": in.Label, "decision": in.Decision}, func() (err error) {
+		c, err = a.Query.Feedback.Add(r.Context(), c)
+		return err
+	}) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, feedbackJSON(c, false))
@@ -108,12 +110,11 @@ func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Accept == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `give {"accept": true|false, "reason": "..."}`})
+	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
-	if !*in.Accept && strings.TrimSpace(in.Reason) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "a rejection needs a reason"})
+	if in.Accept == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `give {"accept": true|false, "reason": "..."}`})
 		return
 	}
 	id := r.PathValue("id")
@@ -121,18 +122,18 @@ func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
 	if *in.Accept {
 		verdict = "accept"
 	}
-	if !a.auditOrRefuse(w, r, by, "feedback."+verdict, id, map[string]string{"reason": in.Reason}) {
+	if _, err := a.Query.Feedback.Reviewable(r.Context(), id, *in.Accept, by, in.Reason); err != nil {
+		refuseChange(w, err)
 		return
 	}
-	c, err := a.Query.Feedback.Review(r.Context(), id, *in.Accept, by, in.Reason)
-	switch {
-	case err != nil && c.ID == "":
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-	case err != nil:
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
-	default:
-		writeJSON(w, http.StatusOK, feedbackJSON(c, false))
+	var c domain.FeedbackCase
+	if !a.audited(w, r, by, "feedback."+verdict, id, map[string]string{"reason": in.Reason}, func() (err error) {
+		c, err = a.Query.Feedback.Review(r.Context(), id, *in.Accept, by, in.Reason)
+		return err
+	}) {
+		return
 	}
+	writeJSON(w, http.StatusOK, feedbackJSON(c, false))
 }
 
 // feedbackJSON uses the field names of the feedback file (feedbackfile).

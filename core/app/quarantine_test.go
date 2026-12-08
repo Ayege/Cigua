@@ -35,12 +35,30 @@ func TestQuarantines(t *testing.T) {
 	if len(q.List()) != 2 {
 		t.Fatalf("list: %+v", q.List())
 	}
+	// B130: a caller bound to a pattern lists only the agents it matches.
+	if got := q.ListWithin("spiffe://a/b*"); len(got) != 1 || got[0].Agent != "spiffe://a/b" {
+		t.Fatalf("ListWithin: %+v", got)
+	}
+	// B129: Liftable answers what Lift would do, without lifting: only a
+	// runtime entry can be lifted, a CRD entry is deleted by its owner.
+	if err := q.Liftable("spiffe://a/b"); err != nil {
+		t.Fatalf("Liftable(runtime) = %v", err)
+	}
+	if err := q.Liftable("spiffe://a/c"); !errors.Is(err, ErrNoRuntimeQuarantine) {
+		t.Fatalf("Liftable(CRD) = %v, want ErrNoRuntimeQuarantine", err)
+	}
+	if _, ok := q.Get("spiffe://a/b"); !ok {
+		t.Fatal("Liftable lifted the quarantine")
+	}
 	clk.T = clk.T.Add(2 * time.Minute)
 	if _, ok := q.Get("spiffe://a/c"); ok {
 		t.Fatal("expired entry")
 	}
-	if !q.Lift("spiffe://a/b") || q.Lift("spiffe://a/b") {
-		t.Fatal("lift once")
+	if err := q.Lift("spiffe://a/b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Lift("spiffe://a/b"); !errors.Is(err, ErrNoRuntimeQuarantine) {
+		t.Fatalf("second lift = %v, want ErrNoRuntimeQuarantine", err)
 	}
 	if _, ok := (*Quarantines)(nil).Get("x"); ok {
 		t.Fatal("nil")
@@ -68,7 +86,7 @@ func TestRuntimeQuarantineExpiryIsRecorded(t *testing.T) {
 	if len(q.runtime) != 0 {
 		t.Fatalf("expired entry kept in memory: %+v", q.runtime)
 	}
-	if q.Lift("spiffe://a/b") {
+	if q.Lift("spiffe://a/b") == nil {
 		t.Fatal("an expired quarantine has nothing left to lift")
 	}
 }

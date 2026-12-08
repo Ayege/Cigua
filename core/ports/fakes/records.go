@@ -2,6 +2,9 @@ package fakes
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -121,10 +124,12 @@ func (n *Notifier) Notify(_ context.Context, ch string, a domain.Alert) error {
 	return nil
 }
 
-// Feedback is an in-memory ports.FeedbackStore.
+// Feedback is an in-memory ports.FeedbackStore with the version check of
+// the port (B50).
 type Feedback struct {
 	mu    sync.Mutex
 	cases []domain.FeedbackCase
+	rev   int
 }
 
 // List implements ports.FeedbackStore.
@@ -138,12 +143,21 @@ func (m *Feedback) List(context.Context) ([]domain.FeedbackCase, error) {
 func (m *Feedback) Put(_ context.Context, c domain.FeedbackCase) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for i := range m.cases {
-		if m.cases[i].ID == c.ID {
-			m.cases[i] = c
-			return nil
-		}
+	// A stored case always has a version, so a missing one counts as "".
+	i := slices.IndexFunc(m.cases, func(x domain.FeedbackCase) bool { return x.ID == c.ID })
+	cur := ""
+	if i >= 0 {
+		cur = m.cases[i].Version
 	}
-	m.cases = append(m.cases, c)
+	if c.Version != cur {
+		return fmt.Errorf("%w: feedback case %s", ports.ErrConflict, c.ID)
+	}
+	m.rev++
+	c.Version = strconv.Itoa(m.rev)
+	if i < 0 {
+		m.cases = append(m.cases, c)
+	} else {
+		m.cases[i] = c
+	}
 	return nil
 }

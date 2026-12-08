@@ -153,7 +153,7 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
 |---|---|
 | `GET /v1/findings?q=&view=&limit=&cursor=` | `{items: [OCSF events], next, scanned}` |
 | `GET /v1/decisions?q=&view=&limit=&cursor=` | `{items: [decisions], next, scanned}` |
-| `GET /v1/facets?collection=&q=&fields=a,b&top=` | counts per value |
+| `GET /v1/facets?collection=&q=&fields=a,b&top=` | `{facets: {field: [{value, count}]}}`, most frequent first |
 | `GET /v1/export?collection=&q=&view=&format=&columns=&limit=` | OCSF lines, SARIF, CSV, table or JSON lines; up to 100,000 records |
 | `GET /v1/activity?agent=&session=&since=` | one agent's timeline: decisions joined with the findings of the same requests |
 | `GET /v1/fields`, `GET /v1/views` | the registries and the saved views |

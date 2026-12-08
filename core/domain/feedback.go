@@ -74,4 +74,9 @@ type FeedbackCase struct {
 	Reviewer   string
 	ReviewedAt time.Time
 	Reason     string // reviewer's reason (required to reject)
+
+	// Version is the store's optimistic-concurrency token (opaque), as on
+	// Approval. Empty adds a new case; otherwise the store replaces the case
+	// only if it still has this version, so a stale review is refused.
+	Version string
 }

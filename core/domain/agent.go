@@ -297,13 +297,13 @@ type ApprovalQuery struct {
 
 // Matches reports whether q selects a.
 func (q ApprovalQuery) Matches(a Approval) bool {
-	return (q.Agent == "" || a.Agent == q.Agent) && a.InScope(q.Scope) && (q.Status == "" || a.StatusAt(q.Now) == q.Status)
+	return (q.Agent == "" || a.Agent == q.Agent) && InScope(q.Scope, a.Agent) && (q.Status == "" || a.StatusAt(q.Now) == q.Status)
 }
 
 // InScope reports whether a caller bound to the identity pattern scope
-// ("" for any agent) may see and decide the approval.
-func (a Approval) InScope(scope string) bool {
-	return scope == "" || GlobMatch(scope, a.Agent)
+// ("" for any agent) may see records of agent: approvals and quarantines.
+func InScope(scope, agent string) bool {
+	return scope == "" || GlobMatch(scope, agent)
 }
 
 // Transition moves the approval to state to at now, if the lifecycle allows

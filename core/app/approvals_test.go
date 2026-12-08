@@ -166,7 +166,7 @@ func TestApprovalTransitionsSurviveStoreConflicts(t *testing.T) {
 	t.Run("the second of two decisions is refused", func(t *testing.T) {
 		uc, st, id := setup(t)
 		st.once(func() {
-			if _, err := uc.Decide(ctx, id, false, "bob", ""); err != nil {
+			if _, err := uc.Decide(ctx, id, false, "bob", "not this refund"); err != nil {
 				t.Errorf("the first decision: %v", err)
 			}
 		})
@@ -238,7 +238,7 @@ func TestPendingApprovalsAreCappedPerAgent(t *testing.T) {
 	if _, err := uc.Request(ctx, refund("spiffe://a/other", "o3"), ""); err != nil {
 		t.Fatalf("the cap is per agent: %v", err)
 	}
-	if _, err := uc.Decide(ctx, first.ID, false, "alice", ""); err != nil {
+	if _, err := uc.Decide(ctx, first.ID, false, "alice", "wrong account"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := uc.Request(ctx, refund("spiffe://a/bot", "o3"), ""); err != nil {
@@ -297,7 +297,7 @@ func TestRefusedDecisionsAreTyped(t *testing.T) {
 	stale := request("stale")
 	clock.T = t0.Add(2 * time.Hour)
 	open, decided := request("open"), request("decided")
-	if _, err := uc.Decide(ctx, decided.ID, false, "alice", ""); err != nil {
+	if _, err := uc.Decide(ctx, decided.ID, false, "alice", "wrong order"); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -310,15 +310,25 @@ func TestRefusedDecisionsAreTyped(t *testing.T) {
 		{"no approver", open.ID, "", ErrApproverRequired},
 		{"the agent itself", open.ID, "spiffe://a/bot", ErrSelfApproval},
 	} {
-		if _, err := uc.Decidable(ctx, "", tc.id, tc.approver); !errors.Is(err, tc.want) {
+		if _, err := uc.Decidable(ctx, "", tc.id, true, tc.approver, ""); !errors.Is(err, tc.want) {
 			t.Errorf("%s: Decidable = %v, want %v", tc.name, err, tc.want)
 		}
 		if _, err := uc.Decide(ctx, tc.id, true, tc.approver, ""); !errors.Is(err, tc.want) {
 			t.Errorf("%s: Decide = %v, want %v", tc.name, err, tc.want)
 		}
 	}
-	if a, err := uc.Decidable(ctx, "", open.ID, "alice"); err != nil || a.ID != open.ID {
+	if a, err := uc.Decidable(ctx, "", open.ID, true, "alice", ""); err != nil || a.ID != open.ID {
 		t.Fatalf("Decidable = %+v %v, want the pending approval", a, err)
+	}
+	// A denial must say why (B51): refused by Decidable and Decide alike,
+	// whatever surface calls them, and nothing is stored.
+	for _, reason := range []string{"", "  \t"} {
+		if _, err := uc.Decidable(ctx, "", open.ID, false, "alice", reason); !errors.Is(err, ErrReasonRequired) {
+			t.Errorf("Decidable(deny, %q) = %v, want ErrReasonRequired", reason, err)
+		}
+		if _, err := uc.Decide(ctx, open.ID, false, "alice", reason); !errors.Is(err, ErrReasonRequired) {
+			t.Errorf("Decide(deny, %q) = %v, want ErrReasonRequired", reason, err)
+		}
 	}
 	if a, _, _ := uc.Store.Get(ctx, open.ID); a.Status != domain.ApprovalPending || a.Approver != "" {
 		t.Fatalf("Decidable stored a decision: %+v", a)

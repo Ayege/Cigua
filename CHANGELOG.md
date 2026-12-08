@@ -5,6 +5,40 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Scan API correctness, 2026-12-07)
+
+- **The audit log never names a refused change (B129).** Quarantine,
+  release, grants, feedback reports and reviews, and suppression removal
+  are validated before their audit record, as approval decisions already
+  were (new use-case checks: `Quarantines.Validate` and `Liftable`,
+  `GrantLedger.Validate`, `Feedback.Validate` and `Reviewable`,
+  `Suppressions.Removable`). Every writing handler goes through one helper
+  that audits, writes and, when the write fails after its record, adds an
+  `<action>.refused` record; one table maps the use cases' refusals to a
+  status. Creating a suppression whose store fails now answers 503 with
+  that record (was 500, unrecorded). `Quarantines.Lift` returns an error,
+  so a store failure on release is 503, not 404.
+- **`GET /v1/quarantine` lists only the key's agents (B130)**, as
+  `GET /v1/approvals` does (`Quarantines.ListWithin`).
+- **A denial needs a reason on every surface (B51).** The rule moved from
+  the console into `ApproveToolCalls`; the Scan API answers 400
+  (`app.ErrReasonRequired`, also used for a feedback rejection), and
+  `cigua approvals deny` without `--reason` is refused.
+- **Concurrent feedback reviews (B50).** `FeedbackCase` has a `Version`, and
+  `FeedbackStore.Put` replaces a case only at the version it was read at
+  (the file store derives it from the stored line, so the file format is
+  unchanged). Of two reviews of one case, the second gets 409.
+- **Reply shapes (B131, B78, B90).** A body over the limit answers 413 on
+  every route, not 400; a malformed body on a decision answers 400; a
+  quarantined agent or a tool call without an AgentPolicy gets a full
+  verdict with a `request_id`; facet counts use `value` and `count` (was
+  `Value` and `Count`); approval `arguments`, message `verdicts`, view
+  `columns` and alert `channels` are `{}` or `[]`, never `null`. An agent
+  over its plan limit gets 429. A failing approval store answers 503 with
+  `Retry-After` when listing. `api/openapi.yaml` and the Go, TypeScript and
+  Python clients are updated. **Breaking for clients that read facet keys
+  `Value` and `Count`.**
+
 ### Added (console UI/UX for the new controls, 2026-12-07)
 
 - **Protection review, one engine for the console and the CLI.**

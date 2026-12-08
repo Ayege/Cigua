@@ -94,5 +94,5 @@ func (e *Engine) quarantined(m Meta, d domain.Direction) (Outcome, bool) {
 	if !ok {
 		return Outcome{}, false
 	}
-	return e.refuse(m, FormatText, d, http.StatusForbidden, "agent "+q.Agent+" is quarantined: "+q.Reason), true
+	return e.refuse(m, FormatText, d, http.StatusForbidden, q.BlockReason()), true
 }

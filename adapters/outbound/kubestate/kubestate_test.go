@@ -120,13 +120,13 @@ func TestQuarantineSharedAcrossReplicas(t *testing.T) {
 	if _, err := a.Add(domain.Quarantine{Agent: "spiffe://x/rogue", Reason: "again", By: "bob"}); err != nil {
 		t.Fatalf("re-quarantine must be idempotent: %v", err)
 	}
-	if !b.Lift("spiffe://x/rogue") {
+	if b.Lift("spiffe://x/rogue") != nil {
 		t.Fatal("lift through replica B")
 	}
 	if _, ok := a.Get("spiffe://x/rogue"); ok {
 		t.Fatal("lifted quarantine still visible")
 	}
-	if b.Lift("spiffe://x/rogue") {
+	if b.Lift("spiffe://x/rogue") == nil {
 		t.Fatal("lifting twice must report nothing to lift")
 	}
 }

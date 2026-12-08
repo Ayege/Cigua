@@ -621,7 +621,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		}
 	}
 	// A denial without a reason leaves the audit record without its why.
-	if d == "deny" && reason == "" {
+	if d == "deny" && strings.TrimSpace(reason) == "" {
 		s.setFlash(w, u, "Approval "+id+" was not denied: give a reason. It is recorded with your name.")
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return

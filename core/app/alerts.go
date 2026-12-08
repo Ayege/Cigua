@@ -134,22 +134,46 @@ func (uc *Suppressions) Validate(s domain.Suppression) error {
 	return nil
 }
 
-// Remove deletes a suppression before it expires.
-func (uc *Suppressions) Remove(ctx context.Context, id, by string) (bool, error) {
-	all, err := uc.Store.List(ctx)
+// ErrSuppressionNotFound: no suppression has the id.
+var ErrSuppressionNotFound = errors.New("no such suppression")
+
+// Removable returns ErrSuppressionNotFound when Remove would delete nothing,
+// or the store's error; nothing is changed, so a caller can refuse before it
+// audits the removal (B129).
+func (uc *Suppressions) Removable(ctx context.Context, id string) error {
+	_, err := uc.find(ctx, id)
+	return err
+}
+
+// Remove deletes a suppression before it expires; ErrSuppressionNotFound
+// when there is none.
+func (uc *Suppressions) Remove(ctx context.Context, id, by string) error {
+	s, err := uc.find(ctx, id)
 	if err != nil {
-		return false, err
+		return err
 	}
 	ok, err := uc.Store.Delete(ctx, id)
-	if err != nil || !ok {
-		return ok, err
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrSuppressionNotFound, id)
+	}
+	uc.record(ctx, domain.KindSuppressionRemoved, s, by)
+	return nil
+}
+
+func (uc *Suppressions) find(ctx context.Context, id string) (domain.Suppression, error) {
+	all, err := uc.Store.List(ctx)
+	if err != nil {
+		return domain.Suppression{}, err
 	}
 	for _, s := range all {
 		if s.ID == id {
-			uc.record(ctx, domain.KindSuppressionRemoved, s, by)
+			return s, nil
 		}
 	}
-	return true, nil
+	return domain.Suppression{}, fmt.Errorf("%w: %s", ErrSuppressionNotFound, id)
 }
 
 // Active returns the suppressions in effect now.
