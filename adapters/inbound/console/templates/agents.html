@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">AgentPolicies authorize each agent's tool calls (allow, require approval, deny) and SecurityProfiles set which detections run and what they do.</p>{{end}}
+{{define "lead"}}<p class="lead">AgentPolicies authorize each agent's tool calls (allow, require approval, deny) and SecurityProfiles set which detections run and what they do. Risks are settings that weaken a policy (posture id <code>CG-POS-028</code>, the same review as <code>cigua coverage</code>).</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if $v.Unpolicied}}<div class="warn" role="alert"><strong>{{len $v.Unpolicied}} inventoried agent(s) have no AgentPolicy</strong>, so their tool calls have no authorization (posture rule <code>CG-POS-010</code>):
 {{range $i, $a := $v.Unpolicied}}{{if $i}}, {{end}}<code>{{$a.Spec.Name}}</code>{{end}}.</div>{{end}}
@@ -11,7 +11,8 @@
   <div class="ag"><span class="muted">agents</span> {{range .Spec.Agents}}<code>{{.}}</code> {{end}}</div>
   {{if .Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{.Spec.Profile}}</div>{{end}}
   <div class="ag"><span class="muted">rules</span> <span class="good">{{len .Spec.Allow}} allow</span> · <span class="warnc">{{len .Spec.RequireApproval}} approval</span> · <span class="bad">{{len .Spec.Deny}} deny</span>{{if .Spec.RequireGrant}} · grant required{{end}}</div>
-  <p class="foot small"><a href="/agents/{{.Name}}">Rules, quarantines and grants<span class="sr"> of {{.Name}}</span> →</a></p>
+  <div class="ag"><span class="muted">risks</span> {{with $v.RisksOf .}}{{$w := index . 0}}<span class="sev {{$w.Severity}}">{{$w.Severity}}</span> {{len .}} {{if eq (len .) 1}}setting weakens{{else}}settings weaken{{end}} it{{else}}<span class="good">none found</span>{{end}}</div>
+  <p class="foot small"><a href="/agents/{{.Name}}">Rules, protection, risks and grants<span class="sr"> of {{.Name}}</span> →</a></p>
 </article>
 {{end}}
 </div>

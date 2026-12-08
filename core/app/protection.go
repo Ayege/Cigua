@@ -1,0 +1,321 @@
+package app
+
+import (
+	"net/netip"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// Protection review: the settings of an AgentPolicy, a gateway route or a
+// SecurityProfile that weaken the protection Cigua gives. Each risk is a
+// setting that lets through something the default would stop, or a
+// detection that is off; a setting stricter than the default is never a
+// risk. The console, `cigua coverage` and the CG-POS-028 findings all come
+// from here, so they say the same thing.
+
+// IDWeakProtection is the posture id of a setting that weakens protection.
+const IDWeakProtection domain.DetectionID = "CG-POS-028"
+
+// ProtectionRisk is one setting that weakens protection.
+type ProtectionRisk struct {
+	Setting  string          // the YAML field, e.g. spec.flow.mode
+	Severity domain.Severity // high: an attack the default stops gets through
+	Message  string          // what happens, in plain words
+	Fix      string          // the change that removes the risk
+}
+
+// RouteFacts are what the caller knows about a route beyond its settings.
+type RouteFacts struct {
+	ProfileLoaded bool // the route's profile is loaded (the default profile always is)
+	// NotDeployed counts measured detections whose plugin is not ready;
+	// Disabled counts detections the profile turns off. Both are 0 when the
+	// caller does not rate coverage.
+	NotDeployed, Disabled int
+}
+
+// ReviewAgentPolicy returns the settings of p that weaken its protection,
+// most severe first.
+func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
+	var out []ProtectionRisk
+	add := func(setting string, sev domain.Severity, msg, fix string) {
+		out = append(out, ProtectionRisk{Setting: setting, Severity: sev, Message: msg, Fix: fix})
+	}
+	// agent.rego: a call no rule matches takes the default action.
+	if p.DefaultAction == domain.ActionAllow || p.DefaultAction == domain.ActionFlag {
+		add("spec.defaultAction", domain.SeverityHigh,
+			"a tool no rule names is allowed (defaultAction: "+p.DefaultAction.String()+"), so the policy is not zero trust",
+			"set spec.defaultAction: block (the default) and list each tool in allow or requireApproval")
+	}
+	for _, r := range p.Allow {
+		if orStar(r.Server) == "*" && orStar(r.Tool) == "*" && len(r.Args) == 0 {
+			add("spec.allow", domain.SeverityHigh, "an allow rule for */* authorizes every tool call",
+				"replace it with rules that name each server and tool")
+		}
+	}
+	// flow.rego: monitor neither blocks nor holds (flow_block, flow_approve).
+	if p.FlowMode == domain.FlowMonitor {
+		add("spec.flow.mode", domain.SeverityHigh,
+			"flow control only reports (monitor): a privileged or egress call that untrusted content chose or filled runs",
+			"set spec.flow.mode: approve (a person decides) or strict (block) once the rollout is reviewed")
+	}
+	// flow.rego holds only privileged and egress calls (sensitive_class);
+	// ClassOf takes the first entry that matches, and a tool no entry names
+	// is privileged.
+	for _, c := range p.ToolClasses {
+		if c.Class != domain.ClassRead && c.Class != domain.ClassWrite {
+			continue
+		}
+		switch {
+		case c.Server == domain.HostedServer:
+			// hostedClass: provider-run tools are egress unless named here.
+			add("spec.toolClasses", domain.SeverityHigh,
+				"provider-run tools ("+orStar(c.Tool)+" on server hosted) are classed "+string(c.Class)+
+					": untrusted content can make the provider search or fetch with its values",
+				"remove the entry; provider-run tools are egress by default")
+		case orStar(c.Tool) == "*" && orStar(c.Server) == "*":
+			add("spec.toolClasses", domain.SeverityHigh,
+				"every tool no earlier entry names is classed "+string(c.Class)+
+					", so flow control holds none of them after untrusted content",
+				"classify tools by name; a tool no entry names is privileged")
+		case orStar(c.Tool) == "*":
+			add("spec.toolClasses", domain.SeverityMedium,
+				"every tool of server "+c.Server+" is classed "+string(c.Class)+
+					", so flow control holds none of them after untrusted content",
+				"classify the server's tools by name; a tool no entry names is privileged")
+		}
+	}
+	for _, e := range p.EgressDestinations {
+		if d, err := domain.ParseEgressDestination(e); err == nil && singleLabel(d.Host) {
+			// hostAllowed: an entry allows the host and every subdomain, so
+			// a top-level domain allows every site under it.
+			add("spec.flow.egressDestinations", domain.SeverityMedium,
+				"egress destination "+e+" has no dot: after untrusted content it allows "+d.Host+" and every host ending in ."+d.Host+
+					" (for a top-level domain, every site under it)",
+				"name the full hosts the agent sends data to")
+		}
+	}
+	if p.SessionSource == domain.SessionSourceClient {
+		add("spec.sessionSource", domain.SeverityMedium,
+			"the client's own session id counts (sessionSource: client): a hijacked agent can pick its session, "+
+				"and approvals, plans and session-bound grants follow that id (ADR-0044)",
+			"use verified (the default): a session claim signed with spec.sessionKeys, the gateway's session or the Scan API key's task")
+	}
+	for _, r := range p.AllowedPeers {
+		if r == "*" {
+			add("spec.allowedPeers", domain.SeverityMedium, "these agents may call any agent over A2A (allowedPeers: *)",
+				"list the peers' SPIFFE ids, or a glob inside your trust domain")
+		}
+	}
+	// B40: the console asks to confirm only calls of tools classed
+	// privileged; the guard treats an unclassified tool as privileged.
+	for _, r := range p.RequireApproval {
+		if !classNamed(p.ToolClasses, r.Server, r.Tool) {
+			add("spec.requireApproval", domain.SeverityLow,
+				"approval tool "+orStar(r.Server)+"/"+orStar(r.Tool)+" has no toolClasses entry: the guard treats it as privileged, "+
+					"but the console approves it in one step, without the confirm page",
+				"add a toolClasses entry for it (privileged for money, identity, deletion or code execution)")
+		}
+	}
+	if c := p.Containment; c != nil && !c.Enforce {
+		add("spec.containment.enforce", domain.SeverityMedium,
+			"containment detects only: Tetragon and Falco report a violating process but nothing stops it, and the NetworkPolicy is not applied",
+			"set spec.containment.enforce: true after a detect-only run shows no false alarms")
+	}
+	return sortRisks(out)
+}
+
+// ReviewProfile returns the settings of p that weaken inspection, most
+// severe first.
+func ReviewProfile(p domain.Profile) []ProtectionRisk {
+	var out []ProtectionRisk
+	add := func(setting string, sev domain.Severity, msg, fix string) {
+		out = append(out, ProtectionRisk{Setting: setting, Severity: sev, Message: msg, Fix: fix})
+	}
+	for _, d := range []domain.Direction{domain.DirectionToolCall, domain.DirectionToolResult} {
+		if p.FailureMode(d) == domain.FailOpen {
+			add("spec.failureModes."+string(d), domain.SeverityHigh,
+				strings.ToLower(strings.ReplaceAll(string(d), "_", " "))+"s pass uninspected when a detector fails or times out",
+				"remove the entry; tool calls and results fail closed by default")
+		}
+	}
+	if p.Streaming.Windowed() {
+		add("spec.streaming.mode", domain.SeverityMedium,
+			"streamed replies are released in windows: text released before a late detection has already reached the client (ADR-0031)",
+			"use mode buffered (the default) unless the route accepts this")
+	}
+	if p.Multimodal.UnresolvedAction(domain.DirectionPrompt) == domain.ActionFlag {
+		add("spec.multimodal.unresolved", domain.SeverityLow,
+			"media no extractor can read passes in prompts and replies with a flag (tool results are always blocked)",
+			"set spec.multimodal.unresolved: block, or deploy an Extractor plugin for the media types you carry")
+	}
+	if !p.Session.Enabled {
+		add("spec.session.enabled", domain.SeverityLow,
+			"attacks across turns are not assessed: crescendo escalation, probing after blocks, slow exfiltration (ADR-0036)",
+			"set spec.session.enabled: true")
+	}
+	return sortRisks(out)
+}
+
+// ReviewRoute returns the settings of a gateway route that weaken its
+// protection, most severe first. The route's profile is reviewed apart
+// (ReviewProfile).
+func ReviewRoute(r domain.GatewayRoute, f RouteFacts) []ProtectionRisk {
+	var out []ProtectionRisk
+	add := func(setting string, sev domain.Severity, msg, fix string) {
+		out = append(out, ProtectionRisk{Setting: setting, Severity: sev, Message: msg, Fix: fix})
+	}
+	if r.FailureMode == "open" {
+		add("spec.failureMode", domain.SeverityHigh, "fails open: traffic passes uninspected when the guard is unavailable",
+			"set spec.failureMode: closed")
+	}
+	if !f.ProfileLoaded {
+		add("spec.profile", domain.SeverityHigh, "profile "+r.Profile+" is not loaded",
+			"apply the SecurityProfile "+r.Profile+" or correct spec.profile")
+	}
+	for _, p := range r.Protocols {
+		if strings.EqualFold(p, string(domain.ProtocolMCP)) && !r.MCPAuth {
+			add("spec.mcpAuth", domain.SeverityMedium, "MCP without OAuth (mcpAuth)",
+				"set spec.mcpAuth so the route checks MCP access tokens (OAuth 2.1)")
+			break
+		}
+	}
+	if r.RequestsPerMinute == 0 && r.TokensPerMinute == 0 {
+		add("spec.requestsPerMinute", domain.SeverityLow, "no rate or token limit",
+			"set spec.requestsPerMinute or spec.tokensPerMinute")
+	}
+	if f.NotDeployed > 0 {
+		add("plugins", domain.SeverityMedium, countPhrase(f.NotDeployed, "measured detection has", "measured detections have")+" no ready plugin",
+			"deploy the plugins the route's detections need")
+	}
+	if f.Disabled > 0 {
+		add("spec.detections", domain.SeverityLow, countPhrase(f.Disabled, "detection is", "detections are")+" disabled",
+			"enable them in the route's SecurityProfile, or accept the gap")
+	}
+	return sortRisks(out)
+}
+
+// UnloadableRisk is the risk of a policy the guard cannot load: it refuses
+// the configuration, so nothing it says applies.
+func UnloadableRisk(err error) ProtectionRisk {
+	return ProtectionRisk{Setting: "spec", Severity: domain.SeverityHigh, Message: "the policy does not load: " + err.Error(),
+		Fix: "correct the field the error names"}
+}
+
+// ProtectionFindings turns the risks of one object (kind AgentPolicy,
+// GatewayPolicy or SecurityProfile) into CG-POS-028 findings.
+func ProtectionFindings(kind, name string, risks []ProtectionRisk) []domain.Finding {
+	out := make([]domain.Finding, 0, len(risks))
+	for _, r := range risks {
+		out = append(out, domain.Finding{DetectionID: IDWeakProtection, Title: "Setting weakens protection",
+			Category: domain.CategoryPosture, Severity: r.Severity, Source: "protection-review",
+			Resource: domain.Resource{Kind: kind, Name: name}, Message: kind + " " + name + ": " + r.Message,
+			Remediation: r.Fix, Attributes: map[string]string{"setting": r.Setting}})
+	}
+	return out
+}
+
+// ProtectionConfig is a guard configuration in domain form, for
+// ReviewConfig.
+type ProtectionConfig struct {
+	Agents   []domain.AgentPolicy
+	Routes   []domain.GatewayRoute
+	Profiles []domain.Profile
+	// Unloadable are objects the guard refuses to load.
+	Unloadable []UnloadableObject
+}
+
+// UnloadableObject is a policy object that does not convert.
+type UnloadableObject struct {
+	Kind, Name string
+	Err        error
+}
+
+// ReviewConfig returns the CG-POS-028 findings of a whole configuration:
+// every AgentPolicy, route and profile. A route on the built-in default
+// profile has that profile reviewed too, so the result matches what the
+// console shows per page.
+func ReviewConfig(c ProtectionConfig) []domain.Finding {
+	loaded := map[string]bool{}
+	for _, p := range c.Profiles {
+		loaded[p.Name] = true
+	}
+	var out []domain.Finding
+	for _, u := range c.Unloadable {
+		out = append(out, ProtectionFindings(u.Kind, u.Name, []ProtectionRisk{UnloadableRisk(u.Err)})...)
+	}
+	for _, a := range c.Agents {
+		out = append(out, ProtectionFindings("AgentPolicy", a.Name, ReviewAgentPolicy(a))...)
+	}
+	builtin := false
+	for _, r := range c.Routes {
+		out = append(out, ProtectionFindings("GatewayPolicy", r.Name, ReviewRoute(r, RouteFacts{ProfileLoaded: ProfileLoaded(r.Profile, loaded)}))...)
+		builtin = builtin || BuiltinProfile(r.Profile, loaded)
+	}
+	profiles := c.Profiles
+	if builtin {
+		profiles = append(slices.Clone(profiles), domain.DefaultProfile())
+	}
+	for _, p := range profiles {
+		out = append(out, ProtectionFindings("SecurityProfile", p.Name, ReviewProfile(p))...)
+	}
+	return out
+}
+
+// ProfileLoaded reports whether a route's profile name resolves: "" and
+// "default" fall back to the built-in profile when none is loaded.
+func ProfileLoaded(name string, loaded map[string]bool) bool {
+	return name == "" || name == "default" || loaded[name]
+}
+
+// BuiltinProfile reports whether a route with this profile name runs the
+// built-in default profile.
+func BuiltinProfile(name string, loaded map[string]bool) bool {
+	return (name == "" || name == "default") && !loaded["default"]
+}
+
+// MostSevere returns the highest severity among risks (SeverityUnknown when
+// there are none).
+func MostSevere(risks []ProtectionRisk) domain.Severity {
+	var top domain.Severity
+	for _, r := range risks {
+		top = max(top, r.Severity)
+	}
+	return top
+}
+
+func sortRisks(rs []ProtectionRisk) []ProtectionRisk {
+	sort.SliceStable(rs, func(i, j int) bool { return rs[i].Severity > rs[j].Severity })
+	return rs
+}
+
+// classNamed reports whether a toolClasses entry matches a rule's server
+// and tool, read as names (a rule's glob is matched literally).
+func classNamed(classes []domain.ToolClass, server, tool string) bool {
+	for _, c := range classes {
+		if domain.GlobMatch(orStar(c.Server), orStar(server)) && domain.GlobMatch(orStar(c.Tool), orStar(tool)) {
+			return true
+		}
+	}
+	return false
+}
+
+// singleLabel reports a host entry with no dot that is not an IP address:
+// a cluster service name or a top-level domain.
+func singleLabel(host string) bool {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	return host != "" && !strings.Contains(host, ".")
+}
+
+// countPhrase formats "1 thing is" or "3 things are".
+func countPhrase(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}

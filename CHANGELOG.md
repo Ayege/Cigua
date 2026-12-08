@@ -5,6 +5,72 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (console UI/UX for the new controls, 2026-12-07)
+
+- **Protection review, one engine for the console and the CLI.**
+  - New posture id `CG-POS-028`: an AgentPolicy, route or profile setting
+    that weakens protection. `core/app/protection.go` reviews each object
+    and gives every risk a severity, what happens, and the field that fixes
+    it.
+  - Examples: flow mode `monitor`, a catch-all or `hosted` tool classed read
+    or write, `sessionSource: client`, `defaultAction: allow`, tool
+    directions failing open, windowed streaming, and session assessment off.
+  - `cigua coverage` prints them most severe first; the console's agent,
+    agents, route and routes pages show the same risks. The hard-coded route
+    checks in the console are gone. Closes B40 and B238.
+  - The catalog has 64 ids; guides 01 and 07 expect 64.
+- **Console, agent page:**
+  - a Protection card: flow mode and match, egress destinations with their
+    scope, session source, containment and the tool-class table;
+  - a risks box with a `kubectl edit` command card;
+  - the coverage of its agents' tool calls (B250).
+- **Console, other pages:** the agents list shows a risks line and filter,
+  and its download a `risks` column. The overview names high-severity
+  policy and route risks on the agents line.
+- **Plain-language "why".** One presenter, `activity.Explain`, turns a
+  decision's facts into sentences. It names arguments, never their values.
+  It feeds:
+  - the record page's Why card;
+  - the agent timeline (the first reason beside the flow chips, "Why, in
+    full" collapsed);
+  - `cigua decisions --format explain` and `GET /v1/export?…&format=explain`.
+
+  An approval with several reasons lists them one per line.
+- **Detector pages:** each detection id's page says why it has its status:
+  the scorecard and suite, each missed metric against its target, suites
+  with no attack sample for the id, and suites Cigua wrote itself. Ids are
+  rated against their category's target in `catalog/targets.yaml`, the
+  targets `cigua coverage` uses, instead of a fixed F1 ≥ 90% / FPR ≤ 1%.
+  `/api/v1/coverage` rows carry their `target`.
+- **Shadow plugins** (ADR-0035) appear on `/plugins` and on detector pages,
+  with the live detector each would replace, `shadowPercent`, and the
+  7-day disagreements linked to the decision log.
+- **More facets** (B249): findings facet category, OWASP 2025 and 2026,
+  agentic, ATLAS, route, tool, control and coverage; decisions facet
+  coverage, detection, route and tool. All are counted from the store's
+  index.
+- **Your own saved views** (B253): `cigua ui --views-file`,
+  `cigua-worker -views-file` and the Helm `views:` value (the `cigua-views`
+  ConfigMap) add views after `catalog/views.yaml`. A shipped name, a bad
+  query or an unknown column stops startup with an error naming the file.
+  New `hack/chart-views-test.sh`, in the helm CI job.
+- **Trends without JavaScript** (B252, narrowed to posture drift): risk over
+  time on each red-team campaign page and Bench history per detector and
+  suite on `/benchmarks`. A failed gate or a drop is marked ✕ as well as by
+  color, with the numbers in a table.
+- RedTeamCampaign `status.recentRuns`: the operator keeps the newest 20 runs
+  that have a report, across spec changes. Apply the CRDs before
+  `helm upgrade` ([compatibility](docs/compatibility.md)).
+- Deferred, with backlog rows:
+  - the deployment trust card (B306, decision O1);
+  - flow facts on approval cards (B311);
+  - stale-scorecard marks (B312);
+  - a feedback queue (B313);
+  - user views in the CLI and the guard's store (B310);
+  - the unused `AgentPolicy.spec.profile` (B307);
+  - posture findings in PolicyReports (B308);
+  - a non-`default` default profile (B309).
+
 ### Changed (README and code cleanup, 2026-12-07)
 
 - `README.md` is a third shorter (712 to 479 lines) and reads top-down:

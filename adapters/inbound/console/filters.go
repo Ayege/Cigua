@@ -95,12 +95,12 @@ func FilterRoutes(v RoutesView, q url.Values) RoutesView {
 	var out []Route
 	for _, r := range v.Routes {
 		risk := riskNone
-		if len(r.Risks) > 0 {
+		if len(r.AllRisks()) > 0 {
 			risk = riskWith
 		}
 		p := r.Policy
 		if matchAny(q, "protocol", routeProtocols(p)) && match(q, "risk", risk) &&
-			contains(q.Get("q"), p.Name, p.Spec.TargetRef, p.Spec.Profile, strings.Join(r.Risks, " ")) {
+			contains(q.Get("q"), p.Name, p.Spec.TargetRef, p.Spec.Profile, strings.Join(r.RiskMessages(), " ")) {
 			out = append(out, r)
 		}
 	}
@@ -156,14 +156,15 @@ func defaultAction(s string) string {
 }
 
 // FilterAgents filters AgentPolicies by ?q= (policy, agent ids, profile,
-// tools) and ?default=.
+// tools, risks), ?default= and ?risk=.
 func FilterAgents(v AgentsView, q url.Values) AgentsView {
 	var defs []string
 	for _, p := range v.Policies {
 		defs = append(defs, defaultAction(p.Spec.DefaultAction))
 	}
-	v.Filters = newFilterBar("/agents", "agent policies", "policy, agent id, profile, tool", q,
-		FilterSelect{keyDefault, "Default action", options(q, keyDefault, defs...)})
+	v.Filters = newFilterBar("/agents", "agent policies", "policy, agent id, profile, tool, risk", q,
+		FilterSelect{keyDefault, "Default action", options(q, keyDefault, defs...)},
+		FilterSelect{"risk", "Risks", options(q, "risk", riskWith, riskNone)})
 	v.Filters.Total = len(v.Policies)
 	var out []*v1alpha1.AgentPolicy
 	for _, p := range v.Policies {
@@ -173,8 +174,12 @@ func FilterAgents(v AgentsView, q url.Values) AgentsView {
 				tools = append(tools, rule(r))
 			}
 		}
-		if match(q, keyDefault, defaultAction(p.Spec.DefaultAction)) &&
-			contains(q.Get("q"), p.Name, strings.Join(p.Spec.Agents, " "), p.Spec.Profile, strings.Join(tools, " ")) {
+		rs, risk := v.RisksOf(p), riskNone
+		if len(rs) > 0 {
+			risk = riskWith
+		}
+		if match(q, keyDefault, defaultAction(p.Spec.DefaultAction)) && match(q, "risk", risk) &&
+			contains(q.Get("q"), p.Name, strings.Join(p.Spec.Agents, " "), p.Spec.Profile, strings.Join(tools, " "), strings.Join(riskMessages(rs), " ")) {
 			out = append(out, p)
 		}
 	}

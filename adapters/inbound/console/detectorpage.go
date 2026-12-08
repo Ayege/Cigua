@@ -1,0 +1,145 @@
+package console
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// The detector pages explain themselves: why an id is below target or not
+// measured, and which shadow plugins are candidates to replace a detector
+// (ADR-0035), from the coverage row, the scorecards, the quality targets
+// and the decision log.
+
+// explainCoverage says why an id has its coverage status: the scorecard
+// and suite the status comes from, each metric against its category's
+// target, and what is missing when nothing measures it.
+func explainCoverage(d DetectorDetail, t domain.QualityTarget, snap Snapshot) []string {
+	r := d.Row
+	var why []string
+	switch r.Status {
+	case StatusDeterministic:
+		return []string{"Decided by a rule, not a guess: an AgentPolicy authorizes every tool call, so no detector score is needed."}
+	case StatusMeets:
+		why = append(why, fmt.Sprintf("Meets its target with %s on %s: F1 %s, recall %s, false-positive rate %s.",
+			r.Detector, r.Suite, pct(r.F1), pct(r.Recall), pct(r.FPR)))
+	case StatusBelow:
+		got := misses(t, domain.DetectionScore{F1: r.F1, Recall: r.Recall, FPR: r.FPR})
+		why = append(why, fmt.Sprintf("Below its target with its best scorecard, %s on %s: %s.", r.Detector, r.Suite, strings.Join(got, "; ")))
+		for _, s := range d.Scores {
+			if s.Meets {
+				why = append(why, fmt.Sprintf("%s on %s meets the target; the status uses the scorecard with the highest F1.", s.Detector, s.Suite))
+				break
+			}
+		}
+	default:
+		why = append(why, unmeasured(d, snap)...)
+	}
+	if r.Status == StatusMeets || r.Status == StatusBelow {
+		why = append(why, internalOnly(d.Scores)...)
+	}
+	return why
+}
+
+// unmeasured says why nothing measures an id: scorecards without an attack
+// sample for it, or no scorecard at all, and which plugins report it.
+func unmeasured(d DetectorDetail, snap Snapshot) []string {
+	var why, empty []string
+	for _, s := range d.Scores {
+		if s.NoPositives {
+			empty = append(empty, s.Detector+" on "+s.Suite)
+		}
+	}
+	id := string(d.Entry.ID)
+	if len(empty) > 0 {
+		why = append(why, fmt.Sprintf("Scored by %s, but no suite has an attack sample labeled %s, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`.",
+			strings.Join(empty, ", "), id))
+	} else {
+		why = append(why, "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`).")
+	}
+	var plugins []string
+	for _, p := range snap.Plugins {
+		if !p.Spec.Shadow && slices.Contains(p.Status.DetectionIDs, id) {
+			plugins = append(plugins, p.Name)
+		}
+	}
+	if len(plugins) > 0 {
+		why = append(why, "Reported by plugin "+strings.Join(plugins, ", ")+"; no scorecard measures it for this id yet.")
+	}
+	return why
+}
+
+// internalOnly notes an id measured only on suites Cigua wrote itself
+// (internalSuites in catalog/targets.yaml): a weaker claim than an
+// external suite (ADR-0018).
+func internalOnly(scores []ScoreRow) []string {
+	var internal []string
+	for _, s := range scores {
+		switch {
+		case s.NoPositives:
+		case !s.Internal:
+			return nil
+		case !slices.Contains(internal, s.Suite):
+			internal = append(internal, s.Suite)
+		}
+	}
+	if len(internal) == 0 {
+		return nil
+	}
+	return []string{"Measured only on suites Cigua wrote itself (" + strings.Join(internal, ", ") + "); no external suite measures this id yet."}
+}
+
+// ShadowRow is a shadow plugin (ADR-0035): the live detector it is a
+// candidate for, the share of inspections it sees and how often it
+// disagreed with the live decision in the decision log.
+type ShadowRow struct {
+	Name, Replaces string
+	Percent        int  // share of inspections it sees
+	Disagreements  int  // in the last shadowWindow
+	Counted        bool // the findings store answered
+	Href           string
+}
+
+// shadowWindow is how far back the shadow views count disagreements.
+const shadowWindow = "7d"
+
+// shadowRows lists the shadow plugins (those reporting id, when id is set)
+// with their disagreements. Each plugin is counted with its own query: a
+// facet keeps only the top values.
+func (s *Server) shadowRows(ctx context.Context, snap Snapshot, id string) []ShadowRow {
+	var rows []ShadowRow
+	for _, p := range snap.Plugins {
+		if !p.Spec.Shadow || id != "" && !slices.Contains(p.Status.DetectionIDs, id) {
+			continue
+		}
+		q := "kind:" + string(domain.KindShadowDisagreement) + " detector:" + quoteTerm(p.Name) + " since:" + shadowWindow
+		row := ShadowRow{Name: p.Name, Replaces: p.Spec.Replaces, Percent: p.Spec.ShadowPercent, Href: "/activity" + qset(url.Values{}, "q", q)}
+		if row.Percent == 0 {
+			row.Percent = 100 // the default: every inspection
+		}
+		if fs, err := s.Data.Facets(ctx, Search{Collection: collDecisions, Query: q}, []string{"kind"}); err == nil {
+			row.Counted = true
+			for _, c := range fs["kind"] {
+				row.Disagreements += c.Count
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// PluginsPage is the plugins page: the plugin list and its shadow plugins.
+type PluginsPage struct {
+	PluginsView
+	Shadows []ShadowRow
+}
+
+func (s *Server) pluginsWithShadows(r *http.Request, snap *Snapshot, u user) any {
+	v, _ := s.pluginsPage(r, snap, u).(PluginsView)
+	return PluginsPage{PluginsView: v, Shadows: s.shadowRows(r.Context(), *snap, "")}
+}

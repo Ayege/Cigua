@@ -56,7 +56,7 @@ func (s *Server) routesJSON(_ *http.Request, snap *Snapshot) any {
 		p := rt.Policy
 		out = append(out, routeOut{Name: p.Name, Namespace: p.Namespace, Target: p.Spec.TargetRef, Profile: p.Spec.Profile,
 			ProfileMissing: rt.ProfileMissing, Protocols: p.Spec.Protocols, FailureMode: p.Spec.FailureMode,
-			Counts: rt.Counts, Risks: rt.Risks, PluginsChecked: rt.PluginsKnown, OutOfScope: rt.OutOfScope})
+			Counts: rt.Counts, Risks: rt.RiskMessages(), PluginsChecked: rt.PluginsKnown, OutOfScope: rt.OutOfScope})
 	}
 	return struct {
 		Routes []routeOut `json:"routes"`

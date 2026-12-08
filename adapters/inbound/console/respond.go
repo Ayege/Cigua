@@ -120,6 +120,9 @@ type RecordView struct {
 	Error           string
 	Detection       string // findings: the detection id, for the feedback command
 	Agent           string // the agent, for the quarantine command
+	// Why is the record in plain sentences (activity.Explain): from the
+	// full decision for decisions, from the columns for findings.
+	Why activity.Explanation
 }
 
 // Heading is the page title.
@@ -177,6 +180,10 @@ func (s *Server) recordPage(collection string) func(*http.Request, *Snapshot, us
 				}
 			}
 		}
+		rec := map[string]any{}
+		for _, f := range v.Fields {
+			rec[f[0]] = f[1]
+		}
 		format := fmtJSON
 		if collection == collFindings {
 			format = fmtOCSF
@@ -186,7 +193,14 @@ func (s *Server) recordPage(collection string) func(*http.Request, *Snapshot, us
 			if json.Indent(&out, bytes.TrimSpace(b), "", "  ") == nil {
 				v.JSON = out.String()
 			}
+			// A decision's JSON is Decision's map: every flow fact, where the
+			// columns hold a few.
+			var full map[string]any
+			if collection == collDecisions && json.Unmarshal(bytes.TrimSpace(b), &full) == nil {
+				rec = full
+			}
 		}
+		v.Why = activity.Explain(rec)
 		if request != "" {
 			rq := "request:" + quoteTerm(request)
 			v.Related = append(v.Related, Link{Label: "Decisions of the same request", Href: "/activity" + qset(url.Values{}, "q", rq)},

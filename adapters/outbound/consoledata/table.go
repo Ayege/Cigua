@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/console"
+	"github.com/ayege/cigua/adapters/present/activity"
 )
 
 // parseTable reads the store's CSV export. The server prefixes values that
@@ -74,5 +75,6 @@ func activityItem(m map[string]any) console.ActivityItem {
 	for _, d := range strs("off_allowlist") {
 		it.Flags = append(it.Flags, "off allowlist:"+d)
 	}
+	it.Explanation = activity.Explain(m)
 	return it
 }

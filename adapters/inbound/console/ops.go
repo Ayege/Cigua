@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -245,8 +246,22 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 	if l.qErr == nil && len(l.quarantines) > 0 {
 		add("bad", plural(len(l.quarantines), "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
 	}
-	if n := len(BuildAgents(snap).Unpolicied); n > 0 {
-		add("bad", plural(n, "inventoried agent has", "inventoried agents have")+" no AgentPolicy", "Their tool calls have no authorization (CG-POS-010).", "/agents", "Review agents")
+	// One line for agents and settings, so the list stays at nine lines:
+	// unpolicied agents first, then policies and routes with a high risk.
+	agents := BuildAgents(snap)
+	weak := weakSettings(agents, snap)
+	if n := len(agents.Unpolicied); n > 0 {
+		detail := "Their tool calls have no authorization (CG-POS-010)."
+		if weak != "" {
+			detail += " Also, " + weak + "."
+		}
+		add("bad", plural(n, "inventoried agent has", "inventoried agents have")+" no AgentPolicy", detail, "/agents", "Review agents")
+	} else if weak != "" {
+		href := "/agents?risk=with+risks"
+		if agents.Severe() == 0 {
+			href = "/routes?risk=with+risks"
+		}
+		add("bad", strings.ToUpper(weak[:1])+weak[1:], "Each setting weakens protection (CG-POS-028); the page names the fix.", href, "Review settings")
 	}
 	if o.LatestPassed != nil && !*o.LatestPassed {
 		detail := "The latest campaign failed its gate."
@@ -299,6 +314,33 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 	rank := map[string]int{"bad": 0, "warn": 1, "info": 2}
 	sort.SliceStable(out, func(i, j int) bool { return rank[out[i].Level] < rank[out[j].Level] })
 	return out
+}
+
+// weakSettings says how many AgentPolicies and routes have a high or
+// critical risk (app.ReviewAgentPolicy, ReviewRoute, ReviewProfile), or ""
+// when none has. Those risks do not depend on the catalog.
+func weakSettings(agents AgentsView, snap Snapshot) string {
+	routes := 0
+	for _, r := range BuildRoutes(nil, snap).Routes {
+		if app.MostSevere(r.AllRisks()) >= domain.SeverityHigh {
+			routes++
+		}
+	}
+	var parts []string
+	if n := agents.Severe(); n > 0 {
+		parts = append(parts, plural(n, "AgentPolicy", "AgentPolicies"))
+	}
+	if routes > 0 {
+		parts = append(parts, plural(routes, "route", "routes"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	verb := " has a high-severity risk"
+	if len(parts) > 1 || agents.Severe() > 1 || routes > 1 {
+		verb = " have a high-severity risk"
+	}
+	return strings.Join(parts, " and ") + verb
 }
 
 // plural formats "1 thing is" or "3 things are".

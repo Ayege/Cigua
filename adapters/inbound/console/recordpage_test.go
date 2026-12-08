@@ -1,0 +1,113 @@
+package console
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ayege/cigua/adapters/present/activity"
+	"github.com/ayege/cigua/core/domain"
+)
+
+// flowHold is a tool call held by flow control: an argument came from
+// untrusted content.
+func flowHold() domain.DecisionEvent {
+	hit := "argument to of mail/send comes from untrusted content (class egress)"
+	return domain.DecisionEvent{ID: "d-1", Time: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), Kind: domain.KindToolCall,
+		Agent: "spiffe://x/a", Server: "mail", Tool: "send", ToolClass: domain.ClassEgress, FlowMode: domain.FlowApprove,
+		Action: domain.ActionRequireApproval, Control: domain.ControlFlow, Untrusted: true, TaintedArgs: []string{"to"},
+		FlowHits: []string{hit}, Reasons: []string{"flow control: " + hit}}
+}
+
+// recordData serves one decision: a few columns from Search, every flow
+// fact from Export, and the timeline from Activity.
+type recordData struct {
+	*fakeData
+	event domain.DecisionEvent
+	items []ActivityItem
+}
+
+func (d *recordData) Search(_ context.Context, s Search) (Table, error) {
+	if s.Collection != collDecisions {
+		return d.fakeData.Search(context.Background(), s)
+	}
+	return Table{Header: []string{"kind", "action", "control", "agent", "tool", "server", "uid"},
+		Rows: [][]string{{"tool_call", "require_approval", "flow", "spiffe://x/a", "send", "mail", "d-1"}}}, nil
+}
+
+func (d *recordData) Export(_ context.Context, s Search) ([]byte, string, error) {
+	if s.Collection != collDecisions {
+		return d.fakeData.Export(context.Background(), s)
+	}
+	b, err := json.Marshal(activity.Decision(d.event))
+	return b, "application/json", err
+}
+
+func (d *recordData) Activity(context.Context, string, string, string) ([]ActivityItem, error) {
+	return d.items, nil
+}
+
+func TestRecordPageExplainsTheDecision(t *testing.T) {
+	_, h := newServer(t, &recordData{fakeData: newFake(), event: flowHold()}, Auth{LocalToken: "tok"})
+	b := do(h, "GET", "/decisions/d-1", nil, cookie).Body.String()
+	for _, want := range []string{"<h2>Why ", "<strong>Held for approval by information-flow control (flow mode approve).</strong>",
+		"<li>Argument &#34;to&#34; of mail/send comes from untrusted content (class egress).</li>"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("decision page lacks %q", want)
+		}
+	}
+	// The reason that repeats the hit is not said twice.
+	if strings.Contains(b, "<li>Flow control: argument") {
+		t.Error("the flow-control reason repeats its hit")
+	}
+}
+
+func TestRecordPageExplainsTheFinding(t *testing.T) {
+	_, h := newServer(t, newFake(), Auth{LocalToken: "tok"})
+	b := do(h, "GET", "/findings/f-1", nil, cookie).Body.String()
+	if !strings.Contains(b, "<strong>Blocked: detection CG-PI-001 fired.</strong>") {
+		t.Fatal("finding page lacks its outcome sentence")
+	}
+}
+
+func TestTimelineLeadsWithTheFirstReason(t *testing.T) {
+	held := activity.Decision(flowHold())
+	read := activity.Decision(domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionAllow, Server: "docs", Tool: "search",
+		ToolClass: domain.ClassRead, Untrusted: true})
+	d := &recordData{fakeData: newFake(), items: []ActivityItem{
+		{Type: "decision", Time: time.Now(), Kind: "tool_call", Action: "require_approval", Control: "flow", Server: "mail", Tool: "send",
+			Flags: []string{"tainted:to"}, Explanation: activity.Explain(held)},
+		{Type: "decision", Time: time.Now(), Kind: "tool_call", Action: "allow", Server: "docs", Tool: "search", Explanation: activity.Explain(read)},
+	}}
+	_, h := newServer(t, d, Auth{LocalToken: "tok"})
+	b := do(h, "GET", "/activity?agent=spiffe:%2F%2Fx%2Fa", nil, cookie).Body.String()
+	lead := `<span class="small">Argument &#34;to&#34; of mail/send comes from untrusted content (class egress).</span>`
+	if !strings.Contains(b, lead) {
+		t.Fatalf("a held call shows its first reason beside the chips")
+	}
+	if strings.Count(b, "<summary>Why, in full</summary>") != 2 {
+		t.Fatal("every explained decision has the full reasons")
+	}
+	// An allowed call without chips adds no line to the timeline.
+	if strings.Contains(b, `<span class="small">This session had read untrusted content`) {
+		t.Fatal("an allowed call must not lead with a sentence")
+	}
+}
+
+func TestApprovalReasonsAsAList(t *testing.T) {
+	d := newFake()
+	d.approvals[0].Reason = "flow control: argument to of mail/send comes from untrusted content (class egress); tool mail/send requires approval"
+	_, h := newServer(t, d, Auth{LocalToken: "tok"})
+	b := do(h, "GET", "/approvals", nil, cookie).Body.String()
+	if !strings.Contains(b, "<li>flow control: argument to of mail/send comes from untrusted content (class egress)</li>") ||
+		!strings.Contains(b, "<li>tool mail/send requires approval</li>") {
+		t.Fatal("several reasons are listed one per line")
+	}
+	d.approvals[0].Reason = "tool billing/refund requires approval"
+	b = do(h, "GET", "/approvals", nil, cookie).Body.String()
+	if !strings.Contains(b, `<span class="muted">why held</span> tool billing/refund requires approval</div>`) {
+		t.Fatal("a single reason stays one line")
+	}
+}

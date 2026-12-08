@@ -333,7 +333,7 @@ Each screen lists only what differs from the templates in section 4.
 | **Goal** | See what needs a person now, then the health of protection |
 | **Entry** | Sign-in redirect, logo, nav |
 | **Exit** | Any attention button, KPI tile or table link |
-| **Layout** | 1. Needs attention (card, list). 2. Finish setup (`<details>`). 3. KPI row: Detection coverage, Posture failures, Red-team risk, Guard verdicts. 4. KPI row (small): Pending approvals, Alert rules firing, Quarantined agents, Agents without policy. 5. Verdicts per hour (bar chart with a "Show the numbers" table). 6. Two columns: Gaps to close, Failing posture checks |
+| **Layout** | 1. Needs attention (card, list); its agents line also names AgentPolicies and routes with a high-severity risk (CG-POS-028), so the list keeps at most nine lines. 2. Finish setup (`<details>`). 3. KPI row: Detection coverage, Posture failures, Red-team risk, Guard verdicts. 4. KPI row (small): Pending approvals, Alert rules firing, Quarantined agents, Agents without policy. 5. Verdicts per hour (bar chart with a "Show the numbers" table). 6. Two columns: Gaps to close, Failing posture checks |
 | **Primary CTA** | The button on each attention line |
 | **Secondary** | KPI tiles as links; "All data sources →"; table footers |
 
@@ -360,6 +360,7 @@ with no gated campaign reads "–/100", "no gated campaign yet".
 | **Exit** | Agent timeline, decision log |
 | **Layout** | Filter bar (only when there is history). "Waiting for a decision (N)" as a stack of cards, most urgent first. "Recent decisions" table: Status, Tool, Agent, Approver, Reason, When |
 | **Approval card** | Header: server pill, tool name, "requested 2m ago · expires in 8m". Rows: agent (link to timeline), why held, approval id, args digest. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form |
+| **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list; a single reason stays one line. An approval carries only this reason text, not the flow facts of its decision, so the card cannot show the plain-language explanation of 6.5 |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |
 
@@ -409,7 +410,7 @@ Edge cases:
 |---|---|
 | **Goal** | Make the approver read a privileged call once more before it runs |
 | **Entry** | "Approve this call once" on a card marked privileged. No URL of its own; reloading returns to Approvals |
-| **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held, approval id, args digest, exact arguments, the reason field with what was typed |
+| **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held (a list when there are several reasons, as on the card), approval id, args digest, exact arguments, the reason field with what was typed |
 | **Lead** | "This tool is classed **privileged** by its AgentPolicy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
@@ -493,7 +494,8 @@ paging, so the Back button returns to the shorter list; export failure is a
 | | |
 |---|---|
 | **Goal** | Understand one finding or decision and what happened around it |
-| **Layout** | Breadcrumb. Card "Fields" (key–value). Card "Related": decisions and findings of the same request. Card "Full record" (OCSF or JSON, collapsed `<details>`). Footnote: "Records are redacted at write time: they never carry prompt or tool-argument content (ADR-0028)." |
+| **Layout** | Breadcrumb. Card "Why": the outcome in bold, then the facts behind it, the deciding ones first. Card "Fields" (key–value). Card "Related": decisions and findings of the same request. Card "Full record" (OCSF or JSON, collapsed `<details>`). Footnote: "Records are redacted at write time: they never carry prompt or tool-argument content (ADR-0028)." |
+| **Why card** | Written by one presenter (`activity.Explain`), the same one the timeline and `cigua decisions --format explain` use. A decision is explained from its full record (every flow fact); a finding from its columns. Heading note: "in plain words, from the recorded facts; names arguments, never their values". Example: "**Held for approval by information-flow control (flow mode approve).**" / "Argument "to" of mail/send comes from untrusted content (class egress)." A reason that repeats a flow hit is said once. Absent when the record has nothing to explain |
 | **Secondary CTAs** | Detection id → detector page; agent → timeline; route → route page. Card "Act on it": `cigua feedback add --label false-positive --detection ID --decision UID FILE` (findings) and `cigua agent quarantine --api URL --agent ID --reason TEXT` (when the record names an agent) |
 
 States: not found or invalid id → 404 "Not found"; store down →
@@ -506,6 +508,7 @@ absent.
 |---|---|
 | **Goal** | Read the decision log, or follow one agent through time |
 | **Modes** | (a) Decision log: the search pattern of 6.4 over decisions. (b) Agent timeline (`?agent=ID`): chronological list with the decision, the control that decided, flow facts (tainted arguments, off-allowlist destination, off-plan call) and findings of the same request |
+| **Timeline sentences** | Beside the flow chips, the first sentence of the decision's explanation (6.5), for a decision that did not allow or that has chips; an allowed call without chips adds no line. "Why, in full" (collapsed `<details>`) lists every sentence. A decision with nothing to explain keeps its raw reasons |
 | **Primary CTA** | "Search" (log); the agent id field's "Show timeline" (timeline) |
 | **Lead** | "Every decision the guard made (inspections, tool calls, approvals, grants, plans, quarantines) and the control that decided it (ADR-0029). Enter an agent id for its timeline. No content is kept: tool arguments are a `sha256:` digest." |
 
@@ -555,10 +558,14 @@ without a call limit reads "no limit"; expired grants are not listed.
 
 | | |
 |---|---|
-| **Goal** | Confirm every agent has a policy and see what each policy allows |
-| **Layout** | Banner for unpolicied agents. Filter bar (search; default action). Policy cards or table: name, agents, default action, rule counts (allow, approval, deny), profile. Card "Security profiles": Profile, Default action, Rules, Fail on, Exfiltration allowlist |
+| **Goal** | Confirm every agent has a policy, see what each policy allows, and find the policies whose settings weaken them |
+| **Layout** | Banner for unpolicied agents. Filter bar (search, which also matches risk text; default action; risks with or none). Policy cards: name, agents, default action, rule counts (allow, approval, deny), profile, and a "risks" line: the most severe risk's severity word and the number of risky settings ("high 4 settings weaken it"), or "none found". Card "Security profiles": Profile, Default action, Rules, Fail on, Exfiltration allowlist. The policies download adds a `risks` column |
 | **Primary CTA** | Policy name → detail |
 | **Banner** | "**3 inventoried agent(s) have no AgentPolicy**, so their tool calls have no authorization (posture rule `CG-POS-010`)." followed by the agent list |
+
+Risks come from `app.ReviewAgentPolicy` (posture id `CG-POS-028`), the code
+`cigua coverage` also runs, so the console and the CLI never disagree on
+them. The severity is a word next to its color.
 
 States: empty (setup card "No AgentPolicies yet": "An AgentPolicy says which
 tools an agent may call, which need a person's approval and which are
@@ -569,19 +576,31 @@ all").
 
 | | |
 |---|---|
-| **Layout** | Card "Policy": agents it names, profile, default action, rules table (tool, action, argument constraints). Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
+| **Layout** | Risk box "**Settings that weaken this policy**": each risk with its severity word, what happens, and "fix `spec.FIELD`: …", then a command card (`kubectl -n NS edit agentpolicy NAME`, then `cigua coverage --config DIR`). Card "Policy": agents it names, profile, default action, rules (allow, require approval, deny). Card "Protection", with unset fields showing the guard's default: flow control mode and match, egress destinations, session source and key count, containment (none, detect only, enforced), and a tool-class table (tool, class, writes to) with the first-match and unclassified-is-privileged rule. Card "Coverage of their tool calls" (B250): the ids that inspect tool calls and results, rated under the profile the guard runs when a route names none, each count linked to Detectors filtered by that status, plus the routes that carry tool calls on another profile. Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
 | **Empty copy** | "None of these agents is quarantined." / "No grants for these agents." / "This policy names agents by glob only. Open a timeline from the decision log." |
 
+The risk box is an alert (`role="alert"`, warning style) when a risk is
+medium or worse, and a plain card when every risk is low. The page edits
+nothing.
+
 Edge cases: a profile that is not loaded reads "NAME not found" in the
-warning color; unknown name → 404.
+warning color, and a named profile carries the note that the guard does not
+read `spec.profile` (the route's GatewayPolicy picks the profile); unknown
+name → 404.
 
 ### 6.11 Routes `/routes`
 
 | | |
 |---|---|
 | **Goal** | Find routes whose protection is weak |
-| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of enabled ids (fraction plus bar), Risks (warning pills) |
-| **Lead** | "Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Routes with risks come first." |
+| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of enabled ids, Risks (the route's and its profile's, each with its severity word, most severe first). Routes are ordered by their most severe risk, then by the number of risks, then by name |
+| **Lead** | "Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Risks are the route's and its profile's settings that weaken protection (posture id `CG-POS-028`, the same review as `cigua coverage`); the most severe come first." |
+
+Route risks come from `app.ReviewRoute` and profile risks from
+`app.ReviewProfile` (the built-in default profile when the route names none
+and no profile named `default` is loaded); the console has no risk rules of
+its own. A route on the built-in default profile therefore lists that
+profile's low risks (session assessment off, unreadable media flagged).
 
 States: empty (setup card "No routes yet"); filtered to nothing; no plugin
 list (note above the table: "No CiguaPlugin is listed, so whether measured
@@ -591,7 +610,7 @@ plugins are deployed was not checked.").
 
 | | |
 |---|---|
-| **Layout** | Risk banner "**Risks on this route**" with a list. KPI row of rating counts, including "Not deployed · disabled". Card "Configuration". Card "Detections on this route": Id, Detection, Severity, On this route, Rating, Run by, F1, FPR |
+| **Layout** | Risk box "**Settings that weaken this route**": the route's risks with a command card (`kubectl -n NS edit gatewaypolicy NAME`), then "In profile NAME" with the profile's risks and its own command card (`edit securityprofile NAME`; for the built-in default profile, a note to apply a SecurityProfile named `default` or name one in `spec.profile`). The box is an alert when a risk is medium or worse, a plain card otherwise. KPI row of rating counts, including "Not deployed · disabled". Card "Configuration". Card "Detections on this route": Id, Detection, Severity, On this route, Rating, Run by, F1, FPR |
 | **Edge cases** | An id whose measured plugin is not deployed is marked "measured, not deployed" and counts as a gap; ids for directions the protocols do not carry are left out, with a footnote saying so |
 
 ### 6.13 Inventory & posture `/inventory`
@@ -693,7 +712,7 @@ Probe prompts are never shown or exported.
 |---|---|
 | **Goal** | Know, per detection id, whether quality is proven |
 | **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
-| **Lead** | "Every catalog id, rated from the best Cigua Bench scorecard against the target of F1 ≥ 90% and false-positive rate ≤ 1%. An id without a scorecard is not measured, never covered (ADR-0018)." |
+| **Lead** | "Every catalog id, rated from the best Cigua Bench scorecard against the quality target of its category in `catalog/targets.yaml` (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id without a scorecard is not measured, never covered (ADR-0018)." |
 
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
 (▲, warning), **not measured** (–, neutral, never green), **deterministic**
@@ -702,8 +721,36 @@ Status vocabulary (fixed): **meets target** (✓, success), **below target**
 ### 6.21 Detector `/detectors/{id}`
 
 Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
-(Detector, Suite, F1, Recall, FPR, Target), "Controls it serves", "Profiles"
+(Detector, Suite, F1, Recall, FPR, Target), "Shadow candidates" (only when
+a shadow plugin reports the id), "Controls it serves", "Profiles"
 (Profile, Enabled, Action, Threshold).
+
+The summary says why the id has its status, under the status line:
+
+| Row | Content |
+|---|---|
+| target | The quality target of the id's category, from `catalog/targets.yaml` (the targets `cigua coverage` and Bench use): "recall ≥ 95%, false-positive rate ≤ 2% for sensitive_data". Absent for a deterministic id |
+| why, meets target | "Meets its target with DETECTOR@VERSION on SUITE: F1 x, recall y, false-positive rate z." |
+| why, below target | "Below its target with its best scorecard, DETECTOR@VERSION on SUITE: recall 90% (target ≥ 95%)." Each missed metric with its value and target. When another scorecard meets the target: "D on S meets the target; the status uses the scorecard with the highest F1." |
+| why, not measured | Scorecards without an attack sample for the id: "Scored by D on S, but no suite has an attack sample labeled ID, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`." No scorecard: "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`)." Then "Reported by plugin P; no scorecard measures it for this id yet." when a plugin reports it |
+| why, internal only | "Measured only on suites Cigua wrote itself (seed); no external suite measures this id yet." (`internalSuites` in `catalog/targets.yaml`) |
+| why, deterministic | "Decided by a rule, not a guess: an AgentPolicy authorizes every tool call, so no detector score is needed." |
+
+In Measurements, an internal suite carries a muted "internal" mark; Target
+is "meets", "below" with the missed metrics under it, or "not measured"
+with "no attack sample for this id". Footnote: "Scorecard versions are not
+compared here with the plugin versions that run; `cigua coverage --plugins
+FILE` marks a scorecard for another version as stale." The console does not
+know which plugin versions run, so it does not mark stale scorecards.
+
+Shadow candidates: one line per shadow plugin that reports the id: name,
+"candidate for LIVE", "sees N% of inspections" (`shadowPercent`, 100 when
+unset), and "N disagreements with the live decision, last 7 days", a link to
+`kind:shadow_disagreement detector:NAME since:7d` in the decision log.
+Without the findings store: "disagreements need the findings store", never
+zero. Footnote: counts cover every id the plugin reports; promotion follows
+when the disagreements show no new misses on real traffic; the agreement
+rate is `cigua_shadow_evaluations_total` (ADR-0035).
 
 Empty copy: "No scorecard measures this id. It is not counted as covered
 until one does (`cigua bench run`)." / "No framework control maps to this
@@ -734,6 +781,16 @@ Detection ids (with how many meet target). Not ready or unverified first.
 States: setup card "No plugins listed"; "No plugin matches these filters."
 Edge case: a shadow detector carries a "shadow" pill and "candidate for
 NAME"; it never changes a verdict.
+
+Card "Shadow plugins" (only when one is listed), under the table: Plugin,
+Candidate for ("no live detector named" when `replaces` is empty), Sees
+("N% of inspections"), Disagreements, 7 days (a link to the plugin's
+`shadow_disagreement` decisions; "needs the findings store" without it).
+Each plugin is counted with its own query, since a facet keeps only the top
+values. Footnote: "A disagreement is an inspection where the shadow would
+have chosen another action or fired other ids. Promotion follows when the
+disagreements show no new misses on real traffic; the agreement rate is
+`cigua_shadow_evaluations_total` (ADR-0035)."
 
 ### 6.24 Compliance evidence `/compliance`
 
@@ -889,7 +946,7 @@ when a same-site referrer exists.
 | # | Proposal | Where | Status |
 |---|---|---|---|
 | 1 | Require a reason to deny | Approvals | Built |
-| 2 | No-script confirm step for destructive approvals | Approvals | Built for tools the AgentPolicy classes `privileged` (backlog B40: unclassified tools) |
+| 2 | No-script confirm step for destructive approvals | Approvals | Built for tools the AgentPolicy classes `privileged`; an approval tool with no class is reported as `CG-POS-028` (B40 closed) |
 | 3 | Clear expiry and already-decided messages | Approvals | Built |
 | 4 | Timed reload | Approvals | Built as opt-in watch mode, paused while a call is waiting |
 | 5 | Prefilled commands | Timeline, Alerts, Record | Built, with shell quoting (T174) |
@@ -898,6 +955,18 @@ when a same-site referrer exists.
 | 8 | Stale intel cache warning | Threat intel | Built (over 7 days) |
 | 9 | Collapsible navigation on small screens | Shell | Built (under 1000 px, the existing breakpoint) |
 | 10 | Shared-name handling in global search | Search | Built |
+| 11 | Protection settings and risks per AgentPolicy | Agents, Agent policy | Built (2026-12-07): Protection card, risks with a severity word, the field that fixes each and a command card; the same core review as `cigua coverage` (`CG-POS-028`) |
+| 12 | Route risks from the core review | Routes, Route | Built (2026-12-07): route and profile risks from `app.ReviewRoute` and `app.ReviewProfile`, each with its fix command |
+| 13 | Per-agent coverage | Agent policy | Built (2026-12-07) for tool calls and results under the default profile, with routes on other profiles linked (B250) |
+| 14 | Risky settings on the overview | Overview | Built (2026-12-07) inside the agents line, so the list keeps at most nine lines |
+| 15 | Plain-language "why" for decisions and findings | Record, Activity, CLI | Built (2026-12-07): one presenter (`activity.Explain`) for the record page, the timeline and `--format explain`; approvals list their reasons, but carry no flow facts to explain (B311) |
+| 16 | Why an id is below target or not measured | Detector | Built (2026-12-07): the category target, each missed metric, suites with no attack sample, Cigua-only suites; stale scorecards are not detected here (B312) |
+| 17 | Shadow plugins with disagreement counts | Plugins, Detector | Built (2026-12-07): a 7-day count per shadow plugin, linked to the decision log; needs the findings store |
+| 18 | Feedback queue | — | Deferred (B313): the console has no feedback source |
+| 19 | More facets | Findings, Activity | Built (2026-12-07): indexed fields only (B249) |
+| 20 | Your own saved views | Findings, Activity, alert rules | Built (2026-12-07): `--views-file` and the Helm `views:` value (B253) |
+| 21 | Trends | Campaign, Benchmarks | Built (2026-12-07) for risk over time and Bench history; posture drift is open (B252) |
+| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Data sources or Overview | Waits on a maintainer decision (B306, O1 in the backlog) |
 
 One proposal is still open on the 401 and 404 pages: a "Go back" link when a
 same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,

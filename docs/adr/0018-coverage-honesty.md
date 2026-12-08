@@ -52,3 +52,22 @@ probabilistic detection.
 
 - **Documentation only:** users don't read it at decision time. Rejected.
 - **Hiding detectors below target:** that leaves silent gaps. Rejected.
+
+## Amendment (2026-12-07): settings that weaken protection
+
+A covered id can still be weakened by configuration: an AgentPolicy in flow
+mode `monitor`, a catch-all tool classed `read`, a session id the client
+picks, tool directions that fail open, windowed streaming. These are
+reported as one more posture id, `CG-POS-028`, with a severity per risk,
+what happens, and the field that fixes it.
+
+- The review is written once, in the core (`core/app/protection.go`), over
+  domain types converted from the CRDs. `cigua coverage` and the console's
+  agent and route pages call it; the console keeps no risk rules of its own.
+- An opt-in feature that is off (session assessment) is at most low
+  severity and worded "not assessed", never as a failure.
+- Item 3 says posture findings show up in PolicyReports. For `CG-POS-020`,
+  `CG-POS-021` and `CG-POS-028` this is not built yet: they come from
+  `cigua coverage` and the console only (backlog B308). Guard settings that
+  live in flags (ext_proc mTLS, signed policy, the flow store backend) are
+  not reviewed until the console can read them (B306, open decision O1).

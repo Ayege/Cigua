@@ -20,5 +20,12 @@
 </tr>{{end}}
 </tbody></table></div>
 {{template "export" (list $.Query "plugins" "plugins")}}{{else}}<p class="empty">No plugin matches these filters. <a href="/plugins">Clear all</a></p>{{end}}</div>
+{{if $v.Shadows}}<div class="card"><h2>Shadow plugins <span class="muted small">candidates that run beside the live detector and never change a verdict (ADR-0035)</span></h2>
+<div class="tw" {{template "tw" "Shadow plugins"}}><table><caption class="sr">Shadow plugins and their disagreements with the live decision</caption>
+<thead><tr><th scope="col">Plugin</th><th scope="col">Candidate for</th><th scope="col" class="num">Sees</th><th scope="col" class="num">Disagreements, 7 days</th></tr></thead><tbody>
+{{range $v.Shadows}}<tr><td><strong>{{.Name}}</strong></td><td>{{if .Replaces}}{{.Replaces}}{{else}}<span class="muted">no live detector named</span>{{end}}</td><td class="num">{{.Percent}}% of inspections</td>
+<td class="num">{{if .Counted}}<a href="{{.Href}}">{{.Disagreements}}</a>{{else}}<span class="muted">needs the findings store</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="muted small foot">A disagreement is an inspection where the shadow would have chosen another action or fired other ids. Promotion follows when the disagreements show no new misses on real traffic; the agreement rate is <code>cigua_shadow_evaluations_total</code> (ADR-0035).</p></div>{{end}}
 {{end}}
 {{end}}

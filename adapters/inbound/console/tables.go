@@ -120,7 +120,7 @@ func (v RoutesView) Tables() []ExportTable {
 		p := r.Policy
 		c := func(k string) string { return strconv.Itoa(r.Counts[k]) }
 		t.Rows = append(t.Rows, []string{p.Name, p.Namespace, p.Spec.TargetRef, p.Spec.Profile, cellList(routeProtocols(p)), p.Spec.FailureMode,
-			c(StatusMeets), c(StatusDeterministic), c(StatusBelow), c(StatusUnmeasured), c("not deployed"), c("disabled"), strconv.Itoa(r.OutOfScope), cellList(r.Risks)})
+			c(StatusMeets), c(StatusDeterministic), c(StatusBelow), c(StatusUnmeasured), c("not deployed"), c("disabled"), strconv.Itoa(r.OutOfScope), cellList(r.RiskMessages())})
 	}
 	return []ExportTable{t}
 }
@@ -160,7 +160,7 @@ func (v SupplyView) Tables() []ExportTable {
 
 // Tables implements tabular.
 func (v AgentsView) Tables() []ExportTable {
-	pol := ExportTable{Name: "policies", Header: cols("name namespace agents profile default_action allow require_approval deny require_grant allowed_peers")}
+	pol := ExportTable{Name: "policies", Header: cols("name namespace agents profile default_action allow require_approval deny require_grant allowed_peers risks")}
 	rules := func(rs []v1alpha1.ToolRule) string {
 		out := make([]string, 0, len(rs))
 		for _, r := range rs {
@@ -171,7 +171,7 @@ func (v AgentsView) Tables() []ExportTable {
 	for _, p := range v.Policies {
 		s := p.Spec
 		pol.Rows = append(pol.Rows, []string{p.Name, p.Namespace, cellList(s.Agents), s.Profile, defaultAction(s.DefaultAction), rules(s.Allow), rules(s.RequireApproval), rules(s.Deny),
-			cellBool(s.RequireGrant), cellList(s.AllowedPeers)})
+			cellBool(s.RequireGrant), cellList(s.AllowedPeers), cellList(riskMessages(v.RisksOf(p)))})
 	}
 	prof := ExportTable{Name: "profiles", Header: cols("name namespace default_action rules fail_on allowed_render_domains")}
 	for _, p := range v.Profiles {
