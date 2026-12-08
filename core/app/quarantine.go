@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -24,6 +25,10 @@ type Quarantines struct {
 	Store ports.QuarantineStore
 	// Decisions records quarantines and releases (ADR-0029). Optional.
 	Decisions *DecisionLog
+	// OnError is called with "list" when the shared store cannot be read
+	// (the last list read stands, B80) and with "expire" when an expired
+	// stored entry could not be ended. Optional.
+	OnError func(op string)
 
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
@@ -36,6 +41,9 @@ type Quarantines struct {
 	pending []expiry
 	tried   map[string]time.Time // stored entries: when their expiry was last queued
 	idle    chan struct{}        // set while the worker runs; closed when it stops
+	// lastStored is the last list read from the shared store: a read error
+	// keeps it rather than lifting every stored quarantine (B80).
+	lastStored atomic.Pointer[[]domain.Quarantine]
 }
 
 const (
@@ -159,6 +167,7 @@ func (q *Quarantines) lift(agent string) error {
 
 // Get reports whether an identity is quarantined now. It runs on every
 // guarded request: a map lookup, plus one cached list with a shared store.
+// Until that list was read once, every identity is held (B80).
 func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	if q == nil || agent == "" {
 		return domain.Quarantine{}, false
@@ -173,7 +182,11 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 		return e, true
 	}
 	if store != nil {
-		for _, e := range q.stored(store, now) {
+		es, read := q.stored(store, now)
+		if !read {
+			return domain.Quarantine{Agent: agent, Reason: storeUnread, By: "cigua-guard"}, true
+		}
+		for _, e := range es {
 			if e.Agent == agent {
 				return e, true
 			}
@@ -223,7 +236,8 @@ func (q *Quarantines) List() []domain.Quarantine {
 		}
 	}
 	if store != nil {
-		add(q.stored(store, now))
+		es, _ := q.stored(store, now)
+		add(es)
 	}
 	if src != nil {
 		add(src())
@@ -250,17 +264,30 @@ func (q *Quarantines) sweep(now time.Time) {
 	}
 }
 
+// storeUnread is the reason an agent is held while the guard has not read
+// the shared store's list yet: the kill switch fails closed (B80).
+const storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
+
 // stored returns the live entries of the shared store and queues the expiry
 // of the others. Only what the API stored is the guard's to delete; a
-// resource made by hand is lifted by its owner.
-func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) []domain.Quarantine {
+// resource made by hand is lifted by its owner. When the store cannot be
+// read, the last list read stands (its entries still end on time); read is
+// false when there is none.
+func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []domain.Quarantine, read bool) {
 	ctx, cancel := storeCtx()
 	es, err := store.List(ctx)
 	cancel()
 	if err != nil {
-		return nil
+		q.failed("list")
+		last := q.lastStored.Load()
+		if last == nil {
+			return nil, false
+		}
+		es = *last
+	} else {
+		q.lastStored.Store(&es)
 	}
-	out := make([]domain.Quarantine, 0, len(es))
+	out = make([]domain.Quarantine, 0, len(es))
 	var expired []domain.Quarantine
 	for _, e := range es {
 		switch {
@@ -270,8 +297,8 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) []domai
 			expired = append(expired, e)
 		}
 	}
-	if len(expired) == 0 {
-		return out
+	if err != nil || len(expired) == 0 {
+		return out, true
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -291,7 +318,7 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) []domai
 		}
 		q.tried[e.Agent] = now
 	}
-	return out
+	return out, true
 }
 
 // expiry is an entry seen past its end: in memory (already dropped) or in
@@ -352,12 +379,22 @@ func (q *Quarantines) expire(x expiry) {
 		ctx, cancel := storeCtx()
 		ok, err := x.store.Expire(ctx, x.e.Agent, x.at)
 		cancel()
-		if err != nil || !ok {
+		if err != nil {
+			q.failed("expire")
+			return
+		}
+		if !ok {
 			return
 		}
 	}
 	q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
 		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{"quarantine expired at " + x.e.Until.UTC().Format(time.RFC3339)}})
+}
+
+func (q *Quarantines) failed(op string) {
+	if q.OnError != nil {
+		q.OnError(op)
+	}
 }
 
 // record publishes with a deadline: a sink that does not answer holds an API
