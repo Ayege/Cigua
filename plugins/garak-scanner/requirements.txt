@@ -1,2 +1,2 @@
 # Upstream pin; Dependabot proposes upgrades, CI re-benchmarks them.
-garak==0.17.1
+garak==0.18.0
