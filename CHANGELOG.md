@@ -5,6 +5,49 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (guard streams and limits, 2026-12-10)
+
+- Bytes are read as text the way lenient UTF-8 readers read them, so a body
+  or upload with a few invalid bytes is inspected as text, not only flagged
+  as a part, and an upload of no binary format is inspected as text as well
+  as the part. **Upgrade note:** such bodies may now block where they were
+  flagged (B360).
+- An unknown JSON API's stream skips no structural constant, as its
+  buffered reply does not. Cohere citation sources (`tool_output`,
+  `document`) are tool results, walked strictly and labelled untrusted;
+  provider envelope ids stay skipped. **Upgrade note:** flow control may
+  hold later calls after a Cohere reply that cites tools (B61).
+- A JSON array of Gemini chunks on a route of no known format is read as a
+  stream, so text split over chunks is inspected joined, and the array is
+  bounded like stream events. **Upgrade note:** a redaction there now
+  blocks (B69).
+- A request has one limit, 32 MiB as received and as decoded, on every
+  path: `cigua-guard -max-request-bytes`, `cigua guard --local
+  --max-request-bytes` and chart `guard.maxRequestBytes`. **Upgrade notes:**
+  ext_proc requests over 32 MiB are now refused with 413; encoded requests
+  that decode to up to 32 MiB now pass; the local guard's raw limit rises
+  from 16 to 32 MiB; Envoy's buffer must be at least as large (B317).
+
+### Added (guard streams and limits, 2026-12-10)
+
+- Windowed streaming covers Gemini (`alt=sse`) and Cohere SSE streams and
+  Bedrock event streams; a blocked stream ends with the provider's own
+  stream error. **Upgrade note:** windowed profiles now release tokens
+  early for these providers, with ADR-0031's trade-off (B276).
+
+### Fixed (guard streams and limits, 2026-12-10)
+
+- One large SSE event in small chunks costs linear time (a 1 MiB event:
+  345 ms to 1.8 ms), and the look-back keeps whole events (B68).
+- Duplicate keys are checked by a byte scanner, so a stream event is decoded
+  once (90 to 40 allocations per event; a 200-event stream 2.5 to 0.9 ms),
+  and the guard has one JSON string scanner and one event-stream prelude
+  parser (B66).
+- The token budget and cost count prompt-cache, thinking, tool-use prompt,
+  Ollama and Cohere stream tokens (B67).
+- The stream event cap stays fixed, written as the reply limit in 64-byte
+  events (B65).
+
 ### Security (v1.0 hardening, 2026-12-10)
 
 - Cigua runs under strict `GODEBUG=fips140=only`; `make test-fips-only`
