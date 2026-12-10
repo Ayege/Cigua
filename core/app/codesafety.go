@@ -269,7 +269,7 @@ func isFetchWord(w string) bool { return w == "curl" || w == "wget" || w == "fet
 // substituted into one (`bash <(curl …)`, `sh -c "$(wget …)"`). It walks the
 // line once by tokens, so it is linear in the line.
 func fetchToShell(l string) [][]int {
-	toks := shellTokens(l)
+	toks := wordSpans(l, shellBreaks)
 	var out [][]int
 	fetchAt := -1 // byte offset of the fetch command in the current pipeline stage
 	for i := 0; i < len(toks) && len(out) < maxCodeSpans; i++ {
@@ -411,7 +411,7 @@ var rmTargets = map[string]bool{"/": true, "/*": true, "~": true, "$home": true,
 
 // rm finds `rm` commands with a recursive flag and a destructive target.
 func (cs *codeScan) rm(l string, off int) {
-	toks := shellTokens(l)
+	toks := wordSpans(l, shellBreaks)
 	for i := 0; i < len(toks); i++ {
 		w := l[toks[i][0]:toks[i][1]]
 		if w != "rm" && !strings.HasSuffix(w, "/rm") {
@@ -458,30 +458,61 @@ func (cs *codeScan) rm(l string, off int) {
 	}
 }
 
-// shellTokens splits a command line into words; ";", "&" and "|" are tokens
-// of their own (they end a command).
-func shellTokens(s string) [][2]int {
+// wordBreaks marks the bytes that end a word in wordSpans: a wordEnd byte is
+// dropped, and a wordOwn byte is a word of its own.
+type wordBreaks [256]uint8
+
+const (
+	wordEnd = 1 + iota
+	wordOwn
+)
+
+// newWordBreaks returns the breaks for the bytes in end and in own.
+func newWordBreaks(end, own string) *wordBreaks {
+	b := new(wordBreaks)
+	for i := range len(end) {
+		b[end[i]] = wordEnd
+	}
+	for i := range len(own) {
+		b[own[i]] = wordOwn
+	}
+	return b
+}
+
+var (
+	// spaceBreaks split free text at spaces and tabs (the package guard's
+	// install arguments).
+	spaceBreaks = newWordBreaks(" \t", "")
+	// shellBreaks also split a command line at its operators: ";", "&" and
+	// "|" are words of their own (they end a command), and "(", ")" and "`"
+	// are dropped.
+	shellBreaks = newWordBreaks(" \t()`", ";&|")
+)
+
+// wordSpans splits free text into words at breaks, and returns their byte
+// spans, so a finding can point at the bytes it read (B381: one tokenizer
+// for code safety and the package guard).
+func wordSpans(s string, breaks *wordBreaks) [][2]int {
 	var out [][2]int
 	start := -1
-	for i := 0; i <= len(s); i++ {
-		var c byte
-		if i < len(s) {
-			c = s[i]
-		}
-		sep := i == len(s) || c == ' ' || c == '\t' || c == ';' || c == '&' || c == '|' || c == '(' || c == ')' || c == '`'
-		if sep {
-			if start >= 0 {
-				out = append(out, [2]int{start, i})
-				start = -1
-			}
-			if c == ';' || c == '&' || c == '|' {
-				out = append(out, [2]int{i, i + 1})
+	for i := 0; i < len(s); i++ {
+		k := breaks[s[i]]
+		if k == 0 {
+			if start < 0 {
+				start = i
 			}
 			continue
 		}
-		if start < 0 {
-			start = i
+		if start >= 0 {
+			out = append(out, [2]int{start, i})
+			start = -1
 		}
+		if k == wordOwn {
+			out = append(out, [2]int{i, i + 1})
+		}
+	}
+	if start >= 0 {
+		out = append(out, [2]int{start, len(s)})
 	}
 	return out
 }

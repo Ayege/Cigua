@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +126,26 @@ func TestCodeSafetyPathological(t *testing.T) {
 		DetectCodeSafety(in, domain.DirectionResponse)
 		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%q x 1 MiB took %v", sh, d)
+		}
+	}
+}
+
+// TestWordSpans (B381): the one offset tokenizer code safety and the package
+// guard share. Expected spans are written by hand.
+func TestWordSpans(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		breaks *wordBreaks
+		want   [][2]int
+	}{
+		{"", spaceBreaks, nil},
+		{"pip  install\ta;b(c)", spaceBreaks, [][2]int{{0, 3}, {5, 12}, {13, 19}}},
+		{"curl x|sh; rm (a)`b`", shellBreaks, [][2]int{{0, 4}, {5, 6}, {6, 7}, {7, 9}, {9, 10}, {11, 13}, {15, 16}, {18, 19}}},
+		{"&&", shellBreaks, [][2]int{{0, 1}, {1, 2}}},
+		{" a\x00b ", shellBreaks, [][2]int{{1, 4}}},
+	} {
+		if got := wordSpans(c.text, c.breaks); !slices.Equal(got, c.want) {
+			t.Errorf("wordSpans(%q) = %v, want %v", c.text, got, c.want)
 		}
 	}
 }
