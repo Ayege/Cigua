@@ -193,9 +193,10 @@ func (c *CloudEvents) readTickets(ctx context.Context, cl *http.Client, lk ticke
 		case page == maxTicketPages:
 			return false, fmt.Errorf("more than %d pages of tickets to read", maxTicketPages)
 		}
-		if target, err = sameHost(target, next); err != nil {
-			return false, err
+		if !sameHost(target, next) {
+			return false, errors.New("the next page of tickets is on another host")
 		}
+		target = next
 	}
 }
 
@@ -210,12 +211,10 @@ func nextPage(h http.Header) string {
 	return ""
 }
 
-// sameHost returns next when it has the scheme and host of current.
-func sameHost(current, next string) (string, error) {
+// sameHost reports whether next has the scheme and host of current (a host
+// is case-insensitive; url.Parse lowercases the scheme).
+func sameHost(current, next string) bool {
 	cu, err := url.Parse(current)
 	nu, nerr := url.Parse(next)
-	if err != nil || nerr != nil || nu.Scheme != cu.Scheme || nu.Host != cu.Host {
-		return "", errors.New("the next page of tickets is on another host")
-	}
-	return next, nil
+	return err == nil && nerr == nil && nu.Scheme == cu.Scheme && strings.EqualFold(nu.Host, cu.Host)
 }

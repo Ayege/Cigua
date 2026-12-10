@@ -133,18 +133,20 @@ retried like any failure, so an account that can create but not read never
 opens a ticket: grant read access. Limits:
 - Jira Cloud's search is eventually consistent; a retry comes at least
   30 s after the failed create, which is usually enough.
-- GitHub drops labels when the token has no push access; the lookup then
-  finds nothing, as before this check.
+- GitHub drops the labels, `cigua` included, when the token has no push
+  access; the lookup then finds nothing, and a retried create can open a
+  second issue.
 - GitHub keeps the key in the issue body, not as a label, so the
   repository does not gain a label per ticket (B323). Every attempt of a
   firing carries the firing's time, and the lookup reads the issues
   labelled `cigua` updated since 6 hours before it: a crash during a first
   create followed by more than 6 hours of downtime can open a second
   ticket. More than 1,000 such issues (20 pages) fail the lookup. An issue
-  counts if it is labelled `cigua` and its body carries the key, so keep
-  the label (it needs triage access) to accounts you trust. Issues filed
-  before this change, with the key as a label, are still found, and their
-  `cigua-alert-*` labels can be deleted.
+  counts only if it is labelled `cigua` and its body carries the key.
+  Labelling takes triage access, so only accounts with it can make the
+  channel skip a ticket. Issues filed before this change, with the key as
+  a label, are still found, and their `cigua-alert-*` labels can be
+  deleted.
 
 ## Agent frameworks (API intercept)
 
