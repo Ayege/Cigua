@@ -53,15 +53,15 @@ func (f Files) load() (tls.Certificate, *x509.CertPool, error) {
 	if err != nil {
 		return tls.Certificate{}, nil, fmt.Errorf("load SVID: %w", err)
 	}
-	pool, err := LoadBundle(f.Bundle)
+	pool, err := loadBundle(f.Bundle)
 	if err != nil {
 		return tls.Certificate{}, nil, err
 	}
 	return cert, pool, nil
 }
 
-// LoadBundle reads a PEM trust bundle.
-func LoadBundle(path string) (*x509.CertPool, error) {
+// loadBundle reads a PEM trust bundle.
+func loadBundle(path string) (*x509.CertPool, error) {
 	b, err := os.ReadFile(path) // #nosec G304 -- operator-configured path
 	if err != nil {
 		return nil, fmt.Errorf("load trust bundle: %w", err)
@@ -78,7 +78,7 @@ func LoadBundle(path string) (*x509.CertPool, error) {
 // private CA. The system roots are not used, and the bundle is read again
 // on every handshake, so a rotated CA needs no restart.
 func BundleTLS(path, host string) (*tls.Config, error) {
-	if _, err := LoadBundle(path); err != nil {
+	if _, err := loadBundle(path); err != nil {
 		return nil, err
 	}
 	return &tls.Config{
@@ -88,7 +88,7 @@ func BundleTLS(path, host string) (*tls.Config, error) {
 		// for this handshake, in VerifyConnection.
 		InsecureSkipVerify: true, // #nosec G402 -- full chain and host name verification in VerifyConnection
 		VerifyConnection: func(cs tls.ConnectionState) error {
-			pool, err := LoadBundle(path)
+			pool, err := loadBundle(path)
 			if err != nil {
 				return err
 			}

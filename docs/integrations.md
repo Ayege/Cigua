@@ -37,15 +37,15 @@ loses nothing. `secops.yaml` and `sentinel.yaml` queue on disk but have no
 exporter retry setting: their clients retry on their own.
 
 `tls.yaml` serves the receiver over TLS, so the header and the findings do
-not cross the network in clear (B128). The publishers trust a private CA with
-`guard.sinkCA`, `worker.sinkCA` and `bench.sinkCA` (a Secret or ConfigMap
-key; outside the chart, `CIGUA_SINK_CA_FILE`), check the certificate's chain
-and host name, and re-read the bundle on every new connection. On
-Kubernetes, `kubectl -n cigua-system apply -k deploy/otel/siem` runs the
-collector with TLS always on, its queue on a PersistentVolumeClaim and a
-NetworkPolicy that admits only Cigua's publishers; the
-[SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#on-kubernetes)
-lists the Secrets it needs and the guard's egress rule.
+not cross the network in clear (B128); the publishers trust a private CA with
+`guard.sinkCA`, `worker.sinkCA` and `bench.sinkCA` (outside the chart,
+`CIGUA_SINK_CA_FILE`). On Kubernetes, `kubectl -n cigua-system apply -k
+deploy/otel/siem` runs the collector with TLS always on, its queue on a
+PersistentVolumeClaim and a NetworkPolicy that admits only Cigua's
+publishers. The [SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem)
+says how the publishers check the certificate and, under
+[On Kubernetes](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#on-kubernetes),
+which Secrets the collector needs and the guard's egress rule.
 
 | SIEM | File | Path |
 |---|---|---|

@@ -8,31 +8,11 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 SIEM=https://cigua-siem.cigua.svc:8088/events
 AUTH='{"Authorization":{"secret":"cigua-siem","key":"authorization"}}'
 CA='{"configMap":"cigua-siem-ca","key":"ca.pem"}'
 
-# doc KIND NAME [helm args]: the rendered object, or nothing.
-doc() {
-  local kind=$1 name=$2
-  shift 2
-  helm template t "$C" "$@" | python3 -I -c '
-import sys
-kind, name = sys.argv[1], sys.argv[2]
-for d in sys.stdin.read().split("\n---\n"):
-    if ("\nkind: %s\n" % kind) in ("\n" + d) and ("\n  name: %s\n" % name) in d:
-        print(d)' "$kind" "$name"
-}
-# refused WANT [helm args]: the render fails with WANT in the error.
-refused() {
-  local want=$1 out
-  shift
-  ! out=$(helm template t "$C" "$@" 2>&1) && [[ $out == *"$want"* ]]
-}
-
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 header='name: CIGUA_SINK_HEADER_0
               valueFrom: {secretKeyRef: {name: cigua-siem, key: "authorization"}}'
 named='{name: CIGUA_SINK_HEADERS_ENV, value: "Authorization=CIGUA_SINK_HEADER_0"}'

@@ -6,12 +6,10 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 gid=spiffe://cluster.local/ns/cigua-system/gateway/ai-gateway
 
 guard() { helm template t "$C" -s templates/guard.yaml "$@"; }
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 g=$(guard)
 check "default: plaintext that trusts no peer" '[[ $g == *"- -insecure-extproc-plaintext"* && $g != *"-gateway-id"* ]]'

@@ -36,7 +36,7 @@ spec:
             {{- end }}
             - -intel-interval={{ .Values.intel.interval }}
             {{- end }}
-          {{- $sink := dict "name" "worker" "sink" .Values.worker.sink "headers" .Values.worker.sinkHeaders "ca" .Values.worker.sinkCA }}
+          {{- $sink := dict "root" . "name" "worker" }}
           {{- with include "cigua.sinkEnv" $sink }}
           env: {{- . | nindent 12 }}
           {{- end }}

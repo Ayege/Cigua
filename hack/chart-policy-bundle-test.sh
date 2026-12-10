@@ -7,7 +7,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE' '-----END PUBLIC KEY-----' >"$tmp/key.pub"
@@ -19,8 +19,6 @@ cp -R "$C" "$tmp/c"
 echo 'notes: {{ include "cigua.notesTest" . | toJson }}' >"$tmp/c/templates/notes-test.yaml"
 notes() { helm template t "$tmp/c" -n cigua-system --show-only templates/notes-test.yaml "$@"; }
 
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 render() { helm template t "$C" -n cigua-system "$@" 2>&1; }
 
 out=$(render)
