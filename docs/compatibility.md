@@ -23,9 +23,7 @@ What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
 The `components` job of the `compat` workflow (weekly and on demand) runs
 `hack/e2e/components.sh` for each component at N-1 and N. N is the version
 the other suites pin; N-1 is the newest patch of the previous minor release.
-A version counts as supported once its job has passed. As of 2026-12-10 only
-the OPA rows have run (locally); the cluster rows were checked statically
-(actionlint), because Docker was not available.
+A version counts as supported once its job has passed.
 
 ## API stability
 

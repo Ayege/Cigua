@@ -247,7 +247,7 @@ func TestFromEnvIsOptIn(t *testing.T) {
 	bs, err := FromEnv(env(map[string]string{"CIGUA_CLOUD_GUARDRAILS": "azure, openai, bedrock, modelarmor",
 		"CIGUA_AZURE_CONTENT_SAFETY_ENDPOINT": "https://x", "CIGUA_AZURE_CONTENT_SAFETY_KEY": "k",
 		"CIGUA_OPENAI_MODERATION_KEY": "k", "CIGUA_BEDROCK_GUARDRAIL_ID": "g", "AWS_REGION": "eu-west-1",
-		"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "s",
+		"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret,
 		"CIGUA_MODEL_ARMOR_TEMPLATE": "projects/p/locations/europe-west4/templates/t", "CIGUA_MODEL_ARMOR_TOKEN_FILE": "/var/run/tok"}))
 	if err != nil || len(bs) != 4 {
 		t.Fatalf("all four: %v %v", bs, err)
@@ -264,7 +264,7 @@ func TestFromEnvIsOptIn(t *testing.T) {
 func TestOperatorConfiguredDetections(t *testing.T) {
 	env := func(extra map[string]string) func(string) string {
 		m := map[string]string{"CIGUA_CLOUD_GUARDRAILS": "bedrock,modelarmor", "CIGUA_BEDROCK_GUARDRAIL_ID": "g", "AWS_REGION": "eu-west-1",
-			"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "s",
+			"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret,
 			"CIGUA_MODEL_ARMOR_TEMPLATE": "projects/p/locations/europe-west4/templates/t", "CIGUA_MODEL_ARMOR_TOKEN_FILE": "/var/run/tok"}
 		for k, v := range extra {
 			m[k] = v

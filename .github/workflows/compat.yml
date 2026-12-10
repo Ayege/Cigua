@@ -37,10 +37,9 @@ jobs:
   components:
     # One component at one version (hack/e2e/components.sh). N is the version
     # the other suites pin (gateway-inputs.sh, phase3-admission.sh, go.mod
-    # for OPA, the Argo release the CronWorkflow was validated on); raise it
-    # with them. Istio has no other suite, and N-1 is the newest patch of the
-    # previous minor. Every version was checked against the upstream release
-    # lists on 2026-12-10. Not on pull requests: ten kind clusters.
+    # for OPA, the Argo release the CronWorkflow was validated on): raise it
+    # with them. How N and N-1 are chosen: docs/compatibility.md. Not on pull
+    # requests: ten kind clusters.
     name: ${{ matrix.component }} ${{ matrix.version }} (${{ matrix.n }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

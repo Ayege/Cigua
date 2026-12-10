@@ -102,9 +102,7 @@ func TestVendoredSchemaIsPinned(t *testing.T) {
 	}
 }
 
-// OSCAL 1.1.3 accepts version 4 and 5 UUIDs only, and FIPS 140-only mode
-// refuses the SHA-1 of version 5 (B37). UUIDs are version 4 in layout, with
-// bits from SHA-256, so a report stays reproducible.
+// UUID is reproducible, version 4 in layout and taken from SHA-256 (B37).
 func TestUUIDIsDeterministicV4FromSHA256(t *testing.T) {
 	u := UUID("x")
 	if u != UUID("x") || u == UUID("y") {

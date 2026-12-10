@@ -14,13 +14,14 @@ import (
 	"testing"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/redteam"
 )
 
 // Every red-team API the provider catalog names has a target (ADR-0037).
 func TestCatalogRedteamAPIsBuild(t *testing.T) {
-	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
 	env := &cli.Env{Getenv: func(k string) string { return aws[k] }}
 	for _, p := range catalog.Providers() {
 		if p.Redteam == "" {
@@ -185,7 +186,7 @@ func usageError(t *testing.T, run func(context.Context, *cli.Env, []string) int,
 }
 
 func TestRedteamTargetConfigurationErrorsAreUsageErrors(t *testing.T) {
-	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
 	out := filepath.Join(t.TempDir(), "report.json")
 	cases := []struct {
 		name string
@@ -227,7 +228,7 @@ func TestRedteamTargetConfigurationErrorsAreUsageErrors(t *testing.T) {
 }
 
 func TestRedteamBedrockRegionComesFromTheHostOrTheFlag(t *testing.T) {
-	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	creds := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
 	env := &cli.Env{Getenv: func(k string) string { return creds[k] }}
 	for _, tf := range []targetFlags{
 		{url: "https://bedrock-runtime.eu-west-1.amazonaws.com", api: "bedrock", model: "m"},

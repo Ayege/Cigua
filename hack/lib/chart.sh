@@ -1,7 +1,9 @@
-# Shared helpers for the hack/chart-*-test.sh scripts, which render the chart
-# with helm template and match the output. Source it from the repository root;
-# it sets C (the chart) and fail, and defines functions only. doc needs
-# python3.
+# Shared helpers for scripts that use the Cigua chart: the hack/chart-*-test.sh
+# scripts, which render it with helm template and match the output, and the
+# e2e scripts that install it on kind from images built here (upgrade.sh,
+# components.sh). Source it from the repository root; it sets C (the chart)
+# and fail, and defines functions only. doc needs python3; chart_images and
+# rolled_out need CLUSTER (the kind cluster) and NS (the release namespace).
 C=deploy/helm/cigua
 fail=0
 
@@ -28,3 +30,26 @@ refused() {
   shift
   ! out=$(helm template t "$C" "$@" 2>&1) && [[ $out == *"$want"* ]]
 }
+
+# chart_values TAG prints the helm flags for the images chart_images tagged
+# TAG. plugins.tls=false: the kind cluster has no cert-manager or
+# csi-driver-spiffe (ADR-0046 decision 1, development opt-out); a base chart
+# without the key ignores it.
+chart_values() {
+  echo --set image.repository=docker.io/library/cigua --set image.tag="$1" --set image.pullPolicy=Never \
+    --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag="$1" \
+    --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag="$1" \
+    --set plugins.tls=false
+}
+
+# chart_images DIR TAG builds the images of the source tree DIR as TAG and
+# loads them into the kind cluster CLUSTER.
+chart_images() {
+  docker build -q --target cigua -t "cigua:$2" "$1" >/dev/null
+  docker build -q --target worker -t "cigua-worker:$2" "$1" >/dev/null
+  docker build -q -f "$1/plugins/coraza-detector/Dockerfile" -t "cigua-coraza:$2" "$1" >/dev/null
+  for i in cigua cigua-worker cigua-coraza; do kind load docker-image "$i:$2" --name "$CLUSTER" >/dev/null; done
+}
+
+# rolled_out succeeds when every Deployment in NS has rolled out.
+rolled_out() { for d in $(kubectl -n "$NS" get deploy -o name); do kubectl -n "$NS" rollout status "$d" --timeout=180s >/dev/null || return 1; done; }
