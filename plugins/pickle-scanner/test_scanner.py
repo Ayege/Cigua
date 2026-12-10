@@ -1,3 +1,4 @@
+import base64
 import bz2
 import collections
 import gzip
@@ -333,7 +334,8 @@ class NotScannedTest(unittest.TestCase):
         with limits(MAX_BYTES=64):
             self.assertNotScanned(self.scan({"big.pkl": EVIL + b"\x00" * 100}), "larger than")
             # Content the scanner would not read anyway stays clean at any size,
-            self.assertEqual(self.scan({"weights.safetensors": b"\x10\x00" + b"\x00" * 200}), [])
+            self.assertEqual(self.scan({"weights.safetensors": safetensors(
+                {"w": {"dtype": "U8", "shape": [200], "data_offsets": [0, 200]}}, bytes(200))}), [])
             # and archives are read from disk member by member, so size is no excuse.
             got = self.scan({"model.pt": zip_of({"archive/data.pkl": EVIL + b"\x00" * 100})})
             self.assertIn("critical", [f["severity"] for f in got])
@@ -540,6 +542,67 @@ class StructuralTest(ContentSniffingTest):
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
         self.assertEqual(self.scan("model.onnx", entry(b"weights/model.data")), [])
+
+
+def safetensors(tensors: dict, data: bytes, meta=None, pad: bytes = b"") -> bytes:
+    hdr = dict(tensors)
+    if meta is not None:
+        hdr["__metadata__"] = meta
+    h = json.dumps(hdr).encode() + pad
+    return len(h).to_bytes(8, "little") + h + data
+
+
+F32x2 = {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]}
+
+
+class SafetensorsTest(ContentSniffingTest):
+    """B265: the header must be what a safetensors loader accepts, with every
+    byte after it in exactly one tensor."""
+
+    def test_valid_files_stay_clean(self):
+        two = {"b": {"dtype": "BF16", "shape": [2, 2], "data_offsets": [8, 16]}, "a": F32x2,
+               "empty": {"dtype": "F16", "shape": [0], "data_offsets": [16, 16]}}
+        for data in (safetensors(two, bytes(16)),
+                     safetensors(two, bytes(16), {"format": "pt", "ss_tag_frequency": json.dumps({"x": 1})}, pad=b"    "),
+                     safetensors({}, b""),
+                     safetensors({"q": {"dtype": "F4", "shape": [4], "data_offsets": [0, 2]}}, bytes(2)),
+                     safetensors({"s": {"dtype": "I64", "shape": [], "data_offsets": [0, 8]}}, bytes(8))):
+            self.assertEqual(self.scan("model.safetensors", data), [])
+
+    def test_malformed_headers(self):
+        cases = {
+            "length past the end": (1000).to_bytes(8, "little") + b"{}",
+            "length over the bound": (200_000_000).to_bytes(8, "little") + b"{}",
+            "short file": b"\x02\x00\x00",
+            "not JSON": (4).to_bytes(8, "little") + b"{x:1",
+            "not UTF-8": (4).to_bytes(8, "little") + b'{"\xff"',
+            "not an object": safetensors({}, b"").replace(b"{}", b"[]"),
+            "tensor not an object": safetensors({"w": 5}, b""),
+            "unknown dtype": safetensors({"w": {**F32x2, "dtype": "F33"}}, bytes(8)),
+            "shape and bytes disagree": safetensors({"w": {**F32x2, "shape": [3]}}, bytes(8)),
+            "negative shape": safetensors({"w": {**F32x2, "shape": [-2]}}, bytes(8)),
+            "reversed offsets": safetensors({"w": {**F32x2, "data_offsets": [8, 0]}}, bytes(8)),
+            "gap before": safetensors({"w": {**F32x2, "data_offsets": [4, 12]}}, bytes(12)),
+            "overlap": safetensors({"a": F32x2, "b": {**F32x2, "data_offsets": [4, 12]}}, bytes(12)),
+            "past the end": safetensors({"w": F32x2}, bytes(4)),
+            "trailing pickle": safetensors({"w": F32x2}, bytes(8) + EVIL),
+            "metadata not strings": safetensors({"w": F32x2}, bytes(8), {"format": 1}),
+            "metadata not an object": safetensors({"w": F32x2}, bytes(8), ["pt"]),
+        }
+        for name, data in cases.items():
+            self.assertIn(("CG-SC-001", "high"), self.scan("model.safetensors", data), name)
+        # A renamed safetensors file is found by its header.
+        self.assertIn(("CG-SC-001", "high"), self.scan("weights.data", cases["trailing pickle"]))
+
+    def test_unusual_metadata(self):
+        t = {"w": {"dtype": "U8", "shape": [1], "data_offsets": [0, 1]}}
+        for meta in ({"config": base64.b64encode(EVIL).decode()}, {"config": base64.urlsafe_b64encode(EVIL).decode()},
+                     {"blob": EVIL.decode("latin-1")}, {"chat_template": "{{ lipsum|attr('__glo' ~ 'bals__') }}"}):
+            self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", meta)), [("CG-SC-001", "medium")], meta)
+
+    def test_other_files_are_not_safetensors(self):
+        for name, data in (("blob.bin", (5).to_bytes(8, "little") + b'{"a":1}'), ("notes.txt", b"\x05" + b"\x00" * 7 + b"{}")):
+            self.assertEqual(self.scan(name, data), [], name)
 
 
 TEMPLATE_EVASIONS = (

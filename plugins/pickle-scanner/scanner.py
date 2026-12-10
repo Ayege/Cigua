@@ -22,15 +22,20 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   read as written and with names built from string parts joined
   (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
   ONNX external data that points outside the model directory
+* safetensors headers (any ``.safetensors`` file, or a file whose head reads
+  as one): the length, JSON, dtypes, shapes and offsets the loader checks,
+  every byte after the header in exactly one tensor, and ``__metadata__``
 
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       chat template escape (GGUF or tokenizer JSON)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
-                      ONNX path traversal; not scanned (attributes.not_scanned:
-                      too large, encrypted, unreadable, nested too deep): an
-                      unscanned file fails the gate, it is never read as clean
-  CG-SC-001 medium    unparseable pickle
+                      ONNX path traversal; invalid safetensors header; not
+                      scanned (attributes.not_scanned: too large, encrypted,
+                      unreadable, nested too deep): an unscanned file fails the
+                      gate, it is never read as clean
+  CG-SC-001 medium    unparseable pickle; safetensors metadata holding a pickle
+                      or a Jinja sandbox escape
   CG-SC-009 info      every import found (input for custom Rego rules)
 
 This is a reference implementation. Production deployments should add the
@@ -39,6 +44,7 @@ upstream ModelScan, picklescan and Fickling plugins (see plugins/index.yaml).
 
 from __future__ import annotations
 
+import base64
 import bz2
 import fnmatch
 import io
@@ -358,6 +364,14 @@ TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in r
 MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
+# safetensors (B265): the reference loader's header bound, and each dtype's
+# size in bits.
+SAFETENSORS_MAX_HEADER = 100_000_000
+SAFETENSORS_DTYPES = {"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "F8_E8M0": 8, "F4": 4, "F6_E2M3": 6,
+                      "F6_E3M2": 6, "I16": 16, "U16": 16, "F16": 16, "BF16": 16, "I32": 32, "U32": 32, "F32": 32,
+                      "I64": 64, "U64": 64, "F64": 64, "C64": 64}
+SAFETENSORS_KEYS = re.compile(rb'"(?:dtype|data_offsets|__metadata__)"')
+B64_URLSAFE = str.maketrans("-_", "+/")
 
 
 def model_ext(name: str) -> bool:
@@ -506,8 +520,8 @@ def jinja_normalized(code: str) -> str:
 def template_escape(text) -> str:
     """The first Jinja sandbox escape in a chat template (bytes, or text), or
     "": a listed name as written, or in the template's code once names built
-    from parts are written out (B330). GGUF metadata and tokenizer JSON
-    share it."""
+    from parts are written out (B330). GGUF metadata, tokenizer JSON and
+    safetensors metadata share it."""
     if not isinstance(text, str):
         text = bytes(text).decode("latin-1")
     esc = TEMPLATE_ESCAPE.search(text)
@@ -727,6 +741,85 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
     return out
 
 
+def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
+    """What is wrong with a safetensors header, as (malformed, unusual): the
+    reason the reference loader refuses it, or why its __metadata__ is unusual
+    for weights. buffer is the byte count after the header: every byte of it
+    must be in exactly one tensor, so nothing else (a pickle, an archive) can
+    ride along."""
+    try:
+        doc = json.loads(header.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return "the header is not UTF-8 JSON", ""
+    if not isinstance(doc, dict) or not header.startswith(b"{"):
+        return "the header is not a JSON object", ""
+    meta = doc.pop("__metadata__", {})
+    if not isinstance(meta, dict) or not all(isinstance(v, str) for v in meta.values()):
+        return "__metadata__ is not a map of strings", ""
+    spans = []
+    for name, t in doc.items():
+        t = t if isinstance(t, dict) else {}
+        shape, offsets, bits = t.get("shape"), t.get("data_offsets"), SAFETENSORS_DTYPES.get(t.get("dtype"))
+        if not bits or not sizes(shape) or not sizes(offsets) or len(offsets) != 2 or offsets[0] > offsets[1]:
+            return f"tensor {name[:64]!r} is not a dtype, shape and data_offsets entry", ""
+        size = bits
+        for d in shape:
+            size *= d
+        if size % 8 or size // 8 != offsets[1] - offsets[0]:
+            return f"tensor {name[:64]!r}: dtype and shape do not match its byte range", ""
+        spans.append(offsets)
+    end = 0
+    for begin, stop in sorted(spans):
+        if begin != end:
+            return ("tensors overlap" if begin < end else "bytes between tensors belong to none"), ""
+        end = stop
+    if end != buffer:
+        return ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file"), ""
+    for key, v in meta.items():
+        if looks_like_pickle(v[:2].encode("latin-1", "replace"), False) or looks_like_pickle(b64_head(v), False):
+            return "", f"__metadata__ {key[:64]!r} holds a pickle"
+        if template_escape(v):
+            return "", f"__metadata__ {key[:64]!r} holds a Jinja sandbox escape"
+    return "", ""
+
+
+def sizes(v) -> bool:
+    """Whether v is a JSON list of non-negative integers (true and false are not)."""
+    return isinstance(v, list) and all(type(x) is int and x >= 0 for x in v)
+
+
+def b64_head(v: str) -> bytes:
+    """The first bytes of v read as base64 (standard or URL-safe), or b""."""
+    try:
+        return base64.b64decode(v[:8].translate(B64_URLSAFE), validate=True)
+    except ValueError:
+        return b""
+
+
+def safetensors_findings(path: str, f, size: int, head: bytes) -> list[dict]:
+    """B265: a .safetensors file, or any file whose head reads as a
+    safetensors header (a length, then a JSON object with tensor keys), is
+    checked as the loader would check it. Only the header is read."""
+    n = int.from_bytes(head[:8], "little") if len(head) >= 8 else -1
+    if not path.lower().endswith(".safetensors") and not (
+            2 <= n <= SAFETENSORS_MAX_HEADER and head[8:9] == b"{" and SAFETENSORS_KEYS.search(head, 8)):
+        return []
+    if n < 0 or n > SAFETENSORS_MAX_HEADER or 8 + n > size:
+        malformed, unusual = f"the header length ({max(n, 0)} bytes) is out of range", ""
+    else:
+        f.seek(8)
+        malformed, unusual = safetensors_problem(f.read(n), size - 8 - n)
+    if malformed:
+        return [{"detection_id": "CG-SC-001", "severity": "high", "location": path, "evidence": malformed[:120],
+                 "message": "safetensors header is invalid: the loader refuses the file, and bytes outside "
+                            "its tensors can carry another format"}]
+    if unusual:
+        return [{"detection_id": "CG-SC-001", "severity": "medium", "location": path, "evidence": unusual[:120],
+                 "message": "safetensors metadata is unusual for weights: "
+                            "a tool that reads the metadata may run what it holds"}]
+    return []
+
+
 def scan_file(path: str) -> list[dict]:
     try:
         st = os.lstat(path)
@@ -738,38 +831,43 @@ def scan_file(path: str) -> list[dict]:
     try:
         with open(path, "rb") as f:
             head = f.read(512)
-            # Archives are opened from disk and read member by member (each
-            # bounded), so the size of the file does not matter.
-            if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (legacy_ok and zipfile.is_zipfile(path)):
-                try:
-                    with zipfile.ZipFile(path) as z:
-                        return scan_zip(path, path, z, 0, "")
-                except Exception as exc:
-                    return [not_scanned(path, f"zip archive could not be opened ({type(exc).__name__})")]
-            if len(head) > 262 and head[257:262] == b"ustar":
-                try:
-                    with tarfile.open(path) as t:
-                        return scan_tar(path, path, t, 0, "")
-                except Exception as exc:
-                    return [not_scanned(path, f"tar archive could not be opened ({type(exc).__name__})")]
-            is_stream = unwrap(head)[0] is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"
-            if is_stream or head[:6] == b"\x93NUMPY" or looks_like_pickle(head, legacy_ok):
-                if st.st_size > MAX_BYTES:  # this path reads the whole file into memory
-                    return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
-                f.seek(0)
-                return scan_bytes(path, path, f.read(), legacy_ok)
-            if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json")):
-                # Any size: a Keras config padded past a cap would otherwise
-                # be skipped. Large JSON without "class_name" (tokenizers)
-                # costs two literal searches ("class_name", "chat_template"),
-                # each about half a second per GiB.
-                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
-                    return structural(path, path, m)
-            if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
-                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
-                    return findings_for(path, m, strict=False, named_only=True)
+            return safetensors_findings(path, f, st.st_size, head) + scan_open_file(path, f, head, st.st_size, legacy_ok)
     except OSError as exc:
         return [not_scanned(path, f"could not be read ({exc.strerror or type(exc).__name__})")]
+
+
+def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> list[dict]:
+    """scan_file's checks on an open regular file; head is its first 512 bytes."""
+    # Archives are opened from disk and read member by member (each
+    # bounded), so the size of the file does not matter.
+    if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (legacy_ok and zipfile.is_zipfile(path)):
+        try:
+            with zipfile.ZipFile(path) as z:
+                return scan_zip(path, path, z, 0, "")
+        except Exception as exc:
+            return [not_scanned(path, f"zip archive could not be opened ({type(exc).__name__})")]
+    if len(head) > 262 and head[257:262] == b"ustar":
+        try:
+            with tarfile.open(path) as t:
+                return scan_tar(path, path, t, 0, "")
+        except Exception as exc:
+            return [not_scanned(path, f"tar archive could not be opened ({type(exc).__name__})")]
+    is_stream = unwrap(head)[0] is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"
+    if is_stream or head[:6] == b"\x93NUMPY" or looks_like_pickle(head, legacy_ok):
+        if size > MAX_BYTES:  # this path reads the whole file into memory
+            return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
+        f.seek(0)
+        return scan_bytes(path, path, f.read(), legacy_ok)
+    if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json")):
+        # Any size: a Keras config padded past a cap would otherwise
+        # be skipped. Large JSON without "class_name" (tokenizers)
+        # costs two literal searches ("class_name", "chat_template"),
+        # each about half a second per GiB.
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
+            return structural(path, path, m)
+    if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            return findings_for(path, m, strict=False, named_only=True)
     return []
 
 
