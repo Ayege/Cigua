@@ -1880,9 +1880,17 @@ func newStream(f Format) *stream {
 		sigs: map[string]*strings.Builder{}}
 }
 
-// maxStreamEvents bounds the events of one response. No model stream comes
-// near it (one event per output token at most); the work is per event.
-const maxStreamEvents = 1 << 17
+// maxStreamEvents bounds the events of one response: the reply limit at its
+// default (8 MiB) in events of minEventBytes, 131,072. It is a bound on the
+// guard's work, which has a cost per event whatever its size, not a policy
+// choice, so a profile cannot change it (B65). No model stream comes near
+// it: a token event with its envelope is larger than 64 bytes in every
+// provider format, so a real stream reaches the byte limit first. Empty
+// events and frames count, since each is read and dispatched too.
+const (
+	minEventBytes   = 64
+	maxStreamEvents = defaultMaxBytes / minEventBytes
+)
 
 var errStreamEvents = errors.New("more than " + strconv.Itoa(maxStreamEvents) + " events in one stream")
 

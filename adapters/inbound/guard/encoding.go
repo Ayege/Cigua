@@ -34,9 +34,12 @@ type DecodeLimits struct {
 	RatioFloor int64
 }
 
+// defaultMaxBytes is DecodeLimits.MaxBytes when none is set.
+const defaultMaxBytes = 8 << 20
+
 func (l DecodeLimits) withDefaults() DecodeLimits {
 	if l.MaxBytes <= 0 {
-		l.MaxBytes = 8 << 20
+		l.MaxBytes = defaultMaxBytes
 	}
 	if l.MaxRatio <= 0 {
 		l.MaxRatio = 100

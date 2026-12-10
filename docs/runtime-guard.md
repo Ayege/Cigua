@@ -418,7 +418,12 @@ spec:
   (8 MiB by default): a longer stream ends with the protocol's error event,
   recorded as a 502, and so does an event the guard cannot read, such as
   one that repeats a key.
-- In both modes a reply of more than 131,072 events is refused.
+- In both modes a reply of more than 131,072 events is refused with 502:
+  the reply limit (8 MiB) in events of 64 bytes. Every token event a
+  provider sends is larger, so a real stream reaches the byte limit first.
+  The cap bounds the guard's work, which has a cost per event whatever its
+  size, so it is fixed rather than a profile setting, and empty events and
+  frames count (B65).
 
 Windowed applies to Chat Completions, Open Responses and Anthropic Messages
 streams that are identity-encoded. MCP, A2A and encoded streams stay
