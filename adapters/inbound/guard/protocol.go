@@ -1504,9 +1504,13 @@ func parseResponse(f Format, body []byte) (*parsed, error) {
 	if err != nil {
 		return nil, err
 	}
-	if chunks, ok := doc.([]any); ok && f == FormatGemini {
+	if chunks, ok := doc.([]any); ok && (f == FormatGemini || strictFormat(f) && geminiChunks(chunks)) {
 		// streamGenerateContent without alt=sse: one array of stream chunks,
-		// whose text the client joins.
+		// whose text the client joins. On a route of no known format the
+		// chunks' shape says so, as each event's does in an SSE stream (B69).
+		if len(chunks) > maxStreamEvents {
+			return nil, errStreamEvents
+		}
 		s := newStream(f)
 		for _, c := range chunks {
 			s.event(c)
@@ -1516,6 +1520,18 @@ func parseResponse(f Format, body []byte) (*parsed, error) {
 	p.doc = doc
 	p.responseDoc(doc)
 	return p, p.ambiguousArgs()
+}
+
+// geminiChunks reports an array of Gemini stream chunks: objects with
+// candidates, prompt feedback or usage, none of them JSON-RPC.
+func geminiChunks(a []any) bool {
+	for _, e := range a {
+		m := obj(e)
+		if m == nil || hasMember(m, jsonrpcMember) || m["candidates"] == nil && m["promptFeedback"] == nil && m["usageMetadata"] == nil {
+			return false
+		}
+	}
+	return len(a) > 0
 }
 
 // responseDoc inspects one decoded response document (also one stream event).

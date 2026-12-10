@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -267,6 +268,30 @@ func TestGeminiArrayStreamIsReadAsStream(t *testing.T) {
 	out = e.Response(context.Background(), Meta{Path: path}, FormatGemini, "application/json", []byte(call))
 	if out.Action != domain.ActionBlock || !strings.Contains(strings.Join(out.Reasons, " "), "delete_users is denied") {
 		t.Fatalf("function call in a chunk must be decided: %v %v", out.Action, out.Reasons)
+	}
+
+	// On a route of no known format (a gateway path that hides the Gemini
+	// one) the chunks' shape says stream, as it does for SSE events: a key
+	// split over two chunks is read joined (B69). An array of other objects
+	// is still a list of values.
+	const key = "AKIAIOSFODNN7EXAMPLE"
+	for _, c := range []struct {
+		body   string
+		joined bool
+	}{
+		{"[" + chunk(key[:8], 2) + "," + chunk(key[8:], 5) + "]", true},
+		{`[{"name":"` + key[:8] + `"},{"name":"` + key[8:] + `"}]`, false},
+		{`[{"jsonrpc":"2.0","id":1,"result":{},"candidates":"` + key[:8] + `"},{"jsonrpc":"2.0","id":2,"result":{},"candidates":"` + key[8:] + `"}]`, false},
+	} {
+		e, rd := newEngine(t)
+		out := e.Response(context.Background(), Meta{Path: "/llm/gemini"}, FormatJSON, "application/json", []byte(c.body))
+		if rd.saw(key, false) != c.joined || out.Stream != c.joined {
+			t.Errorf("JSON route %s: joined=%v stream=%v, want %v (seen %q)", c.body, rd.saw(key, false), out.Stream, c.joined, rd.seen)
+		}
+	}
+	tooMany := "[" + strings.Repeat(`{"candidates":[]},`, maxStreamEvents) + `{"candidates":[]}]`
+	if _, err := parseResponse(FormatGemini, []byte(tooMany)); !errors.Is(err, errStreamEvents) {
+		t.Fatalf("an array of more chunks than a stream may have events: %v", err)
 	}
 
 	// One document (generateContent) is not a stream and is still rewritten.
