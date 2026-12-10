@@ -68,12 +68,20 @@ func hungDetector(t *testing.T) (*GRPCDetectors, *hung) {
 		t.Fatal(err)
 	}
 	t.Cleanup(g.Close)
-	g.health.DegradeAfter = 2
+	g.health.DegradeAfter, g.health.AliveWithin = 2, 50*time.Millisecond
 	return g, srv
 }
 
-// A plugin that runs into the detector deadline every time is degraded, so
-// requests stop waiting the full deadline for it.
+// waitDegraded waits until the liveness check that the timeouts started has
+// degraded the plugin (B226).
+func waitDegraded(t *testing.T, g *GRPCDetectors, name string) {
+	t.Helper()
+	waitUntil(t, name+" to be degraded", func() bool { d := g.Degraded(); return len(d) == 1 && d[0] == name })
+}
+
+// A plugin that runs into the detector deadline every time, and does not
+// answer the liveness check either, is degraded, so requests stop waiting
+// the full deadline for it.
 func TestHungPluginDegradesOnItsDeadline(t *testing.T) {
 	g, srv := hungDetector(t)
 	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
@@ -85,16 +93,82 @@ func TestHungPluginDegradesOnItsDeadline(t *testing.T) {
 			t.Fatalf("call %d: want a deadline error, got %v", i, err)
 		}
 	}
-	if d := g.Degraded(); len(d) != 1 || d[0] != "h" {
-		t.Fatalf("two deadline failures in a row left the plugin healthy: degraded=%v", d)
-	}
+	waitDegraded(t, g, "h")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if _, err := g.Detect(ctx, "h", c); !errors.Is(err, ErrDegraded) {
 		t.Fatalf("a degraded plugin must fail at once: %v", err)
 	}
-	if n := len(srv.entered); n != 2 {
-		t.Fatalf("%d calls reached the plugin, want 2", n)
+	if n := len(srv.entered); n != 3 {
+		t.Fatalf("%d calls reached the plugin, want 3 (two timeouts and the liveness check)", n)
+	}
+}
+
+// slow answers every call after delay: a plugin short of CPU, not a hung one.
+type slow struct {
+	hung
+	delay time.Duration
+}
+
+func (s *slow) Detect(ctx context.Context, _ *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	s.entered <- struct{}{}
+	select {
+	case <-time.After(s.delay):
+		return &pluginv1.DetectResponse{}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// B226: load that slows a plugin past the detector deadline on small inputs
+// does not degrade it. Any caller can add load, and a degraded plugin is
+// skipped for every caller until a probe, so on a fail-open route that would
+// be a bypass for everyone. After DegradeAfter timeouts the guard checks
+// whether the plugin answers a few bytes within AliveWithin; this one does,
+// so it stays in the path.
+func TestLoadDoesNotDegradeAPlugin(t *testing.T) {
+	srv := &slow{hung: hung{entered: make(chan struct{}, 16)}, delay: 100 * time.Millisecond}
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, srv) })
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{{Name: "s", Endpoint: addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	g.health.DegradeAfter = 2
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	for i := range 2 {
+		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 10*time.Millisecond)
+		_, err := g.Detect(ctx, "s", c)
+		cancel()
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("call %d: want a deadline error, got %v", i, err)
+		}
+	}
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("timeouts of a slow plugin degraded it at once: %v", d)
+	}
+	waitUntil(t, "the liveness check to end", func() bool { return !g.health.checking("s") })
+	if d := g.Degraded(); len(d) != 0 {
+		t.Fatalf("a plugin that answered the liveness check was degraded: %v", d)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := g.Detect(ctx, "s", c); err != nil {
+		t.Fatalf("a slow plugin must still be called: %v", err)
+	}
+	if n := len(srv.entered); n != 4 {
+		t.Fatalf("%d calls reached the plugin, want 4 (two timeouts, the liveness check, one more)", n)
+	}
+}
+
+// waitUntil polls cond until it holds, failing after a minute: the bound
+// only ends a broken test, it is not a timing assumption.
+func waitUntil(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); !cond(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
 	}
 }
 
@@ -114,7 +188,7 @@ func (lateClient) Detect(ctx context.Context, _ *pluginv1.DetectRequest, _ ...gr
 func TestReplyAfterDeadlineIsATimeout(t *testing.T) {
 	g := &GRPCDetectors{
 		set:    &pluginSet[pluginv1.DetectorClient, ports.DetectorRef]{clients: map[string]pluginv1.DetectorClient{"late": lateClient{}}, stop: make(chan struct{})},
-		health: health{DegradeAfter: 2},
+		health: health{DegradeAfter: 2, AliveWithin: 20 * time.Millisecond},
 	}
 	c := domain.Content{Direction: domain.DirectionToolCall, Body: []byte("x")}
 	for i := 0; i < 2; i++ {
@@ -125,9 +199,7 @@ func TestReplyAfterDeadlineIsATimeout(t *testing.T) {
 			t.Fatalf("call %d: a reply after the deadline must be a deadline error, got %v", i, err)
 		}
 	}
-	if d := g.Degraded(); len(d) != 1 || d[0] != "late" {
-		t.Fatalf("late replies left the plugin healthy: degraded=%v", d)
-	}
+	waitDegraded(t, g, "late") // the liveness check is answered late too
 }
 
 // A call the caller cancelled (the client went away) says nothing about the
@@ -198,9 +270,9 @@ func TestPluginHealthCountsPerCause(t *testing.T) {
 	if len(h.degraded()) != 0 {
 		t.Fatal("eight failures of four causes, none three times, degraded the plugin")
 	}
-	h.record("p", causeTimeout)
+	h.record("p", causeError)
 	if d := h.degraded(); len(d) != 1 || d[0] != "p" {
-		t.Fatalf("the third timeout since the last success must degrade: %v", d)
+		t.Fatalf("the third error since the last success must degrade: %v", d)
 	}
 
 	h = &health{DegradeAfter: 3}
@@ -219,9 +291,39 @@ func TestPluginHealthCountsPerCause(t *testing.T) {
 	if len(h.degraded()) != 0 {
 		t.Fatal("a success must reset the counts")
 	}
-	h.record("p", causeTimeout)
+	if !h.record("p", causeTimeout) || len(h.degraded()) != 0 {
+		t.Fatal("the third timeout after the success must start a liveness check, not degrade")
+	}
+	if h.record("p", causeTimeout) {
+		t.Fatal("a second check started while one runs")
+	}
+	h.alive("p", false)
 	if len(h.degraded()) != 1 {
-		t.Fatal("three timeouts after the success must degrade")
+		t.Fatal("timeouts and no answer to the liveness check must degrade")
+	}
+}
+
+// B226: the liveness check decides what timeouts do. An answer restarts the
+// timeout count, so a slow plugin is never degraded by them; no answer
+// degrades it, unless a success came in while the check ran.
+func TestLivenessCheckDecidesTimeouts(t *testing.T) {
+	h := &health{DegradeAfter: 2}
+	for round := range 3 {
+		h.record("p", causeTimeout)
+		if !h.record("p", causeTimeout) {
+			t.Fatalf("round %d: the second timeout must start a check", round)
+		}
+		h.alive("p", true)
+		if len(h.degraded()) != 0 || h.checking("p") {
+			t.Fatalf("round %d: an answered check degraded the plugin or kept running", round)
+		}
+	}
+	h.record("p", causeTimeout)
+	h.record("p", causeTimeout)
+	h.record("p", causeNone) // a call succeeds while the check runs
+	h.alive("p", false)
+	if len(h.degraded()) != 0 {
+		t.Fatal("a success during the check must keep the plugin")
 	}
 }
 
@@ -236,7 +338,7 @@ func TestOversizedTimeoutsDoNotDegrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(g.Close)
-	g.health.DegradeAfter = 2
+	g.health.DegradeAfter, g.health.AliveWithin = 2, 50*time.Millisecond
 	call := func(body string) error {
 		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 20*time.Millisecond)
 		defer cancel()
@@ -257,9 +359,7 @@ func TestOversizedTimeoutsDoNotDegrade(t *testing.T) {
 	for range 2 {
 		_ = call("12345678") // 8 bytes: within the budget
 	}
-	if d := g.Degraded(); len(d) != 1 || d[0] != "h" {
-		t.Fatalf("timeouts within the budget must still degrade: %v", d)
-	}
+	waitDegraded(t, g, "h") // and no answer to the liveness check
 }
 
 // An uninspected report is about the input (ADR-0046): it neither counts
@@ -331,7 +431,7 @@ func TestDescribeDeclaresTheInputBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(g.Close)
-	g.health.DegradeAfter = 2
+	g.health.DegradeAfter, g.health.AliveWithin = 2, 50*time.Millisecond
 	call := func(body string) {
 		ctx, cancel := ports.WithDetectorDeadline(context.Background(), 20*time.Millisecond)
 		defer cancel()
@@ -345,9 +445,7 @@ func TestDescribeDeclaresTheInputBudget(t *testing.T) {
 	}
 	call("12345678")
 	call("12345678")
-	if d := g.Degraded(); len(d) != 1 {
-		t.Fatalf("timeouts within the declared budget must degrade: %v", d)
-	}
+	waitDegraded(t, g, "h")
 }
 
 // hungBudget is hung with an input budget in Describe.

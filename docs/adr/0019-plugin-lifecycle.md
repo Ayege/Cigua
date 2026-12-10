@@ -41,7 +41,16 @@ moving dependencies of uneven quality.
      (`ports.WithDetectorDeadline`, cause `ports.ErrDetectorDeadline`), and
      a deadline of the caller's that ends first (a request deadline, or a
      `cigua bench` timeout, which sets no detector deadline) neither counts
-     nor resets.
+     nor resets. Since 2026-12-10 (B226) timeouts degrade a plugin only when
+     it is hung, not when it is slow: the fifth timeout starts a liveness
+     check, a call with a few bytes and 10 s to answer (`AliveWithin`). An
+     answer, an error status included, restarts the timeout count; no answer
+     degrades the plugin. Load slows a plugin on small inputs too, any caller
+     can add load, and a degraded plugin is skipped for every caller until a
+     probe, so on a fail-open route a load spike would have switched
+     detection off for everyone for up to 30 s after it ended. The cost: a
+     hung plugin degrades up to 10 s later, and requests in that span wait
+     the detector deadline, as before degradation.
 4. **Thin adapters, pushed upstream:**
    - Adapters stay under about 300 lines and hold no detection logic.
    - Cigua offers each upstream project a native implementation of the

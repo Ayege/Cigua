@@ -151,11 +151,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 		Attributes:       c.Attributes,
 		ReadsCoverage:    true, // checked_ids and uninspected are read (ADR-0046)
 	})
-	// A reply that raced the deadline (a plugin that gave up at its own
-	// deadline and answered empty) is a timeout, not a clean result.
-	if dl, ok := ctx.Deadline(); err == nil && ok && !time.Now().Before(dl) {
-		err = status.Error(codes.DeadlineExceeded, "detector answered at or after its deadline")
-	}
+	err = lateIsTimeout(ctx, err)
 	ref := g.ref(name)
 	var out ports.DetectResult
 	if err == nil {
@@ -176,12 +172,48 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 		case err == nil && len(out.Uninspected) > 0:
 			cause = causeInput
 		}
-		g.health.record(name, cause)
+		if g.health.record(name, cause) {
+			// The check outlives this call, which has run out of time.
+			go g.checkAlive(context.WithoutCancel(ctx), cl, ref)
+		}
 	}
 	if err != nil {
 		return ports.DetectResult{}, err
 	}
 	return out, nil
+}
+
+// livenessText is what a liveness check sends.
+const livenessText = "cigua liveness check"
+
+// checkAlive asks a plugin whose calls keep running into the detector
+// deadline for an answer to a few bytes within AliveWithin (B226). Any
+// answer in time, an error status too, says the plugin is slow, not hung.
+func (g *GRPCDetectors) checkAlive(ctx context.Context, cl pluginv1.DetectorClient, ref ports.DetectorRef) {
+	dir := domain.DirectionPrompt
+	if len(ref.Directions) > 0 {
+		dir = ref.Directions[0]
+	}
+	ctx, cancel := context.WithTimeout(ctx, g.health.aliveWithin())
+	defer cancel()
+	_, err := cl.Detect(ctx, &pluginv1.DetectRequest{RequestId: "cigua-liveness-check", Direction: DirectionToProto(dir),
+		Protocol: pluginv1.Protocol_PROTOCOL_LLM_CHAT, Content: []byte(livenessText), ReadsCoverage: true})
+	switch status.Code(lateIsTimeout(ctx, err)) {
+	case codes.DeadlineExceeded, codes.Unavailable, codes.Canceled:
+		g.health.alive(ref.Name, false)
+	default:
+		g.health.alive(ref.Name, true)
+	}
+}
+
+// lateIsTimeout turns a reply that raced the deadline (a plugin that gave
+// up at its own deadline and answered empty) into a timeout: it is not a
+// clean result.
+func lateIsTimeout(ctx context.Context, err error) error {
+	if dl, ok := ctx.Deadline(); err == nil && ok && !time.Now().Before(dl) {
+		return status.Error(codes.DeadlineExceeded, "detector answered at or after its deadline")
+	}
+	return err
 }
 
 // maxMessageBytes caps a detection message from a plugin (ADR-0046).

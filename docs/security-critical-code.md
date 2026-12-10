@@ -379,7 +379,9 @@ Tests: `make policy-test` (`admission_test.rego`), `core/app/admit_test.go`,
   larger than the plugin's input budget (the `max_input_bytes` it declares,
   or `maxInputBytes`; default 64 KiB, B226), a refusal of the input and an
   uninspected reply do not count: a client cannot degrade a plugin for
-  everyone by choosing its input (B181).
+  everyone by choosing its input (B181). Nor by loading it: timeouts degrade
+  a plugin only when it also fails a liveness check, a call with a few bytes
+  and 10 s to answer (B226, `health.alive`, `GRPCDetectors.checkAlive`).
 
 Tests: `plugins/ml-detectors/test_detector.py` (`test_windows_cover_all`,
 `test_dense_window_is_split_to_the_token_budget`,
@@ -387,7 +389,8 @@ Tests: `plugins/ml-detectors/test_detector.py` (`test_windows_cover_all`,
 `plugins/coraza-detector/detector/limits_test.go` (`TestArgumentsLimit`,
 `TestArgumentsLimitReportsUninspected`, `TestRule200005FailsTheCall`),
 `adapters/outbound/pluginrt` (`TestPluginHealthCountsPerCause`,
-`TestOversizedTimeoutsDoNotDegrade`, `TestUninspectedRepliesDoNotDegrade`,
+`TestLoadDoesNotDegradeAPlugin`, `TestLivenessCheckDecidesTimeouts`,
+`TestHungPluginDegradesOnItsDeadline`, `TestOversizedTimeoutsDoNotDegrade`, `TestUninspectedRepliesDoNotDegrade`,
 `TestDescribeDeclaresTheInputBudget`, `TestDetectReportsCoverageGaps`,
 `TestPluginMutualTLSPinsTheIdentity`, `TestPlaintextOnlyOnLoopback`,
 `TestLoadConfigTransport`), `core/app/gaps_test.go`,

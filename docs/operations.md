@@ -184,6 +184,14 @@ stays memory.
      deadline: a request deadline, or a `cigua bench --timeout` shorter
      than the plugin's latency (B85).
 
+   Timeouts degrade a plugin only when it is hung (B226): the fifth one
+   starts a liveness check, a call with a few bytes (`cigua liveness check`,
+   request id `cigua-liveness-check`) and 10 s to answer. A plugin that
+   answers is slow, not hung, and stays in the path; its timed-out calls
+   still fail and get the failure mode. A plugin that answers nothing is
+   degraded. So a degraded plugin after timeouts is hung or more than 10 s
+   behind: look at its CPU and its logs, not at the traffic.
+
    Set `maxInputBytes` to the size the plugin answers within the detector
    deadline (measure it with `cigua bench`). Those calls still fail, and
    the failure mode applies to them.
