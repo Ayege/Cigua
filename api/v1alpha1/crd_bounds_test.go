@@ -358,3 +358,33 @@ func TestCRDCampaignGateFieldsAreBounded(t *testing.T) {
 		t.Fatalf("refusalStatuses: %v, want at most maxItems statuses from 400 to 499", rs)
 	}
 }
+
+// TestCRDFailureModesRules (B426): the API server refuses a failureModes key
+// that is not one of the four directions, spelled as the domain spells them,
+// and a value other than open or closed. ToDomain refuses the same, so the
+// file loaders agree (TestSecurityProfileFailureModes).
+func TestCRDFailureModesRules(t *testing.T) {
+	fm := child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "failureModes")
+	if n, _ := fm["maxProperties"].(float64); int(n) != len(domain.Directions()) {
+		t.Fatalf("maxProperties %v, want %d", fm["maxProperties"], len(domain.Directions()))
+	}
+	quoted := func(dirs []domain.Direction) string {
+		q := make([]string, len(dirs))
+		for i, d := range dirs {
+			q[i] = "'" + string(d) + "'"
+		}
+		return strings.Join(q, ", ")
+	}
+	want := []string{
+		"self.all(k, k in [" + quoted(domain.Directions()) + "])",
+		"self.all(k, self[k] in ['" + string(domain.FailOpen) + "', '" + string(domain.FailClosed) + "'])",
+	}
+	rules, _ := fm["x-kubernetes-validations"].([]any)
+	var got []string
+	for _, r := range rules {
+		got = append(got, r.(map[string]any)["rule"].(string))
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("failureModes rules:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+}

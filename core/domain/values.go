@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -84,6 +85,15 @@ const (
 	DirectionToolCall   Direction = "TOOL_CALL"
 	DirectionToolResult Direction = "TOOL_RESULT"
 )
+
+// Directions returns the four directions, in the order of an exchange.
+func Directions() []Direction {
+	return []Direction{DirectionPrompt, DirectionResponse, DirectionToolCall, DirectionToolResult}
+}
+
+// Valid reports whether d is one of the four directions, spelled exactly
+// (upper case).
+func (d Direction) Valid() bool { return slices.Contains(Directions(), d) }
 
 // Protocol is the application protocol carrying the content.
 type Protocol string

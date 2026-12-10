@@ -3,7 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +53,26 @@ func TestUsageColumns(t *testing.T) {
 	} {
 		if !bytes.Contains(out.Bytes(), []byte(want)) {
 			t.Errorf("help lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// B426: --profile refuses a failure mode the guard's config bundle and the
+// operator refuse, so the same file behaves the same on a laptop, in CI and
+// in the cluster. A lower-case key used to load and change nothing.
+func TestLoadProfileRefusesUnknownFailureModes(t *testing.T) {
+	dir := t.TempDir()
+	for name, c := range map[string]struct{ modes, want string }{
+		"lower-case key": {"{prompt: closed}", `unknown direction "prompt"`},
+		"unknown value":  {"{PROMPT: fail-closed}", `"fail-closed" must be open or closed`},
+	} {
+		p := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".yaml")
+		doc := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: p}\nspec: {failureModes: " + c.modes + "}\n"
+		if err := os.WriteFile(p, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadProfile(p); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err %v, want one containing %q", name, err, c.want)
 		}
 	}
 }

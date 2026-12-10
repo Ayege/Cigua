@@ -121,10 +121,19 @@ spec:
               failureModes:
                 additionalProperties:
                   type: string
-                description: 'FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL,
-                  TOOL_RESULT): open|closed.'
-                maxProperties: 8
+                description: |-
+                  FailureModes per direction: the keys are PROMPT, RESPONSE, TOOL_CALL
+                  and TOOL_RESULT, in upper case, and the values open or closed. Any
+                  other key or value is refused. A direction left out keeps its default:
+                  open for PROMPT and RESPONSE, closed for TOOL_CALL and TOOL_RESULT.
+                maxProperties: 4
                 type: object
+                x-kubernetes-validations:
+                - message: failureModes keys are PROMPT, RESPONSE, TOOL_CALL and TOOL_RESULT,
+                    in upper case
+                  rule: self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])
+                - message: failureModes values are open or closed
+                  rule: self.all(k, self[k] in ['open', 'closed'])
               languages:
                 items:
                   maxLength: 64
@@ -358,10 +367,19 @@ spec:
               failureModes:
                 additionalProperties:
                   type: string
-                description: 'FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL,
-                  TOOL_RESULT): open|closed.'
-                maxProperties: 8
+                description: |-
+                  FailureModes per direction: the keys are PROMPT, RESPONSE, TOOL_CALL
+                  and TOOL_RESULT, in upper case, and the values open or closed. Any
+                  other key or value is refused. A direction left out keeps its default:
+                  open for PROMPT and RESPONSE, closed for TOOL_CALL and TOOL_RESULT.
+                maxProperties: 4
                 type: object
+                x-kubernetes-validations:
+                - message: failureModes keys are PROMPT, RESPONSE, TOOL_CALL and TOOL_RESULT,
+                    in upper case
+                  rule: self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])
+                - message: failureModes values are open or closed
+                  rule: self.all(k, self[k] in ['open', 'closed'])
               languages:
                 items:
                   maxLength: 64

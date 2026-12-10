@@ -343,7 +343,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.detections[].threshold` | `string` |  | Threshold is a decimal string 0..1 (e.g. "0.7"). | max length 32 |
 | `spec.detectorTimeoutMs` | `integer` |  |  |  |
 | `spec.failOn` | `string` |  |  | one of `"info"`, `"low"`, `"medium"`, `"high"`, `"critical"` |
-| `spec.failureModes` | `map[string]string` |  | FailureModes per direction (PROMPT, RESPONSE, TOOL\_CALL, TOOL\_RESULT): open\|closed. | max properties 8 |
+| `spec.failureModes` | `map[string]string` |  | FailureModes per direction: the keys are PROMPT, RESPONSE, TOOL\_CALL and TOOL\_RESULT, in upper case, and the values open or closed. Any other key or value is refused. A direction left out keeps its default: open for PROMPT and RESPONSE, closed for TOOL\_CALL and TOOL\_RESULT. | max properties 4; rule `self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])`: failureModes keys are PROMPT, RESPONSE, TOOL\_CALL and TOOL\_RESULT, in upper case; rule `self.all(k, self[k] in ['open', 'closed'])`: failureModes values are open or closed |
 | `spec.languages` | `[]string` |  |  | max items 64 |
 | `spec.maxRiskRegression` | `integer` |  |  |  |
 | `spec.maxRiskScore` | `integer` |  |  |  |

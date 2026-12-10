@@ -99,8 +99,13 @@ type SecurityProfileSpec struct {
 	Detections []DetectionRule `json:"detections,omitempty"`
 	// +kubebuilder:validation:Enum=allow;flag;redact;require_approval;block
 	DefaultAction string `json:"defaultAction,omitempty"`
-	// FailureModes per direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT): open|closed.
-	// +kubebuilder:validation:MaxProperties=8
+	// FailureModes per direction: the keys are PROMPT, RESPONSE, TOOL_CALL
+	// and TOOL_RESULT, in upper case, and the values open or closed. Any
+	// other key or value is refused. A direction left out keeps its default:
+	// open for PROMPT and RESPONSE, closed for TOOL_CALL and TOOL_RESULT.
+	// +kubebuilder:validation:MaxProperties=4
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])",message="failureModes keys are PROMPT, RESPONSE, TOOL_CALL and TOOL_RESULT, in upper case"
+	// +kubebuilder:validation:XValidation:rule="self.all(k, self[k] in ['open', 'closed'])",message="failureModes values are open or closed"
 	FailureModes map[string]string `json:"failureModes,omitempty"`
 	// +kubebuilder:validation:MaxItems=64
 	// +kubebuilder:validation:items:MaxLength=64
