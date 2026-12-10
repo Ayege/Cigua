@@ -261,3 +261,27 @@ leave generic JSON APIs working.
   only, left to the extractor; one the extractor cannot read is unresolved
   (flagged in prompts, blocked in tool calls and results). Test:
   `TestTypedMediaWithTextIsInspectedAsText`.
+
+## Amendment (2026-12-10): streams and limits
+
+- **§5, what counts as text (B360).** Bytes were text only when they were
+  valid UTF-8 and 90% printable. A body with one byte that is not UTF-8,
+  on a path with no format, was an unresolved part, flagged in prompts but
+  never inspected, while every lenient reader reads it as text: Go's
+  `encoding/json`, the WHATWG `TextDecoder` and Python's
+  `errors="replace"` read such a byte as U+FFFD and go on. FuzzCanary
+  found it with a JSON string. Bytes are now read the way those readers
+  read them: a byte that is not UTF-8 is one character that is not
+  printable, and 90% printable is still the bar (`isText`). A text ratio
+  alone can be gamed by padding text with such bytes, so a raw body or
+  form value that is not text is also inspected as text, besides the
+  part, unless its bytes are a binary format `http.DetectContentType`
+  knows (an image, audio, video, a font, a PDF, an archive) or its
+  Content-Type declares one: the upstream gets the bytes themselves, and
+  framing such as protobuf or msgpack carries plain UTF-8 strings.
+  Decoded bytes that sniff as a binary format are always a part too, so
+  an image with long text chunks still reaches its extractor. Remaining:
+  text padded past the bar under a declared binary type (`image/png`) is
+  a part only, decided by the multimodal policy; UTF-16 and UTF-32 bodies
+  are B361. Tests: `TestTextWithInvalidUTF8IsInspected`, FuzzCanary,
+  whose oracle now also reads a body that is not JSON as text.

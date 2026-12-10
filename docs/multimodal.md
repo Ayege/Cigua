@@ -28,9 +28,15 @@ runs the whole path locally with the toy extractor.
 | Uploads (not JSON) | each binary file of a `multipart/form-data` body, and a raw binary body (`application/octet-stream`, an image) on a route the guard reads as text ([runtime-guard.md](runtime-guard.md), B150) |
 
 - A payload whose bytes decode to text is inspected as text directly,
-  whatever type it declares. Under a binary type (an SVG, an ASCII PDF) it
-  is also a part for the extractor, as an upload is (B62). Binary bytes
-  labeled `text/plain` are still an image: the sniffed type wins.
+  whatever type it declares. Text is 90% printable characters as a lenient
+  UTF-8 reader reads them, a byte that is not UTF-8 counting as one U+FFFD
+  that is not printable (B360). Under a binary type (an SVG, an ASCII PDF),
+  or in a binary format the sniffer knows, it is also a part for the
+  extractor, as an upload is (B62). Binary bytes labeled `text/plain` are
+  still an image: the sniffed type wins.
+- An upload (not JSON) whose bytes are neither text nor a binary format
+  the sniffer knows, and are not declared as one, is inspected as text as
+  well as a part: a lenient reader reads the text in it (B360).
 - A typed string that does not decode, or a short one (under 512
   characters) that decodes to no format a content sniffer knows, is
   inspected as written too: valid base64 is not proof of a payload (B62).

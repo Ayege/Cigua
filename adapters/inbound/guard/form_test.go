@@ -3,6 +3,7 @@ package guard
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -115,6 +116,38 @@ func TestBinaryUploadsGoToTheExtractors(t *testing.T) {
 			out = e.Request(context.Background(), Meta{Path: "/v1/images/edits", ContentType: c.ct}, []byte(c.body))
 			if out.Action != domain.ActionBlock {
 				t.Fatalf("with an extractor: action %v, want block on the extracted text (%v)", out.Action, out.Reasons)
+			}
+		})
+	}
+}
+
+// B360: bytes that are not valid UTF-8 are still text to a lenient reader
+// (Go's encoding/json, WHATWG TextDecoder, Python's errors="replace" read a
+// bad byte as U+FFFD), so text with bad bytes in it, or bytes of no binary
+// format, reach the detectors. A binary format a sniffer knows (an image)
+// stays a part for the extractors (TestBinaryUploadsGoToTheExtractors).
+func TestTextWithInvalidUTF8IsInspected(t *testing.T) {
+	long := strings.Repeat("a meeting about budgets. ", 30) + "\xa7" + canary
+	cases := []struct{ name, path, ct, body string }{
+		{"JSON string with one bad byte (FuzzCanary)", "0", "", "\"\xa7" + canary + "\""},
+		{"raw text with one bad byte", "/upload", "", "\xa7" + canary},
+		{"text/plain with one bad byte", "/upload", "text/plain", "\xa7" + canary},
+		{"text padded with bad bytes", "/upload", "", strings.Repeat("\xff", 40) + canary},
+		{"JSON string padded with bad bytes", "/upload", "", "\"" + strings.Repeat("\xa7", 40) + canary + "\""},
+		{"octet-stream of no known format", "/upload", "application/octet-stream", "\x00\x01\x02\x03\x08\x12" + canary + "\x00\x1a"},
+		{"urlencoded value with a bad byte", "/upload", formURLEncoded, "prompt=%A7" + url.QueryEscape(canary)},
+		{"multipart file with a bad byte", "/upload", mpType, multipartBody(formFile("file", "a.txt", "application/octet-stream", "\xa7"+canary))},
+		{"long base64 text with a bad byte", "/upload", "", `{"data":"` + base64.StdEncoding.EncodeToString([]byte(long)) + `"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e, rd := newEngine(t)
+			out := e.Request(context.Background(), Meta{Path: c.path, ContentType: c.ct}, []byte(c.body))
+			if out.Action == domain.ActionBlock {
+				t.Fatalf("refused: %v", out.Reasons)
+			}
+			if !rd.saw(canary, false) {
+				t.Fatalf("canary reached no detector (action %v, %v)", out.Action, out.Reasons)
 			}
 		})
 	}

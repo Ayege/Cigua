@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -269,12 +270,25 @@ func leavesWith(v any) bool {
 	return false
 }
 
-// checkCanary is the inspect-by-default invariant: if any string in a JSON
-// body contains the canary, then either the guard refuses the body or a
-// detector saw the canary.
-func checkCanary(t *testing.T, path string, body []byte) {
+// lenientReads reports whether a reader finds the canary in body: in a
+// string of the JSON document it is (json.Unmarshal reads a byte that is not
+// UTF-8 as U+FFFD), or, when it is not JSON, in the body read as text, as a
+// lenient reader reads bytes of no binary format the standard library's
+// sniffer knows (B360).
+func lenientReads(body []byte) bool {
 	var doc any
-	if json.Unmarshal(body, &doc) != nil || !leavesWith(doc) {
+	if json.Unmarshal(body, &doc) == nil {
+		return leavesWith(doc)
+	}
+	mt, _, _ := strings.Cut(http.DetectContentType(body), ";")
+	return (mt == "application/octet-stream" || strings.HasPrefix(mt, "text/")) && strings.Contains(string(body), canary)
+}
+
+// checkCanary is the inspect-by-default invariant: if a reader finds the
+// canary in a body (lenientReads), then either the guard refuses the body or
+// a detector saw the canary.
+func checkCanary(t *testing.T, path string, body []byte) {
+	if !lenientReads(body) {
 		return
 	}
 	e, rd := newEngine(t)

@@ -117,8 +117,18 @@ Rules that hold for every format:
   RFC 7578 §4.7 deprecates but some servers still decode), together with any
   JSON in them (a JSONL batch file). Binary parts, and a raw binary body such
   as `application/octet-stream`, become media parts for the Extractor
-  plugins and never reach a text detector; without an extractor they follow
-  the multimodal policy (flag in prompts). Nothing in a form is rewritten, so
+  plugins; without an extractor they follow the multimodal policy (flag in
+  prompts). Bytes are text when at least 90% of their characters are
+  printable or white space, read as a lenient UTF-8 reader reads them: Go's
+  `encoding/json`, the WHATWG `TextDecoder` and Python's `errors="replace"`
+  read a byte that is not UTF-8 as U+FFFD and go on, so one such byte does
+  not make text binary; each counts as not printable (B360). Bytes that are
+  not text, but neither a binary format the content sniffer knows (an
+  image, audio, video, a font, a PDF, an archive) nor declared as one, are
+  inspected as text too, besides the part: a lenient reader still reads the
+  text in them (text padded with such bytes, protobuf or msgpack framing).
+  An image never reaches a text detector unless most of its bytes are
+  text. Nothing in a form is rewritten, so
   a redaction in one blocks. At most 256 fields or parts per body
   (`guard.MaxFormParts`); more, or a multipart body the guard cannot split
   (no `boundary`, cut short), is refused with 400 whatever the failure mode.
@@ -145,8 +155,10 @@ Rules that hold for every format:
   full before the client sees them; see [Streaming](#streaming) for the
   windowed mode.
 - **Media parts.** A base64 blob or `data:` URL is inspected as text when it
-  decodes to text, whatever media type its block declares; under a binary
-  type (an SVG, an ASCII PDF) it is a part too (B62). Images, audio, PDFs
+  decodes to text (as above: 90% printable, a byte that is not UTF-8 read
+  as U+FFFD), whatever media type its block declares; under a binary type
+  (an SVG, an ASCII PDF), or when its bytes sniff as a binary format, it is
+  a part too (B62, B360). Images, audio, PDFs
   and other files become parts: the Extractor plugins turn them into text
   once and every detector inspects it ([multimodal.md](multimodal.md)). A
   typed string that does not decode, or a short one (under 512 characters)
