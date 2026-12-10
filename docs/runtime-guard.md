@@ -450,7 +450,9 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
 - Per-route token budgets from `GatewayPolicy.spec.tokensPerMinute` (429).
   When the upstream reports no usage (for example a stream without
   `include_usage`), output tokens are estimated from the text length so the
-  budget still counts the call. The budget is per guard replica.
+  budget still counts the call. Prompt-cache, thinking and tool-use prompt
+  tokens count too ([providers](providers.md#prices), B67). The budget is
+  per guard replica.
 - Request rate limits, authentication and provider failover: Envoy Gateway
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
 - Prometheus (every metric, with its labels: [metrics reference](reference/metrics.md)): `cigua_verdicts_total`, `cigua_detections_total`,

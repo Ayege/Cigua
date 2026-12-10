@@ -80,6 +80,18 @@ Prices are not shipped: they change and a stale price makes cost metrics
 quietly wrong. Set them per provider in `GatewayPolicy`
 (`spec.providers[].costPer1KInput`, `costPer1KOutput`).
 
+Every token a provider reports counts for the token budget and the cost
+(B67): prompt-cache reads and writes (Anthropic `cache_read_input_tokens`
+and `cache_creation_input_tokens`, Bedrock `cacheReadInputTokens`,
+`cacheWriteInputTokens` and their invocation-metric counts) are input,
+Gemini `thoughtsTokenCount` is output and `toolUsePromptTokenCount` input,
+Ollama `prompt_eval_count` and `eval_count` are read at the root of its
+reply, and a Cohere stream's usage at `message-end`. Counts a provider
+already includes in its totals are not added again (Gemini
+`cachedContentTokenCount`, OpenAI cached and reasoning tokens). Cache
+tokens are priced at `costPer1KInput`, so the cost of a cached prompt is an
+upper bound: providers bill cache reads for less than input.
+
 ## Red teaming a provider
 
 ```sh
