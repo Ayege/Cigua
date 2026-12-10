@@ -42,6 +42,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-insecure-extproc-plaintext` |  | serve ext\_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists |
 | `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only |
 | `-kubeconfig string` |  | Paths to a kubeconfig. Only required if out-of-cluster. |
+| `-max-request-bytes int` | `33554432` | largest request body inspected, as received or decoded; a larger one is refused with 413 (ext\_proc and the Scan API; Envoy's buffer limit must allow it) |
 | `-metrics string` | `":9090"` | Prometheus metrics listen address |
 | `-no-builtin-detectors` |  | turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only |
 | `-no-response-inspection` |  | inspect requests only |

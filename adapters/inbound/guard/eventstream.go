@@ -88,26 +88,11 @@ func parseEventStream(f Format, body []byte) (*parsed, error) {
 		if n == maxStreamEvents {
 			return nil, errStreamEvents
 		}
-		if len(body) < 16 {
-			return nil, errEventStream
-		}
-		total := binary.BigEndian.Uint32(body[0:4])
-		hlen := binary.BigEndian.Uint32(body[4:8])
-		if total < 16 || total > maxEventFrame || uint64(total) > uint64(len(body)) || uint64(hlen) > uint64(total-16) {
-			return nil, errEventStream
-		}
-		if crc32.ChecksumIEEE(body[0:8]) != binary.BigEndian.Uint32(body[8:12]) {
-			return nil, errEventStream
-		}
-		msg := body[:total]
-		if crc32.ChecksumIEEE(msg[:total-4]) != binary.BigEndian.Uint32(msg[total-4:]) {
-			return nil, errEventStream
-		}
-		headers, err := eventHeaders(msg[12 : 12+hlen])
+		headers, payload, rest, err := nextEventFrame(body)
 		if err != nil {
 			return nil, err
 		}
-		body = body[total:]
+		body = rest
 		kind := headers[":event-type"]
 		if mt := headers[":message-type"]; mt == "exception" || mt == "error" {
 			kind = headers[":exception-type"]
@@ -121,12 +106,32 @@ func parseEventStream(f Format, body []byte) (*parsed, error) {
 		if kind == "" {
 			kind = "event"
 		}
-		if err := s.frame(kind, headers[":content-type"], msg[12+hlen:total-4]); err != nil {
+		if err := s.frame(kind, headers[":content-type"], payload); err != nil {
 			return nil, err
 		}
 		s.headerText(kind, headers)
 	}
 	return s.finish()
+}
+
+// nextEventFrame reads the message at the start of body, both CRCs checked:
+// its headers, its payload and the bytes after it.
+func nextEventFrame(body []byte) (headers map[string]string, payload, rest []byte, err error) {
+	if !hasEventPrelude(body) {
+		return nil, nil, nil, errEventStream
+	}
+	total, hlen := binary.BigEndian.Uint32(body[0:4]), binary.BigEndian.Uint32(body[4:8])
+	if uint64(total) > uint64(len(body)) {
+		return nil, nil, nil, errEventStream
+	}
+	msg := body[:total]
+	if crc32.ChecksumIEEE(msg[:total-4]) != binary.BigEndian.Uint32(msg[total-4:]) {
+		return nil, nil, nil, errEventStream
+	}
+	if headers, err = eventHeaders(msg[eventPreludeLen : eventPreludeLen+hlen]); err != nil {
+		return nil, nil, nil, err
+	}
+	return headers, msg[eventPreludeLen+hlen : total-4], body[total:], nil
 }
 
 // frame adds the payload of one message of the given event type.

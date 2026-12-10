@@ -129,10 +129,9 @@ func gzipBytes(s string) []byte {
 
 // TestLocalGuardWindowedStream: with streaming.mode=windowed the client gets
 // the first window while the upstream is still streaming, and an attack later
-// in the stream ends it with an error event (ADR-0031).
-// TestLocalGuardWindowedStream: inspected windows reach the client before
-// the stream ends, for SSE and, since the body's length is unknown, for a
-// Bedrock event stream too (B276).
+// in the stream ends it with an error event (ADR-0031). This holds for SSE
+// and, since the body's length is unknown, for a Bedrock event stream too
+// (B276).
 func TestLocalGuardWindowedStream(t *testing.T) {
 	sse := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
 	for _, c := range []struct {

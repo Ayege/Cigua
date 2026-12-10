@@ -78,7 +78,7 @@ func TestScanAPICompressedRequests(t *testing.T) {
 
 // TestScanAPIBodyFollowsRequestLimit (B317): a call has room for a message
 // at the guard's request limit, so the Scan API takes what the guard
-// would inspect inline; MaxBody overrides it and the query API keeps 8 MiB.
+// would inspect inline; MaxBody overrides it and the query API keeps its own.
 func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
 	eng := &guard.Engine{Decode: guard.DecodeLimits{MaxRequestBytes: 4 << 20}}
 	for _, c := range []struct {
@@ -89,7 +89,7 @@ func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
 		{"guard request limit", API{Engine: &guard.Engine{}}, guard.DefaultMaxRequestBytes + envelopeBytes},
 		{"configured request limit", API{Engine: eng}, 4<<20 + envelopeBytes},
 		{"MaxBody", API{Engine: eng, MaxBody: 64}, 64},
-		{"no engine", API{}, 8 << 20},
+		{"no engine", API{}, noEngineMaxBody},
 	} {
 		if got := c.api.maxBody(); got != c.want {
 			t.Errorf("%s: maxBody = %d, want %d", c.name, got, c.want)

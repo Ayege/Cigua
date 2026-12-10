@@ -596,6 +596,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache for the malicious-package detector (CG-CODE-002) |
 | `-listen string` | `"127.0.0.1:8787"` | listen address |
 | `-local` |  | run the local reverse-proxy guard (required) |
+| `-max-request-bytes int` | `33554432` | largest request body inspected, as received or decoded; a larger one is refused with 413 |
 | `-no-builtin-detectors` |  | turn off the built-in rules; detection comes from plugins only |
 | `-no-response-inspection` |  | inspect requests only |
 | `-plugins string` |  | plugins file with Detector endpoints |

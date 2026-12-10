@@ -127,7 +127,7 @@ func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 func streamFramer(f Format, contentType string) framer {
 	switch f {
 	case FormatChatCompletions, FormatResponses, FormatAnthropic, FormatGemini, FormatCohere:
-		if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+		if isSSEType(contentType) {
 			return &sseFramer{}
 		}
 	case FormatBedrockConverse, FormatBedrockInvoke:
@@ -166,8 +166,9 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	if len(ends) == 0 || ends[len(ends)-1]-s.base < 2*s.window {
 		return StreamChunk{}
 	}
-	cut := ends[len(ends)-1] - s.base
-	n := sort.SearchInts(ends, s.base+cut-s.window+1) // the events that end a window before cut
+	last := ends[len(ends)-1]
+	cut := last - s.base
+	n := sort.SearchInts(ends, last-s.window+1) // the events that end a window before the last
 	if n == 0 {
 		return StreamChunk{}
 	}

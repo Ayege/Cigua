@@ -87,7 +87,7 @@ func (e *Engine) MaxReply() int64 { return e.Decode.withDefaults().MaxBytes }
 // MaxRequest is the largest request Request inspects, as received or
 // decoded (Decode.MaxRequestBytes). An adapter that buffers a request need
 // read only one byte more, as for a reply (B317).
-func (e *Engine) MaxRequest() int64 { return e.Decode.requests().MaxBytes }
+func (e *Engine) MaxRequest() int64 { return e.Decode.withDefaults().MaxRequestBytes }
 
 // Decoding errors. Each maps to an HTTP status in DecodeStatus.
 var (

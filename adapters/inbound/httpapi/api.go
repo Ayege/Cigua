@@ -168,10 +168,15 @@ func (a *API) agentAuth(h http.HandlerFunc) http.HandlerFunc {
 // envelopeBytes is the room a call's body has besides the message it scans.
 const envelopeBytes = 1 << 20
 
+// noEngineMaxBody bounds a call to an API with no engine (the worker's
+// query API), which scans no message, so the guard's request limit does
+// not apply to it.
+const noEngineMaxBody = 8 << 20
+
 // maxBody is the largest body a call may send: MaxBody, or the guard's
 // request limit plus room for the call's other fields, so a message the
-// guard would inspect inline can be scanned here too (B317). Without an
-// engine (the worker's query API) it is 8 MiB.
+// guard would inspect inline can be scanned here too (B317), or
+// noEngineMaxBody.
 func (a *API) maxBody() int64 {
 	switch {
 	case a.MaxBody > 0:
@@ -179,7 +184,7 @@ func (a *API) maxBody() int64 {
 	case a.Engine != nil:
 		return a.Engine.MaxRequest() + envelopeBytes
 	}
-	return 8 << 20
+	return noEngineMaxBody
 }
 
 func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {

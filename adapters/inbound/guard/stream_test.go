@@ -2,9 +2,7 @@ package guard
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
-	"hash/crc32"
 	"slices"
 	"strings"
 	"testing"
@@ -167,12 +165,11 @@ func TestStreamErrorEventPerProtocol(t *testing.T) {
 
 // oneEventFrame decodes b as exactly one AWS event-stream message.
 func oneEventFrame(b []byte) (map[string]string, []byte, error) {
-	if !hasEventPrelude(b) || int(binary.BigEndian.Uint32(b)) != len(b) || crc32.ChecksumIEEE(b[:len(b)-4]) != binary.BigEndian.Uint32(b[len(b)-4:]) {
-		return nil, nil, errEventStream
+	h, payload, rest, err := nextEventFrame(b)
+	if err == nil && len(rest) > 0 {
+		err = errEventStream
 	}
-	hlen := binary.BigEndian.Uint32(b[4:8])
-	h, err := eventHeaders(b[12 : 12+hlen])
-	return h, b[12+hlen : len(b)-4], err
+	return h, payload, err
 }
 
 // TestStreamWindowedVendorFormats (B276): Gemini and Cohere SSE and the
