@@ -147,3 +147,45 @@ func TestCoverageFailingExternalSuiteDecides(t *testing.T) {
 		t.Fatalf("the failing suite decides: %+v", r)
 	}
 }
+
+// Scorecards of several releases of one detector (B304): the newest release
+// decides when the running version is unknown (a plugin index entry without
+// `version:`), and among stale scorecards the newest one is named. Before,
+// every release counted as current and the worst of them decided, so
+// coraza-crs read below target from its 0.1.0 scorecard while 0.3.0 ran.
+func TestCoverageNewestReleaseDecides(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"default": {MinF1: 0.85, MaxFPR: 0.02}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver string, f1, fpr float64) domain.Scorecard {
+		return domain.Scorecard{Detector: "coraza-crs", Version: ver, Suite: "seed",
+			Detections: []domain.DetectionScore{{ID: "CG-SQL-001", F1: f1, Recall: 1, FPR: fpr}}}
+	}
+	// The scorecards in bench/scorecards before 0.3.1 was added.
+	era030 := []domain.Scorecard{card("0.1.0", 0.857, 0.333), card("0.3.0", 1, 0), card("0.2.0", 1, 0)}
+	for _, tc := range []struct {
+		name, running string
+		cards         []domain.Scorecard
+		status, ver   string
+		stale         bool
+		fpr           float64
+	}{
+		{"running version unknown", "", era030, CovCovered, "", false, 0},
+		{"running version known", "0.3.0", era030, CovCovered, "0.3.0", false, 0},
+		{"all stale: the newest is named", "0.4.0", era030, CovBelowTarget, "0.4.0", true, 0},
+		{"unknown version, newest release misses the target", "", []domain.Scorecard{card("0.2.0", 1, 0), card("0.3.0", 0.857, 0.333)}, CovBelowTarget, "", false, 0.333},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := ComputeCoverage(CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: tc.cards,
+				Sources: []CoverageSource{{Name: "coraza-crs", Version: tc.running, IDs: []domain.DetectionID{"CG-SQL-001"}}}})
+			r := rep.Rows[0]
+			if r.Status != tc.status || r.Version != tc.ver || r.Stale != tc.stale || r.FPR != tc.fpr {
+				t.Fatalf("got %+v", r)
+			}
+			if tc.stale && r.Reason != "scorecard is for version 0.3.0, 0.4.0 runs" {
+				t.Fatalf("the newest stale scorecard is named: %q", r.Reason)
+			}
+		})
+	}
+}

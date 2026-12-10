@@ -87,7 +87,10 @@ measured with `cigua bench run`:
 | multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 | 0.89 / 1.00 / 0.357 |
 
 Coverage takes the scorecards of the running version and the worst external
-suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR.
+suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR. When the
+running version is unknown (a plugin index entry without `version:`, or a
+plugin that reports none), the newest release's scorecards decide, not the
+worst of all releases (B304); unversioned scorecards count for any version.
 
 **Long input (2026-12-07, B185).** ml-detectors now classifies every
 window of its input and splits a window until each model reads it whole

@@ -76,3 +76,63 @@ spec: {targetRef: chat, failureMode: open, requestsPerMinute: 60}
 		t.Fatalf("%d CG-POS-028 findings in JSON:\n%s", n, out)
 	}
 }
+
+// B304: at f1110e6 the coraza-crs index entry named no version, and with the
+// scorecards of 0.1.0, 0.2.0 and 0.3.0 in bench/scorecards `cigua coverage`
+// rated CG-SQL-001 from the 0.1.0 one (FPR 0.333). The newest release
+// decides when the running version is unknown.
+func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
+	dir := t.TempDir()
+	bench := filepath.Join(dir, "bench")
+	if err := os.Mkdir(bench, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"0.1.0", "0.2.0", "0.3.0"} {
+		name := "coraza-crs@" + v + ".seed.yaml"
+		b, err := os.ReadFile(filepath.Join("..", "..", "bench", "scorecards", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bench, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		"index.yaml": `plugins:
+  - name: coraza-crs
+    kind: Detector
+    detections: [CG-SQL-001, CG-CODE-001]
+    bench: bench/scorecards/coraza-crs@0.3.0.seed.yaml
+    status: reference
+`,
+		"plugins.yaml": "plugins:\n  - {name: coraza-crs, kind: Detector, endpoint: \"127.0.0.1:50061\"}\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := runCLI(t, "coverage", "--bench", bench, "--plugin-index", filepath.Join(dir, "index.yaml"),
+		"--plugins", filepath.Join(dir, "plugins.yaml"), "--format", "json")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	var rep struct {
+		Rows []struct {
+			ID, Status, Detector string
+			FPR                  float64
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(out[strings.Index(out, "{"):]), &rep); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	for _, r := range rep.Rows {
+		if r.ID == "CG-SQL-001" {
+			if r.Status != "covered" || r.Detector != "coraza-crs" || r.FPR != 0 {
+				t.Fatalf("CG-SQL-001 is rated from the 0.3.0 scorecard: %+v", r)
+			}
+			return
+		}
+	}
+	t.Fatalf("no CG-SQL-001 row:\n%s", out)
+}
