@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test
+.PHONY: generate sdk sdk-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -177,6 +177,13 @@ fuzz-gate:
 # Cigua Bench regression gate: Coraza detector + built-in scanners (no model downloads).
 bench-gate: build
 	hack/bench/ci-gate.sh
+
+# Performance gate for gRPC detector plugins and the guard's own overhead
+# (B296): the plugin runtime and a guarded chat request against a no-op
+# loopback detector, each as a ratio to a bare gRPC call in the same run, so
+# runner speed cannot fail it (hack/perfgate).
+perf-gate:
+	$(GO) run ./hack/perfgate
 
 # Model-free AgentDojo replay of flow control against its committed baseline
 # (hack/eval/agentdojo/baseline.json). Needs uv; the first run fetches

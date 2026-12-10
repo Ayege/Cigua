@@ -463,3 +463,23 @@ Phase 9 also added:
   (measured 94.29%; `posture.rego` is the least covered at 87.9%).
 - Go benchmarks for the guard hot path:
   `go test ./adapters/inbound/guard -bench .`.
+- `make perf-gate` (also in CI, B296): the performance gate for gRPC
+  detector plugins and the guard's own overhead (`hack/perfgate`). It serves
+  a detector that answers at once over loopback gRPC and times three
+  workloads in one process: a bare gRPC `Detect` call, the same call
+  through the plugin runtime, and a chat request through the guard engine
+  with that detector as its only one. Each runs with one caller and with 8
+  (a lock that serializes plugin calls shows there). The limits are ratios
+  to the bare call's p95 in the same round: the plugin runtime at most 3×,
+  a guarded request at most 25×; the median of 15 interleaved rounds
+  decides. On 2026-12-10, over eight runs (two of them on two and four Go
+  CPUs), the ratios were 0.7 to 1.9 for the plugin runtime and 5.2 to 11.6
+  for the guard, and the gate failed at 5.0× when plugin calls were
+  serialized on purpose. No absolute time is gated, so a slower runner
+  moves every workload alike. A busy one raises the guard's ratio, since
+  the guard does the most CPU work: 18× with every CPU taken by other
+  processes, 22× at a load average four times the CPU count, still under
+  the limit. CI runs the gate alone, as one step of the `quality` job.
+  Absolute throughput and latency stay with the load baseline ([operations.md](operations.md#load-baseline), `hack/load`). The
+  gate is a Go harness rather than ghz: it also times the guard engine and
+  the plugin runtime, which ghz cannot reach, and adds no tool.
