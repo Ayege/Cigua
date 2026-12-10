@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -169,12 +170,13 @@ func TestBlockedRequestsMintNothing(t *testing.T) {
 // awsCreds are the credentials awsBroker mints.
 var awsCreds = credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: credtest.AWSSecret, SessionToken: "tok"}
 
-// awsBroker returns AWS credentials, as awsWebIdentity does.
-type awsBroker struct{}
+// awsBroker returns AWS credentials, as awsWebIdentity does: awsCreds, or
+// awsCreds with secret as the secret access key.
+type awsBroker struct{ secret string }
 
-func (awsBroker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential, error) {
+func (b awsBroker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential, error) {
 	return ports.Credential{Audience: r.Audience, Fields: map[string]string{
-		"access_key_id": awsCreds.AccessKeyID, "secret_access_key": awsCreds.SecretAccessKey, "session_token": awsCreds.SessionToken, "region": "us-east-1"}}, nil
+		"access_key_id": awsCreds.AccessKeyID, "secret_access_key": cmp.Or(b.secret, awsCreds.SecretAccessKey), "session_token": awsCreds.SessionToken, "region": "us-east-1"}}, nil
 }
 
 // G7: AWS credentials sign the forwarded request; the signature verifies
@@ -199,8 +201,9 @@ func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
 	}
 	u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
 	h := http.Header{}
-	credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, []byte(body),
-		awsCreds, e.Now())
+	if err := (credentials.SigV4{Region: "us-east-1", Service: "bedrock"}).Sign("POST", u, h, []byte(body), awsCreds, e.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if h.Get("Authorization") != auth {
 		t.Fatalf("signature does not match an independent signing:\n%s\n%s", auth, h.Get("Authorization"))
 	}
@@ -215,6 +218,24 @@ func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the agent's own credential headers must be removed")
+	}
+}
+
+// B427: a minted secret too short for strict FIPS mode blocks the request
+// with a reason; it used to panic in crypto/hmac and crash the guard.
+func TestAWSSigningRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
+	if !credtest.FIPSOnly(t) {
+		return
+	}
+	e, _ := newEngine(t)
+	e.Broker = awsBroker{secret: "minio123"}
+	e.CredentialRoute = func(string) (CredentialRoute, bool) {
+		return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
+	}
+	out := e.Request(context.Background(), Meta{Route: "bedrock", Path: "/model/m/converse", Method: "POST", Agent: "spiffe://a/b"}, []byte(`{}`))
+	if out.Action != domain.ActionBlock || out.SetHeaders["authorization"] != "" ||
+		!strings.Contains(strings.Join(out.Reasons, " "), "FIPS 140-only") {
+		t.Fatalf("action %v, headers %v, reasons %v", out.Action, out.SetHeaders, out.Reasons)
 	}
 }
 
@@ -306,8 +327,9 @@ func TestRedactionOfASignedBody(t *testing.T) {
 		}
 		u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
 		h := http.Header{}
-		credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, out.Body,
-			awsCreds, e.Now())
+		if err := (credentials.SigV4{Region: "us-east-1", Service: "bedrock"}).Sign("POST", u, h, out.Body, awsCreds, e.Now()); err != nil {
+			t.Fatal(err)
+		}
 		if h.Get("Authorization") != out.SetHeaders["authorization"] {
 			t.Fatal("the signature must cover the redacted body that is forwarded")
 		}

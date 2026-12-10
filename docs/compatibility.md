@@ -103,12 +103,19 @@ Cigua's own code uses none of them. OSCAL identifiers come from SHA-256
 (version 4 UUIDs, reproducible from the same input; ADR-0038 amendment), and
 the HMAC keys Cigua generates or loads are 32 bytes or longer (session keys,
 flow state and reasoning binding keys, flow store keys, the console's key).
-CI runs the suite in this mode (`make test-fips-only`). Two limits:
-- an AWS secret access key under 10 characters makes the SigV4 signer panic,
-  because its first HMAC key is `AWS4` and the secret. AWS issues 40-character
-  secrets;
-- a dependency's code path that no test reaches can still be refused, for
-  example a Rego policy that calls `crypto.md5` or `crypto.sha1`.
+CI runs the suite in this mode (`make test-fips-only`).
+
+An AWS secret access key under 10 characters cannot sign in strict mode,
+because SigV4's first HMAC key is `AWS4` and the secret. AWS issues
+40-character secrets, but S3-compatible stores such as MinIO accept 8. Such
+a secret is refused with an error that names FIPS 140-only mode: at start
+for the S3 audit log (`-audit-log s3://...`), a Bedrock red-team target and
+the cloud-guardrails plugin's Bedrock backend, and per request in the guard,
+which blocks a request whose minted AWS credentials it cannot sign (B427).
+Outside strict mode a short secret still signs.
+
+One limit: a dependency's code path that no test reaches can still be
+refused, for example a Rego policy that calls `crypto.md5` or `crypto.sha1`.
 
 Not supported:
 - **Plugin images.** The Python detector plugins use their own crypto

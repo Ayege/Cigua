@@ -72,7 +72,9 @@ func (s *S3Objects) do(ctx context.Context, method, key string, q url.Values, h 
 	if s.Now != nil {
 		now = s.Now()
 	}
-	credentials.SigV4{Region: s.Region, Service: "s3", S3: true}.Sign(method, u, h, body, c, now)
+	if err := (credentials.SigV4{Region: s.Region, Service: "s3", S3: true}).Sign(method, u, h, body, c, now); err != nil {
+		return 0, nil, fmt.Errorf("s3: %w", err)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err

@@ -161,6 +161,16 @@ Consequences:
   makes the SigV4 signer panic instead of returning an error, and a
   dependency's code path that no test reaches (a Rego policy calling
   `crypto.md5`, for example) can still be refused.
+- Closed on 2026-12-10 (B427): the SigV4 signer returns
+  `ErrSecretTooShortForFIPS` instead of panicking. `AWSCredentials.CheckSecret`
+  makes the check (strict mode only, `crypto/fips140.Enforced`), and the
+  places that load AWS credentials at start call it: the S3 audit log, a
+  Bedrock red-team target and the cloud-guardrails Bedrock backend. The
+  guard gets its AWS credentials from the broker per request, so it blocks
+  a request it cannot sign and names the reason. `credtest.FIPSOnly` runs a
+  test again under `GODEBUG=fips140=only`, so `go test` covers strict mode
+  without `make test-fips-only`. The other HMAC keys need no check: Cigua
+  generates them or refuses them under 32 bytes at load.
 
 ## Amendment (2026-12-10): component versions in the matrix (B36)
 

@@ -1,6 +1,8 @@
 package credentials
 
 import (
+	"crypto/fips140"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -40,7 +42,9 @@ func TestSigV4AWSTestSuite(t *testing.T) {
 			for k, v := range c.headers {
 				h.Set(k, v)
 			}
-			SigV4{Region: "us-east-1", Service: "service"}.Sign(c.method, u, h, []byte(c.body), creds, now)
+			if err := (SigV4{Region: "us-east-1", Service: "service"}).Sign(c.method, u, h, []byte(c.body), creds, now); err != nil {
+				t.Fatal(err)
+			}
 			if got := h.Get("Authorization"); got != c.want {
 				t.Fatalf("authorization:\n got %s\nwant %s", got, c.want)
 			}
@@ -51,7 +55,9 @@ func TestSigV4AWSTestSuite(t *testing.T) {
 func TestSigV4SessionTokenAndS3(t *testing.T) {
 	u, _ := url.Parse("https://bucket.s3.eu-west-1.amazonaws.com/audit/a%20b.json")
 	h := http.Header{}
-	SigV4{Region: "eu-west-1", Service: "s3", S3: true}.Sign("PUT", u, h, []byte("x"), AWSCredentials{AccessKeyID: "A", SecretAccessKey: credtest.AWSSecret, SessionToken: "T"}, time.Unix(0, 0))
+	if err := (SigV4{Region: "eu-west-1", Service: "s3", S3: true}).Sign("PUT", u, h, []byte("x"), AWSCredentials{AccessKeyID: "A", SecretAccessKey: credtest.AWSSecret, SessionToken: "T"}, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
 	auth := h.Get("Authorization")
 	if h.Get(headerAmzToken) != "T" || h.Get(headerAmzContent) != hashHex([]byte("x")) ||
 		!strings.Contains(auth, "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token") {
@@ -82,5 +88,43 @@ func TestAWSHelpers(t *testing.T) {
 	}
 	if c, ok := AWSCredentialsFrom(map[string]string{"access_key_id": "a", "secret_access_key": "s", "session_token": "t"}); !ok || c.SessionToken != "t" {
 		t.Fatal("fields")
+	}
+}
+
+// B427: under GODEBUG=fips140=only crypto/hmac panics on a key under 112
+// bits, and SigV4's first key is "AWS4" and the secret, so a secret under 10
+// characters (MinIO accepts 8) crashed the process. Sign now returns an
+// error and sets no Authorization.
+func TestSigV4ShortSecretUnderFIPSOnly(t *testing.T) {
+	if !credtest.FIPSOnly(t) {
+		return
+	}
+	u, _ := url.Parse("https://s3.us-east-1.amazonaws.com/b/k")
+	for _, c := range []struct {
+		secret string
+		ok     bool
+	}{{"minio123", false}, {"123456789", false}, {"1234567890", true}, {credtest.AWSSecret, true}} {
+		creds := AWSCredentials{AccessKeyID: "A", SecretAccessKey: c.secret}
+		h := http.Header{}
+		err := (SigV4{Region: "us-east-1", Service: "s3", S3: true}).Sign("GET", u, h, nil, creds, time.Unix(0, 0))
+		if c.ok != (err == nil) || c.ok != (creds.CheckSecret() == nil) || c.ok != (h.Get("Authorization") != "") {
+			t.Errorf("%d-character secret: Sign %v, CheckSecret %v, Authorization %q", len(c.secret), err, creds.CheckSecret(), h.Get("Authorization"))
+		}
+		if !c.ok && !errors.Is(err, ErrSecretTooShortForFIPS) {
+			t.Errorf("%d-character secret: %v, want ErrSecretTooShortForFIPS", len(c.secret), err)
+		}
+	}
+}
+
+// Outside strict FIPS mode a short secret still signs: S3-compatible stores
+// such as MinIO accept 8 characters.
+func TestSigV4ShortSecretOutsideStrictMode(t *testing.T) {
+	if fips140.Enforced() {
+		t.Skip("strict FIPS mode: TestSigV4ShortSecretUnderFIPSOnly covers it")
+	}
+	u, _ := url.Parse("https://s3.us-east-1.amazonaws.com/b/k")
+	h := http.Header{}
+	if err := (SigV4{Region: "us-east-1", Service: "s3", S3: true}).Sign("GET", u, h, nil, AWSCredentials{AccessKeyID: "A", SecretAccessKey: "minio123"}, time.Unix(0, 0)); err != nil || h.Get("Authorization") == "" {
+		t.Fatalf("err %v, Authorization %q", err, h.Get("Authorization"))
 	}
 }

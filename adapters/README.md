@@ -28,7 +28,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   events (CloudEvents and alert channels: webhook, Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub, ServiceNow; the ticket channels look a ticket key up before each create: a Jira label, a GitHub issue body, a ServiceNow correlation_id; ADR-0030), targets (red-team targets: OpenAI, Open Responses, Anthropic, Azure OpenAI, Bedrock, Gemini, Cohere, HTTP template; ADR-0037), credentials (credential
   broker sources, Phase 17; `credentials/mtls`, a leaf package with the
   standard library and `core/domain` only, holds the X.509-SVID TLS helpers
-  and plugin mTLS with pinned identities, ADR-0046), containment (Tetragon, Falco and NetworkPolicy
+  and plugin mTLS with pinned identities, ADR-0046; `credentials/credtest`
+  holds test fixtures and `FIPSOnly`, which runs a test again under
+  `GODEBUG=fips140=only`), containment (Tetragon, Falco and NetworkPolicy
   rendering), audit (hash-chained audit log), evidence (compliance evidence
   collectors), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store with alert rules and suppressions,

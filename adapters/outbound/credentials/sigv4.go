@@ -1,9 +1,11 @@
 package credentials
 
 import (
+	"crypto/fips140"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -19,6 +21,31 @@ import (
 // AWSCredentials are temporary AWS credentials (from STS).
 type AWSCredentials struct {
 	AccessKeyID, SecretAccessKey, SessionToken string
+}
+
+// sigV4KeyPrefix makes SigV4's first HMAC key: "AWS4" and the secret.
+const sigV4KeyPrefix = "AWS4"
+
+// minFIPSHMACKey is the shortest HMAC key, in bytes, that strict FIPS 140
+// mode (GODEBUG=fips140=only) accepts: 112 bits. crypto/hmac panics on a
+// shorter one.
+const minFIPSHMACKey = 112 / 8
+
+// ErrSecretTooShortForFIPS is a secret access key that SigV4 cannot sign
+// with in strict FIPS 140 mode (B427). Real AWS secrets have 40 characters;
+// S3-compatible stores such as MinIO accept 8.
+var ErrSecretTooShortForFIPS = fmt.Errorf("the AWS secret access key is shorter than %d characters, which FIPS 140-only mode (GODEBUG=fips140=only) refuses as an HMAC key",
+	minFIPSHMACKey-len(sigV4KeyPrefix))
+
+// CheckSecret returns ErrSecretTooShortForFIPS when this process runs in
+// strict FIPS 140 mode and "AWS4" and the secret are under 112 bits. Callers
+// that load credentials at start call it there, so the process refuses to
+// start instead of failing on its first signed request.
+func (c AWSCredentials) CheckSecret() error {
+	if fips140.Enforced() && len(sigV4KeyPrefix)+len(c.SecretAccessKey) < minFIPSHMACKey {
+		return ErrSecretTooShortForFIPS
+	}
+	return nil
 }
 
 // AWSCredentialsFrom reads the Credential.Fields that AWSWebIdentity fills.
@@ -46,8 +73,12 @@ const (
 // Sign adds X-Amz-Date, X-Amz-Security-Token (when the credentials carry a
 // session token), X-Amz-Content-Sha256 (S3) and Authorization to h. Every
 // header in h, plus host, is signed; callers put in h only the headers the
-// upstream will receive unchanged.
-func (s SigV4) Sign(method string, u *url.URL, h http.Header, body []byte, c AWSCredentials, now time.Time) {
+// upstream will receive unchanged. It returns CheckSecret's error, and then
+// leaves h unchanged.
+func (s SigV4) Sign(method string, u *url.URL, h http.Header, body []byte, c AWSCredentials, now time.Time) error {
+	if err := c.CheckSecret(); err != nil {
+		return err
+	}
 	now = now.UTC()
 	payload := hashHex(body)
 	h.Set(headerAmzDate, now.Format(amzDateFormat))
@@ -63,12 +94,13 @@ func (s SigV4) Sign(method string, u *url.URL, h http.Header, body []byte, c AWS
 	day := now.Format("20060102")
 	scope := day + "/" + s.Region + "/" + s.Service + "/aws4_request"
 	sts := strings.Join([]string{sigV4Algorithm, now.Format(amzDateFormat), scope, hashHex([]byte(creq))}, "\n")
-	key := hmacSHA256([]byte("AWS4"+c.SecretAccessKey), day)
+	key := hmacSHA256([]byte(sigV4KeyPrefix+c.SecretAccessKey), day)
 	for _, part := range []string{s.Region, s.Service, "aws4_request"} {
 		key = hmacSHA256(key, part)
 	}
 	sig := hex.EncodeToString(hmacSHA256(key, sts))
 	h.Set("Authorization", sigV4Algorithm+" Credential="+c.AccessKeyID+"/"+scope+", SignedHeaders="+names+", Signature="+sig)
+	return nil
 }
 
 func (s SigV4) canonicalURI(u *url.URL) string {

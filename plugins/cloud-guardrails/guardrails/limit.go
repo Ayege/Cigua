@@ -137,7 +137,7 @@ func roomToWait(ctx context.Context, wait time.Duration) bool {
 // postJSON posts body as JSON. While the circuit is open it fails without a
 // call. A throttled request is sent once more, after the wait the service
 // asked for, only when the deadline leaves room.
-func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[string]string, sign func(*http.Request, []byte)) ([]byte, error) {
+func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[string]string, sign func(*http.Request, []byte) error) ([]byte, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,9 @@ func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[
 			req.Header.Set(k, v)
 		}
 		if sign != nil {
-			sign(req, b)
+			if err := sign(req, b); err != nil {
+				return nil, -1, err
+			}
 		}
 		raw, err := do(req)
 		var se *statusError

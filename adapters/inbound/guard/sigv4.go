@@ -57,7 +57,9 @@ func (e *Engine) signAWS(m Meta, audience string, cred ports.Credential, body []
 	if e.Now != nil {
 		now = e.Now()
 	}
-	credentials.SigV4{Region: region, Service: service, S3: service == "s3"}.Sign(method, u, h, body, c, now)
+	if err := (credentials.SigV4{Region: region, Service: service, S3: service == "s3"}).Sign(method, u, h, body, c, now); err != nil {
+		return "cannot sign for " + audience + ": " + err.Error()
+	}
 	dropAgentCredentials(out)
 	for k := range h {
 		out.SetHeaders[strings.ToLower(k)] = h.Get(k)

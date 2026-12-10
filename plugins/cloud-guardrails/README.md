@@ -8,6 +8,9 @@ services for a verdict and maps it onto catalog ids: AWS Bedrock Guardrails
 **Content leaves the cluster.** The plugin refuses to start until
 `CIGUA_CLOUD_GUARDRAILS` names the backends. Variables and ids per backend:
 [integrations](../../docs/integrations.md#cloud-guardrail-apis-optional-tier-d).
+Under `GODEBUG=fips140=only` it also refuses to start with an
+`AWS_SECRET_ACCESS_KEY` under 10 characters, which SigV4 cannot sign with
+in that mode (B427, [compatibility](../../docs/compatibility.md#fips-140-3)).
 
 ## What each backend checks
 

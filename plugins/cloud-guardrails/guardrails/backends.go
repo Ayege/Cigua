@@ -49,6 +49,9 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	if b.ID == "" || b.Region == "" || !ok {
 		return nil, errors.New("bedrock: set CIGUA_BEDROCK_GUARDRAIL_ID, AWS_REGION and AWS credentials")
 	}
+	if err := creds.CheckSecret(); err != nil {
+		return nil, fmt.Errorf("bedrock: %w", err)
+	}
 	b.Creds = creds
 	var err error
 	if b.Detections, err = configuredDetections(getenv, "CIGUA_BEDROCK_DETECTIONS", bedrockMapping); err != nil {
@@ -122,8 +125,8 @@ func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, tex
 	if b.Now != nil {
 		now = b.Now
 	}
-	sign := func(r *http.Request, body []byte) {
-		credentials.SigV4{Region: b.Region, Service: "bedrock"}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
+	sign := func(r *http.Request, body []byte) error {
+		return credentials.SigV4{Region: b.Region, Service: "bedrock"}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
 	}
 	raw, err := b.limit.postJSON(ctx, u, map[string]any{"source": source, "content": content}, nil, sign)
 	if err != nil {

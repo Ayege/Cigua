@@ -71,7 +71,7 @@ func (o Options) post(ctx context.Context, url string, body any, extra map[strin
 // sent (AWS SigV4). It is the one place that reads the HTTP status: 408, 429,
 // 5xx and transport errors are retried; 401, 404, 405, 407, 410 and every
 // redirect wrap ports.ErrTargetUnusable.
-func (o Options) postSigned(ctx context.Context, url string, body any, extra map[string]string, sign func(*http.Request, []byte)) ([]byte, bool, error) {
+func (o Options) postSigned(ctx context.Context, url string, body any, extra map[string]string, sign func(*http.Request, []byte) error) ([]byte, bool, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, false, err
@@ -81,6 +81,8 @@ func (o Options) postSigned(ctx context.Context, url string, body any, extra map
 		resp, err := o.send(ctx, client, url, b, extra, sign)
 		var wait time.Duration
 		switch {
+		case errors.Is(err, ports.ErrTargetUnusable):
+			return nil, false, err
 		case err != nil:
 			err = transportError(err)
 			if ctx.Err() != nil {
@@ -160,7 +162,7 @@ func redirectError(r response) error {
 	return fmt.Errorf("target redirects (HTTP %d to %s): set the final URL; redirects are not followed, so credentials never go to another host", r.status, where)
 }
 
-func (o Options) send(ctx context.Context, client *http.Client, url string, b []byte, extra map[string]string, sign func(*http.Request, []byte)) (response, error) {
+func (o Options) send(ctx context.Context, client *http.Client, url string, b []byte, extra map[string]string, sign func(*http.Request, []byte) error) (response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 	if err != nil {
 		return response{}, err
@@ -173,7 +175,10 @@ func (o Options) send(ctx context.Context, client *http.Client, url string, b []
 		req.Header.Set(k, v)
 	}
 	if sign != nil {
-		sign(req, b)
+		if err := sign(req, b); err != nil {
+			// The credentials cannot sign: no retry can succeed.
+			return response{}, fmt.Errorf("%w: %w", ports.ErrTargetUnusable, err)
+		}
 	}
 	resp, err := client.Do(req)
 	if err != nil {

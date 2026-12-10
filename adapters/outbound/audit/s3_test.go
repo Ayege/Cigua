@@ -56,8 +56,8 @@ func (f *fakeS3) verify(r *http.Request, body []byte) bool {
 		return false
 	}
 	u := &url.URL{Scheme: "https", Host: r.Host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
-	credentials.SigV4{Region: "eu-west-1", Service: "s3", S3: true}.Sign(r.Method, u, h, body, testCreds, at)
-	return h.Get("Authorization") == auth
+	err = credentials.SigV4{Region: "eu-west-1", Service: "s3", S3: true}.Sign(r.Method, u, h, body, testCreds, at)
+	return err == nil && h.Get("Authorization") == auth
 }
 
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +201,27 @@ func TestS3SignatureIsRequired(t *testing.T) {
 	}
 	if err := objs.PutIfAbsent(context.Background(), "k", []byte("x"), time.Now().Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "SignatureDoesNotMatch") {
 		t.Fatalf("a bad signature must be refused: %v", err)
+	}
+}
+
+// B427: AWS credentials too short for strict FIPS mode stop Open, so the
+// guard refuses to start instead of panicking at the first audit write.
+func TestOpenRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
+	if !credtest.FIPSOnly(t) {
+		return
+	}
+	env := map[string]string{"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "minio123"}
+	if _, err := Open("s3://my-bucket/cigua?region=eu-west-1", "pod-7", func(k string) string { return env[k] }, &fakes.Clock{}); err == nil ||
+		!strings.Contains(err.Error(), "FIPS 140-only") {
+		t.Fatalf("Open: %v", err)
+	}
+	objs := &S3Objects{Endpoint: "https://s3.eu-west-1.amazonaws.com", Bucket: "b", Region: "eu-west-1",
+		Credentials: func(context.Context) (credentials.AWSCredentials, error) {
+			return credentials.AWSCredentials{AccessKeyID: "a", SecretAccessKey: "minio123"}, nil
+		}}
+	if err := objs.PutIfAbsent(context.Background(), "k", []byte("x"), time.Now().Add(time.Hour)); err == nil ||
+		!strings.Contains(err.Error(), "FIPS 140-only") {
+		t.Fatalf("PutIfAbsent: %v", err)
 	}
 }
 
