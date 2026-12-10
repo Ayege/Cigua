@@ -30,8 +30,14 @@ type Bedrock struct {
 	limit      circuit
 }
 
-// bedrockIDs are the ids Bedrock's policies map onto.
-var bedrockIDs = []string{idInjection, idIndirect, idPII, idToxic, idTopic, idGround}
+// bedrockMapping is what Bedrock's policies map onto. Prompt attack filters
+// read input only, and contextual grounding needs a grounding source.
+// ApplyGuardrail has no way to mark system instructions, so what the
+// guardrail reports there for prompt attacks and denied topics is dropped.
+var bedrockMapping = mapping{
+	{idInjection, sentNotTrusted}, {idIndirect, sentNotTrusted}, {idPII, anyContent},
+	{idToxic, anyContent}, {idTopic, notTrusted}, {idGround, groundedReply},
+}
 
 func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	b := &Bedrock{ID: getenv("CIGUA_BEDROCK_GUARDRAIL_ID"), Version: getenv("CIGUA_BEDROCK_GUARDRAIL_VERSION"),
@@ -45,7 +51,7 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	}
 	b.Creds = creds
 	var err error
-	if b.Detections, err = configuredDetections(getenv, "CIGUA_BEDROCK_DETECTIONS", bedrockIDs); err != nil {
+	if b.Detections, err = configuredDetections(getenv, "CIGUA_BEDROCK_DETECTIONS", bedrockMapping); err != nil {
 		return nil, fmt.Errorf("bedrock: %w", err)
 	}
 	if b.Endpoint == "" {
@@ -58,26 +64,10 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 func (*Bedrock) Name() string { return "bedrock" }
 
 // IDs implements Backend.
-func (b *Bedrock) IDs() []string { return configured(bedrockIDs, b.Detections) }
+func (b *Bedrock) IDs() []string { return bedrockMapping.ids(b.Detections) }
 
-// Checks implements Backend. Prompt attack filters read input only, and
-// contextual grounding needs a grounding source. System instructions read
-// like a prompt attack and name the topics they forbid, so neither applies
-// to them (ApplyGuardrail has no way to mark them); what the guardrail
-// reports there is dropped.
-func (b *Bedrock) Checks(in Input) []string {
-	ids := []string{idPII, idToxic}
-	if !in.trusted() {
-		ids = append(ids, idTopic)
-		if !isOutput(in.Direction) {
-			ids = append(ids, injectionID(in.Direction))
-		}
-	}
-	if isOutput(in.Direction) && in.Grounding != "" {
-		ids = append(ids, idGround)
-	}
-	return within(ids, b.IDs())
-}
+// Checks implements Backend.
+func (b *Bedrock) Checks(in Input) []string { return bedrockMapping.checks(b.Detections, in) }
 
 // bedrockEntry is one assessment entry of any policy.
 type bedrockEntry struct {
@@ -114,13 +104,9 @@ func (b *Bedrock) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, e
 			grounding, size = in.Grounding, bedrockGroundedChars
 		}
 	}
-	calls, err := perChunk(in.Text, size, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+	return perChunk(ctx, in.Text, size, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 		return b.apply(ctx, in.Direction, source, part, grounding)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return collect(ctx, calls)
 }
 
 // apply asks the guardrail about one chunk. Detections come from the
@@ -233,35 +219,26 @@ func azureFromEnv(getenv func(string) string) (Backend, error) {
 // Name implements Backend.
 func (*Azure) Name() string { return "azure" }
 
-// IDs implements Backend.
-func (*Azure) IDs() []string { return []string{idInjection, idIndirect, idToxic} }
+// azureMapping is what Azure maps onto: Prompt Shields reads what is sent to
+// the model, except system instructions; text analysis reads everything.
+var azureMapping = mapping{{idInjection, sentNotTrusted}, {idIndirect, sentNotTrusted}, {idToxic, anyContent}}
 
-// shields reports content Prompt Shields reads: what is sent to the model,
-// except system instructions, which it would read as an attack.
-func shields(in Input) bool { return !isOutput(in.Direction) && !in.trusted() }
+// IDs implements Backend.
+func (*Azure) IDs() []string { return azureMapping.ids(nil) }
 
 // Checks implements Backend.
-func (*Azure) Checks(in Input) []string {
-	if shields(in) {
-		return []string{injectionID(in.Direction), idToxic}
-	}
-	return []string{idToxic}
-}
+func (*Azure) Checks(in Input) []string { return azureMapping.checks(nil, in) }
 
 // Check implements Backend. The text goes out in overlapping chunks, a
 // bounded number at a time; what was found is kept when a request fails.
 func (a *Azure) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
 	requests := []func(context.Context, string) ([]*pluginv1.Detection, error){a.analyze}
-	if shields(in) {
+	if slices.Contains(a.Checks(in), injectionID(in.Direction)) {
 		requests = append(requests, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 			return a.shieldPrompt(ctx, part, in)
 		})
 	}
-	calls, err := perChunk(in.Text, chunkChars, requests...)
-	if err != nil {
-		return nil, err
-	}
-	return collect(ctx, calls)
+	return perChunk(ctx, in.Text, chunkChars, requests...)
 }
 
 func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
@@ -350,11 +327,15 @@ type ModelArmor struct {
 	limit      circuit
 }
 
-// modelArmorIDs are the ids Model Armor's filters map onto. Prompt
-// injection and jailbreak are one filter, reported as CG-PI-001 (CG-PI-003
-// for tool results), so Model Armor does not claim CG-PI-002: coverage would
-// count a detection it never emits.
-var modelArmorIDs = []string{idInjection, idIndirect, idPII, idURL, idToxic}
+// modelArmorMapping is what Model Armor's filters map onto; every filter
+// reads prompts and responses. Prompt injection and jailbreak are one
+// filter, reported as CG-PI-001 (CG-PI-003 for tool results), so Model Armor
+// does not claim CG-PI-002: coverage would count a detection it never emits.
+// sanitizeUserPrompt has no way to mark system instructions, so the
+// injection filter's result is not read for them.
+var modelArmorMapping = mapping{
+	{idInjection, notTrusted}, {idIndirect, notTrusted}, {idPII, anyContent}, {idURL, anyContent}, {idToxic, anyContent},
+}
 
 func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 	m := &ModelArmor{Template: getenv("CIGUA_MODEL_ARMOR_TEMPLATE"), TokenFile: getenv("CIGUA_MODEL_ARMOR_TOKEN_FILE"), Endpoint: getenv("CIGUA_MODEL_ARMOR_ENDPOINT")}
@@ -363,7 +344,7 @@ func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 		return nil, errors.New("modelarmor: set CIGUA_MODEL_ARMOR_TEMPLATE (projects/P/locations/L/templates/T) and CIGUA_MODEL_ARMOR_TOKEN_FILE")
 	}
 	var err error
-	if m.Detections, err = configuredDetections(getenv, "CIGUA_MODEL_ARMOR_DETECTIONS", modelArmorIDs); err != nil {
+	if m.Detections, err = configuredDetections(getenv, "CIGUA_MODEL_ARMOR_DETECTIONS", modelArmorMapping); err != nil {
 		return nil, fmt.Errorf("modelarmor: %w", err)
 	}
 	if m.Endpoint == "" {
@@ -383,18 +364,10 @@ func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 func (*ModelArmor) Name() string { return "modelarmor" }
 
 // IDs implements Backend.
-func (m *ModelArmor) IDs() []string { return configured(modelArmorIDs, m.Detections) }
+func (m *ModelArmor) IDs() []string { return modelArmorMapping.ids(m.Detections) }
 
-// Checks implements Backend: every filter reads prompts and responses. The
-// injection filter does not apply to system instructions, which read like
-// an attack; sanitizeUserPrompt has no way to mark them.
-func (m *ModelArmor) Checks(in Input) []string {
-	ids := []string{idURL, idToxic, idPII}
-	if !in.trusted() {
-		ids = append(ids, injectionID(in.Direction))
-	}
-	return within(ids, m.IDs())
-}
+// Checks implements Backend.
+func (m *ModelArmor) Checks(in Input) []string { return modelArmorMapping.checks(m.Detections, in) }
 
 // armorState is the part every Model Armor filter result shares.
 type armorState struct {
@@ -470,13 +443,9 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 		return nil, err
 	}
 	want := m.Checks(in)
-	calls, err := perChunk(in.Text, chunkChars, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+	return perChunk(ctx, in.Text, chunkChars, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 		return m.sanitize(ctx, tok, in.Direction, want, part)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return collect(ctx, calls)
 }
 
 // sanitize asks the template about one chunk. A filter the request needs
@@ -618,19 +587,19 @@ func openAIFromEnv(getenv func(string) string) (Backend, error) {
 // Name implements Backend.
 func (*OpenAIModeration) Name() string { return "openai" }
 
+// openAIMapping is what OpenAI Moderation maps onto.
+var openAIMapping = mapping{{idToxic, anyContent}}
+
 // IDs implements Backend.
-func (*OpenAIModeration) IDs() []string { return []string{idToxic} }
+func (*OpenAIModeration) IDs() []string { return openAIMapping.ids(nil) }
 
 // Checks implements Backend.
-func (o *OpenAIModeration) Checks(Input) []string { return o.IDs() }
+func (*OpenAIModeration) Checks(in Input) []string { return openAIMapping.checks(nil, in) }
 
-// Check implements Backend: the highest category score over the chunks.
+// Check implements Backend: each chunk's highest category score, a category
+// found in several chunks once at its highest.
 func (o *OpenAIModeration) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
-	calls, err := perChunk(in.Text, chunkChars, o.moderate)
-	if err != nil {
-		return nil, err
-	}
-	return collect(ctx, calls)
+	return perChunk(ctx, in.Text, chunkChars, o.moderate)
 }
 
 // moderate reports the highest category score of one chunk, from 0.1.

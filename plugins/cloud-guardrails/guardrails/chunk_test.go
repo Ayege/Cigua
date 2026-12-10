@@ -48,12 +48,12 @@ func TestCappedRefusesTextOverTheChunkCap(t *testing.T) {
 	}
 }
 
-func TestFanOutBoundsConcurrencyAndRunsEveryCall(t *testing.T) {
+func TestCollectBoundsConcurrencyAndRunsEveryCall(t *testing.T) {
 	var inflight, peak, ran atomic.Int32
 	gate := make(chan struct{})
-	calls := make([]func(context.Context) error, 3*parallelCalls)
+	calls := make([]check, 3*parallelCalls)
 	for i := range calls {
-		calls[i] = func(context.Context) error {
+		calls[i] = func(context.Context) ([]*pluginv1.Detection, error) {
 			n := inflight.Add(1)
 			for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
 			}
@@ -61,13 +61,13 @@ func TestFanOutBoundsConcurrencyAndRunsEveryCall(t *testing.T) {
 			inflight.Add(-1)
 			ran.Add(1)
 			if i == 1 {
-				return errors.New("HTTP 429")
+				return nil, errors.New("HTTP 429")
 			}
-			return nil
+			return nil, nil
 		}
 	}
 	done := make(chan error, 1)
-	go func() { done <- fanOut(context.Background(), calls) }()
+	go func() { _, err := collect(context.Background(), calls); done <- err }()
 	for range calls {
 		gate <- struct{}{}
 	}

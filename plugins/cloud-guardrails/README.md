@@ -147,8 +147,9 @@ can map (for example automated reasoning or image policies).
 attachment, content the guard labelled untrusted) as a document. System
 instructions skip Prompt Shields (above); text analysis still runs.
 
-**OpenAI Moderation.** The highest category score over the chunks counts. A
-reply without a result is a backend failure.
+**OpenAI Moderation.** Each chunk's highest category score counts, from 0.1;
+a category that tops several chunks is reported once, at its highest score.
+A reply without a result is a backend failure.
 
 ## Large inputs
 

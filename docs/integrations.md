@@ -328,19 +328,25 @@ cloud-guardrails -listen 0.0.0.0:50071
 The ids column is what a backend can map. A Bedrock guardrail or a Model
 Armor template checks what it is configured with: list those ids in
 `CIGUA_BEDROCK_DETECTIONS` or `CIGUA_MODEL_ARMOR_DETECTIONS` (comma
-separated), or the backend claims all of them. Coverage is judged per
-request from what each backend checks for that content (for example, Azure
-runs no Prompt Shields on a response):
-[plugin README](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks).
+separated), or the backend claims all of them. What a backend checks also
+depends on the content: Azure runs Prompt Shields only on what is sent to
+the model, and no backend reports injection in system instructions (nor
+Bedrock a denied topic), while third-party text in a system message is
+still checked
+([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
+Each backend gets the text in overlapping chunks of at most 10,000
+characters (5,000 for Bedrock with a grounding source); text that needs
+more than 16 chunks fails the backend without a call.
 
 Register it like any detector plugin. A backend fails when it is
 unreachable, answers 401, 429 or 5xx, sends an answer the plugin cannot read
-as a full inspection, or has not answered before the deadline. The ids that the
-failed backend checks for the content and no backend that answered also
-checks are then reported as not checked, and the
+as a full inspection, reports an id outside its configured list, or has not
+answered before the deadline. The ids it checks for the content that no
+backend that answered also checks are then reported as not checked, and the
 guard applies the route's failure mode to them; when no backend answered,
 the plugin returns an error. Detections that were found are always returned.
 Cloud round trips often exceed the 200 ms default: raise `detectorTimeoutMs`
-on routes that use this plugin. Details, including rate limits and
-shutdown: [`plugins/cloud-guardrails`](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md).
+on routes that use this plugin. Details, including rate limits (one circuit
+per quota) and shutdown (`-drain-delay`, `-grace`):
+[`plugins/cloud-guardrails`](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md).
 There is no scorecard yet (needs accounts; backlog B34).
