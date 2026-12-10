@@ -5,6 +5,40 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (guard request formats, 2026-12-08)
+
+- Credential routes refuse Google's `oauth_token` and Azure API
+  Management's `subscription-key` in the query string, as they refuse `key`
+  and `access_token` (B48).
+- A redaction of a body the agent signed with AWS SigV4 (an `AWS4-`
+  Authorization scheme, or `X-Amz-Signature` in the query) is blocked when
+  the guard holds no credential to sign it again. On AWS credential routes
+  the guard now signs the redacted body it forwards; before, a redacted
+  request was signed over an empty body (T208) (B49).
+- On routes whose GatewayPolicy lists MCP or A2A in `spec.protocols` (or
+  sets `spec.mcpAuth`), an object that names a `method` without `jsonrpc`
+  is refused (B55).
+- A request body that starts like JSON but is not strict JSON is refused on
+  every path, as replies already are. JSON lines are read line by line, and
+  a redaction of them blocks (B59).
+- A2A 0.3 methods are read by name, so MCP `tasks/result` and `tasks/list`
+  are tool results, not A2A replies. A route configured for exactly one of
+  MCP and A2A reads every JSON-RPC message as that protocol; the
+  GatewayPolicy `protocols` field description says so (B60).
+- Short tokens under structural keys (`id`, `status`, `category`, ...) are
+  inspected inside tool results and MCP and A2A messages; only the
+  provider's envelope skips them (B61).
+- Base64 that decodes to text is inspected as text whatever media type its
+  block declares, and stays a part under a binary type. A typed string that
+  does not decode, or a short one that decodes to neither text nor a known
+  format, is inspected as written (B62).
+
+**Upgrade notes:** on MCP and A2A routes a method without `jsonrpc` and JSON
+lines are refused, and a single-protocol route reads every JSON-RPC message
+as that protocol. A body that starts with `{` or `[` and is not strict JSON
+gets a 400 on every path, including text such as `[INST] ...`. More text
+reaches the detectors. Apply the CRDs (the `protocols` description changed).
+
 ### Security (alert delivery and red team follow-ups, 2026-12-08)
 
 - Alert error text is stored after `error: `, so a receiver's error message
