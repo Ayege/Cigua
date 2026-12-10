@@ -42,10 +42,10 @@ import (
 // degrades it. Each timed-out call still fails, so the route's failure
 // mode applies to it.
 type health struct {
-	DegradeAfter int           // default 5
-	ProbeEvery   time.Duration // default 30s
-	AliveWithin  time.Duration // default 10s
-	now          func() time.Time
+	DegradeAfter int              // default 5
+	ProbeEvery   time.Duration    // default 30s
+	AliveWithin  time.Duration    // default 10s
+	now          func() time.Time // nil: time.Now; read and set under mu
 
 	mu    sync.Mutex
 	state map[string]*pluginHealth

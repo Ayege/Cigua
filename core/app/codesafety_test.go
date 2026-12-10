@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -116,16 +117,29 @@ func TestCodeSafetySpanPointsAtCommand(t *testing.T) {
 }
 
 // Every built-in check is linear: 1 MiB of near-miss input finishes in well
-// under 100 ms (BenchmarkCodeSafety1MiB). The bound here is loose so the test
-// also holds under -race; a quadratic scan would take minutes.
+// under 100 ms (BenchmarkCodeSafety1MiB). The test checks growth, not a
+// fixed time, which failed under load (B240): 64 times the input may take
+// at most 1024 times the CPU time, where a quadratic scan takes 4096 times.
+// CPU time does not grow while other processes hold the CPU, and a slow
+// machine or -race slows both sizes alike. Each size counts its fastest of
+// up to three runs; a quadratic scan is slow in every run.
 func TestCodeSafetyPathological(t *testing.T) {
+	const small, big, maxGrowth = 16 << 10, 1 << 20, 1024
 	shapes := []string{"curl | curl ", "curl http://x ", "rm -rf ", "a(){ a|", "/dev/tcp/", "socket ", "chmod 777 ", "nc -e", "$(curl ", ".aws/credentials ", "iex iwr ", "| sh "}
 	for _, sh := range shapes {
-		in := strings.Repeat(sh, (1<<20)/len(sh))
-		start := time.Now()
-		DetectCodeSafety(in, domain.DirectionResponse)
-		if d := time.Since(start); d > 5*time.Second {
-			t.Errorf("%q x 1 MiB took %v", sh, d)
+		scan := func(n int) time.Duration {
+			in := strings.Repeat(sh, n/len(sh))
+			start := cpuTime(t)
+			DetectCodeSafety(in, domain.DirectionResponse)
+			return cpuTime(t) - start
+		}
+		base := min(scan(small), scan(small), scan(small))
+		d := scan(big)
+		for i := 1; i < 3 && d > maxGrowth*base; i++ {
+			d = min(d, scan(big))
+		}
+		if d > maxGrowth*base {
+			t.Errorf("%q: 1 MiB took %v of CPU and 16 KiB %v, more than %dx: the scan is not linear", sh, d, base, maxGrowth)
 		}
 	}
 }
@@ -148,6 +162,16 @@ func TestWordSpans(t *testing.T) {
 			t.Errorf("wordSpans(%q) = %v, want %v", c.text, got, c.want)
 		}
 	}
+}
+
+// cpuTime is the CPU time the process has used. Unlike wall time it does not
+// grow while other processes hold the CPU.
+func cpuTime(t *testing.T) time.Duration {
+	var ru syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
 func BenchmarkCodeSafety1MiB(b *testing.B) {
