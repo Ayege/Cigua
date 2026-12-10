@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
-	"hash/crc32"
 	"strings"
 	"testing"
 
@@ -142,27 +140,13 @@ func TestVendorModelAndUsage(t *testing.T) {
 
 // eventFrame encodes one AWS event-stream message.
 func eventFrame(headers map[string]string, payload []byte) []byte {
-	var h bytes.Buffer
+	var h [][2]string
 	for _, k := range []string{":message-type", ":event-type", ":exception-type", ":content-type"} {
-		v, ok := headers[k]
-		if !ok {
-			continue
+		if v, ok := headers[k]; ok {
+			h = append(h, [2]string{k, v})
 		}
-		h.WriteByte(byte(len(k)))
-		h.WriteString(k)
-		h.WriteByte(7)
-		_ = binary.Write(&h, binary.BigEndian, uint16(len(v)))
-		h.WriteString(v)
 	}
-	total := uint32(16 + h.Len() + len(payload))
-	var b bytes.Buffer
-	_ = binary.Write(&b, binary.BigEndian, total)
-	_ = binary.Write(&b, binary.BigEndian, uint32(h.Len()))
-	_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(b.Bytes()))
-	b.Write(h.Bytes())
-	b.Write(payload)
-	_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(b.Bytes()))
-	return b.Bytes()
+	return encodeEventFrame(h, payload)
 }
 
 func event(kind, payload string) []byte {

@@ -31,7 +31,8 @@ Constraints:
 2. **Mode override, not a second filter.** On response headers, if the
    route's profile is windowed, the request is a Chat Completions, Open
    Responses or Anthropic Messages call, the response is `text/event-stream`
-   and the body is identity-encoded, the guard answers with an ext_proc
+   (since 2026-12-10 also Gemini and Cohere SSE and Bedrock event streams;
+   see the amendment, B276) and the body is identity-encoded, the guard answers with an ext_proc
    `mode_override` that sets `response_body_mode: STREAMED` for this response
    only. It also removes `content-length`. All other responses stay buffered.
    The ext_proc filter needs `allow_mode_override: true`; the shipped Envoy
@@ -121,3 +122,34 @@ Constraints:
   only a stream of tiny or empty events reaches the cap. Empty events and
   frames count: each is still read and dispatched, and a model does not
   send 131,072 of them.
+- **Vendor streams are windowed too (B276).** Decision 2 named Chat
+  Completions, Open Responses and Anthropic Messages, so a windowed
+  profile still buffered Gemini, Cohere and Bedrock streams whole: users of
+  those providers saw no token until the reply ended, whatever the
+  profile said. Windowed release now covers every token stream the guard
+  reads, each in the framing its stream has. Gemini (`alt=sse`, lines
+  ended with CRLF) and Cohere v2 are SSE and use the SSE framer. Bedrock
+  ConverseStream and InvokeModelWithResponseStream are AWS event streams
+  (`application/vnd.amazon.eventstream`): a message's prelude gives its
+  length, so `eventFramer` reads only the 12-byte prelude of each message
+  and counts the rest, and a prelude whose CRC or lengths do not check out
+  ends the stream at once, as the final pass would refuse it (SEC-01).
+  Each window is read by the same parser as the final pass
+  (`parseStream`, `parseEventStream`, with both CRCs), so a window holds
+  only whole events and whole messages. A block ends the stream with the
+  error each protocol defines: Gemini's error object as a `data:` event
+  (`PERMISSION_DENIED`, which the Gemini SDKs raise), Cohere's
+  `message-end` event with `finish_reason: ERROR` and the message in
+  `delta.error`, and for Bedrock an exception message
+  (`:message-type: exception`, `:exception-type:
+  modelStreamErrorException`, a JSON `message`), which both operations
+  model and the AWS SDKs raise. A Gemini stream without `alt=sse` is one
+  JSON array that only the whole reply makes readable, so it stays
+  buffered, as do MCP, A2A and encoded streams. The local guard flushes
+  each window, SSE or not: its body's length is unknown, and
+  `httputil.ReverseProxy` flushes such a body at once. No new ADR: the
+  decision, its hold-back and its trade-off are unchanged; only the set of
+  framings grew. Tests: `TestStreamWindowedVendorFormats`,
+  `TestStreamWindowedSelection`, `TestEventFramer`,
+  `TestStreamWindowedRefusesBrokenFrame`, `TestStreamErrorEventPerProtocol`,
+  `TestLocalGuardWindowedStream`.

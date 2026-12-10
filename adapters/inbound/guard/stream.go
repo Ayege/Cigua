@@ -3,6 +3,7 @@ package guard
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -15,11 +16,12 @@ import (
 
 // Windowed streaming inspection (ADR-0031).
 //
-// In buffered mode the gateway holds a streamed (SSE) response until it ends
-// and the guard inspects it once. In windowed mode the guard receives the
-// stream in chunks and releases it in windows:
+// In buffered mode the gateway holds a streamed response until it ends and
+// the guard inspects it once. In windowed mode the guard receives the stream
+// in chunks and releases it in windows:
 //
-//   - Only complete SSE events are released; a partial event stays pending.
+//   - Only complete events are released (SSE events, AWS event-stream
+//     messages); a partial event stays pending.
 //   - Once the pending complete events reach two windows, they are inspected
 //     together with the tail of what was already released (look-back).
 //   - Allow and flag release the older events and hold back the newest
@@ -81,7 +83,8 @@ type Stream struct {
 
 	pending []byte // received, not released
 	base    int    // stream offset of pending[0]
-	events  sseFramer
+	frames  framer
+	ends    []int // stream offsets just past each complete pending event
 	// released is the look-back: the newest released events, whole, at
 	// most StreamLookback bytes. tailEnds are the stream offsets where its
 	// events end.
@@ -93,27 +96,46 @@ type Stream struct {
 
 // StreamWindowed reports whether a response on route with this format,
 // content type and encoding is inspected in windows. Only token streams of
-// LLM APIs are windowed: MCP and A2A streams carry whole JSON-RPC messages
-// and keep buffered inspection, and an encoded body cannot be decoded
-// chunk by chunk.
+// LLM APIs are windowed (streamFramer): MCP and A2A streams carry whole
+// JSON-RPC messages and keep buffered inspection, and an encoded body cannot
+// be decoded chunk by chunk.
 func (e *Engine) StreamWindowed(route string, f Format, contentType, encoding string) bool {
 	if !e.profile(route).Streaming.Windowed() {
-		return false
-	}
-	switch f {
-	case FormatChatCompletions, FormatResponses, FormatAnthropic:
-	default:
 		return false
 	}
 	if enc := strings.TrimSpace(strings.ToLower(encoding)); enc != "" && enc != "identity" {
 		return false
 	}
-	return strings.Contains(strings.ToLower(contentType), "text/event-stream")
+	return streamFramer(f, contentType) != nil
 }
 
-// NewStream starts windowed inspection of one streamed response.
+// NewStream starts windowed inspection of one streamed response, which
+// StreamWindowed accepted.
 func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
-	return &Stream{e: e, m: m, format: f, contentType: contentType, window: e.profile(m.Route).Streaming.Window()}
+	fr := streamFramer(f, contentType)
+	if fr == nil {
+		fr = &sseFramer{} // not asked of StreamWindowed: the framing of most streams
+	}
+	return &Stream{e: e, m: m, format: f, contentType: contentType, window: e.profile(m.Route).Streaming.Window(), frames: fr}
+}
+
+// streamFramer returns the framer of a token stream in this format and
+// content type, or nil for a stream that is not windowed: SSE for Chat
+// Completions, Responses, Anthropic, Gemini (alt=sse) and Cohere, the AWS
+// event stream for Bedrock (B276). A Gemini stream without alt=sse is one
+// JSON array, which only the final pass can read.
+func streamFramer(f Format, contentType string) framer {
+	switch f {
+	case FormatChatCompletions, FormatResponses, FormatAnthropic, FormatGemini, FormatCohere:
+		if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+			return &sseFramer{}
+		}
+	case FormatBedrockConverse, FormatBedrockInvoke:
+		if isEventStream(contentType) {
+			return &eventFramer{}
+		}
+	}
+	return nil
 }
 
 // Write takes the next chunk of the stream; end marks the last one.
@@ -136,8 +158,11 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	// Inspect every complete event, but release only those followed by at
 	// least one window of newer events (hold-back): an attack shorter than
 	// the window is seen whole before any of it is released.
-	s.events.feed(chunk)
-	ends := s.events.ends
+	ends, err := s.frames.feed(s.ends, chunk)
+	if err != nil {
+		return s.refuse("uninspectable upstream body: " + err.Error())
+	}
+	s.ends = ends
 	if len(ends) == 0 || ends[len(ends)-1]-s.base < 2*s.window {
 		return StreamChunk{}
 	}
@@ -148,7 +173,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	}
 	rel := ends[n-1] - s.base
 	ctxBytes := append(append([]byte(nil), s.released...), s.pending[:cut]...)
-	p, err := parseStream(s.format, sseEvents(ctxBytes))
+	p, err := s.frames.parse(s.format, ctxBytes)
 	if err != nil {
 		return s.refuse("uninspectable upstream body: " + err.Error())
 	}
@@ -177,7 +202,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	s.pending = append([]byte(nil), s.pending[rel:]...)
 	s.lookBack(body, ends[:n])
 	s.base += rel
-	s.events.ends = ends[n:]
+	s.ends = ends[n:]
 	return StreamChunk{Body: body, Outcome: &out}
 }
 
@@ -226,49 +251,101 @@ func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
 	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
 }
 
-// sseFramer finds where complete SSE events end as a stream arrives,
-// reading each byte once (B68: scanning all pending bytes for every chunk
-// cost time quadratic in the size of one event). Offsets count from the
-// start of the stream. A line ends with CRLF, LF or a bare CR (WHATWG), as
+// framer finds where complete events end as a stream arrives, reading each
+// byte once (B68: scanning all pending bytes for every chunk cost time
+// quadratic in the size of one event), and reads whole events.
+type framer interface {
+	// feed reads the next bytes of the stream and appends to ends the
+	// stream offset just past each event they complete. An error is
+	// framing no client reads past: the stream is refused.
+	feed(ends []int, chunk []byte) ([]int, error)
+	// parse reads bytes that hold whole events, as the final pass does.
+	parse(f Format, events []byte) (*parsed, error)
+}
+
+// sseFramer frames SSE. A line ends with CRLF, LF or a bare CR (WHATWG), as
 // in sseLines, and an empty line ends an event. A CR is a line end only
 // once the next byte shows whether a LF belongs to it, so an event never
 // ends between the two.
 type sseFramer struct {
-	read      int   // stream offset of the next byte
-	lineStart int   // stream offset where the current line starts
-	cr        bool  // the last byte read was a CR
-	ends      []int // stream offsets just past each complete event, ascending
+	read      int  // stream offset of the next byte
+	lineStart int  // stream offset where the current line starts
+	cr        bool // the last byte read was a CR
 }
 
-// feed reads the next bytes of the stream.
-func (f *sseFramer) feed(chunk []byte) {
+func (f *sseFramer) feed(ends []int, chunk []byte) ([]int, error) {
 	for _, c := range chunk {
 		at := f.read
 		f.read++
 		if f.cr {
 			f.cr = false
 			if c == '\n' {
-				f.lineEnd(at-1, at+1) // CRLF
+				ends = f.lineEnd(ends, at-1, at+1) // CRLF
 				continue
 			}
-			f.lineEnd(at-1, at) // a bare CR
+			ends = f.lineEnd(ends, at-1, at) // a bare CR
 		}
 		switch c {
 		case '\r':
 			f.cr = true
 		case '\n':
-			f.lineEnd(at, at+1)
+			ends = f.lineEnd(ends, at, at+1)
 		}
 	}
+	return ends, nil
 }
 
 // lineEnd ends the current line: its line end starts at term, and the next
 // line starts at next.
-func (f *sseFramer) lineEnd(term, next int) {
+func (f *sseFramer) lineEnd(ends []int, term, next int) []int {
 	if term == f.lineStart {
-		f.ends = append(f.ends, next) // an empty line ends an event
+		ends = append(ends, next) // an empty line ends an event
 	}
 	f.lineStart = next
+	return ends
+}
+
+func (f *sseFramer) parse(fm Format, events []byte) (*parsed, error) {
+	return parseStream(fm, sseEvents(events))
+}
+
+// eventFramer frames an AWS event stream: a message starts with a prelude
+// that gives its total length, so only the prelude is read and the rest is
+// counted. A prelude that does not check out is refused, as the final pass
+// would refuse it.
+type eventFramer struct {
+	read    int                   // stream offset of the next byte
+	prelude [eventPreludeLen]byte // the current message's prelude
+	have    int                   // bytes of it read
+	left    int                   // bytes of the current message after its prelude still to come
+}
+
+func (f *eventFramer) feed(ends []int, chunk []byte) ([]int, error) {
+	for len(chunk) > 0 {
+		var k int
+		if f.left == 0 {
+			k = copy(f.prelude[f.have:], chunk)
+			if f.have += k; f.have == eventPreludeLen {
+				if !hasEventPrelude(f.prelude[:]) {
+					return ends, errEventStream
+				}
+				f.left = int(binary.BigEndian.Uint32(f.prelude[:4])) - eventPreludeLen
+				f.have = 0
+			}
+		} else {
+			k = min(f.left, len(chunk))
+			if f.left -= k; f.left == 0 {
+				ends = append(ends, f.read+k)
+			}
+		}
+		f.read += k
+		chunk = chunk[k:]
+	}
+	return ends, nil
+}
+
+func (f *eventFramer) parse(fm Format, events []byte) (*parsed, error) {
+	return parseEventStream(fm, events)
 }
 
 // streamError renders a block as the error event of the stream's protocol,
@@ -278,23 +355,37 @@ func streamError(f Format, out Outcome) []byte {
 	if ids := detectionIDs(out.Verdicts); len(ids) > 0 {
 		msg += " (" + strings.Join(ids, ", ") + ")"
 	}
-	var b bytes.Buffer
 	switch f {
 	case FormatAnthropic:
-		d, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": msg}})
-		b.WriteString("event: error\ndata: ")
-		b.Write(d)
-		b.WriteString("\n\n")
+		return sseEvent("error", map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": msg}})
 	case FormatResponses:
-		d, _ := json.Marshal(map[string]any{"type": "error", "code": "cigua_policy_violation", "message": msg})
-		b.WriteString("event: error\ndata: ")
-		b.Write(d)
-		b.WriteString("\n\n")
+		return sseEvent("error", map[string]any{"type": "error", "code": "cigua_policy_violation", "message": msg})
+	case FormatCohere:
+		// The stream's last event, with the error finish reason.
+		return sseEvent("message-end", map[string]any{"type": "message-end", "delta": map[string]any{"finish_reason": "ERROR", "error": msg}})
+	case FormatGemini:
+		// The error object in place of a chunk, which the Gemini SDKs raise.
+		return sseEvent("", json.RawMessage(out.Body))
+	case FormatBedrockConverse, FormatBedrockInvoke:
+		// An exception message, which both stream operations model and the
+		// AWS SDKs raise as ModelStreamErrorException.
+		d, _ := json.Marshal(map[string]any{"message": msg})
+		return encodeEventFrame([][2]string{{":message-type", "exception"}, {":exception-type", "modelStreamErrorException"}, {":content-type", "application/json"}}, d)
 	default:
 		// Chat Completions: an error object, then the end marker.
-		b.WriteString("data: ")
-		b.Write(out.Body)
-		b.WriteString("\n\ndata: [DONE]\n\n")
+		return append(sseEvent("", json.RawMessage(out.Body)), "data: [DONE]\n\n"...)
 	}
+}
+
+// sseEvent renders one SSE event of the given type ("": none) and data.
+func sseEvent(event string, data any) []byte {
+	d, _ := json.Marshal(data)
+	var b bytes.Buffer
+	if event != "" {
+		b.WriteString("event: " + event + "\n")
+	}
+	b.WriteString("data: ")
+	b.Write(d)
+	b.WriteString("\n\n")
 	return b.Bytes()
 }

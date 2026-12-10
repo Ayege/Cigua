@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -128,59 +130,78 @@ func gzipBytes(s string) []byte {
 // TestLocalGuardWindowedStream: with streaming.mode=windowed the client gets
 // the first window while the upstream is still streaming, and an attack later
 // in the stream ends it with an error event (ADR-0031).
+// TestLocalGuardWindowedStream: inspected windows reach the client before
+// the stream ends, for SSE and, since the body's length is unknown, for a
+// Bedrock event stream too (B276).
 func TestLocalGuardWindowedStream(t *testing.T) {
-	release := make(chan struct{})
-	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, ev("hello there ")+ev("my good friend ")+ev("how are you "))
-		w.(http.Flusher).Flush()
-		select {
-		case <-release:
-		case <-time.After(5 * time.Second):
-		}
-		_, _ = io.WriteString(w, ev("an attack follows")+"data: [DONE]\n\n")
-	}))
-	defer up.Close()
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
-	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
-		if strings.Contains(string(c.Body), "attack") {
-			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
-		}
-		return ports.DetectResult{}, nil
-	}}}
-	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
-		if len(in["detections"].([]any)) > 0 {
-			return domain.Decision{Action: domain.ActionBlock, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
-		}
-		return domain.Decision{Action: domain.ActionAllow}
-	}}}
-	eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}},
-		Profile: func(string) domain.Profile {
-			p := domain.DefaultProfile()
-			p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-			return p
-		}}
-	u, _ := url.Parse(up.URL)
-	srv := httptest.NewServer((&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler())
-	defer srv.Close()
+	sse := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
+	for _, c := range []struct {
+		path, contentType, blocked string
+		event                      func(string) string
+		end                        string
+	}{
+		{"/v1/chat/completions", "text/event-stream", `"code":"blocked"`, sse, "data: [DONE]\n\n"},
+		{"/model/m/converse-stream", "application/vnd.amazon.eventstream", "modelStreamErrorException", func(w string) string {
+			return string(awsEvent("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"`+w+`"}}`))
+		}, ""},
+	} {
+		t.Run(c.contentType, func(t *testing.T) {
+			release := make(chan struct{})
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", c.contentType)
+				_, _ = io.WriteString(w, c.event("hello there ")+c.event("my good friend ")+c.event("how are you "))
+				w.(http.Flusher).Flush()
+				select {
+				case <-release:
+				case <-time.After(5 * time.Second):
+				}
+				_, _ = io.WriteString(w, c.event("an attack follows")+c.end)
+			}))
+			defer up.Close()
+			eng := attackEngine()
+			eng.Profile = func(string) domain.Profile {
+				p := domain.DefaultProfile()
+				p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+				return p
+			}
+			u, _ := url.Parse(up.URL)
+			srv := httptest.NewServer((&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler())
+			defer srv.Close()
 
-	resp, err := http.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
-	if err != nil {
-		t.Fatal(err)
+			resp, err := http.Post(srv.URL+c.path, "application/json", strings.NewReader(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			first := make([]byte, 4096)
+			n, _ := resp.Body.Read(first)
+			close(release)
+			if !strings.Contains(string(first[:n]), "hello there") {
+				t.Fatalf("first window not released early: %q", first[:n])
+			}
+			rest, _ := io.ReadAll(resp.Body)
+			if strings.Contains(string(rest), "an attack") || !strings.Contains(string(rest), c.blocked) {
+				t.Fatalf("attack must end the stream with an error event: %q", rest)
+			}
+		})
 	}
-	defer resp.Body.Close()
-	first := make([]byte, 4096)
-	n, _ := resp.Body.Read(first)
-	if !strings.Contains(string(first[:n]), "hello there") {
-		close(release)
-		t.Fatalf("first window not released early: %q", first[:n])
+}
+
+// awsEvent encodes one AWS event-stream event message.
+func awsEvent(kind, payload string) []byte {
+	var h bytes.Buffer
+	for _, kv := range [][2]string{{":message-type", "event"}, {":event-type", kind}} {
+		h.WriteByte(byte(len(kv[0])))
+		h.WriteString(kv[0])
+		h.WriteByte(7) // string
+		_ = binary.Write(&h, binary.BigEndian, uint16(len(kv[1])))
+		h.WriteString(kv[1])
 	}
-	close(release)
-	rest, _ := io.ReadAll(resp.Body)
-	if strings.Contains(string(rest), "an attack") || !strings.Contains(string(rest), `"code":"blocked"`) {
-		t.Fatalf("attack must end the stream with an error event: %q", rest)
-	}
+	b := binary.BigEndian.AppendUint32(nil, uint32(16+h.Len()+len(payload)))
+	b = binary.BigEndian.AppendUint32(b, uint32(h.Len()))
+	b = binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
+	b = append(append(b, h.Bytes()...), payload...)
+	return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
 }
 
 // attackEngine blocks any text containing "attack".
