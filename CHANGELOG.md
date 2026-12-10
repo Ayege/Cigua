@@ -5,6 +5,42 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (breaking: Scan API refusal statuses, 2026-12-08)
+
+- Scan API refusals carry an error kind (invalid, forbidden, not found,
+  conflict, expired), and each kind maps to one status on every route
+  (400, 403, 404, 409, 410). Acting on yourself is 403 everywhere:
+  self-quarantine moves from 400 and self-review from 409. Plan submission
+  answers through the same mapping (429 stays for the plan limit). Error
+  messages, `errors.Is` and the generated clients are unchanged (B314).
+
+### Fixed (approvals, 2026-12-08)
+
+- The per-agent cap on pending approvals, and the reuse of an older pending
+  approval for the same call, are checked when the store creates the
+  approval (`ports.AdmitApproval`, one order in `domain.SortApprovals`).
+  The memory store does it under its lock. The Kubernetes store creates,
+  lists the agent's approvals again from the API server and withdraws its
+  own when refused, so racing requests can no longer pass the cap. Two
+  identical first calls can still both keep an approval on Kubernetes
+  (ADR-0027 amendment) (B88).
+- The Kubernetes state store lists one agent's ToolApprovals by a new label,
+  `cigua.dev/agent-hash`, and prunes finished approvals with
+  `-approval-retention`. Retention is never shorter than the TTL, so a
+  denial stands for its full TTL. The periodic collection no longer deletes
+  ToolApprovals (B86).
+- A Scan API write that fails after its audit record gets an
+  `<action>.unknown` record and a 503 saying the change may have been made.
+  A refused write still gets `<action>.refused` (B91).
+- The fake approval store versions every write and refuses stale updates,
+  as the real stores do (B92).
+
+**Upgrade notes:** Go embedders call
+`ports.ApprovalStore.Create(ctx, a, now, perAgent)`, and `ports.ErrConflict`
+also matches `domain.ErrConflict`. ToolApprovals created before the upgrade
+lack the agent label and are not counted toward the cap until they are
+updated or age out (one TTL). Audit consumers will see `.unknown` actions.
+
 ### Fixed (Python SDK follow-ups, 2026-12-08)
 
 - LiteLLM guardrail: a block raises LiteLLM's `GuardrailRaisedException`
