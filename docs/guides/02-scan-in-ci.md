@@ -246,10 +246,27 @@ order. Among the results you should see your two tests and a clean total:
 PASS data.cigua.custom_test.test_unpinned_server_is_a_violation
 PASS data.cigua.custom_test.test_other_findings_are_ignored
 ...
-74 tests, 0 failed
+105 tests, 0 failed
+coverage: 94.32% of policy lines (482 of 511)
 ```
 
-Run `cigua policy test` in CI too, so a broken rule fails the build.
+The last line is the share of policy lines the tests evaluate, yours and the
+built-in ones together. `--coverage` lists it per file, so you can check that
+your tests reach every line of your rule:
+
+```sh
+./bin/cigua policy test --policy-dir /tmp/my-agent/policies --coverage
+```
+
+```text
+...
+100.00% /tmp/my-agent/policies/pin_mcp.rego (3 of 3 lines)
+...
+coverage: 94.32% of policy lines (482 of 511)
+```
+
+Run `cigua policy test` in CI too, so a broken rule fails the build. With
+`--threshold 90` it also fails when the lines covered fall below 90%.
 
 Now sign the directory. `cigua policy sign` writes `bundle.dsse`, a signed
 list of the SHA-256 of every file in it; keep the key outside the scanned

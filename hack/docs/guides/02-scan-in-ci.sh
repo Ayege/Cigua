@@ -113,6 +113,9 @@ run_expect 0 ./bin/cigua policy test --policy-dir "$D/policies"
 contains "PASS data.cigua.custom_test.test_unpinned_server_is_a_violation"
 contains "PASS data.cigua.custom_test.test_other_findings_are_ignored"
 contains " tests, 0 failed"
+contains "coverage: "
+run_expect 0 ./bin/cigua policy test --policy-dir "$D/policies" --coverage
+contains "100.00% $D/policies/pin_mcp.rego (3 of 3 lines)"
 
 step "6b. sign the rules"
 K="$WORK/my-agent-keys"

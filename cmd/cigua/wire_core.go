@@ -28,7 +28,7 @@ func coreCommands() []cli.Command {
 			return 0
 		}},
 		{Name: "catalog", Summary: "list detection ids (OWASP / ATLAS / OCSF mappings)", Run: runCatalog},
-		{Name: "policy test", Summary: "run Rego unit tests (bundle + --policy-dir)", Run: runPolicyTest},
+		{Name: "policy test", Summary: "run Rego unit tests (bundle + --policy-dir) and report rule coverage", Run: runPolicyTest},
 		{Name: "policy sign", Summary: "sign a policy directory: write bundle.dsse over the digest of every file (ADR-0045)", Run: runPolicySign},
 		{Name: "policy verify", Summary: "verify a policy directory against its bundle.dsse and compile it, as the guard loads it", Run: runPolicyVerify},
 		{Name: "plugin verify", Summary: "run the conformance kit against a Detector plugin", Run: runPluginVerify},
@@ -64,24 +64,41 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "policy test")
 	var dirs cli.StringList
 	fs.Var(&dirs, "policy-dir", "extra directory of .rego files and tests (repeatable)")
+	perFile := fs.Bool("coverage", false, "also print the coverage of each policy file")
+	threshold := fs.Float64("threshold", 0, "fail when the policy lines covered are below this percentage (0 to 100)")
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	results, err := opa.Test(ctx, dirs...)
+	if *threshold < 0 || *threshold > 100 {
+		fmt.Fprintln(env.Err, "policy test: --threshold must be between 0 and 100")
+		return 2
+	}
+	rep, err := opa.Test(ctx, dirs...)
 	if err != nil {
 		fmt.Fprintln(env.Err, "policy test:", err)
 		return 2
 	}
 	failed := 0
-	for _, r := range results {
+	for _, r := range rep.Results {
 		status := "PASS"
 		if !r.Pass {
 			status, failed = "FAIL", failed+1
 		}
 		fmt.Fprintf(env.Out, "%s %s.%s %s\n", status, r.Package, r.Name, r.Error)
 	}
-	fmt.Fprintf(env.Out, "%d tests, %d failed\n", len(results), failed)
+	fmt.Fprintf(env.Out, "%d tests, %d failed\n", len(rep.Results), failed)
+	c := rep.Coverage
+	if *perFile {
+		for _, f := range c.Files {
+			fmt.Fprintf(env.Out, "%6.2f%% %s (%d of %d lines)\n", f.Percent, f.File, f.Covered, f.Total())
+		}
+	}
+	fmt.Fprintf(env.Out, "coverage: %.2f%% of policy lines (%d of %d)\n", c.Percent, c.Covered, c.Total())
 	if failed > 0 {
+		return 1
+	}
+	if c.Percent < *threshold {
+		fmt.Fprintf(env.Err, "policy test: coverage %.2f%% is below the threshold %g%%\n", c.Percent, *threshold)
 		return 1
 	}
 	return 0

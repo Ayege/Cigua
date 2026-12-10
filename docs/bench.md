@@ -447,5 +447,10 @@ Phase 9 also added:
 - `make coverage`: a coverage ratchet, measured with `-coverpkg` so tests in
   sibling packages count. Floors are `COVER_CORE` and `COVER_ADAPTERS` in the
   Makefile (88% / 75%, raised on 2026-12-02 from 86% / 65%); targets are 90% and 75%.
+- `make policy-test` (also in CI): the Rego unit tests with a rule-coverage
+  ratchet, `cigua policy test --threshold $(POLICY_COVER)`. It counts the
+  policy lines (rule heads and expressions) the tests evaluate, as `opa test
+  --coverage` does, but over the policy files only. Floor 94% on 2026-12-09
+  (measured 94.29%; `posture.rego` is the least covered at 87.9%).
 - Go benchmarks for the guard hot path:
   `go test ./adapters/inbound/guard -bench .`.

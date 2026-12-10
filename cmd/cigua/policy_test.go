@@ -85,3 +85,28 @@ func TestPolicyDirNeedsSignatureOrFlag(t *testing.T) {
 		t.Fatalf("verify with a missing key file: %d %s", code, out)
 	}
 }
+
+// TestPolicyTestThreshold (B295): `cigua policy test --threshold` fails when
+// the policy lines covered fall below it; --coverage lists each file.
+func TestPolicyTestThreshold(t *testing.T) {
+	// One rule its test evaluates and one it never reaches.
+	dir := filepath.Join("..", "..", "adapters", "outbound", "opa", "testdata", "coverage")
+	rules := filepath.Join(dir, "rules.rego")
+	for _, tc := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"below", []string{"--threshold", "100"}, 1, "is below the threshold 100%"},
+		{"met, per file", []string{"--threshold", "1", "--coverage"}, 0, " 50.00% " + rules + " (1 of 2 lines)"},
+		{"out of range", []string{"--threshold", "101"}, 2, "between 0 and 100"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out := runCLI(t, append([]string{"policy", "test", "--policy-dir", dir}, tc.args...)...)
+			if code != tc.code || !strings.Contains(out, tc.want) || tc.code != 2 && !strings.Contains(out, "coverage: ") {
+				t.Fatalf("exit %d, want %d with %q:\n%s", code, tc.code, tc.want, out)
+			}
+		})
+	}
+}
