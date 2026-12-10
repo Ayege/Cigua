@@ -30,9 +30,21 @@ import (
 // latency to keep calling. Nor is a timeout at a deadline of the caller's
 // that ended before the detector's own (B85): a request deadline, or a
 // bench timeout shorter than the plugin's latency.
+//
+// Timeouts degrade a plugin only when it is hung, not when it is slow
+// (B226). Load slows a plugin past the detector deadline on small inputs
+// too, any caller can add load, and a degraded plugin is skipped for every
+// caller until a probe: on a fail-open route a load spike would switch
+// detection off for everyone, for up to ProbeEvery after the load ends. So
+// the DegradeAfter-th timeout starts a liveness check instead (checkAlive):
+// the plugin gets a few bytes and AliveWithin to answer. An answer means it
+// is slow, and its timeouts start counting again from zero; no answer
+// degrades it. Each timed-out call still fails, so the route's failure
+// mode applies to it.
 type health struct {
 	DegradeAfter int           // default 5
 	ProbeEvery   time.Duration // default 30s
+	AliveWithin  time.Duration // default 10s
 	now          func() time.Time
 
 	mu    sync.Mutex
@@ -100,6 +112,7 @@ type pluginHealth struct {
 	state     healthState
 	fails     [numCauses]int // failures of each cause since the last success
 	lastProbe time.Time      // degraded: when the last probe was let through
+	checking  bool           // a liveness check is running
 }
 
 // ErrDegraded is returned for calls to a degraded plugin.
@@ -142,10 +155,26 @@ func callerDeadline(ctx context.Context) bool {
 	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ports.ErrDetectorDeadline)
 }
 
-// record notes a call result by its cause (causeOf).
-func (h *health) record(name string, cause failureCause) {
+func (h *health) degradeAfter() int {
+	if h.DegradeAfter <= 0 {
+		return 5
+	}
+	return h.DegradeAfter
+}
+
+func (h *health) aliveWithin() time.Duration {
+	if h.AliveWithin <= 0 {
+		return 10 * time.Second
+	}
+	return h.AliveWithin
+}
+
+// record notes a call result by its cause (causeOf). It reports whether a
+// liveness check should start: on the DegradeAfter-th timeout of a healthy
+// plugin, when none is running. The check's result goes to alive.
+func (h *health) record(name string, cause failureCause) (check bool) {
 	if cause == causeInput || cause == causeCaller {
-		return // neither counts nor resets
+		return false // neither counts nor resets
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -159,16 +188,44 @@ func (h *health) record(name string, cause failureCause) {
 	}
 	if cause == causeNone {
 		p.state, p.fails = stateHealthy, [numCauses]int{}
-		return
+		return false
 	}
 	p.fails[cause]++
-	after := h.DegradeAfter
-	if after <= 0 {
-		after = 5
+	switch {
+	case p.state != stateHealthy || p.fails[cause] < h.degradeAfter():
+	case cause != causeTimeout:
+		p.state, p.lastProbe = stateDegraded, h.clock()
+	case !p.checking:
+		p.checking = true
+		return true
 	}
-	if p.state == stateHealthy && p.fails[cause] >= after {
+	return false
+}
+
+// alive ends a liveness check. An answer resets the timeout count; no
+// answer degrades the plugin, unless a success has reset the count since.
+func (h *health) alive(name string, answered bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.state[name]
+	if p == nil {
+		return
+	}
+	p.checking = false
+	switch {
+	case answered:
+		p.fails[causeTimeout] = 0
+	case p.state == stateHealthy && p.fails[causeTimeout] >= h.degradeAfter():
 		p.state, p.lastProbe = stateDegraded, h.clock()
 	}
+}
+
+// checking reports whether a liveness check of the plugin is running.
+func (h *health) checking(name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.state[name]
+	return p != nil && p.checking
 }
 
 // degraded lists degraded plugins.
