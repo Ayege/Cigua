@@ -66,6 +66,10 @@ take a minute or more. That misses the 5-second target.
     runtime grants that are gone;
   - counters of AgentPolicy grants are kept, so their `maxCalls` budget
     never resets;
+  - a counter whose session is not its grant's (a live runtime grant, or
+    an AgentPolicy grant the replica has loaded) is deleted, because no
+    call reads it again since ADR-0044 counts per grant and agent (B237);
+    the counters of a policy grant the replica has not loaded are kept;
   - deletes are idempotent, so every replica can collect.
 - With shared state, hand-made `AgentQuarantine` resources must be in the
   guard's namespace. The store reads them live; the operator-rendered copy

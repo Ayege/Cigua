@@ -548,34 +548,49 @@ func (g grants) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, err
 
 // Collect deletes grant objects that can never matter again:
 //   - AgentGrants expired more than grace ago;
-//   - GrantUsage counters of runtime grants that no longer exist.
+//   - GrantUsage counters of runtime grants that no longer exist;
+//   - counters whose session is not their grant's (B237). A grant counts
+//     every session of an agent in one counter, or only its own session
+//     when it names one (app.useOf, ADR-0044); before ADR-0044 the key was
+//     the call's session, and those counters are never read again.
 //
-// Counters of AgentPolicy grants (ids "<policy>/<grant>") are kept, so a
-// policy grant's maxCalls budget never silently resets. ToolApprovals are
-// removed by the approval use case through Prune, after its retention and
-// never while a denial stands (B86). Deletes are idempotent: every replica
-// may run Collect concurrently.
-func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration) (deleted int, err error) {
+// policyGrants are the AgentPolicy grants loaded now (ids
+// "<policy>/<grant>"), with the session each names. The counters of a
+// policy grant that is not among them are kept, so a policy grant's
+// maxCalls budget never silently resets while a replica's configuration
+// lags or a policy comes back. ToolApprovals are removed by the approval
+// use case through Prune, after its retention and never while a denial
+// stands (B86). Only objects first used more than grace ago go. Deletes are
+// idempotent: every replica may run Collect concurrently.
+func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration, policyGrants map[string]string) (deleted int, err error) {
 	cutoff := now.Add(-grace)
 	var gl v1alpha1.AgentGrantList
 	if err := s.Client.List(ctx, &gl, client.InNamespace(s.Namespace)); err != nil {
 		return deleted, err
 	}
-	live := map[string]bool{}
+	session := map[string]string{} // grant id -> its session, for the grants in effect
+	for id, sess := range policyGrants {
+		session[id] = sess
+	}
 	for i := range gl.Items {
 		if gl.Items[i].Spec.ExpiresAt.Time.Before(cutoff) {
 			deleted += s.gone(ctx, &gl.Items[i])
 			continue
 		}
-		live[gl.Items[i].Name] = true
+		session[gl.Items[i].Name] = gl.Items[i].Spec.Session
 	}
 	var ul v1alpha1.GrantUsageList
 	if err := s.Client.List(ctx, &ul, client.InNamespace(s.Namespace)); err != nil {
 		return deleted, err
 	}
 	for i := range ul.Items {
-		id := ul.Items[i].Spec.GrantID
-		if !strings.Contains(id, "/") && !live[id] && ul.Items[i].Spec.FirstUse.Time.Before(cutoff) {
+		u := ul.Items[i].Spec
+		if !u.FirstUse.Time.Before(cutoff) {
+			continue
+		}
+		sess, known := session[u.GrantID]
+		policy := strings.Contains(u.GrantID, "/")
+		if known && sess != u.Session || !known && !policy {
 			deleted += s.gone(ctx, &ul.Items[i])
 		}
 	}

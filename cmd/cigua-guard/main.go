@@ -112,7 +112,7 @@ func main() {
 
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	shared, err := sharedState(ctx, *stateBackend, *stateNS)
+	shared, sharedStore, err := sharedState(ctx, *stateBackend, *stateNS)
 	if err != nil {
 		log.Error("shared state", "err", err)
 		os.Exit(1)
@@ -157,6 +157,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer g.Close()
+	if sharedStore != nil {
+		go collect(ctx, sharedStore, g.PolicyGrants)
+	}
 	for _, b := range g.PolicyStatus().Bundles {
 		if b.Signed {
 			log.Info("policy directory verified", "dir", b.Dir, "signer", b.Signer, "signed_at", b.SignedAt, "files", b.Files)

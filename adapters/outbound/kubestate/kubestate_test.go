@@ -240,7 +240,7 @@ func TestCollect(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	n, err := st.Collect(ctx, now, time.Hour)
+	n, err := st.Collect(ctx, now, time.Hour, nil)
 	if err != nil || n != 2 { // expired grant, its counter
 		t.Fatalf("collected %d: %v", n, err)
 	}
@@ -254,6 +254,58 @@ func TestCollect(t *testing.T) {
 	}
 	if c, _, _ := gs.Uses(ctx, ports.GrantUse{GrantID: "kept", Agent: "a"}); c != 1 {
 		t.Fatal("counters of live runtime grants must be kept")
+	}
+}
+
+// TestCollectCountersOfAnotherSession (B237): before ADR-0044 a grant's
+// counter was keyed by the call's session; since, a grant counts every
+// session of the agent in one counter, or only its own session when it
+// names one. A counter whose session is not its grant's (a loaded policy
+// grant, or a live runtime grant) is never read again and is collected;
+// counters of policy grants that are not loaded are kept, so a budget never
+// resets while a replica's configuration lags.
+func TestCollectCountersOfAnotherSession(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	old, fresh := now.Add(-48*time.Hour), now.Add(time.Hour)
+	gs := st.GrantStore()
+	_ = gs.Create(ctx, domain.Grant{ID: "run", Agent: "a", Tools: []domain.ToolRule{{Tool: "x"}}, ExpiresAt: fresh})
+	_ = gs.Create(ctx, domain.Grant{ID: "run-s", Agent: "a", Tools: []domain.ToolRule{{Tool: "x"}}, Session: "s9", ExpiresAt: fresh})
+	uses := []struct {
+		u    ports.GrantUse
+		kept bool
+	}{
+		{ports.GrantUse{GrantID: "support/refund", Agent: "a"}, true},                 // the policy grant's own counter
+		{ports.GrantUse{GrantID: "support/refund", Agent: "a", Session: "s1"}, false}, // from before ADR-0044
+		{ports.GrantUse{GrantID: "support/task", Agent: "a", Session: "t7"}, true},    // a policy grant bound to t7
+		{ports.GrantUse{GrantID: "support/task", Agent: "a", Session: "t8"}, false},   // its session changed
+		{ports.GrantUse{GrantID: "removed/grant", Agent: "a", Session: "s1"}, true},   // not loaded: kept
+		{ports.GrantUse{GrantID: "run", Agent: "a"}, true},                            // a live runtime grant
+		{ports.GrantUse{GrantID: "run", Agent: "a", Session: "s1"}, false},            // from before ADR-0044
+		{ports.GrantUse{GrantID: "run-s", Agent: "a", Session: "s9"}, true},           // a runtime grant bound to s9
+	}
+	for _, x := range uses {
+		if ok, err := gs.Use(ctx, x.u, 0, 0, old); !ok || err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := map[string]string{"support/refund": "", "support/task": "t7"}
+	n, err := st.Collect(ctx, now, time.Hour, policy)
+	if err != nil || n != 3 {
+		t.Fatalf("collected %d: %v", n, err)
+	}
+	for _, x := range uses {
+		if c, _, _ := gs.Uses(ctx, x.u); (c == 1) != x.kept {
+			t.Errorf("%+v: %d calls left, kept=%v", x.u, c, x.kept)
+		}
+	}
+	// Without the loaded policy grants, every policy grant counter stays.
+	st2 := newStore(t)
+	if ok, err := st2.GrantStore().Use(ctx, ports.GrantUse{GrantID: "support/refund", Agent: "a", Session: "s1"}, 0, 0, old); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st2.Collect(ctx, now, time.Hour, nil); err != nil || n != 0 {
+		t.Fatalf("collected %d without policy grants: %v", n, err)
 	}
 }
 

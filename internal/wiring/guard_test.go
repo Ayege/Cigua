@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -309,5 +310,25 @@ func TestPlanLimitsAreOptions(t *testing.T) {
 	}
 	if _, err := plans.Submit(context.Background(), domain.Plan{Agent: "spiffe://a/b", Session: "s2", Tools: []string{"crm/*"}}, ""); !errors.Is(err, app.ErrPlanLimit) {
 		t.Fatalf("a second live plan past PlanMaxPerAgent=1: %v, want ErrPlanLimit", err)
+	}
+}
+
+// TestPolicyGrants (B237): the AgentPolicy grants in effect, with the
+// session each names, for the shared state's counter collector.
+func TestPolicyGrants(t *testing.T) {
+	dir := t.TempDir()
+	y := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: support}\nspec:\n  agents: [\"spiffe://acme.dev/ns/support/*\"]\n" +
+		"  grants:\n  - {name: refund, tools: [{server: billing, tool: refund}], maxCalls: 3}\n" +
+		"  - {name: task, tools: [{server: billing, tool: lookup}], session: t7}\n"
+	if err := os.WriteFile(filepath.Join(dir, "ap.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	if got, want := g.PolicyGrants(), map[string]string{"support/refund": "", "support/task": "t7"}; !maps.Equal(got, want) {
+		t.Fatalf("policy grants %v, want %v", got, want)
 	}
 }
