@@ -196,16 +196,6 @@ func (r packageRunner) read(args []string, yield func(i int, flag, val string, k
 	}
 }
 
-// runnerOf returns the package runner of args when they start with its
-// subcommand words, and the arguments after them.
-func runnerOf(name string, args []string) (packageRunner, []string, bool) {
-	r, ok := packageRunners[name]
-	if !ok || len(args) < len(r.sub) || !slices.Equal(args[:len(r.sub)], r.sub) {
-		return packageRunner{}, nil, false
-	}
-	return r, args[len(r.sub):], true
-}
-
 // Package returns the ecosystem and the package spec, as written
 // ("name@1.2.3", "name==1.2.3"), of a launch that fetches and runs a package
 // (npx, bunx, pnpx, uvx, uv tool run, pipx run, and the manager runners
@@ -214,11 +204,11 @@ func runnerOf(name string, args []string) (packageRunner, []string, bool) {
 // the first argument that is not a flag. ok is false for any other command,
 // or when no package is named.
 func (l Launch) Package() (eco, spec string, ok bool) {
-	r, rest, known := runnerOf(l.Cmd, l.Args)
-	if !known {
+	r, known := packageRunners[l.Cmd]
+	if !known || len(l.Args) < len(r.sub) || !slices.Equal(l.Args[:len(r.sub)], r.sub) {
 		return "", "", false
 	}
-	r.read(rest, func(_ int, _, val string, kind runnerArg) bool {
+	r.read(l.Args[len(r.sub):], func(_ int, _, val string, kind runnerArg) bool {
 		if kind != argPackage {
 			return true
 		}

@@ -26,9 +26,9 @@ The engine, stdlib only (ADR-0003).
   `app/launch.go` unwraps MCP launch lines (`cmd /c`, shells, `env`,
   PowerShell, `sudo`, the package managers' runners) and holds the one
   package-runner table and its reader (`packageRunners`, `managerRunners`,
-  `packageRunner.read`) that the agent-config scanner and the filesystem
+  `packageRunner.read`) that the agent-config scanner, the filesystem
   inventory (`Launch.Package`, B333) and the package guard
-  (`ParseInstalls`, which needs byte spans in free text, B373) share.
+  (`ParseInstalls`, B373) share.
   `app/weburl.go` is the URL reader that flow control, the exfiltration
   detector and the package guard's source check share; it reads hosts as
   WHATWG and RFC 3986 clients do, including IPv4 addresses in shorthand,
