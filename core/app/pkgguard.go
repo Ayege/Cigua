@@ -435,7 +435,7 @@ func ParseInstalls(text string) []Install {
 		// Quotes, sentence punctuation and the closing punctuation of a JSON
 		// tool-call argument are not part of a word; ends[i] is where word i
 		// ends in text.
-		toks := tokens(args)
+		toks := wordSpans(args, spaceBreaks)
 		words, ends := make([]string, len(toks)), make([]int, len(toks))
 		for i, tok := range toks {
 			raw := args[tok[0]:tok[1]]
@@ -530,22 +530,6 @@ func commandInstalls(tool string, words []string, add func(i int, val string, re
 		}
 	}
 	return index, direct
-}
-
-func tokens(s string) [][2]int {
-	var out [][2]int
-	start := -1
-	for i := 0; i <= len(s); i++ {
-		if i == len(s) || s[i] == ' ' || s[i] == '\t' {
-			if start >= 0 {
-				out = append(out, [2]int{start, i})
-				start = -1
-			}
-		} else if start < 0 {
-			start = i
-		}
-	}
-	return out
 }
 
 // package.json dependency objects. Quotes may be backslash-escaped (a file

@@ -35,6 +35,9 @@ The engine, stdlib only (ADR-0003).
   octal or hex (B156, B218, B331).
   `Percentile` (nearest rank) is the one latency percentile for the Bench
   scorecards, the plugin conformance kit and `hack/perfgate`.
+  `wordSpans` (`app/codesafety.go`) is the one free-text tokenizer with
+  byte offsets; code safety and the package guard both read with it, each
+  with its own break table (B381).
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
   names the arguments a tool writes to (amendment 5); a privileged call's

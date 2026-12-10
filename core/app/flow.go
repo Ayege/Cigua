@@ -1312,7 +1312,7 @@ func bareHost(tok string, whole bool) string {
 	}
 	tld := host[strings.LastIndexByte(host, '.')+1:]
 	switch {
-	case strings.HasPrefix(tld, "xn--") || !isASCIIString(tld) && isLetters(tld):
+	case strings.HasPrefix(tld, "xn--") || !isASCII(tld) && isLetters(tld):
 		return host // an IDN TLD
 	case len(tld) < 2 || !isLetters(tld): // version numbers, "e.g"
 		return ""
@@ -1331,15 +1331,6 @@ func isLetters(s string) bool {
 		}
 	}
 	return s != ""
-}
-
-func isASCIIString(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
 }
 
 func sortedArgNames(m map[string]any) []string {
