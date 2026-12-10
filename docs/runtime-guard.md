@@ -441,7 +441,13 @@ spec:
   provider sends is larger, so a real stream reaches the byte limit first.
   The cap bounds the guard's work, which has a cost per event whatever its
   size, so it is fixed rather than a profile setting, and empty events and
-  frames count (B65).
+  frames count (B65). A Gemini reply that is one JSON array of chunks
+  counts each chunk as an event.
+- The shape of an event decides how it is read, on any route: an SSE
+  stream on a path of no known format is read as the provider stream its
+  events are. A JSON array of Gemini chunks is read as a stream on a
+  Gemini path and, by its shape, on a path of no known format; any other
+  array is a list of values, each inspected on its own (B69).
 
 Windowed applies to Chat Completions, Open Responses and Anthropic Messages
 streams that are identity-encoded. MCP, A2A and encoded streams stay

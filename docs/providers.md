@@ -56,7 +56,10 @@ blind spot, but roles and tool results are not told apart.
   tool results; `functionCall` parts in replies are tool calls that
   AgentPolicy decides. Streams work with `alt=sse` and as a JSON array
   (`streamGenerateContent` without `alt=sse`); as in every stream, a
-  redaction blocks.
+  redaction blocks. On a route of no known format (a gateway path in front
+  of Gemini), an array of objects with `candidates`, `promptFeedback` or
+  `usageMetadata` is read as that stream too, so text split over chunks is
+  inspected joined, as the client joins it (B69).
 - **Cohere:** `documents` (RAG content) are inspected as tool results.
 - **Embeddings:** text sent for embedding is usually headed for a RAG store;
   DLP can redact it and injection rules can block it before it is indexed.

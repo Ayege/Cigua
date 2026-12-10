@@ -339,3 +339,19 @@ leave generic JSON APIs working.
   as keys: a redaction there would change an id and break the pairing of
   a call with its result, which the provider then refuses. Test:
   `TestConstantsInDataAreInspected`.
+- **§3, a Gemini array is a stream by its shape (B69, triage).** A JSON
+  array of Gemini chunks (`streamGenerateContent` without `alt=sse`) was
+  read as a stream only on a Gemini path. Behind a gateway path that hides
+  the Gemini one the guard sees a route of no known format and walked the
+  array as a list of values, inspecting each chunk's text apart, while the
+  client joins it: a key split over two chunks was never seen whole. SSE
+  events, by contrast, are read by their shape on every route. Decision:
+  on a route of no known format an array whose elements are all Gemini
+  chunks (objects with `candidates`, `promptFeedback` or `usageMetadata`,
+  none JSON-RPC) is read as a stream, as the protocol is detected from
+  the decoded document elsewhere (§3). Other routes keep their format:
+  a provider path names the upstream, and an array of other objects is a
+  list whose values a client does not join. The array is bounded like any
+  stream (131,072 chunks, B65), and, as in every stream, a redaction there
+  blocks (it was rewritten in place before). Test:
+  `TestGeminiArrayStreamIsReadAsStream`.
