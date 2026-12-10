@@ -75,6 +75,9 @@ func TestAdmitBindsAttestationsToTheDigest(t *testing.T) {
 				t.Fatal(err)
 			}
 			atts, problems := in["attestations"].([]any), in["problems"].([]any)
+			if atts == nil || problems == nil {
+				t.Fatalf("a nil list reaches Rego as null (B395): attestations %#v problems %#v", atts, problems)
+			}
 			if tc.evidence {
 				// The predicate reaches Rego as plain JSON values.
 				want := map[string]any{"predicate_type": "https://cigua.dev/attestation/scan/v1", "predicate": map[string]any{"result": "pass", "findings": float64(0)}}

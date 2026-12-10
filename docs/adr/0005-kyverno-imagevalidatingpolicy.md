@@ -119,3 +119,31 @@ single place that says whether a ScanPolicy is in effect (T230, T231).
 Residual: `Ready=True` means the operator wrote the `ImageValidatingPolicy`,
 not that Kyverno's admission webhook is running or that its failure policy
 is `Fail`; check Kyverno's own health for that.
+
+## Amendment (2026-12-10): the CI pre-check admitted nothing (B395)
+
+`cigua admit` denied every artifact, even when each required attestation
+verified and passed, and printed no reason. `AdmitArtifact` built its
+`problems` and `attestations` lists as nil Go slices. The OPA library
+converts its input through JSON, so a nil slice reaches Rego as `null`, and
+`count(null)` is undefined: `allowed` kept its default, `false`. The
+decision failed closed, but the offline pre-check this ADR relies on could
+never pass. The Rego unit tests and the rule contract test wrote `[]`
+themselves, so none of them saw the input the use case sent.
+
+Decision:
+- `AdmitArtifact` sends empty lists, never nil ones. The `PolicyDecider`
+  port says that a nil slice reaches Rego as `null`. The other use cases
+  already sent empty lists (`make`, `stringsToAny`, the tool-call `list`).
+- `admission.rego` reads a missing or `null` `required` or `problems` as
+  an empty list. Any other value is kept, so a list of the wrong type still
+  denies: a `required` that is not a list requires nothing, which denies
+  with the "no attestation is required" reason, and a `problems` that is not
+  a list denies with "problems is not a list". Before, a `null` or string
+  `required` skipped the requirement check and admitted the artifact
+  whenever no problem was reported. No Go caller sends one, because
+  `stringsToAny` never returns nil.
+- Two tests run the real bundle with the real signer.
+  `TestAdmitThroughTheBundle` (OPA adapter) admits an artifact whose
+  attestations verify and checks each deny reason. `TestAttestThenAdmit`
+  (CLI) runs `cigua attest scan`, then `cigua admit`.

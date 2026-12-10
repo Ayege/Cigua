@@ -341,6 +341,11 @@ Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
   red-team attestation lacks `passed: true`. `Admit` refuses a digest that
   is not `sha256:` and 64 lowercase hex characters before anything is
   verified.
+- Rego input lists are empty, never nil: OPA converts the input through
+  JSON, so a nil Go slice is `null` in Rego, and `count(null)` is undefined.
+  `admission.rego` reads a missing or `null` list as empty and denies a
+  `required` or `problems` value that is not a list (B395, ADR-0005
+  amendment).
 - Keyless signers are pinned by an exact issuer and an exact `subject`, or
   a `subjectRegExp` that the renderer anchors so it must match the whole
   certificate subject. An empty issuer, or both or neither subject field, is
