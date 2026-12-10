@@ -190,6 +190,61 @@ func TestStreamUsageIsCountedOnce(t *testing.T) {
 	}
 }
 
+// B67: every token a provider reports counts for the budget and the cost:
+// prompt-cache reads and writes, thinking tokens, tool-use prompts, Ollama's
+// counts and Cohere's streamed usage. Counts a provider already includes in
+// another (Gemini cachedContentTokenCount, OpenAI cached and reasoning
+// tokens) are not added again.
+func TestProviderUsageFields(t *testing.T) {
+	doc := func(f Format, body string) *parsed {
+		p, err := parseResponse(f, []byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	sse := func(f Format, events ...string) *parsed {
+		p, err := parseStream(f, sseEvents([]byte("data: "+strings.Join(events, "\n\ndata: ")+"\n\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ndjson := func(f Format, lines ...string) *parsed {
+		p, err := readResponse("/api/chat", f, "application/x-ndjson", []byte(strings.Join(lines, "\n")+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	chunk := func(d string) []byte { return event("chunk", `{"bytes":"`+b64([]byte(d))+`"}`) }
+	for _, c := range []struct {
+		name    string
+		p       *parsed
+		in, out int
+	}{
+		{"anthropic prompt cache", doc(FormatAnthropic, `{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":5}}`), 1110, 5},
+		{"anthropic stream prompt cache", sse(FormatAnthropic,
+			`{"type":"message_start","message":{"usage":{"input_tokens":25,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":1}}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":15}}`), 1125, 15},
+		{"gemini thoughts and tool-use prompt", doc(FormatGemini, `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":10,"cachedContentTokenCount":4,"candidatesTokenCount":5,"thoughtsTokenCount":40,"toolUsePromptTokenCount":3,"totalTokenCount":58}}`), 13, 45},
+		{"openai cached and reasoning are inside the totals", doc(FormatChatCompletions, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":100,"completion_tokens":50,"prompt_tokens_details":{"cached_tokens":80},"completion_tokens_details":{"reasoning_tokens":40}}}`), 100, 50},
+		{"ollama chat", doc(FormatJSON, `{"model":"llama3","message":{"role":"assistant","content":"ok"},"done":true,"prompt_eval_count":26,"eval_count":12}`), 26, 12},
+		{"ollama chat stream", ndjson(FormatJSON, `{"message":{"content":"o"},"done":false}`, `{"message":{"content":"k"},"done":true,"prompt_eval_count":26,"eval_count":12}`), 26, 12},
+		{"cohere stream message-end", sse(FormatCohere,
+			`{"type":"content-delta","index":0,"delta":{"message":{"content":{"text":"ok"}}}}`,
+			`{"type":"message-end","delta":{"finish_reason":"COMPLETE","usage":{"billed_units":{"input_tokens":5,"output_tokens":2},"tokens":{"input_tokens":20,"output_tokens":4}}}}`), 20, 4},
+		{"bedrock converse prompt cache", doc(FormatBedrockConverse, `{"output":{"message":{"content":[{"text":"ok"}]}},"usage":{"inputTokens":5,"outputTokens":2,"cacheReadInputTokens":100,"cacheWriteInputTokens":10,"totalTokens":117}}`), 115, 2},
+		{"bedrock invocation metrics prompt cache", mustEventStream(t, FormatBedrockInvoke, slices.Concat(
+			chunk(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}`),
+			chunk(`{"type":"message_stop","amazon-bedrock-invocationMetrics":{"inputTokenCount":7,"outputTokenCount":3,"cacheReadInputTokenCount":50,"cacheWriteInputTokenCount":5}}`))), 62, 3},
+	} {
+		if c.p.usageIn != c.in || c.p.usageOut != c.out {
+			t.Errorf("%s: counted %d in / %d out, want %d / %d", c.name, c.p.usageIn, c.p.usageOut, c.in, c.out)
+		}
+	}
+}
+
 // streamGenerateContent without alt=sse answers with one JSON array of
 // chunks: it is read as the stream it is.
 func TestGeminiArrayStreamIsReadAsStream(t *testing.T) {

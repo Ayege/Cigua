@@ -1521,6 +1521,7 @@ func (p *parsed) responseDoc(doc any) {
 		}
 		p.addUsage(obj(root["usage"]))
 		p.addUsage(obj(root["usageMetadata"]))
+		p.addUsage(root) // Ollama counts at the root
 	}
 	if msgs := rpcMessages(doc); len(msgs) > 0 && (p.format == FormatMCP || p.format == FormatA2A || p.format == FormatJSON || p.format == FormatText) {
 		dir := domain.DirectionToolResult
@@ -1628,14 +1629,34 @@ func (p *parsed) addUsage(u map[string]any) {
 	p.usageOut += out
 }
 
-// usageOf reads the token counts of a usage object, whatever the provider
-// calls them (inputTokenCount: Bedrock invocation metrics).
+// usageFields name the token counts of a usage object, whatever the
+// provider calls them. Every token a provider bills counts for the budget
+// and the cost (B67): prompt-cache reads and writes, which Anthropic and
+// Bedrock report beside the input instead of in it, Gemini's thinking and
+// tool-use prompt tokens, and Ollama's counts, which sit at the root of its
+// reply. Counts that are part of another are not listed: Gemini's
+// cachedContentTokenCount (in promptTokenCount), OpenAI's cached and
+// reasoning tokens (in prompt_tokens and completion_tokens).
+var usageFields = struct{ in, out []string }{
+	in: []string{"prompt_tokens", "input_tokens", "promptTokenCount", "inputTokens", "inputTokenCount",
+		"cache_creation_input_tokens", "cache_read_input_tokens", // Anthropic
+		"cacheReadInputTokens", "cacheWriteInputTokens", "cacheReadInputTokenCount", "cacheWriteInputTokenCount", // Bedrock
+		"toolUsePromptTokenCount", "prompt_eval_count"}, // Gemini, Ollama
+	out: []string{"completion_tokens", "output_tokens", "candidatesTokenCount", "outputTokens", "outputTokenCount",
+		"thoughtsTokenCount", "eval_count"}, // Gemini, Ollama
+}
+
+// usageOf reads the token counts of a usage object (usageFields).
 func usageOf(u map[string]any) (in, out int) {
 	if u == nil {
 		return 0, 0
 	}
-	in = intOf(u["prompt_tokens"]) + intOf(u["input_tokens"]) + intOf(u["promptTokenCount"]) + intOf(u["inputTokens"]) + intOf(u["inputTokenCount"])
-	out = intOf(u["completion_tokens"]) + intOf(u["output_tokens"]) + intOf(u["candidatesTokenCount"]) + intOf(u["outputTokens"]) + intOf(u["outputTokenCount"])
+	for _, k := range usageFields.in {
+		in += intOf(u[k])
+	}
+	for _, k := range usageFields.out {
+		out += intOf(u[k])
+	}
 	if in == 0 && out == 0 {
 		return usageOf(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
 	}
@@ -1975,12 +1996,14 @@ func (s *stream) event(ev any) {
 	if mod, ok := str(m["model"]); ok && p.model == "" {
 		p.model = mod
 	}
+	s.usage(m) // Ollama counts at the root
 	s.usage(obj(m["usage"]))
 	s.usage(obj(m["usageMetadata"]))
 	s.usage(obj(obj(m["message"])["usage"]))
 	s.usage(obj(obj(m["response"])["usage"]))
 	s.usage(obj(m["amazon-bedrock-invocationMetrics"]))
 	s.usage(obj(obj(m["metadata"])["usage"]))
+	s.usage(obj(obj(m["delta"])["usage"])) // Cohere message-end
 	ty, _ := str(m["type"])
 
 	// OpenAI chat chunks: tool-call fragments by choice and call index.
