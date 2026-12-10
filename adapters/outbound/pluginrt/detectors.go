@@ -151,15 +151,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	if !g.health.allow(name) {
 		return ports.DetectResult{}, fmt.Errorf("detector %s: %w", name, ErrDegraded)
 	}
-	resp, err := cl.Detect(ctx, &pluginv1.DetectRequest{
-		RequestId:        c.RequestID,
-		Direction:        DirectionToProto(c.Direction),
-		Protocol:         ProtocolToProto(c.Protocol),
-		Content:          c.Body,
-		GroundingContext: c.Grounding,
-		Attributes:       c.Attributes,
-		ReadsCoverage:    true, // checked_ids and uninspected are read (ADR-0046)
-	})
+	resp, err := cl.Detect(ctx, detectRequest(c))
 	err = lateIsTimeout(ctx, err)
 	ref := g.ref(name)
 	var out ports.DetectResult
@@ -192,21 +184,31 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	return out, nil
 }
 
-// livenessText is what a liveness check sends.
-const livenessText = "cigua liveness check"
+// detectRequest is the wire request for content.
+func detectRequest(c domain.Content) *pluginv1.DetectRequest {
+	return &pluginv1.DetectRequest{
+		RequestId:        c.RequestID,
+		Direction:        DirectionToProto(c.Direction),
+		Protocol:         ProtocolToProto(c.Protocol),
+		Content:          c.Body,
+		GroundingContext: c.Grounding,
+		Attributes:       c.Attributes,
+		ReadsCoverage:    true, // checked_ids and uninspected are read (ADR-0046)
+	}
+}
 
 // checkAlive asks a plugin whose calls keep running into the detector
 // deadline for an answer to a few bytes within AliveWithin (B226). Any
 // answer in time, an error status too, says the plugin is slow, not hung.
 func (g *GRPCDetectors) checkAlive(ctx context.Context, cl pluginv1.DetectorClient, ref ports.DetectorRef) {
-	dir := domain.DirectionPrompt
+	c := domain.Content{RequestID: "cigua-liveness-check", Direction: domain.DirectionPrompt,
+		Protocol: domain.ProtocolLLMChat, Body: []byte("cigua liveness check")}
 	if len(ref.Directions) > 0 {
-		dir = ref.Directions[0]
+		c.Direction = ref.Directions[0]
 	}
 	ctx, cancel := context.WithTimeout(ctx, g.health.aliveWithin())
 	defer cancel()
-	_, err := cl.Detect(ctx, &pluginv1.DetectRequest{RequestId: "cigua-liveness-check", Direction: DirectionToProto(dir),
-		Protocol: pluginv1.Protocol_PROTOCOL_LLM_CHAT, Content: []byte(livenessText), ReadsCoverage: true})
+	_, err := cl.Detect(ctx, detectRequest(c))
 	switch status.Code(lateIsTimeout(ctx, err)) {
 	case codes.DeadlineExceeded, codes.Unavailable, codes.Canceled:
 		g.health.alive(ref.Name, false)
