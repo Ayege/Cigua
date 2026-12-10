@@ -1,0 +1,122 @@
+# The SIEM collector on Kubernetes (B128), applied with the kustomization one
+# folder up, which puts base.yaml, tls.yaml and the destination files in the
+# ConfigMap cigua-siem-config:
+#   kubectl -n cigua-system apply -k deploy/otel/siem
+#
+# TLS is always on: the receiver serves the kubernetes.io/tls Secret
+# cigua-siem-tls, and the pod does not start without it, so there is no
+# plaintext mode to fall back to. Its certificate must name the Service
+# (cigua-siem.<namespace>.svc). Cigua's publishers send to
+# https://cigua-siem.<namespace>.svc:8088/events and trust the CA with
+# guard.sinkCA (worker.sinkCA, bench.sinkCA).
+#
+# The Secret cigua-siem-env holds CIGUA_SIEM_DESTINATION (the destination
+# file without .yaml: splunk, elastic, datadog, ...), CIGUA_SIEM_AUTHORIZATION
+# (the header senders must present) and that destination's settings, such as
+# SPLUNK_HEC_URL and SPLUNK_HEC_TOKEN. Without CIGUA_SIEM_DESTINATION the
+# collector does not start. For more than one SIEM, add --config arguments
+# with a patch.
+#
+# Events queue on the volume cigua-siem-queue until the SIEM has taken them.
+# One replica: the queue is a file the collector locks, so the Deployment
+# replaces the pod (Recreate) instead of running two.
+#
+# Image: collector v0.166.0, the version the configs were checked against
+# (hack/e2e/siem.sh), pinned by digest.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cigua-siem-queue
+  labels: {app.kubernetes.io/name: cigua-siem, app.kubernetes.io/part-of: cigua}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}   # about 10000 queued requests per destination
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cigua-siem
+  labels: {app.kubernetes.io/name: cigua-siem, app.kubernetes.io/part-of: cigua}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: cigua-siem}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cigua-siem, app.kubernetes.io/part-of: cigua}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: collector
+          image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+          args:
+            - --config=/etc/otelcol/config/base.yaml
+            - --config=/etc/otelcol/config/tls.yaml
+            - --config=/etc/otelcol/config/$(CIGUA_SIEM_DESTINATION).yaml
+          envFrom:
+            - secretRef: {name: cigua-siem-env}
+          env:
+            - {name: CIGUA_SIEM_QUEUE_DIR, value: /var/lib/otelcol/file_storage}
+            - {name: CIGUA_SIEM_TLS_DIR, value: /etc/otelcol/tls}
+          ports:
+            - {name: events, containerPort: 8088}
+            - {name: health, containerPort: 13133}
+          readinessProbe: {httpGet: {path: /, port: health}}
+          livenessProbe: {httpGet: {path: /, port: health}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}   # memory_limiter refuses events above 75%
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/otelcol/config, readOnly: true}
+            - {name: tls, mountPath: /etc/otelcol/tls, readOnly: true}
+            - {name: queue, mountPath: /var/lib/otelcol}
+      volumes:
+        - {name: config, configMap: {name: cigua-siem-config}}
+        - {name: tls, secret: {secretName: cigua-siem-tls}}
+        - {name: queue, persistentVolumeClaim: {claimName: cigua-siem-queue}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cigua-siem
+  labels: {app.kubernetes.io/name: cigua-siem, app.kubernetes.io/part-of: cigua}
+spec:
+  selector: {app.kubernetes.io/name: cigua-siem}
+  ports: [{name: events, port: 8088, targetPort: events}]
+---
+# Ingress only from Cigua's publishers in this namespace: the guard, the
+# worker and the Bench job (their sinks) and the store (an alert channel).
+# The guard's own policy also needs an egress rule to this collector:
+# guard.networkPolicy.egressTo, {podSelector: {matchLabels:
+# {app.kubernetes.io/name: cigua-siem}}}. Egress: DNS and HTTPS to the SIEM;
+# add the SIEM's port when it is not 443 (Splunk Enterprise HEC 8088,
+# Elasticsearch 9200, Event Hubs over Kafka 9093).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-siem
+  labels: {app.kubernetes.io/name: cigua-siem, app.kubernetes.io/part-of: cigua}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-siem}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [cigua-guard, cigua-worker, cigua-bench, cigua-store]}
+      ports: [{port: 8088, protocol: TCP}]
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - ports: [{port: 443, protocol: TCP}]

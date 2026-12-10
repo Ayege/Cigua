@@ -14,11 +14,13 @@ distribution) forwards them; the pipelines are configuration in
 one file per destination, merged with repeated `--config` flags:
 
 ```sh
-CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
-# then point Cigua's sink at the collector, with the header from a Secret:
+CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml --config sentinel-dcr.yaml
+# then point Cigua's sink at the collector, with the header from a Secret
+# and the collector's CA from a ConfigMap:
 kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
-helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/events \
-  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization
+helm upgrade cigua deploy/helm/cigua --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
+  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization \
+  --set guard.sinkCA.configMap=cigua-siem-ca
 ```
 
 The collector accepts only senders that present the `Authorization` header
@@ -28,12 +30,22 @@ from a Secret key, to their own sink only (B46); outside the chart,
 `CIGUA_SINK_HEADERS_ENV=Authorization=VAR` names the variable that holds it.
 An alert channel sends it with `headersEnv`. Credentials in the sink URL
 still work but put the token in the Helm values; the [SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#moving-the-credential-out-of-the-sink-url)
-says how to move them. The header crosses the network in clear unless the
-receiver has TLS. Events wait on disk until the SIEM has taken them
+says how to move them. Events wait on disk until the SIEM has taken them
 (`file_storage` in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the
 pod) and failed exports are retried, so a SIEM outage or a collector restart
 loses nothing. `secops.yaml` and `sentinel.yaml` queue on disk but have no
 exporter retry setting: their clients retry on their own.
+
+`tls.yaml` serves the receiver over TLS, so the header and the findings do
+not cross the network in clear (B128). The publishers trust a private CA with
+`guard.sinkCA`, `worker.sinkCA` and `bench.sinkCA` (a Secret or ConfigMap
+key; outside the chart, `CIGUA_SINK_CA_FILE`), check the certificate's chain
+and host name, and re-read the bundle on every new connection. On
+Kubernetes, `kubectl -n cigua-system apply -k deploy/otel/siem` runs the
+collector with TLS always on, its queue on a PersistentVolumeClaim and a
+NetworkPolicy that admits only Cigua's publishers; the
+[SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#on-kubernetes)
+lists the Secrets it needs and the guard's egress rule.
 
 | SIEM | File | Path |
 |---|---|---|
@@ -49,8 +61,9 @@ exporter retry setting: their clients retry on their own.
 
 Each log record's body is the CloudEvent JSON with the OCSF finding in
 `data`, so SIEM parsers read OCSF fields directly. `hack/e2e/siem.sh` checks
-that one finding reaches the Splunk, Elastic and Datadog intake APIs (fakes);
-CI runs it whenever these files change.
+that one finding reaches the Splunk, Elastic and Datadog intake APIs (fakes)
+over TLS; CI runs it whenever these files change. `hack/e2e/siem-k8s.sh`
+runs the Kubernetes manifest on kind.
 
 The collector has no exporter for the Azure Logs Ingestion API and cannot
 write Parquet, so the Sentinel and Security Lake paths use what it does

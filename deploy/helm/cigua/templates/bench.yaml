@@ -75,10 +75,10 @@ spec:
               image: {{ include "cigua.image" (list .Values.image .) }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
               args: [bench, check, --config=/etc/cigua/bench/checks.yaml, --out=/tmp/scorecards]
-              {{- /* bench.sink with bench.sinkHeaders, else guard.sink with guard.sinkHeaders: headers go only to their own sink. */}}
-              {{- $sink := dict "name" "bench" "sink" .Values.bench.sink "headers" .Values.bench.sinkHeaders }}
-              {{- if and (not .Values.bench.sink) (not .Values.bench.sinkHeaders) }}
-              {{- $sink = dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders }}
+              {{- /* bench.sink with its headers and CA, else guard.sink with guard's: headers go only to their own sink. */}}
+              {{- $sink := dict "name" "bench" "sink" .Values.bench.sink "headers" .Values.bench.sinkHeaders "ca" .Values.bench.sinkCA }}
+              {{- if not (or .Values.bench.sink .Values.bench.sinkHeaders .Values.bench.sinkCA) }}
+              {{- $sink = dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders "ca" .Values.guard.sinkCA }}
               {{- end }}
               {{- with include "cigua.sinkEnv" $sink }}
               env: {{- . | nindent 16 }}
@@ -93,6 +93,9 @@ spec:
                 {{- if .Values.plugins.tls }}
                 {{- include "cigua.svidMount" . | nindent 16 }}
                 {{- end }}
+                {{- with include "cigua.sinkCAMount" $sink }}
+                {{- . | nindent 16 }}
+                {{- end }}
               {{- include "cigua.securityContext" . | nindent 14 }}
           volumes:
             - {name: tmp, emptyDir: {}}
@@ -102,6 +105,9 @@ spec:
             {{- end }}
             {{- if .Values.plugins.tls }}
             {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-bench") | nindent 12 }}
+            {{- end }}
+            {{- with include "cigua.sinkCAVolume" $sink }}
+            {{- . | nindent 12 }}
             {{- end }}
 {{- if .Values.networkPolicies.enabled }}
 ---

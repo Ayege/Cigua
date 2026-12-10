@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SIEM delivery e2e (maturity plan 11.3 exit, ADR-0037).
-# Runs the OpenTelemetry Collector (contrib) with deploy/otel/siem/base.yaml
-# plus the Splunk, Elastic and Datadog files, pointed at local fakes of the
-# three intake APIs, posts one OCSF finding CloudEvent the way Cigua's
-# publisher does, and checks that all three received it. Also checks that the
-# receiver refuses events without the shared Authorization header and that
-# the exporters queue on disk.
-# Needs: python3, curl, and either otelcol-contrib on PATH or Docker
+# Runs the OpenTelemetry Collector (contrib) with deploy/otel/siem/base.yaml,
+# tls.yaml (a throwaway CA) and the Splunk, Elastic and Datadog files, pointed
+# at local fakes of the three intake APIs, posts one OCSF finding CloudEvent
+# over https the way Cigua's publisher does, and checks that all three
+# received it. Also checks that the receiver refuses events without the
+# shared Authorization header and in plain http (B128), and that the
+# exporters queue on disk.
+# Needs: python3, curl, openssl, and either otelcol-contrib on PATH or Docker
 # (OTELCOL_IMAGE, default the pinned contrib image below).
 # SIEM_STATIC_ONLY=1 stops after the configuration checks (no collector).
 set -euo pipefail
@@ -27,6 +28,13 @@ has() { grep -qE -- "$2" "$1" && echo yes || echo no; }
 echo "==> configuration"
 check "receiver requires a header from the environment" yes "$(has $SIEM/base.yaml '^[^#]*required_header:.*\$\{env:CIGUA_SIEM_AUTHORIZATION\}')"
 check "file_storage extension is enabled" yes "$(has $SIEM/base.yaml '^  extensions: \[.*file_storage')"
+check "tls.yaml serves the receiver over TLS" yes "$(has $SIEM/tls.yaml '^      cert_file: .*\$\{env:CIGUA_SIEM_TLS_DIR')"
+# The Kubernetes manifest (B128; run on kind by siem-k8s.sh) always serves
+# TLS, and its ConfigMap holds every config a destination can name.
+check "the Kubernetes manifest loads tls.yaml" yes "$(has $SIEM/kubernetes/collector.yaml '^ +- --config=/etc/otelcol/config/tls.yaml$')"
+for f in $SIEM/*.yaml; do
+  [ "${f##*/}" = kustomization.yaml ] || check "kustomization ships ${f##*/}" yes "$(has $SIEM/kustomization.yaml "^      - ${f##*/}\$")"
+done
 for f in splunk elastic datadog sentinel sentinel-dcr sentinel-eventhub secops securitylake securitylake-firehose; do
   check "$f: sending queue on disk" yes "$(has $SIEM/$f.yaml '^[^#]*storage: file_storage')"
   check "$f: no in-memory batch processor before the queue" no "$(has $SIEM/$f.yaml '^[^#]*processors: \[.*batch')"
@@ -96,28 +104,38 @@ HOST=127.0.0.1
 AUTH="Bearer cigua-e2e-token"
 QUEUE=$WORK/queue
 mkdir -p "$QUEUE" && chmod 777 "$QUEUE"   # the image runs as a non-root user
+# The receiver's certificate (tls.yaml): tls.crt and tls.key for localhost,
+# from a throwaway CA the client trusts.
+. "$ROOT/hack/lib/pki.sh"
+TLS=$WORK/tls
+pki_ca "$TLS" && pki_cert "$TLS" tls DNS:localhost
 ENVS=(SPLUNK_HEC_TOKEN=t SPLUNK_INDEX=main ELASTIC_API_KEY=k DD_API_KEY=k DD_SITE=datadoghq.com "CIGUA_SIEM_AUTHORIZATION=$AUTH")
-CFG=(--config deploy/otel/siem/base.yaml --config deploy/otel/siem/splunk.yaml --config deploy/otel/siem/elastic.yaml --config deploy/otel/siem/datadog.yaml)
+FILES=(base tls splunk elastic datadog)
 if command -v otelcol-contrib >/dev/null; then
-  env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$QUEUE" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
+  CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "deploy/otel/siem/$f.yaml"); done
+  env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$QUEUE" CIGUA_SIEM_TLS_DIR="$TLS" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
     otelcol-contrib "${CFG[@]}" >"$WORK/otel.log" 2>&1 & PIDS+=($!)
 else
   HOST=host.docker.internal
+  CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "/siem/$f.yaml"); done
   args=(); for e in "${ENVS[@]}"; do args+=(-e "$e"); done
-  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$QUEUE:/queue" -e CIGUA_SIEM_QUEUE_DIR=/queue "${args[@]}" \
+  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$QUEUE:/queue" -v "$TLS:/tls:ro" \
+    -e CIGUA_SIEM_QUEUE_DIR=/queue -e CIGUA_SIEM_TLS_DIR=/tls "${args[@]}" \
     -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector -e ELASTIC_URL=http://$HOST:$FAKE -e DD_LOGS_URL=http://$HOST:$FAKE \
-    "$OTELCOL_IMAGE" --config /siem/base.yaml --config /siem/splunk.yaml --config /siem/elastic.yaml --config /siem/datadog.yaml)
+    "$OTELCOL_IMAGE" "${CFG[@]}")
 fi
 wait_http http://127.0.0.1:13133/
 
-# post ID [curl options]: one OCSF finding CloudEvent; prints the HTTP status.
+# post ID [curl options]: one OCSF finding CloudEvent over https; prints the
+# HTTP status.
 post() {
   local id=$1; shift
-  curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:8088/events -H 'Content-Type: application/cloudevents+json' "$@" -d '{
+  curl -s -o /dev/null -w '%{http_code}' -XPOST --cacert "$TLS/ca.crt" https://localhost:8088/events -H 'Content-Type: application/cloudevents+json' "$@" -d '{
   "specversion":"1.0","id":"'"$id"'","source":"cigua/guard","type":"dev.cigua.finding.v1",
   "data":{"class_uid":2004,"finding_info":{"uid":"'"$id"'","title":"Direct prompt injection"},"severity_id":4}}' || true
 }
-echo "==> senders are authenticated"
+echo "==> senders are authenticated, over TLS only"
+check "plain http is refused" 400 "$(curl -s -o /dev/null -w '%{http_code}' -XPOST http://127.0.0.1:8088/events -H "Authorization: $AUTH" -d '{}' || true)"
 check "event without the header is refused" 401 "$(post cigua-e2e-refused)"
 check "event with a wrong header is refused" 401 "$(post cigua-e2e-refused -H 'Authorization: Bearer wrong')"
 echo "==> post one OCSF finding CloudEvent"

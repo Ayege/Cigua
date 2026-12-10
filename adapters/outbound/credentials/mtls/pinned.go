@@ -136,14 +136,7 @@ func PinnedServerTLS(f Files, clients []string) (*tls.Config, error) {
 // verifyPeer verifies the chain against pool for usage and the leaf's
 // identity.
 func verifyPeer(certs []*x509.Certificate, pool *x509.CertPool, usage x509.ExtKeyUsage, identities []string) error {
-	if len(certs) == 0 {
-		return errors.New("no peer certificate")
-	}
-	inter := x509.NewCertPool()
-	for _, c := range certs[1:] {
-		inter.AddCert(c)
-	}
-	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
+	if err := verifyLeaf(certs, x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
 		return err
 	}
 	if !MatchIdentity(identities, certs[0]) {

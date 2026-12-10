@@ -1,0 +1,18 @@
+# TLS on the receiver (B128): load after base.yaml whenever Cigua reaches the
+# collector over a network,
+#   otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml
+# so the shared Authorization header and the findings do not travel in clear.
+# The certificate and key are files in CIGUA_SIEM_TLS_DIR (tls.crt, tls.key:
+# a kubernetes.io/tls Secret, for example from a cert-manager Certificate),
+# read again every hour so a renewed certificate needs no restart. Cigua's
+# publishers trust its CA with CIGUA_SINK_CA_FILE (Helm guard.sinkCA) and
+# send to https://.
+#
+# Status: run by hack/e2e/siem.sh with a throwaway CA (collector v0.166.0).
+receivers:
+  webhook_event:
+    tls:
+      cert_file: "${env:CIGUA_SIEM_TLS_DIR:-/etc/otelcol/tls}/tls.crt"
+      key_file: "${env:CIGUA_SIEM_TLS_DIR:-/etc/otelcol/tls}/tls.key"
+      min_version: "1.2"
+      reload_interval: 1h

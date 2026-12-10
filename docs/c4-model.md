@@ -409,7 +409,9 @@ flowchart LR
   present the `Authorization` header in `CIGUA_SIEM_AUTHORIZATION`, and
   queues on disk ([integrations](integrations.md#siem)). The publishers send
   it from a Secret (`guard.sinkHeaders`, `worker.sinkHeaders`,
-  `bench.sinkHeaders`), to their own sink only.
+  `bench.sinkHeaders`), to their own sink only. With `tls.yaml` (always on in
+  the Kubernetes manifest) the receiver serves TLS, and the publishers trust
+  its CA through `*.sinkCA` (B128).
 
 ### Developer machine and CI
 
@@ -509,7 +511,7 @@ Data stores:
 | I5 | Guard → broker | HTTPS `POST /v1/mint`, `:8443` | mTLS with X.509-SVIDs; the guard pins `-broker-id`; the broker allows only `-allowed-callers` | `{agent, audience, tool, task, ttl_seconds, subject_token}` → `{id, audience, header, value, fields, expires_at}` |
 | I6 | Broker → credential sources | HTTPS; Kubernetes API | Broker JWT-SVID; Role limited by `resourceNames` | Token exchange, STS, Secrets |
 | I7 | Guard → Kubernetes API | HTTPS | Role `cigua-guard-state` | Watch and compare-and-swap on state CRs |
-| I8 | Guard, worker, bench → `K_SINK` | HTTP POST, CloudEvents 1.0 structured | Sink-specific: headers from a Secret named in `CIGUA_SINK_HEADERS_ENV` (the SIEM collector needs `Authorization`; B46) | See [Events](#events); three attempts, redirects not followed |
+| I8 | Guard, worker, bench → `K_SINK` | HTTP or HTTPS POST, CloudEvents 1.0 structured | Sink-specific: headers from a Secret named in `CIGUA_SINK_HEADERS_ENV` (the SIEM collector needs `Authorization`; B46); a private CA in `CIGUA_SINK_CA_FILE` for an https sink such as the SIEM collector (B128) | See [Events](#events); three attempts, redirects not followed |
 | I9 | Envoy → upstream | HTTPS | Credential injected by the guard, or SigV4 signed | Allowed or redacted traffic |
 | I10 | Apps and SDKs → guard Scan API | HTTP `:8080` | Bearer application key (`CIGUA_API_KEYS`, optionally bound to agents) | `/v1/scan`, `/v1/scan/message`, `/v1/toolcall`, `/v1/plans` |
 | I11 | Console → guard Scan API | HTTP `:8080` | Bearer approver key | `GET /v1/approvals`, `POST /v1/approvals/{id}/{approve,deny}`, `GET /v1/quarantine` |

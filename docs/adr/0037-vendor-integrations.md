@@ -216,3 +216,20 @@ parameter has no default.
   jobs install `python3`. The Tekton Task runs `cigua` from the signed
   `cigua-worker` image, because the distroless image has neither Python nor
   the pickle scanner.
+- **Sink credentials come from a Secret** (B46). The guard, the worker and the
+  Bench job send headers named in `CIGUA_SINK_HEADERS_ENV`, each value from
+  its own variable, as an alert channel's `headersEnv` does
+  (`wiring.SinkPublisher`); the chart fills them from `*.sinkHeaders`.
+  Credentials in the sink URL still work, but a publisher refuses an
+  `Authorization` header next to them.
+- **The SIEM path is TLS by default on Kubernetes** (B128). `tls.yaml` serves
+  the collector's receiver over TLS, and `kubectl apply -k deploy/otel/siem`
+  runs the collector with it always on: the pod does not start without its
+  TLS Secret, so there is no plaintext mode. The manifest also gives the
+  queue a PersistentVolumeClaim and admits only Cigua's publishers through a
+  NetworkPolicy. The publishers trust a private CA with `CIGUA_SINK_CA_FILE`
+  (`*.sinkCA` in the chart), because the distroless images trust only public
+  CAs; the bundle is re-read on every connection and the host name is
+  checked. `base.yaml` alone stays plain HTTP for a collector on loopback.
+  The collector side is still configuration: kustomize ships with kubectl,
+  and no dependency was added. `hack/e2e/siem-k8s.sh` runs the manifest on kind.

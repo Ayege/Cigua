@@ -15,17 +15,22 @@ pki_ca() {
     -keyout "$1/ca.key" -out "$1/ca.crt" 2>/dev/null
 }
 
-# pki_svid DIR NAME SPIFFE-ID [CA-DIR] issues DIR/NAME.crt and DIR/NAME.key
-# with the SPIFFE id as URI SAN, signed by the CA in CA-DIR (default DIR).
-# The key is world-readable: the Envoy container runs as another user, and
-# DIR is a temporary directory.
-pki_svid() {
+# pki_cert DIR NAME SANS [CA-DIR] issues DIR/NAME.crt and DIR/NAME.key with
+# the subject alternative names SANS (openssl syntax: DNS:host,URI:id),
+# signed by the CA in CA-DIR (default DIR). The key is world-readable: the
+# container that reads it may run as another user, and DIR is a temporary
+# directory.
+pki_cert() {
   local ca=${4:-$1}
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$2" -keyout "$1/$2.key" -out "$1/$2.csr" 2>/dev/null
-  printf 'subjectAltName=URI:%s,DNS:localhost\nextendedKeyUsage=serverAuth,clientAuth\n' "$3" >"$1/$2.ext"
+  printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth,clientAuth\n' "$3" >"$1/$2.ext"
   openssl x509 -req -in "$1/$2.csr" -CA "$ca/ca.crt" -CAkey "$ca/ca.key" -CAcreateserial -days 1 -extfile "$1/$2.ext" -out "$1/$2.crt" 2>/dev/null
   chmod 644 "$1/$2.key"
 }
+
+# pki_svid DIR NAME SPIFFE-ID [CA-DIR]: pki_cert with the SPIFFE id as URI SAN
+# and localhost.
+pki_svid() { pki_cert "$1" "$2" "URI:$3,DNS:localhost" "${4:-$1}"; }
 
 # extproc_pki DIR makes the CA, the guard's certificate (GUARD_ID) and the
 # gateway's (GATEWAY_ID) the shipped standalone Envoy config reads: mount DIR
