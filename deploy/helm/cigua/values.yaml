@@ -12,6 +12,9 @@ operator:
   enabled: true
   replicas: 1
   leaderElect: true
+  # Each run discovers AI assets and publishes their posture, and the
+  # coverage gaps and weak settings of the policy objects (rated with the
+  # guards' plugins file when guard.enabled, B308), as PolicyReports.
   inventoryInterval: 5m
   trustDomain: cluster.local
   # Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and

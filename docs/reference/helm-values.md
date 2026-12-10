@@ -25,7 +25,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `operator.enabled` | `true` |  |
 | `operator.replicas` | `1` |  |
 | `operator.leaderElect` | `true` |  |
-| `operator.inventoryInterval` | `"5m"` |  |
+| `operator.inventoryInterval` | `"5m"` | Each run discovers AI assets and publishes their posture, and the coverage gaps and weak settings of the policy objects (rated with the guards' plugins file when guard.enabled, B308), as PolicyReports. |
 | `operator.trustDomain` | `"cluster.local"` |  |
 | `operator.policyNamespaces` | `[]` | Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (B193, ADR-0047). Empty: the release namespace only. Objects elsewhere are ignored, so list a namespace here only if everyone who can create Cigua objects in it may set policy for every agent. The operator and the console read these kinds from here only, through a Role the chart creates in each namespace (B217): each one must exist before the install. |
 | `operator.campaignNamespaces` | `[]` | Namespaces where RedTeamCampaigns run (ADR-0051). Empty: the release namespace only. A campaign elsewhere never runs: it gets a Warning event InvalidConfig and Ready=False. In each namespace the chart creates the operator's Role for Argo Workflows and the campaign's service accounts (cigua-redteam, no token; cigua-redteam-executor, for Argo's executor), so each one must exist before the install. |

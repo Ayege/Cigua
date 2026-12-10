@@ -361,7 +361,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// Session assessment (ADR-0036) runs only for profiles that set
 		// spec.session. State is per replica, in memory.
 		Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: sys.Clock{}}}
-	if dir := scorecardDir(o.ScorecardDir); dir != "" {
+	if dir := ScorecardDir(o.ScorecardDir); dir != "" {
 		if cards, err := (store.Scorecards{Dir: dir}).List(ctx); err == nil && len(cards) > 0 {
 			qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {
 				for _, r := range runner.Detectors() {
@@ -558,8 +558,10 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 	return &app.BuiltinDetectors{Packages: pg}
 }
 
-// scorecardDir resolves where Bench scorecards are read from.
-func scorecardDir(explicit string) string {
+// ScorecardDir returns explicit, else the first Bench scorecards directory
+// found: $CIGUA_SCORECARDS, the copy in the Cigua image, bench/scorecards in
+// the working directory; "" when there is none.
+func ScorecardDir(explicit string) string {
 	cands := []string{explicit, os.Getenv("CIGUA_SCORECARDS"), "/usr/share/cigua/scorecards", filepath.Join("bench", "scorecards")}
 	for _, c := range cands {
 		if c == "" {

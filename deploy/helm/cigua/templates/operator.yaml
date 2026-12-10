@@ -167,15 +167,27 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- if .Values.guard.enabled }}
+            # The guards' plugins file: the policy review rates coverage with
+            # the detectors and extractors they run (B308).
+            - --plugins=/etc/cigua/plugins/plugins.yaml
+            {{- end }}
           ports: [{name: metrics, containerPort: 8080}, {name: probes, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: probes}}
           readinessProbe: {httpGet: {path: /readyz, port: probes}}
           resources: {{- toYaml .Values.operator.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
-          {{- if and .Values.guard.enabled .Values.guard.policyBundle.configMap .Values.guard.policyBundle.publicKey }}
+          {{- if .Values.guard.enabled }}
+          {{- $key := and .Values.guard.policyBundle.configMap .Values.guard.policyBundle.publicKey }}
           volumeMounts:
+            - {name: plugins, mountPath: /etc/cigua/plugins, readOnly: true}
+            {{- if $key }}
             - {name: policy-key, mountPath: /etc/cigua/policy-key, readOnly: true}
+            {{- end }}
       volumes:
+        - {name: plugins, configMap: {name: cigua-guard-plugins}}
+        {{- if $key }}
         - {name: policy-key, configMap: {name: cigua-policy-key}}
+        {{- end }}
           {{- end }}
 {{- end }}

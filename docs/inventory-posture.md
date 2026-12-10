@@ -92,7 +92,12 @@ cigua intel list --malicious       # what the cache knows
 - `AIAsset` resources and `wgpolicyk8s.io/v1alpha2` PolicyReports
   (`cigua-ai-posture` per namespace, ClusterPolicyReport for cloud/files),
   maintained by the operator's inventory loop (`--inventory-interval`).
-  The PolicyReport CRDs ship with Kyverno. Without them the loop still
+  The same reports carry the coverage gaps of each SecurityProfile in the
+  policy namespaces (`CG-POS-020`, `CG-POS-021`) and the settings that
+  weaken protection (`CG-POS-028`), rated as `cigua coverage` rates them,
+  each on the object it is about; the built-in profile's go to the
+  ClusterPolicyReport ([ADR-0018](adr/0018-coverage-honesty.md) amendment,
+  B308). The PolicyReport CRDs ship with Kyverno. Without them the loop still
   writes the AIAssets, counts the findings it could not publish in
   `cigua_posture_findings_unpublished` and logs that once
   ([operations](operations.md#posture-policyreports-are-missing), B383).

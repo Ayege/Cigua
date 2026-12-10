@@ -33,7 +33,8 @@ import (
 // +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
 
 // InventoryLoop periodically discovers AI assets in the cluster, mirrors them
-// as AIAsset resources and publishes posture findings as PolicyReports.
+// as AIAsset resources and publishes posture findings as PolicyReports, with
+// the coverage gaps and weak settings of the policy objects (Policies).
 type InventoryLoop struct {
 	Client   client.Client
 	Discover *app.DiscoverAssets
@@ -44,6 +45,11 @@ type InventoryLoop struct {
 	// not publish because the API server serves no PolicyReport kind
 	// (UnpublishedFindings).
 	Unpublished prometheus.Gauge
+	// Policies, when set, rates the policy objects in PolicyNamespaces (empty:
+	// Fallback) and the run publishes the findings with the posture
+	// findings (B308).
+	Policies         PolicyReviewer
+	PolicyNamespaces []string
 
 	unpublished bool // the last run skipped a report, and that was logged
 }
@@ -144,6 +150,13 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	fs, err := l.Posture.Evaluate(ctx, rep.Assets)
 	if err != nil {
 		return err
+	}
+	if l.Policies != nil {
+		pf, err := l.reviewPolicies(ctx)
+		if err != nil {
+			return err
+		}
+		fs = append(fs, pf...)
 	}
 	return l.writeReports(ctx, fs)
 }
