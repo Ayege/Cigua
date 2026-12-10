@@ -113,12 +113,15 @@ var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm 
 
 // packageRunner is a command that fetches a package and runs it: the
 // ecosystem it fetches from, the subcommand words that follow it (pipx run,
-// uv tool run), the flags whose value names the package, and the common
-// flags whose value is something else (uvx -p is --python, not a package).
+// uv tool run), the flags whose value names the package, the flags whose
+// value is another package it installs beside it (uvx --with), and the
+// common flags whose value is something else (uvx -p is --python, not a
+// package).
 type packageRunner struct {
 	eco        string
 	sub        []string
 	pkgFlags   []string
+	withFlags  []string
 	valueFlags []string
 }
 
@@ -126,56 +129,106 @@ var (
 	npmPackageFlags = []string{"--package", "-p"}
 	npmValueFlags   = []string{"--registry", "--cache", "--userconfig", "--prefix", "--workspace", "-w"}
 	pipIndexFlags   = []string{"--index-url", "-i"}
-	uvValueFlags    = append([]string{"--python", "-p", "--with", "-w", "--with-editable", "--with-requirements", "--index",
+	uvValueFlags    = append([]string{"--python", "-p", "--with-editable", "--with-requirements", "--index",
 		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}, pipIndexFlags...)
 )
 
 // packageRunners are read by Launch.Package, after unwrap has turned the
-// package managers' subcommands into the runner they act as.
+// package managers' subcommands into the runner they act as, and by the
+// package guard's ParseInstalls (B373).
 var packageRunners = map[string]packageRunner{
 	"npx":  {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: npmValueFlags},
 	"bunx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: npmValueFlags},
 	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags[:1], valueFlags: npmValueFlags}, // pnpm dlx takes no -p
-	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
-	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
+	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
+	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
 	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: append([]string{"--python", "--pip-args"}, pipIndexFlags...)},
+}
+
+// runnerArg is what a value in a package runner's arguments is.
+type runnerArg int
+
+const (
+	argPackage runnerArg = iota // the package it runs
+	argWith                     // another package it installs beside it
+	argValue                    // the value of another flag (--registry URL)
+)
+
+// read walks the arguments of a package runner, after its subcommand words,
+// as the runner reads them, and calls yield for every flag value and
+// package: i is the index of the argument that holds val, which is the
+// argument itself or the part after "=" ("--package=pkg"). The package is
+// the value of a package flag (npx --package, uvx --from, pipx run --spec;
+// npx takes several), else the first argument that is not a flag. Reading
+// stops at the first argument that is not a flag, since the arguments after
+// it are the program's own, or when yield returns false.
+func (r packageRunner) read(args []string, yield func(i int, flag, val string, kind runnerArg) bool) {
+	named := false
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "-") {
+			if !named {
+				yield(i, "", args[i], argPackage)
+			}
+			return
+		}
+		flag, val, eq := strings.Cut(args[i], "=")
+		var kind runnerArg
+		switch {
+		case slices.Contains(r.pkgFlags, flag):
+			kind, named = argPackage, true
+		case slices.Contains(r.withFlags, flag):
+			kind = argWith
+		case slices.Contains(r.valueFlags, flag):
+			kind = argValue
+		default:
+			continue // a flag without a value
+		}
+		at := i
+		if !eq {
+			if i++; i >= len(args) {
+				return
+			}
+			at, val = i, args[i]
+		}
+		if !yield(at, flag, val, kind) {
+			return
+		}
+	}
+}
+
+// runnerOf returns the package runner of args when they start with its
+// subcommand words, and the arguments after them.
+func runnerOf(name string, args []string) (packageRunner, []string, bool) {
+	r, ok := packageRunners[name]
+	if !ok || len(args) < len(r.sub) || !slices.Equal(args[:len(r.sub)], r.sub) {
+		return packageRunner{}, nil, false
+	}
+	return r, args[len(r.sub):], true
 }
 
 // Package returns the ecosystem and the package spec, as written
 // ("name@1.2.3", "name==1.2.3"), of a launch that fetches and runs a package
 // (npx, bunx, pnpx, uvx, uv tool run, pipx run, and the manager runners
-// unwrapped to them). The spec is the value of the runner's package flag
-// (npx --package, uvx --from, pipx run --spec), else the first argument that
-// is not a flag. ok is false for any other command, or when no package is
-// named.
+// unwrapped to them), as packageRunner.read finds it: the first value of the
+// runner's package flag (npx --package, uvx --from, pipx run --spec), else
+// the first argument that is not a flag. ok is false for any other command,
+// or when no package is named.
 func (l Launch) Package() (eco, spec string, ok bool) {
-	r, known := packageRunners[l.Cmd]
-	if !known || len(l.Args) < len(r.sub) {
+	r, rest, known := runnerOf(l.Cmd, l.Args)
+	if !known {
 		return "", "", false
 	}
-	for i, w := range r.sub {
-		if l.Args[i] != w {
-			return "", "", false
+	r.read(rest, func(_ int, _, val string, kind runnerArg) bool {
+		if kind != argPackage {
+			return true
 		}
+		spec, ok = val, val != ""
+		return false
+	})
+	if !ok {
+		return "", "", false
 	}
-	rest := l.Args[len(r.sub):]
-	for i := 0; i < len(rest); i++ {
-		name, val, eq := strings.Cut(rest[i], "=")
-		switch {
-		case slices.Contains(r.pkgFlags, name) && eq:
-			return r.eco, val, val != ""
-		case slices.Contains(r.pkgFlags, name):
-			if i+1 < len(rest) {
-				return r.eco, rest[i+1], true
-			}
-			return "", "", false
-		case slices.Contains(r.valueFlags, name) && !eq:
-			i++ // the flag's value
-		case !strings.HasPrefix(rest[i], "-"):
-			return r.eco, rest[i], true
-		}
-	}
-	return "", "", false
+	return r.eco, spec, true
 }
 
 // unwrap returns the command line a launcher runs, as words and operator

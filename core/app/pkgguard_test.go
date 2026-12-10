@@ -88,6 +88,56 @@ func TestParseInstallsForms(t *testing.T) {
 	}
 }
 
+// TestParseInstallsRunners (B373): package runners are read with the launch
+// reader's runner tables (packageRunners, managerRunners), so the package
+// guard finds the package the agent-config scanner and the inventory find.
+// Each entry is "ecosystem name span", then the index when one is named;
+// expected values are written by hand.
+func TestParseInstallsRunners(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{"pnpm dlx evil-pkg --port 3", []string{"npm evil-pkg evil-pkg"}},
+		{"yarn dlx evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"npm exec evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"npm x evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"bun x evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"bunx evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"pnpx evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"uv tool run evil-pkg serve", []string{"PyPI evil-pkg evil-pkg"}},
+		{"Run `pnpm dlx evil-pkg@1.2.3` first.", []string{"npm evil-pkg evil-pkg@1.2.3"}},
+		{`{"command":"bunx evil-pkg"}`, []string{"npm evil-pkg evil-pkg"}},
+		{"npm exec --yes -- evil-pkg arg", []string{"npm evil-pkg evil-pkg"}},
+		// The package flag names the package; the next word is the program.
+		{"npx --package=evil run-it", []string{"npm evil evil"}},
+		{"npx --package evil run-it", []string{"npm evil evil"}},
+		{"npx -p a-pkg -p b-pkg run-it", []string{"npm a-pkg a-pkg", "npm b-pkg b-pkg"}},
+		{"npx run-it --package=evil", []string{"npm run-it run-it"}},
+		{"uvx --from evil-cli==1.0 run-it", []string{"PyPI evil-cli evil-cli==1.0"}},
+		{"pipx run --spec evil run-it", []string{"PyPI evil evil"}},
+		// Index flags are the runner's own.
+		{"pnpm dlx --registry=http://r.example evil-pkg", []string{"npm evil-pkg evil-pkg http://r.example"}},
+		{"uvx --default-index https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
+		// uvx --with installs another package beside the one it runs.
+		{"uvx --with helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
+		{"uvx --python 3.12 -w=helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
+		// pipx install takes several packages.
+		{"pipx install black ruff", []string{"PyPI black black", "PyPI ruff ruff"}},
+		// A runner's name must be a whole word.
+		{"npm executes the script, and bun xyz builds.", nil},
+		{"uv tool runner", nil},
+	} {
+		var got []string
+		for _, in := range ParseInstalls(c.text) {
+			got = append(got, strings.TrimSpace(in.Ref.Ecosystem+" "+in.Ref.Name+" "+c.text[in.Start:in.End]+" "+in.Index))
+		}
+		if strings.Join(got, ", ") != strings.Join(c.want, ", ") {
+			t.Errorf("%q: got %q, want %q", c.text, got, c.want)
+		}
+	}
+}
+
 func TestPackageSources(t *testing.T) {
 	g := &PackageGuard{Watchlist: []domain.PackageRef{{Ecosystem: "PyPI", Name: "langchain"}, {Ecosystem: "PyPI", Name: "torch"}, {Ecosystem: "npm", Name: "openai"}}}
 	for _, tc := range []struct {
@@ -98,6 +148,8 @@ func TestPackageSources(t *testing.T) {
 		{"index flag after the package, = form", "pip install requests --extra-index-url=http://pkgs.example.net/simple", untrustedSourceScore},
 		{"direct install over plaintext", "pip install http://203.0.113.7/pkgs/helper-1.0.tar.gz", untrustedSourceScore},
 		{"npm registry over plaintext", "npm install openai --registry http://registry.example.net", untrustedSourceScore},
+		{"runner registry over plaintext", "pnpm dlx --registry=http://registry.example.net openai", untrustedSourceScore},
+		{"runner default index on a public IP", "uvx --default-index https://203.0.113.7/simple langchain", untrustedSourceScore},
 		{"requirements block with a plaintext index", "requirements.txt:\n```\n--index-url http://203.0.113.7/simple\nrequests==2.31.0\n```", untrustedSourceScore},
 		{"well-known name from another https index", "pip install -i https://pkgs.example.net/simple langchain", otherSourceScore},
 		{"bare-IP index behind a backslash", `pip install -i https://localhost\@203.0.113.7/simple requests`, untrustedSourceScore},
@@ -271,6 +323,7 @@ func FuzzParseInstalls(f *testing.F) {
 	f.Add("pip install -i http://x/simple a==1 git+https://h/x/y.git#egg=z")
 	f.Add("```\na==1\n--index-url http://x\n```\n\"dependencies\": {\"a\": \"1\"}\ndependencies = [\"a[b]>=1\", 'c @ https://h/c.whl']")
 	f.Add("[tool.poetry.dependencies]\na = \"1\"\ncargo add a@1 --git https://h/a && go get h.x/a/b@v1 && gem install a -v 1")
+	f.Add("npm exec --package=a -- b && uvx --with c -w=d --from e f && pnpm dlx --registry=http://x g && uv tool run h")
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, in := range ParseInstalls(s) {
 			if in.Start < 0 || in.End > len(s) || in.Start > in.End || in.Ref.Name == "" {
