@@ -40,7 +40,7 @@ You should see:
 owasp-llm-2025  OWASP Top 10 for LLM Applications                   2025                                                      10 controls
 owasp-llm-2026  OWASP Top 10 for LLM Applications                   2026                                                      10 controls
 owasp-agentic   OWASP Top 10 for Agentic Applications               2026                                                      8 controls
-mitre-atlas     MITRE ATLAS                                         2026.11 (techniques referenced by the detection catalog)  19 controls
+mitre-atlas     MITRE ATLAS                                         2026.11 (techniques referenced by the detection catalog)  27 controls
 nist-ai-rmf     NIST AI Risk Management Framework                   AI RMF 1.0 (AI 100-1)                                     9 controls
 nist-ai-600-1   NIST AI RMF Generative AI Profile                   NIST AI 600-1                                             5 controls
 iso-42001       ISO/IEC 42001 AI management system (Annex A)        2023                                                      6 controls

@@ -115,10 +115,10 @@ func TestOWASP2026MatchesThe2025Mapping(t *testing.T) {
 }
 
 // ATLAS ids follow MITRE ATLAS 2026.11 (atlas-data, 2026-11-27). Hand-built
-// expectations for the techniques added in 2026 and for the two ids ATLAS
-// moved in 2026.10 (2026-10-28): AML.T0056 to AML.T0085.003 and AML.T0057 to
-// AML.T0085.002.
-func TestATLAS2026Mappings(t *testing.T) {
+// expectations for the techniques added in 2026, for older techniques that
+// fit catalog entries (B225), and for the two ids ATLAS moved in 2026.10
+// (2026-10-28): AML.T0056 to AML.T0085.003 and AML.T0057 to AML.T0085.002.
+func TestATLASMappings(t *testing.T) {
 	cat := Default()
 	has := func(id domain.DetectionID, tech string) bool {
 		e, _ := cat.Lookup(id)
@@ -146,6 +146,14 @@ func TestATLAS2026Mappings(t *testing.T) {
 		{"CG-DLP-003", "AML.T0085.002"},
 		{"CG-EXF-001", "AML.T0085.002"},
 		{"CG-EXF-003", "AML.T0085.002"},
+		// Older techniques (B225), names and text from ATLAS 2026.11.
+		{"CG-PI-005", "AML.T0068"},       // LLM Prompt Obfuscation: small, background-coloured or hidden text
+		{"CG-AG-003", "AML.T0080.000"},   // AI Agent Context Poisoning: Memory
+		{"CG-EXF-001", "AML.T0077"},      // LLM Response Rendering: data in a URL the client loads
+		{"CG-CODE-002", "AML.T0011.001"}, // User Execution: Malicious Package
+		{"CG-CODE-003", "AML.T0011.001"},
+		{"CG-POS-013", "AML.T0011.001"},
+		{"CG-URL-001", "AML.T0011.003"}, // User Execution: Malicious Link
 	} {
 		if !has(c.id, c.tech) {
 			t.Errorf("%s does not map to %s", c.id, c.tech)
