@@ -5,6 +5,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (operator optional watches, 2026-12-10)
+
+- The operator no longer stops on a cluster without Kyverno. It watched the
+  ImageValidatingPolicies that ScanPolicies render whether Kyverno was
+  installed or not, and controller-runtime stops the manager when a watch
+  cannot sync within 2 minutes. So the operator exited about every 2 minutes
+  and restarted with back-off, and quarantine, guard config, policy-bundle,
+  skill-trust, campaign and inventory reconciliation ran only in between
+  (T231) (B359).
+- Argo Workflows or Kyverno installed after the operator started is watched
+  without a restart: a reconcile adds the watch once the API server serves
+  the kind (B358).
+
+### Security (operator optional watches, 2026-12-10)
+
+- A ScanPolicy that nothing enforces is no longer Ready. Without Kyverno, or
+  after Kyverno is removed, it reports `Ready=False` with reason
+  `KyvernoNotInstalled` ("not enforced") and an empty
+  `status.generatedPolicy`, and is retried every minute (ADR-0005
+  amendment, T230). **Upgrade note:** on clusters without Kyverno, alerts or
+  scripts that read ScanPolicy `Ready` see the new reason (B359).
+
 ### Security (scanners and flow control, 2026-12-09)
 
 - Flow control marks the files a tainted privileged-class command writes by
