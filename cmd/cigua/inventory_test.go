@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,5 +14,32 @@ func TestInventoryCommandsNameTheirFlagSet(t *testing.T) {
 		if !strings.Contains(out, "Usage of cigua "+name+":") {
 			t.Errorf("cigua %s -h:\n%s", name, out)
 		}
+	}
+}
+
+// B409: the output and gate flags are registered on the FlagSet, so -h and
+// the CLI reference list them and they work in any position and form.
+func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
+	for cmd, flags := range map[string][]string{
+		"inventory": {"-format string"},
+		"posture":   {"-format string", "-fail-on string", "-policyreport FILE"},
+	} {
+		_, out := runCLI(t, cmd, "-h")
+		for _, f := range flags {
+			if !strings.Contains(out, f) {
+				t.Errorf("cigua %s -h does not list %s:\n%s", cmd, f, out)
+			}
+		}
+	}
+	dir := t.TempDir()
+	if code, out := runCLI(t, "inventory", "--path", dir, "--format", "json"); code != 0 || !strings.HasPrefix(strings.TrimSpace(out), "[") && strings.TrimSpace(out) != "null" {
+		t.Errorf("inventory --format json after another flag: exit %d:\n%s", code, out)
+	}
+	report := filepath.Join(dir, "reports.yaml")
+	if code, out := runCLI(t, "posture", "--path", dir, "-format=json", "-policyreport="+report, "-fail-on=critical"); code != 0 || strings.Contains(out, "flag provided but not defined") {
+		t.Errorf("posture with single-dash and = forms: exit %d:\n%s", code, out)
+	}
+	if code, out := runCLI(t, "posture", "--path", dir, "--fail-on", "bogus"); code != 2 {
+		t.Errorf("posture --fail-on bogus: exit %d, want 2:\n%s", code, out)
 	}
 }

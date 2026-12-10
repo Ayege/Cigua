@@ -642,6 +642,7 @@ discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM
 |---|---|---|
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
+| `-format string` | `"table"` | output format: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
@@ -740,11 +741,14 @@ evaluate AI posture rules over the inventory; PolicyReports
 |---|---|---|
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
+| `-fail-on string` |  | exit 1 when a posture finding is at or above this severity: info\|low\|medium\|high\|critical |
+| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
 | `-path value` |  | source tree to inventory (repeatable) |
 | `-policy-namespaces string` | `"cigua-system"` | with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
+| `-policyreport FILE` |  | also write the findings as Kubernetes PolicyReports (YAML) to FILE |
 | `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain for agent identities |
 | `-trust-store string` | `".cigua/trust.json"` | skill trust store |
 

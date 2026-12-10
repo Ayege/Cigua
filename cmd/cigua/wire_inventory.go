@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"text/tabwriter"
 	"time"
@@ -50,7 +52,9 @@ type invFlags struct {
 	intelNote                     string // set by discover when packages exist but the cache is empty
 }
 
-func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string, error)) {
+// registerInv registers the discovery flags the inventory commands share on
+// a FlagSet named after the command used (B402); each command adds its own.
+func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	fs := cli.Flags(env, name)
 	f := &invFlags{}
 	fs.Var(&f.paths, "path", "source tree to inventory (repeatable)")
@@ -62,7 +66,7 @@ func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string
 	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
 	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store")
 	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache `DIR` from cigua intel sync (CG-POS-012/013)")
-	return f, func(args []string) ([]string, error) { return cli.Parse(fs, args) }
+	return f, fs
 }
 
 func (f *invFlags) sources() ([]ports.InventorySource, error) {
@@ -132,20 +136,28 @@ func localDiscoverer(env *cli.Env, pol ports.PolicyDecider, paths []string, trus
 }
 
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {
-	return inventoryAs(ctx, env, "inventory", args)
-}
-
-// inventoryAs runs the inventory under the name of the command used, so
-// its help and errors name that command (B402).
-func inventoryAs(ctx context.Context, env *cli.Env, name string, args []string) int {
-	f, parse := registerInv(env, name)
-	format := "table"
-	if len(args) > 1 && args[0] == "--format" {
-		format, args = args[1], args[2:]
-	}
-	if _, err := parse(args); err != nil {
+	f, fs := registerInv(env, "inventory")
+	format := fs.String("format", "table", "output format: table|json|bom (CycloneDX 1.7 AI-BOM, as cigua bom)")
+	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
+	if !slices.Contains([]string{"table", "json", "bom"}, *format) {
+		fmt.Fprintf(env.Err, "unknown format %q (table|json|bom)\n", *format)
+		return 2
+	}
+	return writeInventory(ctx, env, f, *format)
+}
+
+func runBOM(ctx context.Context, env *cli.Env, args []string) int {
+	f, fs := registerInv(env, "bom")
+	if _, err := cli.Parse(fs, args); err != nil {
+		return 2
+	}
+	return writeInventory(ctx, env, f, "bom")
+}
+
+// writeInventory discovers the assets and writes them in format.
+func writeInventory(ctx context.Context, env *cli.Env, f *invFlags, format string) int {
 	rep, err := discover(ctx, f)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -188,37 +200,21 @@ func keyProps(a domain.Asset) string {
 	return truncate(fmt.Sprint(out), 80)
 }
 
-func runBOM(ctx context.Context, env *cli.Env, args []string) int {
-	return inventoryAs(ctx, env, "bom", append([]string{"--format", "bom"}, args...))
-}
-
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
-	f, parse := registerInv(env, "posture")
-	var reportOut, format, failOn string
-	rest := []string{}
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--policyreport":
-			if i+1 < len(args) {
-				reportOut = args[i+1]
-				i++
-			}
-		case "--format":
-			if i+1 < len(args) {
-				format = args[i+1]
-				i++
-			}
-		case "--fail-on":
-			if i+1 < len(args) {
-				failOn = args[i+1]
-				i++
-			}
-		default:
-			rest = append(rest, args[i])
-		}
-	}
-	if _, err := parse(rest); err != nil {
+	f, fs := registerInv(env, "posture")
+	format := fs.String("format", "table", "output format: table|json|ocsf|sarif")
+	failOn := fs.String("fail-on", "", "exit 1 when a posture finding is at or above this severity: info|low|medium|high|critical")
+	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
+	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
+	}
+	var min domain.Severity
+	if *failOn != "" {
+		var err error
+		if min, err = domain.ParseSeverity(*failOn); err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
+		}
 	}
 	rep, err := discover(ctx, f)
 	if err != nil {
@@ -230,43 +226,36 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	fs, err := (&app.EvaluatePosture{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}).Evaluate(ctx, rep.Assets)
+	findings, err := (&app.EvaluatePosture{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}).Evaluate(ctx, rep.Assets)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := cli.WriteFindings(env, format, "", fs); err != nil {
+	if err := cli.WriteFindings(env, *format, "", findings); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	fmt.Fprintf(env.Out, "\n%d assets, %d posture findings\n", len(rep.Assets), len(fs))
+	fmt.Fprintf(env.Out, "\n%d assets, %d posture findings\n", len(rep.Assets), len(findings))
 	if f.intelNote != "" {
 		fmt.Fprintln(env.Err, f.intelNote)
 	}
-	if reportOut != "" {
+	if *reportOut != "" {
 		var docs []byte
-		for i, r := range policyreport.Render(fs, time.Now()) {
+		for i, r := range policyreport.Render(findings, time.Now()) {
 			b, _ := yaml.Marshal(r)
 			if i > 0 {
 				docs = append(docs, []byte("---\n")...)
 			}
 			docs = append(docs, b...)
 		}
-		if err := os.WriteFile(reportOut, docs, 0o644); err != nil { // #nosec G306 -- report is not secret
+		if err := os.WriteFile(*reportOut, docs, 0o644); err != nil { // #nosec G306 -- report is not secret
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
-		fmt.Fprintln(env.Out, "PolicyReports written to", reportOut)
+		fmt.Fprintln(env.Out, "PolicyReports written to", *reportOut)
 	}
-	if failOn != "" {
-		min, err := domain.ParseSeverity(failOn)
-		if err != nil {
-			fmt.Fprintln(env.Err, err)
-			return 2
-		}
-		if domain.MaxSeverity(fs) >= min {
-			return 1
-		}
+	if *failOn != "" && domain.MaxSeverity(findings) >= min {
+		return 1
 	}
 	return 0
 }
