@@ -55,7 +55,7 @@ func main() {
 	sessionHeader := flag.String("session-header", "", "trusted header with the session id the gateway asserts (a JWT sid it verified; ext_proc only; the gateway must strip it from client input) (ADR-0044)")
 	sessionKeys := flag.String("session-keys", os.Getenv("CIGUA_SESSION_KEYS_DIR"), "directory of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044)")
 	var policyDirs, policyKeys, credRoutes stringList
-	flag.Var(&policyDirs, "policy-dir", "extra Rego directory, signed with `cigua policy sign` (repeatable; reloaded when it changes)")
+	flag.Var(&policyDirs, "policy-dir", "extra Rego directory `DIR`, signed with cigua policy sign (repeatable; reloaded when it changes)")
 	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign -policy-dir bundles (repeatable)")
 	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in /readyz)")
 	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")

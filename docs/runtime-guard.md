@@ -427,7 +427,7 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   budget still counts the call. The budget is per guard replica.
 - Request rate limits, authentication and provider failover: Envoy Gateway
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
-- Prometheus: `cigua_verdicts_total`, `cigua_detections_total`,
+- Prometheus (every metric, with its labels: [metrics reference](reference/metrics.md)): `cigua_verdicts_total`, `cigua_detections_total`,
   `cigua_inspection_seconds`, `cigua_llm_tokens_total`,
   `cigua_llm_cost_usd_total`, `cigua_detector_failures_total`,
   `cigua_shadow_evaluations_total`, `cigua_approval_store_errors_total{op}`

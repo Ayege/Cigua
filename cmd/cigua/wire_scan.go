@@ -50,7 +50,7 @@ type policyFlags struct {
 }
 
 func (p *policyFlags) register(fs *flag.FlagSet) {
-	fs.Var(&p.dirs, "policy-dir", "extra Rego directory, e.g. custom rules, signed with `cigua policy sign` (repeatable)")
+	fs.Var(&p.dirs, "policy-dir", "extra Rego directory `DIR`, e.g. custom rules, signed with cigua policy sign (repeatable)")
 	fs.Var(&p.keys, "policy-key", "public key PEM trusted to sign --policy-dir bundles (repeatable)")
 	fs.BoolVar(&p.allowUnsigned, "allow-unsigned-policy", false, "load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027)")
 }

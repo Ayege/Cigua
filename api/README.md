@@ -1,5 +1,9 @@
 # api
 
+The field reference of every CRD is generated from the CRDs `make crds`
+writes from these types: [custom resources](../docs/reference/crds.md)
+(`make reference`). The Go doc comments become its descriptions.
+
 - `openapi.yaml`: the OpenAPI 3.1 description of the Scan API
   (`adapters/inbound/httpapi`): every route, its request and reply, the key
   kinds it admits (`application`, `approver`, `query`) and its status codes.

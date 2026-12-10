@@ -33,6 +33,9 @@ var classNames = map[int]string{
 	ClassDetectionFinding:     "Detection Finding",
 }
 
+// ClassName is the OCSF class_name of a class uid Cigua uses, or "".
+func ClassName(class int) string { return classNames[class] }
+
 // SeverityID maps domain severities to OCSF severity_id.
 func SeverityID(s domain.Severity) int {
 	switch s {

@@ -36,3 +36,20 @@ func TestDispatch(t *testing.T) {
 		t.Fatal("unknown command must exit 2")
 	}
 }
+
+// Help separates name and summary by at least two spaces whatever the
+// longest name, so hack/refgen can split the table (docs/reference/cli.md).
+func TestUsageColumns(t *testing.T) {
+	var out bytes.Buffer
+	env := &Env{Out: &out, Err: &out}
+	New(Command{Name: "a", Summary: "short"}, Command{Name: "a-command-name-over-22", Summary: "long"}).
+		Run(context.Background(), env, nil)
+	for _, want := range []string{
+		"  a                       short\n",
+		"  a-command-name-over-22  long\n",
+	} {
+		if !bytes.Contains(out.Bytes(), []byte(want)) {
+			t.Errorf("help lacks %q:\n%s", want, out.String())
+		}
+	}
+}

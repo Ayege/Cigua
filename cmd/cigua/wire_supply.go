@@ -190,7 +190,7 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 	subjectDigest := fs.String("subject-digest", "", "artifact digest sha256:<hex> (default: digest of PATH if it is a file)")
 	subjectName := fs.String("subject-name", "", "subject name (default: PATH)")
 	out := fs.String("o", "", "envelope output (default stdout)")
-	predOnly := fs.String("predicate-only", "", "write only the predicate JSON here (for `cosign attest --predicate`)")
+	predOnly := fs.String("predicate-only", "", "write only the predicate JSON to `FILE` (for cosign attest --predicate)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua attest scan PATH [--subject-digest sha256:...] (--key k.key | --predicate-only pred.json)")

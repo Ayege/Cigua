@@ -1,6 +1,10 @@
 # cmd
 
-Binaries; wiring only (`wire.go`). Nothing may import `cmd/`.
+Binaries; wiring only (`wire.go`). Nothing may import `cmd/`. Every command
+and flag is listed in the generated [CLI](../docs/reference/cli.md) and
+[server flags](../docs/reference/servers.md) references (`make reference`):
+write flag usage strings for readers, and put an argument name in backquotes
+only when you mean it as one (`` `DIR` ``), as `flag.PrintDefaults` shows it.
 
 | Binary | Status |
 |---|---|

@@ -61,7 +61,7 @@ func registerInv(env *cli.Env, name string) (*invFlags, func([]string) ([]string
 	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
 	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
 	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store")
-	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache from `cigua intel sync` (CG-POS-012/013)")
+	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache `DIR` from cigua intel sync (CG-POS-012/013)")
 	return f, func(args []string) ([]string, error) { return cli.Parse(fs, args) }
 }
 

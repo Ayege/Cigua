@@ -67,12 +67,16 @@ func (a *App) Run(ctx context.Context, env *Env, args []string) int {
 func (a *App) usage(w io.Writer) {
 	fmt.Fprintln(w, "cigua: open-source AI security platform\n\nCommands:")
 	names := make([]string, 0, len(a.cmds))
+	width := 0
 	for n := range a.cmds {
 		names = append(names, n)
+		width = max(width, len(n))
 	}
 	sort.Strings(names)
+	// At least two spaces between name and summary, so the table splits
+	// unambiguously (hack/refgen reads it for docs/reference/cli.md).
 	for _, n := range names {
-		fmt.Fprintf(w, "  %-22s %s\n", n, a.cmds[n].Summary)
+		fmt.Fprintf(w, "  %-*s  %s\n", width, n, a.cmds[n].Summary)
 	}
 	fmt.Fprintln(w, "\nRun `cigua <command> -h` for flags.")
 }
