@@ -152,11 +152,13 @@ func queryLocal[T any](ctx context.Context, fs *app.FieldSet[T], st ports.Record
 		return nil, err
 	}
 	if facets := commalist.Split(f.facets); len(facets) > 0 {
-		counts, err := st.Facets(ctx, q, facets, 0)
+		counts, err := st.Facets(ctx, q, facets, app.DefaultFacetTop)
 		if err != nil {
 			return nil, err
 		}
-		return json.MarshalIndent(counts, "", "  ")
+		// The bytes the Scan API writes (json.Encoder adds the newline).
+		b, err := json.Marshal(activity.Facets(counts))
+		return append(b, '\n'), err
 	}
 	if q.Limit == 0 {
 		q.Limit = f.limit

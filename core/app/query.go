@@ -421,6 +421,10 @@ func EqualityValues(flt domain.Filter) ([]string, bool) {
 	return flt.Values, true
 }
 
+// DefaultFacetTop is how many values per field a facet count keeps when the
+// caller names no number: the Scan API's /v1/facets and cigua --facets.
+const DefaultFacetTop = 10
+
 // SortFacets orders facet counts (highest first, then by value) and keeps top.
 func SortFacets(m map[string]int, top int) []domain.FacetCount {
 	out := make([]domain.FacetCount, 0, len(m))
