@@ -92,13 +92,7 @@ func locationValues(raw string) []nsv {
 	add(nsValue, trimPunct(n)) // a token inside a command
 	if clean, abs, ok := filePath(n); ok {
 		add(nsValue, clean)
-		ns := nsPathRel
-		if abs {
-			ns = nsPathTail
-		}
-		for _, k := range pathKeys(clean, abs) {
-			add(ns, k)
-		}
+		addPathKeys(add, clean, abs, false)
 	}
 	return out
 }
@@ -121,13 +115,21 @@ func pathProbe(add func(byte, string), tok string) {
 		if clean != tok && len(clean) >= minValueLen { // the token itself is probed as written
 			add(nsValue, clean)
 		}
-		ns := nsPathTail
-		if abs {
-			ns = nsPathRel
-		}
-		for _, k := range pathKeys(clean, abs) {
-			add(ns, k)
-		}
+		addPathKeys(add, clean, abs, true)
+	}
+}
+
+// addPathKeys adds the pathKeys of a cleaned path: a written path's in the
+// namespace of its kind (nsPathTail when absolute, nsPathRel when
+// relative), a probe's in the other kind's, so a relative spelling meets an
+// absolute one.
+func addPathKeys(add func(byte, string), clean string, abs, probe bool) {
+	ns := nsPathRel
+	if abs != probe {
+		ns = nsPathTail
+	}
+	for _, k := range pathKeys(clean, abs) {
+		add(ns, k)
 	}
 }
 
