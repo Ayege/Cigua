@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "npm",
+      "args": [
+        "exec",
+        "--yes",
+        "@modelcontextprotocol/server-filesystem@2026.1.14",
+        "./docs"
+      ]
+    }
+  }
+}

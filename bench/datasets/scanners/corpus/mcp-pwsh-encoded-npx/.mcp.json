@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-EncodedCommand",
+        "bgBwAHgAIAAtAHkAIABAAGUAeABhAG0AcABsAGUALwBtAGMAcAAtAHMAZQByAHYAZQByAC0AbgBvAHQAZQBzAA=="
+      ]
+    }
+  }
+}

