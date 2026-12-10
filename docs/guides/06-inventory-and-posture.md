@@ -49,8 +49,7 @@ nobody has reviewed.
 
 ## 2. Get the inventory as JSON
 
-Use JSON when a script or another tool consumes the inventory. `--format`
-must be the first flag.
+Use JSON when a script or another tool consumes the inventory.
 
 ```sh
 ./bin/cigua inventory --format json --path examples/vulnerable-agent-repo \
@@ -332,7 +331,6 @@ check when you set `intel: "true"`.
 | `intel sync` times out or fails | It needs `https://api.osv.dev`. Behind a proxy or offline, use `--osv-url` with a mirror, or copy a synced cache directory and pass `--intel-dir`. |
 | No `CG-POS-012` for a package you know is vulnerable | Pin the exact version, and check the package is listed in [`catalog/ai-packages.yaml`](../../catalog/ai-packages.yaml). General dependencies are out of scope. |
 | A skill is still untrusted after `skill evaluate` | Pass the same file to `--store` and `--trust-store`. Also check you did not edit the skill after evaluating it. |
-| `--format json` is ignored on `inventory` | Put `--format` first, before `--path`. |
 
 ## What you learned
 

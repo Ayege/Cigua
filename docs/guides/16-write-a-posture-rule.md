@@ -241,7 +241,6 @@ go build -o bin/cigua ./cmd/cigua
 | `eval_conflict_error: rule data.cigua.posture.NAME produced conflicting values` | A helper name you chose is already defined in `package cigua.posture`. Rename it. |
 | The test passes but `cigua posture` shows nothing | Rebuild `bin/cigua`: the bundle is embedded at build time. Then check the asset really has the property, with `cigua inventory --format json`. |
 | A finding has no title | The `detection_id` is not in the catalog. Use an existing id or add one. |
-| `cigua inventory: flag provided but not defined: -format` | Put `--format json` first: `cigua inventory --format json --path DIR`. |
 
 ## What you learned
 
