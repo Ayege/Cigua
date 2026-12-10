@@ -4,10 +4,22 @@ package cigua.admission
 
 import rego.v1
 
+# A list that is missing or null is empty (B395): Go marshals a nil slice as
+# null, and count(null) is undefined, which left `allowed` false with no
+# reason for every artifact. Any other value is kept, so a requirement or a
+# problem list of the wrong type still denies (below).
+input_list(key) := [] if {
+	object.get(input, key, null) == null
+} else := input[key]
+
+required := input_list("required")
+
+problems := input_list("problems")
+
 present contains a.predicate_type if some a in input.attestations
 
 missing contains r if {
-	some r in input.required
+	some r in required
 	not r in present
 }
 
@@ -28,14 +40,17 @@ failed_redteam if {
 }
 
 # Admission needs at least one required attestation: with none, any digest
-# would be admitted without a verified signature or attestation.
-nothing_required if count(input.required) == 0
+# would be admitted without a verified signature or attestation. A
+# requirement that is not a list names none.
+nothing_required if count(required) == 0
 
-nothing_required if not input.required
+nothing_required if not is_array(required)
 
 reasons contains sprintf("missing required attestation %s", [m]) if some m in missing
 
-reasons contains p if some p in input.problems
+reasons contains p if some p in problems
+
+reasons contains "admission input is malformed: problems is not a list" if not is_array(problems)
 
 reasons contains "scan attestation reports a failed scan" if failed_scan
 
@@ -50,7 +65,8 @@ default allowed := false
 allowed if {
 	not nothing_required
 	count(missing) == 0
-	count(object.get(input, "problems", [])) == 0
+	is_array(problems)
+	count(problems) == 0
 	not failed_scan
 	not failed_redteam
 }

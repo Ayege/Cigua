@@ -92,6 +92,8 @@ type ScannerRunner interface {
 
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").
 // Inputs are plain maps so the contract with Rego stays visible in the use case.
+// They reach Rego as JSON, so a nil slice is null there, not an empty list:
+// give an empty list for "none" (B395).
 type PolicyDecider interface {
 	Decide(ctx context.Context, rule string, input map[string]any) (domain.Decision, error)
 }

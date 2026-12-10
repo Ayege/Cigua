@@ -163,8 +163,8 @@ go run ./cmd/cigua policy test --threshold 94
 PASS data.cigua.posture_test.test_filesystem_server_on_the_whole_disk
 PASS data.cigua.posture_test.test_filesystem_server_on_a_project_directory
 ...
-111 tests, 0 failed
-coverage: 94.46% of policy lines (494 of 523)
+114 tests, 0 failed
+coverage: 94.71% of policy lines (501 of 529)
 ```
 
 A failing Rego test prints its package, name and error here. The negative

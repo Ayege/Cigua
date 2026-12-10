@@ -35,8 +35,8 @@ func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelop
 		return domain.Decision{}, ErrBadDigest
 	}
 	algo, hexd, _ := strings.Cut(digest, ":")
-	var atts []any
-	var problems []any
+	// Empty lists, never nil: a nil slice reaches Rego as null (B395).
+	atts, problems := []any{}, []any{}
 	for i, env := range envelopes {
 		st, err := uc.Signer.Verify(ctx, env)
 		if err != nil {
