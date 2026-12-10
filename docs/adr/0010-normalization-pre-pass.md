@@ -182,13 +182,58 @@ word in Latin text now counts as changed and costs the second detector call.
 The Bench gates (`make bench-gate`: guard bypass and residual suites,
 scanners, built-ins, agent flow, multimodal) all passed on 2026-12-07.
 
+## Amendment (2026-12-09): Cherokee, Coptic and Lisu; a confusables drift check
+
+B219 closes the last known gap below and the hand step on a Unicode bump.
+
+- **Six look-alike scripts.** The generator folds the letters of Armenian,
+  Cherokee, Coptic, Cyrillic, Greek and Lisu whose `confusables.txt`
+  prototype is one ASCII letter. Lisu letters are caseless (Lo), so the
+  filter is now "a letter, not a modifier letter" instead of "upper or lower
+  case": the Lisu tone letters, like U+037A GREEK YPOGEGRAMMENI, are marks
+  and stay out. A capital or caseless look-alike of `l` reads as `I` (Coptic
+  iauda, Lisu i). The script list is written once, in the generator, which
+  emits `lookAlikeScripts` for `core/app` next to the table.
+- **Small capitals come from the data.** `confusables.txt` gives a Latin
+  small capital as the prototype of many small letters (Cyrillic ve and en,
+  Coptic ni, Cherokee tlv). The generator reads a prototype named `LATIN
+  LETTER SMALL CAPITAL <letter>` as that letter in lower case, instead of a
+  hand list of three small capitals; kra still reads as `k`. This also folds
+  Cyrillic komi sje (U+050D, to `g`) and Greek small capital rho (U+1D29, to
+  `p`). Prototypes that are not one ASCII letter (a turned or reversed
+  letter, a letter with a combining mark, a digit) are still skipped.
+- **Genuine text stays alone.** The context rule is unchanged: a word made
+  only of look-alikes is folded when the text around it is mostly Latin.
+  Cherokee and Coptic sentences hold letters with no look-alike (Cherokee
+  tsa and o, Coptic alfa), and Lisu syllables carry tone letters, so
+  `TestNormalizeConfusables` keeps samples of each unchanged. Lisu is written
+  in letters shaped like Latin capitals, so a Lisu word inside mostly Latin
+  text reads as those capitals in the normalized copy, which is how it looks.
+- **Deterministic generation and a drift check.** The letter and script
+  filters come from Go's unicode tables, so the generator refuses a
+  `-version` other than Go's `unicode.Version`; its output then depends only
+  on the two input files, whose dates and SHA-256 digests the generated file
+  records. Go has no confusables data to derive the table from, so
+  `TestConfusablesTable` fails whenever Go's tables are a newer Unicode
+  version than the generated ones, and on the same version checks every
+  entry against Go's script and category tables. `make unicode-check`, a CI
+  step of its own because it downloads the data, fails when the checked-in
+  file is not a fresh generation, whether the generator changed, the file
+  was edited, or the data at the pinned URL changed.
+
+Cost: the Bench gates passed unchanged (2026-12-09). Text in the three new
+scripts pays the second detector call only where it now counts as changed:
+mixed-script words, and look-alike-only words in mostly Latin text.
+
 ## Known gaps (2026-12-04 hardening review)
 
 Found by the [hardening review](../sessions/2026-12-04-hardening-review.md).
-B182, B183, B184 and B186 are closed by the amendment of 2026-12-07 above.
+B182, B183, B184 and B186 are closed by the amendment of 2026-12-07 above,
+B219 by the amendment of 2026-12-09.
 
 - Item 3 holds for variant detections. Redaction can still miss PII through
   plugin output, which is covered by [ADR-0046](0046-plugin-output-is-untrusted.md)
   (B179, B180).
 - Look-alikes are folded for Armenian, Cyrillic and Greek only; Cherokee,
-  Coptic and Lisu letters that resemble Latin are not.
+  Coptic and Lisu letters that resemble Latin are not. Closed by the
+  amendment of 2026-12-09 (B219).

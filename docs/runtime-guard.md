@@ -252,7 +252,7 @@ length is normalized.
 |---|---|
 | Invisible characters: every Unicode `Default_Ignorable_Code_Point` (zero-width, soft hyphen, bidi controls, Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, U+206A-206F, Khmer U+17B4 and U+17B5, Mongolian variation selectors, musical format U+1D173-1D17A, tag characters, variation selectors), the other format characters except the prepended concatenation marks, which render (interlinear annotation U+FFF9-FFFB, Egyptian hieroglyph format controls), and combining marks after Latin letters | removed |
 | Braille pattern blank (U+2800) | read as a space: it renders as an empty cell, and removing it would join the words it separates |
-| Look-alike letters: fullwidth; Armenian, Cyrillic and Greek look-alikes from Unicode confusables, in words that mix scripts and in words made only of look-alikes when the text around them is mostly Latin; mathematical alphanumerics, circled, squared and parenthesized letters, small capitals, superscripts | folded to ASCII |
+| Look-alike letters: fullwidth; Armenian, Cherokee, Coptic, Cyrillic, Greek and Lisu look-alikes from Unicode confusables, in words that mix scripts and in words made only of look-alikes when the text around them is mostly Latin; mathematical alphanumerics, circled, squared and parenthesized letters, small capitals, superscripts | folded to ASCII |
 | Leetspeak (`1gn0r3`, `4ll`) | folded inside words |
 | Letters split by spaces or punctuation (`i g n o r e`, `i.g.n.o.r.e`) | joined, word gaps kept |
 | HTML entities; percent-encoding (three or more escapes, double encoding too); JSON and JavaScript `\u0069` and `\u{69}` escapes (surrogate pairs joined) | decoded in place |
@@ -270,14 +270,18 @@ input.
 
 The invisible-character and look-alike tables are generated from Unicode
 17.0.0 data (`DerivedCoreProperties.txt` dated 2025-07-30 and UTS #39
-`confusables.txt` dated 2025-07-22) by `hack/unicodegen`
-(`go generate ./core/app`). A drift test (`TestDefaultIgnorableTable`)
-derives the ignorable set from Go's own Unicode tables and fails when they
-differ, for example after a Go upgrade to a newer Unicode version.
+`confusables.txt` dated 2025-07-22, whose SHA-256 digests the generated file
+records) by `hack/unicodegen` (`go generate ./core/app`), which refuses a
+Unicode version other than Go's own. Two drift tests fail after a Go upgrade
+to a newer Unicode version: `TestDefaultIgnorableTable` derives the ignorable
+set from Go's Unicode tables and fails when they differ, and
+`TestConfusablesTable` fails on any newer version, because `confusables.txt`
+may have changed. CI's `make unicode-check` fails when the checked-in file
+is not what the pinned data generates (B219).
 
 Left alone on purpose: model names and versions (`gpt-4o`), quantities,
 hashes, UUIDs, emoji sequences, single Greek letters used as symbols, and
-genuine Armenian, Cyrillic or Greek text.
+genuine Armenian, Cherokee, Coptic, Cyrillic, Greek or Lisu text.
 
 **ROT13 and reversed text are decoded only when triggered.** Nothing marks
 such text as encoded, and decoding every request would double detector

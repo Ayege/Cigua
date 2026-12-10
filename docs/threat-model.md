@@ -175,6 +175,9 @@ Rows become live (moved to the table above with their verifying test) when the p
 - Obfuscated injection: mitigated by the normalization pre-pass (ADR-0010).
   Leetspeak recall rose from 0.47 to 0.81 (ML) and from 0.17 to 0.83
   (Coraza); base64, zero-width and homoglyph recall is now 0.97–1.0.
+  Look-alike letters are folded for Armenian, Cherokee, Coptic, Cyrillic,
+  Greek and Lisu from UTS #39 confusables; a Go upgrade to a newer Unicode
+  version fails a drift test until the table is regenerated (B219).
   ROT13 and reversed text are decoded when the text reads as encoded
   (ADR-0010 amendment). Non-English prompts: opt-in translation pass
   (ADR-0032, T149). Multi-turn splitting remains open.

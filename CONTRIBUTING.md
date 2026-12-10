@@ -56,6 +56,7 @@ make docs-test       # run every guide end to end and check its output
 make docs-serve      # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
 make generate        # protobuf stubs, deepcopy, CRDs, Scan API clients, reference pages
 make reference       # regenerate docs/reference after changing a flag, CRD, catalog entry, chart value or metric
+make unicode-check   # the normalizer's Unicode tables match the pinned Unicode data (downloads it; go generate ./core/app regenerates)
 make proto           # regenerate gRPC stubs (buf)
 make proto-breaking  # buf breaking against the base branch
 make plugin-images   # build the modelscan and picklescan plugin images (Docker)

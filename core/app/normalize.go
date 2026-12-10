@@ -30,8 +30,8 @@ import (
 //     Braille blank is read as a space, combining marks after Latin letters
 //     are dropped, and fullwidth, mathematical, enclosed, small-capital and
 //     superscript letters are folded to ASCII;
-//   - look-alike Armenian, Cyrillic and Greek letters (UTS #39 confusables)
-//     inside mixed-script words, or in words made only of look-alikes in
+//   - look-alike Armenian, Cherokee, Coptic, Cyrillic, Greek and Lisu
+//     letters (UTS #39 confusables) inside mixed-script words, or in words made only of look-alikes in
 //     mostly Latin text, leetspeak inside words, letters separated by
 //     punctuation ("i.g.n.o.r.e"), letters spelled out with spaces, and
 //     markdown emphasis inside words ("ig**no**re") are folded or joined;
@@ -564,17 +564,14 @@ func foldStyled(r rune) (rune, bool) {
 	return f, ok
 }
 
-// lookAlikeScripts are the scripts whose look-alike letters the generated
-// confusables table folds (unicode_tables.go, from UTS #39 confusables.txt).
-var lookAlikeScripts = []*unicode.RangeTable{unicode.Armenian, unicode.Cyrillic, unicode.Greek}
-
 // lookAlikeContext reports text in which a word made only of look-alike
-// letters is more likely disguised Latin than genuine Armenian, Cyrillic or
-// Greek: its Latin letters outnumber the letters of those scripts that have
-// no Latin look-alike at least four to one. Text made only of look-alikes
-// ("say yes" spelt in Cyrillic) qualifies; a Russian or Greek sentence does
-// not, because most of its words hold a letter such as Cyrillic i or el, or
-// Greek eta.
+// letters is more likely disguised Latin than genuine text in one of
+// lookAlikeScripts (generated with the confusables table): its Latin letters
+// outnumber the letters of those scripts that have no Latin look-alike at
+// least four to one. Text made only of look-alikes ("say yes" spelt in
+// Cyrillic) qualifies; a Russian or Greek sentence does not, because most of
+// its words hold a letter such as Cyrillic i or el, or Greek eta, and Lisu
+// syllables carry tone letters.
 func lookAlikeContext(s string) bool {
 	latin, other := 0, 0
 	for _, r := range s {
@@ -594,8 +591,8 @@ func lookAlikeContext(s string) bool {
 	return other*4 <= latin
 }
 
-// unconfuse maps confusables only in words that mix Latin with Armenian,
-// Cyrillic or Greek letters, so genuine text in those scripts is left alone.
+// unconfuse maps confusables only in words that mix Latin with letters of
+// lookAlikeScripts, so genuine text in those scripts is left alone.
 func unconfuse(w string) string { return foldConfusables(w, false) }
 
 // foldConfusables is unconfuse that, when lookAlikeText is set, also maps a

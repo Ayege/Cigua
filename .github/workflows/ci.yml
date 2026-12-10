@@ -22,6 +22,8 @@ jobs:
       - run: make ci
       - name: generated code is up to date
         run: make generate && git diff --exit-code
+      - name: Unicode tables match the pinned Unicode data
+        run: make unicode-check
 
   contracts:
     name: plugin contract stays v1-compatible, FIPS mode
