@@ -56,13 +56,7 @@ cleanup() {
 }
 trap cleanup EXIT
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { # NAME COMMAND...: PASS when COMMAND succeeds
-  local name=$1
-  shift
-  if "$@"; then echo "  PASS $name"; else echo "  FAIL $name"; fail=1; fi
-}
-. "$ROOT/hack/lib/kind-chart.sh"
+. "$ROOT/hack/lib/chart.sh"
 
 cluster() {
   export KUBECONFIG="$WORK/kubeconfig"
@@ -85,11 +79,9 @@ check_opa() {
   cp go.sum "$WORK/go.sum"
   go get -modfile="$mod" "github.com/open-policy-agent/opa@$VERSION"
   go mod tidy -modfile="$mod"
-  check "the module builds against OPA $VERSION" go build -modfile="$mod" ./...
-  local pkgs
-  pkgs=$(opa_importers "$mod" | tr '\n' ' ')
-  # shellcheck disable=SC2086 # one word per package
-  check "the opa adapter, the Rego bundle tests and the adapter's importers pass" go test -count=1 -modfile="$mod" $pkgs
+  check "the module builds against OPA $VERSION" "go build -modfile='$mod' ./..."
+  check "the opa adapter, the Rego bundle tests and the adapter's importers pass" \
+    "go test -count=1 -modfile='$mod' $(opa_importers "$mod" | tr '\n' ' ')"
 }
 
 rendered_both() { grep -q '^kind: CronWorkflow$' "$WORK/rendered.yaml" && grep -q '^kind: Workflow$' "$WORK/rendered.yaml"; }
@@ -101,7 +93,7 @@ check_argo() {
   kubectl create namespace argo >/dev/null
   # Server-side: the CRDs are too large for the last-applied annotation.
   kubectl apply --server-side -n argo -f "$WORK/argo.yaml" >/dev/null
-  check "the workflow controller rolled out" kubectl -n argo rollout status deploy/workflow-controller --timeout=180s
+  check "the workflow controller rolled out" "kubectl -n argo rollout status deploy/workflow-controller --timeout=180s"
 
   log "what a RedTeamCampaign renders: a CronWorkflow (scheduled) and a Workflow (one-shot)"
   go build -o "$WORK/cigua" ./cmd/cigua
@@ -112,7 +104,7 @@ check_argo() {
   "$WORK/cigua" redteam render "$WORK/scheduled/campaign.yaml" "$WORK/once/campaign.yaml" >"$WORK/rendered.yaml"
   check "a CronWorkflow and a Workflow were rendered" rendered_both
   kubectl create namespace ai-apps >/dev/null
-  check "the release's CRDs accept both (server-side dry run)" kubectl apply --dry-run=server -f "$WORK/rendered.yaml"
+  check "the release's CRDs accept both (server-side dry run)" "kubectl apply --dry-run=server -f '$WORK/rendered.yaml'"
 }
 
 # istioctl_fetch downloads the istioctl of VERSION for this machine into
@@ -145,7 +137,7 @@ guard_reached() {
 
 chart_install() {
   # shellcheck disable=SC2046 # one word per flag
-  helm install cigua deploy/helm/cigua -n "$NS" --wait --timeout 5m $(chart_values dev) >/dev/null
+  helm install cigua "$C" -n "$NS" --wait --timeout 5m $(chart_values dev) >/dev/null
 }
 
 check_istio() {
@@ -153,7 +145,7 @@ check_istio() {
   log "Istio $VERSION, ambient mode (istioctl)"
   istioctl_fetch
   "$WORK/istioctl" install --set profile=ambient --skip-confirmation >/dev/null
-  check "ztunnel is ready" kubectl -n istio-system rollout status daemonset/ztunnel --timeout=180s
+  check "ztunnel is ready" "kubectl -n istio-system rollout status daemonset/ztunnel --timeout=180s"
 
   log "the Cigua chart in an ambient namespace"
   kubectl create namespace "$NS" >/dev/null

@@ -205,7 +205,7 @@ func TestS3SignatureIsRequired(t *testing.T) {
 }
 
 func TestOpen(t *testing.T) {
-	env := map[string]string{"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "s"}
+	env := map[string]string{"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
 	st, err := Open("s3://my-bucket/cigua/prod?region=eu-west-1&retention=30", "pod-7", func(k string) string { return env[k] }, &fakes.Clock{})
 	if err != nil {
 		t.Fatal(err)

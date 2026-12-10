@@ -929,7 +929,7 @@ set themselves.
   request/response bodies. Not yet exercised in CI (open item).
 - **Istio ambient**: attach the guard to a waypoint with an ext_proc filter;
   not yet exercised in CI (open item). The `compat` workflow only runs the
-  chart in an ambient namespace, on Istio 1.31 and 1.32
+  chart in an ambient namespace
   ([compatibility](compatibility.md#supported-versions)).
 
 ## Try it

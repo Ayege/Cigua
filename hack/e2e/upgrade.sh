@@ -25,9 +25,7 @@ cleanup() {
   [ -n "${KEEP:-}" ] || kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
-. "$ROOT/hack/lib/kind-chart.sh"
+. "$ROOT/hack/lib/chart.sh"
 
 log "base release: $BASE_REF"
 git worktree add --detach "$BASE" "$BASE_REF" >/dev/null
@@ -41,7 +39,7 @@ kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["s
 log "install the base release"
 chart_images "$BASE" base
 # shellcheck disable=SC2046
-helm install cigua "$BASE/deploy/helm/cigua" -n $NS --create-namespace --wait --timeout 5m $(chart_values base) >/dev/null
+helm install cigua "$BASE/$C" -n $NS --create-namespace --wait --timeout 5m $(chart_values base) >/dev/null
 check "base release rolled out" rolled_out
 sed "s|name: default|name: before-upgrade|" "$BASE/examples/profiles/default.yaml" | kubectl -n $NS apply -f - >/dev/null
 check "object created at $OLD" "kubectl -n $NS get securityprofile before-upgrade >/dev/null"
@@ -49,9 +47,9 @@ check "object created at $OLD" "kubectl -n $NS get securityprofile before-upgrad
 log "upgrade to the working tree"
 chart_images "$ROOT" dev
 # Helm never upgrades CRDs in crds/: apply them first (docs/compatibility.md).
-kubectl apply --server-side --force-conflicts -f deploy/helm/cigua/crds >/dev/null
+kubectl apply --server-side --force-conflicts -f "$C/crds" >/dev/null
 # shellcheck disable=SC2046
-helm upgrade cigua deploy/helm/cigua -n $NS --wait --timeout 5m $(chart_values dev) >/dev/null
+helm upgrade cigua "$C" -n $NS --wait --timeout 5m $(chart_values dev) >/dev/null
 check "new release rolled out" rolled_out
 check "CRDs serve v1beta1 (stored) and v1alpha1" \
   "[ \"\$(kubectl get crd securityprofiles.cigua.dev -o jsonpath='{range .spec.versions[*]}{.name}={.storage},{end}')\" = 'v1beta1=true,v1alpha1=false,' ]"
