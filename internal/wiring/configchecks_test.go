@@ -21,6 +21,8 @@ func TestConfigChecksAgreeWithLoadSnapshot(t *testing.T) {
 		{"valid profile", "kind: SecurityProfile\nmetadata: {name: strict}\nspec: {defaultAction: block}\n", true},
 		{"profile with an unknown action", "kind: SecurityProfile\nmetadata: {name: strict}\nspec: {defaultAction: deny}\n", false},
 		{"profile threshold out of range", "kind: SecurityProfile\nmetadata: {name: strict}\nspec:\n  detections: [{id: CG-PI-001, threshold: \"2\"}]\n", false},
+		{"profile with a lower-case failure mode key", "kind: SecurityProfile\nmetadata: {name: strict}\nspec: {failureModes: {prompt: closed}}\n", false},
+		{"profile with a failure mode that is not open or closed", "kind: SecurityProfile\nmetadata: {name: strict}\nspec: {failureModes: {PROMPT: fail-closed}}\n", false},
 		{"valid gateway policy", "kind: GatewayPolicy\nmetadata: {name: chat}\nspec: {targetRef: chat, profile: default}\n", true},
 		{"gateway policy naming no profile", "kind: GatewayPolicy\nmetadata: {name: chat}\nspec: {targetRef: chat, profile: missing}\n", false},
 		{"gateway policy with a bad JWKS", "kind: GatewayPolicy\nmetadata: {name: mcp}\nspec:\n  targetRef: mcp\n  profile: default\n  mcpAuth: {resource: \"https://mcp.example\", issuers: [{issuer: \"https://idp.example\", jwks: \"not json\"}]}\n", false},

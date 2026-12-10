@@ -89,7 +89,9 @@ What the profile says:
   rule below says otherwise.
 - `failureModes` says what happens when a detector is down or too slow. Chat
   traffic fails open (it passes); tool calls and tool results fail closed
-  (they are blocked).
+  (they are blocked). The keys are exactly `PROMPT`, `RESPONSE`, `TOOL_CALL`
+  and `TOOL_RESULT` and the values `open` or `closed`; any other key or
+  value, such as a lower-case `prompt`, is an error.
 - The `CG-DLP-001` rule redacts personal data instead of blocking.
 
 Detection ids such as `CG-DLP-001` come from the Cigua catalog. Run

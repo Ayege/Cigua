@@ -2,8 +2,11 @@ package v1alpha1
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -49,7 +52,16 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		rule.MinDetectors = r.MinDetectors
 		out.Detections[domain.DetectionID(r.ID)] = rule
 	}
-	for dir, m := range s.FailureModes {
+	// Keys and values as the CRD rules spell them, so a file refused by the
+	// API server is refused on a laptop too. An unknown key, such as a
+	// lower-case "prompt", would otherwise leave its direction at the
+	// default while the profile reads as set (B426). Sorted, so the error
+	// names the same key every time.
+	for _, dir := range slices.Sorted(maps.Keys(s.FailureModes)) {
+		m := s.FailureModes[dir]
+		if !domain.Direction(dir).Valid() {
+			return out, fmt.Errorf("failureModes: unknown direction %q: the keys are %s, in upper case", dir, directionList())
+		}
 		if m != string(domain.FailOpen) && m != string(domain.FailClosed) {
 			return out, fmt.Errorf("failureModes.%s: %q must be open or closed", dir, m)
 		}
@@ -106,6 +118,16 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		out.Session = sp
 	}
 	return out, nil
+}
+
+// directionList names the four directions for an error message.
+func directionList() string {
+	ds := domain.Directions()
+	names := make([]string, len(ds))
+	for i, d := range ds {
+		names[i] = string(d)
+	}
+	return strings.Join(names, ", ")
 }
 
 func (ss *SessionSpec) toDomain() (domain.SessionPolicy, error) {

@@ -47,6 +47,19 @@ func TestProfileDefaults(t *testing.T) {
 	}
 }
 
+func TestDirectionValid(t *testing.T) {
+	for _, d := range Directions() {
+		if !d.Valid() {
+			t.Errorf("%s: not valid", d)
+		}
+	}
+	for _, d := range []Direction{"", "prompt", "Prompt", "TOOLCALL", "TOOL_CALL "} {
+		if d.Valid() {
+			t.Errorf("%q: valid", d)
+		}
+	}
+}
+
 func TestCatalogAndScores(t *testing.T) {
 	e := func(id string, sev Severity) CatalogEntry {
 		return CatalogEntry{ID: DetectionID(id), Title: id, Category: CategoryPromptInjection, DefaultSeverity: sev, OCSFClass: 2004}

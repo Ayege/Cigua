@@ -51,6 +51,39 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
+// B426: a failure mode under a key that is not one of the four directions,
+// such as a lower-case "prompt", was kept and never read, so the direction
+// kept its default (open for chat) while the profile read as fail-closed.
+// Keys and values are refused unless they are spelled as the CRD names them.
+func TestSecurityProfileFailureModes(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{FailureModes: map[string]string{"PROMPT": "closed", "TOOL_CALL": "open"}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.FailureMode(domain.DirectionPrompt) != domain.FailClosed || d.FailureMode(domain.DirectionToolCall) != domain.FailOpen ||
+		d.FailureMode(domain.DirectionResponse) != domain.FailOpen || d.FailureMode(domain.DirectionToolResult) != domain.FailClosed {
+		t.Fatalf("failure modes: %v", d.FailureModes)
+	}
+	for _, c := range []struct {
+		modes map[string]string
+		want  string // in the error
+	}{
+		{map[string]string{"prompt": "closed"}, `failureModes: unknown direction "prompt"`},
+		{map[string]string{"PROMPT": "closed", "Response": "closed"}, `unknown direction "Response"`},
+		{map[string]string{"TOOLCALL": "closed"}, `unknown direction "TOOLCALL"`},
+		{map[string]string{"": "closed"}, `unknown direction ""`},
+		{map[string]string{"PROMPT": "Closed"}, `failureModes.PROMPT: "Closed" must be open or closed`},
+		{map[string]string{"RESPONSE": "fail-closed"}, `failureModes.RESPONSE: "fail-closed" must be open or closed`},
+		{map[string]string{"TOOL_RESULT": ""}, `failureModes.TOOL_RESULT: "" must be open or closed`},
+	} {
+		p := &SecurityProfile{Spec: SecurityProfileSpec{FailureModes: c.modes}}
+		if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err %v, want one containing %q", c.modes, err, c.want)
+		}
+	}
+}
+
 func TestSecurityProfileStreaming(t *testing.T) {
 	p := &SecurityProfile{Spec: SecurityProfileSpec{Streaming: &StreamingSpec{Mode: "windowed", WindowBytes: 2048}}}
 	d, err := p.ToDomain()

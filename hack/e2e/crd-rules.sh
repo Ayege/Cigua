@@ -5,7 +5,7 @@
 # deploy/helm/cigua/crds). Run by phase3-admission.sh; it creates nothing, so
 # it can run on any test cluster.
 set -euo pipefail
-kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev crd/agentpolicies.cigua.dev crd/agentquarantines.cigua.dev crd/redteamcampaigns.cigua.dev --timeout=60s >/dev/null
+kubectl wait --for=condition=Established crd/scanpolicies.cigua.dev crd/securityprofiles.cigua.dev crd/agentpolicies.cigua.dev crd/agentquarantines.cigua.dev crd/redteamcampaigns.cigua.dev --timeout=60s >/dev/null
 fail=0
 I='issuer: https://token.actions.githubusercontent.com'
 S='https://github.com/org/repo/.github/workflows/release.yml@refs/heads/main'
@@ -64,6 +64,10 @@ expect refuse ap-upper-scheme "$(ap ap-upper-scheme '  agents: ["*"]
   allowedPeers: ["SPIFFE://acme.dev/x"]')" "should match"
 expect refuse ap-too-many "$(ap ap-too-many "  agents: [$(for i in $(seq 1 257); do printf '"spiffe://acme.dev/a%s",' "$i"; done)]")" "must have at most 256 items"
 expect refuse ap-session "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: ap-session, namespace: default}\nspec: {session: {minTurns: 8, window: 4}}\n')" "minTurns must not exceed window"
+# B426: failureModes keys are the four directions in upper case, values open or closed.
+expect accept sp-failure-modes "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-modes, namespace: default}\nspec: {failureModes: {PROMPT: closed, TOOL_CALL: closed}}\n')"
+expect refuse sp-failure-lower "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-lower, namespace: default}\nspec: {failureModes: {prompt: closed}}\n')" "in upper case"
+expect refuse sp-failure-value "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-value, namespace: default}\nspec: {failureModes: {PROMPT: fail-closed}}\n')" "open or closed"
 expect accept aq-exact "$(aq aq-exact spiffe://acme.dev/ns/support/sa/bot)"
 expect refuse aq-glob "$(aq aq-glob 'spiffe://acme.dev/ns/support/*')" "should match"
 expect accept gp-253 "$(gp gp-253 "$(printf 'r%.0s' $(seq 1 253))")"

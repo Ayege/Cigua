@@ -62,7 +62,7 @@ func (uc *Feedback) Validate(c domain.FeedbackCase) (domain.FeedbackCase, error)
 	if c.Direction == "" {
 		c.Direction = domain.DirectionPrompt
 	}
-	if !validDirection(c.Direction) {
+	if !c.Direction.Valid() {
 		return c, domain.Refusal(domain.ErrInvalid, "unknown direction %q", c.Direction)
 	}
 	if strings.TrimSpace(c.Content) == "" {
@@ -202,12 +202,4 @@ func FeedbackSuite(cases []domain.FeedbackCase, name, version string) domain.Ben
 			Positive: c.Label == domain.FeedbackMissed, Content: c.Content, Language: c.Language})
 	}
 	return s
-}
-
-func validDirection(d domain.Direction) bool {
-	switch d {
-	case domain.DirectionPrompt, domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult:
-		return true
-	}
-	return false
 }
