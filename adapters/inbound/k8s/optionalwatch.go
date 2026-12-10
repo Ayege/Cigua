@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -88,4 +89,16 @@ func served(mapper meta.RESTMapper, kind schema.GroupVersionKind) (bool, error) 
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// notFoundAsNoMatch returns err, or a no-match error for kind when err is
+// NotFound. Once the RESTMapper has cached a kind, the API server answers
+// for a kind whose CRD was removed with NotFound, so call it only where
+// NotFound cannot mean a missing object: a create in a namespace that exists
+// or of a cluster-scoped kind, and a list.
+func notFoundAsNoMatch(kind schema.GroupVersionKind, err error) error {
+	if apierrors.IsNotFound(err) {
+		return &meta.NoKindMatchError{GroupKind: kind.GroupKind(), SearchedVersions: []string{kind.Version}}
+	}
+	return err
 }

@@ -311,6 +311,21 @@ policy and `status.generatedPolicy` is empty
 The operator logs once when the Kyverno policies or the campaigns'
 Workflows are not served, and again when it starts watching them.
 
+### Posture PolicyReports are missing
+`kubectl get policyreport -A -l app.kubernetes.io/managed-by=cigua` shows
+nothing, or the operator's metric `cigua_posture_findings_unpublished` (its
+metrics endpoint, port 8080) is above 0: the API server does not serve
+`wgpolicyk8s.io/v1alpha2` `PolicyReport` or `ClusterPolicyReport`. Their
+CRDs ship with Kyverno. The inventory run still writes the AIAssets; the
+findings it could not publish are counted in that gauge, and the operator
+logs once "posture findings not published" (B383).
+1. Install Kyverno, or only the `wgpolicyk8s.io` CRDs. The next inventory
+   run (`--inventory-interval`, chart `operator.inventoryInterval`)
+   publishes the reports, logs that they are published again and sets the
+   gauge to 0.
+2. Until then, `cigua posture` and `cigua coverage` show the same findings
+   from a laptop or CI.
+
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. A guard
 removes denied, used and expired approvals once they have been finished for

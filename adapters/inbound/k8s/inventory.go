@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -38,6 +40,21 @@ type InventoryLoop struct {
 	Posture  *app.EvaluatePosture
 	Interval time.Duration
 	Fallback string // namespace for assets without one (cigua-system)
+	// Unpublished, when set, is the number of findings the last run could
+	// not publish because the API server serves no PolicyReport kind
+	// (UnpublishedFindings).
+	Unpublished prometheus.Gauge
+
+	unpublished bool // the last run skipped a report, and that was logged
+}
+
+// UnpublishedFindings returns the gauge for InventoryLoop.Unpublished,
+// registered on reg.
+func UnpublishedFindings(reg prometheus.Registerer) prometheus.Gauge {
+	g := prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_posture_findings_unpublished",
+		Help: "Posture findings the last inventory run could not publish: the API server serves no PolicyReport kind (its CRD, which Kyverno installs, is missing)."})
+	reg.MustRegister(g)
+	return g
 }
 
 // Start implements manager.Runnable.
@@ -136,7 +153,13 @@ var (
 	cprGVK = schema.GroupVersionKind{Group: "wgpolicyk8s.io", Version: "v1alpha2", Kind: "ClusterPolicyReport"}
 )
 
+// writeReports publishes the findings as PolicyReports: one per namespace
+// and a ClusterPolicyReport for the rest. A report whose kind the API server
+// does not serve is skipped, so the run still succeeds: the PolicyReport CRD
+// ships with Kyverno, which is optional (B383). Its findings are counted in
+// Unpublished.
 func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) error {
+	unpublished := 0
 	for _, r := range policyreport.Render(fs, time.Now()) {
 		u := &unstructured.Unstructured{Object: r}
 		gvk := prGVK
@@ -144,22 +167,51 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) e
 			gvk = cprGVK
 		}
 		u.SetGroupVersionKind(gvk)
-		cur := &unstructured.Unstructured{}
-		cur.SetGroupVersionKind(gvk)
-		err := l.Client.Get(ctx, client.ObjectKey{Namespace: u.GetNamespace(), Name: u.GetName()}, cur)
-		switch {
-		case apierrors.IsNotFound(err):
-			if err := l.Client.Create(ctx, u); err != nil {
-				return err
-			}
-		case err != nil:
+		err := l.writeReport(ctx, u)
+		if meta.IsNoMatchError(err) {
+			results, _, _ := unstructured.NestedSlice(u.Object, "results")
+			unpublished += len(results)
+			continue
+		}
+		if err != nil {
 			return err
-		default:
-			cur.Object["results"], cur.Object["summary"] = u.Object["results"], u.Object["summary"]
-			if err := l.Client.Update(ctx, cur); err != nil {
-				return err
-			}
 		}
 	}
+	l.noteUnpublished(ctx, unpublished)
 	return nil
+}
+
+// writeReport creates or updates one report. A no-match error means the API
+// server does not serve its kind.
+func (l *InventoryLoop) writeReport(ctx context.Context, u *unstructured.Unstructured) error {
+	cur := &unstructured.Unstructured{}
+	cur.SetGroupVersionKind(u.GroupVersionKind())
+	err := l.Client.Get(ctx, client.ObjectKeyFromObject(u), cur)
+	switch {
+	case apierrors.IsNotFound(err):
+		// The run found what it reports in this namespace, so a create that
+		// finds no resource means the CRD was removed after the RESTMapper
+		// cached the kind.
+		return notFoundAsNoMatch(u.GroupVersionKind(), l.Client.Create(ctx, u))
+	case err != nil:
+		return err
+	}
+	cur.Object["results"], cur.Object["summary"] = u.Object["results"], u.Object["summary"]
+	return l.Client.Update(ctx, cur)
+}
+
+// noteUnpublished records the n findings a run could not publish: in the
+// gauge, and in a log line when publishing stops and when it resumes.
+func (l *InventoryLoop) noteUnpublished(ctx context.Context, n int) {
+	if l.Unpublished != nil {
+		l.Unpublished.Set(float64(n))
+	}
+	switch {
+	case n > 0 && !l.unpublished:
+		log.FromContext(ctx).Info("posture findings not published: the PolicyReport kind (wgpolicyk8s.io/v1alpha2) is not served; "+
+			"its CRD ships with Kyverno; they are published once it is installed", "findings", n)
+	case n == 0 && l.unpublished:
+		log.FromContext(ctx).Info("posture findings are published as PolicyReports again")
+	}
+	l.unpublished = n > 0
 }
