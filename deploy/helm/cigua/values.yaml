@@ -224,6 +224,13 @@ guard:
   # the Helm values; the guard refuses an Authorization header next to URL
   # credentials. Needs guard.sink: the headers never go to the store.
   sinkHeaders: {}
+  # The CA that signs an https guard.sink's certificate, when it is your own
+  # (B128): the images trust only public CAs. One of secret or configMap, and
+  # the key holding the PEM bundle (default ca.crt), e.g. for the collector in
+  # deploy/otel/siem/kubernetes: {configMap: cigua-siem-ca, key: ca.crt}. The
+  # guard checks the sink's host name against the certificate and re-reads the
+  # bundle on every new connection, so a rotated CA needs no restart.
+  sinkCA: {}
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
   # NetworkPolicy (with networkPolicies.enabled). ext_proc (9002) carries and
   # decides every request, so only the gateway's proxies may open it; any
@@ -264,6 +271,7 @@ worker:
     digest: ""
   sink: ""
   sinkHeaders: {}    # headers for worker.sink, from Secrets (as guard.sinkHeaders)
+  sinkCA: {}         # CA for an https worker.sink (as guard.sinkCA)
   # NetworkPolicy (with networkPolicies.enabled): pods in the release
   # namespace may deliver events; add the namespace that delivers them (the
   # Knative broker) and where K_SINK points if it is outside the namespace.
@@ -408,8 +416,8 @@ intel:
 
 # Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the
 # running detector plugins. A failed gate publishes a bench_regression
-# decision event to `sink` with `sinkHeaders` (default guard.sink with
-# guard.sinkHeaders); add an alert rule on the `bench-regressions` view
+# decision event to `sink` with `sinkHeaders` and `sinkCA` (default
+# guard.sink with guard's); add an alert rule on the `bench-regressions` view
 # (store.alerts) to be told. Suites shipped in the
 # image are under /usr/share/cigua/datasets and baselines under
 # /usr/share/cigua/scorecards; site suites go in suitesConfigMap
@@ -422,6 +430,7 @@ bench:
   activeDeadlineSeconds: 3600
   sink: ""
   sinkHeaders: {}       # headers for bench.sink, from Secrets (as guard.sinkHeaders)
+  sinkCA: {}            # CA for an https bench.sink (as guard.sinkCA)
   suitesConfigMap: ""   # e.g. a ConfigMap holding feedback.yaml from `cigua feedback export`
   egressTo: []
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}

@@ -5,7 +5,7 @@
 # Point the sink at this collector; each event becomes one log record whose
 # body is the CloudEvent JSON with the OCSF finding in `data`. Pick SIEMs by
 # adding their files:
-#   otelcol-contrib --config base.yaml --config splunk.yaml --config elastic.yaml
+#   otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml --config elastic.yaml
 # Maps merge across files, so each SIEM file adds its exporter and its own
 # pipeline. Secrets come from environment variables (a Secret).
 #
@@ -16,13 +16,16 @@
 # alert channel (B46):
 #   CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN"
 #   kubectl create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
-#   guard.sink=http://cigua-siem:8088/events
+#   guard.sink=https://cigua-siem.cigua-system.svc:8088/events
 #   guard.sinkHeaders={Authorization: {secret: cigua-siem, key: authorization}}
+#   guard.sinkCA={configMap: cigua-siem-ca}
 # Credentials in the sink URL (http://cigua:$TOKEN@...) still work as Basic
 # auth, but put the token in the Helm values: README.md, "Moving the
 # credential out of the sink URL".
-# The header crosses the network in clear unless the receiver has `tls`
-# (cert_file, key_file); keep the port closed to everything but Cigua.
+# Load tls.yaml after this file whenever Cigua reaches the collector over a
+# network: without it the header and the findings cross in clear (B128).
+# kubernetes/collector.yaml always loads it. Keep the port closed to
+# everything but Cigua.
 #
 # Events wait on disk (file_storage) until the SIEM has taken them, so a SIEM
 # outage or a collector restart does not lose them. Give CIGUA_SIEM_QUEUE_DIR

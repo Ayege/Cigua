@@ -99,10 +99,21 @@ func (c *CloudEvents) Validate() error {
 	return nil
 }
 
+// defaultTimeout bounds one request of a publisher without its own client.
+const defaultTimeout = 10 * time.Second
+
+// TLSClient is the default client with its own TLS settings, e.g. the CA
+// of a sink that has a private one.
+func TLSClient(cfg *tls.Config) *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = cfg
+	return &http.Client{Timeout: defaultTimeout, Transport: tr}
+}
+
 // client is the configured client (default: a 10 s timeout) that does not
 // follow redirects: a POST redirected to a login page is not a delivery.
 func (c *CloudEvents) client() *http.Client {
-	cl := http.Client{Timeout: 10 * time.Second}
+	cl := http.Client{Timeout: defaultTimeout}
 	if c.Client != nil {
 		cl = *c.Client
 	}

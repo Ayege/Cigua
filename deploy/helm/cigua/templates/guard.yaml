@@ -208,7 +208,8 @@ spec:
             - name: CIGUA_APPROVER_KEYS
               valueFrom: {secretKeyRef: {name: {{ .Values.guard.approverKeysSecret }}, key: keys}}
             {{- end }}
-            {{- $sinkEnv := include "cigua.sinkEnv" (dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders) }}
+            {{- $sink := dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders "ca" .Values.guard.sinkCA }}
+            {{- $sinkEnv := include "cigua.sinkEnv" $sink }}
             {{- if $sinkEnv }}
             {{- $sinkEnv | nindent 12 }}
             {{- else if .Values.store.enabled }}
@@ -261,6 +262,9 @@ spec:
             {{- if $audit.keySecret }}
             - {name: audit-key, mountPath: /var/run/cigua/audit-key, readOnly: true}
             {{- end }}
+            {{- with include "cigua.sinkCAMount" $sink }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- if eq $fs.backend "jetstream" }}
             - {name: flow-keys, mountPath: /var/run/cigua/flow-keys, readOnly: true}
             {{- if $fs.credentialsSecret }}
@@ -306,6 +310,9 @@ spec:
         {{- end }}
         {{- with $audit.keySecret }}
         - {name: audit-key, secret: {secretName: {{ . }}}}
+        {{- end }}
+        {{- with include "cigua.sinkCAVolume" $sink }}
+        {{- . | nindent 8 }}
         {{- end }}
         {{- if eq $fs.backend "jetstream" }}
         - {name: flow-keys, secret: {secretName: {{ $fs.hmacKeySecret }}}}

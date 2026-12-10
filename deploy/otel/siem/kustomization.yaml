@@ -1,0 +1,25 @@
+# The SIEM collector on Kubernetes (B128): kubernetes/collector.yaml, with the
+# collector configs in this folder as the ConfigMap cigua-siem-config. Apply
+# in Cigua's namespace after creating the Secrets cigua-siem-tls and
+# cigua-siem-env (README.md, "On Kubernetes"):
+#   kubectl -n cigua-system apply -k deploy/otel/siem
+# The ConfigMap name carries a hash of its content, so a changed config rolls
+# the pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - kubernetes/collector.yaml
+configMapGenerator:
+  - name: cigua-siem-config
+    files:
+      - base.yaml
+      - tls.yaml
+      - splunk.yaml
+      - elastic.yaml
+      - datadog.yaml
+      - secops.yaml
+      - sentinel-dcr.yaml
+      - sentinel-eventhub.yaml
+      - sentinel.yaml
+      - securitylake-firehose.yaml
+      - securitylake.yaml

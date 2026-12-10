@@ -104,7 +104,7 @@ func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench check")
 	config := fs.String("config", "", "checks file (required)")
 	out := fs.String("out", "", "directory to store the new scorecards in (\"\" = do not store)")
-	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink for bench_regression decision events (default $K_SINK; headers from $CIGUA_SINK_HEADERS_ENV)")
+	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink for bench_regression decision events (default $K_SINK; headers from $CIGUA_SINK_HEADERS_ENV, private CA from $CIGUA_SINK_CA_FILE)")
 	storeDir := fs.String("store", env.Getenv("CIGUA_STORE_DIR"), "local store directory to record bench_regression events in (search it with cigua decisions --store)")
 	intelDir := fs.String("intel-dir", "", "threat-intel cache for built-in package checks")
 	only := fs.String("only", "", "comma list of check names to run (default all)")

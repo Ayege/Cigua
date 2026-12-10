@@ -4,13 +4,15 @@ OpenTelemetry Collector (contrib distribution) configuration that forwards
 Cigua's OCSF CloudEvents to a SIEM (maturity plan 11.3, ADR-0037). There is no
 Cigua code here and no extra binary: only collector components that ship in
 `otelcol-contrib`, plus cloud-side templates for the two destinations that
-need them.
+need them and a Kubernetes manifest for the collector ([On
+Kubernetes](#on-kubernetes)).
 
 ```sh
-CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config splunk.yaml --config sentinel-dcr.yaml
+CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml --config sentinel-dcr.yaml
 kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
-helm upgrade cigua deploy/helm/cigua --set guard.sink=http://cigua-siem:8088/events \
-  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization
+helm upgrade cigua deploy/helm/cigua --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
+  --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization \
+  --set guard.sinkCA.configMap=cigua-siem-ca
 ```
 
 `base.yaml` is always first. It holds the `webhook_event` receiver, which
@@ -19,6 +21,21 @@ accepts only senders that present the `Authorization` header in
 `file_storage` extension every exporter queues on (`CIGUA_SIEM_QUEUE_DIR`:
 mount a volume that outlives the pod). Each destination file adds one exporter
 and one pipeline.
+
+`tls.yaml` comes second whenever Cigua reaches the collector over a network
+(B128): without it the shared header and the findings cross the network in
+clear. It serves the receiver with `tls.crt` and `tls.key` from
+`CIGUA_SIEM_TLS_DIR` (default `/etc/otelcol/tls`, a `kubernetes.io/tls`
+Secret), TLS 1.2 or later, and reads them again every hour, so a renewed
+certificate needs no restart. Plain http to a TLS receiver gets 400. The
+publishers trust the collector's CA with `guard.sinkCA`, `worker.sinkCA` and
+`bench.sinkCA` (a Secret or ConfigMap key, mounted and named in
+`CIGUA_SINK_CA_FILE`); outside the chart, set `CIGUA_SINK_CA_FILE` to the PEM
+bundle. Cigua's images trust only public CAs, so a private CA needs it. The
+publisher checks the certificate's chain and host name, re-reads the bundle
+on every new connection (to rotate a CA, publish the old and the new one
+together first), and refuses to start when the file is missing or holds no
+certificate, or when the sink is not `https://`.
 
 The guard, the worker and the Bench job send the header from a Secret:
 `guard.sinkHeaders`, `worker.sinkHeaders` and `bench.sinkHeaders` map a header
@@ -63,6 +80,62 @@ release revision. To move it:
 Two files that restate `service.extensions` (`sentinel-dcr.yaml`,
 `sentinel-eventhub.yaml`) must not be loaded together: lists replace each other
 when the collector merges `--config` files.
+
+## On Kubernetes
+
+`kustomization.yaml` runs the collector in Cigua's namespace (B128).
+`kubernetes/collector.yaml` holds a Deployment, its Service on 8088, a
+PersistentVolumeClaim for the queue and a NetworkPolicy; the kustomization
+puts this folder's configs in the ConfigMap `cigua-siem-config` (its name
+carries a hash, so a changed config rolls the pod). TLS is always on: the
+collector loads `tls.yaml` and mounts the `kubernetes.io/tls` Secret
+`cigua-siem-tls`, and the pod does not start without it.
+
+1. Issue a certificate for the Service name
+   (`cigua-siem.cigua-system.svc`) from your CA: a cert-manager Certificate
+   with `secretName: cigua-siem-tls`, or
+   `kubectl -n cigua-system create secret tls cigua-siem-tls --cert=tls.crt --key=tls.key`.
+   Give the publishers the CA:
+   `kubectl -n cigua-system create configmap cigua-siem-ca --from-file=ca.crt`.
+2. Put the settings in the Secret `cigua-siem-env`: `CIGUA_SIEM_DESTINATION`
+   (a destination file without `.yaml`; the collector does not start
+   without it), `CIGUA_SIEM_AUTHORIZATION` and that destination's variables:
+
+   ```sh
+   kubectl -n cigua-system create secret generic cigua-siem-env \
+     --from-literal=CIGUA_SIEM_DESTINATION=splunk \
+     --from-literal=CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" \
+     --from-literal=SPLUNK_HEC_URL=https://http-inputs-example.splunkcloud.com/services/collector --from-literal=SPLUNK_HEC_TOKEN="$HEC" \
+     --from-literal=SPLUNK_INDEX=cigua
+   ```
+
+   For more than one SIEM, add `--config` arguments with a kustomize patch.
+3. `kubectl -n cigua-system apply -k deploy/otel/siem`
+4. Point Cigua at it, in a values file:
+
+   ```yaml
+   guard:
+     sink: https://cigua-siem.cigua-system.svc:8088/events
+     sinkHeaders: {Authorization: {secret: cigua-siem, key: authorization}}
+     sinkCA: {configMap: cigua-siem-ca}
+     networkPolicy:
+       egressTo:
+         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
+         - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-siem}}
+   ```
+
+   The guard's NetworkPolicy lets it reach only what egressTo lists; a list
+   replaces the default, so keep the knative-eventing entry if you use it.
+   The worker and the Bench job may reach any pod in the namespace.
+
+The collector's NetworkPolicy admits only the guard, the worker, the Bench
+job and the store (an alert channel) on 8088, and lets it reach DNS and 443.
+Add your SIEM's port when it is not 443 (Splunk Enterprise HEC 8088,
+Elasticsearch 9200, Event Hubs over Kafka 9093). It runs one replica that is
+replaced, not rolled (`Recreate`): the queue is a file the collector locks.
+The image is the contrib collector v0.166.0 that `hack/e2e/siem.sh` runs,
+pinned by digest; the pod runs as user 10001 with a read-only root
+filesystem and no service account token.
 
 ## Microsoft Sentinel
 
@@ -189,8 +262,21 @@ Limits to know:
   that each pipeline authenticates senders, queues on disk and retries. With
   Docker or `otelcol-contrib` it also runs the collector against fakes of the
   Splunk, Elastic and Datadog intake APIs.
+- `hack/e2e/siem.sh` serves the receiver with `tls.yaml` and a throwaway
+  CA, and checks that plain http and a missing header are refused.
+  `hack/e2e/siem-k8s.sh` applies the Kubernetes manifest on kind and checks
+  that a pod labeled as a Cigua publisher gets its event accepted over TLS,
+  that a client without the CA does not trust the collector, that any other
+  pod cannot connect (kindnet enforces the NetworkPolicy), and that the
+  collector does not start without `CIGUA_SIEM_DESTINATION` or its TLS
+  Secret. `TestSinkPublisherTrustsOnlyTheSinkCA` checks the publisher's
+  `CIGUA_SINK_CA_FILE`: chain, host name and a rotated bundle; the sink
+  publisher with the header and the CA was also run once, by hand, against
+  the TLS collector.
 - Component names and settings were read from the v0.166.0 component
   documentation and the Microsoft and AWS documentation cited in each file.
 - **Not checked:** the Sentinel and Security Lake pipelines have not been
   started in a collector, and the ARM and CloudFormation templates have not
   been deployed. Treat them as reviewed drafts until you have run them once.
+  The manifest's NetworkPolicy has been run on kindnet only, and the
+  cert-manager Certificate is not part of the e2e run.

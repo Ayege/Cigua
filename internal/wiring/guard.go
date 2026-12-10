@@ -52,7 +52,7 @@ type GuardOptions struct {
 	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint),
 	// with the headers SinkHeadersEnv names (SinkPublisher).
 	Sink string
-	// Getenv resolves the sink's header variables (nil: os.Getenv).
+	// Getenv resolves the sink's header and CA variables (nil: os.Getenv).
 	Getenv  func(string) string
 	Version string
 	// IntelDir is the threat-intel cache (`cigua intel sync`) used by the

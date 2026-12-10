@@ -53,15 +53,48 @@ func (f Files) load() (tls.Certificate, *x509.CertPool, error) {
 	if err != nil {
 		return tls.Certificate{}, nil, fmt.Errorf("load SVID: %w", err)
 	}
-	b, err := os.ReadFile(f.Bundle) // #nosec G304 -- operator-configured path
+	pool, err := LoadBundle(f.Bundle)
 	if err != nil {
-		return tls.Certificate{}, nil, fmt.Errorf("load trust bundle: %w", err)
+		return tls.Certificate{}, nil, err
+	}
+	return cert, pool, nil
+}
+
+// LoadBundle reads a PEM trust bundle.
+func LoadBundle(path string) (*x509.CertPool, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- operator-configured path
+	if err != nil {
+		return nil, fmt.Errorf("load trust bundle: %w", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(b) {
-		return tls.Certificate{}, nil, errors.New("trust bundle holds no certificate")
+		return nil, errors.New("trust bundle holds no certificate")
 	}
-	return cert, pool, nil
+	return pool, nil
+}
+
+// BundleTLS trusts a server whose certificate for host chains to the PEM
+// bundle at path, without a client certificate: an https endpoint with a
+// private CA. The system roots are not used, and the bundle is read again
+// on every handshake, so a rotated CA needs no restart.
+func BundleTLS(path, host string) (*tls.Config, error) {
+	if _, err := LoadBundle(path); err != nil {
+		return nil, err
+	}
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		ServerName: host,
+		// The chain and the host name are verified against the bundle read
+		// for this handshake, in VerifyConnection.
+		InsecureSkipVerify: true, // #nosec G402 -- full chain and host name verification in VerifyConnection
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			pool, err := LoadBundle(path)
+			if err != nil {
+				return err
+			}
+			return verifyLeaf(cs.PeerCertificates, x509.VerifyOptions{Roots: pool, DNSName: host})
+		},
+	}, nil
 }
 
 // ServerTLS requires a client certificate from the bundle whose SPIFFE id
@@ -142,15 +175,22 @@ func verifyClient(allowed []string) func(tls.ConnectionState) error {
 	}
 }
 
-func verifyChain(certs []*x509.Certificate, pool *x509.CertPool, usage x509.ExtKeyUsage, allowed []string) error {
+// verifyLeaf verifies a peer's chain, leaf first, with opts and the rest of
+// the chain as intermediates.
+func verifyLeaf(certs []*x509.Certificate, opts x509.VerifyOptions) error {
 	if len(certs) == 0 {
 		return errors.New("no peer certificate")
 	}
-	inter := x509.NewCertPool()
+	opts.Intermediates = x509.NewCertPool()
 	for _, c := range certs[1:] {
-		inter.AddCert(c)
+		opts.Intermediates.AddCert(c)
 	}
-	if _, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
+	_, err := certs[0].Verify(opts)
+	return err
+}
+
+func verifyChain(certs []*x509.Certificate, pool *x509.CertPool, usage x509.ExtKeyUsage, allowed []string) error {
+	if err := verifyLeaf(certs, x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
 		return err
 	}
 	id := SPIFFEID(certs[0])

@@ -36,7 +36,8 @@ spec:
             {{- end }}
             - -intel-interval={{ .Values.intel.interval }}
             {{- end }}
-          {{- with include "cigua.sinkEnv" (dict "name" "worker" "sink" .Values.worker.sink "headers" .Values.worker.sinkHeaders) }}
+          {{- $sink := dict "name" "worker" "sink" .Values.worker.sink "headers" .Values.worker.sinkHeaders "ca" .Values.worker.sinkCA }}
+          {{- with include "cigua.sinkEnv" $sink }}
           env: {{- . | nindent 12 }}
           {{- end }}
           ports: [{name: http, containerPort: 8080}]
@@ -46,11 +47,17 @@ spec:
             {{- if .Values.intel.enabled }}
             - {name: intel, mountPath: {{ .Values.intel.mountPath }}}
             {{- end }}
+            {{- with include "cigua.sinkCAMount" $sink }}
+            {{- . | nindent 12 }}
+            {{- end }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         - {name: tmp, emptyDir: {}}
         {{- if .Values.intel.enabled }}
         {{- include "cigua.intelVolume" . | nindent 8 }}
+        {{- end }}
+        {{- with include "cigua.sinkCAVolume" $sink }}
+        {{- . | nindent 8 }}
         {{- end }}
 ---
 apiVersion: v1

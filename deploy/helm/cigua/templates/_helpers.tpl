@@ -210,18 +210,34 @@ detector). Arguments: root, detector (bool).
 {{- end -}}
 
 {{/*
-K_SINK and its headers (B46) for an event publisher (guard, worker, bench).
-Arguments: name (the values key), sink (URL; "" renders nothing) and
-headers ({Header: {secret, key}}). Each header's value comes from its Secret
-key in CIGUA_SINK_HEADER_<n>; CIGUA_SINK_HEADERS_ENV names them
-(wiring.SinkPublisher), so no credential sits in the sink URL.
+K_SINK, its headers (B46) and its CA (B128) for an event publisher (guard,
+worker, bench). Arguments: name (the values key), sink (URL; "" renders
+nothing), headers ({Header: {secret, key}}) and ca ({secret or configMap,
+key}). Each header's value comes from its Secret key in CIGUA_SINK_HEADER_<n>;
+CIGUA_SINK_HEADERS_ENV names them (wiring.SinkPublisher), so no credential
+sits in the sink URL. The CA bundle is mounted by cigua.sinkCAVolume and
+cigua.sinkCAMount, which take the same arguments.
 */}}
 {{- define "cigua.sinkEnv" -}}
 {{- if and .headers (not .sink) -}}
 {{- fail (printf "%s.sinkHeaders is set without %s.sink: the headers go only to that sink" .name .name) -}}
 {{- end -}}
+{{- with .ca -}}
+{{- if not $.sink -}}
+{{- fail (printf "%s.sinkCA is set without %s.sink" $.name $.name) -}}
+{{- end -}}
+{{- if not (hasPrefix "https://" $.sink) -}}
+{{- fail (printf "%s.sinkCA needs an https %s.sink" $.name $.name) -}}
+{{- end -}}
+{{- if eq (empty .secret) (empty .configMap) -}}
+{{- fail (printf "%s.sinkCA needs one of secret and configMap" $.name) -}}
+{{- end -}}
+{{- end -}}
 {{- if .sink -}}
 - {name: K_SINK, value: {{ .sink | quote }}}
+{{- if .ca }}
+- {name: CIGUA_SINK_CA_FILE, value: {{ include "cigua.sinkCADir" . }}/ca.crt}
+{{- end }}
 {{- $names := list -}}
 {{- range $i, $h := keys (.headers | default dict) | sortAlpha }}
 {{- $ref := index $.headers $h }}
@@ -235,6 +251,26 @@ key in CIGUA_SINK_HEADER_<n>; CIGUA_SINK_HEADERS_ENV names them
 {{- with $names }}
 - {name: CIGUA_SINK_HEADERS_ENV, value: {{ join "," . | quote }}}
 {{- end }}
+{{- end -}}
+{{- end -}}
+
+{{- define "cigua.sinkCADir" -}}/var/run/cigua/sink-ca{{- end -}}
+
+{{/* The sink's CA bundle as the volume sink-ca, key mapped to ca.crt (see cigua.sinkEnv). */}}
+{{- define "cigua.sinkCAVolume" -}}
+{{- with .ca -}}
+{{- $items := printf "items: [{key: %s, path: ca.crt}]" (.key | default "ca.crt" | quote) -}}
+{{- if .secret -}}
+- {name: sink-ca, secret: {secretName: {{ .secret }}, {{ $items }}}}
+{{- else -}}
+- {name: sink-ca, configMap: {name: {{ .configMap }}, {{ $items }}}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "cigua.sinkCAMount" -}}
+{{- if .ca -}}
+- {name: sink-ca, mountPath: {{ include "cigua.sinkCADir" . }}, readOnly: true}
 {{- end -}}
 {{- end -}}
 

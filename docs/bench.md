@@ -406,7 +406,8 @@ regression suite from its training data, so a reviewed case stays a test.
 names a detector, a suite, a baseline scorecard, limits and targets. It
 gates the new scorecard and publishes a `bench_regression` decision event
 for each failed gate (`--sink`, default `$K_SINK`, with the headers
-`CIGUA_SINK_HEADERS_ENV` names; `--store DIR` also
+`CIGUA_SINK_HEADERS_ENV` names and, for an https sink with a private CA,
+the bundle in `CIGUA_SINK_CA_FILE`; `--store DIR` also
 records it in a local store, searchable with `cigua decisions --store DIR`). An alert rule on the
 `bench-regressions` view notifies. In the cluster, Helm `bench.enabled`
 runs it nightly; see the `bench` values for the file format.

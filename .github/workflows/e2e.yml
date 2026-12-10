@@ -6,7 +6,7 @@ on:
   schedule: [{cron: "30 3 * * *"}]
   push:
     branches: [main]
-    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh"]
+    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh", "hack/e2e/siem-k8s.sh"]
 permissions: {contents: read}
 jobs:
   local:
@@ -79,3 +79,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: hack/e2e/siem.sh
+  siem-k8s:
+    name: SIEM collector manifest serves TLS behind its NetworkPolicy (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Docker, kind and kubectl are on the runner image; the script makes
+      # its own cluster and kubeconfig.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: hack/e2e/siem-k8s.sh
