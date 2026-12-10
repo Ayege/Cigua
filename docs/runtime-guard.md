@@ -579,9 +579,11 @@ later in the stream ends it with an error event (B396).
   and `-session-header` configure the verified sources.
 - Encrypted reasoning items per replica (B208,
   [ADR-0049](adr/0049-reasoning-items-bound-to-session.md)). The guard
-  reads OpenAI Responses `reasoning` items (`encrypted_content`) and
+  reads OpenAI Responses `reasoning` items (`encrypted_content`),
   Anthropic `thinking` (`signature`) and `redacted_thinking` (`data`)
-  blocks in whole and streamed replies, and records a keyed hash of each as
+  blocks, Gemini part `thoughtSignature` values and Bedrock Converse
+  `reasoningContent` signatures and `redactedContent` (B243) in whole and
+  streamed replies, and records a keyed hash of each as
   issued to the request's agent, session and model. A request that carries
   an item not issued to its agent, session and model is flagged as
   `CG-AG-009`. To block it, add a profile rule:

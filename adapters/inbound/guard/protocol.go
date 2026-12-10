@@ -1907,9 +1907,10 @@ type stream struct {
 	calls  map[string]*streamCall
 	corder []string
 	raw    strings.Builder // data lines that are not JSON
-	// sigs are streamed thinking signatures by content block (B208).
-	sigs     map[string]*strings.Builder
-	sigOrder []string
+	// frags are streamed reasoning items by content block and kind (B208,
+	// B243).
+	frags     map[string]*reasoningFrag
+	fragOrder []string
 }
 
 func (s *stream) call(key string) *streamCall {
@@ -1934,7 +1935,7 @@ func (s *stream) add(path, v string) {
 
 func newStream(f Format) *stream {
 	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{},
-		sigs: map[string]*strings.Builder{}}
+		frags: map[string]*reasoningFrag{}}
 }
 
 // maxStreamEvents bounds the events of one response: the reply limit at its
@@ -1988,7 +1989,7 @@ func (s *stream) data(data []byte) error {
 // finish turns what the events added up to into segments and calls.
 func (s *stream) finish() (*parsed, error) {
 	p := s.p
-	s.finishSignatures()
+	s.finishReasoning()
 	for _, path := range s.order {
 		if t := s.text[path].String(); strings.TrimSpace(t) != "" {
 			p.leaf(t, s.dir(), "", nil)
@@ -2051,8 +2052,12 @@ func (s *stream) event(ev any) {
 		return
 	}
 	p.hostedResults(ev) // B154: provider-run tool results in the event
-	p.addReasoning(ev)  // B208: whole reasoning items and redacted blocks
 	m := obj(ev)
+	if m["contentBlockDelta"] == nil {
+		// B208: whole reasoning items and redacted blocks. A Converse delta
+		// carries fragments of one, joined below.
+		p.addReasoning(ev)
+	}
 	if m == nil {
 		p.findCalls(ev)
 		s.collect(ev, "")
@@ -2110,7 +2115,7 @@ func (s *stream) event(ev any) {
 			p.claimSlot(claim{ptrOf(d), "partial_json"})
 		}
 		if sg, ok := str(d["signature"]); ok && strOf(d["type"]) == "signature_delta" {
-			s.signature(idx, sg) // B208: a thinking block's signature
+			s.reasoningFragment("block/"+idx, domain.ReasoningThinking, sg) // B208: a thinking block's signature
 		}
 	}
 	// Bedrock ConverseStream: a tool use starts with its name in
@@ -2124,10 +2129,20 @@ func (s *stream) event(ev any) {
 		}
 	}
 	if cbd := obj(m["contentBlockDelta"]); cbd != nil {
+		block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
 		if tu := obj(obj(cbd["delta"])["toolUse"]); tu != nil {
 			if in, ok := str(tu["input"]); ok {
-				s.call("bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))).args.WriteString(in)
+				s.call(block).args.WriteString(in)
 				p.claimSlot(claim{ptrOf(tu), "input"})
+			}
+		}
+		// B243: a reasoning block's signature or redacted content.
+		if rc := obj(obj(cbd["delta"])["reasoningContent"]); rc != nil {
+			if sg, ok := str(rc["signature"]); ok {
+				s.reasoningFragment(block, domain.ReasoningConverseSignature, sg)
+			}
+			if rd, ok := str(rc["redactedContent"]); ok {
+				s.reasoningFragment(block, domain.ReasoningConverseRedacted, rd)
 			}
 		}
 	}
