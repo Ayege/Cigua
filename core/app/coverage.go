@@ -51,7 +51,8 @@ type CoverageInput struct {
 	Catalog *domain.Catalog
 	Profile domain.Profile
 	Sources []CoverageSource
-	// Scorecards are Bench results; the newest matching one per source wins.
+	// Scorecards are Bench results: those of the running version decide, or
+	// the newest release when the version is unknown or none matches.
 	Scorecards []domain.Scorecard
 	Targets    domain.QualityTargets
 	// Deterministic maps ids to the deterministic control that decides them
@@ -133,7 +134,6 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 		}
 		row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
 		var sc *domain.Scorecard
-		external, current := false, false
 		for i := range in.Scorecards {
 			s := &in.Scorecards[i]
 			if s.Detector != src.Name {
@@ -142,18 +142,15 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 			if _, ok := s.Score(e.ID); !ok {
 				continue
 			}
-			ext, cur := !in.Targets.Internal[s.Suite], !staleFor(src.Version, s.Version)
-			// Prefer scorecards of the running version, then external
-			// suites; among those the worst one (the claim must hold on
-			// every external suite).
-			if sc == nil || cur && !current || cur == current && (ext && !external || ext == external && worse(*s, *sc, e.ID, target)) {
-				sc, external, current = s, ext, cur
+			if sc == nil || preferCard(*s, *sc, src.Version, in.Targets, e.ID, target) {
+				sc = s
 			}
 		}
 		if sc != nil {
 			d, _ := sc.Score(e.ID)
+			external := !in.Targets.Internal[sc.Suite]
 			row.Suite, row.F1, row.Recall, row.FPR, row.InternalOnly = sc.Suite, d.F1, d.Recall, d.FPR, !external
-			row.Stale = !current
+			row.Stale = staleFor(src.Version, sc.Version)
 			switch {
 			case row.Stale:
 				row.Reason = "scorecard is for version " + sc.Version + ", " + src.Version + " runs"
@@ -187,11 +184,36 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 	return rows[0], true
 }
 
-// staleFor reports whether a scorecard of version card does not describe the
-// running version (empty and "unversioned" match any).
-func staleFor(running, card string) bool {
-	return running != "" && card != "" && card != "unversioned" && card != running
+// preferCard reports whether scorecard a is better evidence than b for id on
+// a source that runs version running: a scorecard of the running version
+// first; then the newer release, which decides only between scorecards of
+// different releases, so when the running version is unknown or every
+// scorecard is stale (B304); then external suites; then the worse one (the
+// claim must hold on every external suite).
+func preferCard(a, b domain.Scorecard, running string, targets domain.QualityTargets, id domain.DetectionID, target domain.QualityTarget) bool {
+	if ca, cb := !staleFor(running, a.Version), !staleFor(running, b.Version); ca != cb {
+		return ca
+	}
+	if !unversioned(a.Version) && !unversioned(b.Version) {
+		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
+			return c > 0
+		}
+	}
+	if ea, eb := !targets.Internal[a.Suite], !targets.Internal[b.Suite]; ea != eb {
+		return ea
+	}
+	return worse(a, b, id, target)
 }
+
+// staleFor reports whether a scorecard of version card does not describe the
+// running version (an unknown running version and unversioned scorecards
+// match any).
+func staleFor(running, card string) bool {
+	return running != "" && !unversioned(card) && card != running
+}
+
+// unversioned reports a scorecard version that names no release.
+func unversioned(v string) bool { return v == "" || v == "unversioned" }
 
 // worse reports whether scorecard a is the weaker evidence for id: it misses
 // the target where b meets it, or both do the same and a has the lower F1.
