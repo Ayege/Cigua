@@ -217,14 +217,8 @@ const jsonrpcMember = "jsonrpc"
 // rpcMessages returns the JSON-RPC messages in doc: a single object or a
 // batch array (allowed by JSON-RPC 2.0 and by MCP 2025-03-26 servers).
 func rpcMessages(doc any) []map[string]any {
-	if m := obj(doc); m != nil {
-		if _, ok := m[jsonrpcMember]; ok {
-			return []map[string]any{m}
-		}
-		return nil
-	}
 	var out []map[string]any
-	for _, e := range arr(doc) {
+	for _, e := range docMessages(doc) {
 		if m := obj(e); m != nil {
 			if _, ok := m[jsonrpcMember]; ok {
 				out = append(out, m)
@@ -541,15 +535,17 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	if !p.addDecoded(dir, role, cmp.Or(mt, mediaType), b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
 		// Decoding as base64 does not prove a payload: a string that does
-		// not decode, or a short one that decodes to no format a sniffer
-		// knows, is inspected as written too (B62). The guard cannot tell
-		// text from payload there, so nothing is written back.
+		// not decode (a data: URL whose payload is not base64), or a short
+		// one whose bytes are neither text nor a format a sniffer knows, is
+		// inspected as written too (B62). The guard cannot tell text from
+		// payload there, so nothing is written back.
 		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
 	}
 }
 
 // knownFormat reports bytes a content sniffer recognizes as a file format
-// (an image, audio, video, a PDF, an archive), not unknown binary or text.
+// (an image, audio, video, a PDF, an archive), not unknown binary or plain
+// text.
 func knownFormat(b []byte) bool {
 	mt, _, _ := strings.Cut(http.DetectContentType(b), ";")
 	return mt != "application/octet-stream" && mt != "text/plain"
@@ -591,8 +587,8 @@ func (p *parsed) addPart(part domain.Part) {
 
 // blobMin is the length from which an untyped base64 string is a payload.
 // A shorter one is text unless a sibling field declares a media type, and
-// even then it is inspected as written too unless it decodes to a known
-// format (leafTyped).
+// even then, when its bytes are neither text nor a known format, it is
+// inspected as written too (leafTyped).
 const blobMin = 512
 
 // decodeBlob recognizes data: URLs and base64 payloads: long ones anywhere,
@@ -1089,9 +1085,11 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		// What a lenient server would still read decides the format, so a
 		// malformed JSON-RPC body is refused and not inspected as text.
 		f := rpc.of(formatOf(path, body, peekJSON(body)))
-		if lines, ok := ndjsonEvents(body); ok && f == FormatJSON && !rpc.on {
-			p, err := jsonLines(body, lines)
-			return f, p, err
+		if f == FormatJSON && !rpc.on {
+			if lines, ok := ndjsonEvents(body); ok {
+				p, err := jsonLines(body, lines)
+				return f, p, err
+			}
 		}
 		// Anything else that starts like JSON is refused, as a reply is
 		// (B144): a lenient server reads a document from it (Go's

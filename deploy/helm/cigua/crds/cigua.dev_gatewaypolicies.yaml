@@ -106,7 +106,12 @@ spec:
                 maxLength: 253
                 type: string
               protocols:
-                description: 'Protocols inspected on this route: LLM_CHAT, MCP, A2A.'
+                description: |-
+                  Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard
+                  uses them to read JSON-RPC: on a route that lists MCP or A2A, an
+                  object that names a method without "jsonrpc" is refused, and a route
+                  that lists exactly one of the two reads every JSON-RPC message as
+                  that protocol.
                 items:
                   maxLength: 32
                   type: string
@@ -249,7 +254,12 @@ spec:
                 maxLength: 253
                 type: string
               protocols:
-                description: 'Protocols inspected on this route: LLM_CHAT, MCP, A2A.'
+                description: |-
+                  Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard
+                  uses them to read JSON-RPC: on a route that lists MCP or A2A, an
+                  object that names a method without "jsonrpc" is refused, and a route
+                  that lists exactly one of the two reads every JSON-RPC message as
+                  that protocol.
                 items:
                   maxLength: 32
                   type: string

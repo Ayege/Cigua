@@ -176,12 +176,9 @@ func ReviewRoute(r domain.GatewayRoute, f RouteFacts) []ProtectionRisk {
 		add("spec.profile", domain.SeverityHigh, "profile "+r.Profile+" is not loaded",
 			"apply the SecurityProfile "+r.Profile+" or correct spec.profile")
 	}
-	for _, p := range r.Protocols {
-		if strings.EqualFold(p, string(domain.ProtocolMCP)) && !r.MCPAuth {
-			add("spec.mcpAuth", domain.SeverityMedium, "MCP without OAuth (mcpAuth)",
-				"set spec.mcpAuth so the route checks MCP access tokens (OAuth 2.1)")
-			break
-		}
+	if r.Carries(domain.ProtocolMCP) && !r.MCPAuth {
+		add("spec.mcpAuth", domain.SeverityMedium, "MCP without OAuth (mcpAuth)",
+			"set spec.mcpAuth so the route checks MCP access tokens (OAuth 2.1)")
 	}
 	if r.RequestsPerMinute == 0 && r.TokensPerMinute == 0 {
 		add("spec.requestsPerMinute", domain.SeverityLow, "no rate or token limit",

@@ -238,13 +238,7 @@ func TestTypedMediaWithTextIsInspectedAsText(t *testing.T) {
 	} {
 		e, rd := newEngine(t)
 		e.Request(context.Background(), Meta{Path: c.path}, []byte(c.body))
-		seen := false
-		for _, texts := range rd.seen {
-			for _, s := range texts {
-				seen = seen || strings.Contains(s, key)
-			}
-		}
-		if !seen {
+		if !rd.saw(key, false) {
 			t.Errorf("%s: the typed string was not inspected as written (%v)", name, rd.seen)
 		}
 	}
