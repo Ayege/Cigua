@@ -52,6 +52,10 @@ golangci-lint, goreleaser and similar, if permissively licensed and widely adopt
 - `go.mod` direct requires (indirect ones are owned by the direct dependency).
 - `deploy/helm/*/Chart.yaml` dependency repositories.
 - `plugins/index.yaml` images: must be allowlisted **and** pinned by `@sha256`.
+- The allowlist itself: every `A-adr` (CNCF Incubating) line must name an
+  `ADR-NNNN` in its note, and `docs/adr` must have that ADR's file (amended
+  2026-12-10, B406: the note was read as a comment, so an Incubating
+  dependency passed with no ADR).
 
 ## Consequences
 

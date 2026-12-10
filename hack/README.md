@@ -3,7 +3,7 @@
 Build-time tools, never shipped. Both run in `make ci` and CI, and both are stdlib-only.
 
 - `arch-lint/`: enforces the Clean Architecture dependency rule in `core/` (ADR-0003), and keeps provenance labeling in the core: inbound adapters and presenters may not name the labeling API or label types, or import the flow store (ADR-0016, amendment of 2026-12-04).
-- `maturity-gate/`: checks go.mod, Helm chart dependencies and the plugin index against `allowlist.txt` (ADR-0001).
+- `maturity-gate/`: checks go.mod, Helm chart dependencies and the plugin index against `allowlist.txt` (ADR-0001), and that every `A-adr` (CNCF Incubating) line names an `ADR-NNNN` whose file exists in `docs/adr` (B406).
 - `coverage-gate.sh`: coverage ratchet used by `make coverage` (floors in the Makefile, targets in the script).
 - `fuzz-gate.sh`: fails when a `Fuzz*` target in a tracked test file is not run by `make fuzz` (SEC-03, B203); part of `make ci` (`make fuzz-gate`).
 - `e2e/sdk-flow.sh`: information-flow control on the SDK path with real binaries (ADR-0016, ADR-0039, ADR-0040, ADR-0044): a real guard with no detectors driven by the Python SDK, which signs every session (`SessionSigner`, `-session-keys`); tool results and retrieval taint the session, reformatted and encoded copies are held, a session the guard never saw and a call without the claim are held (`unknown_session`), a claim signed with another key is refused, sub-agents inherit their parent's taint, approvals are per session and a denial stands, explained mode, and a padded session fails closed (23 checks; `e2e.yml`).

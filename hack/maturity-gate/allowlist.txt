@@ -9,7 +9,9 @@
 #   prefix ending in "/" matches the whole subtree; otherwise exact match or
 #          a sub-path of it.
 #   tier   A      = CNCF Graduated
-#          A-adr  = CNCF Incubating, approved by the ADR named in the note
+#          A-adr  = CNCF Incubating, approved by the ADR named in the note:
+#                   the gate fails unless the note names an ADR-NNNN whose
+#                   file exists in docs/adr
 #          F      = foundation-governed non-CNCF allowed in core (OpenSSF)
 #          G      = Go project extended stdlib
 #          L      = Linux Foundation AAIF-hosted project, approved by ADR-0004

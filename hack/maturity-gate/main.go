@@ -2,6 +2,8 @@
 // index references something that is not on the allowlist (ADR-0001).
 //
 // Checked inputs (missing files are skipped):
+//   - the allowlist itself: every A-adr (CNCF Incubating) line names an
+//     ADR-NNNN in its note, and docs/adr has that ADR's file
 //   - go.mod: every direct require (lines marked "// indirect" are skipped;
 //     transitive dependencies are owned by the direct dependency's project)
 //   - deploy/helm/*/Chart.yaml: every dependency "repository:" URL
@@ -28,6 +30,8 @@ import (
 
 type entry struct {
 	kind, prefix, tier string
+	note               string // the text after "#"
+	line               int
 }
 
 type allowlist []entry
@@ -66,7 +70,7 @@ func run(root, allowPath string) ([]string, error) {
 		return nil, fmt.Errorf("%s: %w", allowPath, err)
 	}
 
-	var out []string
+	out := adrProblems(root, allowPath, al)
 
 	if mods, err := readLines(filepath.Join(root, "go.mod"), parseGoMod); err != nil {
 		return nil, err
@@ -127,7 +131,7 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 	var al allowlist
 	s := bufio.NewScanner(r)
 	for n := 1; s.Scan(); n++ {
-		line, _, _ := strings.Cut(s.Text(), "#")
+		line, note, _ := strings.Cut(s.Text(), "#")
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
 			continue
@@ -145,9 +149,37 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 		default:
 			return nil, fmt.Errorf("line %d: unknown tier %q", n, fields[2])
 		}
-		al = append(al, entry{kind: fields[0], prefix: fields[1], tier: fields[2]})
+		al = append(al, entry{kind: fields[0], prefix: fields[1], tier: fields[2], note: note, line: n})
 	}
 	return al, s.Err()
+}
+
+// adrRef is an ADR named in an allowlist note.
+var adrRef = regexp.MustCompile(`ADR-(\d{4})`)
+
+// adrProblems reports A-adr entries whose note names no ADR, or an ADR with
+// no file in docs/adr: Incubating projects need an ADR (ADR-0001, B406).
+func adrProblems(root, allowPath string, al allowlist) []string {
+	name := filepath.Base(allowPath)
+	if rel, err := filepath.Rel(root, allowPath); err == nil {
+		name = filepath.ToSlash(rel)
+	}
+	var out []string
+	for _, e := range al {
+		if e.tier != "A-adr" {
+			continue
+		}
+		refs := adrRef.FindAllStringSubmatch(e.note, -1)
+		if len(refs) == 0 {
+			out = append(out, fmt.Sprintf("%s:%d: A-adr entry %s names no ADR-NNNN in its note", name, e.line, e.prefix))
+		}
+		for _, r := range refs {
+			if files, _ := filepath.Glob(filepath.Join(root, "docs", "adr", r[1]+"-*.md")); len(files) == 0 {
+				out = append(out, fmt.Sprintf("%s:%d: A-adr entry %s names %s, which has no file in docs/adr", name, e.line, e.prefix, r[0]))
+			}
+		}
+	}
+	return out
 }
 
 func (al allowlist) allows(kind, ref string) bool {
