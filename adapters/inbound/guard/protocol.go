@@ -33,6 +33,13 @@ type Format string
 // keyFunctionCall is the OpenAI function-call key and Responses item type.
 const keyFunctionCall = "function_call"
 
+// keyDocument is a document block type (Anthropic, Bedrock Converse) and
+// a Cohere citation source's type and field.
+const keyDocument = "document"
+
+// contentTypeJSON is the media type of a JSON body or event payload.
+const contentTypeJSON = "application/json"
+
 const (
 	FormatChatCompletions Format = "openai.chat"        // POST /v1/chat/completions
 	FormatResponses       Format = "openresponses"      // POST /v1/responses (Open Responses, AAIF)
@@ -750,7 +757,7 @@ var (
 	mediaTypeKeys = []string{"mimeType", "mime_type", "media_type", "mediaType", "content_type"}
 	payloadKeys   = map[string]bool{"data": true, "blob": true, "bytes": true, "file_data": true, "image_data": true}
 	refKeys       = map[string]bool{"url": true, "image_url": true, "file_url": true, "fileUri": true, "file_uri": true, "uri": true, "audio_url": true}
-	mediaBlocks   = map[string]bool{"image": true, "image_url": true, "input_image": true, "document": true, "input_file": true,
+	mediaBlocks   = map[string]bool{"image": true, "image_url": true, "input_image": true, keyDocument: true, "input_file": true,
 		"file": true, "input_audio": true, "audio": true, "video": true, "inlineData": true, "fileData": true, "inline_data": true, "file_data": true}
 )
 
@@ -780,7 +787,7 @@ func mediaContext(m map[string]any, parentKey string) (bool, string) {
 // Bedrock Converse media blocks name a format, not a media type:
 // {image|document|video|audio: {format, source: {bytes | s3Location: {uri}}}}.
 var (
-	converseKinds = map[string]bool{"image": true, "document": true, "video": true, "audio": true}
+	converseKinds = map[string]bool{"image": true, keyDocument: true, "video": true, "audio": true}
 	converseTypes = map[string]string{
 		"jpg": "image/jpeg", "mov": "video/quicktime", "mkv": "video/x-matroska", "three_gp": "video/3gpp",
 		"pdf": "application/pdf", "csv": "text/csv", "html": "text/html", "txt": "text/plain", "md": "text/markdown",
@@ -795,7 +802,7 @@ func converseType(kind, format string) string {
 	if mt, ok := converseTypes[format]; ok {
 		return mt
 	}
-	if kind == "document" {
+	if kind == keyDocument {
 		return "application/octet-stream"
 	}
 	return kind + "/" + format
@@ -1592,7 +1599,7 @@ var hostedResultFields = map[string][]string{
 	"file_search_call":      {"results"},
 	"code_interpreter_call": {"outputs"},
 	"tool":                  {"tool_output"},
-	"document":              {"document"},
+	keyDocument:             {keyDocument},
 }
 
 // hostedResults labels what provider-run tools returned inside a reply as

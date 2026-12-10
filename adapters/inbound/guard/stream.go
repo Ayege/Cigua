@@ -370,7 +370,7 @@ func streamError(f Format, out Outcome) []byte {
 		// An exception message, which both stream operations model and the
 		// AWS SDKs raise as ModelStreamErrorException.
 		d, _ := json.Marshal(map[string]any{"message": msg})
-		return encodeEventFrame([][2]string{{":message-type", "exception"}, {":exception-type", "modelStreamErrorException"}, {":content-type", "application/json"}}, d)
+		return encodeEventFrame([][2]string{{":message-type", "exception"}, {":exception-type", "modelStreamErrorException"}, {":content-type", contentTypeJSON}}, d)
 	default:
 		// Chat Completions: an error object, then the end marker.
 		return append(sseEvent("", json.RawMessage(out.Body)), "data: [DONE]\n\n"...)

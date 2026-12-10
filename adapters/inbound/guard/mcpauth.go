@@ -436,7 +436,7 @@ type AuthOutcome struct {
 // used to build the metadata URL.
 func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) AuthOutcome {
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
-		return AuthOutcome{Refused: true, Status: out.Status, Body: out.Body, Headers: map[string]string{"content-type": "application/json"}}
+		return AuthOutcome{Refused: true, Status: out.Status, Body: out.Body, Headers: map[string]string{"content-type": contentTypeJSON}}
 	}
 	pol := e.mcpAuth(m.Route)
 	if pol == nil {
@@ -448,7 +448,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 	}
 	if strings.HasPrefix(path, MetadataPath) {
 		return AuthOutcome{Refused: true, Metadata: true, Status: http.StatusOK, Body: pol.Metadata(),
-			Headers: map[string]string{"content-type": "application/json", "cache-control": "max-age=300"}}
+			Headers: map[string]string{"content-type": contentTypeJSON, "cache-control": "max-age=300"}}
 	}
 	if name, found := queryCredential(m.Path); found {
 		// RFC 6750 §2.3 allows a token in the query; this resource takes it
@@ -497,5 +497,5 @@ func (e *Engine) refuseMCPAuth(m Meta, pol *MCPAuthPolicy, host string, aerr *MC
 	e.observe(m.Route, domain.ProtocolMCP, domain.DirectionToolCall, v)
 	body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + aerr.Reason, "type": "mcp_unauthorized"}})
 	return AuthOutcome{Refused: true, Status: aerr.Status(), Body: body,
-		Headers: map[string]string{"content-type": "application/json", "www-authenticate": pol.Challenge(aerr, metaURL)}}
+		Headers: map[string]string{"content-type": contentTypeJSON, "www-authenticate": pol.Challenge(aerr, metaURL)}}
 }
