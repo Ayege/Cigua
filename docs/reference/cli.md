@@ -773,10 +773,12 @@ profile a target (identity, tools, refusals, latency)
 | `-body-template string` |  | --api http: request body template ({{json .Prompt}}, {{.MessagesJSON}}) |
 | `-model string` |  | model name sent to the target |
 | `-name string` |  | target display name |
+| `-plugins FILE` |  | FILE of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins |
 | `-refusal-status string` |  | 4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
 | `-region string` |  | --api bedrock: AWS region (default: from the host); credentials from AWS\_\* variables |
 | `-response-path string` |  | --api http: dot path to the reply in the JSON response |
 | `-target string` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
+| `-target-plugin NAME` |  | send the probes through the gRPC TargetAdapter plugin of this NAME in --plugins, instead of --target |
 
 ## cigua redteam render
 
@@ -806,7 +808,7 @@ run a red-team campaign; risk score 0-100; gate vs. baseline
 | `-model string` |  | model name sent to the target |
 | `-name string` |  | target display name |
 | `-out string` | `"redteam-report.json"` | report output |
-| `-plugins string` |  | plugins file with judge Detector endpoints |
+| `-plugins FILE` |  | FILE of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins |
 | `-probes value` |  | extra probe file, e.g. regression probes (repeatable) |
 | `-profile string` |  | SecurityProfile (maxRiskScore, maxRiskRegression) |
 | `-refusal-status string` |  | 4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
@@ -815,6 +817,7 @@ run a red-team campaign; risk score 0-100; gate vs. baseline
 | `-subject-digest string` |  | attestation subject digest (model/image), sha256:&lt;hex&gt; |
 | `-suite string` | `"smoke"` | suite: smoke \| full \| regression \| all |
 | `-target string` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
+| `-target-plugin NAME` |  | send the probes through the gRPC TargetAdapter plugin of this NAME in --plugins, instead of --target |
 
 ## cigua scan
 
