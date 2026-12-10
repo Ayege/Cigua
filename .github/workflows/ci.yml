@@ -49,6 +49,8 @@ jobs:
         run: make policy-test
       - run: make fuzz FUZZTIME=15s
       - run: make bench-gate
+      - name: performance gate (gRPC plugins, guard overhead)
+        run: make perf-gate
       - name: known-vulnerable dependencies (govulncheck, binary mode)
         run: make vuln
 

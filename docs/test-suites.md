@@ -9,6 +9,7 @@ claim. Suites marked "by hand" or "not yet run" are tracked in the
 | Suite | Proves |
 |---|---|
 | `go test ./cmd/cigua -run TestPhase2ExitCriterion` | A malicious pickle or poisoned MCP config fails CI |
+| `make perf-gate` (`hack/perfgate`, CI) | The plugin runtime adds at most 3× and a guarded chat request at most 25× a bare loopback gRPC call's p95, with one caller and with 8, measured in the same run (B296) |
 | `hack/e2e/phase3-admission.sh` | Kyverno on kind denies unsigned, unscanned and failed-scan model images; the ScanPolicy CRD refuses an ambiguous keyless identity (`crd-rules.sh`) |
 | `go test ./adapters/inbound/guard -run 'Bypasses'` · `make fuzz` | 54 inspection-bypass regressions stay closed; a marker in any string of any JSON body reaches a detector or the body is refused (`FuzzCanary`) |
 | `hack/e2e/phase4-guard.sh` | All 8 runtime detection types through real Envoy and real detectors; no compressed-body bypass; exfiltration and typosquat blocking (16 checks) |
