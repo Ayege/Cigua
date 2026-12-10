@@ -153,6 +153,35 @@ the load generator share 10 cores here, so this overstates the cost on
 separate nodes; measure on your own before you size (B302). The default
 stays memory.
 
+### Large documents
+
+A body over 64 KiB is sent to each detector in 64 KiB windows, and each
+detector gets one `detectorTimeoutMs` per window, up to ten
+([runtime-guard.md](runtime-guard.md#large-content)). A window that misses
+the deadline blocks the body whatever the failure mode (T129), so a plugin
+short of CPU blocks large documents rather than letting them through.
+
+Measured on 2026-12-10 on the same laptop with `cigua bench guard`, the
+bench profile (`detectorTimeoutMs: 3000`), Coraza/CRS and the toy
+detector. `ok-512k-document` is 11 windows:
+
+| Setup | Result |
+|---|---|
+| The document alone, guard and each plugin on one thread (`GOMAXPROCS=1`) | allowed in 3.3 to 4.2 s, so 0.3 to 0.4 s a window |
+| Whole suite, four exchanges at a time, 8 busy loops on the 10 cores | allowed in 3 of 3 runs, before and after B233 |
+| As above with 12 busy loops and Coraza on one thread | one deadline per four windows (9 s): blocked in 3 of 3 runs; one per window (30 s): blocked in 1 of 3 |
+
+To size a deployment:
+
+1. Run `cigua bench guard` on the guard's and plugins' nodes, with the
+   CPU they get at peak, and read the slowest plugin's time for one window.
+2. Set `detectorTimeoutMs` at least that high.
+3. For documents over ten windows (about 480 KiB), give the plugins enough
+   CPU to answer windows side by side, or give the routes that carry them
+   a profile with a longer `detectorTimeoutMs`.
+4. Keep ten timeouts under the gateway's `ext_proc` message timeout (30 s
+   in the shipped configs).
+
 ## Runbooks
 
 ### Guard pods are down or crash-looping

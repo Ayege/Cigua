@@ -167,9 +167,25 @@ Rules that hold for every format:
 
 Content over 64 KiB is sent to each detector in overlapping 64 KiB windows
 (16 KiB overlap, four at a time). Detections are merged per id and spans are
-shifted to offsets in the full text. The detector deadline grows with the
-number of windows, up to ten times `detectorTimeoutMs`. Cigua Bench windows
-content the same way ([bench.md](bench.md)).
+shifted to offsets in the full text. Cigua Bench windows content the same
+way ([bench.md](bench.md)).
+
+**Deadline.** Each detector gets one `detectorTimeoutMs` per window, up to
+ten, for the whole body (`deadlineFactor`, B233). A window that fails blocks
+the body whatever the failure mode (T129), so size the timeout from the
+slowest plugin:
+
+- `detectorTimeoutMs` at least the time the plugin takes for one 64 KiB
+  window on the CPU it gets under load. Then it finishes in time even when
+  it answers the windows one after another. Coraza/CRS took 0.3 to 0.4 s a
+  window on one Apple M2 Pro core (2026-12-10); measure on your own nodes
+  ([operations.md](operations.md#large-documents)).
+- Content over ten windows (about 480 KiB) gets no more time, so the plugin
+  must answer windows side by side: give it more CPU, or give the routes
+  that carry such documents a profile with a longer `detectorTimeoutMs`.
+- A plugin that never answers holds a large body up to ten timeouts before
+  it is blocked. Keep that under the gateway's `ext_proc` message timeout
+  (30 s in the shipped configs), or the gateway fails the request first.
 
 **Overlap.** Any span up to 16 KiB long is inside one window wherever it
 starts (`TestWindowBoundsContainEveryPayloadUpToTheOverlap`). The overlap

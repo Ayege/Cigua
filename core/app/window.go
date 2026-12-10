@@ -33,7 +33,8 @@ const (
 	// windowParallel bounds concurrent calls to one detector for one body.
 	windowParallel = 4
 	// maxDeadlineFactor caps how far the per-detector deadline grows with
-	// the number of windows.
+	// the number of windows: content of more than ten windows (about
+	// 480 KiB) needs a plugin that answers windows side by side.
 	maxDeadlineFactor = 10
 )
 
@@ -65,13 +66,20 @@ func windowBounds(body []byte) [][2]int {
 	return out
 }
 
-// deadlineFactor is how many per-detector deadlines a body of n bytes gets.
+// deadlineFactor is how many per-detector deadlines a body of n bytes gets:
+// one per window, up to maxDeadlineFactor (B233). A plugin that answers one
+// window within the deadline then finishes in time even when it answers the
+// windows one after another, as it does when short of CPU. One deadline per
+// windowParallel windows assumed four windows took as long as one, and a
+// 512 KiB document was blocked on a 2-vCPU runner (a failed window blocks
+// whatever the failure mode, T129). The longer wait costs time only when the
+// plugin is slow, and the cap bounds it.
 func deadlineFactor(n int) int {
 	if n <= WindowBytes {
 		return 1
 	}
-	w := (n + WindowBytes - windowOverlap - 1) / (WindowBytes - windowOverlap)
-	return max(1, min(maxDeadlineFactor, (w+windowParallel-1)/windowParallel))
+	step := WindowBytes - windowOverlap
+	return min(maxDeadlineFactor, (n+step-1)/step)
 }
 
 // errWindowFailed marks a windowed answer in which a window failed. The
