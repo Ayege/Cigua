@@ -123,8 +123,13 @@ sdk-check:
 # generate regenerates every derived file (Go stubs, deepcopy, CRDs, Scan API clients).
 generate: proto crds sdk
 
+# Rego unit tests and the rule-coverage ratchet: the share of the bundle's
+# policy lines the tests evaluate (`cigua policy test --threshold`, counted
+# like `opa test --coverage` but without the test files). Raise POLICY_COVER
+# as coverage grows; never lower it.
+POLICY_COVER ?= 94
 policy-test:
-	$(GO) test ./adapters/outbound/opa/ -run TestBundleUnitTests -v
+	$(GO) run ./cmd/cigua policy test --threshold $(POLICY_COVER)
 
 # Coverage ratchet (Phase 9). Raise the floors as coverage grows; targets are
 # core 90% and adapters 75%.

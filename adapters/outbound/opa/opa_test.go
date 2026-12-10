@@ -67,17 +67,47 @@ flag := {"action": "flag", "reasons": ["noted"]}
 }
 
 func TestBundleUnitTests(t *testing.T) {
-	results, err := Test(context.Background())
+	rep, err := Test(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) < 20 {
-		t.Fatalf("expected at least 20 Rego tests, got %d", len(results))
+	if len(rep.Results) < 20 {
+		t.Fatalf("expected at least 20 Rego tests, got %d", len(rep.Results))
 	}
-	for _, r := range results {
+	for _, r := range rep.Results {
 		if !r.Pass {
 			t.Errorf("%s.%s: %s", r.Package, r.Name, r.Error)
 		}
+	}
+}
+
+// TestCoverageCountsPolicyFilesOnly (B295): Test reports the lines of each
+// policy file its tests evaluated; a test file is not counted, and the
+// total is the sum of the files. testdata/coverage has one rule its test
+// evaluates and one it never reaches.
+func TestCoverageCountsPolicyFilesOnly(t *testing.T) {
+	dir := filepath.Join("testdata", "coverage")
+	rep, err := Test(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := rep.Coverage
+	var covered, notCovered int
+	var rules *FileCoverage
+	for i, f := range c.Files {
+		if strings.HasSuffix(f.File, "_test.rego") {
+			t.Errorf("test file %s counted", f.File)
+		}
+		if f.File == filepath.Join(dir, "rules.rego") {
+			rules = &c.Files[i]
+		}
+		covered, notCovered = covered+f.Covered, notCovered+f.NotCovered
+	}
+	if rules == nil || rules.Covered != 1 || rules.NotCovered != 1 || rules.Percent != 50 {
+		t.Fatalf("rules.rego: %+v, want 1 line covered and 1 not", rules)
+	}
+	if covered != c.Covered || notCovered != c.NotCovered || c.Percent <= 0 || c.Percent >= 100 {
+		t.Fatalf("total %+v does not add up to the files (%d covered, %d not)", c, covered, notCovered)
 	}
 }
 

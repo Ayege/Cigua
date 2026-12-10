@@ -45,6 +45,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make coverage
+      - name: Rego unit tests and rule-coverage ratchet
+        run: make policy-test
       - run: make fuzz FUZZTIME=15s
       - run: make bench-gate
       - name: known-vulnerable dependencies (govulncheck, binary mode)

@@ -46,7 +46,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   closed on a lost or forged record; ADR-0041). `opa` type-checks the Rego bundle against
   the JSON Schemas generated from the use cases' input types, and turns a
   rule output without a known `action` into a block that names the rule
-  (B173).
+  (B173). Its `Test` runs the Rego unit tests with coverage tracing and
+  reports the policy lines they evaluate, test files left out (`cigua
+  policy test --threshold`, B295).
 - `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
   CLI table/JSON.
 

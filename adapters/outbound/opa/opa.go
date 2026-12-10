@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/open-policy-agent/opa/v1/ast"
+	"github.com/open-policy-agent/opa/v1/cover"
 	"github.com/open-policy-agent/opa/v1/rego"
 	"github.com/open-policy-agent/opa/v1/tester"
 
@@ -324,35 +326,67 @@ type TestResult struct {
 	Error         string
 }
 
+// TestReport is what Test returns: each test's outcome and the coverage the
+// tests reach.
+type TestReport struct {
+	Results  []TestResult
+	Coverage Coverage
+}
+
+// Coverage is the share of policy lines (rule heads and expressions) the
+// tests evaluated, as `opa test --coverage` counts them, but over the policy
+// files only: a _test.rego file does not count towards its own coverage.
+type Coverage struct {
+	Lines
+	Files []FileCoverage // by name
+}
+
+// FileCoverage is the coverage of one policy file.
+type FileCoverage struct {
+	File string
+	Lines
+}
+
+// Lines counts the policy lines the tests evaluated and those they did not.
+type Lines struct {
+	Percent             float64
+	Covered, NotCovered int
+}
+
+// Total is the number of policy lines counted.
+func (l Lines) Total() int { return l.Covered + l.NotCovered }
+
 // Test runs the Rego unit tests of the embedded bundle plus extra directories
-// (the engine behind `cigua policy test`).
-func Test(ctx context.Context, extraDirs ...string) ([]TestResult, error) {
+// with coverage tracing (the engine behind `cigua policy test`).
+func Test(ctx context.Context, extraDirs ...string) (TestReport, error) {
 	// Tests decide nothing, so the directories are not verified.
 	var dirs []policyDir
 	for _, dir := range extraDirs {
 		pd, err := attest.ReadPolicyDir(dir)
 		if err != nil {
-			return nil, fmt.Errorf("policy dir %s: %w", dir, err)
+			return TestReport{}, fmt.Errorf("policy dir %s: %w", dir, err)
 		}
 		dirs = append(dirs, policyDir{dir, pd.Files})
 	}
 	src, err := loadModules(true, dirs)
 	if err != nil {
-		return nil, err
+		return TestReport{}, err
 	}
 	ss, err := loadSchemas()
 	if err != nil {
-		return nil, err
+		return TestReport{}, err
 	}
 	mods, err := parseModules(src)
 	if err != nil {
-		return nil, err
+		return TestReport{}, err
 	}
-	ch, err := tester.NewRunner().SetCompiler(newCompiler(ss)).SetModules(mods).RunTests(ctx, nil)
+	cov := cover.New()
+	ch, err := tester.NewRunner().SetCompiler(newCompiler(ss)).SetModules(mods).
+		SetCoverageQueryTracer(cov).RunTests(ctx, nil)
 	if err != nil {
-		return nil, err
+		return TestReport{}, err
 	}
-	var out []TestResult
+	var rep TestReport
 	for r := range ch {
 		tr := TestResult{Package: r.Package, Name: r.Name, Pass: r.Pass()}
 		if r.Error != nil {
@@ -360,7 +394,26 @@ func Test(ctx context.Context, extraDirs ...string) ([]TestResult, error) {
 		} else if r.Fail {
 			tr.Error = "test failed"
 		}
-		out = append(out, tr)
+		rep.Results = append(rep.Results, tr)
 	}
-	return out, nil
+	rep.Coverage = policyCoverage(cov.Report(mods))
+	return rep, nil
+}
+
+// policyCoverage keeps the policy files of r and totals their lines.
+func policyCoverage(r cover.Report) Coverage {
+	var c Coverage
+	for name, fr := range r.Files {
+		if strings.HasSuffix(name, "_test.rego") {
+			continue
+		}
+		c.Files = append(c.Files, FileCoverage{File: name, Lines: Lines{Percent: fr.Coverage, Covered: fr.CoveredLines, NotCovered: fr.NotCoveredLines}})
+		c.Covered += fr.CoveredLines
+		c.NotCovered += fr.NotCoveredLines
+	}
+	slices.SortFunc(c.Files, func(a, b FileCoverage) int { return strings.Compare(a.File, b.File) })
+	if c.Total() > 0 {
+		c.Percent = 100 * float64(c.Covered) / float64(c.Total())
+	}
+	return c
 }
