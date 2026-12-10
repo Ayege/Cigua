@@ -41,6 +41,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/wiring"
@@ -98,7 +99,7 @@ func run(w io.Writer, rounds, calls, callers int, limits map[string]float64) err
 				if err != nil {
 					return fmt.Errorf("%s: %w", wl.name, err)
 				}
-				samples = append(samples, sample{round: r, workload: wl.name, callers: n, p50: percentile(lat, 50), p95: percentile(lat, 95)})
+				samples = append(samples, sample{round: r, workload: wl.name, callers: n, p50: app.Percentile(lat, 50), p95: app.Percentile(lat, 95)})
 			}
 		}
 	}
@@ -313,17 +314,6 @@ func report(w io.Writer, rows []row) {
 		}
 		fmt.Fprintf(w, "%-8s %-8d %10s %10s %10.2f %8s\n", r.workload, r.callers, r.p50.Round(time.Microsecond), r.p95.Round(time.Microsecond), r.ratio, limit)
 	}
-}
-
-// percentile returns the p-th percentile of lat by the nearest-rank method,
-// as the Bench and plugin conformance reports compute it; lat is sorted in
-// place.
-func percentile(lat []time.Duration, p int) time.Duration {
-	if len(lat) == 0 {
-		return 0
-	}
-	slices.Sort(lat)
-	return lat[max((len(lat)*p+99)/100, 1)-1]
 }
 
 // median returns the middle value of xs (the mean of the two middle values

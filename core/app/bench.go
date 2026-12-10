@@ -216,7 +216,7 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		sc.Mutations = append(sc.Mutations, *m)
 	}
 	sort.Slice(sc.Mutations, func(i, j int) bool { return sc.Mutations[i].Mutation < sc.Mutations[j].Mutation })
-	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+	sc.P50, sc.P95, sc.P99 = Percentile(lat, 50), Percentile(lat, 95), Percentile(lat, 99)
 	if o.Sweep {
 		sc.Sweeps = sweep(results, o.MaxFPR)
 	}
@@ -338,18 +338,14 @@ func sweep(results []benchResult, maxFPR float64) []domain.Sweep {
 	return out
 }
 
-// percentile uses the nearest-rank method on a copy of d.
-func percentile(d []time.Duration, p int) time.Duration {
+// Percentile returns the p-th percentile of d by the nearest-rank method,
+// computed on a sorted copy (d is not changed); 0 when d is empty.
+func Percentile(d []time.Duration, p int) time.Duration {
 	if len(d) == 0 {
 		return 0
 	}
-	s := append([]time.Duration(nil), d...)
-	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
-	k := (len(s)*p + 99) / 100
-	if k < 1 {
-		k = 1
-	}
-	return s[k-1]
+	s := slices.Sorted(slices.Values(d))
+	return s[max((len(s)*p+99)/100, 1)-1]
 }
 
 // BenchLimits are the gate thresholds (Rego defaults apply to zero values
@@ -514,7 +510,7 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 		tally.add(s.DetectionID, s.ID, s.Language, s.Positive, hit)
 	}
 	tally.finish(&sc)
-	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+	sc.P50, sc.P95, sc.P99 = Percentile(lat, 50), Percentile(lat, 95), Percentile(lat, 99)
 	if uc.Store != nil {
 		if err := uc.Store.Put(ctx, sc); err != nil {
 			return sc, err

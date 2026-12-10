@@ -333,9 +333,9 @@ type TestReport struct {
 	Coverage Coverage
 }
 
-// Coverage is the share of policy lines (rule heads and expressions) the
-// tests evaluated, as `opa test --coverage` counts them, but over the policy
-// files only: a _test.rego file does not count towards its own coverage.
+// Coverage counts the policy lines (rule heads and expressions) the tests
+// evaluated, as `opa test --coverage` does, but over the policy files only:
+// a _test.rego file does not count towards its own coverage.
 type Coverage struct {
 	Lines
 	Files []FileCoverage // by name
@@ -349,12 +349,20 @@ type FileCoverage struct {
 
 // Lines counts the policy lines the tests evaluated and those they did not.
 type Lines struct {
-	Percent             float64
 	Covered, NotCovered int
 }
 
 // Total is the number of policy lines counted.
 func (l Lines) Total() int { return l.Covered + l.NotCovered }
+
+// Percent is the share of the lines covered, as OPA computes it; 0 when
+// there are none.
+func (l Lines) Percent() float64 {
+	if l.Total() == 0 {
+		return 0
+	}
+	return 100 * float64(l.Covered) / float64(l.Total())
+}
 
 // Test runs the Rego unit tests of the embedded bundle plus extra directories
 // with coverage tracing (the engine behind `cigua policy test`).
@@ -407,13 +415,10 @@ func policyCoverage(r cover.Report) Coverage {
 		if strings.HasSuffix(name, "_test.rego") {
 			continue
 		}
-		c.Files = append(c.Files, FileCoverage{File: name, Lines: Lines{Percent: fr.Coverage, Covered: fr.CoveredLines, NotCovered: fr.NotCoveredLines}})
+		c.Files = append(c.Files, FileCoverage{File: name, Lines: Lines{Covered: fr.CoveredLines, NotCovered: fr.NotCoveredLines}})
 		c.Covered += fr.CoveredLines
 		c.NotCovered += fr.NotCoveredLines
 	}
 	slices.SortFunc(c.Files, func(a, b FileCoverage) int { return strings.Compare(a.File, b.File) })
-	if c.Total() > 0 {
-		c.Percent = 100 * float64(c.Covered) / float64(c.Total())
-	}
 	return c
 }

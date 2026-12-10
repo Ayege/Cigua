@@ -311,3 +311,39 @@ func TestBenchSweep(t *testing.T) {
 		t.Fatalf("loose budget recommended = %+v", r)
 	}
 }
+
+// TestPercentile: nearest rank, on a copy, so the caller's order stays.
+func TestPercentile(t *testing.T) {
+	ms := func(xs ...int) []time.Duration {
+		out := make([]time.Duration, len(xs))
+		for i, x := range xs {
+			out[i] = time.Duration(x) * time.Millisecond
+		}
+		return out
+	}
+	hundred := make([]int, 100)
+	for i := range hundred {
+		hundred[i] = 100 - i // unsorted on purpose
+	}
+	for _, tc := range []struct {
+		name string
+		lat  []time.Duration
+		p    int
+		want time.Duration
+	}{
+		{"p50 of 1..100", ms(hundred...), 50, 50 * time.Millisecond},
+		{"p95 of 1..100", ms(hundred...), 95, 95 * time.Millisecond},
+		{"p95 of one", ms(7), 95, 7 * time.Millisecond},
+		{"p95 of 20 is the 19th", ms(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), 95, 19 * time.Millisecond},
+		{"p0 is the least", ms(3, 1, 2), 0, 1 * time.Millisecond},
+		{"none", nil, 95, 0},
+	} {
+		in := slices.Clone(tc.lat)
+		if got := app.Percentile(tc.lat, tc.p); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+		if !slices.Equal(tc.lat, in) {
+			t.Errorf("%s: the input was reordered", tc.name)
+		}
+	}
+}

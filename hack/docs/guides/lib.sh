@@ -8,7 +8,10 @@ cd "$ROOT"
 export PATH="$ROOT/bin:$PATH"
 
 GUIDE="${GUIDE:-$(basename "$0" .sh)}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/cigua-guide.XXXXXX")"
+# macOS sets TMPDIR with a trailing slash; drop it so $WORK matches the
+# cleaned paths the tools print.
+tmp="${TMPDIR:-/tmp}"
+WORK="$(mktemp -d "${tmp%/}/cigua-guide.XXXXXX")"
 PIDS=()
 
 cleanup() {

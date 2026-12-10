@@ -10,6 +10,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/conformance/fixtures"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -144,7 +145,7 @@ func Extractor(ctx context.Context, c pluginv1.ExtractorClient, o ExtractorOptio
 			}
 		}
 		if len(lat) > 0 {
-			r.P95 = p95(lat)
+			r.P95 = app.Percentile(lat, 95)
 			if r.P95 > o.Budget {
 				warn("latency.p95", "p95 %v over the %v budget", r.P95.Round(time.Millisecond), o.Budget)
 			} else {

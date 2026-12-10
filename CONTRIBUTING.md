@@ -45,7 +45,7 @@ invariants each area must keep; review those pull requests with the
 
 ```sh
 make build           # build the binaries into bin/ (needs Go 1.21 or later; fetches the pinned toolchain)
-make ci              # what CI runs: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, actions-test, build, tests
+make ci              # CI's gates job: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, actions-test, build, tests
 make lint            # golangci-lint v2 (depguard layer rules, gosec, dupl); rebuilt with go.mod's toolchain when stale
 make policy-test     # Rego unit tests and the rule-coverage ratchet (POLICY_COVER)
 make coverage        # coverage ratchet (core, adapters)
@@ -61,6 +61,11 @@ make plugin-images   # build the modelscan and picklescan plugin images (Docker)
 make vuln            # govulncheck on the shipped binaries
 make build-fips      # FIPS 140-3 build (make test-fips runs the tests against it)
 ```
+
+CI ([ci.yml](.github/workflows/ci.yml)) runs `make ci` in its `gates` job
+and `coverage`, `policy-test`, `fuzz`, `bench-gate`, `perf-gate` and `vuln`
+in its `quality` job; other jobs run the linter, the FIPS build, the SDK and
+plugin tests and the chart checks.
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).

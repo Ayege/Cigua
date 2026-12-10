@@ -34,5 +34,6 @@ npm run check    # type-check
 npm test         # build to dist/, then node --test
 ```
 
-CI (`typescript-sdk` in `ci.yml`) runs `npm test` on Node 18, the `engines`
-minimum, and on Node 26. `dist/` and `node_modules/` are not committed.
+CI runs `npm test` on the Node versions in
+[compatibility.md](../../docs/compatibility.md). `dist/` and `node_modules/`
+are not committed.

@@ -103,10 +103,10 @@ func TestCoverageCountsPolicyFilesOnly(t *testing.T) {
 		}
 		covered, notCovered = covered+f.Covered, notCovered+f.NotCovered
 	}
-	if rules == nil || rules.Covered != 1 || rules.NotCovered != 1 || rules.Percent != 50 {
+	if rules == nil || rules.Covered != 1 || rules.NotCovered != 1 || rules.Percent() != 50 {
 		t.Fatalf("rules.rego: %+v, want 1 line covered and 1 not", rules)
 	}
-	if covered != c.Covered || notCovered != c.NotCovered || c.Percent <= 0 || c.Percent >= 100 {
+	if covered != c.Covered || notCovered != c.NotCovered || c.Percent() <= 0 || c.Percent() >= 100 {
 		t.Fatalf("total %+v does not add up to the files (%d covered, %d not)", c, covered, notCovered)
 	}
 }

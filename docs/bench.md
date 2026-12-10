@@ -451,11 +451,9 @@ Phase 9 also added:
   formats and SSE), DSSE/in-toto decoders, and the agent-config scanner.
 - `make coverage`: a coverage ratchet, measured with `-coverpkg` so tests in
   sibling packages count. Floors are `COVER_CORE` and `COVER_ADAPTERS` in the
-  Makefile: core 92% since 2026-12-09 (measured 92.6%, up from 91.1% with
-  tests for audit anchoring, admission subject binding, the approval sweep,
-  shared-store grants and quarantine lifts, multimodal derivation and the
-  tool-call policy input; 88% before), adapters 75% since 2026-12-02. Both
-  meet the targets in `hack/coverage-gate.sh`.
+  Makefile: core 92% since 2026-12-09 (measured 92.6%; 88% before),
+  adapters 75% since 2026-12-02. Both meet the targets in
+  `hack/coverage-gate.sh`.
 - `make policy-test` (also in CI): the Rego unit tests with a rule-coverage
   ratchet, `cigua policy test --threshold $(POLICY_COVER)`. It counts the
   policy lines (rule heads and expressions) the tests evaluate, as `opa test
@@ -480,6 +478,7 @@ Phase 9 also added:
   the guard does the most CPU work: 18× with every CPU taken by other
   processes, 22× at a load average four times the CPU count, still under
   the limit. CI runs the gate alone, as one step of the `quality` job.
-  Absolute throughput and latency stay with the load baseline ([operations.md](operations.md#load-baseline), `hack/load`). The
-  gate is a Go harness rather than ghz: it also times the guard engine and
-  the plugin runtime, which ghz cannot reach, and adds no tool.
+  Absolute throughput and latency stay with the load baseline
+  ([operations.md](operations.md#load-baseline), `hack/load`). The gate is
+  a Go harness rather than ghz: it also times the guard engine and the
+  plugin runtime, which ghz cannot reach, and adds no tool.
