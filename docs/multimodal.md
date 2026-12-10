@@ -6,6 +6,9 @@ Every existing detector then reads that text with no change to the detector.
 The design is in [ADR-0014](adr/0014-multimodal-extraction.md); the security
 rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 
+Tutorial: [Inspect images, documents and audio](guides/13-inspect-images-documents-and-audio.md)
+runs the whole path locally with the toy extractor.
+
 > **Status (2026-12-02): in progress.** Done: the contract, use case,
 > runtime and conformance kit (15.1–15.3), guard wire formats (15.4) and
 > profile budgets end to end (15.9). See the plugin table for 15.5–15.7.
