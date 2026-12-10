@@ -236,7 +236,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	writeStepSummary(env, profile, findings, passed, reasons)
 	if cov.require != "" {
 		cov.plugins, cov.profile = sf.plugins, sf.profile
-		rep, err := coverageReport(ctx, cov)
+		rep, err := coverageReport(ctx, env, cov)
 		if err != nil {
 			fmt.Fprintln(env.Err, "coverage:", err)
 			return 2

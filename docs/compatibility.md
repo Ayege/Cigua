@@ -29,7 +29,7 @@ A version counts as supported once its job has passed.
 
 | Surface | Version | Promise |
 |---|---|---|
-| CRDs | `cigua.dev/v1beta1` (stored); `v1alpha1` served, deprecated | A served version is removed only after two minor releases with a deprecation warning, never in a patch release. Both versions have the same schema today. `v1` is planned with the same schema, minus `AgentPolicy.spec.profile`, which nothing reads ([ADR-0066](adr/0066-v1-crds.md)) |
+| CRDs | `cigua.dev/v1beta1` (stored); `v1alpha1` served, deprecated | A served version is removed only after two minor releases with a deprecation warning, never in a patch release. Both versions have the same schema today. `v1` is planned with the same schema, minus `AgentPolicy.spec.profile`, which nothing reads and which is deprecated ([ADR-0066](adr/0066-v1-crds.md)) |
 | Plugin contract | `cigua.plugin.v1` | Additive changes only; `buf breaking` against the base branch in CI (`make proto-breaking`). A breaking change becomes `v2`, and `v1` stays for two minor releases |
 | Scan API | `/v1/*` | Additive changes only. A refusal answers the status of its kind: 400 invalid, 403 forbidden (acting on yourself included), 404 not found, 409 conflict, 410 expired (ADR-0038 amendment, B314) |
 | CLI | flags and exit codes | A flag is renamed only with the old name kept, with a warning, for two minor releases |
@@ -41,6 +41,14 @@ one release before they take effect.
 Deprecated now, removed in the next minor release: the ATLAS ids `AML.T0056`
 (now `AML.T0085.003`) and `AML.T0057` (now `AML.T0085.002`) listed beside the
 new ids in findings, and the OSCAL controls `atlas-t0056` and `atlas-t0057`.
+
+Deprecated now, removed with `v1`: `AgentPolicy.spec.profile` (B307). The
+guard never applied it: an agent's traffic is inspected with its route's
+SecurityProfile or the default. A policy that sets it still loads; the
+operator records a `DeprecatedField` Warning event on it, `cigua-guard`
+logs a warning at start and on reload, and the CLI commands that load
+AgentPolicies print one. Remove the field from your files
+([ADR-0066](adr/0066-v1-crds.md) amendment).
 
 ## Upgrading
 

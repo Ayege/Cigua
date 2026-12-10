@@ -23,6 +23,10 @@ type Bundle struct {
 	Campaigns       []*RedTeamCampaign
 	Plugins         []*CiguaPlugin
 	Quarantines     []*AgentQuarantine
+	// Warnings name deprecated fields the documents set, with their file
+	// (AgentPolicy.Warnings). They do not stop the load; the guard logs
+	// them and the CLI prints them.
+	Warnings []string
 }
 
 var docSep = regexp.MustCompile(`(?m)^---\s*$`)
@@ -61,8 +65,12 @@ func LoadDir(dir string) (*Bundle, error) {
 			if doc == "" {
 				continue
 			}
+			n := len(b.Warnings)
 			if err := b.add([]byte(doc)); err != nil {
 				return nil, fmt.Errorf("%s (document %d): %w", f, i+1, err)
+			}
+			for j := n; j < len(b.Warnings); j++ {
+				b.Warnings[j] = fmt.Sprintf("%s (document %d): %s", f, i+1, b.Warnings[j])
 			}
 		}
 	}
@@ -97,6 +105,7 @@ func (b *Bundle) add(doc []byte) error {
 			return err
 		}
 		b.AgentPolicies = append(b.AgentPolicies, &p)
+		b.Warnings = append(b.Warnings, p.Warnings()...)
 	case "AgentQuarantine":
 		var q AgentQuarantine
 		if err := strict(&q); err != nil {

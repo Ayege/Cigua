@@ -62,7 +62,7 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	rep, err := coverageReport(ctx, o)
+	rep, err := coverageReport(ctx, env, o)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -172,12 +172,14 @@ func dash(s string) string {
 // coverageReport rates the profile against the configuration directory, the
 // deployed plugins and the scorecards, and reviews the configuration for
 // settings that weaken protection (CG-POS-028), as the console shows them on
-// the agent and route pages and the operator publishes them (B308).
-func coverageReport(ctx context.Context, o coverageOpts) (app.CoverageReport, error) {
+// the agent and route pages and the operator publishes them (B308). Warnings
+// about the --config files go to env.Err.
+func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.CoverageReport, error) {
 	bundle, err := v1alpha1.LoadDir(o.config)
 	if err != nil {
 		return app.CoverageReport{}, err
 	}
+	cli.Warn(env, bundle.Warnings...)
 	profile := domain.DefaultProfile()
 	if o.profile != "" {
 		if p, ok := bundle.Profiles[o.profile]; ok {

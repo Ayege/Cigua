@@ -124,6 +124,7 @@ func (r *GuardConfigReconciler) render(ctx context.Context, prev map[string]stri
 		if _, err := renderOne(r, data, prev, "agentpolicy", p, doc, chk.AgentPolicy); err != nil {
 			return nil, err
 		}
+		r.warn(p, p.Warnings())
 	}
 	qs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.AgentQuarantineList) []v1alpha1.AgentQuarantine { return l.Items })
 	if err != nil {
@@ -176,6 +177,17 @@ func renderOne[T any, P interface {
 	}
 	ctrl.Log.WithName("guardconfig").Info(msg, "kind", kind, "object", doc.GetNamespace()+"/"+doc.GetName())
 	return kept, nil
+}
+
+// warn emits a Warning event on obj for each deprecated field it sets
+// (ADR-0066: a CRD cannot warn per field). The object is still rendered.
+func (r *GuardConfigReconciler) warn(obj client.Object, warnings []string) {
+	if r.Recorder == nil {
+		return
+	}
+	for _, w := range warnings {
+		r.Recorder.Eventf(obj, nil, corev1.EventTypeWarning, "DeprecatedField", "RenderGuardConfig", "%s", w)
+	}
 }
 
 // noChecks passes every object (GuardConfigReconciler.Checks unset).

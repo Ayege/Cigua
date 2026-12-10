@@ -123,6 +123,7 @@ func runAgentContainment(_ context.Context, env *cli.Env, args []string) int {
 				fmt.Fprintln(env.Err, err)
 				return 2
 			}
+			cli.Warn(env, b.Warnings...)
 			policies = b.AgentPolicies
 		} else {
 			ap, err := v1alpha1.LoadAgentPolicy(p)
@@ -130,6 +131,7 @@ func runAgentContainment(_ context.Context, env *cli.Env, args []string) int {
 				fmt.Fprintln(env.Err, err)
 				return 2
 			}
+			cli.Warn(env, ap.Warnings()...)
 			policies = []*v1alpha1.AgentPolicy{ap}
 		}
 		for _, ap := range policies {

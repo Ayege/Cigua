@@ -432,6 +432,10 @@ type AgentPolicySpec struct {
 	// +kubebuilder:validation:items:MaxLength=2048
 	// +kubebuilder:validation:items:Pattern=`^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$`
 	AllowedPeers []string `json:"allowedPeers,omitempty"`
+	// Profile is deprecated and never applied (B307, ADR-0066): an agent's
+	// traffic is inspected with its route's SecurityProfile (GatewayPolicy)
+	// or the guard's default. The operator and the loaders warn when it is
+	// set; the v1 schema drops it.
 	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile,omitempty"`
 	// ToolClasses classify tools for information-flow control (ADR-0016).

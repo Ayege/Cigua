@@ -70,6 +70,37 @@ func (l *eventLog) about(name string) []string {
 	return out
 }
 
+// B307: an AgentPolicy that sets the deprecated spec.profile is still
+// rendered, with a Warning event on it (a CRD cannot warn per field,
+// ADR-0066); one without the field gets none.
+func TestGuardConfigWarnsOnDeprecatedProfile(t *testing.T) {
+	ctx := context.Background()
+	const ns = "cigua-system"
+	with := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "with", Namespace: ns},
+		Spec: v1alpha1.AgentPolicySpec{Agents: []string{"*"}, Profile: "strict"}}
+	without := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "without", Namespace: ns}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"*"}}}
+	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(with, without).Build()
+	ev := &eventLog{}
+	r := &GuardConfigReconciler{Client: c, Namespace: ns, Name: "cfg", Checks: testChecks{}, Recorder: ev}
+	if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	var cm corev1.ConfigMap
+	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: "cfg"}, &cm); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(cm.Data["agentpolicy.cigua-system.with.yaml"], "profile: strict") {
+		t.Errorf("the policy was not rendered as written:\n%s", cm.Data["agentpolicy.cigua-system.with.yaml"])
+	}
+	got := ev.about("with")
+	if len(got) != 1 || !strings.Contains(got[0], "Warning DeprecatedField") || !strings.Contains(got[0], "spec.profile") {
+		t.Errorf("events on the policy with spec.profile: %q", got)
+	}
+	if got := ev.about("without"); len(got) != 0 {
+		t.Errorf("events on the policy without it: %q", got)
+	}
+}
+
 // B194 (S-OP-4): one invalid object no longer stops every guard's config
 // update. The operator renders the rest, leaves the invalid object out (or
 // keeps its last valid version, so a typo never lifts a quarantine or drops
