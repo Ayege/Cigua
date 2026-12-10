@@ -89,6 +89,12 @@ func TestExplain(t *testing.T) {
 			Detector: "pi-v4", Detections: []domain.DetectionID{"CG-PI-001"}},
 			outcome: "Shadow detector pi-v4 would have decided block; the live decision was allow. A shadow never changes a verdict (ADR-0035).",
 			mustNot: []string{"Detection CG-PI-001 fired"}},
+		// B401: the approval control is named by who decides, so a hold
+		// does not read "Held for approval by a person's approval".
+		{name: "held by the approval control", e: toolCall(func(e *domain.DecisionEvent) {
+			e.Action, e.Control = domain.ActionRequireApproval, domain.ControlApproval
+		}),
+			outcome: "Held for approval by an approver."},
 		{name: "approval decided", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionBlock, Actor: "oncall"},
 			outcome: "An approver denied the call by oncall."},
 		{name: "quarantine", e: domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock, Actor: "secops"},

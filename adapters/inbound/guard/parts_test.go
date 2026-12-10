@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func TestUnresolvedParts(t *testing.T) {
 	}{
 		{"no extractor: prompt image flagged", false, `{"messages":[{"role":"user","content":[` + img + `]}]}`, false, domain.ActionFlag, "no extractor configured", 0},
 		{"no extractor: tool result image blocked", false, toolImg, true, domain.ActionBlock, "no extractor configured", 0},
-		{"remote image never fetched", true, `{"messages":[{"role":"user","content":[` + remote + `]}]}`, false, domain.ActionFlag, "remote reference not fetched", 0},
+		{"remote image never fetched", true, `{"messages":[{"role":"user","content":[` + remote + `]}]}`, false, domain.ActionFlag, "image part 0 (no declared type) not inspected: remote reference not fetched", 0},
 		{"over the byte budget", true, `{"messages":[{"role":"user","content":[` + big + `]}]}`, false, domain.ActionFlag, "byte budget", 1 << 20},
 		{"undecodable data URL", true, `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,!!!"}}]}]}`, false, domain.ActionFlag, "empty part", 0},
 	}
@@ -156,6 +157,29 @@ func TestUnresolvedParts(t *testing.T) {
 			}
 			if out.Action != c.want || !strings.Contains(strings.Join(out.Reasons, ";"), c.reason) {
 				t.Fatalf("action %v reasons %v, want %v with %q", out.Action, out.Reasons, c.want, c.reason)
+			}
+		})
+	}
+}
+
+// B401: a remote reference is labelled with the kind its block names (an
+// image_url is an image), and a declared media type still wins.
+func TestRemoteReferenceLabels(t *testing.T) {
+	e := partsEngine(t, true)
+	for _, c := range []struct{ name, path, body, want string }{
+		{"chat image_url", "/v1/chat/completions", `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://cdn.example/cat.png"}}]}]}`,
+			"image part 0 (no declared type) not inspected: remote reference not fetched"},
+		{"responses input_image", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://cdn.example/cat.png"}]}]}`,
+			"image part 0 (no declared type) not inspected: remote reference not fetched"},
+		{"anthropic url source", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://cdn.example/cat.png"}}]}]}`,
+			"image part 0 (no declared type) not inspected: remote reference not fetched"},
+		{"anthropic document with a type", "/v1/messages", `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","media_type":"application/pdf","url":"https://cdn.example/a.pdf"}}]}]}`,
+			"document part 0 (application/pdf) not inspected: remote reference not fetched"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := e.Request(context.Background(), Meta{Path: c.path}, []byte(c.body))
+			if !slices.Contains(out.Reasons, c.want) {
+				t.Fatalf("reasons %q, want %q", out.Reasons, c.want)
 			}
 		})
 	}

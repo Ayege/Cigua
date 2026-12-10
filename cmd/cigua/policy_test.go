@@ -110,3 +110,11 @@ func TestPolicyTestThreshold(t *testing.T) {
 		})
 	}
 }
+
+// B401: the help names --policy-dir's argument DIR, as cigua scan does, not
+// the flag package's generic "value".
+func TestPolicyTestHelpNamesTheDirectory(t *testing.T) {
+	if _, out := runCLI(t, "policy", "test", "-h"); !strings.Contains(out, "-policy-dir DIR") {
+		t.Fatalf("help does not name DIR:\n%s", out)
+	}
+}

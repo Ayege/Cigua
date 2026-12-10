@@ -397,11 +397,12 @@ class SuppressionRequest(_SuppressionRequestRequired, total=False):
 
 
 class _ToolCallRequestRequired(TypedDict):
-    agent: str
     tool: str
 
 
 class ToolCallRequest(_ToolCallRequestRequired, total=False):
+    # The agent the call is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused.
+    agent: str
     arguments: dict[str, Any]
     # Agent of parent_session (default the agent itself). The key must be allowed to act for it. Another agent's parent counts only under `sessionSource: client` or in a signed claim.
     parent_agent: str

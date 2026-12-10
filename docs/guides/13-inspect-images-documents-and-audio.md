@@ -321,7 +321,7 @@ inspect "$(jq -n '{model: "gpt-demo", messages: [{role: "user", content: [
 {
   "action": "flag",
   "reasons": [
-    "file part 0 (unknown type) not inspected: remote reference not fetched"
+    "image part 0 (no declared type) not inspected: remote reference not fetched"
   ],
   "detections": []
 }

@@ -134,7 +134,7 @@ var allow = domain.ActionAllow.String()
 // controlPhrases name the control that decided (ADR-0018).
 var controlPhrases = map[string]string{
 	domain.ControlFlow: "information-flow control", domain.ControlPolicy: "the AgentPolicy",
-	domain.ControlApproval: "a person's approval", domain.ControlDetector: "detectors",
+	domain.ControlApproval: "an approver", domain.ControlDetector: "detectors",
 }
 
 // stateOutcomes describe state changes; the actor, when known, is added.

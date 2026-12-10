@@ -795,7 +795,7 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
 
 | Variable | Meaning |
 |---|---|
-| `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for. `name=token@spiffe://trust.domain/agent#task` also binds the key to session `task` ([session identity](#session-identity)) |
+| `CIGUA_API_KEYS` | Comma-separated keys for applications: `token`, `name=token`, or `name=token@spiffe://trust.domain/agents/*` to limit the agent identities that key may act for. A key bound to one identity acts as it when a scan or a tool call names no agent (B401). `name=token@spiffe://trust.domain/agent#task` also binds the key to session `task` ([session identity](#session-identity)) |
 | `CIGUA_APPROVER_KEYS` | Keys (`name=token`) that may approve or deny pending tool calls, and grant or quarantine. The key's name is recorded as the approver. They cannot scan or act for an agent: `/v1/scan`, `/v1/scan/message` and `/v1/toolcall` answer 403 |
 
 - A token may appear only once across `CIGUA_API_KEYS`,

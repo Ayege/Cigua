@@ -90,7 +90,7 @@ contains '"image part 0 (image/png) not inspected: no extractor for image/png"'
 OUT="$(inspect "$(jq -n '{model: "gpt-demo", messages: [{role: "user", content: [
   {type: "text", text: "Describe this picture."}, {type: "image_url", image_url: {url: "https://images.example/cat.png"}}]}]}')")"; echo "$OUT"
 contains '"action": "flag"'
-contains '"file part 0 (unknown type) not inspected: remote reference not fetched"'
+contains '"image part 0 (no declared type) not inspected: remote reference not fetched"'
 
 step "8. when the extractor is down"
 kill "$EXTRACTOR"; wait "$EXTRACTOR" 2>/dev/null || true

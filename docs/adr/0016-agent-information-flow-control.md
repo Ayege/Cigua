@@ -102,7 +102,11 @@ the text above did not match the code.
    `POST /v1/scan` with `attributes.spiffe_id` outside the key's identity
    pattern gets 403, as `/v1/toolcall` and `/v1/scan/message` already did;
    a quarantined agent's scan is blocked. A key bound to one literal
-   identity scans as that identity when the caller names none.
+   identity scans as that identity when the caller names none, and
+   `/v1/toolcall` decides as it the same way (amended 2026-12-10, B401: the
+   key may act for no other identity, so the fallback grants nothing the
+   key could not name itself; a key bound to a pattern names no single
+   identity, so a call without an agent stays refused).
 
 Corrections to the decision text:
 

@@ -719,7 +719,7 @@ run Rego unit tests (bundle + --policy-dir) and report rule coverage
 | Flag | Default | Description |
 |---|---|---|
 | `-coverage` |  | also print the coverage of each policy file |
-| `-policy-dir value` |  | extra directory of .rego files and tests (repeatable) |
+| `-policy-dir DIR` |  | extra directory DIR of .rego files and tests (repeatable) |
 | `-threshold float` |  | fail when the policy lines covered are below this percentage (0 to 100) |
 
 ## cigua policy verify
