@@ -67,13 +67,11 @@ func windowBounds(body []byte) [][2]int {
 }
 
 // deadlineFactor is how many per-detector deadlines a body of n bytes gets:
-// one per window, up to maxDeadlineFactor (B233). A plugin that answers one
-// window within the deadline then finishes in time even when it answers the
-// windows one after another, as it does when short of CPU. One deadline per
-// windowParallel windows assumed four windows took as long as one, and a
-// 512 KiB document was blocked on a 2-vCPU runner (a failed window blocks
-// whatever the failure mode, T129). The longer wait costs time only when the
-// plugin is slow, and the cap bounds it.
+// one per window, up to maxDeadlineFactor (B233, ADR-0015 amendment). A
+// plugin that answers one window within the deadline then finishes in time
+// even when it answers the windows one after another, as it does when short
+// of CPU; a failed window blocks whatever the failure mode (T129). The
+// longer wait costs time only when the plugin is slow, and the cap bounds it.
 func deadlineFactor(n int) int {
 	if n <= WindowBytes {
 		return 1

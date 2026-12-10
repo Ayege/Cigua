@@ -133,11 +133,7 @@ func (h *health) allow(name string) bool {
 	if p == nil || p.state == stateHealthy {
 		return true
 	}
-	every := h.ProbeEvery
-	if every <= 0 {
-		every = 30 * time.Second
-	}
-	if now := h.clock(); now.Sub(p.lastProbe) >= every {
+	if now := h.clock(); now.Sub(p.lastProbe) >= h.probeEvery() {
 		p.lastProbe = now
 		return true
 	}
@@ -160,6 +156,13 @@ func (h *health) degradeAfter() int {
 		return 5
 	}
 	return h.DegradeAfter
+}
+
+func (h *health) probeEvery() time.Duration {
+	if h.ProbeEvery <= 0 {
+		return 30 * time.Second
+	}
+	return h.ProbeEvery
 }
 
 func (h *health) aliveWithin() time.Duration {

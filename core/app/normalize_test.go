@@ -312,7 +312,7 @@ func TestDefaultIgnorableTable(t *testing.T) {
 // script, folds to an ASCII letter, and each script folds some letter.
 // `make unicode-check` in CI compares the file with a fresh generation.
 func TestConfusablesTable(t *testing.T) {
-	if newerUnicode(unicode.Version, unicodeDataVersion) {
+	if domain.CompareVersions(unicode.Version, unicodeDataVersion) > 0 {
 		t.Fatalf("Go's unicode tables are Unicode %s, the generated tables %s: run go generate ./core/app with -version %s",
 			unicode.Version, unicodeDataVersion, unicode.Version)
 	}
@@ -343,38 +343,6 @@ func TestConfusablesTable(t *testing.T) {
 			t.Errorf("look-alike script %d folds no letter", i)
 		}
 	}
-}
-
-func TestNewerUnicode(t *testing.T) {
-	for _, c := range []struct {
-		goVer, table string
-		want         bool
-	}{
-		{"17.0.0", "17.0.0", false},
-		{"18.0.0", "17.0.0", true},
-		{"17.1.0", "17.0.0", true},
-		{"17.0.10", "17.0.9", true},
-		{"15.0.0", "17.0.0", false},
-		{"9.0.0", "17.0.0", false},
-	} {
-		if got := newerUnicode(c.goVer, c.table); got != c.want {
-			t.Errorf("newerUnicode(%s, %s) = %v", c.goVer, c.table, got)
-		}
-	}
-}
-
-// newerUnicode reports whether Unicode version a (major.minor.update) is
-// later than b.
-func newerUnicode(a, b string) bool {
-	as, bs := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range min(len(as), len(bs)) {
-		x, _ := strconv.Atoi(as[i])
-		y, _ := strconv.Atoi(bs[i])
-		if x != y {
-			return x > y
-		}
-	}
-	return len(as) > len(bs)
 }
 
 // cps builds a string from code points, so the tests below show which

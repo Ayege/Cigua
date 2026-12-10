@@ -171,21 +171,13 @@ shifted to offsets in the full text. Cigua Bench windows content the same
 way ([bench.md](bench.md)).
 
 **Deadline.** Each detector gets one `detectorTimeoutMs` per window, up to
-ten, for the whole body (`deadlineFactor`, B233). A window that fails blocks
-the body whatever the failure mode (T129), so size the timeout from the
-slowest plugin:
-
-- `detectorTimeoutMs` at least the time the plugin takes for one 64 KiB
-  window on the CPU it gets under load. Then it finishes in time even when
-  it answers the windows one after another. Coraza/CRS took 0.3 to 0.4 s a
-  window on one Apple M2 Pro core (2026-12-10); measure on your own nodes
-  ([operations.md](operations.md#large-documents)).
-- Content over ten windows (about 480 KiB) gets no more time, so the plugin
-  must answer windows side by side: give it more CPU, or give the routes
-  that carry such documents a profile with a longer `detectorTimeoutMs`.
-- A plugin that never answers holds a large body up to ten timeouts before
-  it is blocked. Keep that under the gateway's `ext_proc` message timeout
-  (30 s in the shipped configs), or the gateway fails the request first.
+ten, for the whole body (`deadlineFactor`, B233), so a plugin that answers
+one window within the timeout finishes in time even when it answers the
+windows one after another. A window that fails blocks the body whatever the
+failure mode (T129). Content over ten windows (about 480 KiB) gets no more
+time, and a plugin that never answers holds a large body for up to ten
+timeouts. How to size `detectorTimeoutMs` and the plugins' CPU for large
+documents: [operations.md](operations.md#large-documents).
 
 **Overlap.** Any span up to 16 KiB long is inside one window wherever it
 starts (`TestWindowBoundsContainEveryPayloadUpToTheOverlap`). The overlap
@@ -286,14 +278,11 @@ input.
 
 The invisible-character and look-alike tables are generated from Unicode
 17.0.0 data (`DerivedCoreProperties.txt` dated 2025-07-30 and UTS #39
-`confusables.txt` dated 2025-07-22, whose SHA-256 digests the generated file
-records) by `hack/unicodegen` (`go generate ./core/app`), which refuses a
-Unicode version other than Go's own. Two drift tests fail after a Go upgrade
-to a newer Unicode version: `TestDefaultIgnorableTable` derives the ignorable
-set from Go's Unicode tables and fails when they differ, and
-`TestConfusablesTable` fails on any newer version, because `confusables.txt`
-may have changed. CI's `make unicode-check` fails when the checked-in file
-is not what the pinned data generates (B219).
+`confusables.txt` dated 2025-07-22) by `hack/unicodegen`
+(`go generate ./core/app`). Drift tests fail after a Go upgrade to a newer
+Unicode version, and CI's `make unicode-check` fails when the checked-in
+file is not what the pinned data generates
+([hack/README.md](../hack/README.md), B219).
 
 Left alone on purpose: model names and versions (`gpt-4o`), quantities,
 hashes, UUIDs, emoji sequences, single Greek letters used as symbols, and
