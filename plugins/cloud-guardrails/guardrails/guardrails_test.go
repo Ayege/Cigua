@@ -257,6 +257,19 @@ func TestFromEnvIsOptIn(t *testing.T) {
 	}
 }
 
+// B427: AWS credentials too short for strict FIPS mode stop the plugin at
+// start; signing the first call used to panic.
+func TestBedrockRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
+	if !credtest.FIPSOnly(t) {
+		return
+	}
+	env := map[string]string{"CIGUA_CLOUD_GUARDRAILS": "bedrock", "CIGUA_BEDROCK_GUARDRAIL_ID": "g", "AWS_REGION": "eu-west-1",
+		"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "minio123"}
+	if _, err := FromEnv(func(k string) string { return env[k] }); err == nil || !strings.Contains(err.Error(), "FIPS 140-only") {
+		t.Fatalf("FromEnv: %v", err)
+	}
+}
+
 // B96: an operator lists the ids a Bedrock guardrail or a Model Armor
 // template checks. Describe declares only those, a backend with none of them
 // for the content is not called, and a finding outside the list fails the

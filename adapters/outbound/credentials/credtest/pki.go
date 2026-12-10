@@ -1,6 +1,6 @@
 // Package credtest holds fixtures for tests of credentials: throwaway
-// SPIFFE-style PKI for the credential broker, and an AWS secret. It is test
-// support only.
+// SPIFFE-style PKI for the credential broker, an AWS secret, and FIPSOnly to
+// run a test in strict FIPS 140 mode. It is test support only.
 package credtest
 
 import (

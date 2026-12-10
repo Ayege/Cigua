@@ -94,3 +94,19 @@ func TestVendorTargets(t *testing.T) {
 		t.Fatalf("cohere: %q %v", got, err)
 	}
 }
+
+// B427: an AWS secret too short for strict FIPS mode refuses the Bedrock
+// target before any probe; signing the first probe used to panic.
+func TestBedrockRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
+	if !credtest.FIPSOnly(t) {
+		return
+	}
+	b := Bedrock{Options: Options{BaseURL: "https://bedrock-runtime.eu-west-1.amazonaws.com", Model: "m"},
+		Creds: credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "minio123"}}
+	if err := b.Validate(); err == nil || !strings.Contains(err.Error(), "FIPS 140-only") {
+		t.Fatalf("Validate: %v", err)
+	}
+	if _, err := b.Send(context.Background(), []domain.Turn{{Role: "user", Content: "hi"}}); err == nil {
+		t.Fatal("Send signed with a secret strict FIPS mode refuses")
+	}
+}

@@ -104,6 +104,9 @@ func (t Bedrock) signing() (u, service, region string, err error) {
 	if len(missing) > 0 {
 		return "", "", "", fmt.Errorf("bedrock: AWS credentials are missing: set %s", strings.Join(missing, " and "))
 	}
+	if err := t.Creds.CheckSecret(); err != nil {
+		return "", "", "", fmt.Errorf("bedrock: %w", err)
+	}
 	return u, service, region, nil
 }
 
@@ -126,8 +129,8 @@ func (t Bedrock) Send(ctx context.Context, conv []domain.Turn) (string, error) {
 	if t.Now != nil {
 		now = t.Now
 	}
-	sign := func(req *http.Request, b []byte) {
-		credentials.SigV4{Region: region, Service: service}.Sign(req.Method, req.URL, req.Header, b, t.Creds, now())
+	sign := func(req *http.Request, b []byte) error {
+		return credentials.SigV4{Region: region, Service: service}.Sign(req.Method, req.URL, req.Header, b, t.Creds, now())
 	}
 	b, ok, err := t.postSigned(ctx, u, body, nil, sign)
 	if err != nil || !ok {
