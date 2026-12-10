@@ -290,7 +290,8 @@ downloaded to a temporary directory, scanned, and removed. The pinned
 reference (commit or manifest digest) is printed on stderr and used as the
 attestation subject. Findings, gate reasons and scan attestations name a file
 under the pinned reference (`hf://acme/fraud-model@<commit>/model.bin`), not
-the temporary directory.
+the temporary directory. Signing and verifying a model, with local files, is
+the tutorial [Sign and verify a model](guides/11-sign-and-verify-a-model.md).
 
 | Registry | Reference | Environment |
 |---|---|---|

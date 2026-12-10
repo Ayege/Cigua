@@ -5,6 +5,9 @@ filter, count and export them ([ADR-0028](adr/0028-findings-store-and-query.md),
 [ADR-0029](adr/0029-activity-log.md)). One query language serves the CLI,
 the Scan API, saved views and (later) the console and alert rules.
 
+Tutorial: [Search findings and decisions](guides/12-search-findings-and-decisions.md)
+runs a guard with a store and searches it step by step.
+
 ## Where the data lives
 
 | Deployment | Who writes | Who serves search |

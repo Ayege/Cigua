@@ -6,10 +6,10 @@ agents. Each guide covers one task, from start to finish, on your own machine.
 New to Cigua? Start with [Get started](01-getting-started.md). The guides
 after it stand alone, so you can jump to the one you need:
 
-- **You ship an LLM app:** guides 3 and 5.
-- **You build agents or MCP tools:** guides 4 and 9.
-- **You own CI or the supply chain:** guides 2, 6 and 9.
-- **You run a platform or security team:** guides 6, 7 and 8.
+- **You ship an LLM app:** guides 3, 5 and 13.
+- **You build agents or MCP tools:** guides 4, 9 and 13.
+- **You own CI or the supply chain:** guides 2, 6, 9 and 11.
+- **You run a platform or security team:** guides 6, 7, 8 and 12.
 - **You want to contribute:** guide 10, then the developer how-tos, guides 14 to 19.
 
 | # | Guide | You will | Time |
@@ -24,6 +24,9 @@ after it stand alone, so you can jump to the one you need:
 | 8 | [Produce compliance evidence](08-compliance-evidence.md) | Write a signed evidence report, system cards and a tamper-evident audit log | 15 min |
 | 9 | [Keep threat intel current](09-keep-threat-intel-current.md) | Refresh advisories, see the guard stop malicious, typosquatted and hallucinated installs, run offline and on a schedule | 15 min |
 | 10 | [Write a detector plugin](10-write-a-detector-plugin.md) | Add your own detection in Python, verify it, run it behind the guard and measure it with Bench | 30 min |
+| 11 | [Sign and verify a model](11-sign-and-verify-a-model.md) | Sign a model directory, verify it, and see a changed, added or removed file, an untrusted key and a forged signature fail as CG-SC-003 | 10 min |
+| 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min |
+| 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min |
 | 14 | [Write a detector plugin in Go](14-write-a-go-detector-plugin.md) | Build an IBAN detector in its own Go module, pass `cigua plugin verify`, redact with it behind the guard and unit-test it | 30 min |
 | 15 | [Add a detection id](15-add-a-detection-id.md) | Add a catalog entry, satisfy the catalog's mapping tests, add conformance samples and see it in `cigua catalog` and coverage | 20 min |
 | 16 | [Write a posture rule](16-write-a-posture-rule.md) | Write a Rego posture rule over the inventory, test both sides of it and see it fire with `cigua posture` | 20 min |
@@ -48,13 +51,13 @@ Every guide runs locally. You need:
   (cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
   ```
 
-  `make build` is enough for guides 1, 2, 6, 8 and 15 to 19. The others also use:
-  - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4 and 7);
+  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 19; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
+  - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4, 7, 12 and 13);
   - `mockllm` and `mockmcp`, small stand-ins for an LLM API and an MCP
     server, so you need no API keys (guides 3, 4, 5, 9, 10 and 14);
   - `coraza-detector`, the OWASP Coraza + Core Rule Set detector plugin
     (guide 3).
-- `jq` for guides 3, 4, 9 and 14, and [`uv`](https://docs.astral.sh/uv/) for guide 10.
+- `jq` for guides 3, 4, 9, 11, 12, 13 and 14, and [`uv`](https://docs.astral.sh/uv/) for guide 10.
 - For guide 18 (a release): maintainer rights, `helm` and `cosign`. Its
   test runs only the local steps: the chart rehearsal and the facts it cites.
 

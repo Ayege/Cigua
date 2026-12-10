@@ -106,6 +106,9 @@ nav:
       - guides/07-console.md
       - guides/08-compliance-evidence.md
       - guides/09-keep-threat-intel-current.md
+      - guides/11-sign-and-verify-a-model.md
+      - guides/12-search-findings-and-decisions.md
+      - guides/13-inspect-images-documents-and-audio.md
   - Contribute:
       - Write a detector plugin: guides/10-write-a-detector-plugin.md
       - Write a detector plugin in Go: guides/14-write-a-go-detector-plugin.md

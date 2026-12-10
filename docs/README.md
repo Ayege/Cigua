@@ -4,7 +4,7 @@
 |---|---|
 | [install.md](install.md) | Install Cigua: from source, with `go install`, on Kubernetes |
 | [faq.md](faq.md) | Frequently asked questions: what Cigua needs, what it sends, how good detection is, how it compares to other tools |
-| [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, write a detector plugin; developer how-tos: a Go detector plugin, a detection id, a posture rule, an LLM provider, a release, an ADR |
+| [guides/](guides/) | **Start here if you use Cigua.** Step-by-step, tested guides: get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, write a detector plugin, sign and verify a model, search findings and decisions, inspect images, documents and audio; developer how-tos: a Go detector plugin, a detection id, a posture rule, an LLM provider, a release, an ADR |
 | [reference/](reference/) | Generated references, drift-checked in `make ci`: CLI commands and flags, server flags, CRD fields, the detection catalog, Helm values, metrics |
 | [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, contracts, repo layout |
 | [c4-model.md](c4-model.md) | C4 model checked against the code: system context, containers (ports, protocols, keys, events), components of the engine and each binary, the decision path in code, dynamic views, deployment, trust boundaries |
