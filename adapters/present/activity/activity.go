@@ -192,6 +192,28 @@ func RenderDecisions(fs *app.FieldSet[domain.DecisionEvent], recs []domain.Decis
 	return renderColumns(fs, recs, format, cols)
 }
 
+// facetCount is a facet count on the wire: lower-case keys, as every other
+// reply has (B131).
+type facetCount struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// Facets renders facet counts as the /v1/facets reply,
+// {facets: {field: [{value, count}]}}, with [] for a field with no values.
+// The Scan API and cigua --facets both render through it (B397).
+func Facets(in map[string][]domain.FacetCount) map[string]any {
+	out := make(map[string][]facetCount, len(in))
+	for field, counts := range in {
+		cs := make([]facetCount, 0, len(counts))
+		for _, c := range counts {
+			cs = append(cs, facetCount(c))
+		}
+		out[field] = cs
+	}
+	return map[string]any{"facets": out}
+}
+
 // ErrUsage reports an unsupported output format or an unknown column.
 var ErrUsage = errors.New("unsupported format or column")
 

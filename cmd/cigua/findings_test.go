@@ -87,7 +87,18 @@ func TestFindingsCLIEqualsAPI(t *testing.T) {
 	if code, _ := runCLI(t, "findings", "--store", dir, "bogus:x"); code == 0 {
 		t.Fatal("an unknown field must fail")
 	}
-	if code, out := runCLI(t, "decisions", "--store", dir, "--facets", "control"); code != 0 || !strings.Contains(out, `"flow"`) {
-		t.Fatalf("facets: %d %s", code, out)
+	// B397: local facets render through the /v1/facets presenter, with the
+	// same default of 10 values per field (uid has 60).
+	for _, c := range []struct{ collection, fields, query string }{
+		{"findings", "severity,detection,uid", "tool:send_email"},
+		{"decisions", "control", "since:24h"},
+	} {
+		code, local := runCLI(t, c.collection, "--store", dir, "--facets", c.fields, c.query)
+		if code != 0 || !strings.Contains(local, `"facets"`) {
+			t.Fatalf("%s facets: %d %s", c.collection, code, local)
+		}
+		if code, remote := runCLI(t, c.collection, "--api", srv.URL, "--facets", c.fields, c.query); code != 0 || local != remote {
+			t.Fatalf("%s facets: CLI and API differ (exit %d):\nCLI:\n%s\nAPI:\n%s", c.collection, code, local, remote)
+		}
 	}
 }

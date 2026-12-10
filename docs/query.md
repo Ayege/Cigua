@@ -150,6 +150,9 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
   (`cigua decisions --format explain 'kind:tool_call action:require_approval since:1h'`).
 - **Remote mode** renders on the server through the same presenters, so
   local and remote output are identical.
+- **Facets:** `--facets` prints the `/v1/facets` reply in both modes,
+  `{"facets": {field: [{"value", "count"}]}}` with the 10 most frequent
+  values per field (B397).
 - **API key:** set it in `CIGUA_QUERY_KEY`.
 
 ## Scan API

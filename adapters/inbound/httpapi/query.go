@@ -169,7 +169,7 @@ func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
 	fields := commalist.Split(r.URL.Query().Get("fields"))
 	top, _ := strconv.Atoi(r.URL.Query().Get("top"))
 	if top <= 0 {
-		top = 10
+		top = app.DefaultFacetTop
 	}
 	var out map[string][]domain.FacetCount
 	var err error
@@ -185,27 +185,7 @@ func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
 		queryError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"facets": facetsJSON(out)})
-}
-
-// facetJSON is a facet count on the wire: lower-case keys, as every other
-// reply has (B131).
-type facetJSON struct {
-	Value string `json:"value"`
-	Count int    `json:"count"`
-}
-
-// facetsJSON renders facet counts, with [] for a field with no values.
-func facetsJSON(in map[string][]domain.FacetCount) map[string][]facetJSON {
-	out := make(map[string][]facetJSON, len(in))
-	for field, counts := range in {
-		cs := make([]facetJSON, 0, len(counts))
-		for _, c := range counts {
-			cs = append(cs, facetJSON(c))
-		}
-		out[field] = cs
-	}
-	return out
+	writeJSON(w, http.StatusOK, activity.Facets(out))
 }
 
 func facetsOf[T any](r *http.Request, q *QueryAPI, fs *app.FieldSet[T], st ports.RecordStore[T], fields []string, top int) (map[string][]domain.FacetCount, error) {
