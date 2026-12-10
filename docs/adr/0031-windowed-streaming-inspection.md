@@ -93,3 +93,18 @@ Constraints:
   The guard already removes `accept-encoding` so upstreams send identity.
 - Trailers are not used to end the stream. The final pass runs on the chunk
   marked end-of-stream, which is how LLM SSE replies end.
+
+## Amendment (2026-12-10): streams and limits
+
+- **Event ends and look-back (B68).** `Stream.Write` looked for event
+  boundaries in all pending bytes on every chunk, so one large event sent
+  in small chunks cost time quadratic in its size: 345 ms for a 1 MiB
+  event in 1 KiB chunks (`BenchmarkStreamLargeEvent`, Apple M2 Pro,
+  go1.27.4). Event ends are now found as the bytes arrive, each byte read
+  once (`sseFramer`): 1.8 ms. A CR at the end of a chunk is a line end
+  only once the next byte shows whether a LF belongs to it, so a window
+  never ends between the two. The look-back of decision 3 is the newest
+  released events, whole, up to 512 bytes, found from the same event ends;
+  it was the last 512 bytes cut after the first `\n\n`, which a stream
+  whose lines end with a bare CR does not have, so it began inside an
+  event. Tests: `TestSSEFramer`, `TestStreamLookBackStartsAtAnEvent`.
