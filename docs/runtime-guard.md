@@ -402,8 +402,11 @@ spec:
 - **windowed** releases complete SSE events once they pass inspection,
   always holding back the newest window: text is released only after the
   window that follows it was inspected with it, so an attack shorter than
-  `windowBytes` is caught before any part of it is released. The last 512
-  bytes already released are inspected again as context. A block ends
+  `windowBytes` is caught before any part of it is released. The newest
+  released events, whole, up to 512 bytes, are inspected again as
+  context. Event ends are found as the bytes arrive, each byte read once,
+  so one large event sent in small chunks costs time linear in its size
+  (B68). A block ends
   the stream with the protocol's error event (Chat Completions `error` then
   `[DONE]`, Anthropic `event: error`, Open Responses `event: error`), and
   later chunks are dropped. Tool-call fragments and redactions hold the rest

@@ -169,7 +169,7 @@ Closed on 2026-12-06 (medium fixes):
   `TestMCPTextReplyIsAToolResult`.
 - **§4, streams (B145, B146):** SSE lines end at CRLF, LF or a bare CR and a
   leading BOM is stripped, in the parser and in the windowed boundary
-  finder (`TestLastEventEnd`). A JSON document labelled `text/event-stream`
+  finder (`TestSSEFramer`). A JSON document labelled `text/event-stream`
   with no events is read as a document.
 - **§4 and §1, tool-call shapes (B147):** Chat `custom` calls, streamed or
   not, are authorized by name. `local_shell_call`, `shell_call`,

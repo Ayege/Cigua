@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -78,8 +79,14 @@ type Stream struct {
 	contentType string
 	window      int
 
-	pending  []byte // received, not released
-	released []byte // tail of released bytes (look-back)
+	pending []byte // received, not released
+	base    int    // stream offset of pending[0]
+	events  sseFramer
+	// released is the look-back: the newest released events, whole, at
+	// most StreamLookback bytes. tailEnds are the stream offsets where its
+	// events end.
+	released []byte
+	tailEnds []int
 	all      []byte // every received byte, for the final pass (at most Decode.MaxBytes)
 	state    streamState
 }
@@ -129,14 +136,17 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	// Inspect every complete event, but release only those followed by at
 	// least one window of newer events (hold-back): an attack shorter than
 	// the window is seen whole before any of it is released.
-	cut := lastEventEnd(s.pending)
-	if cut < 2*s.window {
+	s.events.feed(chunk)
+	ends := s.events.ends
+	if len(ends) == 0 || ends[len(ends)-1]-s.base < 2*s.window {
 		return StreamChunk{}
 	}
-	rel := lastEventEnd(s.pending[:cut-s.window])
-	if rel == 0 {
+	cut := ends[len(ends)-1] - s.base
+	n := sort.SearchInts(ends, s.base+cut-s.window+1) // the events that end a window before cut
+	if n == 0 {
 		return StreamChunk{}
 	}
+	rel := ends[n-1] - s.base
 	ctxBytes := append(append([]byte(nil), s.released...), s.pending[:cut]...)
 	p, err := parseStream(s.format, sseEvents(ctxBytes))
 	if err != nil {
@@ -165,15 +175,27 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	}
 	body := append([]byte(nil), s.pending[:rel]...)
 	s.pending = append([]byte(nil), s.pending[rel:]...)
-	s.released = append(s.released, body...)
-	if n := len(s.released); n > StreamLookback {
-		tail := s.released[n-StreamLookback:]
-		if i := bytes.Index(tail, []byte("\n\n")); i >= 0 {
-			tail = tail[i+2:] // start at an event boundary
-		}
-		s.released = append([]byte(nil), tail...)
-	}
+	s.lookBack(body, ends[:n])
+	s.base += rel
+	s.events.ends = ends[n:]
 	return StreamChunk{Body: body, Outcome: &out}
+}
+
+// lookBack adds released events that end at the stream offsets ends to the
+// look-back, and keeps the newest of them, whole, within StreamLookback
+// bytes: the look-back starts at an event boundary.
+func (s *Stream) lookBack(body []byte, ends []int) {
+	end := s.base + len(body)
+	start := end - len(s.released) - len(body) // stream offset of released[0]
+	s.released = append(s.released, body...)
+	s.tailEnds = append(s.tailEnds, ends...)
+	from, k := start, 0
+	for end-from > StreamLookback && k < len(s.tailEnds) {
+		from = s.tailEnds[k]
+		k++
+	}
+	s.released = append([]byte(nil), s.released[from-start:]...)
+	s.tailEnds = s.tailEnds[k:]
 }
 
 // finish runs the final pass over the whole stream and releases what is
@@ -204,26 +226,49 @@ func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
 	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
 }
 
-// lastEventEnd returns the length of the prefix of b made of complete SSE
-// events (ending with a blank line), or 0. A line ends with CRLF, LF or a
-// bare CR (WHATWG), as in sseLines.
-func lastEventEnd(b []byte) int {
-	end, lineStart := 0, 0
-	for i := 0; i < len(b); i++ {
-		if b[i] != '\n' && b[i] != '\r' {
-			continue
+// sseFramer finds where complete SSE events end as a stream arrives,
+// reading each byte once (B68: scanning all pending bytes for every chunk
+// cost time quadratic in the size of one event). Offsets count from the
+// start of the stream. A line ends with CRLF, LF or a bare CR (WHATWG), as
+// in sseLines, and an empty line ends an event. A CR is a line end only
+// once the next byte shows whether a LF belongs to it, so an event never
+// ends between the two.
+type sseFramer struct {
+	read      int   // stream offset of the next byte
+	lineStart int   // stream offset where the current line starts
+	cr        bool  // the last byte read was a CR
+	ends      []int // stream offsets just past each complete event, ascending
+}
+
+// feed reads the next bytes of the stream.
+func (f *sseFramer) feed(chunk []byte) {
+	for _, c := range chunk {
+		at := f.read
+		f.read++
+		if f.cr {
+			f.cr = false
+			if c == '\n' {
+				f.lineEnd(at-1, at+1) // CRLF
+				continue
+			}
+			f.lineEnd(at-1, at) // a bare CR
 		}
-		next := i + 1
-		if b[i] == '\r' && next < len(b) && b[next] == '\n' {
-			next++
+		switch c {
+		case '\r':
+			f.cr = true
+		case '\n':
+			f.lineEnd(at, at+1)
 		}
-		if i == lineStart { // an empty line ends an event
-			end = next
-		}
-		lineStart = next
-		i = next - 1
 	}
-	return end
+}
+
+// lineEnd ends the current line: its line end starts at term, and the next
+// line starts at next.
+func (f *sseFramer) lineEnd(term, next int) {
+	if term == f.lineStart {
+		f.ends = append(f.ends, next) // an empty line ends an event
+	}
+	f.lineStart = next
 }
 
 // streamError renders a block as the error event of the stream's protocol,

@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -171,13 +172,43 @@ func TestStreamWindowedSelection(t *testing.T) {
 	}
 }
 
-func TestLastEventEnd(t *testing.T) {
-	for in, want := range map[string]int{"": 0, "data: a": 0, "data: a\n\n": 9, "data: a\n\ndata: b": 9, "data: a\r\n\r\ndata": 11,
+// TestSSEFramer: the framer finds the same event ends whether the stream
+// arrives whole or one byte at a time (B68).
+func TestSSEFramer(t *testing.T) {
+	for in, want := range map[string][]int{"": nil, "data: a": nil, "data: a\n\n": {9}, "data: a\n\ndata: b": {9}, "data: a\r\n\r\ndata": {11},
 		// B145: WHATWG line ends are CRLF, LF or a bare CR, in any mix.
-		"data: a\r\rdata": 9, "data: a\n\r\ndata": 10, "data: a\r\n\ndata": 10} {
-		if got := lastEventEnd([]byte(in)); got != want {
-			t.Errorf("lastEventEnd(%q) = %d, want %d", in, got, want)
+		"data: a\r\rdata": {9}, "data: a\n\r\ndata": {10}, "data: a\r\n\ndata": {10},
+		"data: a\n\ndata: b\r\rdata: c\r\n\r\n": {9, 18, 29},
+		// A CR at the end may be the start of a CRLF: no end until the next byte.
+		"data: a\n\r": nil, "data: a\r\n\r": nil} {
+		whole, bytewise := sseFramer{}, sseFramer{}
+		whole.feed([]byte(in))
+		for i := range len(in) {
+			bytewise.feed([]byte{in[i]})
 		}
+		if !slices.Equal(whole.ends, want) || !slices.Equal(bytewise.ends, want) {
+			t.Errorf("%q: ends %v whole, %v byte by byte, want %v", in, whole.ends, bytewise.ends, want)
+		}
+	}
+}
+
+// The look-back is whole events within StreamLookback bytes, also when
+// lines end with a bare CR (B68).
+func TestStreamLookBackStartsAtAnEvent(t *testing.T) {
+	e := windowedEngine(t)
+	var body strings.Builder
+	for i := range 60 {
+		body.WriteString(strings.ReplaceAll(chatDelta(strings.Repeat("word ", i%7+1)), "\n", "\r"))
+	}
+	s := e.NewStream(Meta{Route: "r"}, FormatChatCompletions, "text/event-stream")
+	for i := 0; i < body.Len(); i += 50 {
+		s.Write(context.Background(), []byte(body.String()[i:min(i+50, body.Len())]), false)
+		if len(s.released) > StreamLookback || len(s.released) > 0 && (!strings.HasPrefix(string(s.released), "data: ") || !strings.HasSuffix(string(s.released), "\r\r")) {
+			t.Fatalf("look-back is not whole events within %d bytes: %q", StreamLookback, s.released)
+		}
+	}
+	if len(s.released) == 0 {
+		t.Fatal("nothing was released")
 	}
 }
 
@@ -258,5 +289,20 @@ func TestStreamWindowedOversizeIsRefused(t *testing.T) {
 				t.Fatal("chunks after the refusal must be dropped")
 			}
 		})
+	}
+}
+
+// BenchmarkStreamLargeEvent writes one 1 MiB SSE event in 1 KiB chunks
+// (B68): finding where events end must not read the pending bytes again
+// for every chunk.
+func BenchmarkStreamLargeEvent(b *testing.B) {
+	e, _ := newEngine(b)
+	event := []byte(chatDelta(strings.Repeat("a", 1<<20)))
+	b.ReportAllocs()
+	for b.Loop() {
+		s := e.NewStream(Meta{Route: "r"}, FormatChatCompletions, "text/event-stream")
+		for i := 0; i < len(event); i += 1024 {
+			s.Write(context.Background(), event[i:min(i+1024, len(event))], false)
+		}
 	}
 }
