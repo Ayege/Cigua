@@ -62,6 +62,8 @@ Closed on 2026-12-09 (scanners and flow control): B333 one launch reader for the
 
 Closed on 2026-12-10 (operator optional watches): B359 the operator runs without Kyverno, and a ScanPolicy that nothing enforces reports `KyvernoNotInstalled` instead of Ready (T230, T231); B358 watches on optional CRDs start from Reconcile, so Argo or Kyverno installed later is watched without a restart. New: B382 to B386.
 
+Closed on 2026-12-10 (CI and test tooling): B132 TypeScript and Python client tests in CI on the minimum and current runtimes; B254 core coverage floor 92% with behaviour tests; B295 Rego coverage gate in `make policy-test` and CI; B296 perf gate for gRPC plugins and guard overhead as same-run ratios (T226); B332 launcher and tokenizer-template cases in the scanner corpus. New: B387 to B394.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -108,7 +110,6 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B33 | Framework, registry and cloud gaps left after Phase 11 | AG2 1.x (`Agent`, `Middleware`) has no hook; Semantic Kernel streamed results are not inspected; goose was not run. OCI layers are not unpacked (KitOps ModelKits, modelcar images), docker credential helpers and HTTP proxies are not supported, MLflow aliases and artifact stores outside the tracking-server proxy are refused. `custodian validate` was not run on the Azure, GCP and two new AWS policies; Vertex AI Agent Engine and Vector Search have no Custodian resource type; IAM excessive-permission checks exist for GCP only | An AG2 1.x middleware hook; tar extraction behind the fetch limits; a credential-helper adapter; run `custodian validate` in CI when the tool is available; AWS and Azure IAM checks |
 | B34 | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
 
-| B132 | The generated clients are not tested in CI beyond Go | `make ci` checks that the clients are not stale and runs the Go client's tests; the TypeScript and Python client tests ran locally only (Node 26, Python 3.13; the package minimum is 3.10) | Add both to the CI workflow |
 
 | B134 | Console guide and README images show old counts and pages | `docs/assets/guides/07-overview.png` and `07-detectors.png` show 56 detection ids and 28 not measured; the catalog has 64 since `CG-POS-028` (36 not measured). The console UI/UX work of 2026-12-07 also added pages and cards no image shows: the agent page's Protection and risks cards, route risks, the record page's Why card, shadow plugins, trends. The guide text and its test are updated | Re-render the guide 07 images and `docs/assets/console-*.png` from the guide's console run (headless Chrome, as for B39) |
 
@@ -357,7 +358,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Item | Gap | Next step |
 |---|---|---|---|
-| B254 | Core test coverage is below its target | `COVER_CORE ?= 88` in the Makefile against a 90% target (adapters meet 75%) | Raise the floor as tests land; keep the target in `hack/coverage-gate.sh` only |
 | B255 | Scorecards have no throughput, memory or cost | `domain.Scorecard` holds latency, F1/FPR, mutations and languages | Add the three fields to `domain.Scorecard` and `cigua bench run` |
 | B256 | Guard lift is not measured | Red-team attack success with and without the guard is measured only through AgentDojo `--no-guard` | Run the built-in probes against the mock LLM directly and through the local guard; report the difference |
 | B257 | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
@@ -371,7 +371,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Item | Gap | Next step |
 |---|---|---|---|
-| B332 | The scanner bench corpus lacks the new evasion cases | `hack/bench/scanner_corpus.py` has no tokenizer `chat_template`, `npm exec` or `-EncodedCommand` samples, so the scanner scorecard does not measure B224 or B264 | Add the cases and refresh the scanner scorecard |
 | B373 | PRIORITY: the package guard reads package runners with its own table | `ParseInstalls` (core/app/pkgguard.go) finds no package in `pnpm dlx X`, `yarn dlx X`, `npm exec X`, `bun x X`, `bunx X` or `uv tool run X`, so CG-CODE-002/003 never see them; and it misreads `npx --package=evil run-it` as `run-it` and `uvx --with helper evil` as `helper`. The scanner and inventory use `core/app.Launches` since B333 | Read the runner subcommands and value flags from `packageRunners` and `managerRunners` (it needs byte spans, so it cannot call `Launches` directly), with the cases above as tests |
 | B374 | Flow writes made by commands other than redirect and tee | `curl -o`, `wget -O`, the `cp`/`mv` destination, `dd of=`, `Out-File`, `Set-Content` and `python -c 'open().write'` do not mark a file | A table of write flags per command in `core/app/shellwrites.go` |
 | B375 | IPv4 hosts that need IDNA, or have no scheme | Fullwidth digits are not mapped, so such a host is off the allowlist but not a bare IP to the package guard; `127.1/x` without a scheme is not read as a host | Map fullwidth ASCII before `ipv4Host`; read scheme-less shorthand only with a port or path |
@@ -425,5 +424,11 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B292 | The docs site is not versioned per release | `mkdocs.yml` has no versioning | Add versioning (for example mike) to the docs workflow |
 | B293 | No generated references | Only `api/openapi.yaml` is generated and drift-checked; the CLI, CRD, proto, Helm values, catalog and metrics references are hand-written or missing | Generate them and drift-check them in `make ci` |
 | B294 | Developer how-tos are missing | Only guide 10 (a Python plugin) and CONTRIBUTING exist; nothing for a Go plugin, a vendor adapter, a wire format, a detection id, posture rules, the release or the ADR process | Write them as guides |
-| B295 | OPA rule coverage is not gated | `make policy-test` runs the tests without coverage | Add `opa test --coverage` with a threshold |
-| B296 | No performance gate for gRPC plugins or guard overhead | Only the per-detector p95 gate (`policies/rego/cigua/bench.rego`) | Add ghz runs and a guard p95-overhead check |
+| B387 | CI check names changed with the SDK matrices | The Python SDK job is now "Python SDK on 3.10" and "on 3.15", and the TypeScript SDK job is new; if branch protection requires "Python SDK", pull requests wait on it forever | Update the required status checks when this reaches GitHub |
+| B388 | The guard's local store serializes requests | With `StoreDir` set, about 6 ms per request and a p50 of 39 ms with 8 callers, so throughput collapses under load | Profile the store path, then add a StoreDir workload to `hack/perfgate` |
+| B389 | Coverage floors leave regressions unnoticed | The adapters floor is 75% against a measured 88.0%, and the core gate counts `core/ports/fakes`, which moves the figure | Raise `COVER_ADAPTERS` to 87 and measure core with `-coverpkg` over core/app, core/domain and core/ports only |
+| B390 | Dependabot does not cover npm | `sdk/typescript` (new lockfile) and `console/backstage-plugin-cigua` get no dependency update PRs | Add npm ecosystem entries to `.github/dependabot.yml` |
+| B391 | The TypeScript client is untested on Deno, Bun and browsers | docs/compatibility.md lists them as untested | Add Deno and Bun smoke jobs if those runtimes matter to users |
+| B392 | The perf gate has about 2x headroom for the guard | The guard ratio rises under host load (13x to 22x at load averages of 42 to 54 on 10 CPUs, against a limit of 25x) | Watch the CI figures; if one flakes, raise `-rounds` first, then gate the guard on p50 |
+| B393 | Three readiness polls for plugins | `hack/perfgate` `ready()`, `cmd/cigua/wire_bench_guard.go` `waitReady` and `internal/wiring/chaos_test.go` each wait for plugins their own way | One readiness helper on `wiring.Guard` used by all three |
+| B394 | `cigua policy test` PASS lines end in a space | Cosmetic, but it affects golden outputs | Trim it |
