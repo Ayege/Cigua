@@ -79,6 +79,11 @@ plugin tests and the chart checks.
   [cut a release](docs/guides/18-cut-a-release.md).
 - End to end: the suites in `hack/e2e/` (some need Docker and kind); what
   each one proves is in [docs/test-suites.md](docs/test-suites.md).
+- Timing: CI runs on loaded 2-vCPU runners, so a test must not depend on how
+  fast the machine is. Run deadlines on `testing/synctest`'s fake clock,
+  move an injected clock instead of waiting for a schedule
+  (`GRPCDetectors.SetClock`), and check a complexity bound as growth across
+  input sizes, not as a fixed time (B240).
 - Shared helpers: before writing a small helper, check the standard library
   (`cmp.Or`, `slices.Contains`, `strings.Cut`) and `internal/` first. A helper
   two packages need goes in one place, not in both.

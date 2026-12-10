@@ -13,6 +13,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -91,8 +92,10 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer g.Close()
-	ready, _ := g.Detectors.(interface{ Ready() bool })
-	for deadline := time.Now().Add(15 * time.Second); ready != nil && !ready.Ready() && time.Now().Before(deadline); {
+	dets := g.Detectors.(*pluginrt.GRPCDetectors)
+	clock := &skewClock{}
+	dets.SetClock(clock)
+	for deadline := time.Now().Add(15 * time.Second); !dets.Ready() && time.Now().Before(deadline); {
 		time.Sleep(100 * time.Millisecond)
 	}
 	prof := g.Engine.Profile("")
@@ -160,10 +163,14 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 	srv = serveChaos(t, addr, mode) // restart on the same address
 	restarted := time.Now()
 	defer func() { t.Logf("detection resumed %v after the restart", time.Since(restarted)) }()
-	// A degraded detector is probed once per ProbeEvery (30 s, ADR-0019), so
-	// recovery takes up to that long by design.
+	// A degraded detector is probed once per ProbeEvery (30 s, ADR-0019).
+	// Waiting for that on the wall clock failed under load (B240): a probe
+	// that came before gRPC had reconnected put the next one 30 s later.
+	// Each attempt moves the probe clock on by ProbeEvery, so every attempt
+	// is a probe, and the wait is only for the connection.
 	deadline := time.Now().Add(45 * time.Second)
 	for {
+		clock.skip(30 * time.Second)
 		v, _ := inspect(domain.DirectionPrompt)
 		if len(v.Detections) > 0 && len(v.FailedDetectors) == 0 {
 			break
@@ -171,6 +178,12 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("detection did not resume after the detector came back: %+v", v)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// skewClock is the wall clock plus a skew that skip moves on.
+type skewClock struct{ skew atomic.Int64 }
+
+func (c *skewClock) Now() time.Time       { return time.Now().Add(time.Duration(c.skew.Load())) }
+func (c *skewClock) skip(d time.Duration) { c.skew.Add(int64(d)) }

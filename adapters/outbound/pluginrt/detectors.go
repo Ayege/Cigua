@@ -130,6 +130,15 @@ func (g *GRPCDetectors) Ready() bool {
 	return true
 }
 
+// SetClock sets the clock that schedules probes of degraded plugins
+// (ADR-0019); the default is the system clock. A test moves it on to make
+// a probe due instead of waiting ProbeEvery.
+func (g *GRPCDetectors) SetClock(c ports.Clock) {
+	g.health.mu.Lock()
+	defer g.health.mu.Unlock()
+	g.health.now = c.Now
+}
+
 // Detectors implements ports.DetectorRunner.
 func (g *GRPCDetectors) Detectors() []ports.DetectorRef { return g.set.list() }
 

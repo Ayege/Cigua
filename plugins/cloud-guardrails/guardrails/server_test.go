@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/grpc"
@@ -202,20 +203,27 @@ func TestDetectNamesABackendThatMissedTheDeadline(t *testing.T) {
 	}
 }
 
+// The deadlines run on synctest's fake clock (B240): on a loaded machine the
+// backend's answer could reach the collector after the 8 ms between the
+// backends' deadline and the collection deadline, so the test failed though
+// the code was right. In the bubble each deadline fires only when every
+// goroutine is blocked, so the order is exact.
 func TestDetectKeepsWhatASlowBackendFoundBeforeTheDeadline(t *testing.T) {
-	slow := stub{"azure", []string{idInjection, idToxic}, func(ctx context.Context, _ Input) ([]*pluginv1.Detection, error) {
-		<-ctx.Done() // chunk 1 answered, chunk 2 did not
-		return []*pluginv1.Detection{det("azure", idInjection, 0.9, "attack")}, ctx.Err()
-	}}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	resp, err := (&logs{}).server(slow).Detect(ctx, promptReq("text"))
-	if err != nil || ids(resp.GetDetections())[idInjection] != 0.9 {
-		t.Fatalf("the partial result of a backend that ran out of time must be returned: %v %v", resp, err)
-	}
-	if ctx.Err() != nil {
-		t.Fatal("Detect answered after the caller's deadline")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		slow := stub{"azure", []string{idInjection, idToxic}, func(ctx context.Context, _ Input) ([]*pluginv1.Detection, error) {
+			<-ctx.Done() // chunk 1 answered, chunk 2 did not
+			return []*pluginv1.Detection{det("azure", idInjection, 0.9, "attack")}, ctx.Err()
+		}}
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		resp, err := (&logs{}).server(slow).Detect(ctx, promptReq("text"))
+		if err != nil || ids(resp.GetDetections())[idInjection] != 0.9 {
+			t.Fatalf("the partial result of a backend that ran out of time must be returned: %v %v", resp, err)
+		}
+		if ctx.Err() != nil {
+			t.Fatal("Detect answered after the caller's deadline")
+		}
+	})
 }
 
 func TestDetectDoesNotBlameBackendsWhenTheCallerCancels(t *testing.T) {
