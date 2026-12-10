@@ -25,6 +25,8 @@ stable proto, a compatibility matrix, chaos tests and FIPS build notes.
 - There is no conversion webhook, and so no certificate, Service or extra
   failure point. A webhook comes only with the first schema change that is
   not a pure addition. That will be the move to `v1`, if fields change.
+  ([ADR-0066](0066-v1-crds.md) plans `v1` with the same schema, so it needs
+  none, and designs the webhook for the first version that differs.)
 - controller-gen writes one version per Go package.
   `hack/crdversions` adds the deprecated copy. `TestChartCRDs` refuses a
   chart CRD that is not regenerated, or whose two schemas differ.

@@ -40,4 +40,5 @@ Versions (ADR-0038): Cigua writes and stores `v1beta1`. `v1alpha1` has the
 same schema and is still served (deprecated) and accepted by the loaders
 (`Accepted`). Only `v1beta1` is registered in the scheme, because
 controller-runtime refuses a type under two versions. The package keeps the
-name `v1alpha1` until the rename (B35).
+name `v1alpha1` until the rename (B35). `v1` is planned with the same schema
+and strategy None, after B35 ([ADR-0066](../docs/adr/0066-v1-crds.md)).

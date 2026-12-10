@@ -31,7 +31,7 @@ the OPA rows have run (locally); the cluster rows were checked statically
 
 | Surface | Version | Promise |
 |---|---|---|
-| CRDs | `cigua.dev/v1beta1` (stored); `v1alpha1` served, deprecated | A served version is removed only after two minor releases with a deprecation warning, never in a patch release. Both versions have the same schema today |
+| CRDs | `cigua.dev/v1beta1` (stored); `v1alpha1` served, deprecated | A served version is removed only after two minor releases with a deprecation warning, never in a patch release. Both versions have the same schema today. `v1` is planned with the same schema, minus `AgentPolicy.spec.profile`, which nothing reads ([ADR-0066](adr/0066-v1-crds.md)) |
 | Plugin contract | `cigua.plugin.v1` | Additive changes only; `buf breaking` against the base branch in CI (`make proto-breaking`). A breaking change becomes `v2`, and `v1` stays for two minor releases |
 | Scan API | `/v1/*` | Additive changes only. A refusal answers the status of its kind: 400 invalid, 403 forbidden (acting on yourself included), 404 not found, 409 conflict, 410 expired (ADR-0038 amendment, B314) |
 | CLI | flags and exit codes | A flag is renamed only with the old name kept, with a warning, for two minor releases |
