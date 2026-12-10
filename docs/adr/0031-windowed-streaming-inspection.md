@@ -108,3 +108,16 @@ Constraints:
   it was the last 512 bytes cut after the first `\n\n`, which a stream
   whose lines end with a bare CR does not have, so it began inside an
   event. Tests: `TestSSEFramer`, `TestStreamLookBackStartsAtAnEvent`.
+- **The event cap stays fixed (B65).** A reply of more than 131,072
+  events is refused, buffered or windowed. The cap is not a profile
+  setting: it bounds the guard's own work, which has a cost per event
+  (a decode, its allocations, a CRC check) whatever the event's size, and
+  a profile is chosen per route by whoever writes policy, not by whoever
+  sizes the guard. It is now written as what it is, the default reply
+  limit (8 MiB) in events of 64 bytes (`maxStreamEvents`). Every provider's
+  token event is larger with its envelope (an OpenAI chunk carries `id`,
+  `object`, `created` and `model`; a Bedrock frame has 16 bytes of framing
+  before its JSON), so a model stream reaches the byte limit first, and
+  only a stream of tiny or empty events reaches the cap. Empty events and
+  frames count: each is still read and dispatched, and a model does not
+  send 131,072 of them.
