@@ -5,6 +5,42 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (cloud guardrails, 2026-12-08)
+
+- The cloud-guardrails plugin reports only the checks that apply to each
+  request: no Prompt Shields or injection check on a response, and Bedrock
+  grounding only when a source is sent. A failed backend counts as covered
+  only when another backend checked the same ids for the same content
+  (T220). **Upgrade note:** a backend with nothing to check for a request is
+  no longer called (B96).
+- New `CIGUA_BEDROCK_DETECTIONS` and `CIGUA_MODEL_ARMOR_DETECTIONS` list what
+  the cloud configuration checks. Describe narrows to them, and a finding
+  outside the list fails the backend. CG-PI-002 is removed from the
+  plugin's index entry. **Upgrade note:** a Model Armor template that lacks
+  a filter now fails the backend unless the list leaves that filter out
+  (B96).
+- One trust rule for every backend, from provenance: third-party text
+  (untrusted provenance, tool results, any `part_kind`) is checked for
+  injection on every backend, even inside a system message, and a
+  provenance label wins over the role. Trusted system instructions no
+  longer give Model Armor or Bedrock prompt-attack or topic findings (T221)
+  (B97).
+- Model Armor and Bedrock input is sent in chunks within their documented
+  limits: 10,000 characters, or 5,000 for Bedrock with a grounding source.
+  Past 16 chunks, or when the service reports a skip, the backend fails. A
+  finding seen in overlapping chunks is reported once. Bedrock no longer
+  reports prompt injection on a response (T168) (B44).
+
+### Fixed (cloud guardrails, 2026-12-08)
+
+- One rate-limit circuit per quota: a throttled Azure Prompt Shields no
+  longer pauses text analysis (B98).
+- On shutdown the plugin keeps answering for `-drain-delay` (new, default
+  5s) after it reports NOT_SERVING, and health Watch streams end before the
+  graceful stop. `guardrails.Serve` takes a `Drain{Delay, Grace}`.
+  **Upgrade note:** keep `terminationGracePeriodSeconds` above
+  `-drain-delay` plus `-grace` (B99).
+
 ### Changed (breaking: Scan API refusal statuses, 2026-12-08)
 
 - Scan API refusals carry an error kind (invalid, forbidden, not found,
