@@ -806,25 +806,21 @@ func TestGrantBudgetSpansSessions(t *testing.T) {
 	call := func(session string) domain.ToolCall {
 		return domain.ToolCall{Agent: bot, Session: session, Server: "crm", Tool: "refund"}
 	}
-	spend := func(l *GrantLedger, pol domain.AgentPolicy, c domain.ToolCall) bool {
-		g, ok := l.Find(pol, c)
-		return ok && l.Use(context.Background(), g, c)
-	}
 	t.Run("policy grant", func(t *testing.T) {
 		l := &GrantLedger{Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
 		pol := domain.AgentPolicy{Grants: []domain.Grant{{ID: "p/refund", Tools: []domain.ToolRule{{Tool: "refund"}}, MaxCalls: 2}}}
-		if !spend(l, pol, call("s1")) || !spend(l, pol, call("s2")) {
+		if !spendGrant(l, pol, call("s1")) || !spendGrant(l, pol, call("s2")) {
 			t.Fatal("two calls fit a budget of 2")
 		}
-		if spend(l, pol, call("s3")) {
+		if spendGrant(l, pol, call("s3")) {
 			t.Fatal("a third session got a fresh budget: maxCalls counts per (grant, agent)")
 		}
-		if spend(l, pol, call("")) {
+		if spendGrant(l, pol, call("")) {
 			t.Fatal("a call without a session got a fresh budget")
 		}
 		other := call("s1")
 		other.Agent = "spiffe://a/other"
-		if !spend(l, pol, other) {
+		if !spendGrant(l, pol, other) {
 			t.Fatal("another agent under the same policy grant has its own budget")
 		}
 	})
@@ -833,20 +829,20 @@ func TestGrantBudgetSpansSessions(t *testing.T) {
 		if _, err := l.Create(domain.Grant{Agent: bot, Tools: []domain.ToolRule{{Tool: "refund"}}, TTL: time.Hour, MaxCalls: 1}, "alice"); err != nil {
 			t.Fatal(err)
 		}
-		if !spend(l, domain.AgentPolicy{}, call("s1")) {
+		if !spendGrant(l, domain.AgentPolicy{}, call("s1")) {
 			t.Fatal("the first call fits")
 		}
-		if spend(l, domain.AgentPolicy{}, call("s2")) {
+		if spendGrant(l, domain.AgentPolicy{}, call("s2")) {
 			t.Fatal("a new session reset the runtime grant's budget")
 		}
 	})
 	t.Run("session-bound grant", func(t *testing.T) {
 		l := &GrantLedger{Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
 		pol := domain.AgentPolicy{Grants: []domain.Grant{{ID: "p/task", Tools: []domain.ToolRule{{Tool: "refund"}}, MaxCalls: 1, Session: "s1"}}}
-		if !spend(l, pol, call("s1")) || spend(l, pol, call("s1")) {
+		if !spendGrant(l, pol, call("s1")) || spendGrant(l, pol, call("s1")) {
 			t.Fatal("a session-bound grant counts its session")
 		}
-		if spend(l, pol, call("s2")) {
+		if spendGrant(l, pol, call("s2")) {
 			t.Fatal("a session-bound grant covers its session only")
 		}
 	})

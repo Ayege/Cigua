@@ -283,6 +283,104 @@ func (a *Approvals) matching(keep func(domain.Approval) bool) []domain.Approval 
 	return domain.SortApprovals(out)
 }
 
+// PrunedApprovals is Approvals that also prunes (ports.ApprovalPruner), as
+// the real stores do. Sweeps counts the Prune calls.
+type PrunedApprovals struct {
+	Approvals
+	Sweeps int
+}
+
+func (a *PrunedApprovals) Prune(_ context.Context, drop func(domain.Approval) bool) (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.Sweeps++
+	n := 0
+	for id, x := range a.m {
+		if drop(x) {
+			delete(a.m, id)
+			n++
+		}
+	}
+	return n, nil
+}
+
+var _ ports.ApprovalPruner = (*PrunedApprovals)(nil)
+
+// Grants is an in-memory GrantStore: what guard replicas share. Use is
+// an atomic claim, as the real stores make it. Err, when set, fails every
+// call.
+type Grants struct {
+	mu     sync.Mutex
+	grants []domain.Grant
+	uses   map[ports.GrantUse]*grantUse
+	Err    error
+}
+
+type grantUse struct {
+	calls int
+	first time.Time
+}
+
+func (g *Grants) Create(_ context.Context, x domain.Grant) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return g.Err
+	}
+	g.grants = append(g.grants, x)
+	return nil
+}
+
+func (g *Grants) List(_ context.Context, now time.Time) ([]domain.Grant, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return nil, g.Err
+	}
+	var out []domain.Grant
+	for _, x := range g.grants {
+		if now.Before(x.ExpiresAt) {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+func (g *Grants) Use(_ context.Context, u ports.GrantUse, maxCalls int, ttl time.Duration, now time.Time) (bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return false, g.Err
+	}
+	c, ok := g.uses[u]
+	switch {
+	case !ok:
+		if g.uses == nil {
+			g.uses = map[ports.GrantUse]*grantUse{}
+		}
+		g.uses[u] = &grantUse{calls: 1, first: now}
+		return true, nil
+	case maxCalls > 0 && c.calls >= maxCalls, ttl > 0 && now.Sub(c.first) > ttl:
+		return false, nil
+	}
+	c.calls++
+	return true, nil
+}
+
+func (g *Grants) Uses(_ context.Context, u ports.GrantUse) (int, time.Time, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return 0, time.Time{}, g.Err
+	}
+	if c, ok := g.uses[u]; ok {
+		return c.calls, c.first, nil
+	}
+	return 0, time.Time{}, nil
+}
+
+var _ ports.GrantStore = (*Grants)(nil)
+
 // Scorecards is an in-memory ScorecardStore.
 type Scorecards struct {
 	mu    sync.Mutex

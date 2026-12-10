@@ -627,3 +627,66 @@ func TestCallHashUnencodable(t *testing.T) {
 		t.Fatalf("unencodable arguments collide: empty %s, %s, %s", empty, nan1, nan2)
 	}
 }
+
+// TestApprovalSweepKeepsDenialsForTheirTTL: finished approvals are pruned
+// once Retention has passed, at most one sweep a minute, but never before
+// the TTL: a denial pruned early would let a retry of the denied call ask a
+// human again instead of being refused (ErrApprovalDenied).
+func TestApprovalSweepKeepsDenialsForTheirTTL(t *testing.T) {
+	cases := []struct {
+		name             string
+		retention        time.Duration
+		keptAt, prunedAt time.Duration // after the denial
+	}{
+		{"retention shorter than the TTL", time.Minute, 30 * time.Minute, time.Hour},
+		{"default retention", 0, 2 * time.Hour, 24 * time.Hour},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			clock := &fakes.Clock{T: t0}
+			st := &fakes.PrunedApprovals{}
+			uc := &ApproveToolCalls{Store: st, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour, Retention: tc.retention}
+			call := domain.ToolCall{Agent: "spiffe://a/bot", Tool: "send_money", Arguments: map[string]any{"iban": "US13"}}
+			a, err := uc.Request(ctx, call, "needs approval")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := uc.Decide(ctx, a.ID, false, "alice", "not this payee"); err != nil {
+				t.Fatal(err)
+			}
+			// Listing sweeps; the denial is still within its TTL or retention.
+			clock.T = t0.Add(tc.keptAt)
+			if _, err := uc.List(ctx, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, kept, _ := st.Get(ctx, a.ID); !kept {
+				t.Fatal("the sweep pruned the denial early")
+			}
+			if tc.keptAt < time.Hour {
+				if _, err := uc.Request(ctx, call, ""); !errors.Is(err, ErrApprovalDenied) {
+					t.Fatalf("a retry within the TTL must stay denied: %v", err)
+				}
+			}
+			clock.T = t0.Add(tc.prunedAt)
+			if _, err := uc.List(ctx, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, kept, _ := st.Get(ctx, a.ID); kept {
+				t.Fatal("the denial outlived its retention")
+			}
+			// At most one sweep a minute.
+			sweeps := st.Sweeps
+			clock.T = clock.T.Add(30 * time.Second)
+			_, _ = uc.List(ctx, "", "")
+			if st.Sweeps != sweeps {
+				t.Fatal("swept twice within a minute")
+			}
+			clock.T = clock.T.Add(30 * time.Second)
+			_, _ = uc.List(ctx, "", "")
+			if st.Sweeps != sweeps+1 {
+				t.Fatal("no sweep a minute later")
+			}
+		})
+	}
+}
