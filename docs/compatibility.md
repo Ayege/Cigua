@@ -15,6 +15,8 @@ What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
 | SPIRE | chart spire 0.31.1 (SPIRE 1.16.0, 2026-11-05) and spire-crds 0.6.1, pinned in `phase17-containment.sh`. SPIRE 1.16.0 vendors cosign v3.1.4, so do not configure a workload attestor `sigstore` block (B176) | cluster e2e |
 | Argo Workflows, OPA, Istio | the versions pinned in the e2e suites | cluster e2e; ranges not yet tested (B36) |
 | Go (building from source) | the version in `go.mod` | CI |
+| Python SDK and Scan API client (`cigua-sdk`) | Python 3.10 or later (`requires-python`) | `python-sdk` job in `ci.yml`, on 3.10 and 3.15 |
+| TypeScript Scan API client (`@cigua/scan-api`) | Node 18 or later (`engines`); Deno, Bun and browsers untested | `typescript-sdk` job in `ci.yml`, on Node 18 and 26 |
 
 ## API stability
 

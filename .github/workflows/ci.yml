@@ -72,13 +72,34 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - run: hack/e2e/phase20-compliance.sh
 
+  # The SDK and its generated Scan API client (cigua_sdk.scanapi) on the
+  # package minimum (requires-python) and the newest CPython release.
   python-sdk:
-    name: Python SDK
+    name: Python SDK on ${{ matrix.python }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      - run: uv run --project sdk/python --extra dev pytest -q sdk/python/tests
+      - run: uv run --python ${{ matrix.python }} --project sdk/python --extra dev pytest -q sdk/python/tests
+
+  # The generated TypeScript Scan API client on its engines minimum and the
+  # current Node LTS.
+  typescript-sdk:
+    name: TypeScript client on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["18", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "${{ matrix.node }}"}
+      - run: cd sdk/typescript && npm ci --no-audit --no-fund && npm test
 
   plugins:
     name: plugins (Coraza module, pickle scanner)
