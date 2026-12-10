@@ -548,6 +548,20 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 // Current returns the currently active configuration bundle.
 func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
 
+// PolicyGrants returns the AgentPolicy grants in effect, by id, with the
+// session each names (empty: every session of the agent). The shared
+// state's collector keeps their counters and drops those of another
+// session (B237).
+func (g *Guard) PolicyGrants() map[string]string {
+	out := map[string]string{}
+	for _, p := range g.snap.Load().policies {
+		for _, gr := range p.Grants {
+			out[gr.ID] = gr.Session
+		}
+	}
+	return out
+}
+
 // BuiltinDetectors returns the built-in rules: exfiltration URLs
 // (CG-EXF-001), system-prompt leaks (CG-SPL-001), dangerous commands
 // (CG-CODE-001, CG-AG-006) and package installs (CG-CODE-002/003/004)

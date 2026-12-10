@@ -19,48 +19,50 @@ import (
 // sharedState builds the state backend (ADR-0027). "kubernetes" keeps
 // approvals, runtime grants and runtime quarantines in cigua.dev resources:
 // a namespace-scoped watch cache serves the hot path, compare-and-swap reads
-// go straight to the API server.
-func sharedState(ctx context.Context, backend, namespace string) (*wiring.SharedState, error) {
+// go straight to the API server. The store is returned for collect.
+func sharedState(ctx context.Context, backend, namespace string) (*wiring.SharedState, *kubestate.Store, error) {
 	switch backend {
 	case "", "memory":
-		return nil, nil
+		return nil, nil, nil
 	case "kubernetes":
 	default:
-		return nil, fmt.Errorf("unknown --state %q (memory | kubernetes)", backend)
+		return nil, nil, fmt.Errorf("unknown --state %q (memory | kubernetes)", backend)
 	}
 	if namespace == "" {
-		return nil, errors.New("--state=kubernetes needs --state-namespace or POD_NAMESPACE")
+		return nil, nil, errors.New("--state=kubernetes needs --state-namespace or POD_NAMESPACE")
 	}
 	cfg, err := ctrl.GetConfig()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s := runtime.NewScheme()
 	if err := v1alpha1.AddToScheme(s); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cl, err := cluster.New(cfg, func(o *cluster.Options) {
 		o.Scheme = s
 		o.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	go func() { _ = cl.Start(ctx) }()
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if !cl.GetCache().WaitForCacheSync(sctx) {
-		return nil, errors.New("shared state: cache did not sync")
+		return nil, nil, errors.New("shared state: cache did not sync")
 	}
 	st := &kubestate.Store{Client: cl.GetClient(), Direct: cl.GetAPIReader(), Namespace: namespace}
-	go collect(ctx, st)
-	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore()}, nil
+	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore()}, st, nil
 }
 
-// collect removes expired grant objects every 10 minutes (one hour of grace),
-// so AgentGrant and GrantUsage objects don't accumulate. ToolApprovals are
-// pruned by the approval use case after its retention (kubestate.Prune, B86).
-func collect(ctx context.Context, st *kubestate.Store) {
+// collect removes grant objects that can never matter again every 10
+// minutes (one hour of grace), so AgentGrant and GrantUsage objects don't
+// accumulate: expired grants, and counters that no grant in effect reads
+// (policyGrants are the AgentPolicy grants this replica loaded, B237).
+// ToolApprovals are pruned by the approval use case after its retention
+// (kubestate.Prune, B86).
+func collect(ctx context.Context, st *kubestate.Store, policyGrants func() map[string]string) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
 	for {
@@ -69,7 +71,7 @@ func collect(ctx context.Context, st *kubestate.Store) {
 			return
 		case now := <-t.C:
 			cctx, cancel := context.WithTimeout(ctx, time.Minute)
-			_, _ = st.Collect(cctx, now, time.Hour)
+			_, _ = st.Collect(cctx, now, time.Hour, policyGrants())
 			cancel()
 		}
 	}

@@ -157,7 +157,13 @@ the user's prompt.
 plus the grant's own session when it names one; the session of the call no
 longer counts. This holds for both the memory store and the kubestate
 store. The field docs (`Grant.maxCalls`, `AgentGrant.maxCalls`,
-`GrantUsage`) and `cigua agent grant --max-calls` say so.
+`GrantUsage`) and `cigua agent grant --max-calls` say so. The counters
+keyed by a call's session from before are never read again; the guards'
+shared-state collector deletes a counter whose session is not its grant's
+once its grant is in effect on that replica (B237, ADR-0027). If replicas
+briefly disagree about a policy grant's `session` during a rollout, a
+replica with the new policy can delete the counter the other one still
+uses, and that session's count starts again.
 
 **Residual risk.** Under `sessionSource: client`, decisions show
 `session_source: client`, and `cigua coverage` and the console's agent
