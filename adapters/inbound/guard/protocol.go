@@ -323,92 +323,198 @@ func arr(v any) []any { a, _ := v.([]any); return a }
 func ptrOf(v any) uintptr { return reflect.ValueOf(v).Pointer() }
 
 // hasDuplicateKeys reports whether any object in the JSON document repeats a
-// key. Parsers disagree on which value wins, so such a body is refused.
+// key, or has a key with a NUL. Parsers disagree on which value wins, so
+// such a body is refused. Keys compare as decoded, protocol keys under Go's
+// case folding (protocolKey). The bytes are read once, without a decoder,
+// since every stream event goes through here (B66): a key written without
+// escapes in ASCII is compared in place, any other is decoded first, and an
+// object keeps its keys in a list until it has more than dupListMax. A
+// typical event allocates nothing. On bytes that are not valid JSON it
+// reports the repeats it still finds; the decoder refuses such bytes anyway.
 func hasDuplicateKeys(body []byte) bool {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	type frame struct {
-		object  bool
-		keys    map[string]bool
-		wantKey bool
-	}
-	var stack []*frame
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return false // io.EOF, or malformed (reported by Unmarshal)
+	// The open objects and arrays, and the keys of the open objects,
+	// innermost last. Kept in local arrays until they grow past them.
+	var framesBuf [16]dupFrame
+	var keysBuf [32]dupKey
+	frames, keys := framesBuf[:0], keysBuf[:0]
+	for i := 0; i < len(body); i++ {
+		var top *dupFrame
+		if n := len(frames); n > 0 {
+			top = &frames[n-1]
 		}
-		top := (*frame)(nil)
-		if len(stack) > 0 {
-			top = stack[len(stack)-1]
-		}
-		if d, ok := tok.(json.Delim); ok {
-			switch d {
-			case '{':
-				if top != nil && top.object {
-					top.wantKey = true
+		switch c := body[i]; c {
+		case '{', '[':
+			frames = append(frames, dupFrame{object: c == '{', wantKey: c == '{', first: len(keys)})
+		case '}', ']':
+			if top != nil {
+				keys = keys[:top.first]
+				frames = frames[:len(frames)-1]
+			}
+		case ',':
+			if top != nil && top.object {
+				top.wantKey = true
+			}
+		case '"':
+			end, plain := stringEnd(body, i)
+			if end < 0 {
+				return false // cut short
+			}
+			if top != nil && top.object && top.wantKey {
+				k, ok := readKey(body[i:end+1], plain)
+				if !ok {
+					return false // a key that does not decode
 				}
-				stack = append(stack, &frame{object: true, keys: map[string]bool{}, wantKey: true})
-			case '[':
-				if top != nil && top.object {
-					top.wantKey = true
+				if bytes.IndexByte(k.raw, 0) >= 0 {
+					return true // "name\u0000": some parsers stop at NUL and read "name" (B148)
 				}
-				stack = append(stack, &frame{})
-			case '}', ']':
-				stack = stack[:len(stack)-1]
+				var dup bool
+				if keys, dup = top.add(keys, k); dup {
+					return true
+				}
+				top.wantKey = false
 			}
-			continue
-		}
-		if top == nil || !top.object {
-			continue
-		}
-		if top.wantKey {
-			k, _ := tok.(string)
-			if strings.IndexByte(k, 0) >= 0 {
-				return true // "name\u0000": some parsers stop at NUL and read "name" (B148)
-			}
-			k = foldProtocolKey(k)
-			if top.keys[k] {
-				return true
-			}
-			top.keys[k] = true
-			top.wantKey = false
-		} else {
-			top.wantKey = true
+			i = end
 		}
 	}
+	return false
 }
 
-// protocolKeys are field names that clients decode into structs. Go's
-// encoding/json matches them case-insensitively (also folding U+017F to s
-// and U+212A to k), with the last match winning, so a case variant of one
-// is a duplicate (B148). Other keys are compared exactly: user data may
-// hold both "id" and "ID".
-var protocolKeys = func() map[string]bool {
-	m := map[string]bool{}
+type dupFrame struct {
+	object, wantKey bool
+	first           int             // index in the key list of the object's first key
+	set             map[string]bool // the object's keys, once it has more than dupListMax
+}
+
+const dupListMax = 16
+
+// dupKey is a key as it compares: raw is the decoded key, and proto the
+// protocol key it folds to, or "".
+type dupKey struct {
+	raw   []byte
+	proto string
+}
+
+func (k dupKey) is(o dupKey) bool {
+	if k.proto != "" || o.proto != "" {
+		return k.proto == o.proto
+	}
+	return bytes.Equal(k.raw, o.raw)
+}
+
+func (k dupKey) String() string {
+	if k.proto != "" {
+		return k.proto
+	}
+	return string(k.raw)
+}
+
+// add records a key of the object f, whose keys are the list keys holds
+// from f.first, and reports whether the object already has it.
+func (f *dupFrame) add(keys []dupKey, k dupKey) ([]dupKey, bool) {
+	if f.set != nil {
+		s := k.String()
+		dup := f.set[s]
+		f.set[s] = true
+		return keys, dup
+	}
+	for _, o := range keys[f.first:] {
+		if o.is(k) {
+			return keys, true
+		}
+	}
+	keys = append(keys, k)
+	if len(keys)-f.first > dupListMax {
+		f.set = make(map[string]bool, 2*dupListMax)
+		for _, o := range keys[f.first:] {
+			f.set[o.String()] = true
+		}
+		keys = keys[:f.first]
+	}
+	return keys, false
+}
+
+// stringEnd returns the index of the quote that closes the JSON string that
+// opens at body[i], or -1, and whether the string is plain: no escape and
+// only ASCII.
+func stringEnd(body []byte, i int) (int, bool) {
+	plain := true
+	for j := i + 1; j < len(body); j++ {
+		switch c := body[j]; {
+		case c == '"':
+			return j, plain
+		case c == '\\':
+			plain = false
+			j++
+		case c >= utf8.RuneSelf:
+			plain = false
+		}
+	}
+	return -1, false
+}
+
+// readKey returns the key a quoted JSON string is. A string with escapes or
+// bytes outside ASCII is decoded as encoding/json decodes it (a byte that is
+// not UTF-8 is U+FFFD); ok is false when it does not decode.
+func readKey(quoted []byte, plain bool) (dupKey, bool) {
+	raw := quoted[1 : len(quoted)-1]
+	if !plain {
+		var s string
+		if json.Unmarshal(quoted, &s) != nil {
+			return dupKey{}, false
+		}
+		raw = []byte(s)
+	}
+	return dupKey{raw: raw, proto: protocolKey(raw)}, true
+}
+
+// protocolKeys are field names that clients decode into structs, in lower
+// case. Go's encoding/json matches them case-insensitively (also folding
+// U+017F to s and U+212A to k), with the last match winning, so a case
+// variant of one is a duplicate (B148). Other keys are compared exactly:
+// user data may hold both "id" and "ID".
+var protocolKeys = func() map[string]string {
+	m := map[string]string{}
+	add := func(k string) { k = strings.ToLower(k); m[k] = k }
 	for k := range structuralKeys {
-		m[strings.ToLower(k)] = true
+		add(k)
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
 		"function", keyFunctionCall, "functionCall", "toolUse", "custom", "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
-		m[strings.ToLower(k)] = true
+		add(k)
 	}
 	return m
 }()
 
-// foldProtocolKey returns the form under which k counts for duplicates.
-func foldProtocolKey(k string) string {
-	f := strings.ToLower(strings.Map(func(r rune) rune {
+// protocolKey returns the protocol key that k folds to, or "". An ASCII key
+// is lower-cased in place, so the lookup allocates nothing.
+func protocolKey(k []byte) string {
+	var buf [32]byte
+	if len(k) <= len(buf) && isASCII(k) {
+		for i, c := range k {
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			buf[i] = c
+		}
+		return protocolKeys[string(buf[:len(k)])]
+	}
+	return protocolKeys[strings.ToLower(strings.Map(func(r rune) rune {
 		if r == '\u017f' { // LATIN SMALL LETTER LONG S folds to s
 			return 's'
 		}
 		return r
-	}, k))
-	if protocolKeys[f] {
-		return f
+	}, string(k)))]
+}
+
+func isASCII(b []byte) bool {
+	for _, c := range b {
+		if c >= utf8.RuneSelf {
+			return false
+		}
 	}
-	return k
+	return true
 }
 
 // decodeJSON decodes a JSON body, refusing malformed, ambiguous and too
