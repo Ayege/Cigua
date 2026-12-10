@@ -31,9 +31,14 @@ type Proxy struct {
 
 type ctxKey struct{}
 
+// actionHeader tells the client what the guard decided: the stricter of the
+// request and response actions (B396).
+const actionHeader = "X-Cigua-Action"
+
 type state struct {
 	meta   guard.Meta
 	format guard.Format
+	action domain.Action // the request's action, kept for actionHeader
 }
 
 // Handler returns the proxy handler.
@@ -115,17 +120,21 @@ func (p *Proxy) Handler() http.Handler {
 		if p.InspectResponses {
 			r.Header.Del("Accept-Encoding") // keep upstream responses inspectable (as ext_proc does)
 		}
-		r = r.WithContext(contextWith(r, &state{meta: m, format: out.Format}))
+		r = r.WithContext(contextWith(r, &state{meta: m, format: out.Format, action: out.Action}))
 		rp.ServeHTTP(w, r)
 	})
 }
 
 func (p *Proxy) modifyResponse(resp *http.Response) error {
-	if !p.InspectResponses || resp.Request == nil {
+	if resp.Request == nil {
 		return nil
 	}
 	st, _ := resp.Request.Context().Value(ctxKey{}).(*state)
 	if st == nil {
+		return nil
+	}
+	if !p.InspectResponses {
+		resp.Header.Set(actionHeader, st.action.String())
 		return nil
 	}
 	meta := st.meta
@@ -137,7 +146,13 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type"))}
 		resp.ContentLength = -1
 		resp.Header.Del("Content-Length")
-		resp.Header.Set("X-Cigua-Action", "windowed")
+		// The reply's verdict is not known when the headers go out: a
+		// request that was not allowed outright keeps its action.
+		action := "windowed"
+		if st.action != domain.ActionAllow {
+			action = st.action.String()
+		}
+		resp.Header.Set(actionHeader, action)
 		return nil
 	}
 	// One byte past the limit is enough for Response to refuse a longer
@@ -160,7 +175,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if out.DropContentEncoding() {
 		resp.Header.Del("Content-Encoding")
 	}
-	resp.Header.Set("X-Cigua-Action", out.Action.String())
+	resp.Header.Set(actionHeader, domain.Stricter(st.action, out.Action).String())
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
 	resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
@@ -169,7 +184,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 
 func writeBlock(w http.ResponseWriter, out guard.Outcome) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Cigua-Action", out.Action.String())
+	w.Header().Set(actionHeader, out.Action.String())
 	w.WriteHeader(out.Status)
 	_, _ = w.Write(out.Body)
 }
