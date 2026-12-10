@@ -54,8 +54,8 @@ call under a made-up name, and tool calls from identities with no
    the Extractor pre-pass (ADR-0014).
 6. **Content is windowed, and size fails closed.** A body larger than 64 KiB
    is sent to each detector in overlapping 64 KiB windows, at most four at a
-   time, with a deadline that grows with the window count up to ten times
-   the profile's detector timeout. If a detector still fails on such a body,
+   time, with one detector timeout per window, up to ten (amendment
+   2026-12-10). If a detector still fails on such a body,
    the runtime policy blocks it. Small content keeps the profile's failure
    mode.
 7. **Secure defaults.**
@@ -84,7 +84,8 @@ call under a made-up name, and tool calls from identities with no
   `AgentPolicy` must cover every identity that makes tool calls.
 - A very large body costs many detector calls. With a slow detector it is
   blocked instead of passed. Profiles that expect long documents should raise
-  `detectorTimeoutMs` or run faster detectors.
+  `detectorTimeoutMs` or run faster detectors (sizing in
+  [operations.md](../operations.md#large-documents)).
 - Streams are still buffered in full before the client sees them. Inspecting
   while streaming is a separate design (open item).
 
@@ -102,6 +103,34 @@ call under a made-up name, and tool calls from identities with no
 - **Refuse to start without API keys.** Rejected: the liveness probe and
   ext_proc share the process. Locking the API has the same effect and keeps
   the pod healthy.
+
+## Amendment (2026-12-10): one timeout per window (B233)
+
+Decision 6 gave a windowed body one detector timeout per four windows, as
+if a plugin answered four windows in the time of one. A plugin short of
+CPU answers them one after another, so a 512 KiB benign document run
+beside other large bodies on a 2-vCPU runner missed its 9 s deadline and
+was blocked (B233). The deadline is now one timeout per window, up to ten
+(`deadlineFactor`, `core/app/window.go`).
+
+- **Security:** unchanged. A window that fails still blocks the body
+  whatever the failure mode, what the other windows found still counts, and
+  the cap is the same, so no body waits longer than ten timeouts. A larger
+  deadline only lets a slow plugin finish; it never turns a failure into a
+  pass.
+- **Cost:** a plugin that is hung, not slow, now holds a body of two to
+  36 windows longer before it is blocked: up to ten timeouts instead of
+  one per four windows. With the chart's 1000 ms that is 10 s, under the
+  gateways' 30 s `ext_proc` message timeout. Small content is unchanged.
+- **Limit:** content over ten windows (about 480 KiB) gets no more time,
+  so its plugins must answer windows side by side. Under heavy contention
+  on one laptop, the 11-window `ok-512k-document` was still blocked in one
+  run of three (`docs/operations.md`, Large documents).
+- **Rejected:** no cap. It would let one body hold a request for as many
+  timeouts as it has windows (171 at the 8 MiB body cap), past the
+  gateway's timeout. Measuring plugin speed at run time and scaling the
+  deadline from it was rejected too: a plugin slowed by load would get ever
+  longer deadlines, and requests would pile up behind it (T172).
 
 ## Known gaps (2026-12-04 hardening review)
 

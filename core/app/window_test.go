@@ -217,10 +217,18 @@ func TestWindowedDetectionFailsWhenAnyWindowFails(t *testing.T) {
 	}
 }
 
+// B233: one detector deadline per window, up to maxDeadlineFactor. It was
+// one per four windows, and an 11-window document got three.
 func TestDeadlineFactor(t *testing.T) {
-	for n, want := range map[int]int{0: 1, WindowBytes: 1, WindowBytes + 1: 1, 8 * WindowBytes: 3, 8 << 20: maxDeadlineFactor} {
+	for n, want := range map[int]int{0: 1, WindowBytes: 1, WindowBytes + 1: 2, 2 * WindowBytes: 3, 8 * WindowBytes: maxDeadlineFactor, 8 << 20: maxDeadlineFactor} {
 		if got := deadlineFactor(n); got != want {
 			t.Errorf("deadlineFactor(%d) = %d, want %d", n, got, want)
+		}
+	}
+	body := bytes.Repeat([]byte("a"), 2<<20)
+	for n := WindowBytes; n <= len(body); n += 7919 {
+		if w, f := len(windowBounds(body[:n])), deadlineFactor(n); f < min(w, maxDeadlineFactor) || f > min(w+1, maxDeadlineFactor) {
+			t.Fatalf("%d bytes: %d windows get %d deadlines, want %d or one more", n, w, f, min(w, maxDeadlineFactor))
 		}
 	}
 }
