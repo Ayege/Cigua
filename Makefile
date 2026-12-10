@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test
+.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -133,6 +133,13 @@ reference-check:
 # generate regenerates every derived file (Go stubs, deepcopy, CRDs, Scan API
 # clients, reference pages).
 generate: proto crds sdk reference
+
+# Fails when core/app/unicode_tables.go is not what hack/unicodegen generates
+# from the pinned Unicode data, whose SHA-256 digests the file records. It
+# downloads the data from unicode.org, so it is not part of `make ci`; CI runs
+# it as its own step. Regenerate with `go generate ./core/app` (B219).
+unicode-check:
+	$(GO) run ./hack/unicodegen -check -out core/app/unicode_tables.go
 
 # Rego unit tests and the rule-coverage ratchet (`cigua policy test
 # --threshold`, docs/bench.md). Raise POLICY_COVER as coverage grows; never

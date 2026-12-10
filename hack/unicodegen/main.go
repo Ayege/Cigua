@@ -5,24 +5,33 @@
 //     DerivedCoreProperties.txt, the characters a renderer shows as nothing.
 //     Normalize strips them (or decodes them, for tag characters and
 //     variation selectors), so none can split a word for a detector.
-//   - confusables: the Armenian, Cyrillic and Greek letters that UTS #39
-//     confusables.txt maps to one ASCII letter, which Normalize folds.
+//   - confusables: the letters of the look-alike scripts (foldScripts) that
+//     UTS #39 confusables.txt maps to one ASCII letter, which Normalize folds,
+//     and lookAlikeScripts, the list of those scripts (B219).
 //
 // Usage:
 //
 //	go generate ./core/app                            # download the pinned version
 //	go run ./hack/unicodegen -ucd DIR -out FILE       # from local copies
+//	go run ./hack/unicodegen -check -out FILE         # fail when FILE is not a fresh generation
 //
-// Standard library only. The drift test TestDefaultIgnorableTable in
-// core/app fails when Go's unicode tables (a newer Unicode version after a
-// toolchain upgrade) derive a different Default_Ignorable_Code_Point set:
-// rerun this command with the matching -version.
+// Standard library only. The letter and script filters come from Go's
+// unicode tables, so the command refuses a -version other than Go's
+// unicode.Version: the output then depends only on the two input files,
+// whose dates and SHA-256 digests it records. Two drift tests in core/app
+// fail after a toolchain upgrade to a newer Unicode version:
+// TestDefaultIgnorableTable when Go's tables derive a different
+// Default_Ignorable_Code_Point set, and TestConfusablesTable on any newer
+// version, because confusables.txt may have changed. Rerun this command
+// with the matching -version. `make unicode-check` (CI) runs -check.
 package main
 
 import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,21 +53,23 @@ const (
 	confusableURL = "https://www.unicode.org/Public/%s/security/confusables.txt"
 )
 
-// foldScripts are the scripts whose look-alike letters are folded. The
-// 2026-12-04 hardening review (S-NRM-2) found Armenian missing; Cyrillic and
-// Greek were folded from a hand-written list before.
-var foldScripts = []*unicode.RangeTable{unicode.Armenian, unicode.Cyrillic, unicode.Greek}
+// foldScripts are the scripts whose look-alike letters are folded, by
+// their names in Go's unicode.Scripts, sorted. Cyrillic and Greek were
+// folded from a hand-written list before; the 2026-12-04 hardening review
+// (S-NRM-2) found Armenian missing, and ADR-0010 listed Cherokee, Coptic and
+// Lisu as known gaps (B219). The generated lookAlikeScripts repeats this
+// list for core/app.
+var foldScripts = []string{"Armenian", "Cherokee", "Coptic", "Cyrillic", "Greek", "Lisu"}
 
-// latinPrototype maps the non-ASCII Latin prototypes confusables.txt gives
-// for some of those letters to the ASCII letter a reader takes them for:
-// Greek kappa and Cyrillic ka map to U+0138 LATIN SMALL LETTER KRA, Cyrillic
-// ve, en and te and Greek tau to small capitals.
-var latinPrototype = map[rune]rune{
-	0x0138: 'k', // ĸ LATIN SMALL LETTER KRA
-	0x0299: 'b', // ʙ LATIN LETTER SMALL CAPITAL B
-	0x029C: 'h', // ʜ LATIN LETTER SMALL CAPITAL H
-	0x1D1B: 't', // ᴛ LATIN LETTER SMALL CAPITAL T
-}
+// smallCapital is the name prefix of the Latin small capitals, which
+// confusables.txt gives as the prototype of many Cherokee, Coptic, Cyrillic
+// and Greek small letters (Cyrillic ve, Coptic ni, Cherokee tlv). A small
+// capital of one letter reads as that letter in lower case.
+const smallCapital = "LATIN LETTER SMALL CAPITAL "
+
+// kra (U+0138 LATIN SMALL LETTER KRA) is the prototype of Greek kappa,
+// Cyrillic ka and Coptic kapa; it reads as k.
+const kra = 0x0138
 
 // extras are letters confusables.txt does not map to an ASCII letter but
 // that read as one. Each needs a reason.
@@ -79,14 +90,19 @@ func main() {
 	version := flag.String("version", "17.0.0", "Unicode version to generate from")
 	ucd := flag.String("ucd", "", "directory with DerivedCoreProperties.txt and confusables.txt (default: download)")
 	out := flag.String("out", "unicode_tables.go", "output file")
+	check := flag.Bool("check", false, "compare a fresh generation with -out instead of writing it")
 	flag.Parse()
-	if err := run(*version, *ucd, *out); err != nil {
+	if err := run(*version, *ucd, *out, *check); err != nil {
 		fmt.Fprintln(os.Stderr, "unicodegen:", err)
 		os.Exit(1)
 	}
 }
 
-func run(version, ucd, out string) error {
+func run(version, ucd, out string, check bool) error {
+	if version != unicode.Version {
+		return fmt.Errorf("go's unicode tables are Unicode %s: generate %s with a Go toolchain built on it, or generate %s (the letter and script filters come from Go's tables)",
+			unicode.Version, version, unicode.Version)
+	}
 	derived, err := load(ucd, "DerivedCoreProperties.txt", fmt.Sprintf(derivedURL, version))
 	if err != nil {
 		return err
@@ -99,7 +115,22 @@ func run(version, ucd, out string) error {
 	if err != nil {
 		return err
 	}
+	if check {
+		return compare(out, src)
+	}
 	return os.WriteFile(out, src, 0o600)
+}
+
+// compare fails when the file at path is not src.
+func compare(path string, src []byte) error {
+	cur, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(cur, src) {
+		return fmt.Errorf("%s is not what the pinned Unicode data generates: run go generate ./core/app, and do not edit it by hand", path)
+	}
+	return nil
 }
 
 // load reads name from dir, or downloads url when dir is empty.
@@ -142,8 +173,9 @@ func generate(version string, derived, conf []byte) ([]byte, error) {
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "// Code generated by hack/unicodegen from Unicode %s data. DO NOT EDIT.\n//\n", version)
-	fmt.Fprintf(&b, "// DerivedCoreProperties.txt (%s) and confusables.txt (%s) from\n", fileDate(derived), fileDate(conf))
-	fmt.Fprintf(&b, "// https://www.unicode.org/Public/%s/.\n\npackage app\n\nimport \"unicode\"\n\n", version)
+	fmt.Fprintf(&b, "// From https://www.unicode.org/Public/%s/:\n", version)
+	fmt.Fprintf(&b, "// DerivedCoreProperties.txt (%s, sha256 %s)\n", fileDate(derived), sha256Hex(derived))
+	fmt.Fprintf(&b, "// confusables.txt (%s, sha256 %s)\n\npackage app\n\nimport \"unicode\"\n\n", fileDate(conf), sha256Hex(conf))
 	fmt.Fprintf(&b, "// unicodeDataVersion is the Unicode version of the tables below.\nconst unicodeDataVersion = %q\n\n", version)
 	b.WriteString("// defaultIgnorable is the Default_Ignorable_Code_Point property: characters\n")
 	b.WriteString("// a renderer shows as nothing when it does not support them.\n")
@@ -164,14 +196,28 @@ func generate(version string, derived, conf []byte) ([]byte, error) {
 	fmt.Fprintf(&b, "R16: []unicode.Range16{\n%s\n},\n", strings.Join(r16, "\n"))
 	fmt.Fprintf(&b, "R32: []unicode.Range32{\n%s\n},\n", strings.Join(r32, "\n"))
 	fmt.Fprintf(&b, "LatinOffset: %d,\n}\n\n", latin)
-	b.WriteString("// confusables maps Armenian, Cyrillic and Greek letters to the ASCII letter\n")
-	b.WriteString("// they look like (UTS #39 confusables.txt, plus the extras in hack/unicodegen).\n")
+	b.WriteString("// lookAlikeScripts are the scripts whose letters confusables folds.\n")
+	b.WriteString("var lookAlikeScripts = []*unicode.RangeTable{")
+	for i, name := range foldScripts {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString("unicode." + name)
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("// confusables maps letters of those scripts to the ASCII letter they look\n")
+	b.WriteString("// like (UTS #39 confusables.txt, plus the extras in hack/unicodegen).\n")
 	b.WriteString("var confusables = map[rune]rune{\n")
 	for _, e := range folds {
 		fmt.Fprintf(&b, "0x%04X: '%c', // %c %s\n", e.src, e.dst, e.src, e.name)
 	}
 	b.WriteString("}\n")
 	return format.Source(b.Bytes())
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // fileDate returns the "# Date:" header value of a UCD file, without the time.
@@ -239,6 +285,12 @@ func parseCodePoint(s string) (rune, error) {
 
 // parseConfusables returns the fold entries, sorted by source.
 func parseConfusables(data []byte) ([]entry, error) {
+	scripts := make([]*unicode.RangeTable, len(foldScripts))
+	for i, name := range foldScripts {
+		if scripts[i] = unicode.Scripts[name]; scripts[i] == nil {
+			return nil, fmt.Errorf("no Go unicode script %q", name)
+		}
+	}
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF}) // a UTF-8 byte order mark
 	byRune := map[rune]entry{}
 	sc := bufio.NewScanner(bytes.NewReader(data))
@@ -261,23 +313,23 @@ func parseConfusables(data []byte) ([]entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Upper- and lower-case letters only: modifier letters such as
-		// U+037A GREEK YPOGEGRAMMENI are marks, not letters of a word.
-		if !unicode.In(src, unicode.Lu, unicode.Ll) || !unicode.In(src, foldScripts...) {
+		// Letters only, and no modifier letters: U+037A GREEK YPOGEGRAMMENI
+		// and the Lisu tone letters are marks, not letters of a word. Lisu
+		// letters are caseless (Lo).
+		if !unicode.IsLetter(src) || unicode.Is(unicode.Lm, src) || !unicode.In(src, scripts...) {
 			continue
 		}
-		if l, ok := latinPrototype[dst]; ok {
-			dst = l
-		}
-		if !asciiLetter(dst) {
+		srcName, dstName := names(comment)
+		dst, ok := asciiReading(dst, dstName)
+		if !ok {
 			continue
 		}
-		// The prototype of capital I is small l; a capital look-alike of I
-		// reads as I.
-		if dst == 'l' && unicode.IsUpper(src) {
+		// The prototype of capital I is small l; a capital or caseless
+		// look-alike of I reads as I.
+		if dst == 'l' && !unicode.IsLower(src) {
 			dst = 'I'
 		}
-		byRune[src] = entry{src, dst, sourceName(comment)}
+		byRune[src] = entry{src, dst, srcName}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
@@ -298,12 +350,30 @@ func parseConfusables(data []byte) ([]entry, error) {
 
 func asciiLetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
 
-// sourceName returns the source character name from a confusables.txt
-// comment: "( α → a ) GREEK SMALL LETTER ALPHA → LATIN SMALL LETTER A".
-func sourceName(comment string) string {
-	if _, after, ok := strings.Cut(comment, ") "); ok {
-		name, _, _ := strings.Cut(after, " →")
-		return strings.TrimSpace(name)
+// asciiReading returns the ASCII letter a reader takes a prototype for:
+// itself, the letter of a small capital, or k for kra.
+func asciiReading(r rune, name string) (rune, bool) {
+	switch {
+	case asciiLetter(r):
+		return r, true
+	case r == kra:
+		return 'k', true
 	}
-	return ""
+	if l, ok := strings.CutPrefix(name, smallCapital); ok && len(l) == 1 && asciiLetter(rune(l[0])) {
+		return unicode.ToLower(rune(l[0])), true
+	}
+	return 0, false
+}
+
+// names returns the source and prototype character names from a
+// confusables.txt comment: "( α → a ) GREEK SMALL LETTER ALPHA → LATIN SMALL
+// LETTER A\t# ...".
+func names(comment string) (src, dst string) {
+	_, after, ok := strings.Cut(comment, ") ")
+	if !ok {
+		return "", ""
+	}
+	after, _, _ = strings.Cut(after, "#")
+	src, dst, _ = strings.Cut(after, " →")
+	return strings.TrimSpace(src), strings.TrimSpace(dst)
 }
