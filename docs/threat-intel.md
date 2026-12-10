@@ -143,10 +143,11 @@ for install commands and dependency lists:
 | `CG-CODE-003` | Install of a name one edit away from a watchlisted package (a typosquat), or from an untrusted source: a plaintext or bare-IP index, or a direct URL | Nothing: the watchlist ships with Cigua |
 | `CG-CODE-004` | Install of a PyPI or npm name that does not exist in the registry: a hallucinated name an attacker may register ("slopsquatting") | A name snapshot (`--names`). Scores 0.45, so a profile must lower the threshold to act on it |
 
-The guard recognizes `pip`, `uv`, `poetry`, `pipx`, `uvx`, `conda`, `mamba`,
-`npm`, `yarn`, `pnpm`, `bun`, `npx`, `cargo`, `go get` and `go install`, `gem`
-and `bundle`. It also reads dependency lists in replies: requirements blocks,
-`package.json` objects, `pyproject` and `setup.py` arrays, and Poetry tables.
+The guard recognizes `pip`, `uv`, `poetry`, `pipx`, `conda`, `mamba`, `npm`,
+`yarn`, `pnpm`, `bun`, `cargo`, `go get` and `go install`, `gem` and `bundle`,
+and package runners such as `npx`, `uvx`, `pnpm dlx` and `npm exec`. It also
+reads dependency lists in replies: requirements blocks, `package.json`
+objects, `pyproject` and `setup.py` arrays, and Poetry tables.
 The full rules are in the [runtime guard reference](runtime-guard.md#built-in-detectors).
 
 How the guard keeps current:
