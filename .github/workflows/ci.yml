@@ -36,7 +36,7 @@ jobs:
           go-version-file: go.mod
       - name: buf breaking against the base branch
         run: make proto-breaking BUF_AGAINST=".git#ref=${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
-      - run: make build-fips test-fips
+      - run: make build-fips test-fips test-fips-only
 
   quality:
     name: coverage ratchet, fuzz, Bench gate

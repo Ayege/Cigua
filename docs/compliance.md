@@ -82,6 +82,13 @@ each gap in the description; `not-applicable` controls are in
 `cigua-status` property. In this output `satisfied` means Cigua found the
 evidence, not that an assessor concluded anything.
 
+Identifiers (`uuid`) are version 4 UUIDs whose bits come from SHA-256 of the
+framework, the report time and the item, so the same input gives the same
+identifiers, and the report builds under strict FIPS mode
+([ADR-0038 amendment](adr/0038-api-versions-and-compatibility.md#amendment-2026-12-10-strict-fips-mode-b37)).
+Reports made before 2026-12-10 used UUIDv5 (SHA-1), so a rebuilt report has
+new identifiers.
+
 ## AI system register
 
 Add `spec.register` to an `AIAsset` (example:

@@ -61,7 +61,7 @@ make proto           # regenerate gRPC stubs (buf)
 make proto-breaking  # buf breaking against the base branch
 make plugin-images   # build the modelscan and picklescan plugin images (Docker)
 make vuln            # govulncheck on the shipped binaries
-make build-fips      # FIPS 140-3 build (make test-fips runs the tests against it)
+make build-fips      # FIPS 140-3 build; make test-fips and make test-fips-only run the tests with fips140=on and fips140=only
 ```
 
 CI ([ci.yml](.github/workflows/ci.yml)) runs `make ci` in its `gates` job

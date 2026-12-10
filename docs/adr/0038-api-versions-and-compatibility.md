@@ -61,7 +61,7 @@ binary built this way runs with `fips140=on`. `make test-fips` runs the suite
 in that mode, and CI runs both. Strict `fips140=only` is not supported:
 - OSCAL UUIDv5 needs SHA-1, which is not a security use;
 - test fixtures use short HMAC keys.
-This is backlog B37.
+This is backlog B37. (Supported since the 2026-12-10 amendment below.)
 
 ## Consequences
 
@@ -121,3 +121,41 @@ an addition from v1.0; Cigua is not yet at v1.0, and the CHANGELOG marks it
 as breaking. From v1.0 the status of a kind does not change, and a new
 refusal takes an existing kind. The clients treat every 4xx but 408 and 429
 as a refusal, so none of them changes.
+
+## Amendment (2026-12-10): strict FIPS mode (B37)
+
+`fips140=only` failed on two things: OSCAL identifiers were UUIDv5, which is
+SHA-1, and SigV4 test fixtures had secrets so short that the first HMAC key
+(`AWS4` and the secret) was under 112 bits.
+
+- **OSCAL identifiers are version 4 UUIDs over SHA-256.** `oscal.UUID` takes
+  the first 16 bytes of SHA-256 over Cigua's namespace and the name, and sets
+  the version 4 and variant bits. The other options do not fit:
+  - version 5 needs SHA-1;
+  - version 8, where RFC 9562 puts SHA-256 name-based UUIDs, fails the
+    OSCAL 1.1.3 schema, whose `UUIDDatatype` pattern allows only 4 and 5;
+  - a random version 4 from `crypto/rand` passes the schema, but it ends
+    reproducible reports: ADR-0021 relies on the same files giving the same
+    report, and observations are ordered by UUID.
+
+  The schema describes version 4 as "random or pseudorandom"; bits taken
+  from SHA-256 are pseudorandom, and distinct names collide no more often
+  than random version 4 UUIDs. A reader cannot tell these identifiers are
+  name-based, and none needs to.
+- **Fixture secrets have at least 10 characters**, like real ones (AWS
+  issues 40). Production keys were already long enough: session, flow,
+  reasoning, flow store and console keys are 32 bytes or more.
+- **CI runs the suite in strict mode.** `make test-fips-only` runs
+  `GODEBUG=fips140=only go test -short ./...` in the `contracts` job, next to
+  `test-fips`. The full suite (without `-short`) also passed in strict mode
+  on 2026-12-10.
+
+Consequences:
+- A report rebuilt from the same files by this release has other
+  identifiers than one built by an earlier release. Nothing in Cigua
+  compares identifiers across reports; an outside tool that keyed on them
+  sees new subjects once.
+- Residual: in strict mode an AWS secret access key under 10 characters
+  makes the SigV4 signer panic instead of returning an error, and a
+  dependency's code path that no test reaches (a Rego policy calling
+  `crypto.md5`, for example) can still be refused.

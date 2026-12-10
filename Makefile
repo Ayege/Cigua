@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check
+.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -48,6 +48,11 @@ build-fips:
 
 test-fips:
 	GODEBUG=fips140=on $(GO) test -short ./...
+
+# Strict mode: a non-approved algorithm (SHA-1, MD5, HMAC keys under 112
+# bits) panics or fails instead of running (B37).
+test-fips-only:
+	GODEBUG=fips140=only $(GO) test -short ./...
 
 test:
 	$(GO) test -race ./...

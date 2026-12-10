@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
@@ -165,12 +166,15 @@ func TestBlockedRequestsMintNothing(t *testing.T) {
 	}
 }
 
+// awsCreds are the credentials awsBroker mints.
+var awsCreds = credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: credtest.AWSSecret, SessionToken: "tok"}
+
 // awsBroker returns AWS credentials, as awsWebIdentity does.
 type awsBroker struct{}
 
 func (awsBroker) Mint(_ context.Context, r ports.MintRequest) (ports.Credential, error) {
 	return ports.Credential{Audience: r.Audience, Fields: map[string]string{
-		"access_key_id": "ASIAEXAMPLE", "secret_access_key": "secret", "session_token": "tok", "region": "us-east-1"}}, nil
+		"access_key_id": awsCreds.AccessKeyID, "secret_access_key": awsCreds.SecretAccessKey, "session_token": awsCreds.SessionToken, "region": "us-east-1"}}, nil
 }
 
 // G7: AWS credentials sign the forwarded request; the signature verifies
@@ -196,7 +200,7 @@ func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
 	u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
 	h := http.Header{}
 	credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, []byte(body),
-		credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "secret", SessionToken: "tok"}, e.Now())
+		awsCreds, e.Now())
 	if h.Get("Authorization") != auth {
 		t.Fatalf("signature does not match an independent signing:\n%s\n%s", auth, h.Get("Authorization"))
 	}
@@ -303,7 +307,7 @@ func TestRedactionOfASignedBody(t *testing.T) {
 		u, _ := url.Parse("https://bedrock-runtime.us-east-1.amazonaws.com/model/m/converse")
 		h := http.Header{}
 		credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("POST", u, h, out.Body,
-			credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "secret", SessionToken: "tok"}, e.Now())
+			awsCreds, e.Now())
 		if h.Get("Authorization") != out.SetHeaders["authorization"] {
 			t.Fatal("the signature must cover the redacted body that is forwarded")
 		}

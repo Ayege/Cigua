@@ -82,6 +82,7 @@ certified):
 ```sh
 make build-fips          # bin/fips/{cigua,cigua-guard,cigua-operator,cigua-worker,cigua-broker}
 make test-fips           # the test suite with GODEBUG=fips140=on
+make test-fips-only      # the test suite with GODEBUG=fips140=only (strict)
 go version -m bin/fips/cigua-guard | grep GOFIPS140
 ```
 
@@ -89,9 +90,20 @@ A binary built this way runs with `fips140=on`: the standard library uses
 only the validated module for cryptography (TLS, signatures, SigV4 HMAC,
 hashes).
 
+**Strict mode.** Run with `GODEBUG=fips140=only` to make a non-approved
+algorithm fail instead of run: SHA-1, MD5, or an HMAC key under 112 bits.
+Cigua's own code uses none of them. OSCAL identifiers come from SHA-256
+(version 4 UUIDs, reproducible from the same input; ADR-0038 amendment), and
+the HMAC keys Cigua generates or loads are 32 bytes or longer (session keys,
+flow state and reasoning binding keys, flow store keys, the console's key).
+CI runs the suite in this mode (`make test-fips-only`). Two limits:
+- an AWS secret access key under 10 characters makes the SigV4 signer panic,
+  because its first HMAC key is `AWS4` and the secret. AWS issues 40-character
+  secrets;
+- a dependency's code path that no test reaches can still be refused, for
+  example a Rego policy that calls `crypto.md5` or `crypto.sha1`.
+
 Not supported:
-- **Strict `fips140=only`.** OSCAL UUIDs (UUIDv5) need SHA-1. That is not a
-  security use, but strict mode refuses it (B37).
 - **Plugin images.** The Python detector plugins use their own crypto
   libraries. Run them on a FIPS-enabled base image if your policy covers
   plugins.

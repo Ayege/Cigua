@@ -18,12 +18,13 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-var testCreds = credentials.AWSCredentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "secret", SessionToken: "tok"}
+var testCreds = credentials.AWSCredentials{AccessKeyID: "AKIDTEST", SecretAccessKey: credtest.AWSSecret, SessionToken: "tok"}
 
 // fakeS3 is an in-process S3 bucket with Object Lock in compliance mode:
 // conditional writes only, a retention date and checksum on every write, no
@@ -196,7 +197,7 @@ func TestWORMOnS3ObjectLockWithAnchors(t *testing.T) {
 func TestS3SignatureIsRequired(t *testing.T) {
 	_, objs := newS3(t)
 	objs.Credentials = func(context.Context) (credentials.AWSCredentials, error) {
-		return credentials.AWSCredentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "wrong"}, nil
+		return credentials.AWSCredentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "wrong-secret-access-key"}, nil
 	}
 	if err := objs.PutIfAbsent(context.Background(), "k", []byte("x"), time.Now().Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "SignatureDoesNotMatch") {
 		t.Fatalf("a bad signature must be refused: %v", err)

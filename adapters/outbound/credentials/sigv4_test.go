@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 )
 
 // AWS Signature Version 4 test suite, as published by AWS and shipped in
@@ -49,7 +51,7 @@ func TestSigV4AWSTestSuite(t *testing.T) {
 func TestSigV4SessionTokenAndS3(t *testing.T) {
 	u, _ := url.Parse("https://bucket.s3.eu-west-1.amazonaws.com/audit/a%20b.json")
 	h := http.Header{}
-	SigV4{Region: "eu-west-1", Service: "s3", S3: true}.Sign("PUT", u, h, []byte("x"), AWSCredentials{AccessKeyID: "A", SecretAccessKey: "S", SessionToken: "T"}, time.Unix(0, 0))
+	SigV4{Region: "eu-west-1", Service: "s3", S3: true}.Sign("PUT", u, h, []byte("x"), AWSCredentials{AccessKeyID: "A", SecretAccessKey: credtest.AWSSecret, SessionToken: "T"}, time.Unix(0, 0))
 	auth := h.Get("Authorization")
 	if h.Get(headerAmzToken) != "T" || h.Get(headerAmzContent) != hashHex([]byte("x")) ||
 		!strings.Contains(auth, "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token") {
