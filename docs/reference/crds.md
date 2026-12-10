@@ -103,7 +103,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.grants[].tools[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
 | `spec.grants[].tools[].tool` | `string` |  |  | max length 256 |
 | `spec.grants[].ttl` | `string` |  | TTL bounds how long the grant lives after it is first used ("15m"). | max length 32 |
-| `spec.profile` | `string` |  |  | max length 253 |
+| `spec.profile` | `string` |  | Profile is deprecated and never applied (B307, ADR-0066): an agent's traffic is inspected with its route's SecurityProfile (GatewayPolicy) or the guard's default. The operator and the loaders warn when it is set; the v1 schema drops it. | max length 253 |
 | `spec.requireApproval` | `[]object` |  |  | max items 512 |
 | `spec.requireApproval[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.requireApproval[].args.<key>.deny` | `[]string` |  |  | max items 256 |

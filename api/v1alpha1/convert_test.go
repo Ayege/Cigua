@@ -179,6 +179,39 @@ func TestLoadDirRefusesUnknownCiguaDocuments(t *testing.T) {
 	}
 }
 
+// B307: spec.profile is never applied, so a policy that sets it still
+// loads, and the loader names the file, the policy and the field in a
+// warning (ADR-0066) instead of letting the field look like protection.
+func TestAgentPolicyProfileIsDeprecated(t *testing.T) {
+	dir := t.TempDir()
+	doc := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: with}\nspec: {agents: [\"*\"], profile: strict}\n---\n" +
+		"apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: without}\nspec: {agents: [\"*\"]}\n"
+	file := filepath.Join(dir, "a.yaml")
+	if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := LoadDir(dir)
+	if err != nil || len(b.AgentPolicies) != 2 {
+		t.Fatalf("load: %v (%d policies)", err, len(b.AgentPolicies))
+	}
+	if len(b.Warnings) != 1 {
+		t.Fatalf("want one warning, got %q", b.Warnings)
+	}
+	for _, part := range []string{file + " (document 1)", "AgentPolicy with", `spec.profile "strict"`, "never applied", "B307"} {
+		if !strings.Contains(b.Warnings[0], part) {
+			t.Errorf("warning %q lacks %q", b.Warnings[0], part)
+		}
+	}
+	for _, p := range b.AgentPolicies {
+		if _, err := p.ToDomain(); err != nil {
+			t.Errorf("%s: %v", p.Name, err)
+		}
+	}
+	if w := b.AgentPolicies[1].Warnings(); w != nil {
+		t.Errorf("a policy without the field warns: %q", w)
+	}
+}
+
 // Every kind in the scheme is either loaded by the bundle or listed as
 // unbundled, so a new CRD cannot become an "unknown kind" by accident.
 func TestBundleKnowsEveryKind(t *testing.T) {

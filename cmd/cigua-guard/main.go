@@ -28,6 +28,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
@@ -248,6 +249,7 @@ func main() {
 						log.Error("config reload rejected; keeping previous configuration", "err", err)
 					} else if changed {
 						log.Info("configuration reloaded", "profiles", len(g.Current().Profiles), "agent_policies", len(g.Current().AgentPolicies))
+						warnConfig(log, g.Current())
 					}
 					if changed, err := g.ReloadPolicy(); err != nil {
 						log.Error("policy reload rejected; keeping the policy bundles in effect", "reason", g.PolicyStatus().LastReason, "err", err)
@@ -260,6 +262,7 @@ func main() {
 			}
 		}()
 	}
+	warnConfig(log, g.Bundle)
 	log.Info("cigua-guard ready", "extproc", *extprocAddr, "scan_api", *httpAddr, "metrics", *metricsAddr,
 		"detectors", len(g.Detectors.Detectors()), "profiles", len(g.Bundle.Profiles), "agent_policies", len(g.Bundle.AgentPolicies))
 	<-ctx.Done()
@@ -275,3 +278,11 @@ type stringList []string
 
 func (s *stringList) String() string     { return strings.Join(*s, ",") }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
+
+// warnConfig logs each warning of a loaded configuration (a deprecated
+// field it sets, B307). Warnings never stop a load.
+func warnConfig(log *slog.Logger, b *v1alpha1.Bundle) {
+	for _, w := range b.Warnings {
+		log.Warn("configuration uses a deprecated field", "warning", w)
+	}
+}

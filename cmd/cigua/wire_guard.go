@@ -61,6 +61,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	defer g.Close()
+	cli.Warn(env, g.Bundle.Warnings...)
 	p := &proxy.Proxy{Engine: g.Engine, Upstream: u, IDs: sys.IDGen{}, Route: "local", Agent: *agent, InspectResponses: !*noResp}
 	srv := &http.Server{Addr: *listen, Handler: p.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {

@@ -359,6 +359,11 @@ spec:
                 maxItems: 128
                 type: array
               profile:
+                description: |-
+                  Profile is deprecated and never applied (B307, ADR-0066): an agent's
+                  traffic is inspected with its route's SecurityProfile (GatewayPolicy)
+                  or the guard's default. The operator and the loaders warn when it is
+                  set; the v1 schema drops it.
                 maxLength: 253
                 type: string
               requireApproval:
@@ -838,6 +843,11 @@ spec:
                 maxItems: 128
                 type: array
               profile:
+                description: |-
+                  Profile is deprecated and never applied (B307, ADR-0066): an agent's
+                  traffic is inspected with its route's SecurityProfile (GatewayPolicy)
+                  or the guard's default. The operator and the loaders warn when it is
+                  set; the v1 schema drops it.
                 maxLength: 253
                 type: string
               requireApproval:

@@ -174,6 +174,17 @@ func (g *GatewayPolicy) ToDomain() domain.GatewayRoute {
 		MCPAuth: s.MCPAuth != nil, RequestsPerMinute: s.RequestsPerMinute, TokensPerMinute: s.TokensPerMinute}
 }
 
+// Warnings names the deprecated fields p sets, one message each, as
+// "AgentPolicy NAME: ...". A CRD cannot warn per field, so the operator
+// turns them into Warning events and the loaders into warnings (ADR-0066).
+// They never stop a load.
+func (p *AgentPolicy) Warnings() []string {
+	if p.Spec.Profile == "" {
+		return nil
+	}
+	return []string{fmt.Sprintf("AgentPolicy %s: spec.profile %q is deprecated and never applied (B307): the agent's traffic is inspected with its route's SecurityProfile or the guard's default; remove the field, which v1 drops", p.Name, p.Spec.Profile)}
+}
+
 // ToDomain converts an AgentPolicy into the domain form.
 func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	out := domain.AgentPolicy{Name: p.Name, Agents: p.Spec.Agents, AllowedPeers: p.Spec.AllowedPeers, DefaultAction: domain.ActionBlock}

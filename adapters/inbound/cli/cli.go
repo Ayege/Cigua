@@ -90,6 +90,14 @@ func Flags(env *Env, name string) *flag.FlagSet {
 	return fs
 }
 
+// Warn prints each warning (a deprecated field a loaded file sets) to
+// env.Err. Warnings never change the exit code.
+func Warn(env *Env, warnings ...string) {
+	for _, w := range warnings {
+		fmt.Fprintln(env.Err, "warning:", w)
+	}
+}
+
 // LoadProfile loads a SecurityProfile file, or the default profile if path is empty.
 func LoadProfile(path string) (domain.Profile, error) {
 	if path == "" {
