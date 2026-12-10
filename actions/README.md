@@ -60,17 +60,22 @@ only when its SHA-256 equals the one pinned in the template
 (`installer_sha256` in GitLab, `installerSha256` in Azure DevOps and Jenkins,
 `CIGUA_INSTALLER_SHA256` in Bitbucket). Take the template from the tag of the
 release you run; to run another release, pass that release's hash too. The
-GitLab and Bitbucket jobs install `curl` and `cosign` themselves; Azure DevOps
-and Jenkins agents must provide them.
+GitLab and Bitbucket jobs install `curl`, `cosign` and `python3` themselves;
+Azure DevOps and Jenkins agents must provide them. `python3` runs the pickle
+scanner, which `cigua ci` runs on every scan by default: without it every scan
+fails (B127).
 
 A job fails when the installer or the scan cannot run, and the error stays in
 the log: no template discards an error stream or ignores an exit code. To make
 a scan advisory, use the CI system's own switch on the job (`allow_failure`,
 `continueOnError`).
 
-The Tekton Task runs the signed image directly. Its `image` parameter has no
-default: give the release image by digest (`ghcr.io/ayege/cigua@sha256:...`,
-from the release asset `cigua.digest`).
+The Tekton Task runs `cigua` from the signed worker image, which carries the
+reference scanners and `python3`; the distroless `cigua` image has no pickle
+scanner, so a scan there always fails (B127). Its `image` parameter has no
+default: give the worker image by digest
+(`ghcr.io/ayege/cigua-worker@sha256:...`, from the release asset
+`cigua-worker.digest`).
 
 When `install-cigua.sh` changes, put its new SHA-256 in the four templates;
 `sh actions/tests/templates_test.sh` fails until they match and prints the
@@ -82,7 +87,11 @@ value. `make ci` runs it and `install_test.sh` (`make actions-test`).
 CIGUA_VERSION=0.2.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
 ```
 
-Nothing is installed unless both checks pass:
+It installs `cigua`, `cigua-agent-config-scanner` and `cigua-pickle-scanner`
+(the archive's `plugins/pickle-scanner/scanner.py`), the scanners `cigua ci`
+runs by default, as `actions/scan` does, and warns when `python3`, which the
+pickle scanner needs, is not on `PATH`. Nothing is installed unless both
+checks pass:
 
 - the archive's SHA-256 equals its line in the release's `checksums.txt`
   (needs `sha256sum` or `shasum`);
@@ -97,5 +106,6 @@ Nothing is installed unless both checks pass:
 | `CIGUA_INSECURE_SKIP_SIGNATURE=1` | Install without cosign on the checksum alone, with a warning. Only for the default download location; with cosign on PATH the signature is checked anyway |
 
 Downloads use `curl` over https only, with retries. Binaries are unpacked next
-to the target and renamed into place. `sh actions/tests/install_test.sh` tests
+to the target and renamed into place; an archive without one of the three is
+refused. `sh actions/tests/install_test.sh` tests
 the script with stub `curl` and `cosign` (no network).

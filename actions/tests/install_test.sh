@@ -49,16 +49,22 @@ case "$*" in *--help*) [ -z "${COSIGN_V2:-}" ] || echo "      --new-bundle-forma
 echo "$*" >>"$COSIGN_LOG"
 exit "${COSIGN_EXIT:-0}"
 STUB
-chmod +x "$work/stubs/curl" "$work/cosign"
+printf '#!/bin/sh\nexit 0\n' >"$work/python3"
+chmod +x "$work/stubs/curl" "$work/cosign" "$work/python3"
 
-# A release directory as goreleaser publishes it.
+# release VERSION [nopickle]: a release directory as goreleaser publishes it.
 release() {
   rm -rf "$work/release" "$work/payload"
   mkdir -p "$work/release" "$work/payload"
   printf '#!/bin/sh\necho cigua %s\n' "$1" >"$work/payload/cigua"
   printf '#!/bin/sh\necho scanner %s\n' "$1" >"$work/payload/cigua-agent-config-scanner"
+  mkdir -p "$work/payload/plugins/pickle-scanner"
+  # goreleaser adds the script with its path and without the execute bit.
+  printf '#!/usr/bin/env python3\nprint("pickle %s")\n' "$1" >"$work/payload/plugins/pickle-scanner/scanner.py"
   chmod +x "$work/payload/cigua" "$work/payload/cigua-agent-config-scanner"
-  (cd "$work/payload" && tar -czf "$work/release/$archive" cigua cigua-agent-config-scanner)
+  pickle=plugins/pickle-scanner/scanner.py
+  [ "${2:-}" = nopickle ] && pickle=
+  (cd "$work/payload" && tar -czf "$work/release/$archive" cigua cigua-agent-config-scanner $pickle)
   (cd "$work/release" && { sha256sum "$archive" 2>/dev/null || shasum -a 256 "$archive"; } >checksums.txt)
   echo '{}' >"$work/release/checksums.txt.sigstore.json"
 }
@@ -70,6 +76,7 @@ run() {
   : >"$work/curl.log"; : >"$work/cosign.log"
   rm -rf "$work/tmp" "$work/bin"; mkdir -p "$work/tmp" "$work/bin"
   [ "$with_cosign" = 1 ] && ln -s "$work/cosign" "$work/bin/cosign"
+  [ "$with_python" = 1 ] && ln -s "$work/python3" "$work/bin/python3"
   path=$work/stubs:$work/bin:$tools
   [ "$with_sums" = 1 ] && path=$path:$work/sums
   status=0
@@ -77,15 +84,18 @@ run() {
     COSIGN_LOG="$work/cosign.log" CIGUA_VERSION=$version CIGUA_BIN="$dest" "$@" \
     sh "$installer" >"$work/out" 2>"$work/err" || status=$?
 }
-reset() { rm -rf "$work/dest"; with_cosign=1; with_sums=1; release new; }
-installed() { [ -x "$work/dest/cigua" ] && [ -x "$work/dest/cigua-agent-config-scanner" ]; }
-not_installed() { [ ! -e "$work/dest/cigua" ] && [ ! -e "$work/dest/cigua-agent-config-scanner" ]; }
+reset() { rm -rf "$work/dest"; with_cosign=1; with_sums=1; with_python=1; release new; }
+bins="cigua cigua-agent-config-scanner cigua-pickle-scanner"
+installed() { for b in $bins; do [ -x "$work/dest/$b" ] || return 1; done; }
+not_installed() { for b in $bins; do [ ! -e "$work/dest/$b" ] || return 1; done; }
 refused() { [ "$status" != 0 ] && not_installed; }
-tmp_clean() { [ -z "$(ls -A "$work/tmp")" ] && { [ ! -d "$work/dest" ] || [ -z "$(ls -A "$work/dest" | grep -v '^cigua$' | grep -v '^cigua-agent-config-scanner$')" ]; }; }
+tmp_clean() { [ -z "$(ls -A "$work/tmp")" ] && { [ ! -d "$work/dest" ] || [ -z "$(ls -A "$work/dest" | grep -v -x -e cigua -e cigua-agent-config-scanner -e cigua-pickle-scanner)" ]; }; }
 
 echo "==> signed release"
 reset; run
-name="installs both binaries"; check installed
+name="installs cigua and the reference scanners"; check installed
+name="the pickle scanner is the release's script (B127)"; check grep -q 'print("pickle new")' "$work/dest/cigua-pickle-scanner"
+name="no warning when python3 is present"; check [ ! -s "$work/err" ]
 name="prints the path of the binary"; check [ "$(cat "$work/out")" = "$work/dest/cigua" ]
 name="signature pinned to the release workflow at the tag"; check grep -q -- "--certificate-identity $identity " "$work/cosign.log"
 name="signature issuer is GitHub Actions"; check grep -q -- "--certificate-oidc-issuer https://token.actions.githubusercontent.com" "$work/cosign.log"
@@ -118,6 +128,14 @@ name="cosign 2 installs"; check installed
 reset; run CIGUA_REPO=evil/fork
 name="the repository cannot be overridden (identity)"; check grep -q -- "--certificate-identity $identity " "$work/cosign.log"
 name="the repository cannot be overridden (download)"; check [ "$(grep -c evil "$work/curl.log")" = 0 ]
+
+echo "==> pickle scanner"
+reset; with_python=0; run
+name="without python3 it still installs"; check installed
+name="without python3 it warns that the pickle scanner cannot run"; check grep -q "python3" "$work/err"
+reset; release new nopickle; run
+name="an archive without the pickle scanner installs nothing"; check refused
+name="an archive without the pickle scanner is reported"; check grep -q "scanner.py" "$work/err"
 
 echo "==> checksum"
 reset; echo tampered >>"$work/release/$archive"; run
@@ -154,6 +172,7 @@ name="a failed install leaves nothing behind"; check tmp_clean
 release new; run
 name="a good install replaces the binary"; check [ "$("$work/dest/cigua")" = "cigua new" ]
 name="a good install replaces the plugin"; check [ "$("$work/dest/cigua-agent-config-scanner")" = "scanner new" ]
+name="a good install replaces the pickle scanner"; check grep -q 'print("pickle new")' "$work/dest/cigua-pickle-scanner"
 name="a good install leaves nothing behind"; check tmp_clean
 
 [ $fail = 0 ] && echo "==> install-cigua: PASS" || { echo "==> install-cigua: FAIL"; exit 1; }

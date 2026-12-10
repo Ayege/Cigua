@@ -271,9 +271,10 @@ Before you install, read the [install guide](docs/install.md#on-kubernetes):
 The red-team gate fails when probes could not reach the target (a wrong key,
 throttling, a 5xx) instead of scoring them as resisted attacks; allow some
 with `max-probe-errors`. Templates for GitLab, Azure DevOps, Jenkins,
-Bitbucket and Tekton are in [`actions/`](actions/). They install the CLI with
-`actions/install-cigua.sh`, which checks the archive against the signed
-release checksums.
+Bitbucket and Tekton are in [`actions/`](actions/). They install the CLI and
+its reference scanners with `actions/install-cigua.sh`, which checks the
+archive against the signed release checksums (the pickle scanner needs
+`python3`).
 
 **Produce compliance evidence:**
 

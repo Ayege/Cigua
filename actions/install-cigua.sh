@@ -4,6 +4,9 @@
 # (no shell), so these download the release archive instead. Nothing is
 # installed unless the archive matches checksums.txt and checksums.txt carries
 # the keyless signature of the release workflow at this tag (cosign).
+# It installs cigua and the reference scanners it runs by default, as the
+# GitHub Action does: cigua-agent-config-scanner and cigua-pickle-scanner (a
+# Python script; `cigua ci` needs python3 to run it).
 # POSIX sh; needs curl, tar, sha256sum or shasum, and cosign.
 #   CIGUA_VERSION=0.2.0 sh install-cigua.sh   -> ./.cigua/bin/cigua
 # CIGUA_BIN                        install directory (default ./.cigua/bin)
@@ -81,12 +84,20 @@ got=$(sha256 "$tmp/$archive") || die "cannot hash $archive"
 [ "${got%% *}" = "$want" ] || die "checksum mismatch for $archive"
 
 # Unpack next to the target, then rename: a job never sees a partial binary.
+# The pickle scanner ships as a script under its source path; the built-in
+# scanner list runs it as cigua-pickle-scanner next to cigua.
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.install.XXXXXX")
-tar -xzof "$tmp/$archive" -C "$stage" cigua cigua-agent-config-scanner
-for b in cigua-agent-config-scanner cigua; do
+pickle=plugins/pickle-scanner/scanner.py
+tar -xzof "$tmp/$archive" -C "$stage" cigua cigua-agent-config-scanner "$pickle" ||
+  die "$archive does not contain cigua, cigua-agent-config-scanner and $pickle"
+mv -f "$stage/$pickle" "$stage/cigua-pickle-scanner"
+bins="cigua-pickle-scanner cigua-agent-config-scanner cigua"
+for b in $bins; do
   [ -f "$stage/$b" ] && [ ! -L "$stage/$b" ] || die "$archive does not contain $b"
   chmod 0755 "$stage/$b"
 done
-for b in cigua-agent-config-scanner cigua; do mv -f "$stage/$b" "$dest/$b"; done
+for b in $bins; do mv -f "$stage/$b" "$dest/$b"; done
+command -v python3 >/dev/null 2>&1 ||
+  echo "install-cigua: WARNING: python3 not found: install it before running cigua ci, or every scan with the built-in scanners fails (the pickle scanner is a Python script)" >&2
 echo "$dest/cigua"

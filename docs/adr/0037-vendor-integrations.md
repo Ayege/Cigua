@@ -205,3 +205,14 @@ parameter has no default.
 - **Perses** is a CNCF Sandbox project, so its dashboard is an example
   outside the chart.
 - All of this was tested against fakes. Live runs are backlog B30, B32, B33.
+
+## Amendment (2026-12-08): CI templates and the SIEM path
+
+- **CI templates run every default scanner** (B127). `install-cigua.sh`
+  requires the checksum and the cosign signature (opt-out
+  `CIGUA_INSECURE_SKIP_SIGNATURE=1`), and now also installs the pickle scanner
+  from the archive as `cigua-pickle-scanner`. `cigua ci` runs it on every scan
+  by default, so without it every scan failed closed. The GitLab and Bitbucket
+  jobs install `python3`. The Tekton Task runs `cigua` from the signed
+  `cigua-worker` image, because the distroless image has neither Python nor
+  the pickle scanner.
