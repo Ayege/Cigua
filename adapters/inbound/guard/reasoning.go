@@ -14,19 +14,42 @@ import (
 // ADR-0049).
 const IDReasoningReplay = "CG-AG-009"
 
-// Encrypted reasoning items, as the providers document them (read
-// 2026-12-07):
+// Encrypted reasoning items, as the providers document them:
 //   - OpenAI Responses: an output or input item {"type": "reasoning", ...,
 //     "encrypted_content": "..."}, returned when store is false or under
-//     Zero Data Retention (developers.openai.com/api/docs/guides/reasoning);
-//     streamed whole in the events that carry an item or the response.
+//     Zero Data Retention (developers.openai.com/api/docs/guides/reasoning,
+//     read 2026-12-07); streamed whole in the events that carry an item or
+//     the response.
 //   - Anthropic Messages: {"type": "thinking", "thinking", "signature"} and
 //     {"type": "redacted_thinking", "data"} content blocks, passed back
 //     unmodified; in a stream the signature arrives as a signature_delta
 //     just before content_block_stop
-//     (platform.claude.com/docs/en/build-with-claude/thinking).
-//
-// The same block shapes on Bedrock and Vertex are read the same way.
+//     (platform.claude.com/docs/en/build-with-claude/thinking, read
+//     2026-12-07). The same block shapes on Bedrock InvokeModel and Vertex
+//     are read the same way.
+//   - Gemini generateContent: a content part's "thoughtSignature", "an
+//     opaque signature for the thought so it can be reused in subsequent
+//     requests" (aistudio.google.com/api-reference, Part, read
+//     2026-12-10); whole in each streamed chunk. A proto3 JSON parser also
+//     accepts the proto field name, thought_signature (protobuf.dev JSON
+//     mapping), so a request is read under both.
+//   - Bedrock Converse: a {"reasoningContent": {"reasoningText": {"text",
+//     "signature"}}} or {"reasoningContent": {"redactedContent"}} content
+//     block, "encrypted by the model provider"; ConverseStream sends a
+//     ReasoningContentBlockDelta of text, signature or redactedContent
+//     per contentBlockIndex (docs.aws.amazon.com/bedrock/latest/APIReference,
+//     ReasoningContentBlock and ReasoningContentBlockDelta, read
+//     2026-12-10), joined per block here.
+
+// typedItems are the item fields of an object, by its "type".
+var typedItems = map[string]struct {
+	field string
+	kind  domain.ReasoningItemKind
+}{
+	"reasoning":         {"encrypted_content", domain.ReasoningOpenAI},
+	"thinking":          {"signature", domain.ReasoningThinking},
+	"redacted_thinking": {"data", domain.ReasoningRedacted},
+}
 
 // addReasoning adds the encrypted reasoning items in a decoded document or
 // stream event. Only objects count: an item's JSON quoted inside a string is
@@ -34,18 +57,14 @@ const IDReasoningReplay = "CG-AG-009"
 func (p *parsed) addReasoning(v any) {
 	switch t := v.(type) {
 	case map[string]any:
-		ty, _ := t["type"].(string)
-		field, kind := "", domain.ReasoningItemKind("")
-		switch ty {
-		case "reasoning":
-			field, kind = "encrypted_content", domain.ReasoningOpenAI
-		case "thinking":
-			field, kind = "signature", domain.ReasoningThinking
-		case "redacted_thinking":
-			field, kind = "data", domain.ReasoningRedacted
+		if f, ok := typedItems[strOf(t["type"])]; ok {
+			p.addReasoningValue(f.kind, t[f.field])
 		}
-		if s, ok := t[field].(string); ok && s != "" {
-			p.addReasoningItem(domain.ReasoningItem{Kind: kind, Value: s})
+		p.addReasoningValue(domain.ReasoningGemini, t["thoughtSignature"])
+		p.addReasoningValue(domain.ReasoningGemini, t["thought_signature"])
+		if rc := obj(t["reasoningContent"]); rc != nil {
+			p.addReasoningValue(domain.ReasoningConverseSignature, obj(rc["reasoningText"])["signature"])
+			p.addReasoningValue(domain.ReasoningConverseRedacted, rc["redactedContent"])
 		}
 		for _, c := range t {
 			p.addReasoning(c)
@@ -54,6 +73,14 @@ func (p *parsed) addReasoning(v any) {
 		for _, c := range t {
 			p.addReasoning(c)
 		}
+	}
+}
+
+// addReasoningValue adds v as an item of kind when it is a non-empty
+// string.
+func (p *parsed) addReasoningValue(kind domain.ReasoningItemKind, v any) {
+	if s, ok := v.(string); ok && s != "" {
+		p.addReasoningItem(domain.ReasoningItem{Kind: kind, Value: s})
 	}
 }
 
@@ -68,24 +95,33 @@ func (p *parsed) addReasoningItem(it domain.ReasoningItem) {
 	}
 }
 
-// signature adds a streamed signature fragment of the content block at idx
-// (Anthropic signature_delta); finish joins them.
-func (s *stream) signature(idx, frag string) {
-	b, ok := s.sigs[idx]
-	if !ok {
-		b = &strings.Builder{}
-		s.sigs[idx] = b
-		s.sigOrder = append(s.sigOrder, idx)
-	}
-	b.WriteString(frag)
+// reasoningFrag is a streamed item of one content block, in fragments.
+type reasoningFrag struct {
+	kind domain.ReasoningItemKind
+	b    strings.Builder
 }
 
-// finishSignatures adds the streamed thinking signatures as items.
-func (s *stream) finishSignatures() {
-	for _, idx := range s.sigOrder {
-		if v := s.sigs[idx].String(); v != "" {
-			s.p.addReasoningItem(domain.ReasoningItem{Kind: domain.ReasoningThinking, Value: v})
-		}
+// reasoningFragment adds a streamed fragment of the item of kind in the
+// content block named block (an Anthropic signature_delta, a Converse
+// reasoningContent signature or redactedContent delta); finishReasoning
+// joins them.
+func (s *stream) reasoningFragment(block string, kind domain.ReasoningItemKind, frag string) {
+	key := block + "\x00" + string(kind)
+	f, ok := s.frags[key]
+	if !ok {
+		f = &reasoningFrag{kind: kind}
+		s.frags[key] = f
+		s.fragOrder = append(s.fragOrder, key)
+	}
+	f.b.WriteString(frag)
+}
+
+// finishReasoning adds the streamed items, joined, in the order their
+// blocks began.
+func (s *stream) finishReasoning() {
+	for _, key := range s.fragOrder {
+		f := s.frags[key]
+		s.p.addReasoningValue(f.kind, f.b.String())
 	}
 }
 

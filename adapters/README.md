@@ -10,7 +10,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   reads every message as that protocol, ADR-0015 amendment; A2A 0.3 (by
   method name) and 1.0.0 JSON-RPC, whose context and task ids it reads
   for `app.A2ABindings`, ADR-0048; encrypted reasoning items, OpenAI
-  `encrypted_content` and Anthropic thinking signatures and redacted data,
+  `encrypted_content`, Anthropic thinking signatures and redacted data,
+  Gemini part `thoughtSignature` values and Bedrock Converse
+  `reasoningContent` signatures and redacted content (B243),
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
   k8s reconcilers, and the
   web console (`console/`: server-rendered pages, no JavaScript, filters and
