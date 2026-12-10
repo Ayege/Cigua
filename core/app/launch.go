@@ -19,13 +19,14 @@ import (
 // Flow control reads the files a command line writes with the same
 // tokenizer (commandWrites, B244).
 
-// shells are commands that run a command line, not a server.
-var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true,
-	"cmd": true, "powershell": true, "pwsh": true}
+// posixShells run the command line given after -c.
+var posixShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true}
 
 // IsShell reports a command name (CommandName) that runs a command line
-// rather than a server.
-func IsShell(name string) bool { return shells[name] }
+// rather than a server: a POSIX shell, cmd or PowerShell.
+func IsShell(name string) bool {
+	return posixShells[name] || name == "cmd" || name == "powershell" || name == "pwsh"
+}
 
 // Launch is one command a server's launch line runs.
 type Launch struct {
@@ -117,20 +118,22 @@ type packageRunner struct {
 }
 
 var (
-	npmValueFlags = []string{"--registry", "--cache", "--userconfig", "--prefix", "--workspace", "-w"}
-	uvValueFlags  = []string{"--python", "-p", "--with", "-w", "--with-editable", "--with-requirements", "--index", "--default-index",
-		"--index-url", "-i", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}
+	npmPackageFlags = []string{"--package", "-p"}
+	npmValueFlags   = []string{"--registry", "--cache", "--userconfig", "--prefix", "--workspace", "-w"}
+	pipIndexFlags   = []string{"--index-url", "-i"}
+	uvValueFlags    = append([]string{"--python", "-p", "--with", "-w", "--with-editable", "--with-requirements", "--index",
+		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}, pipIndexFlags...)
 )
 
 // packageRunners are read by Launch.Package, after unwrap has turned the
 // package managers' subcommands into the runner they act as.
 var packageRunners = map[string]packageRunner{
-	"npx":  {eco: domain.EcosystemNPM, pkgFlags: []string{"--package", "-p"}, valueFlags: npmValueFlags},
-	"bunx": {eco: domain.EcosystemNPM, pkgFlags: []string{"--package", "-p"}, valueFlags: npmValueFlags},
-	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: []string{"--package"}, valueFlags: npmValueFlags},
+	"npx":  {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: npmValueFlags},
+	"bunx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: npmValueFlags},
+	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags[:1], valueFlags: npmValueFlags}, // pnpm dlx takes no -p
 	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
 	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, valueFlags: uvValueFlags},
-	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: []string{"--python", "--pip-args", "--index-url", "-i"}},
+	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: append([]string{"--python", "--pip-args"}, pipIndexFlags...)},
 }
 
 // Package returns the ecosystem and the package spec, as written
@@ -174,6 +177,16 @@ func (l Launch) Package() (eco, spec string, ok bool) {
 // tokens (commandWords), and how it was launched (for messages). ok is
 // false when name is not a launcher or names no command line.
 func unwrap(name string, args []string) (words []string, wrapper string, ok bool) {
+	if posixShells[name] {
+		// sh [-flags] -c 'command line' (also clustered: -lc, -ec)
+		for i, a := range args {
+			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isASCIILetters(a[1:]) || i+1 >= len(args) {
+				continue
+			}
+			return commandWords(args[i+1], '\\', true), name + " -c", true
+		}
+		return nil, "", false
+	}
 	switch name {
 	case "cmd":
 		// cmd [/s] [/q] [/d] ... /c|/k command line
@@ -194,14 +207,6 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 				line = line[1 : len(line)-1] // cmd strips the outer quotes of the command line
 			}
 			return commandWords(line, '^', false), "cmd " + l[:2], true
-		}
-	case "sh", "bash", "zsh", "dash", "ash", "ksh", "fish":
-		// sh [-flags] -c 'command line' (also clustered: -lc, -ec)
-		for i, a := range args {
-			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isASCIILetters(a[1:]) || i+1 >= len(args) {
-				continue
-			}
-			return commandWords(args[i+1], '\\', true), name + " -c", true
 		}
 	case "powershell", "pwsh":
 		// -Command and -EncodedCommand, or an abbreviation PowerShell accepts
