@@ -747,18 +747,21 @@ func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob boo
 
 // Media parts in wire formats (15.4). mediaTypeKeys name the sibling field
 // that declares a payload's type; payloadKeys hold inline payloads; refKeys
-// hold remote references, which are never fetched (SEC-05).
+// hold remote references, which are never fetched (SEC-05). mediaBlocks
+// name media blocks, with the part kind the name gives ("" when only the
+// media type tells).
 var (
 	mediaTypeKeys = []string{"mimeType", "mime_type", "media_type", "mediaType", "content_type"}
 	payloadKeys   = map[string]bool{"data": true, "blob": true, "bytes": true, "file_data": true, "image_data": true}
 	refKeys       = map[string]bool{"url": true, "image_url": true, "file_url": true, "fileUri": true, "file_uri": true, "uri": true, "audio_url": true}
-	mediaBlocks   = map[string]bool{"image": true, "image_url": true, "input_image": true, keyDocument: true, "input_file": true,
-		"file": true, "input_audio": true, "audio": true, "video": true, "inlineData": true, "fileData": true, "inline_data": true, "file_data": true}
+	mediaBlocks   = map[string]domain.PartKind{"image": domain.PartImage, "image_url": domain.PartImage, "input_image": domain.PartImage,
+		keyDocument: domain.PartDocument, "input_audio": domain.PartAudio, "audio": domain.PartAudio,
+		"input_file": "", "file": "", "video": "", "inlineData": "", "fileData": "", "inline_data": "", "file_data": ""}
 )
 
-// mediaContext reports whether map m describes a media part, and the media
-// type it declares.
-func mediaContext(m map[string]any, parentKey string) (bool, string) {
+// mediaContext reports whether map m describes a media part, the media type
+// it declares, and the part kind its block names.
+func mediaContext(m map[string]any, parentKey string) (bool, string, domain.PartKind) {
 	mt := ""
 	for _, k := range mediaTypeKeys {
 		if v, ok := str(m[k]); ok && v != "" {
@@ -776,7 +779,13 @@ func mediaContext(m map[string]any, parentKey string) (bool, string) {
 	}
 	ty, _ := str(m["type"])
 	kind, _ := str(m["kind"])
-	return mediaBlocks[ty] || mediaBlocks[kind] || mediaBlocks[parentKey] || mt != "", mt
+	media, pk := mt != "", domain.PartKind("")
+	for _, name := range []string{ty, kind, parentKey} {
+		if k, ok := mediaBlocks[name]; ok {
+			media, pk = true, cmp.Or(pk, k)
+		}
+	}
+	return media, mt, pk
 }
 
 // Bedrock Converse media blocks name a format, not a media type:
@@ -859,9 +868,10 @@ type walkOpts struct {
 	authored bool
 	// media is set inside the source of a media block (Anthropic and
 	// Bedrock {source: {...}}): payloads and references there are the
-	// block's, of mediaType when they declare none.
+	// block's, of mediaType and mediaKind when they declare none.
 	media     bool
 	mediaType string
+	mediaKind domain.PartKind
 	// origin is set below assistant history (domain.OriginModel) and inside
 	// tool definitions (domain.OriginDefinition).
 	origin string
@@ -890,12 +900,10 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		if p.skip[ptr] {
 			return
 		}
-		media, mediaType := mediaContext(t, parentKey)
+		media, mediaType, mediaKind := mediaContext(t, parentKey)
 		if o.media {
 			media = true
-			if mediaType == "" {
-				mediaType = o.mediaType
-			}
+			mediaType, mediaKind = cmp.Or(mediaType, o.mediaType), cmp.Or(mediaKind, o.mediaKind)
 		}
 		for _, k := range []string{"inputSchema", "input_schema", "parameters"} {
 			if _, def := t[k]; def {
@@ -941,7 +949,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			s, ok := t[k].(string)
 			if !ok {
 				co := o
-				co.media, co.mediaType = media && (o.media || k == "source"), mediaType
+				co.media, co.mediaType, co.mediaKind = media && (o.media || k == "source"), mediaType, mediaKind
 				co.strict = o.strict || o.result
 				p.walkIn(t[k], dir, role, co, k)
 				continue
@@ -953,8 +961,14 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			p.claimSlot(c)
 			if media && refKeys[k] && isRef(s) {
 				// A remote image or file: never fetched, so unresolved. The
-				// URL itself is still inspected as text.
-				p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mediaType, Ref: s})
+				// URL itself is still inspected as text. With no declared
+				// type, the block names its kind: a remote image_url is an
+				// image, not a file of no type (B401).
+				part := domain.Part{Direction: dir, Role: role, MediaType: mediaType, Ref: s}
+				if mediaType == "" {
+					part.Kind = mediaKind
+				}
+				p.addPart(part)
 			}
 			if media && (payloadKeys[k] || refKeys[k]) {
 				p.leafTyped(s, dir, role, mediaType, func(v string) { t[k] = v })

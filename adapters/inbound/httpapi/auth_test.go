@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -234,6 +235,40 @@ func TestKeyBoundToAgents(t *testing.T) {
 		if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call(agent)); code != http.StatusForbidden {
 			t.Errorf("a bound key acted for %q: %d", agent, code)
 		}
+	}
+}
+
+// B401: a key bound to one literal identity acts as that identity when the
+// caller names none, on /v1/toolcall as on /v1/scan. A key bound to a
+// pattern names no single identity, so an empty agent stays refused.
+func TestLiteralBoundKeyActsAsItsIdentity(t *testing.T) {
+	a := &API{Principals: ParsePrincipals("bot=littok@spiffe://acme/bot,fleet=globtok@spiffe://acme/*", "")}
+	srv, _ := approvalAPI(t, a)
+	var decidedFor []string
+	a.Engine.AgentPolicy = func(agent string) (domain.AgentPolicy, bool) {
+		decidedFor = append(decidedFor, agent)
+		return domain.AgentPolicy{Name: "p", SessionSource: domain.SessionSourceClient}, true
+	}
+	for _, c := range []struct {
+		name, path, token, body string
+		want                    int
+	}{
+		{"toolcall, literal key", "/v1/toolcall", "littok", `{"agent":"","server":"s","tool":"lookup","arguments":{}}`, http.StatusOK},
+		{"toolcall, literal key, no agent field", "/v1/toolcall", "littok", `{"server":"s","tool":"lookup","arguments":{}}`, http.StatusOK},
+		{"toolcall, pattern key", "/v1/toolcall", "globtok", `{"agent":"","server":"s","tool":"lookup","arguments":{}}`, http.StatusForbidden},
+		{"scan, literal key", "/v1/scan", "littok", `{"content":"hello"}`, http.StatusOK},
+		{"scan, pattern key", "/v1/scan", "globtok", `{"content":"hello","attributes":{"spiffe_id":""}}`, http.StatusOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			decidedFor = nil
+			if code, out := do(t, srv, "POST", c.path, c.token, c.body); code != c.want {
+				t.Fatalf("status %d (%v), want %d", code, out, c.want)
+			}
+			other := func(agent string) bool { return agent != "spiffe://acme/bot" }
+			if c.path == "/v1/toolcall" && c.want == http.StatusOK && (len(decidedFor) == 0 || slices.ContainsFunc(decidedFor, other)) {
+				t.Fatalf("policy looked up for %q, want only the key's identity", decidedFor)
+			}
+		})
 	}
 }
 

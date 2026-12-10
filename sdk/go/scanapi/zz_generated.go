@@ -453,8 +453,9 @@ type SuppressionRequest struct {
 }
 
 type ToolCallRequest struct {
-	Agent     string         `json:"agent"`
-	Tool      string         `json:"tool"`
+	Tool string `json:"tool"`
+	// The agent the call is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused.
+	Agent     string         `json:"agent,omitempty"`
 	Arguments map[string]any `json:"arguments,omitempty"`
 	// Agent of parent_session (default the agent itself). The key must be allowed to act for it. Another agent's parent counts only under `sessionSource: client` or in a signed claim.
 	ParentAgent string `json:"parent_agent,omitempty"`

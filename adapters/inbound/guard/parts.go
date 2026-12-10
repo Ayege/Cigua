@@ -78,7 +78,7 @@ func partRole(r string) string {
 
 func mediaOr(t string) string {
 	if t == "" {
-		return "unknown type"
+		return "no declared type"
 	}
 	return t
 }

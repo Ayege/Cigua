@@ -156,3 +156,14 @@ func mayActFor(r *http.Request, agent string) bool {
 	p, ok := principalOf(r)
 	return !ok || p.Agents == "" || domain.AgentMatches(p.Agents, agent)
 }
+
+// actingAgent is the agent a call acts for: the one it names or, when it
+// names none, the identity of a key bound to one literal identity, which
+// may act for no other (ADR-0016 decision 2). A key bound to a pattern names
+// no single identity, so the call keeps its empty agent.
+func actingAgent(r *http.Request, named string) string {
+	if p, _ := principalOf(r); named == "" && p.Agents != "" && !strings.Contains(p.Agents, "*") {
+		return p.Agents
+	}
+	return named
+}

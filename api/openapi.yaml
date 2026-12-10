@@ -1064,9 +1064,15 @@ components:
 
     ToolCallRequest:
       type: object
-      required: [agent, tool]
+      required: [tool]
       properties:
-        agent: {type: string}
+        agent:
+          description: >-
+            The agent the call is for. A key bound to agents may only name
+            an agent it may act for (403 otherwise); when this is empty, a
+            key bound to one literal identity acts as it, as `/v1/scan`
+            does, and a key bound to a pattern is refused.
+          type: string
         server: {type: string}
         tool: {type: string}
         arguments:

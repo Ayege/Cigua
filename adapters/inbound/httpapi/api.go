@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -260,12 +259,9 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		attrs[k] = v
 	}
 	// The scan records untrusted values in the agent's session (ADR-0016),
-	// so a key may only scan as an agent it may act for. A key bound to one
-	// literal identity scans as that identity when the caller names none.
-	if scope := agentScope(r); attrs[app.AttrAgent] == "" && scope != "" && !strings.Contains(scope, "*") {
-		attrs[app.AttrAgent] = scope
-	}
-	if agent := attrs[app.AttrAgent]; agent != "" {
+	// so a key may only scan as an agent it may act for.
+	if agent := actingAgent(r, attrs[app.AttrAgent]); agent != "" {
+		attrs[app.AttrAgent] = agent
 		if refuseActingFor(w, r, agent) {
 			return
 		}
@@ -383,6 +379,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "agent policies are not configured"})
 		return
 	}
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B401)
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}

@@ -63,7 +63,7 @@ func runCatalog(_ context.Context, env *cli.Env, args []string) int {
 func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "policy test")
 	var dirs cli.StringList
-	fs.Var(&dirs, "policy-dir", "extra directory of .rego files and tests (repeatable)")
+	fs.Var(&dirs, "policy-dir", "extra directory `DIR` of .rego files and tests (repeatable)")
 	perFile := fs.Bool("coverage", false, "also print the coverage of each policy file")
 	threshold := fs.Float64("threshold", 0, "fail when the policy lines covered are below this percentage (0 to 100)")
 	if fs.Parse(args) != nil {
