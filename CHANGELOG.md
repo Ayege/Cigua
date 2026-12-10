@@ -5,6 +5,47 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (scanners and flow control, 2026-12-09)
+
+- Flow control marks the files a tainted privileged-class command writes by
+  redirect (`>`, `>>`, `>|`, `&>`, `N>`, `*>`, `>&file`) or with `tee` and
+  `Tee-Object`, also behind `sh -c`, `cmd /c`, PowerShell and `sudo`/`doas`
+  (device targets such as `/dev/null` don't count). A written path matches
+  its `file://`, `./..` and relative or absolute spellings. The shared
+  unwrap also makes `sudo docker run --privileged` a critical CG-SC-004 in
+  the agent-config scanner (B244).
+- URL hosts in IPv4 shorthand, octal or hex (`2130706433`, `0x7f.1`,
+  `0177.0.0.1`, `127.1`) are read as the address they name, for flow
+  control, the exfiltration detector and package sources. Before,
+  `https://localhost\@3405803783/simple` read as host `localhost`; it is now
+  a bare public IP and insecure (B331).
+- The model scanner matches Jinja sandbox-escape names that a template
+  builds from parts (joined literals, `~`, `+`, escapes in a literal,
+  `|attr(...)` and subscripts) in GGUF metadata, tokenizer JSON and
+  templates, splitting blocks as Jinja's lexer does (B330). It checks
+  `.jinja` chat templates in model directories (`chat_template.jinja`,
+  `additional_chat_templates/`, a `.jinja` next to tokenizer or weight
+  files) (B329).
+- The model scanner validates safetensors headers as the loader does. An
+  invalid header, or bytes after the header that belong to no tensor, is a
+  high CG-SC-001; a pickle or template escape in `__metadata__` is medium
+  (B265).
+
+### Fixed (scanners and inventory, 2026-12-09)
+
+- The agent-config scanner and the inventory share one MCP launch reader and
+  package-runner table (`core/app.Launches`). The inventory now unwraps
+  `cmd /c`, shells, `env`, PowerShell (including `-EncodedCommand`),
+  `npm exec`, `pnpm dlx`, `yarn dlx` and `bun x`. Each runner skips its own
+  flags that take a value, so `uvx -p 3.12 --from x` no longer names `3.12`
+  as the package (B333).
+- The inventory finds MCP configs by the scanner's file names and by content
+  (`core/app.MCPConfigFormat`): Windsurf, Cline and Roo, Gemini, VS Code
+  settings, and JSON, Codex TOML or goose YAML configs under any name. It
+  reads regular files of 5 MiB or less and no longer follows symlinks.
+  **Behaviour change:** the filesystem inventory is slower on very large
+  trees (about 3x on a Go module cache) (B328).
+
 ### Security (installer, SIEM configs and chart, 2026-12-09)
 
 - The K_SINK publishers (guard, worker, bench) send headers from a Secret:
