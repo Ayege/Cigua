@@ -1,5 +1,8 @@
 # Release: binaries (goreleaser), multi-arch images, cosign keyless signatures,
 # SLSA build provenance and SBOM attestations. Triggered by v* tags.
+# Every artifact carries the version without the v (B405): goreleaser's
+# {{.Version}}, the image tags (:X.Y.Z, the chart's appVersion and so its
+# default image tag) and the Python SDK.
 name: release
 on:
   push:
@@ -16,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0}
+      - name: The tag must match the chart's appVersion (its default image tag)
+        env: {TAG: "${{ github.ref_name }}"}
+        run: |
+          v=$(sed -n 's/^appVersion: "\(.*\)"/\1/p' deploy/helm/cigua/Chart.yaml)
+          [ "v$v" = "$TAG" ] || { echo "tag $TAG but Chart.yaml appVersion $v: bump deploy/helm/cigua/Chart.yaml"; exit 1; }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -55,11 +63,12 @@ jobs:
           NAME: ${{ matrix.name }}
           TARGET: ${{ matrix.target }}
           FILE: ${{ matrix.file }}
-          VERSION: ${{ github.ref_name }}
+          REF: ${{ github.ref_name }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
           IMAGE="ghcr.io/${OWNER,,}/$NAME"   # registry names must be lowercase (owner is "Ayege")
+          VERSION="${REF#v}"                 # :X.Y.Z, the tag the chart pulls by default
           echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker buildx create --use
           args=(--platform linux/amd64,linux/arm64 -f "$FILE" --build-arg "VERSION=$VERSION" -t "$IMAGE:$VERSION" --push --sbom=true --provenance=mode=max --metadata-file meta.json)

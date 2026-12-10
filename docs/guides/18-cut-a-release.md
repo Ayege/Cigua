@@ -103,14 +103,15 @@ appears:
 | File | Field | Checked by |
 |---|---|---|
 | `sdk/python/pyproject.toml` | `version` | the `python-sdk` job: the tag must be `v` plus this version, or the job fails before publishing |
-| `deploy/helm/cigua/Chart.yaml` | `version` and `appVersion` | nothing. `appVersion` is the default image tag (`cigua.image` in `templates/_helpers.tpl`) |
+| `deploy/helm/cigua/Chart.yaml` | `version` and `appVersion` | `appVersion`: the `binaries` job, which fails before anything is built unless the tag is `v` plus `appVersion`. `appVersion` is the default image tag (`cigua.image` in `templates/_helpers.tpl`). `version` (the chart's own): nothing |
 | `sdk/typescript/package.json` | `version` | nothing; the workflow does not publish the TypeScript SDK |
 | the `0.2.0` examples in `actions/` (GitLab, Azure DevOps, Jenkins, Tekton templates and `install-cigua.sh`) | release version | nothing (backlog B126) |
 
-The binaries get their version from the tag: goreleaser sets
-`main.version` from `{{.Version}}` (the tag without the `v`). The images get
-it from the `VERSION` build argument, which is the tag itself, `v`
-included.
+Every artifact carries the version without the `v`. The binaries get it
+from the tag: goreleaser sets `main.version` from `{{.Version}}` (the tag
+without the `v`). The images are tagged `:X.Y.Z`, the same version, which
+is the chart's `appVersion` and so the tag a tag-based install pulls; the
+binaries in them get it from the `VERSION` build argument.
 
 In the same pull request, move the entries under `## [Unreleased]` in
 `CHANGELOG.md` to a new `## [X.Y.Z] - YYYY-MM-DD` section, and keep the
@@ -132,7 +133,7 @@ The tag starts the workflow. Its jobs:
 | Job | What it does |
 |---|---|
 | `binaries` | goreleaser (`.goreleaser.yaml`): builds `cigua` for Linux, macOS and Windows on amd64 and arm64, `cigua-guard` for Linux, and the agent-config scanner; packs the CLI archives `cigua_X.Y.Z_OS_ARCH` with the pickle scanner; writes `checksums.txt`, SBOMs (syft) and a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`); creates the GitHub release. Then a build provenance attestation over every file in `checksums.txt` |
-| `images` | for `cigua`, `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:vX.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
+| `images` | for `cigua`, `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
 | `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
 | `python-sdk` | checks the tag against `sdk/python/pyproject.toml`, builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once) |
 
@@ -163,9 +164,9 @@ release:
   ```
 
 - **Chart.** Install from the tag with the digest file, on a test cluster:
-  `helm install cigua deploy/helm/cigua -f values-digests.yaml`. Install by
-  digest: a tag-based install pulls `:X.Y.Z` (the chart's `appVersion`),
-  but the workflow pushes `:vX.Y.Z`.
+  `helm install cigua deploy/helm/cigua -f values-digests.yaml`. A
+  tag-based install, without the file, pulls `:X.Y.Z` (the chart's
+  `appVersion`), the tag the workflow pushes; check that one too.
 - **Python SDK.** `pip install cigua-sdk==X.Y.Z` in a clean environment.
 
 ## What is not checked yet
@@ -184,8 +185,6 @@ These are open, and the first release should settle them:
   not, and `plugins/index.yaml` has no digest-pinned `image:` lines yet
   (B284). The Helm chart is installed from the repository, not from a chart
   registry, and the TypeScript SDK is not published.
-- Image tags carry the `v` and the chart's default tag does not, as step 5
-  says.
 
 ## Troubleshooting
 

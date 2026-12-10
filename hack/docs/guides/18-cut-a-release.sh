@@ -30,9 +30,15 @@ else
   echo "skip: helm not installed"
 fi
 
-step "3. the version the python-sdk job checks"
+step "3. the versions the release checks"
 cites $R '[ "v$v" = "$TAG" ] || { echo "tag $TAG but sdk/python version $v'
 cites sdk/python/pyproject.toml 'version = "'
+# One version form everywhere: the tag without the v (B405). Images are
+# tagged with it, which is the chart's appVersion and default image tag.
+cites $R '[ "v$v" = "$TAG" ] || { echo "tag $TAG but Chart.yaml appVersion $v'
+cites $R 'VERSION="${REF#v}"'
+cites $R '-t "$IMAGE:$VERSION"'
+grep -qE '^appVersion: "[0-9]' deploy/helm/cigua/Chart.yaml || fail "Chart.yaml appVersion must not carry the v"
 cites deploy/helm/cigua/templates/_helpers.tpl '$img.tag | default $root.Chart.AppVersion'
 cites .goreleaser.yaml '{{.Version}}'
 
