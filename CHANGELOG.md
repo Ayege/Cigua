@@ -5,6 +5,27 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (v1.0 hardening, 2026-12-10)
+
+- Cigua runs under strict `GODEBUG=fips140=only`; `make test-fips-only`
+  runs the suite in strict mode in CI (ADR-0038 amendment). **Upgrade
+  note:** OSCAL identifiers are now version 4 UUIDs from SHA-256 instead of
+  UUIDv5 (SHA-1). Reports stay reproducible and match the OSCAL 1.1.3
+  pattern, but a regenerated report gets new UUIDs (B37).
+
+### Added (v1.0 hardening, 2026-12-10)
+
+- The compat workflow has a `components` job (scheduled and manual runs):
+  `hack/e2e/components.sh` tests Envoy Gateway, Kyverno, Argo Workflows,
+  Istio ambient and OPA at the previous and the pinned version
+  (docs/compatibility.md). `phase3-admission.sh` takes `KYVERNO_COSIGN`,
+  `gateway-inputs.sh` takes `EG_VERSION`, and the kind chart helpers moved
+  into `hack/lib/chart.sh` (B36).
+- ADR-0066 plans the v1 CRDs: the v1beta1 schema without
+  `AgentPolicy.spec.profile`, so conversion stays strategy None; validation
+  is tightened in v1beta1 first, and the webhook design waits for the first
+  schema that differs. The package rename (B35) comes first (B283).
+
 ### Security (detection robustness, 2026-12-10)
 
 - The normalizer folds Cherokee, Coptic and Lisu look-alike letters from
