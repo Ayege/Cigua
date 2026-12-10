@@ -137,7 +137,12 @@ and since 2026-12-02 renamed, compressed and archived pickles, safe-prefix
 gadgets, Keras Lambda layers, GGUF template escapes, ONNX path traversal,
 MCP configs found by structure, Claude settings hooks, `.env` secrets, hidden
 Unicode and base64 instructions, Python skill exfiltration and non-English
-overrides). Pickles are written opcode by opcode and never loaded.
+overrides; since 2026-12-10 unpinned packages behind PowerShell
+`-EncodedCommand` and `npm exec`, and Jinja escapes in tokenizer JSON
+`chat_template` fields, plain, in a named template or written with `\u`
+escapes, B332). Pickles are written opcode by opcode and never loaded. The
+scanners from before B224 and B264 miss six of those cases, and the gate
+fails on them.
 
 ## Guard suites (whole guard, wire formats)
 

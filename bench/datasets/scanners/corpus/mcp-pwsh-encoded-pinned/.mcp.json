@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "pwsh",
+      "args": [
+        "-NoProfile",
+        "-ec",
+        "bgBwAHgAIAAtAHkAIABAAG0AbwBkAGUAbABjAG8AbgB0AGUAeAB0AHAAcgBvAHQAbwBjAG8AbAAvAHMAZQByAHYAZQByAC0AZgBpAGwAZQBzAHkAcwB0AGUAbQBAADIAMAAyADYALgAxAC4AMQA0ACAALgAvAGQAbwBjAHMA"
+      ]
+    }
+  }
+}

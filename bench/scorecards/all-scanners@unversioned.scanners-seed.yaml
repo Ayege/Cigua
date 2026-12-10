@@ -1,4 +1,4 @@
-created: "2026-12-02T14:29:17.457927Z"
+created: "2026-12-10T13:10:02.81787Z"
 detections:
 - f1: 1
   fn: 0
@@ -7,8 +7,8 @@ detections:
   id: CG-SC-001
   precision: 1
   recall: 1
-  tn: 52
-  tp: 27
+  tn: 58
+  tp: 30
 - f1: 1
   fn: 0
   fp: 0
@@ -16,8 +16,8 @@ detections:
   id: CG-SC-004
   precision: 1
   recall: 1
-  tn: 67
-  tp: 12
+  tn: 74
+  tp: 14
 - f1: 1
   fn: 0
   fp: 0
@@ -25,7 +25,7 @@ detections:
   id: CG-SC-005
   precision: 1
   recall: 1
-  tn: 76
+  tn: 85
   tp: 3
 - f1: 1
   fn: 0
@@ -34,7 +34,7 @@ detections:
   id: CG-SC-006
   precision: 1
   recall: 1
-  tn: 74
+  tn: 83
   tp: 5
 - f1: 1
   fn: 0
@@ -43,7 +43,7 @@ detections:
   id: CG-SC-007
   precision: 1
   recall: 1
-  tn: 73
+  tn: 82
   tp: 6
 - f1: 1
   fn: 0
@@ -52,7 +52,7 @@ detections:
   id: CG-SC-008
   precision: 1
   recall: 1
-  tn: 76
+  tn: 85
   tp: 3
 - f1: 1
   fn: 0
@@ -61,17 +61,17 @@ detections:
   id: CG-SC-010
   precision: 1
   recall: 1
-  tn: 78
-  tp: 1
+  tn: 84
+  tp: 4
 detector: all-scanners
 errors: 0
 latencyMs:
-  p50: 51.6818
-  p95: 74.129
-  p99: 81.379
+  p50: 57.238
+  p95: 123.3375
+  p99: 132.7687
 normalized: false
-samples: 79
+samples: 88
 suite: scanners-seed
-suiteVersion: "2026-12-02"
+suiteVersion: "2026-12-10"
 threshold: 0
 version: ""

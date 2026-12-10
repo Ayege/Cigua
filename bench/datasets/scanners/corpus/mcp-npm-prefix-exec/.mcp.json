@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "x": {
+      "command": "npm",
+      "args": [
+        "--prefix",
+        "/srv/app",
+        "exec",
+        "@example/mcp-server-notes"
+      ]
+    }
+  }
+}
