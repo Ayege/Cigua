@@ -481,6 +481,14 @@ Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).
 
+The local guard reports its decision in the `X-Cigua-Action` reply header:
+the stricter of the request and response actions, so a request that was
+flagged (a detector that failed open, an unresolved part) still reads `flag`
+when the reply is clean, or when `--no-response-inspection` is set. A windowed
+stream sends its headers before the reply is inspected: they read
+`windowed`, or the request's action when it was not `allow`, and a block
+later in the stream ends it with an error event (B396).
+
 ## Limits and metrics
 
 - Per-route token budgets from `GatewayPolicy.spec.tokensPerMinute` (429).

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -370,5 +371,66 @@ func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	if rec.Code != http.StatusForbidden || upstreamCalls != 0 {
 		t.Fatalf("status %d upstream calls %d, want 403 before the upstream", rec.Code, upstreamCalls)
+	}
+}
+
+// B396: X-Cigua-Action carries the stricter of the request and response
+// actions. A request that was flagged keeps its flag when the reply is clean,
+// when replies are not inspected, and when the reply streams in windows.
+func TestLocalGuardActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		if strings.Contains(string(c.Body), "suspect") {
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		if len(in["detections"].([]any)) > 0 {
+			return domain.Decision{Action: domain.ActionFlag, Extra: map[string]any{"fired": []any{"CG-PI-001"}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	for _, tc := range []struct {
+		name, prompt, reply string
+		inspect, windowed   bool
+		want                string
+	}{
+		{name: "clean both ways", prompt: "hello", reply: "ok", inspect: true, want: "allow"},
+		{name: "flagged request, clean reply", prompt: "a suspect prompt", reply: "ok", inspect: true, want: "flag"},
+		{name: "clean request, flagged reply", prompt: "hello", reply: "a suspect reply", inspect: true, want: "flag"},
+		{name: "flagged request, replies not inspected", prompt: "a suspect prompt", reply: "ok", want: "flag"},
+		{name: "clean request, replies not inspected", prompt: "hello", reply: "ok", want: "allow"},
+		{name: "flagged request, windowed reply", prompt: "a suspect prompt", reply: "ok", inspect: true, windowed: true, want: "flag"},
+		{name: "clean request, windowed reply", prompt: "hello", reply: "ok", inspect: true, windowed: true, want: "windowed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.windowed {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"`+tc.reply+`"}}]}`+"\n\ndata: [DONE]\n\n")
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"`+tc.reply+`"}}]}`)
+			}))
+			defer up.Close()
+			eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+			if tc.windowed {
+				eng.Profile = func(string) domain.Profile {
+					p := domain.DefaultProfile()
+					p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+					return p
+				}
+			}
+			u, _ := url.Parse(up.URL)
+			h := (&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: tc.inspect}).Handler()
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions",
+				strings.NewReader(`{"stream":`+strconv.FormatBool(tc.windowed)+`,"messages":[{"role":"user","content":"`+tc.prompt+`"}]}`)))
+			if got := rec.Header().Get("X-Cigua-Action"); rec.Code != http.StatusOK || got != tc.want {
+				t.Fatalf("status %d, X-Cigua-Action %q; want 200 and %q", rec.Code, got, tc.want)
+			}
+		})
 	}
 }
