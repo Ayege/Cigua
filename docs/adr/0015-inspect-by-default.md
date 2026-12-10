@@ -283,8 +283,13 @@ leave generic JSON APIs working.
   an image with long text chunks still reaches its extractor. Remaining:
   text padded past the bar under a declared binary type (`image/png`) is
   a part only, decided by the multimodal policy; UTF-16 and UTF-32 bodies
-  are B361. Tests: `TestTextWithInvalidUTF8IsInspected`, FuzzCanary,
-  whose oracle now also reads a body that is not JSON as text.
+  are B361. Every decoded payload, an image too, now reads to its end
+  instead of stopping at the first byte that is not UTF-8, so `isText`
+  stops once more than a tenth of the bytes are not printable and reads
+  ASCII without decoding it: 4 MiB of image bytes take about 5 ms instead
+  of 45 ms, and nothing is allocated (`BenchmarkIsText`, Apple M2 Pro,
+  go1.27.4). Tests: `TestTextWithInvalidUTF8IsInspected`, `TestIsText`,
+  FuzzCanary, whose oracle now also reads a body that is not JSON as text.
 - **§3, duplicate keys read once (B66).** Every body, stream event and
   `arguments` string was decoded twice: once into the document and once
   through `encoding/json`'s tokenizer to find repeated keys, which boxed

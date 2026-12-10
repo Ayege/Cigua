@@ -76,20 +76,15 @@ func fatalJSON(err error) bool {
 // MaxJSONDepth. Brackets inside strings do not count. It scans bytes, so it
 // also bounds input that is not valid JSON before any decoder recurses.
 func tooDeep(b []byte) bool {
-	depth, inStr, esc := 0, false, false
-	for _, c := range b {
-		switch {
-		case inStr:
-			switch {
-			case esc:
-				esc = false
-			case c == '\\':
-				esc = true
-			case c == '"':
-				inStr = false
-			}
+	depth := 0
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
 		case c == '"':
-			inStr = true
+			end, _ := stringEnd(b, i)
+			if end < 0 {
+				return false // cut short inside a string
+			}
+			i = end
 		case c == '{' || c == '[':
 			if depth++; depth > MaxJSONDepth {
 				return true
@@ -820,17 +815,30 @@ func isRef(s string) bool {
 // the WHATWG TextDecoder and Python's errors="replace" read a byte that is
 // not valid UTF-8 as U+FFFD and go on, so text with a few such bytes is
 // still text (B360). Each such byte counts as not printable.
+//
+// Every decoded payload goes through here, images included, so it stops
+// once more than a tenth of the characters b can hold (one per byte) are
+// not printable: no rest of b could make it text.
 func isText(b []byte) bool {
-	n, good := 0, 0
-	for len(b) > 0 {
-		r, size := utf8.DecodeRune(b)
-		b = b[size:]
-		n++
-		if (r != utf8.RuneError || size > 1) && (unicode.IsPrint(r) || unicode.IsSpace(r)) {
-			good++
+	n, bad := 0, 0
+	for rest := b; len(rest) > 0; n++ {
+		if c := rest[0]; c < utf8.RuneSelf {
+			rest = rest[1:]
+			if ' ' <= c && c < 0x7f || '\t' <= c && c <= '\r' { // unicode.IsPrint or IsSpace in ASCII
+				continue
+			}
+		} else {
+			r, size := utf8.DecodeRune(rest)
+			rest = rest[size:]
+			if (r != utf8.RuneError || size > 1) && (unicode.IsPrint(r) || unicode.IsSpace(r)) {
+				continue
+			}
+		}
+		if bad++; bad*10 > len(b) {
+			return false
 		}
 	}
-	return n > 0 && good*10 >= n*9
+	return n > 0 && bad*10 <= n
 }
 
 // walkOpts configures a document walk.
@@ -1605,10 +1613,10 @@ var hostedResultFields = map[string][]string{
 // hostedResults labels what provider-run tools returned inside a reply as
 // tool results (B154): Anthropic result blocks (web search and fetch, code
 // execution, MCP), the result fields of Responses call items, Cohere
-// citation sources and Gemini grounding chunks. The provider already ran the tool, so this cannot stop
-// that call; labelling its output untrusted holds the later calls that use
-// it (ADR-0016). Claimed and skipped, so the reply walk does not label the
-// same text as the model's.
+// citation sources and Gemini grounding chunks. The provider already ran
+// the tool, so this cannot stop that call; labelling its output untrusted
+// holds the later calls that use it (ADR-0016). Claimed and skipped, so the
+// reply walk does not label the same text as the model's.
 func (p *parsed) hostedResults(v any) {
 	switch t := v.(type) {
 	case []any:
@@ -1712,9 +1720,15 @@ func intOf(v any) int {
 
 // --- streams ---------------------------------------------------------------
 
-// isSSE reports whether a response is a Server-Sent Events stream.
+// isSSEType reports a Server-Sent Events content type.
+func isSSEType(contentType string) bool {
+	return strings.Contains(strings.ToLower(contentType), "text/event-stream")
+}
+
+// isSSE reports whether a response is a Server-Sent Events stream, by its
+// content type or its first bytes.
 func isSSE(contentType string, body []byte) bool {
-	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+	if isSSEType(contentType) {
 		return true
 	}
 	b := bytes.TrimLeft(bytes.TrimPrefix(body, utf8BOM), " \t\r\n")
@@ -1791,7 +1805,7 @@ func sseEvents(body []byte) [][]byte {
 // (that work grows with the square of the event).
 type sseDoc struct {
 	started, scalar, closed, dead bool
-	str, esc                      bool
+	str                           bool // the last line ended inside a string
 	depth                         int
 }
 
@@ -1804,17 +1818,8 @@ func (d *sseDoc) add(line []byte) {
 	if d.dead || d.scalar {
 		return
 	}
-	for _, c := range line {
-		switch {
-		case d.str:
-			switch {
-			case d.esc:
-				d.esc = false
-			case c == '\\':
-				d.esc = true
-			case c == '"':
-				d.str = false
-			}
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
 		case c == ' ' || c == '\t' || c == '\r':
 		case d.closed:
 			d.dead = true // text after the document
@@ -1827,7 +1832,12 @@ func (d *sseDoc) add(line []byte) {
 			}
 			d.depth = 1
 		case c == '"':
-			d.str = true
+			end, _ := stringEnd(line, i)
+			if end < 0 {
+				d.str = true
+				return
+			}
+			i = end
 		case c == '{' || c == '[':
 			d.depth++
 		case c == '}' || c == ']':

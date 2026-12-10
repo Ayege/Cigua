@@ -157,8 +157,8 @@ Rules that hold for every format:
   full before the client sees them; see [Streaming](#streaming) for the
   windowed mode.
 - **Media parts.** A base64 blob or `data:` URL is inspected as text when it
-  decodes to text (as above: 90% printable, a byte that is not UTF-8 read
-  as U+FFFD), whatever media type its block declares; under a binary type
+  decodes to text (as defined for uploads above), whatever media type its
+  block declares; under a binary type
   (an SVG, an ASCII PDF), or when its bytes sniff as a binary format, it is
   a part too (B62, B360). Images, audio, PDFs
   and other files become parts: the Extractor plugins turn them into text

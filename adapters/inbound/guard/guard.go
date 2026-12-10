@@ -394,7 +394,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 		events := sseEvents(body)
 		if len(events) > 0 || !looksJSON(body) {
 			p, err := parseStream(reqFormat, events)
-			if err == nil && !strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+			if err == nil && !isSSEType(contentType) {
 				// Only the bytes said stream: a client that trusts the label
 				// reads the whole body as text, lines outside events included
 				// (B203, FuzzCanaryReply).
