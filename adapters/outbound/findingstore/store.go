@@ -8,6 +8,8 @@
 //     in the middle is skipped and counted.
 //   - Retention drops whole segments older than the retention period.
 //   - Delete (privacy erasure) rewrites the affected segments atomically.
+//   - A read-only open (Options.ReadOnly) changes nothing on disk, so a
+//     reader can open a store another process writes (B398).
 //
 // It uses only the standard library (no new dependency, maturity gate).
 package findingstore
@@ -45,6 +47,9 @@ const (
 // ErrTooBroad is app.ErrTooBroad: a query would read more than MaxScan records.
 var ErrTooBroad = app.ErrTooBroad
 
+// ErrReadOnly refuses a write to a collection opened read-only.
+var ErrReadOnly = errors.New("findingstore: opened read-only")
+
 // Collection stores records of one type.
 type Collection[T any] struct {
 	dir       string
@@ -52,6 +57,7 @@ type Collection[T any] struct {
 	indexed   []app.Field[T]
 	retention time.Duration
 	now       func() time.Time
+	readOnly  bool
 
 	mu      sync.RWMutex
 	segs    map[int64]*segment // by hour start (unix seconds)
@@ -84,14 +90,23 @@ type segment struct {
 type Options struct {
 	Retention time.Duration // default 30 days
 	Now       func() time.Time
+	// ReadOnly opens an existing collection for queries only, as another
+	// process may be writing it: a torn last line is skipped instead of
+	// truncated (it may be a record being written), retention is left to
+	// the writer, and Put and Delete return ErrReadOnly.
+	ReadOnly bool
 }
 
 // Open loads (or creates) a collection in dir.
 func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T], error) {
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	if o.ReadOnly {
+		if _, err := os.Stat(dir); err != nil {
+			return nil, err
+		}
+	} else if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	c := &Collection[T]{dir: dir, fields: fields, indexed: fields.Indexed(), retention: o.Retention, now: o.Now,
+	c := &Collection[T]{dir: dir, fields: fields, indexed: fields.Indexed(), retention: o.Retention, now: o.Now, readOnly: o.ReadOnly,
 		segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
 	if c.retention <= 0 {
 		c.retention = DefaultRetention
@@ -112,7 +127,9 @@ func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T]
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 	}
-	c.expire()
+	if !c.readOnly {
+		c.expire()
+	}
 	return c, nil
 }
 
@@ -140,9 +157,14 @@ func (c *Collection[T]) newSegment(start int64) *segment {
 	return s
 }
 
-// load reads a segment file, truncating a torn last line.
+// load reads a segment file, truncating a torn last line (skipping it when
+// read-only).
 func (c *Collection[T]) load(start int64, path string) error {
-	f, err := os.OpenFile(path, os.O_RDWR, 0o600) // #nosec G304 -- store-owned file
+	flag := os.O_RDWR
+	if c.readOnly {
+		flag = os.O_RDONLY
+	}
+	f, err := os.OpenFile(path, flag, 0o600) // #nosec G304 -- store-owned file
 	if err != nil {
 		return err
 	}
@@ -153,7 +175,7 @@ func (c *Collection[T]) load(start int64, path string) error {
 	for {
 		line, err := r.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
-			if len(line) > 0 { // torn write: no newline at the end
+			if len(line) > 0 && !c.readOnly { // torn write: no newline at the end
 				if terr := f.Truncate(off); terr != nil {
 					return terr
 				}
@@ -206,6 +228,9 @@ func (c *Collection[T]) index(s *segment, rec T, off int64, n int32) {
 
 // Put appends records, one fsync per call.
 func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
+	if c.readOnly {
+		return ErrReadOnly
+	}
 	if len(recs) == 0 {
 		return nil
 	}
@@ -685,6 +710,9 @@ func (c *Collection[T]) Get(_ context.Context, id string) (T, bool, error) {
 // Delete implements ports.RecordStore: matching records are removed by
 // rewriting each affected segment to a temporary file and renaming it.
 func (c *Collection[T]) Delete(_ context.Context, q domain.Query) (int, error) {
+	if c.readOnly {
+		return 0, ErrReadOnly
+	}
 	p, err := c.plan(q)
 	if err != nil {
 		return 0, err

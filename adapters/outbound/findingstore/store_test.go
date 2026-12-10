@@ -2,6 +2,7 @@ package findingstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -222,6 +223,53 @@ func TestCrashSafety(t *testing.T) {
 	after, _ := os.ReadFile(files[0])
 	if strings.Contains(string(after), `"torn"`) {
 		t.Fatal("the torn line must be truncated before appending")
+	}
+}
+
+// B398: a reader (cigua findings --store) opens a store a running guard
+// writes without changing it: a last line still being written is skipped,
+// not truncated; segments past the retention stay; writes are refused; a
+// missing directory is an error, not a new empty store.
+func TestReadOnlyOpenLeavesTheStoreAlone(t *testing.T) {
+	dir := t.TempDir()
+	c := openFindings(t, dir, nil)
+	r := rand.New(rand.NewSource(3))
+	for i := 0; i < 10; i++ {
+		_ = c.Put(context.Background(), genFinding(r, i))
+	}
+	_ = c.Close()
+	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("want one segment, got %v", files)
+	}
+	f, _ := os.OpenFile(files[0], os.O_WRONLY|os.O_APPEND, 0o600)
+	_, _ = f.WriteString(`{"ID":"in-flight","Time":"2026-12-0`)
+	_ = f.Close()
+	before, _ := os.ReadFile(files[0])
+	// A clock 40 days later: the writer would expire the segment.
+	ro, err := Open(dir, app.FindingFields(nil), Options{ReadOnly: true, Now: func() time.Time { return base.Add(40 * 24 * time.Hour) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(all(t, ro, domain.Query{}, 100)); got != 10 {
+		t.Fatalf("records read: %d, want 10", got)
+	}
+	if err := ro.Put(context.Background(), genFinding(r, 10)); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("Put on a read-only store: %v, want ErrReadOnly", err)
+	}
+	if _, err := ro.Delete(context.Background(), domain.Query{}); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("Delete on a read-only store: %v, want ErrReadOnly", err)
+	}
+	_ = ro.Close()
+	if after, _ := os.ReadFile(files[0]); string(after) != string(before) {
+		t.Fatalf("a read-only open changed the segment:\nbefore %q\nafter  %q", before, after)
+	}
+	missing := filepath.Join(dir, "missing")
+	if _, err := Open(missing, app.FindingFields(nil), Options{ReadOnly: true}); err == nil {
+		t.Fatal("a read-only open of a missing directory must fail")
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("a read-only open created %s", missing)
 	}
 }
 

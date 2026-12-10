@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -100,5 +102,36 @@ func TestFindingsCLIEqualsAPI(t *testing.T) {
 		if code, remote := runCLI(t, c.collection, "--api", srv.URL, "--facets", c.fields, c.query); code != 0 || local != remote {
 			t.Fatalf("%s facets: CLI and API differ (exit %d):\nCLI:\n%s\nAPI:\n%s", c.collection, code, local, remote)
 		}
+	}
+}
+
+// B398: cigua findings --store reads a store a running guard writes without
+// changing it: a record still being written is not cut.
+func TestFindingsStoreIsReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	st, err := findingstore.OpenStore(dir, catalog.Default(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Findings.Put(context.Background(), domain.Finding{ID: "f1", DetectionID: "CG-PI-001", Severity: domain.SeverityHigh, Time: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	segs, _ := filepath.Glob(filepath.Join(dir, "findings", "*.jsonl"))
+	if len(segs) != 1 {
+		t.Fatalf("want one segment, got %v", segs)
+	}
+	f, _ := os.OpenFile(segs[0], os.O_WRONLY|os.O_APPEND, 0o600)
+	_, _ = f.WriteString(`{"ID":"in-flight","Time":"2026-12-0`)
+	_ = f.Close()
+	before, _ := os.ReadFile(segs[0])
+	if code, out := runCLI(t, "findings", "--store", dir, "--format", "csv", "--columns", "uid"); code != 0 || !strings.Contains(out, "f1") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if after, _ := os.ReadFile(segs[0]); string(after) != string(before) {
+		t.Fatalf("cigua findings changed the segment:\nbefore %q\nafter  %q", before, after)
+	}
+	if code, _ := runCLI(t, "findings", "--store", filepath.Join(dir, "typo")); code == 0 {
+		t.Fatal("a store directory that does not exist must be an error")
 	}
 }
