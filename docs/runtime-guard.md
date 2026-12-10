@@ -78,7 +78,9 @@ Rules that hold for every format:
   upstream reply), whatever the failure mode: the guard and the upstream
   could read it differently. A key that repeats a protocol key in another
   case (`Method`, `param\u017f`) or with a NUL is a duplicate, and so is a
-  repeated key inside a tool call's `arguments` string. A reply that claims
+  repeated key inside a tool call's `arguments` string. The check reads
+  the bytes once without a decoder, so a stream event is decoded once
+  (B66). A reply that claims
   JSON (it starts with `{` or `[`, or is UTF-16/32) but is not strict JSON
   (`NaN`, trailing bytes) is refused with 502, not inspected as text; one
   leading byte order mark is skipped, as lenient clients skip it. A request

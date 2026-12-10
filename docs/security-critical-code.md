@@ -81,6 +81,11 @@ later.
 - Every value the upstream reads is inspected: a body or event that is one
   JSON string, and each field and file of a multipart or urlencoded form;
   binary parts go to the extractors (`form.go`).
+- The duplicate-key check (`hasDuplicateKeys`) is a byte scanner, not a
+  decoder (B66). A change to it must keep `FuzzDuplicateKeys` passing: on
+  valid JSON it agrees with `encoding/json`'s tokenizer, kept in the test
+  as the reference, and on other input it finds at least what the
+  tokenizer finds.
 - A request that would leave HTTP (`CONNECT`, extended CONNECT with
   `:protocol`, `Upgrade`) is refused at request headers (`headers.go`).
 - Redaction never forwards the unredacted body: the guard masks the spans of

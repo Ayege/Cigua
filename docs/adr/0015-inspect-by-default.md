@@ -285,3 +285,17 @@ leave generic JSON APIs working.
   a part only, decided by the multimodal policy; UTF-16 and UTF-32 bodies
   are B361. Tests: `TestTextWithInvalidUTF8IsInspected`, FuzzCanary,
   whose oracle now also reads a body that is not JSON as text.
+- **§3, duplicate keys read once (B66).** Every body, stream event and
+  `arguments` string was decoded twice: once into the document and once
+  through `encoding/json`'s tokenizer to find repeated keys, which boxed
+  every token. The repeat check is now a byte scanner over the bytes the
+  decoder accepted: a key written in ASCII without escapes is compared in
+  place, any other is decoded as `encoding/json` decodes it, and protocol
+  keys fold as before. A small chat chunk drops from 90 to 40 allocations
+  and from 4.4 to 2.4 KB (`BenchmarkDecodeStreamEvent`, Apple M2 Pro,
+  go1.27.4); a 200-event stream through `Engine.Response` from 13,131 to
+  7,529 allocations and from about 2.5 to 0.9 ms (`BenchmarkResponseSSE`).
+  The one decoder left per event is what keeps numbers as written
+  (`UseNumber`); `encoding/json/v2`, whose decoder can be reset, is still
+  behind `GOEXPERIMENT=jsonv2` in go1.27. `FuzzDuplicateKeys` holds the
+  scanner to the tokenizer, kept in the test as the reference.
