@@ -63,7 +63,8 @@ and external suites. Scorecards are published, including the bad numbers
 
 **No silent gaps.** `cigua coverage` and the console show, per detection,
 whether a deterministic control, a measured detector or nothing covers it,
-and which policy settings weaken protection (`CG-POS-028`). Nothing shows
+and which policy settings weaken protection (`CG-POS-028`); in a cluster
+the operator publishes the same findings in PolicyReports. Nothing shows
 green without evidence
 ([ADR-0018](docs/adr/0018-coverage-honesty.md)).
 

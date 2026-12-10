@@ -89,7 +89,7 @@ divide the budget by the replica count.
 | Added latency (guard + detectors), chat | p95 ≤ 150 ms on CPU with Coraza only; per-detector p95 ≤ 50 ms with GPU/KServe ML | `cigua_inspection_seconds` histogram |
 | Detector health | < 0.1% failed or timed-out calls per detector | `cigua_detector_failures_total` |
 | Kill switch | An agent is blocked at every replica within 5 s | `hack/e2e/state-shared.sh` |
-| Coverage | No critical id `not-covered` on any route | `cigua coverage`, `CG-POS-020/021` PolicyReports |
+| Coverage | No critical id `not-covered` on any route | `cigua coverage`, `CG-POS-020/021` PolicyReports (the operator rates each SecurityProfile in the policy namespaces at every inventory run, B308) |
 
 The shipped `PrometheusRule` alerts on block-rate spikes
 (`CiguaBlockedRateHigh`), detector failures (`CiguaDetectorFailures`) and

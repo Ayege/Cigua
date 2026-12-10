@@ -67,7 +67,39 @@ what happens, and the field that fixes it.
 - An opt-in feature that is off (session assessment) is at most low
   severity and worded "not assessed", never as a failure.
 - Item 3 says posture findings show up in PolicyReports. For `CG-POS-020`,
-  `CG-POS-021` and `CG-POS-028` this is not built yet: they come from
-  `cigua coverage` and the console only (backlog B308). Guard settings that
+  `CG-POS-021` and `CG-POS-028` this was not built yet: they came from
+  `cigua coverage` and the console only (backlog B308; built by the
+  amendment of 2026-12-10 below). Guard settings that
   live in flags (ext_proc mTLS, signed policy, the flow store backend) are
   not reviewed until the console can read them (B306, open decision O1).
+
+## Amendment (2026-12-10): coverage findings in PolicyReports
+
+Item 3 is now built (B308). On each inventory run (`--inventory-interval`)
+the operator rates the policy objects the guards load, with the code
+`cigua coverage` runs, and publishes the findings with the inventory's
+posture findings in the same PolicyReports (`cigua-ai-posture`):
+
+- It reads the SecurityProfiles, GatewayPolicies and AgentPolicies in the
+  policy namespaces (ADR-0047) and the ScanPolicies that are `Ready`. A
+  ScanPolicy that nothing enforces (`KyvernoNotInstalled`, or Kyverno not
+  ready, ADR-0005) does not make `CG-SC-003` deterministic.
+- It rates each SecurityProfile that loads, and the built-in profile when
+  none named `default` does (the guard falls back to it). Detectors and
+  extractors come from the guards' plugins file (the chart mounts
+  `cigua-guard-plugins`, `--plugins`), what each covers from the plugin
+  index in the image (`--plugin-index`), and quality from the Bench
+  scorecards in the image (`--scorecards`).
+- `CG-POS-020` and `CG-POS-021` results refer to the SecurityProfile and
+  name it in the message; `CG-POS-028` results refer to the object with the
+  weak setting. They land in the PolicyReport of the object's namespace.
+  The built-in profile has no object, so its results land in the
+  ClusterPolicyReport without a resource.
+- The inputs are gathered once, in `internal/wiring.CoverageFiles`, for both
+  `cigua coverage` and the operator; the ratings stay in the core
+  (`app.ComputeCoverage`, `app.ReviewConfig`).
+
+Residual: the operator rates the plugins the guards are configured with,
+not the plugins that answer; a plugin that is down still counts until its
+scorecard or the console says otherwise. Guard settings that live in flags
+are still not reviewed (B306).

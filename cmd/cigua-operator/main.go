@@ -49,6 +49,9 @@ func main() {
 	var policyKeys stringList
 	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign the policy bundle (repeatable)")
 	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "render a policy bundle without a verified signature (the guard needs the same flag and reports coverage gap CG-POS-027)")
+	plugins := flag.String("plugins", "", "the guards' plugins file: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins)")
+	pluginIndex := flag.String("plugin-index", wiring.PluginIndexPath(), "plugin index with the ids each plugin covers (default: plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml)")
+	scorecards := flag.String("scorecards", wiring.ScorecardDir(""), "directory of Bench scorecards the policy review rates detectors with (default: $CIGUA_SCORECARDS, else the image's /usr/share/cigua/scorecards, else bench/scorecards)")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -118,7 +121,10 @@ func main() {
 		cat := catalog.Default()
 		must(mgr.Add(&k8s.InventoryLoop{Client: mgr.GetClient(), Interval: *invEvery, Fallback: *ns, Unpublished: k8s.UnpublishedFindings(ctrlmetrics.Registry),
 			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}}},
-			Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}}))
+			Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
+			// Coverage gaps and weak settings of the policy objects, rated
+			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
+			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: *pluginIndex, Scorecards: *scorecards}, PolicyNamespaces: nss}))
 	}
 	for _, r := range extraReconcilers {
 		must(r(mgr))

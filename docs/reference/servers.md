@@ -88,10 +88,13 @@ Source: [`cmd/cigua-operator`](../../cmd/cigua-operator).
 | `-leader-elect` |  | enable leader election |
 | `-metrics-bind-address string` | `":8080"` | metrics endpoint |
 | `-namespace string` | `"cigua-system"` | namespace of the guard ConfigMap |
+| `-plugin-index string` | `"plugins/index.yaml"` | plugin index with the ids each plugin covers (default: plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml) |
+| `-plugins string` |  | the guards' plugins file: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins) |
 | `-policy-bundle string` |  | ConfigMap in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045) |
 | `-policy-bundle-render string` | `"cigua-guard-policy"` | ConfigMap the guards mount at -policy-dir |
 | `-policy-key value` |  | public key PEM trusted to sign the policy bundle (repeatable) |
 | `-policy-namespaces string` |  | comma-separated namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193) |
+| `-scorecards string` | `"bench/scorecards"` | directory of Bench scorecards the policy review rates detectors with (default: $CIGUA\_SCORECARDS, else the image's /usr/share/cigua/scorecards, else bench/scorecards) |
 | `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain |
 | `-zap-devel` |  | Development Mode defaults(encoder=consoleEncoder,logLevel=Debug,stackTraceLevel=Warn). Production Mode defaults(encoder=jsonEncoder,logLevel=Info,stackTraceLevel=Error) |
 | `-zap-encoder value` |  | Zap log encoding (one of 'json' or 'console') |

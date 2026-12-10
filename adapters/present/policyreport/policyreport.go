@@ -27,15 +27,27 @@ func severity(s domain.Severity) string {
 	return "info"
 }
 
-var workloadKinds = map[string]string{"deployment": "Deployment", "statefulset": "StatefulSet", "inferenceservice": "InferenceService"}
-var workloadAPIs = map[string]string{"Deployment": "apps/v1", "StatefulSet": "apps/v1", "InferenceService": "serving.kserve.io/v1beta1"}
+// resourceKinds are the namespaced kinds a location may name ("ns/kind/name",
+// kind in lower case): the workloads inventory finds and the Cigua policy
+// objects the operator's policy review rates (B308).
+var resourceKinds = map[string]struct{ kind, apiVersion string }{
+	"deployment":       {"Deployment", "apps/v1"},
+	"statefulset":      {"StatefulSet", "apps/v1"},
+	"inferenceservice": {"InferenceService", "serving.kserve.io/v1beta1"},
+	"securityprofile":  {"SecurityProfile", ciguaAPI},
+	"gatewaypolicy":    {"GatewayPolicy", ciguaAPI},
+	"agentpolicy":      {"AgentPolicy", ciguaAPI},
+}
 
-// resourceRef parses "ns/deployment/name" locations into an object reference.
+// ciguaAPI is the version Cigua writes its kinds in (api/v1alpha1.GroupVersion).
+const ciguaAPI = "cigua.dev/v1beta1"
+
+// resourceRef parses "ns/kind/name" locations into an object reference.
 func resourceRef(loc string) (map[string]any, string) {
 	parts := strings.SplitN(loc, "/", 3)
 	if len(parts) == 3 {
-		if k, ok := workloadKinds[parts[1]]; ok {
-			return map[string]any{"apiVersion": workloadAPIs[k], "kind": k, "namespace": parts[0], "name": parts[2]}, parts[0]
+		if k, ok := resourceKinds[parts[1]]; ok {
+			return map[string]any{"apiVersion": k.apiVersion, "kind": k.kind, "namespace": parts[0], "name": parts[2]}, parts[0]
 		}
 	}
 	return nil, ""
