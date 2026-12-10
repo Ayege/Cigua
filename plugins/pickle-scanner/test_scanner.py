@@ -509,12 +509,30 @@ class StructuralTest(ContentSniffingTest):
 
     def test_large_tokenizer_json_is_searched_raw(self):
         evil = json.dumps({"pad": " " * 2048, "chat_template": "{{ lipsum.__globals__.os.popen('id') }}"}).encode()
-        saved = scanner.MAX_TEMPLATE_JSON
-        scanner.MAX_TEMPLATE_JSON = 1024
-        try:
+        with limits(MAX_TEMPLATE=1024):
             self.assertCritical("tokenizer_config.json", evil)
-        finally:
-            scanner.MAX_TEMPLATE_JSON = saved
+
+    def template_files(self, tpl: str):
+        """Each place a chat template is read: GGUF metadata, tokenizer JSON
+        (decoded), and tokenizer JSON past MAX_TEMPLATE (searched raw; the
+        tests lower it to 8 KiB)."""
+        return (("model.gguf", b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00" + tpl.encode()),
+                ("tokenizer_config.json", json.dumps({"chat_template": tpl}).encode()),
+                ("large/tokenizer_config.json", json.dumps({"pad": " " * 16384, "chat_template": tpl}).encode()))
+
+    def test_template_names_built_from_parts(self):
+        # B330: Jinja joins adjacent string literals and ~ or +, decodes
+        # escapes in a literal, and reads x|attr('n') and x['n'] as x.n.
+        with limits(MAX_TEMPLATE=8192):
+            for tpl in TEMPLATE_EVASIONS:
+                for name, data in self.template_files(tpl):
+                    self.assertCritical(name, data)
+
+    def test_real_chat_templates_stay_clean(self):
+        with limits(MAX_TEMPLATE=8192):
+            for tpl in BENIGN_TEMPLATES:
+                for name, data in self.template_files(tpl):
+                    self.assertEqual(self.scan(name, data), [], (name, tpl[:40]))
 
     def test_onnx_external_data(self):
         def entry(v):
@@ -522,6 +540,65 @@ class StructuralTest(ContentSniffingTest):
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
         self.assertEqual(self.scan("model.onnx", entry(b"weights/model.data")), [])
+
+
+TEMPLATE_EVASIONS = (
+    "{{ cycler|attr('__in'~'it__')|attr('__glo'~'bals__') }}",
+    "{{ lipsum|attr('__glo' 'bals__') }}",
+    "{{ cycler['__in' + 'it__']['__glo' + 'bals__'] }}",
+    "{{ lipsum|attr(('__glo' ~ 'ba') ~ 'ls__') }}",
+    '{{ lipsum|attr("\\x5f\\x5fglobals\\x5f\\x5f") }}',
+    "{{ lipsum|attr('\\u005f_globals__') }}",
+    "{{ x.os|attr('po' ~ 'pen')('id') }}",
+    "{{ x['os']['po' 'pen']('id') }}",
+    "{{ x.os . popen('id') }}",
+    "{% set g = '__glo' ~ 'bals__' %}{{ lipsum|attr(g) }}",
+    "Don't {{ lipsum|attr('__glo'~'bals__') }}",
+    "{{ '}}' ~ lipsum|attr('__glo'~'bals__') }}",
+    "{{ {'a': {'b': 1}} ~ lipsum|attr('__glo'~'bals__') }}",
+    "{# '}} #}{{ lipsum|attr('__glo'~'bals__') }}",
+)
+
+# Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
+# concatenation, subscripts, namespace() and quotes inside literals.
+BENIGN_TEMPLATES = (
+    "{{- bos_token }}\n{%- if custom_tools is defined %}{%- set tools = custom_tools %}{%- endif %}\n"
+    "{%- if not date_string is defined %}{%- if strftime_now is defined %}{%- set date_string = strftime_now(\"%d %b %Y\") %}"
+    "{%- else %}{%- set date_string = \"26 Jul 2024\" %}{%- endif %}{%- endif %}\n"
+    "{%- if messages[0]['role'] == 'system' %}{%- set system_message = messages[0]['content']|trim %}"
+    "{%- set messages = messages[1:] %}{%- else %}{%- set system_message = \"\" %}{%- endif %}\n"
+    "{{- \"<|start_header_id|>system<|end_header_id|>\\n\\n\" }}{{- \"Today Date: \" + date_string + \"\\n\\n\" }}\n"
+    "{%- for message in messages %}\n"
+    "    {%- if not (message.role == 'ipython' or message.role == 'tool' or 'tool_calls' in message) %}\n"
+    "        {{- '<|start_header_id|>' + message['role'] + '<|end_header_id|>\\n\\n'+ message['content'] | trim + '<|eot_id|>' }}\n"
+    "    {%- elif 'tool_calls' in message %}\n"
+    "        {%- set tool_call = message.tool_calls[0].function %}\n"
+    "        {{- '{\"name\": \"' + tool_call.name + '\", ' }}{{- '\"parameters\": ' }}{{- tool_call.arguments | tojson }}{{- \"}\" }}\n"
+    "    {%- endif %}\n{%- endfor %}\n"
+    "{%- if add_generation_prompt %}{{- '<|start_header_id|>assistant<|end_header_id|>\\n\\n' }}{%- endif %}\n",
+
+    "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}{{- messages[0]['content'] }}"
+    "{%- else %}{{- 'You are a helpful assistant.' }}{%- endif %}\n"
+    "    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n<tools>\" }}\n"
+    "    {%- for tool in tools %}{{- \"\\n\" }}{{- tool | tojson }}{%- endfor %}\n"
+    "    {{- \"\\n</tools>\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n"
+    "{%- endif %}\n{%- for message in messages %}\n"
+    "    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) %}\n"
+    "        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n"
+    "    {%- elif message.role == \"assistant\" %}{{- '<|im_start|>' + message.role }}\n"
+    "        {%- for tool_call in message.tool_calls %}{%- if tool_call.function is defined %}{%- set tool_call = tool_call.function %}{%- endif %}\n"
+    "            {{- '\\n<tool_call>\\n{\"name\": \"' }}{{- tool_call.name }}{{- '\", \"arguments\": ' }}"
+    "{{- tool_call.arguments | tojson }}{{- '}\\n</tool_call>' }}{%- endfor %}{{- '<|im_end|>\\n' }}\n"
+    "    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n' }}{%- endif %}\n",
+
+    "{%- set ns = namespace(sys='') %}{%- for message in messages %}{%- if message['role'] == 'system' %}"
+    "{%- set ns.sys = message['content'] %}{%- endif %}{%- endfor %}{{ bos_token }}"
+    "{%- for message in messages | rejectattr('role', 'equalto', 'system') %}"
+    "{%- if (message['role'] == 'user') != (loop.index0 % 2 == 0) %}"
+    "{{ raise_exception('Conversation roles must alternate user/assistant/user/assistant/...') }}{%- endif %}"
+    "{%- if message['role'] == 'user' %}{{ '[INST] ' + (ns.sys ~ '\\n\\n' if loop.first and ns.sys else '') + message['content'] + ' [/INST]' }}"
+    "{%- else %}{{ message['content'] + eos_token }}{%- endif %}{%- endfor %}",
+)
 
 
 if __name__ == "__main__":
