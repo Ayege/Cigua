@@ -131,9 +131,9 @@ POLICY_COVER ?= 94
 policy-test:
 	$(GO) run ./cmd/cigua policy test --threshold $(POLICY_COVER)
 
-# Coverage ratchet (Phase 9). Raise the floors as coverage grows; targets are
-# core 90% and adapters 75%.
-COVER_CORE     ?= 88
+# Coverage ratchet (Phase 9). Raise the floors as coverage grows, never lower
+# them; the targets are in hack/coverage-gate.sh.
+COVER_CORE     ?= 92
 COVER_ADAPTERS ?= 75
 coverage:
 	$(GO) test -coverpkg=./core/... -coverprofile=coverage.core.out ./core/...

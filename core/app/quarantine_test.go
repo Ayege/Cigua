@@ -562,3 +562,45 @@ func TestHandMadeQuarantineExpiryIsRecordedOnce(t *testing.T) {
 		t.Fatalf("want the renewed quarantine's end recorded too, got %d: %+v", n, sink.events)
 	}
 }
+
+// brokenDelete is a shared store whose deletes fail.
+type brokenDelete struct{ *sharedQuarantines }
+
+func (brokenDelete) Delete(context.Context, string) (bool, error) { return false, errStoreDown }
+
+// TestStoredQuarantineLift: with a shared store, any replica lifts a
+// quarantine another set, and the release is recorded once. Lifting what
+// the store does not hold, or through a store that fails, is an error and
+// records no release, so the decision log never shows one that did not
+// happen. Liftable cannot tell from a cached list, so it leaves the
+// decision to Lift.
+func TestStoredQuarantineLift(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink, st := &decisionSink{}, &sharedQuarantines{}
+	log := &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}
+	a := &Quarantines{Clock: clk, Store: st, Decisions: log}
+	b := &Quarantines{Clock: clk, Store: st, Decisions: log}
+	agent := "spiffe://a/b"
+	if _, err := a.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "incident"}); err != nil {
+		t.Fatal(err)
+	}
+	broken := &Quarantines{Clock: clk, Store: brokenDelete{st}, Decisions: log}
+	if err := broken.Lift(agent); !errors.Is(err, errStoreDown) {
+		t.Fatalf("lift through a failing store = %v, want its error", err)
+	}
+	if err := b.Liftable("spiffe://a/never"); err != nil {
+		t.Fatalf("Liftable with a store = %v, want nil", err)
+	}
+	if err := b.Lift(agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := st.entries[agent]; kept {
+		t.Fatal("the lifted entry is still in the store")
+	}
+	if err := a.Lift(agent); !errors.Is(err, ErrNoRuntimeQuarantine) {
+		t.Fatalf("second lift = %v, want ErrNoRuntimeQuarantine", err)
+	}
+	if n := releases(sink.events, agent); n != 1 {
+		t.Fatalf("want one release, got %d: %+v", n, sink.events)
+	}
+}
