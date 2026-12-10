@@ -111,6 +111,7 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
 ## 2. Tool-call authorization and human approval
 
 `core/app/toolcall.go`, `flow.go`, `sessionid.go`, `egress.go`, `flowfiles.go`,
+`shellwrites.go` (with the tokenizer and launchers in `launch.go`),
 `weburl.go`, `contract.go`, `plan.go`, `grants.go`, `approvals.go`,
 `quarantine.go`, `a2a.go`; `core/domain/egress.go`;
 `adapters/outbound/flowstore/`;
@@ -183,7 +184,7 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   a redact verdict becomes block.
 
 Tests: `core/app/approvals_test.go`, `flow_test.go`, `sessionid_test.go`, `flow_fuzz_test.go`,
-`egress_test.go`, `flowfiles_test.go`, `core/domain/egress_test.go`,
+`egress_test.go`, `flowfiles_test.go`, `shellwrites_test.go`, `core/domain/egress_test.go`,
 `plan_test.go`, `quarantine_test.go`, `a2a_test.go`, `adapters/outbound/flowstore/`,
 `adapters/inbound/guard/a2a_test.go`, `internal/wiring/flow_test.go`,
 `internal/wiring/flowscope_test.go`,

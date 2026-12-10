@@ -24,9 +24,9 @@ The engine, stdlib only (ADR-0003).
   (`MCPConfigFormat`), JSON with comments, Codex TOML and every client's
   server layout (B133, B328).
   `app/launch.go` unwraps MCP launch lines (`cmd /c`, shells, `env`,
-  PowerShell, the package managers' runners) and holds the one package-runner
-  table (`Launch.Package`) that the agent-config scanner and the filesystem
-  inventory share (B333).
+  PowerShell, `sudo`, the package managers' runners) and holds the one
+  package-runner table (`Launch.Package`) that the agent-config scanner and
+  the filesystem inventory share (B333).
   `app/weburl.go` is the URL reader that flow control, the exfiltration
   detector and the package guard's source check share; it reads hosts as
   WHATWG and RFC 3986 clients do, including IPv4 addresses in shorthand,
@@ -34,7 +34,8 @@ The engine, stdlib only (ADR-0003).
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
   names the arguments a tool writes to (amendment 5); a privileged call's
-  redirections and `tee` count too, and a written path matches its
-  `file://`, relative and absolute spellings (`app/flowfiles.go`, B244).
+  redirections and `tee` count too (`app/shellwrites.go`, read with
+  `launch.go`'s tokenizer), and a written path matches its `file://`,
+  relative and absolute spellings (`app/flowfiles.go`, B244).
 
 The stdlib-only rule is enforced by `hack/arch-lint` and depguard.

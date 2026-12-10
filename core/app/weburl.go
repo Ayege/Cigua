@@ -154,7 +154,11 @@ func splitAuthority(auth string) (user, pass, host, port string) {
 // number but is no address ("1.2.3.4.5", "09.1.1.1") is refused by
 // browsers and looked up as a name by other clients.
 func ipv4Host(h string) string {
-	parts := strings.Split(strings.TrimSuffix(h, "."), ".")
+	s := strings.TrimSuffix(h, ".")
+	if last := s[strings.LastIndexByte(s, '.')+1:]; last == "" || last[0] < '0' || last[0] > '9' {
+		return h // the last label is no number: a name
+	}
+	parts := strings.Split(s, ".")
 	if len(parts) > 4 {
 		return h
 	}
