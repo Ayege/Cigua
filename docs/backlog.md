@@ -66,6 +66,8 @@ Closed on 2026-12-10 (CI and test tooling): B132 TypeScript and Python client te
 
 Closed on 2026-12-10 (developer docs): B291 guides 11 to 13 (sign and verify with tamper detection, the findings and decisions search, media inspection), run by `make docs-test`. Narrowed: B293 (only the plugin contract reference is still hand-written), B294 (vendor adapters and a runnable wire-format demo). New: B395 to B413.
 
+Closed on 2026-12-10 (package guard runners): B373 the package guard reads package runners with the launch reader's table, so `pnpm dlx`, `yarn dlx`, `npm exec`, `bun x`, `bunx`, `pnpx` and `uv tool run` are checked and `npx --package`, `uvx --from` and `uvx --with` name the right packages; B381 one offset tokenizer and one ASCII check. New: B414 to B420.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -373,7 +375,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Item | Gap | Next step |
 |---|---|---|---|
-| B373 | PRIORITY: the package guard reads package runners with its own table | `ParseInstalls` (core/app/pkgguard.go) finds no package in `pnpm dlx X`, `yarn dlx X`, `npm exec X`, `bun x X`, `bunx X` or `uv tool run X`, so CG-CODE-002/003 never see them; and it misreads `npx --package=evil run-it` as `run-it` and `uvx --with helper evil` as `helper`. The scanner and inventory use `core/app.Launches` since B333 | Read the runner subcommands and value flags from `packageRunners` and `managerRunners` (it needs byte spans, so it cannot call `Launches` directly), with the cases above as tests |
 | B374 | Flow writes made by commands other than redirect and tee | `curl -o`, `wget -O`, the `cp`/`mv` destination, `dd of=`, `Out-File`, `Set-Content` and `python -c 'open().write'` do not mark a file | A table of write flags per command in `core/app/shellwrites.go` |
 | B375 | IPv4 hosts that need IDNA, or have no scheme | Fullwidth digits are not mapped, so such a host is off the allowlist but not a bare IP to the package guard; `127.1/x` without a scheme is not read as a host | Map fullwidth ASCII before `ipv4Host`; read scheme-less shorthand only with a port or path |
 | B376 | Jinja names built with filters or separate statements | `|join`, `|format`, `|replace`, `|reverse`, `|lower`/`|upper`, and parts assigned in separate `{% set %}` statements are not matched; subscript chains take about 9 s per 16 MiB | Evaluate literal-only filter chains and track `{% set %}` values within a template |
@@ -381,7 +382,13 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B378 | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B380 | The AgentDojo gate was not rerun for the flow-control change | B244 changes which tool calls flow control taints; `make agentdojo-gate` needs uv and PyPI access, which the block did not use | Run `make agentdojo-gate` before the next release |
-| B381 | Near-duplicate command tokenizers in core/app | `shellTokens` (codesafety.go) and `tokens` (pkgguard.go) both split free text into words with byte offsets, and `isASCIIString` (flow.go) repeats `isASCII` (normalize.go) | Keep one offset tokenizer and one ASCII check |
+| B414 | uv `--with` takes comma lists | `uvx --with a,b X` installs `a` and `b`, but the guard reads only `a` | Split at commas outside version specifiers, as uv does |
+| B415 | The scanner and inventory see only the package a runner runs | `Launch.Package` returns one spec, so `uvx --with` and repeated `npx --package` packages in MCP launch lines are not checked by CG-SC-010 or listed by the inventory | A `Launch.Packages` built on `packageRunner.read` |
+| B416 | `npm init`, `npm create`, `yarn create`, `pnpm create` and `bun create` are not read | They fetch and run `create-X`, and neither the guard nor the launch reader knows them | Add them to the runner tables with the `create-` name rule |
+| B417 | Manager flags before a runner subcommand | `npm --yes exec X` is unwrapped by the launch reader but missed by the package guard's `reInstall` | Allow manager flags between the manager and its subcommand in `reInstall`, as `unwrap` does |
+| B418 | More uv and pipx install forms | `uv add --index URL X` reads the URL as a direct install; `uv tool install X` and `pipx install --preinstall X` are not read | Add uv's index flags to the install commands and add these install commands |
+| B419 | `npx -c` and `--call` are read as a package | Not a value flag in the runner table, so the first word of the command string is read as the package by all three readers; `pnpm dlx -c` is a boolean flag | A per-runner value flag for `-c`/`--call` |
+| B420 | Published builtins-seed scorecards are older than the suite | `cigua-packages` and `cigua-exfil` @0.1.0 were measured on suite 2026-12-02, which has fewer samples; the gate is regression-only and passes | Republish them at the next release |
 | B266 | Cisco MCP Scanner and Skill Scanner are still candidates | Not wrapped | Wrap both with the YARA engine only; run conformance and Bench |
 | B267 | No secrets scan of agent repositories beyond CG-SC-005 patterns | Only the built-in patterns in `plugins/agent-config-scanner/rules/patterns.go` | Wrap gitleaks (MIT) as a scanner for CG-SC-005; TruffleHog stays rejected (AGPL) |
 | B268 | No Hugging Face provenance | `registries/hf.go` only fetches | An `InventorySource` for author, gated, last-modified and pickle presence, plus a posture rule |

@@ -5,6 +5,24 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (package guard runners, 2026-12-10)
+
+- The package guard (CG-CODE-002/003/004) reads package runners with the
+  launch reader's runner table (`core/app.packageRunner.read`, shared with
+  `Launch.Package`): `pnpm dlx`, `yarn dlx`, `npm exec`, `npm x`, `bun x`,
+  `bunx`, `pnpx` and `uv tool run` are checked; `npx --package=X bin`
+  installs `X` (it was read as `bin`); `uvx --from X` names the package;
+  `uvx --with Y X` checks both; a runner's index flags (`--registry`,
+  `--default-index`) count as the index, also in the quoted `--flag="value"`
+  form. `pipx install` checks every package it names, and a word that only
+  starts with a command (`npm init vite`) no longer yields packages. The
+  builtins Bench suite (2026-12-10) scores runners in the packages gate.
+  **Upgrade note:** replies and tool calls that use package runners can now
+  raise CG-CODE-002/003 findings, and CG-CODE-003 blocks at its default
+  score (B373).
+- One free-text tokenizer with byte offsets (`wordSpans`) for code safety
+  and the package guard, and one ASCII check; no behaviour change (B381).
+
 ### Added (developer docs, 2026-12-10)
 
 - Generated references in `docs/reference/`: CLI, server flags, CRD fields,
