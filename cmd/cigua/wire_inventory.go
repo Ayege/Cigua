@@ -132,7 +132,13 @@ func localDiscoverer(env *cli.Env, pol ports.PolicyDecider, paths []string, trus
 }
 
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {
-	f, parse := registerInv(env, "inventory")
+	return inventoryAs(ctx, env, "inventory", args)
+}
+
+// inventoryAs runs the inventory under the name of the command used, so
+// its help and errors name that command (B402).
+func inventoryAs(ctx context.Context, env *cli.Env, name string, args []string) int {
+	f, parse := registerInv(env, name)
 	format := "table"
 	if len(args) > 1 && args[0] == "--format" {
 		format, args = args[1], args[2:]
@@ -183,7 +189,7 @@ func keyProps(a domain.Asset) string {
 }
 
 func runBOM(ctx context.Context, env *cli.Env, args []string) int {
-	return runInventory(ctx, env, append([]string{"--format", "bom"}, args...))
+	return inventoryAs(ctx, env, "bom", append([]string{"--format", "bom"}, args...))
 }
 
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
