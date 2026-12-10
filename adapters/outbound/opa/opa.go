@@ -57,8 +57,9 @@ type Options struct {
 	// verify still stops the load. Each such directory is reported in
 	// Bundles as a coverage gap.
 	AllowUnsigned bool
-	// Previous are the bundles in effect (on reload): a directory signed
-	// before the one loaded now is refused as a rollback.
+	// Previous are the newest signed bundles loaded before (the bundles in
+	// effect, or the guard's persisted marks, B232): a directory signed
+	// before its previous bundle is refused as a rollback.
 	Previous []Bundle
 }
 
@@ -186,7 +187,7 @@ func check(dir string, pd attest.PolicyDir, o Options) (Bundle, error) {
 	}
 	for _, p := range o.Previous {
 		if p.Dir == dir && p.Signed && m.SignedAt.Before(p.SignedAt) {
-			return refuse(ReasonRollback, fmt.Errorf("signed at %s, before the bundle in effect (signed at %s): an older bundle is not loaded",
+			return refuse(ReasonRollback, fmt.Errorf("signed at %s, before the newest bundle loaded for it (signed at %s): an older bundle is not loaded",
 				m.SignedAt.UTC().Format(time.RFC3339), p.SignedAt.UTC().Format(time.RFC3339)))
 		}
 	}

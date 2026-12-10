@@ -52,6 +52,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-plugins string` |  | plugins file (Detector endpoints) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, signed with cigua policy sign (repeatable; reloaded when it changes) |
 | `-policy-key value` |  | public key PEM trusted to sign -policy-dir bundles (repeatable) |
+| `-policy-state string` |  | file that keeps the newest signed\_at loaded for each -policy-dir, so a restarted guard refuses an older signed bundle as a rollback; keep it where the bundle writer cannot write (empty: the mark lives in memory only) |
 | `-profile string` |  | default profile name |
 | `-reasoning-bind` | `true` | bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it) |
 | `-reasoning-max-items int` | `200000` | encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged |

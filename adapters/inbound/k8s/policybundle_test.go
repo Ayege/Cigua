@@ -132,7 +132,7 @@ func TestPolicyBundleRendersOnlySignedBundles(t *testing.T) {
 		{"extra file", with(v1, "override.rego", "package custom.extra\n"), "not in the manifest: override.rego"},
 		{"no envelope", without(v1, PolicyEnvelopeKey), "not signed"},
 		{"wrong key", wrong.signed(t, map[string]string{"bundle.rego": bundleRule("v2")}, t0.Add(time.Hour)), "no signature verified"},
-		{"replayed older bundle", v0, "before the bundle in effect"},
+		{"replayed older bundle", v0, "before the newest bundle loaded"},
 		{"does not compile", keys.signed(t, map[string]string{"bundle.rego": "package custom.bundle\n\ndecision := {\n"}, t0.Add(time.Hour)), "rego_parse_error"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,6 +2,7 @@ package wiring
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -306,3 +307,69 @@ func (fixedIDs) NewID() string { return "id-1" }
 type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC) }
+
+// TestGuardRestartRefusesOlderPolicy (B232): with a policy state file the
+// newest signed_at loaded for each directory outlives the guard, at start
+// and on reload, so a guard restarted on an older, validly signed directory
+// refuses it as a rollback. A newer bundle still starts and raises the
+// mark, a corrupt file stops the start, and without the file the mark is
+// the process's own.
+func TestGuardRestartRefusesOlderPolicy(t *testing.T) {
+	f := newPolicyFixture(t)
+	t0 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	f.write("bundle.rego", policyRule("v1"))
+	v1Env := f.sign(t0)
+	state := filepath.Join(t.TempDir(), "state", "policy-marks.json")
+	start := func(state string) (*Guard, error) {
+		return BuildGuard(context.Background(), GuardOptions{PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true,
+			PolicyDirs: []string{f.dir}, PolicyTrust: PolicyTrust{Keys: []string{f.pubFile}}, PolicyState: state})
+	}
+	g, err := start(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The newer bundle arrives on reload; its mark is persisted then.
+	f.write("bundle.rego", policyRule("v2"))
+	f.sign(t0.Add(time.Hour))
+	if changed, err := g.ReloadPolicy(); !changed || err != nil {
+		t.Fatalf("reload of a newer signed bundle: %v %v", changed, err)
+	}
+	g.Close()
+
+	// The older envelope and its rule are put back while the guard is down.
+	f.write("bundle.rego", policyRule("v1"))
+	f.write(attest.PolicyEnvelopeFile, string(v1Env))
+	_, err = start(state)
+	var be *opa.BundleError
+	if !errors.As(err, &be) || be.Reason != opa.ReasonRollback || !strings.Contains(err.Error(), "2026-12-07T11:00:00Z") {
+		t.Fatalf("restart on an older bundle: %v, want a rollback refusal", err)
+	}
+	// Without the state file the restarted guard has no mark of its own.
+	g, err = start("")
+	if err != nil {
+		t.Fatalf("restart without a state file: %v", err)
+	}
+	g.Close()
+
+	// A bundle signed later than the mark starts, and raises it.
+	f.write("bundle.rego", policyRule("v3"))
+	f.sign(t0.Add(2 * time.Hour))
+	g, err = start(state)
+	if err != nil {
+		t.Fatalf("restart on a newer bundle: %v", err)
+	}
+	g.Close()
+	f.write("bundle.rego", policyRule("v2b"))
+	f.sign(t0.Add(time.Hour + time.Minute))
+	if _, err := start(state); !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+		t.Fatalf("restart below the raised mark: %v, want a rollback refusal", err)
+	}
+	// A state file that cannot be read stops the start rather than
+	// dropping the marks.
+	if err := os.WriteFile(state, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(state); err == nil || !strings.Contains(err.Error(), "policy state") {
+		t.Fatalf("restart with a corrupt state file: %v", err)
+	}
+}

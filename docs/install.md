@@ -159,8 +159,10 @@ kubernetes.io, read 2026-12-07), so a signed file in a subdirectory would be
 reported missing.
 The operator copies the ConfigMap into `cigua-guard-policy` only when its
 `bundle.dsse` verifies and the rules compile, and records a
-`PolicyBundleRefused` event otherwise. The guard verifies the copy again and
-keeps its last good bundle when a reload fails. An unsigned bundle needs
+`PolicyBundleRefused` event otherwise. The guard verifies the copy again,
+keeps its last good bundle when a reload fails, and keeps the newest
+signed_at it loaded on an `emptyDir`, so a restarted guard container
+refuses an older bundle (B232). An unsigned bundle needs
 `guard.policyBundle.allowUnsigned=true`, which the guard reports as coverage
 gap CG-POS-027.
 

@@ -187,7 +187,8 @@ replayed into a restarted guard. The runbook entries are in
 - Rollback state lives in the guard's memory and in the rendered
   ConfigMap. A guard that starts with an older signed directory on disk (no
   operator) loads it. Rotating the key is the control for this. A persisted
-  high-water mark would need state the guard does not keep today.
+  high-water mark would need state the guard does not keep today. (Closed by
+  the second amendment: `-policy-state`.)
 - Anyone who can write `cigua-guard-policy` can put back an older bundle
   that is still validly signed. The operator renders the source again on
   its next reconcile, and the guard refuses the older bundle while it runs,
@@ -237,3 +238,41 @@ sigstore-go v1.4.1 needs Go 1.27 while Cigua is on 1.26. If keyless signing
 is wanted later, follow Flux: the trusted root is replaceable configuration,
 because Flux does not detect trusted-root rotation. `attest.EnvelopeVerifier`
 remains the extension point. Nothing is built for this.
+
+## Amendment 2 (2026-12-10): persisted rollback marks (B232)
+
+The guard keeps the newest `signed_at` it has loaded for each policy
+directory in `-policy-state FILE` (`CIGUA_POLICY_STATE`), so the rollback
+check of a reload also runs at start.
+
+- The file is JSON, `{"signed_at": {"<dir>": "<RFC 3339>"}}`, written
+  atomically (`store.PolicyMarks`). The guard reads it before the first
+  load, passes the marks as `opa.Options.Previous`, and raises a mark each
+  time a signed directory loads, at start and on reload. A directory signed
+  before its mark is refused with reason `rollback`, which stops a start as
+  any other refusal does. One set of marks serves the reload and the start,
+  so a mark also survives a directory that ran unsigned in between.
+- Fail closed: a state file that cannot be read or written at start stops
+  the guard. A failed write on reload keeps the newer bundle (it verified)
+  and the mark in memory, and logs a warning.
+- Without `-policy-state` the marks live in memory, and the guard logs a
+  warning at start for each signed directory.
+- The chart sets `-policy-state` on an `emptyDir` whenever
+  `guard.policyBundle.configMap` is set, so a restarted guard container
+  refuses an older bundle put back into `cigua-guard-policy`. A new pod has
+  no mark; there the operator's check of what it rendered, RBAC on that
+  ConfigMap and key rotation remain the controls.
+- The file must not be writable by whoever writes the bundles; on one host
+  that means a different directory and owner. Someone who can write both
+  can delete the mark, and rotation is the control for that case.
+- To go back to older rules, sign them again: the new envelope carries the
+  current time. A mark set by a signer clock in the future is cleared by
+  deleting the file while the guard is stopped (runbook).
+- Test: `TestGuardRestartRefusesOlderPolicy` (restart on an older bundle,
+  a mark raised by a reload and by a start, a corrupt state file, no state
+  file); `hack/chart-policy-bundle-test.sh`.
+
+Considered: keeping the mark in the shared state backends (Kubernetes or
+JetStream, ADR-0027 and ADR-0041). It would cover a new pod too, but the
+guard can run with neither, and the operator already holds a mark for the
+chart's only bundle source. Not built; the file is the guard's own state.

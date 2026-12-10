@@ -191,6 +191,7 @@ spec:
             {{- end }}
             {{- if $pb.configMap }}
             - -policy-dir=/etc/cigua/policy
+            - -policy-state=/var/lib/cigua/policy-state/marks.json
             {{- if $pb.publicKey }}
             - -policy-key=/etc/cigua/policy-key/key.pub
             {{- end }}
@@ -250,6 +251,7 @@ spec:
             {{- end }}
             {{- if $pb.configMap }}
             - {name: policy, mountPath: /etc/cigua/policy, readOnly: true}
+            - {name: policy-state, mountPath: /var/lib/cigua/policy-state}
             {{- if $pb.publicKey }}
             - {name: policy-key, mountPath: /etc/cigua/policy-key, readOnly: true}
             {{- end }}
@@ -298,6 +300,10 @@ spec:
         # it verifies (ADR-0045). Not optional: a guard starts only with a
         # verified bundle, and reloads it when the operator renders a new one.
         - {name: policy, configMap: {name: cigua-guard-policy}}
+        # The newest signed_at loaded (B232): a restarted guard container
+        # refuses an older bundle put back into cigua-guard-policy. It lives
+        # as long as the pod; a new pod starts from the operator's render.
+        - {name: policy-state, emptyDir: {sizeLimit: 1Mi}}
         {{- if $pb.publicKey }}
         - {name: policy-key, configMap: {name: cigua-policy-key}}
         {{- end }}

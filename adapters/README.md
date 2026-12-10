@@ -20,7 +20,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037),
-  store (file stores, including the advisory cache and alert suppressions),
+  store (file stores, including the advisory cache, alert suppressions and
+  the guard's policy rollback marks, `-policy-state`, B232),
   kubestate (shared guard state in `cigua.dev` resources: approvals, grants
   and quarantines, written with compare-and-swap; one agent's approvals
   are listed by label, finished ones pruned, and the pending cap checked
