@@ -2,6 +2,12 @@
 # binaries from `go build ./cmd/...` run at the repo root
 /cigua
 /cigua-*
+# binaries from `go build ./plugins/<name>` run at the repo root
+/agent-config-scanner
+/cloud-guardrails
+/coraza-detector
+/toy-detector
+/toy-extractor
 /dist/
 *.test
 *.out
