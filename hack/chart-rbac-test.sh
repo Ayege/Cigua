@@ -7,7 +7,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 
 # rbac KIND NAME [helm args]: "namespace:resource,resource;..." for every
 # KIND (ClusterRole, Role) called NAME, one line per object.
@@ -36,9 +36,6 @@ for d in sys.stdin.read().split("\n---\n"):
 }
 has() { [[ ",$2," == *",$1,"* ]]; } # has RESOURCE "ns:a,b,c" (namespace prefix ignored)
 strip() { echo "${1#*:}"; }
-
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 op=$(strip "$(rbac ClusterRole cigua-operator)")
 check "operator ClusterRole has no configmaps" '! has configmaps "$op"'

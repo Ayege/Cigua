@@ -7,27 +7,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 PVC='guard.auditLog.volume={"persistentVolumeClaim":{"claimName":"cigua-audit"}}'
 S3='s3://audit-bucket/cigua/prod?region=eu-west-1&retention=400'
 
 # guard [helm args]: the rendered guard Deployment.
-guard() {
-  helm template t "$C" "$@" | python3 -I -c '
-import sys
-for d in sys.stdin.read().split("\n---\n"):
-    if "\nkind: Deployment\n" in ("\n" + d) and "\n  name: cigua-guard\n" in d:
-        print(d)'
-}
-# refused WANT [helm args]: the render fails with WANT in the error.
-refused() {
-  local want=$1 out
-  shift
-  ! out=$(helm template t "$C" "$@" 2>&1) && [[ $out == *"$want"* ]]
-}
+guard() { doc Deployment cigua-guard "$@"; }
 
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 podname='- name: POD_NAME
               valueFrom: {fieldRef: {fieldPath: metadata.name}}'
 
@@ -56,7 +42,7 @@ echo "==> refusals"
 check "location and volume at once" 'refused "set location (s3://) or volume, not both" --set "guard.auditLog.location=$S3" --set guard.auditLog.credentialsSecret=x --set-json "$PVC"'
 check "a directory location without a volume" 'refused "guard.auditLog.location must be s3://" --set guard.auditLog.location=/var/lib/audit'
 check "S3 without credentials" 'refused "guard.auditLog.credentialsSecret" --set "guard.auditLog.location=$S3"'
-check "a key without a log" 'refused "guard.auditLog.keySecret needs guard.auditLog.location or guard.auditLog.volume" --set guard.auditLog.keySecret=k'
+check "a key without a log" 'refused "guard.auditLog.keySecret and guard.auditLog.rekor need guard.auditLog.location or guard.auditLog.volume" --set guard.auditLog.keySecret=k'
 check "Rekor without a key" 'refused "guard.auditLog.rekor needs guard.auditLog.keySecret" --set-json "$PVC" --set guard.auditLog.rekor=https://rekor.sigstore.dev'
 
 [ $fail -eq 0 ] || { echo "==> chart audit log: FAIL"; exit 1; }

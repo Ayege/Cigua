@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # helm template does not render NOTES.txt: a copy of the chart renders it
@@ -16,8 +16,6 @@ cp -R "$C" "$tmp/c"
 echo 'notes: {{ include "cigua.notesTest" . | toJson }}' >"$tmp/c/templates/notes-test.yaml"
 notes() { helm template t "$tmp/c" --show-only templates/notes-test.yaml "$@"; }
 
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 js=(--set guard.flowStore.backend=jetstream --set guard.flowStore.url=nats://nats.nats.svc:4222 --set guard.flowStore.hmacKeySecret=flow-keys)
 
 def=$(helm template t "$C")

@@ -5,23 +5,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 V='views=[{"name":"team-refunds","collection":"decisions","query":"tool:refund since:7d","columns":["agent","tool","action"]}]'
 
-# doc KIND NAME [helm args]: the rendered object, or nothing.
-doc() {
-  local kind=$1 name=$2
-  shift 2
-  helm template t "$C" "$@" | python3 -I -c '
-import sys
-kind, name = sys.argv[1], sys.argv[2]
-for d in sys.stdin.read().split("\n---\n"):
-    if ("\nkind: %s\n" % kind) in ("\n" + d) and ("\n  name: %s\n" % name) in d:
-        print(d)' "$kind" "$name"
-}
-
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 both=(--set console.enabled=true --set store.enabled=true)
 
 cm=$(doc ConfigMap cigua-views "${both[@]}" --set-json "$V")

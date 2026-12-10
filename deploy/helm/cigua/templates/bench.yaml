@@ -76,9 +76,9 @@ spec:
               imagePullPolicy: {{ .Values.image.pullPolicy }}
               args: [bench, check, --config=/etc/cigua/bench/checks.yaml, --out=/tmp/scorecards]
               {{- /* bench.sink with its headers and CA, else guard.sink with guard's: headers go only to their own sink. */}}
-              {{- $sink := dict "name" "bench" "sink" .Values.bench.sink "headers" .Values.bench.sinkHeaders "ca" .Values.bench.sinkCA }}
+              {{- $sink := dict "root" . "name" "bench" }}
               {{- if not (or .Values.bench.sink .Values.bench.sinkHeaders .Values.bench.sinkCA) }}
-              {{- $sink = dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders "ca" .Values.guard.sinkCA }}
+              {{- $_ := set $sink "name" "guard" }}
               {{- end }}
               {{- with include "cigua.sinkEnv" $sink }}
               env: {{- . | nindent 16 }}

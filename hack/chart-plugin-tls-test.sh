@@ -9,26 +9,11 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 NS=cigua-system
 TD=cluster.local
 id() { echo "spiffe://$TD/ns/$NS/sa/$1"; }
 
-# doc KIND NAME [helm args]: one rendered object.
-doc() {
-  local kind=$1 name=$2
-  shift 2
-  helm template t "$C" -n "$NS" "$@" | python3 -I -c '
-import sys
-kind, name = sys.argv[1], sys.argv[2]
-for d in sys.stdin.read().split("\n---\n"):
-    if ("\nkind: %s\n" % kind) in ("\n" + d) and ("\n  name: %s\n" % name) in d:
-        print(d)
-        break' "$kind" "$name"
-}
-
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 has() { [[ $1 == *"$2"* ]]; }
 
 # Defaults: mTLS with csi-driver-spiffe.

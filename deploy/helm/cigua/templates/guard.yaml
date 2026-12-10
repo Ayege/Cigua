@@ -35,7 +35,7 @@
 {{- fail "guard.auditLog.location on S3 needs guard.auditLog.credentialsSecret (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)" }}
 {{- end }}
 {{- if and (not $auditOn) (or $audit.keySecret $audit.rekor) }}
-{{- fail "guard.auditLog.keySecret needs guard.auditLog.location or guard.auditLog.volume" }}
+{{- fail "guard.auditLog.keySecret and guard.auditLog.rekor need guard.auditLog.location or guard.auditLog.volume" }}
 {{- end }}
 {{- if and $audit.rekor (not $audit.keySecret) }}
 {{- fail "guard.auditLog.rekor needs guard.auditLog.keySecret: only signed checkpoints are anchored" }}
@@ -208,7 +208,7 @@ spec:
             - name: CIGUA_APPROVER_KEYS
               valueFrom: {secretKeyRef: {name: {{ .Values.guard.approverKeysSecret }}, key: keys}}
             {{- end }}
-            {{- $sink := dict "name" "guard" "sink" .Values.guard.sink "headers" .Values.guard.sinkHeaders "ca" .Values.guard.sinkCA }}
+            {{- $sink := dict "root" . "name" "guard" }}
             {{- $sinkEnv := include "cigua.sinkEnv" $sink }}
             {{- if $sinkEnv }}
             {{- $sinkEnv | nindent 12 }}

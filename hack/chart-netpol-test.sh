@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-C=deploy/helm/cigua
+. hack/lib/chart.sh
 
 # rule PORT [helm args]: the guard ingress rule that names PORT; "open" when
 # that rule has no from:, "none" when no rule names it, "no policy" when the
@@ -31,8 +31,6 @@ hits = ["\n".join(r) for r in rules if "port: %s," % port in "\n".join(r)]
 print(" | ".join("open" if "from:" not in h else h for h in hits) or "none")' "$port"
 }
 
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 gw='guard.networkPolicy.extprocFrom=[{"podSelector":{"matchLabels":{"app":"my-envoy"}}}]'
 apps='guard.networkPolicy.scanAPIFrom=[{"namespaceSelector":{"matchLabels":{"team":"apps"}}}]'
 

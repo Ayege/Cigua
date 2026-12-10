@@ -43,16 +43,26 @@ func publishTo(t *testing.T, sink func(srv *httptest.Server) string, env map[str
 // (a Secret), named in CIGUA_SINK_HEADERS_ENV as headersEnv does for an
 // alert channel; credentials in the URL keep working.
 func TestSinkPublisherSendsHeadersFromTheEnvironment(t *testing.T) {
-	url := func(srv *httptest.Server) string { return srv.URL + "/events" }
-	got := publishTo(t, url, map[string]string{SinkHeadersEnv: " Authorization = SIEM_AUTH ", "SIEM_AUTH": "Bearer t0ken"})
-	if got != "Bearer t0ken" {
-		t.Fatalf("Authorization = %q, want the value of SIEM_AUTH", got)
-	}
-	withUser := func(srv *httptest.Server) string {
-		return strings.Replace(srv.URL, "://", "://cigua:t0ken@", 1) + "/events"
-	}
-	if got := publishTo(t, withUser, nil); got != "Basic Y2lndWE6dDBrZW4=" {
-		t.Fatalf("URL credentials: Authorization = %q, want Basic cigua:t0ken", got)
+	for name, tc := range map[string]struct {
+		sink func(srv *httptest.Server) string
+		env  map[string]string
+		want string
+	}{
+		"header from a variable": {
+			sink: func(srv *httptest.Server) string { return srv.URL + "/events" },
+			env:  map[string]string{SinkHeadersEnv: " Authorization = SIEM_AUTH ", "SIEM_AUTH": "Bearer t0ken"},
+			want: "Bearer t0ken",
+		},
+		"credentials in the URL": {
+			sink: func(srv *httptest.Server) string {
+				return strings.Replace(srv.URL, "://", "://cigua:t0ken@", 1) + "/events"
+			},
+			want: "Basic Y2lndWE6dDBrZW4=", // cigua:t0ken
+		},
+	} {
+		if got := publishTo(t, tc.sink, tc.env); got != tc.want {
+			t.Errorf("%s: Authorization = %q, want %q", name, got, tc.want)
+		}
 	}
 }
 
