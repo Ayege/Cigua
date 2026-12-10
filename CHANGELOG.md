@@ -5,6 +5,38 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (installer, SIEM configs and chart, 2026-12-09)
+
+- The K_SINK publishers (guard, worker, bench) send headers from a Secret:
+  `CIGUA_SINK_HEADERS_ENV` (`Header=VAR,...`, as an alert channel's
+  `headersEnv`), and in Helm `guard.sinkHeaders`, `worker.sinkHeaders` and
+  `bench.sinkHeaders` (T222). **Upgrade note:** a publisher now refuses to
+  start on an invalid K_SINK URL, a bad header, or an `Authorization` header
+  next to credentials in the URL. URL credentials alone still work; see
+  "Moving the credential out of the sink URL" in `deploy/otel/siem/README.md`
+  (B46).
+- The SIEM collector serves TLS (`deploy/otel/siem/tls.yaml`), and
+  `kubectl apply -k deploy/otel/siem` runs it with TLS always on, a queue
+  volume and a NetworkPolicy. Publishers trust a private CA with
+  `CIGUA_SINK_CA_FILE` (Helm `*.sinkCA`) (T223). **Upgrade note:** to use the
+  manifest, add the collector to `guard.networkPolicy.egressTo` (B128).
+
+### Added (installer, SIEM configs and chart, 2026-12-09)
+
+- `guard.auditLog` in the chart: the tamper-evident audit log on S3 Object
+  Lock or a volume, one chain per pod, with optional signed checkpoints and
+  Rekor anchoring. Off by default (B216).
+
+### Fixed (installer, SIEM configs and chart, 2026-12-09)
+
+- `install-cigua.sh` installs the pickle scanner, so `cigua ci` from the
+  GitLab, Bitbucket, Azure DevOps and Jenkins templates no longer fails every
+  scan; the GitLab and Bitbucket templates install python3 (B127).
+  **Upgrade notes:** the installer's SHA-256 pin is now
+  `2765cd36a51c813e9ff70b1238d2b32a5bf3f94ccef62bc53f92c9a8c41e0908`; Azure
+  DevOps and Jenkins agents need python3; the Tekton Task's `image` must be
+  the `cigua-worker` image by digest.
+
 ### Security (guard request formats, 2026-12-08)
 
 - Credential routes refuse Google's `oauth_token` and Azure API

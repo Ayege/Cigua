@@ -56,6 +56,8 @@ Closed on 2026-12-08 (alert delivery and red team follow-ups): B327 alert error 
 
 Closed on 2026-12-08 (guard request formats): B48 `oauth_token` and `subscription-key` refused in the query; B49 a redaction of a SigV4-signed body blocks, and AWS credential routes sign the redacted body (T208); B55 a method without `jsonrpc` is refused on MCP and A2A routes; B59 non-strict JSON request bodies are refused everywhere; B60 A2A methods read by name and single-protocol routes; B61 structural keys inspected inside tool results and JSON-RPC; B62 decoded text inspected as text. New: B360 to B366.
 
+Closed on 2026-12-09 (installer, SIEM configs and chart): B46 sink headers from a Secret (`CIGUA_SINK_HEADERS_ENV`, `*.sinkHeaders`), URL credentials kept and the move documented (T222); B127 install-cigua.sh installs the pickle scanner, python3 in the templates, Tekton on the worker image; B128 SIEM collector TLS, a Kubernetes manifest with TLS always on, a queue volume and a NetworkPolicy, `CIGUA_SINK_CA_FILE` and `*.sinkCA` (T223); B216 `guard.auditLog` in the chart. New: B367 to B372.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -145,7 +147,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
 | B42 | red-team gate and targets: B-1-screens deferred | Images cannot be regenerated here. | Regenerate docs/assets/guides/05-redteam-run.png and 05-redteam-gate.png: the summary line now ends with "Errored probes: N.". |
-| B46 | installer, CI templates, SIEM configs: H-4 deferred | K_SINK publishers (guard, worker, bench) cannot take a header from a Secret; the only working way to authenticate them to the collector today is credentials in the sink URL (verified: Go sends them as Basic auth), which puts the token in the Helm value. The fix is in wiring and the chart, outside this cluster. | Sink authentication from a Secret: guard, worker and bench read the sink Authorization header from an env variable (chart: secret reference) instead of credentials in the K_SINK URL. |
 | B47 | installer, CI templates, SIEM configs: H-4 deferred | Outage and restart persistence is checked statically only; an e2e scenario could not be written reliably without running the collector. | SIEM e2e: stop the intake fake, post, restart the collector, and check the queued event is delivered (hack/e2e/siem.sh). |
 | B53 | The chart CRD guard's refusal is tested through the helper, not through a real `helm upgrade` | `lookup` needs a cluster; no Docker here | Add a `helm upgrade --dry-run=server` check before the CRD apply in `hack/e2e/upgrade.sh` |
 | B54 | The review's fixes had no second independent review | Each fix has a regression test and CI is green, but the 6,000-line fix diff was reviewed by its authors and spot-checked only | Run a code review of the fix commits before release, guard parser first |
@@ -188,8 +189,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | B348 | Session turns from all directions share one ring | `domain.MaxSessionTurns` (16) is shared by prompts, replies and tool results, so tool results push prompt turns out before the 10-turn crescendo window; a tool output that does not pass adds several tool_result turns through the SDK | Keep the ring per direction, or count only prompt turns toward the cap |
 | B125 | installer, CI templates, SIEM configs: install-cigua.sh needs cosign 2.4 or later to read the release's Sigstore bundle | older cosign fails closed with cosign's own error. Not verified against a real signed release (none exists yet). | Triage |
 | B126 | installer, CI templates, SIEM configs: The release must be cut from a tree whose install-cigua.sh matches the pinned hash, and the `0.2.0` placeholders in the templates must match the tag | nothing in release.yml checks either. | Triage |
-| B127 | installer, CI templates, SIEM configs: install-cigua.sh installs cigua and cigua-agent-config-scanner but not the pickle scanner that actions/scan installs as cigua-pickle-scanner, so non-GitHub CI may scan model files differently (not verified) | Noticed while fixing review findings; not fixed | Triage |
-| B128 | installer, CI templates, SIEM configs: The header between Cigua and the SIEM collector travels in clear over http unless the receiver's `tls` is configured | no manifest (Deployment, NetworkPolicy, volume) for the collector is shipped. | Triage |
 
 ## Hardening review (2026-12-04)
 
@@ -320,7 +319,12 @@ Found while checking the [C4 model](c4-model.md) against the code.
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
 | B214 | `ports.AssetStore` has no adapter | `core/ports/ports.go` declares it and `app.DiscoverAssets` has a `Store` field, but nothing implements it. The operator's `InventoryLoop` (`adapters/inbound/k8s/inventory.go`) writes `AIAsset` CRs itself, so asset persistence lives in an inbound adapter instead of behind the port | Add an `AIAsset` adapter behind `AssetStore` and let `DiscoverAssets` call it, or remove the port |
-| B216 | The chart cannot turn on the guard's audit log | `templates/guard.yaml` passes no `-audit-log`, and `values.yaml` has no audit value, so approvals, grants and quarantines changed in a cluster are not in the tamper-evident log ([compliance](compliance.md)) unless the deployment is patched | Add `guard.auditLog` (directory on a volume, or `s3://` with Object Lock and credentials), and state the one-chain-per-pod layout |
+| B367 | The SIEM Docker and kind e2e runs were not repeated after the last changes | Docker was down: the full `hack/e2e/siem.sh` last passed before its certificate helper moved from `pki_svid` to `pki_cert` (same `DNS:localhost` name), and `hack/e2e/siem-k8s.sh` passed 8/8 on kind before a docs-only rebase. The nightly e2e job runs both | Run both once Docker is up (or watch the next nightly), and check that `kind get clusters` lists no leftover `cigua-b128` |
+| B368 | Nothing in the chart reads the guard's per-pod audit chains together | With `guard.auditLog` each guard pod writes its own hash chain, so verifying the log means one `cigua audit verify` per pod prefix | Add a verify job or a console reader over all per-pod chains, or document the per-prefix verify in `docs/compliance.md` |
+| B369 | The release archive layout for the pickle scanner is not checked | `install-cigua.sh` now requires `plugins/pickle-scanner/scanner.py` in the archive, but `actions/tests/install_test.sh` uses a synthetic archive, so a goreleaser change could break every CI template | Add a release-workflow step that lists the archive, or run `install_test.sh` against a snapshot build |
+| B370 | The SIEM collector authenticates senders only by a shared header | TLS is one-way: anyone who holds the header, or can copy a publisher pod's labels in the namespace, can post events | mTLS client auth on the `webhook_event` receiver with the publishers' SVIDs, or a header per publisher |
+| B371 | The SIEM manifest's NetworkPolicy is tested on kindnet only | Label-based ingress and 443-only egress can behave differently on Cilium or Calico | Run `hack/e2e/siem-k8s.sh` on a second CNI in the nightly run |
+| B372 | The broker's HTTP client is built by hand | `cmd/cigua-guard/broker.go` builds `&http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}`, which drops the default transport's proxy and HTTP/2 settings, so the broker ignores `HTTPS_PROXY` | Clone `http.DefaultTransport` (or use `events.TLSClient` with the broker's timeout) |
 
 ## Carried over from the removed plans (2026-12-07)
 
