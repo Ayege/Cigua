@@ -17,10 +17,10 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   ``torch.save``) is scanned the same way
 * NumPy ``.npy`` object arrays (a pickle after the header)
 * structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
-  chat templates with Jinja sandbox escapes (GGUF metadata, and the
-  ``chat_template`` field of tokenizer JSON such as tokenizer_config.json),
-  read as written and with names built from string parts joined
-  (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
+  chat templates with Jinja sandbox escapes (GGUF metadata, the
+  ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
+  ``.jinja`` files in a model directory), read as written and with names built
+  from string parts joined (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
   ONNX external data that points outside the model directory
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
@@ -28,7 +28,7 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
 
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
-                      chat template escape (GGUF or tokenizer JSON)
+                      chat template escape (GGUF, tokenizer JSON or .jinja)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
                       ONNX path traversal; invalid safetensors header; not
                       scanned (attributes.not_scanned: too large, encrypted,
@@ -361,9 +361,14 @@ CHAT_TEMPLATE = re.compile(rb"chat_template")
 TEMPLATE_ESCAPE = re.compile(r"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
                              r"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
 TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
-MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON
+MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON, or a .jinja file
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
+# Files that make a directory a model directory, where a .jinja file is a
+# chat template (B329); elsewhere .jinja is a web or config template.
+MODEL_DIR_FILES = {"tokenizer_config.json", "tokenizer.json", "generation_config.json", "special_tokens_map.json",
+                   "chat_template.json"}
+MODEL_DIR_EXTENSIONS = (".safetensors", ".gguf")
 # safetensors (B265): the reference loader's header bound, and each dtype's
 # size in bits.
 SAFETENSORS_MAX_HEADER = 100_000_000
@@ -520,8 +525,8 @@ def jinja_normalized(code: str) -> str:
 def template_escape(text) -> str:
     """The first Jinja sandbox escape in a chat template (bytes, or text), or
     "": a listed name as written, or in the template's code once names built
-    from parts are written out (B330). GGUF metadata, tokenizer JSON and
-    safetensors metadata share it."""
+    from parts are written out (B330). GGUF metadata, tokenizer JSON, .jinja
+    files and safetensors metadata share it."""
     if not isinstance(text, str):
         text = bytes(text).decode("latin-1")
     esc = TEMPLATE_ESCAPE.search(text)
@@ -820,6 +825,23 @@ def safetensors_findings(path: str, f, size: int, head: bytes) -> list[dict]:
     return []
 
 
+def chat_template_file(path: str) -> bool:
+    """Whether a .jinja file is a chat template (B329): transformers writes
+    chat_template.jinja and additional_chat_templates/*.jinja, and a .jinja
+    next to tokenizer files or weights is one too."""
+    low = path.lower()
+    if not low.endswith(".jinja"):
+        return False
+    d = os.path.dirname(path)
+    if os.path.basename(low) == "chat_template.jinja" or os.path.basename(d) == "additional_chat_templates":
+        return True
+    try:
+        names = os.listdir(d or ".")
+    except OSError:
+        return False
+    return any(x.lower() in MODEL_DIR_FILES or x.lower().endswith(MODEL_DIR_EXTENSIONS) for x in names)
+
+
 def scan_file(path: str) -> list[dict]:
     try:
         st = os.lstat(path)
@@ -865,6 +887,13 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
         # each about half a second per GiB.
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
             return structural(path, path, m)
+    if chat_template_file(path):
+        if size > MAX_TEMPLATE:
+            return [not_scanned(path, f"chat template larger than the {MAX_TEMPLATE}-byte limit")]
+        f.seek(0)
+        esc = template_escape(f.read())
+        return [{"detection_id": "CG-SC-001", "severity": "critical", "location": path, "evidence": esc[:120],
+                 "message": "chat template file " + TEMPLATE_ESCAPED}] if esc else []
     if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             return findings_for(path, m, strict=False, named_only=True)

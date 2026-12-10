@@ -190,11 +190,15 @@ class ParserParityTest(unittest.TestCase):
 
 class ContentSniffingTest(unittest.TestCase):
     def scan(self, name, data):
+        return self.scan_files({name: data})
+
+    def scan_files(self, files):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, name)
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "wb") as f:
-                f.write(data)
+            for name, data in files.items():
+                p = os.path.join(d, name)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "wb") as f:
+                    f.write(data if isinstance(data, bytes) else data.encode())
             return [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
 
     def assertCritical(self, name, data):
@@ -516,11 +520,13 @@ class StructuralTest(ContentSniffingTest):
 
     def template_files(self, tpl: str):
         """Each place a chat template is read: GGUF metadata, tokenizer JSON
-        (decoded), and tokenizer JSON past MAX_TEMPLATE (searched raw; the
-        tests lower it to 8 KiB)."""
+        (decoded), tokenizer JSON past MAX_TEMPLATE (searched raw; the tests
+        lower it to 8 KiB), and the chat_template.jinja file transformers
+        writes (B329)."""
         return (("model.gguf", b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00" + tpl.encode()),
                 ("tokenizer_config.json", json.dumps({"chat_template": tpl}).encode()),
-                ("large/tokenizer_config.json", json.dumps({"pad": " " * 16384, "chat_template": tpl}).encode()))
+                ("large/tokenizer_config.json", json.dumps({"pad": " " * 16384, "chat_template": tpl}).encode()),
+                ("chat_template.jinja", tpl.encode()))
 
     def test_template_names_built_from_parts(self):
         # B330: Jinja joins adjacent string literals and ~ or +, decodes
@@ -535,6 +541,21 @@ class StructuralTest(ContentSniffingTest):
             for tpl in BENIGN_TEMPLATES:
                 for name, data in self.template_files(tpl):
                     self.assertEqual(self.scan(name, data), [], (name, tpl[:40]))
+
+    def test_jinja_template_files(self):
+        # B329: chat_template.jinja, additional_chat_templates/*.jinja, and
+        # any .jinja next to tokenizer files or weights are chat templates.
+        evil = "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
+        for files in ({"m/chat_template.jinja": evil},
+                      {"m/additional_chat_templates/tool_use.jinja": evil},
+                      {"m/tokenizer_config.json": "{}", "m/tool_use.jinja": evil},
+                      {"m/model.gguf": b"GGUF\x03\x00\x00\x00", "m/template.jinja": evil}):
+            self.assertIn(("CG-SC-001", "critical"), self.scan_files(files), files)
+        # A web template outside a model directory is not a chat template.
+        self.assertEqual(self.scan_files({"app/templates/debug.jinja": "{{ obj.__class__.__name__ }}"}), [])
+        with limits(MAX_TEMPLATE=64):
+            got = self.scan_files({"m/chat_template.jinja": "{# pad #}" * 16})
+        self.assertEqual(got, [("CG-SC-001", "high")])
 
     def test_onnx_external_data(self):
         def entry(v):
