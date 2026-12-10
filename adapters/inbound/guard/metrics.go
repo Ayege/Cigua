@@ -1,9 +1,13 @@
 package guard
 
 import (
+	"hash/maphash"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -13,6 +17,11 @@ import (
 const MaxModelLabels = 256
 
 const maxModelLabelLen = 128
+
+// maxSessionsSeen bounds the sessions ToolCallSessions remembers, per
+// generation: when one is full the older one is forgotten, so at most twice
+// this many hashes are kept, and a session forgotten that way counts again.
+const maxSessionsSeen = 10000
 
 // Metrics are the guard's Prometheus metrics (scraped and/or exported via OTel).
 type Metrics struct {
@@ -47,9 +56,71 @@ type Metrics struct {
 	// PolicyUnsigned is the number of policy directories in effect that
 	// run without a verified signature (--allow-unsigned-policy).
 	PolicyUnsigned prometheus.Gauge
+	// FlowChecks counts the tool calls decided, by the agent's flow mode
+	// and whether the flow rule hit (outcome: hit or clear); hits over all
+	// is the flow-control hit rate (ADR-0016).
+	FlowChecks *prometheus.CounterVec
+	// ApprovalsRequested counts the approvals requested for tool calls, and
+	// ToolCallSessions the sessions this replica decided tool calls in,
+	// each once; the first over the second is approvals per session.
+	ApprovalsRequested prometheus.Counter
+	ToolCallSessions   prometheus.Counter
+	// ApprovalWait is how long an approval waited for a human (decision:
+	// approved or denied). One that expired undecided is not in it.
+	ApprovalWait *prometheus.HistogramVec
 
 	modelMu sync.Mutex
 	models  map[string]bool // model label values handed out, at most MaxModelLabels
+
+	sessionMu             sync.Mutex
+	sessionSeed           maphash.Seed
+	sessions, oldSessions map[uint64]bool // hashes of agent and session, never labels
+}
+
+// ToolCallDecided counts one decided tool call: its flow check and, the
+// first time this replica sees it, its session. Calls without a session id
+// share the agent's one session, as their flow state does.
+func (m *Metrics) ToolCallDecided(o app.ToolCallOutcome) {
+	mode := o.FlowMode
+	switch mode {
+	case domain.FlowApprove, domain.FlowStrict, domain.FlowMonitor:
+	default:
+		mode = "other"
+	}
+	outcome := "clear"
+	if o.FlowHit {
+		outcome = "hit"
+	}
+	m.FlowChecks.WithLabelValues(mode, outcome).Inc()
+	if m.newSession(o.Agent, o.Session) {
+		m.ToolCallSessions.Inc()
+	}
+}
+
+// newSession reports whether the session was not seen in this generation or
+// the last one, and remembers it.
+func (m *Metrics) newSession(agent, session string) bool {
+	h := maphash.String(m.sessionSeed, agent+"\x00"+session)
+	m.sessionMu.Lock()
+	defer m.sessionMu.Unlock()
+	if m.sessions[h] {
+		return false
+	}
+	known := m.oldSessions[h]
+	if m.sessions == nil || len(m.sessions) >= maxSessionsSeen {
+		m.oldSessions, m.sessions = m.sessions, make(map[uint64]bool, maxSessionsSeen)
+	}
+	m.sessions[h] = true
+	return !known
+}
+
+// ApprovalDecided observes how long an approval waited for a human.
+func (m *Metrics) ApprovalDecided(approved bool, waited time.Duration) {
+	decision := "denied"
+	if approved {
+		decision = "approved"
+	}
+	m.ApprovalWait.WithLabelValues(decision).Observe(waited.Seconds())
 }
 
 // modelLabel returns the value of the model label for a model name: cut to
@@ -113,10 +184,21 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Policy directory reloads refused (unsigned, signature, contents, rollback, read, compile); the bundles in effect stay."}, []string{"reason"}),
 		PolicyUnsigned: prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_policy_bundles_unsigned",
 			Help: "Policy directories in effect without a verified signature (--allow-unsigned-policy, CG-POS-027)."}),
+		FlowChecks: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_checks_total",
+			Help: "Tool calls decided, by flow mode and whether the flow rule hit (hit, clear); hits over all is the flow-control hit rate."}, []string{"mode", "outcome"}),
+		ApprovalsRequested: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_approvals_requested_total",
+			Help: "Approvals requested for tool calls; over cigua_tool_call_sessions_total, approvals per session."}),
+		ToolCallSessions: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_tool_call_sessions_total",
+			Help: "Sessions this replica decided tool calls in, each counted once (by agent and session id, neither a label)."}),
+		ApprovalWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_approval_wait_seconds",
+			Help:    "Time an approval waited for a human decision (approved, denied); expired approvals are not in it.",
+			Buckets: []float64{5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200}}, []string{"decision"}),
+		sessionSeed: maphash.MakeSeed(),
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
-			m.DecisionPublishErrors, m.FlowStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned)
+			m.DecisionPublishErrors, m.FlowStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned,
+			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait)
 	}
 	return m
 }

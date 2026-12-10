@@ -94,7 +94,12 @@ Reduce them without weakening the rule:
 - grant known flows ahead of time (`grants`, or `cigua agent grant`) so the
   approval is given once per task, not per call;
 - start in `monitor` mode, review `flow control:` reasons, then switch to
-  `approve`. Never tune by disabling the rule.
+  `approve`. Never tune by disabling the rule. The guard's metrics measure
+  the noise (B248): `cigua_flow_checks_total{mode="monitor"}` gives the
+  share of calls `approve` would hold, and once in `approve`,
+  `cigua_approvals_requested_total` over `cigua_tool_call_sessions_total`
+  is approvals per session (the Grafana dashboard charts both, and how
+  long approvals wait; [runtime guard](runtime-guard.md#limits-and-metrics)).
 
 ## Provider-run tools
 

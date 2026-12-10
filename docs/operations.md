@@ -349,6 +349,21 @@ deletes the `ToolApproval` resources (B86). It deletes expired runtime grants
 and their counters every 10 minutes (one hour of grace). Policy-grant
 counters are kept.
 
+The dashboard's last row shows why (B248):
+
+1. Approvals per session rising, with the flow-control hit rate: flow
+   control holds calls the agent's tasks need. Classify the tools it calls
+   (`toolClasses`), allow the destinations it must reach
+   (`flow.egressDestinations`) or grant known flows ahead of time
+   ([agent security](agent-security.md)); never lower the rule.
+2. Approval wait p95 near the approval TTL (default one hour): approvers do
+   not keep up, and calls expire undecided (those have no wait in the
+   histogram). Add approvers or route the pending list to them
+   ([alerts](integrations.md#alerts-on-call-and-tickets)).
+3. With more than one guard replica and no session affinity, a session
+   counts at every replica it reaches, so approvals per session reads low;
+   compare it over time, not with the bench's 0.32.
+
 ## Key rotation
 
 | Secret | How to rotate without downtime |

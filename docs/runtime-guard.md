@@ -503,10 +503,25 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   not be ended, `expire`; or the audit log refused the record of a release
   by expiry, `audit`; B80, B82),
   `cigua_policy_bundle_rejected_total{reason}` (a policy directory reload
-  was refused; the bundle in effect still decides) and
+  was refused; the bundle in effect still decides),
   `cigua_policy_bundles_unsigned` (directories running without a verified
-  signature, ADR-0045). The `model` label of the token and cost metrics is
-  cut to 128 bytes, and characters outside `A-Za-z0-9._-:/@+` are shown as
+  signature, ADR-0045), and the approval and flow metrics (B248):
+  `cigua_flow_checks_total{mode,outcome}` (every tool call decided, by flow
+  mode and whether the flow rule hit; hits over all is the flow-control hit
+  rate, and in `monitor` mode it is the rate `approve` would ask a human
+  at), `cigua_approvals_requested_total` and
+  `cigua_tool_call_sessions_total` (approvals per session is the first over
+  the second) and `cigua_approval_wait_seconds{decision}` (how long an
+  approval waited for a human: approved or denied). No series carries an
+  agent or a session. A session counts once per replica: the guard keeps a
+  hash of agent and session id for the last 10,000 to 20,000 sessions and
+  counts a session again only once it has forgotten it; calls without a
+  session id are one session per agent, as their flow state is. With more
+  than one replica and no session affinity a session counts at every
+  replica it reaches, so approvals per session reads low; an approval that
+  expires undecided has no wait. The Grafana dashboard
+  (`deploy/grafana/cigua-dashboard.json`) charts all three. The `model`
+  label of the token and cost metrics is cut to 128 bytes, and characters outside `A-Za-z0-9._-:/@+` are shown as
   `_`. After 256 distinct names in one process, further names are counted
   as `other`; a model priced in the GatewayPolicy keeps its name.
 - Request values in records (B174): the model, agent, session, peer, route,

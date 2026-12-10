@@ -38,6 +38,21 @@ type DecideToolCall struct {
 	// allowed once, otherwise a pending approval is requested. Nil: the
 	// verdict stays require_approval.
 	Approvals *ApproveToolCalls
+	// OnDecided, if set, is told of every tool call decided. For metrics
+	// (B248).
+	OnDecided func(ToolCallOutcome)
+}
+
+// ToolCallOutcome is what metrics learn of a decided tool call: the agent
+// and session, to count sessions by (never a metric label), and how flow
+// control saw the call.
+type ToolCallOutcome struct {
+	Agent, Session string
+	// FlowMode is the agent's flow mode (approve, strict or monitor), and
+	// FlowHit whether the flow rule hit: also in monitor mode, where a hit
+	// does not decide.
+	FlowMode string
+	FlowHit  bool
 }
 
 // callFacts are what the decision log keeps about how a call was decided.
@@ -61,6 +76,9 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 		uc.resolveApproval(ctx, call, &v)
 	}
 	uc.Decisions.Record(ctx, toolCallEvent(call, v, cf))
+	if uc.OnDecided != nil {
+		uc.OnDecided(ToolCallOutcome{Agent: call.Agent, Session: call.Session, FlowMode: cf.mode, FlowHit: len(cf.hits) > 0})
+	}
 	return v, err
 }
 

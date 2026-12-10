@@ -456,6 +456,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		metrics = guard.NewMetrics(o.Registry)
 		inspect.ShadowObserver = func(detector, outcome string) { metrics.Shadow.WithLabelValues(detector, outcome).Inc() }
 		tools.Approvals.OnStoreError = func(op string) { metrics.ApprovalStoreErrors.WithLabelValues(op).Inc() }
+		tools.Approvals.OnRequested, tools.Approvals.OnDecided = metrics.ApprovalsRequested.Inc, metrics.ApprovalDecided
+		tools.OnDecided = metrics.ToolCallDecided
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }

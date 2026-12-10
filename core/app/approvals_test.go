@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"sync"
@@ -688,5 +689,72 @@ func TestApprovalSweepKeepsDenialsForTheirTTL(t *testing.T) {
 				t.Fatal("no sweep a minute later")
 			}
 		})
+	}
+}
+
+// Metrics learn of every tool call decided (its session and how flow control
+// saw it), of every approval requested (a retry of a pending call asks
+// nothing new) and of how long a human took to decide (B248).
+func TestApprovalAndFlowOutcomesAreReported(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(in map[string]any) domain.Decision {
+		if call, _ := in["call"].(map[string]any); call["tool"] == "send_money" {
+			return domain.Decision{Action: domain.ActionRequireApproval, Reasons: []string{"flow: iban came from a tool result"},
+				Extra: map[string]any{"control": "flow", "flow": map[string]any{"hits": []any{"iban came from a tool result"}}}}
+		}
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	var requested int
+	type decided struct {
+		approved bool
+		waited   time.Duration
+	}
+	var decisions []decided
+	appr := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour,
+		OnRequested: func() { requested++ },
+		OnDecided:   func(approved bool, waited time.Duration) { decisions = append(decisions, decided{approved, waited}) }}
+	var outcomes []ToolCallOutcome
+	uc := &DecideToolCall{Policy: pol, Approvals: appr, OnDecided: func(o ToolCallOutcome) { outcomes = append(outcomes, o) }}
+	decide := func(tool, session string) domain.Verdict {
+		t.Helper()
+		v, err := uc.Decide(ctx, domain.DefaultProfile(), domain.AgentPolicy{FlowMode: domain.FlowStrict},
+			domain.ToolCall{Agent: "spiffe://a/bot", Tool: tool, Session: session, Arguments: map[string]any{"iban": "US13"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	decide("lookup", "task-1")
+	held := decide("send_money", "task-1")
+	decide("send_money", "task-1") // the same call again: still the one approval
+	other := decide("send_money", "task-2")
+	want := []ToolCallOutcome{
+		{Agent: "spiffe://a/bot", Session: "task-1", FlowMode: domain.FlowStrict},
+		{Agent: "spiffe://a/bot", Session: "task-1", FlowMode: domain.FlowStrict, FlowHit: true},
+		{Agent: "spiffe://a/bot", Session: "task-1", FlowMode: domain.FlowStrict, FlowHit: true},
+		{Agent: "spiffe://a/bot", Session: "task-2", FlowMode: domain.FlowStrict, FlowHit: true},
+	}
+	if fmt.Sprint(outcomes) != fmt.Sprint(want) {
+		t.Fatalf("outcomes = %+v, want %+v", outcomes, want)
+	}
+	if requested != 2 {
+		t.Fatalf("%d approvals requested, want 2 (one per session; a retry asks nothing new)", requested)
+	}
+
+	clock.T = t0.Add(90 * time.Second)
+	if _, err := appr.Decide(ctx, held.ApprovalID, true, "alice", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	clock.T = t0.Add(10 * time.Minute)
+	if _, err := appr.Decide(ctx, other.ApprovalID, false, "alice", "not this payee"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appr.Decide(ctx, other.ApprovalID, true, "bob", ""); err == nil {
+		t.Fatal("a decided approval was decided again")
+	}
+	if fmt.Sprint(decisions) != fmt.Sprint([]decided{{true, 90 * time.Second}, {false, 10 * time.Minute}}) {
+		t.Fatalf("decisions = %+v, want approved after 90s and denied after 10m, the refused one not counted", decisions)
 	}
 }

@@ -9,11 +9,14 @@ Generated from the metric definitions in the Go code (`prometheus.New*` calls un
 | Name | Type | Labels | Description | Defined in |
 |---|---|---|---|---|
 | `cigua_approval_store_errors_total` | counter | `op` | Approval store failures on the tool-call path; the call stays held. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_approval_wait_seconds` | histogram | `decision` | Time an approval waited for a human decision (approved, denied); expired approvals are not in it. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_approvals_requested_total` | counter |  | Approvals requested for tool calls; over cigua\_tool\_call\_sessions\_total, approvals per session. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_broker_mint_seconds` | histogram |  | Time to answer a credential request. | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |
 | `cigua_broker_mints_total` | counter | `result`, `audience` | Credential requests by result (issued, denied, rate\_limited, error). | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |
 | `cigua_decision_publish_errors_total` | counter |  | Decision events that could not be published (the decision stood; its record was lost). | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_detections_total` | counter | `detection_id`, `direction` | Fired detections by catalog id. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_detector_failures_total` | counter | `detector` | Detector failures and timeouts. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_flow_checks_total` | counter | `mode`, `outcome` | Tool calls decided, by flow mode and whether the flow rule hit (hit, clear); hits over all is the flow-control hit rate. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_flow_store_errors_total` | counter | `op` | Information-flow and plan store failures; each fails closed. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_inspection_seconds` | histogram | `direction` | End-to-end inspection latency. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_llm_cost_usd_total` | counter | `model`, `route` | Estimated LLM cost in USD from GatewayPolicy provider prices. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
@@ -23,4 +26,5 @@ Generated from the metric definitions in the Go code (`prometheus.New*` calls un
 | `cigua_posture_findings_unpublished` | gauge |  | Posture findings the last inventory run could not publish: the API server serves no PolicyReport kind (its CRD, which Kyverno installs, is missing). | [`adapters/inbound/k8s/inventory.go`](../../adapters/inbound/k8s/inventory.go) |
 | `cigua_quarantine_errors_total` | counter | `op` | Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended; audit: an expiry not in the audit log); none lifts a quarantine. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_shadow_evaluations_total` | counter | `detector`, `outcome` | Shadow detector evaluations by outcome (agree, disagree, error). | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_tool_call_sessions_total` | counter |  | Sessions this replica decided tool calls in, each counted once (by agent and session id, neither a label). | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_verdicts_total` | counter | `action`, `direction`, `protocol`, `route` | Verdicts by action, direction, protocol and route. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
