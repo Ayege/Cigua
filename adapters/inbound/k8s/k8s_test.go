@@ -88,10 +88,14 @@ func TestScanPolicyInvalidSpecSetsCondition(t *testing.T) {
 	}
 }
 
+// signedModels is a valid ScanPolicy spec: signed images under reg/models.
+func signedModels() v1alpha1.ScanPolicySpec {
+	return v1alpha1.ScanPolicySpec{ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"}}
+}
+
 // B359: without Kyverno nothing enforces a ScanPolicy, so it never reads
 // Ready, and it is retried until Kyverno is installed.
 func TestScanPolicyReportsThatKyvernoIsNotInstalled(t *testing.T) {
-	valid := v1alpha1.ScanPolicySpec{ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"}}
 	rendered := v1alpha1.ScanPolicyStatus{GeneratedPolicy: "cigua-models", Conditions: []metav1.Condition{
 		{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Rendered", LastTransitionTime: metav1.Now()}}}
 	for name, tc := range map[string]struct {
@@ -101,8 +105,8 @@ func TestScanPolicyReportsThatKyvernoIsNotInstalled(t *testing.T) {
 		reason  string
 		requeue time.Duration
 	}{
-		"not installed":             {valid, v1alpha1.ScanPolicyStatus{}, noMatch, "KyvernoNotInstalled", time.Minute},
-		"removed after it rendered": {valid, rendered, removed, "KyvernoNotInstalled", time.Minute},
+		"not installed":             {signedModels(), v1alpha1.ScanPolicyStatus{}, noMatch, "KyvernoNotInstalled", time.Minute},
+		"removed after it rendered": {signedModels(), rendered, removed, "KyvernoNotInstalled", time.Minute},
 		"invalid spec first":        {v1alpha1.ScanPolicySpec{ImageReferences: []string{"x"}}, v1alpha1.ScanPolicyStatus{}, noMatch, "InvalidSpec", 0},
 	} {
 		t.Run(name, func(t *testing.T) {

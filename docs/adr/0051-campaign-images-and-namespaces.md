@@ -141,6 +141,19 @@ resync. The operator now watches the campaigns' Workflows (B112):
 - A labelled Workflow that someone else made only wakes the campaign. What
   it may post is the boundary of the amendment above (T216).
 
+## Amendment (2026-12-10): Argo installed later is watched without a restart
+
+The watch above started only if Argo was installed when the operator
+started; Argo installed later was read at the resync until the operator
+restarted (B358). Now the operator creates the scoped cache at start, which
+reads nothing yet, and a campaign's reconcile adds the Workflow watch to the
+running controller once the API server serves the kind. While Argo is
+missing, campaigns report `ArgoNotInstalled` and are retried every minute,
+so the watch starts within a minute of the install. A failed discovery is
+retried at the next reconcile instead of leaving the operator without the
+watch until it restarts. Kyverno's policies are watched the same way
+([ADR-0005](0005-kyverno-imagevalidatingpolicy.md) amendment, B359).
+
 ## Alternatives considered
 
 - **Allow only the chart's image:** this is the default, but a fixed rule

@@ -95,9 +95,8 @@ Kyverno and Argo Workflows are optional. Without Kyverno, ScanPolicies are
 not enforced and report `Ready=False` `KyvernoNotInstalled`
 ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment); without
 Argo, RedTeamCampaigns report `ArgoNotInstalled`. The rest of the operator
-runs either way. Install them before the chart if you can; installed later,
-they are picked up within a minute, and a restart of the operator adds the
-watches on their objects ([operations](operations.md#a-scanpolicy-reports-kyvernonotinstalled)).
+runs either way. Installed later, they are picked up within a minute,
+without a restart ([operations](operations.md#a-scanpolicy-reports-kyvernonotinstalled)).
 
 ### Guard edge (mTLS)
 

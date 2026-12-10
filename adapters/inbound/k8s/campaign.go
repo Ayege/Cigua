@@ -59,6 +59,9 @@ type RedTeamCampaignReconciler struct {
 	// Recorder receives the refusal events (optional; SetupWithManager sets
 	// the manager's).
 	Recorder events.EventRecorder
+	// runs watches the campaigns' Workflows once Argo is installed
+	// (SetupWithManager sets it when there are campaign namespaces).
+	runs *optionalWatch
 }
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=redteamcampaigns;redteamcampaigns/status,verbs=get;list;watch;update;patch
@@ -71,6 +74,7 @@ func (r *RedTeamCampaignReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	if err := r.Client.Get(ctx, req.NamespacedName, &c); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	r.runs.start(ctx)
 	if !c.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, nil // its Argo objects go with it: start nothing
 	}
@@ -472,24 +476,20 @@ func mergeAnnotations(have, set map[string]string) map[string]string {
 }
 
 // SetupWithManager registers the reconciler. It also watches the campaigns'
-// Workflows, so a run that finishes reaches status when it ends, not at the
-// next resync (B112).
+// Workflows once Argo is installed (optionalWatch, B358), so a run that
+// finishes reaches status when it ends, not at the next resync (B112).
 func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorder("cigua-operator")
 	}
-	b := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.RedTeamCampaign{})
-	watch, err := r.watchesRuns(mgr.GetRESTMapper())
-	if !watch {
-		// The campaign watch is no reason to stop the operator's other
-		// reconcilers: the resync still reads every run.
-		msg := "campaign runs are not watched: finished runs are read every " + resync.String()
-		if err != nil {
-			mgr.GetLogger().Error(err, msg)
-		} else {
-			mgr.GetLogger().Info(msg+" (no campaign namespaces, or Argo Workflows is not installed)", "campaignNamespaces", r.Namespaces)
-		}
-		return b.Complete(r)
+	c, err := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.RedTeamCampaign{}).Build(r)
+	if err != nil {
+		return err
+	}
+	if len(r.Namespaces) == 0 {
+		// A cache without namespaces reads every one, and no campaign runs.
+		mgr.GetLogger().Info("campaign runs are not watched: no campaign namespaces")
+		return nil
 	}
 	opts, err := runCacheOptions(r.Namespaces)
 	if err != nil {
@@ -498,6 +498,7 @@ func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	opts.Scheme, opts.Mapper, opts.HTTPClient = mgr.GetScheme(), mgr.GetRESTMapper(), mgr.GetHTTPClient()
 	// Its own cache: the manager's would list Workflows in every namespace,
 	// and the chart grants them by a Role in the campaign namespaces only.
+	// It reads nothing until the watch starts.
 	runs, err := cache.New(mgr.GetConfig(), opts)
 	if err != nil {
 		return err
@@ -507,19 +508,9 @@ func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	wf := &unstructured.Unstructured{}
 	wf.SetGroupVersionKind(argo.WorkflowGVK)
-	return b.WatchesRawSource(source.Kind[client.Object](runs, wf, handler.EnqueueRequestsFromMapFunc(campaignOfRun), runPhaseChanged)).
-		Complete(r)
-}
-
-// watchesRuns reports whether the campaigns' Workflows can be watched: there
-// are campaign namespaces (a cache without namespaces reads every one) and
-// Argo Workflows is installed. Argo installed later is read by the resync
-// until the operator restarts.
-func (r *RedTeamCampaignReconciler) watchesRuns(mapper meta.RESTMapper) (bool, error) {
-	if len(r.Namespaces) == 0 {
-		return false, nil
-	}
-	return served(mapper, argo.WorkflowGVK)
+	r.runs = watchWhenServed(mgr, c, argo.WorkflowGVK,
+		source.Kind[client.Object](runs, wf, handler.EnqueueRequestsFromMapFunc(campaignOfRun), runPhaseChanged))
+	return nil
 }
 
 // runCacheOptions caches the Workflows that carry the campaign label in the
