@@ -1,6 +1,6 @@
 # catalog
 
-`detections.yaml` is the detection taxonomy: id, title, category, default severity, OCSF class, OWASP LLM Top 10 2025 (`owasp_llm`) and 2026 (`owasp_llm_2026`), OWASP Agentic Top 10, MITRE ATLAS. Every verdict, red-team probe, scan rule, posture rule and report refers to these ids. `catalog.go` embeds and validates it (each mapping column accepts only its own id format, so a 2026 id cannot land in the 2025 column); `cigua catalog` prints it.
+`detections.yaml` is the detection taxonomy: id, title, category, default severity, OCSF class, OWASP LLM Top 10 2025 (`owasp_llm`) and 2026 (`owasp_llm_2026`), OWASP Agentic Top 10, MITRE ATLAS. Every verdict, red-team probe, scan rule, posture rule and report refers to these ids. `catalog.go` embeds and validates it (each mapping column accepts only its own id format, so a 2026 id cannot land in the 2025 column); `cigua catalog` prints it, and the generated [detection catalog](../docs/reference/detections.md) lists it (`make reference`).
 
 Framework versions in the mappings, and where they come from:
 

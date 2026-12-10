@@ -13,11 +13,12 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/ayege/cigua/hack/internal/genfile"
 )
 
 // header starts every generated file, after the comment marker.
@@ -48,17 +49,6 @@ func generate(root string) (map[string][]byte, error) {
 	return map[string][]byte{goFile: goSrc, tsFile: emitTS(spec), pyFile: emitPython(spec)}, nil
 }
 
-// stale lists the generated files whose content on disk differs.
-func stale(root string, files map[string][]byte) []string {
-	var out []string
-	for _, name := range []string{goFile, tsFile, pyFile} {
-		if have, err := os.ReadFile(filepath.Join(root, name)); err != nil || !bytes.Equal(have, files[name]) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 func main() {
 	root := flag.String("root", ".", "repository root")
 	check := flag.Bool("check", false, "write nothing; exit 1 when a generated file is stale")
@@ -68,28 +58,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sdkgen:", err)
 		os.Exit(2)
 	}
-	if *check {
-		old := stale(*root, files)
-		for _, name := range old {
-			fmt.Println(name + " is stale")
-		}
-		if len(old) > 0 {
-			fmt.Fprintln(os.Stderr, "sdkgen: the generated clients do not match "+specFile+"; run `make sdk`")
-			os.Exit(1)
-		}
-		fmt.Println("sdkgen: ok")
-		return
-	}
-	for name, content := range files {
-		path := filepath.Join(*root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			fmt.Fprintln(os.Stderr, "sdkgen:", err)
-			os.Exit(2)
-		}
-		if err := os.WriteFile(path, content, 0o644); err != nil { //nolint:gosec // generated source, world-readable like the rest of the tree
-			fmt.Fprintln(os.Stderr, "sdkgen:", err)
-			os.Exit(2)
-		}
-	}
-	fmt.Println("sdkgen: wrote", goFile, tsFile, pyFile)
+	os.Exit(genfile.Main("sdkgen", *root, *check, files, "the generated clients do not match "+specFile+"; run `make sdk`"))
 }

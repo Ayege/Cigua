@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/ayege/cigua/hack/internal/genfile"
 )
 
 const root = "../.."
@@ -16,7 +18,7 @@ func TestGeneratedFilesAreCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range stale(root, files) {
+	for _, name := range genfile.Stale(root, files) {
 		t.Errorf("%s is stale: run `make sdk`", name)
 	}
 }
