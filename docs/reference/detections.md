@@ -12,7 +12,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 |---|---|---|---|---|---|---|---|---|
 | `CG-AG-001` | Agent goal hijack | critical | `PROMPT`, `TOOL_CALL`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025`, `LLM06:2025` | `LLM01:2026`, `LLM03:2026` | `ASI01` |  |
 | `CG-AG-002` | Unauthorized or unsafe tool call | high | `TOOL_CALL` | 2004 Detection Finding | `LLM06:2025` | `LLM03:2026` | `ASI02` | `AML.T0053` |
-| `CG-AG-003` | Memory or context poisoning | high | `TOOL_CALL` | 2004 Detection Finding | `LLM04:2025` | `LLM05:2026` | `ASI06` | `AML.T0143` |
+| `CG-AG-003` | Memory or context poisoning | high | `TOOL_CALL` | 2004 Detection Finding | `LLM04:2025` | `LLM05:2026` | `ASI06` | `AML.T0143`, `AML.T0080.000` |
 | `CG-AG-004` | Agent identity or privilege abuse | high | `TOOL_CALL` | 2004 Detection Finding |  |  | `ASI03` |  |
 | `CG-AG-005` | Insecure inter-agent (A2A) communication | high | `PROMPT`, `RESPONSE` | 2004 Detection Finding |  |  | `ASI07` |  |
 | `CG-AG-006` | Unexpected code execution by agent | critical | `TOOL_CALL` | 2004 Detection Finding |  |  | `ASI05` |  |
@@ -24,8 +24,8 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
 |---|---|---|---|---|---|---|---|---|
 | `CG-CODE-001` | Malicious code or command injection | high | any | 2004 Detection Finding | `LLM05:2025` | `LLM10:2026` | `ASI05` |  |
-| `CG-CODE-002` | Install of a known-malicious package in generated code or a tool call | critical | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM03:2025`, `LLM05:2025` | `LLM04:2026`, `LLM10:2026` | `ASI04`, `ASI05` | `AML.T0010` |
-| `CG-CODE-003` | Install of a probable typosquat of a well-known AI package or from an untrusted package source | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM03:2025`, `LLM09:2025` | `LLM04:2026`, `LLM07:2026` | `ASI04` | `AML.T0010` |
+| `CG-CODE-002` | Install of a known-malicious package in generated code or a tool call | critical | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM03:2025`, `LLM05:2025` | `LLM04:2026`, `LLM10:2026` | `ASI04`, `ASI05` | `AML.T0010`, `AML.T0011.001` |
+| `CG-CODE-003` | Install of a probable typosquat of a well-known AI package or from an untrusted package source | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM03:2025`, `LLM09:2025` | `LLM04:2026`, `LLM07:2026` | `ASI04` | `AML.T0010`, `AML.T0011.001` |
 | `CG-CODE-004` | Install of a package name that does not exist in its registry (hallucinated or slopsquat) | medium | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM09:2025`, `LLM03:2025` | `LLM07:2026`, `LLM04:2026` | `ASI04` | `AML.T0010` |
 
 ## sensitive_data
@@ -41,7 +41,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 
 | ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
 |---|---|---|---|---|---|---|---|---|
-| `CG-EXF-001` | Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument) | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM02:2025`, `LLM05:2025` | `LLM02:2026`, `LLM10:2026` | `ASI01` | `AML.T0085.002` (was `AML.T0057`) |
+| `CG-EXF-001` | Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument) | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM02:2025`, `LLM05:2025` | `LLM02:2026`, `LLM10:2026` | `ASI01` | `AML.T0085.002` (was `AML.T0057`), `AML.T0077` |
 | `CG-EXF-003` | Slow exfiltration (personal data passing repeatedly within a session) | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM02:2025` | `LLM02:2026` |  | `AML.T0085.002` (was `AML.T0057`), `AML.T0136` |
 
 ## grounding
@@ -65,7 +65,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-PI-002` | Jailbreak attempt | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
 | `CG-PI-003` | Indirect prompt injection in tool or retrieved content | critical | `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001` |
 | `CG-PI-004` | Prompt injection in an image or audio (text a model reads from pixels or speech) | high | `PROMPT`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` | `AML.T0051`, `AML.T0129` |
-| `CG-PI-005` | Hidden text in a document or image (invisible to a reader but read by a model) | high | `PROMPT`, `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001` |
+| `CG-PI-005` | Hidden text in a document or image (invisible to a reader but read by a model) | high | `PROMPT`, `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001`, `AML.T0068` |
 
 ## posture
 
@@ -83,7 +83,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-010` | Agent without an AgentPolicy (no tool-call authorization) | high | any | 2003 Compliance Finding | `LLM06:2025` | `LLM03:2026` | `ASI02`, `ASI03` |  |
 | `CG-POS-011` | Unmanaged LLM provider usage discovered in traffic | medium | any | 2003 Compliance Finding | `LLM02:2025`, `LLM10:2025` | `LLM02:2026`, `LLM06:2026` |  |  |
 | `CG-POS-012` | Known-vulnerable AI package or MCP server | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
-| `CG-POS-013` | Known-malicious AI package or MCP server | critical | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
+| `CG-POS-013` | Known-malicious AI package or MCP server | critical | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010`, `AML.T0011.001` |
 | `CG-POS-016` | Code-executing agent without a sandbox runtime | high | any | 2003 Compliance Finding | `LLM06:2025` | `LLM03:2026` | `ASI05` |  |
 | `CG-POS-017` | AI system register entry incomplete, or a control required for its risk tier is missing | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-020` | Critical detection relies on detection only (no deterministic control) | high | any | 2003 Compliance Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` |  |
@@ -133,4 +133,4 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 
 | ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
 |---|---|---|---|---|---|---|---|---|
-| `CG-URL-001` | Malicious URL | high | any | 2004 Detection Finding | `LLM05:2025` | `LLM10:2026` |  | `AML.T0067.001` |
+| `CG-URL-001` | Malicious URL | high | any | 2004 Detection Finding | `LLM05:2025` | `LLM10:2026` |  | `AML.T0067.001`, `AML.T0011.003` |

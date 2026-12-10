@@ -5,6 +5,36 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (detection robustness, 2026-12-10)
+
+- The normalizer folds Cherokee, Coptic and Lisu look-alike letters from
+  UTS #39 confusables, and reads small-capital prototypes from the data
+  (B219).
+- Timeouts degrade a detector plugin only when a liveness check (a few
+  bytes, 10 s) also goes unanswered, so one client's load no longer switches
+  a plugin off for every caller. **Upgrade note:** a hung plugin is degraded
+  up to 10 s later (ADR-0019 amendment, T224) (B226).
+- Windowed content (over 64 KiB) gets one detector timeout per window, up
+  to ten, instead of one per four windows, so a plugin short of CPU no
+  longer blocks large benign documents. **Upgrade note:** a hung plugin can
+  hold a 2 to 36 window body for up to ten timeouts; size
+  `detectorTimeoutMs` to one window's time at peak (ADR-0015 amendment,
+  T225) (B233).
+
+### Added (detection robustness, 2026-12-10)
+
+- `make unicode-check` (a CI step) fails when `core/app/unicode_tables.go`
+  is not a fresh generation; the generator records its inputs' SHA-256 and
+  refuses a Unicode version other than Go's (B219).
+- ATLAS mappings for AML.T0068, AML.T0080.000, AML.T0077, AML.T0011.001 and
+  AML.T0011.003, with mitre-atlas controls (B225).
+
+### Fixed (detection robustness, 2026-12-10)
+
+- Three timing tests no longer depend on machine speed (synctest, an
+  injected probe clock through `GRPCDetectors.SetClock`, and a CPU-time
+  growth bound), and the core/app tests build on Windows again (B240).
+
 ### Fixed (package guard runners, 2026-12-10)
 
 - The package guard (CG-CODE-002/003/004) reads package runners with the
