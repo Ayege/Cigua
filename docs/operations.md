@@ -12,7 +12,7 @@ backups and air-gapped installs. Open production gaps are tracked in the
 | Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`, four rules at a time. A channel that fails is retried with backoff (30 s doubling to 15 min, or longer if it asks, 6 attempts in all), and each failed attempt is an `alert_delivery_failed` event. Firings, cooldowns and attempt counts are read back from the decision log at start, so a restart neither repeats an alert nor resets the retry limit; a crash during a request may repeat that one request. A rule whose cooldown (or the 90-minute retry window) is longer than `store.retention` stops the store at start (ADR-0030) |
-| `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails. Kyverno and Argo Workflows are optional: without them the operator runs, ScanPolicies report `KyvernoNotInstalled` and campaigns `ArgoNotInstalled` ([below](#a-scanpolicy-reports-kyvernonotinstalled)) |
+| `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails. Kyverno and Argo Workflows are optional: without them the operator runs, ScanPolicies report `KyvernoNotInstalled` (and `KyvernoNotReady` until Kyverno reports the generated policy ready) and campaigns `ArgoNotInstalled` ([below](#a-scanpolicy-reports-kyvernonotinstalled)) |
 | `cigua-console` | Off by default; 1 replica, read-only RBAC | Must sit behind the gateway's OIDC ([console](console.md)) |
 | Envoy `ext_proc` | `failure_mode_allow: false` | If every guard is down, Envoy refuses traffic (fail closed) |
 
@@ -303,13 +303,27 @@ policy and `status.generatedPolicy` is empty
 ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment).
 1. Install Kyverno (the e2e suites use chart 3.10.0, Kyverno 1.20.0). The
    operator retries every minute and renders the policy without a restart;
-   the condition turns to `Rendered`, and from then on the operator also
+   the condition turns to `KyvernoNotReady` and then, once Kyverno reports
+   the policy ready, to `KyvernoReady`. From then on the operator also
    watches the generated policy and puts it back if someone edits or
    deletes it (B358).
 2. Until then, `cigua admit` in CI is the only gate on those artifacts.
 
 The operator logs once when the Kyverno policies or the campaigns'
 Workflows are not served, and again when it starts watching them.
+
+### A ScanPolicy reports KyvernoNotReady
+`Ready=False`, reason `KyvernoNotReady`: the operator wrote the
+`ImageValidatingPolicy` named in `status.generatedPolicy`, but Kyverno has
+not reported it ready (`status.conditionStatus.ready`), so nothing says it
+is enforced. The message carries Kyverno's own reasons (B384,
+[ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment).
+1. Right after a create this lasts until Kyverno processes the policy,
+   usually seconds; Kyverno's status change reconciles the ScanPolicy.
+2. If it stays: `kubectl get imagevalidatingpolicy NAME -o yaml` shows
+   Kyverno's conditions, and `kubectl -n kyverno get pods` whether its
+   admission and background controllers run. The operator checks again
+   every minute.
 
 ### Posture PolicyReports are missing
 `kubectl get policyreport -A -l app.kubernetes.io/managed-by=cigua` shows

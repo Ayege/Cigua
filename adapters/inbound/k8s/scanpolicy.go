@@ -5,6 +5,7 @@ package k8s
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/kyverno"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ClusterPolicyGVK is the generated Kyverno policy kind (ImageValidatingPolicy).
@@ -28,7 +30,9 @@ var ClusterPolicyGVK = kyverno.PolicyGVK
 // Kyverno is optional for the operator but not for the policy: without it
 // nothing enforces a ScanPolicy, so the ScanPolicy reports Ready=False
 // KyvernoNotInstalled, names no generated policy, and is retried every
-// minute until Kyverno is installed (B359, ADR-0005).
+// minute until Kyverno is installed (B359, ADR-0005). Once rendered, it is
+// Ready only when Kyverno reports the generated policy ready; until then it
+// reports Ready=False KyvernoNotReady with Kyverno's reasons (B384).
 type ScanPolicyReconciler struct {
 	Client client.Client
 	// policies watches the generated policies once Kyverno is installed
@@ -36,7 +40,12 @@ type ScanPolicyReconciler struct {
 	policies *optionalWatch
 }
 
-const reasonKyvernoNotInstalled = "KyvernoNotInstalled"
+// Ready reasons once the spec renders.
+const (
+	reasonKyvernoNotInstalled = "KyvernoNotInstalled"
+	reasonKyvernoNotReady     = "KyvernoNotReady"
+	reasonKyvernoReady        = "KyvernoReady"
+)
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=scanpolicies;scanpolicies/status,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=policies.kyverno.io,resources=imagevalidatingpolicies,verbs=get;list;watch;create;update;patch;delete
@@ -59,7 +68,7 @@ func (r *ScanPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		APIVersion: v1alpha1.GroupVersion.String(), Kind: "ScanPolicy", Name: sp.Name, UID: sp.UID,
 		Controller: ptr(true), BlockOwnerDeletion: ptr(true),
 	}})
-	err = r.apply(ctx, desired)
+	applied, err := r.apply(ctx, desired)
 	if meta.IsNoMatchError(err) {
 		r.setCondition(ctx, &sp, metav1.ConditionFalse, reasonKyvernoNotInstalled, "not enforced: Kyverno is not installed (the API server does not serve "+
 			ClusterPolicyGVK.GroupVersion().String()+" "+ClusterPolicyGVK.Kind+")", "")
@@ -68,13 +77,45 @@ func (r *ScanPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	r.setCondition(ctx, &sp, metav1.ConditionTrue, "Rendered", "Kyverno ImageValidatingPolicy is up to date", desired.GetName())
+	if ready, why := kyvernoReady(applied); !ready {
+		r.setCondition(ctx, &sp, metav1.ConditionFalse, reasonKyvernoNotReady, domain.CapFieldN("not enforced yet: Kyverno has not reported the ImageValidatingPolicy ready"+why, domain.MaxTextBytes), desired.GetName())
+		return ctrl.Result{RequeueAfter: blockedRetry}, nil
+	}
+	r.setCondition(ctx, &sp, metav1.ConditionTrue, reasonKyvernoReady, "Kyverno reports the ImageValidatingPolicy ready", desired.GetName())
 	return ctrl.Result{}, nil
 }
 
-// apply creates or updates the generated policy. A no-match error means the
-// API server does not serve its kind.
-func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.Unstructured) error {
+// kyvernoReady reads the readiness Kyverno reports for a policy:
+// status.conditionStatus.ready (Kyverno 1.20 sets no Ready condition) and,
+// for a policy that is not ready, why: status.conditionStatus.message and
+// the messages of the conditions that do not hold. A missing or malformed
+// field is not ready.
+func kyvernoReady(policy *unstructured.Unstructured) (bool, string) {
+	if ready, _, _ := unstructured.NestedBool(policy.Object, "status", "conditionStatus", "ready"); ready {
+		return true, ""
+	}
+	var why []string
+	if m, _, _ := unstructured.NestedString(policy.Object, "status", "conditionStatus", "message"); m != "" {
+		why = append(why, m)
+	}
+	conds, _, _ := unstructured.NestedSlice(policy.Object, "status", "conditionStatus", "conditions")
+	for _, c := range conds {
+		m, _ := c.(map[string]any)
+		if status, _ := m["status"].(string); status != string(metav1.ConditionTrue) {
+			if msg, _ := m["message"].(string); msg != "" {
+				why = append(why, msg)
+			}
+		}
+	}
+	if len(why) == 0 {
+		return false, ""
+	}
+	return false, ": " + strings.Join(why, "; ")
+}
+
+// apply creates or updates the generated policy and returns it as stored. A
+// no-match error means the API server does not serve its kind.
+func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	existing := &unstructured.Unstructured{}
 	existing.SetGroupVersionKind(ClusterPolicyGVK)
 	err := r.Client.Get(ctx, client.ObjectKey{Name: desired.GetName()}, existing)
@@ -83,21 +124,21 @@ func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.
 		// The kind is cluster-scoped: a create finds no resource only when
 		// its CRD was removed after the RESTMapper cached it.
 		if err := notFoundAsNoMatch(ClusterPolicyGVK, r.Client.Create(ctx, desired)); err != nil {
-			return fmt.Errorf("create %s: %w", desired.GetName(), err)
+			return nil, fmt.Errorf("create %s: %w", desired.GetName(), err)
 		}
 		log.FromContext(ctx).Info("created Kyverno policy", "policy", desired.GetName())
-		return nil
+		return desired, nil
 	case err != nil:
-		return err
+		return nil, err
 	}
 	existing.Object["spec"] = desired.Object["spec"]
 	existing.SetLabels(desired.GetLabels())
 	existing.SetAnnotations(desired.GetAnnotations())
 	existing.SetOwnerReferences(desired.GetOwnerReferences())
 	if err := r.Client.Update(ctx, existing); err != nil {
-		return fmt.Errorf("update %s: %w", desired.GetName(), err)
+		return nil, fmt.Errorf("update %s: %w", desired.GetName(), err)
 	}
-	return nil
+	return existing, nil
 }
 
 func (r *ScanPolicyReconciler) setCondition(ctx context.Context, sp *v1alpha1.ScanPolicy, status metav1.ConditionStatus, reason, msg, generated string) {

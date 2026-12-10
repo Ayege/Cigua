@@ -87,6 +87,60 @@ func TestScanPolicyInvalidSpecSetsCondition(t *testing.T) {
 	}
 }
 
+// B384: Ready follows the readiness Kyverno reports for the generated
+// ImageValidatingPolicy (status.conditionStatus.ready; Kyverno 1.20 has no
+// Ready condition). Until Kyverno reports it ready, nothing says the policy
+// is enforced, so the ScanPolicy is not Ready and is checked again.
+func TestScanPolicyReadyFollowsKyverno(t *testing.T) {
+	notReady := map[string]any{"conditionStatus": map[string]any{"ready": false, "message": "policy not loaded", "conditions": []any{
+		map[string]any{"type": "WebhookConfigured", "status": "False", "reason": "Failed", "message": "webhook not configured"},
+		map[string]any{"type": "RBACPermissionsGranted", "status": "True", "reason": "Succeeded", "message": "granted"}}}}
+	for name, tc := range map[string]struct {
+		status  map[string]any // the ImageValidatingPolicy's status; nil: it is created by the reconcile
+		ready   metav1.ConditionStatus
+		reason  string
+		message string
+		requeue time.Duration
+	}{
+		"just created": {nil, metav1.ConditionFalse, "KyvernoNotReady", "Kyverno has not reported", time.Minute},
+		"not ready":    {notReady, metav1.ConditionFalse, "KyvernoNotReady", "policy not loaded; webhook not configured", time.Minute},
+		"ready":        {map[string]any{"conditionStatus": map[string]any{"ready": true}}, metav1.ConditionTrue, "KyvernoReady", "ready", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sp := &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "models", UID: "u1"}, Spec: signedModels()}
+			b := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(sp).WithStatusSubresource(sp)
+			if tc.status != nil {
+				ivp := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{}, "status": tc.status}}
+				ivp.SetGroupVersionKind(ClusterPolicyGVK)
+				ivp.SetName("cigua-models")
+				b.WithObjects(ivp)
+			}
+			c := b.Build()
+			res, err := (&ScanPolicyReconciler{Client: c}).Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "models"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.RequeueAfter != tc.requeue {
+				t.Errorf("requeue after %s, want %s", res.RequeueAfter, tc.requeue)
+			}
+			var cur v1alpha1.ScanPolicy
+			if err := c.Get(context.Background(), types.NamespacedName{Name: "models"}, &cur); err != nil {
+				t.Fatal(err)
+			}
+			cond := meta.FindStatusCondition(cur.Status.Conditions, "Ready")
+			if cond == nil || cond.Status != tc.ready || cond.Reason != tc.reason || !strings.Contains(cond.Message, tc.message) {
+				t.Fatalf("want Ready=%s/%s with %q, got %+v", tc.ready, tc.reason, tc.message, cond)
+			}
+			if strings.Contains(cond.Message, "granted") {
+				t.Errorf("a condition that holds is not a reason: %q", cond.Message)
+			}
+			if cur.Status.GeneratedPolicy != "cigua-models" {
+				t.Errorf("the policy exists either way: generatedPolicy %q", cur.Status.GeneratedPolicy)
+			}
+		})
+	}
+}
+
 // signedModels is a valid ScanPolicy spec: signed images under reg/models.
 func signedModels() v1alpha1.ScanPolicySpec {
 	return v1alpha1.ScanPolicySpec{ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"}}
