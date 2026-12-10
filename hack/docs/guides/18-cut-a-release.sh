@@ -20,11 +20,12 @@ if command -v helm >/dev/null; then
   contains "image: ghcr.io/ayege/cigua-coraza@sha256:3333"
   lacks "image: ghcr.io/ayege/cigua:"
 
-  # A known gap the guide lists. Once the release pins the extractors this
-  # fails: drop the gap from "What is not checked yet" and this check.
-  step "an extractor is not pinned by the release"
-  run_expect 1 helm template cigua deploy/helm/cigua -f "$WORK/values-digests.yaml" --set extractors.doc-extractor.enabled=true
-  contains "image.requireDigest is set but ghcr.io/ayege/cigua-doc-extractor has no digest"
+  step "2. the extractors are pinned too (B403)"
+  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set' "$MD")"
+  [ -n "$CMD" ] || fail "no extractor helm template line in the guide"
+  run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
+  for x in doc ocr asr; do contains "image: ghcr.io/ayege/cigua-$x-extractor@sha256:"; done
+  lacks "-extractor:"
 else
   echo "skip: helm not installed"
 fi
@@ -38,10 +39,11 @@ cites .goreleaser.yaml '{{.Version}}'
 step "4. the jobs the tag starts"
 cites $R 'tags: ["v*"]'
 for job in binaries images chart-values python-sdk; do cites $R "  $job:"; done
-for img in cigua-worker cigua-coraza cigua-cloud-guardrails; do cites $R "{name: $img,"; done
+for img in cigua-worker cigua-coraza cigua-cloud-guardrails cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do cites $R "{name: $img,"; done
 cites $R 'image: {digest: "$(cat cigua.digest)", requireDigest: true}'
 cites $R 'worker: {image: {digest: "$(cat cigua-worker.digest)"}}'
 cites $R 'coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}'
+for x in doc ocr asr; do cites $R "  $x-extractor: {image: {digest: \"\$(cat cigua-$x-extractor.digest)\"}}"; done
 cites $R 'environment: {name: pypi'
 cites .goreleaser.yaml 'name_template: "cigua_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'
 cites .goreleaser.yaml 'plugins/pickle-scanner/scanner.py'

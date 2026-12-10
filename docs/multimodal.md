@@ -115,6 +115,9 @@ extractors:
 
 - Each extractor runs as its own Deployment: non-root, read-only root
   filesystem, an in-memory `/tmp`, and no service account token.
+- The release publishes the three images (`ghcr.io/ayege/cigua-doc-extractor`,
+  `-ocr-extractor`, `-asr-extractor`), signed, and pins them in its
+  `values-digests.yaml` with the other Cigua images (B403).
 - The guard is configured with each one as `kind: Extractor` automatically.
 - The `cigua-plugins` NetworkPolicy covers detectors and extractors alike: no
   egress at all, and ingress only from the guard.
