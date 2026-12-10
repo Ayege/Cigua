@@ -3,6 +3,8 @@ name: cigua
 description: Open-source AI security platform (gateway guard, agent security, supply chain, red teaming, AI-SPM)
 type: application
 version: 0.1.0
+# The release version without the v, and the default image tag: the release
+# refuses a tag that is not v plus appVersion and pushes images as :appVersion.
 appVersion: "0.1.0"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/ayege/cigua
