@@ -56,3 +56,40 @@ wait_log() {
 }
 
 pass() { printf '\nPASS %s\n' "$GUIDE"; }
+
+# cites FILE TEXT: FILE still holds TEXT, a function, table or type a
+# guide names, so a how-to that maps the code fails when the code moves.
+cites() { grep -qF -- "$2" "$1" || fail "$1 no longer has: $2"; }
+
+# guide_heredoc MD TARGET: the body of the first `cat > TARGET <<'EOF'` (or
+# `cat >>`) block in the guide MD, so a test runs the code the guide
+# publishes. guide_block MD START: the body of the first heredoc whose
+# command is START, e.g. `python3 -` for a patch script the guide runs.
+guide_heredoc() { _guide_block "$1" cat "$2"; }
+guide_block() { _guide_block "$1" line "$2"; }
+_guide_block() {
+  python3 - "$@" <<'PY'
+import re, sys
+md, kind, arg = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3]
+start = r"cat >>? " + re.escape(arg) if kind == "cat" else re.escape(arg)
+m = re.search(start + r" <<'?EOF'?\n(.*?)\nEOF\n", md, re.S)
+if not m:
+    sys.exit("no heredoc for " + arg + " in " + sys.argv[1])
+sys.stdout.write(m.group(1) + "\n")
+PY
+}
+
+# Guides that change tracked files (a catalog entry, a Rego rule) edit
+# copies instead, so a test run never touches the clone, and build or test
+# with `go ... -overlay "$OVERLAY"`, which reads each copy in place of the
+# tracked file (go:embed included).
+# overlay FILE: copy the tracked FILE to "$WORK/overlay/FILE" (edit it there)
+# and list the pair in $OVERLAY.
+OVERLAY="$WORK/overlay.json"
+OVERLAY_PAIRS=()
+overlay() {
+  local copy="$WORK/overlay/$1"
+  mkdir -p "${copy%/*}" && cp "$1" "$copy"
+  OVERLAY_PAIRS+=("\"$ROOT/$1\":\"$copy\"")
+  (IFS=,; printf '{"Replace":{%s}}\n' "${OVERLAY_PAIRS[*]}") >"$OVERLAY"
+}

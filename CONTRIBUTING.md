@@ -69,7 +69,12 @@ plugin tests and the chart checks.
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).
-  New Python detectors start from `cigua plugin new` ([guide 10](docs/guides/10-write-a-detector-plugin.md)).
+  New Python detectors start from `cigua plugin new` ([guide 10](docs/guides/10-write-a-detector-plugin.md));
+  Go detectors from [guide 14](docs/guides/14-write-a-go-detector-plugin.md).
+- How-tos for common changes: [add a detection id](docs/guides/15-add-a-detection-id.md),
+  [write a posture rule](docs/guides/16-write-a-posture-rule.md),
+  [add an LLM provider](docs/guides/17-add-an-llm-provider.md),
+  [cut a release](docs/guides/18-cut-a-release.md).
 - End to end: the suites in `hack/e2e/` (some need Docker and kind); what
   each one proves is in [docs/test-suites.md](docs/test-suites.md).
 - Shared helpers: before writing a small helper, check the standard library
@@ -81,4 +86,5 @@ plugin tests and the chart checks.
 
 Open an issue, then add an ADR in `docs/adr/` using
 [the template](docs/adr/0000-template.md). Changes to a principle, the maturity
-gate or a contract always need an ADR.
+gate or a contract always need an ADR. The steps are in
+[Write an ADR](docs/guides/19-write-an-adr.md).
