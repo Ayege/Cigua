@@ -10,7 +10,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -85,6 +85,49 @@ func TestScanPolicyInvalidSpecSetsCondition(t *testing.T) {
 	_ = c.Get(context.Background(), types.NamespacedName{Name: "bad"}, &cur)
 	if len(cur.Status.Conditions) != 1 || cur.Status.Conditions[0].Reason != "InvalidSpec" {
 		t.Fatalf("want InvalidSpec condition, got %+v", cur.Status.Conditions)
+	}
+}
+
+// B359: without Kyverno nothing enforces a ScanPolicy, so it never reads
+// Ready, and it is retried until Kyverno is installed.
+func TestScanPolicyReportsThatKyvernoIsNotInstalled(t *testing.T) {
+	valid := v1alpha1.ScanPolicySpec{ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"}}
+	rendered := v1alpha1.ScanPolicyStatus{GeneratedPolicy: "cigua-models", Conditions: []metav1.Condition{
+		{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Rendered", LastTransitionTime: metav1.Now()}}}
+	for name, tc := range map[string]struct {
+		spec    v1alpha1.ScanPolicySpec
+		status  v1alpha1.ScanPolicyStatus
+		answer  func(schema.GroupVersionKind) error
+		reason  string
+		requeue time.Duration
+	}{
+		"not installed":             {valid, v1alpha1.ScanPolicyStatus{}, noMatch, "KyvernoNotInstalled", time.Minute},
+		"removed after it rendered": {valid, rendered, removed, "KyvernoNotInstalled", time.Minute},
+		"invalid spec first":        {v1alpha1.ScanPolicySpec{ImageReferences: []string{"x"}}, v1alpha1.ScanPolicyStatus{}, noMatch, "InvalidSpec", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sp := &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "models", UID: "u1"}, Spec: tc.spec, Status: tc.status}
+			b := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(sp).WithStatusSubresource(sp)
+			notServed(ClusterPolicyGVK.Group, tc.answer)(b)
+			c := b.Build()
+			res, err := (&ScanPolicyReconciler{Client: c}).Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Name: "models"}})
+			if err != nil {
+				t.Fatalf("a missing CRD is a state to report, not an error to retry: %v", err)
+			}
+			if res.RequeueAfter != tc.requeue {
+				t.Errorf("requeue after %s, want %s", res.RequeueAfter, tc.requeue)
+			}
+			var cur v1alpha1.ScanPolicy
+			if err := c.Get(context.Background(), types.NamespacedName{Name: "models"}, &cur); err != nil {
+				t.Fatal(err)
+			}
+			if ready := meta.FindStatusCondition(cur.Status.Conditions, "Ready"); ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != tc.reason {
+				t.Fatalf("want Ready=False/%s, got %+v", tc.reason, ready)
+			}
+			if cur.Status.GeneratedPolicy != "" {
+				t.Errorf("status names policy %q, which does not exist", cur.Status.GeneratedPolicy)
+			}
+		})
 	}
 }
 

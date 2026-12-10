@@ -23,9 +23,16 @@ var ClusterPolicyGVK = kyverno.PolicyGVK
 
 // ScanPolicyReconciler renders each ScanPolicy into a Kyverno ClusterPolicy
 // owned by it (deleted with it through garbage collection).
+//
+// Kyverno is optional for the operator but not for the policy: without it
+// nothing enforces a ScanPolicy, so the ScanPolicy reports Ready=False
+// KyvernoNotInstalled, names no generated policy, and is retried every
+// minute until Kyverno is installed (B359, ADR-0005).
 type ScanPolicyReconciler struct {
 	Client client.Client
 }
+
+const reasonKyvernoNotInstalled = "KyvernoNotInstalled"
 
 // +kubebuilder:rbac:groups=cigua.dev,resources=scanpolicies;scanpolicies/status,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=policies.kyverno.io,resources=imagevalidatingpolicies,verbs=get;list;watch;create;update;patch;delete
@@ -47,29 +54,49 @@ func (r *ScanPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		APIVersion: v1alpha1.GroupVersion.String(), Kind: "ScanPolicy", Name: sp.Name, UID: sp.UID,
 		Controller: ptr(true), BlockOwnerDeletion: ptr(true),
 	}})
-
-	existing := &unstructured.Unstructured{}
-	existing.SetGroupVersionKind(ClusterPolicyGVK)
-	err = r.Client.Get(ctx, client.ObjectKey{Name: desired.GetName()}, existing)
-	switch {
-	case apierrors.IsNotFound(err):
-		if err := r.Client.Create(ctx, desired); err != nil {
-			return ctrl.Result{}, fmt.Errorf("create %s: %w", desired.GetName(), err)
-		}
-		log.FromContext(ctx).Info("created Kyverno policy", "policy", desired.GetName())
-	case err != nil:
+	err = r.apply(ctx, desired)
+	if meta.IsNoMatchError(err) {
+		r.setCondition(ctx, &sp, metav1.ConditionFalse, reasonKyvernoNotInstalled, "not enforced: Kyverno is not installed (the API server does not serve "+
+			ClusterPolicyGVK.GroupVersion().String()+" "+ClusterPolicyGVK.Kind+")", "")
+		return ctrl.Result{RequeueAfter: blockedRetry}, nil
+	}
+	if err != nil {
 		return ctrl.Result{}, err
-	default:
-		existing.Object["spec"] = desired.Object["spec"]
-		existing.SetLabels(desired.GetLabels())
-		existing.SetAnnotations(desired.GetAnnotations())
-		existing.SetOwnerReferences(desired.GetOwnerReferences())
-		if err := r.Client.Update(ctx, existing); err != nil {
-			return ctrl.Result{}, fmt.Errorf("update %s: %w", desired.GetName(), err)
-		}
 	}
 	r.setCondition(ctx, &sp, metav1.ConditionTrue, "Rendered", "Kyverno ImageValidatingPolicy is up to date", desired.GetName())
 	return ctrl.Result{}, nil
+}
+
+// apply creates or updates the generated policy. A no-match error means the
+// API server does not serve its kind.
+func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.Unstructured) error {
+	existing := &unstructured.Unstructured{}
+	existing.SetGroupVersionKind(ClusterPolicyGVK)
+	err := r.Client.Get(ctx, client.ObjectKey{Name: desired.GetName()}, existing)
+	switch {
+	case apierrors.IsNotFound(err):
+		err := r.Client.Create(ctx, desired)
+		if apierrors.IsNotFound(err) {
+			// The kind is cluster-scoped: a create finds no resource only when
+			// its CRD was removed after the RESTMapper cached it.
+			return &meta.NoKindMatchError{GroupKind: ClusterPolicyGVK.GroupKind(), SearchedVersions: []string{ClusterPolicyGVK.Version}}
+		}
+		if err != nil {
+			return fmt.Errorf("create %s: %w", desired.GetName(), err)
+		}
+		log.FromContext(ctx).Info("created Kyverno policy", "policy", desired.GetName())
+		return nil
+	case err != nil:
+		return err
+	}
+	existing.Object["spec"] = desired.Object["spec"]
+	existing.SetLabels(desired.GetLabels())
+	existing.SetAnnotations(desired.GetAnnotations())
+	existing.SetOwnerReferences(desired.GetOwnerReferences())
+	if err := r.Client.Update(ctx, existing); err != nil {
+		return fmt.Errorf("update %s: %w", desired.GetName(), err)
+	}
+	return nil
 }
 
 func (r *ScanPolicyReconciler) setCondition(ctx context.Context, sp *v1alpha1.ScanPolicy, status metav1.ConditionStatus, reason, msg, generated string) {
@@ -82,11 +109,24 @@ func (r *ScanPolicyReconciler) setCondition(ctx context.Context, sp *v1alpha1.Sc
 	}
 }
 
-// SetupWithManager registers the reconciler.
+// SetupWithManager registers the reconciler. It watches the policies it
+// renders only when Kyverno is installed: a watch on a kind that is not
+// served would stop the manager (served, B359).
 func (r *ScanPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	b := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.ScanPolicy{})
+	ok, err := served(mgr.GetRESTMapper(), ClusterPolicyGVK)
+	if !ok {
+		msg := "the Kyverno policies that ScanPolicies render are not watched until the operator restarts"
+		if err != nil {
+			mgr.GetLogger().Error(err, msg)
+		} else {
+			mgr.GetLogger().Info(msg + " (Kyverno is not installed: ScanPolicies are not enforced and report " + reasonKyvernoNotInstalled + ")")
+		}
+		return b.Complete(r)
+	}
 	owned := &unstructured.Unstructured{}
 	owned.SetGroupVersionKind(ClusterPolicyGVK)
-	return ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.ScanPolicy{}).Owns(owned).Complete(r)
+	return b.Owns(owned).Complete(r)
 }
 
 func ptr[T any](v T) *T { return &v }

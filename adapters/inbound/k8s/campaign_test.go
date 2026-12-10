@@ -526,41 +526,10 @@ func TestCampaignInDeletionStartsNothing(t *testing.T) {
 	}
 }
 
-// withoutArgo answers every request for an Argo kind the way an API server
-// without the Argo CRDs does.
-func withoutArgo(b *fake.ClientBuilder) {
-	noMatch := func(gvk schema.GroupVersionKind) error {
-		if gvk.Group != argo.WorkflowGVK.Group {
-			return nil
-		}
-		return &meta.NoKindMatchError{GroupKind: gvk.GroupKind(), SearchedVersions: []string{gvk.Version}}
-	}
-	b.WithInterceptorFuncs(interceptor.Funcs{
-		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if err := noMatch(obj.GetObjectKind().GroupVersionKind()); err != nil {
-				return err
-			}
-			return cl.Get(ctx, key, obj, opts...)
-		},
-		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if err := noMatch(list.GetObjectKind().GroupVersionKind()); err != nil {
-				return err
-			}
-			return cl.List(ctx, list, opts...)
-		},
-		Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
-			if err := noMatch(obj.GetObjectKind().GroupVersionKind()); err != nil {
-				return err
-			}
-			return cl.Create(ctx, obj, opts...)
-		},
-	})
-}
-
 func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
 	for name, c := range map[string]*v1alpha1.RedTeamCampaign{"one-shot": oneShotCampaign("early"), "scheduled": scheduledCampaign("early")} {
 		t.Run(name, func(t *testing.T) {
-			e := newCampaignEnv(t, c, withoutArgo)
+			e := newCampaignEnv(t, c, notServed(argo.WorkflowGVK.Group, noMatch))
 			res, err := e.r.Reconcile(context.Background(), ctrl.Request{NamespacedName: e.key})
 			if err != nil {
 				t.Fatalf("missing CRDs are a state to report, not an error to retry: %v", err)
