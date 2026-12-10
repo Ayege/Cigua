@@ -22,10 +22,11 @@ notes() { helm template t "$tmp/c" -n cigua-system --show-only templates/notes-t
 render() { helm template t "$C" -n cigua-system "$@" 2>&1; }
 
 out=$(render)
-check "default: no policy directory, key or flag" '! grep -qE -- "-policy-dir|-policy-key|-policy-bundle|allow-unsigned-policy|cigua-guard-policy" <<<"$out"'
+check "default: no policy directory, key or flag" '! grep -qE -- "-policy-dir|-policy-key|-policy-bundle|-policy-state|allow-unsigned-policy|cigua-guard-policy" <<<"$out"'
 
 out=$(render --set guard.policyBundle.configMap=my-policy --set-file guard.policyBundle.publicKey="$tmp/key.pub")
 check "guard loads the rendered bundle" 'grep -q -- "- -policy-dir=/etc/cigua/policy$" <<<"$out" && grep -q "{name: policy, configMap: {name: cigua-guard-policy}}" <<<"$out"'
+check "guard keeps its rollback mark across container restarts" 'grep -q -- "- -policy-state=/var/lib/cigua/policy-state/marks.json$" <<<"$out" && grep -q "{name: policy-state, mountPath: /var/lib/cigua/policy-state}" <<<"$out" && grep -q "{name: policy-state, emptyDir:" <<<"$out"'
 check "guard and operator verify with the key" '[ "$(grep -c -- "-policy-key=/etc/cigua/policy-key/key.pub$" <<<"$out")" = 2 ] && grep -q "name: cigua-policy-key" <<<"$out"'
 check "the key ConfigMap holds the PEM" 'grep -q "    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" <<<"$out"'
 check "operator renders the named ConfigMap" 'grep -q -- "- --policy-bundle=my-policy$" <<<"$out"'

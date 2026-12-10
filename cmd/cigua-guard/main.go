@@ -60,6 +60,7 @@ func main() {
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory `DIR`, signed with cigua policy sign (repeatable; reloaded when it changes)")
 	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign -policy-dir bundles (repeatable)")
 	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in /readyz)")
+	policyState := flag.String("policy-state", os.Getenv("CIGUA_POLICY_STATE"), "file that keeps the newest signed_at loaded for each -policy-dir, so a restarted guard refuses an older signed bundle as a rollback; keep it where the bundle writer cannot write (empty: the mark lives in memory only)")
 	brokerURL := flag.String("broker", "", "credential broker URL (https://cigua-broker:8443); enables upstream credential injection")
 	brokerID := flag.String("broker-id", "", "SPIFFE id the broker must present")
 	svidCert := flag.String("svid-cert", "", "guard X.509-SVID certificate (mTLS to the broker, and ext_proc with -gateway-id)")
@@ -140,7 +141,7 @@ func main() {
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		StoreDir: *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
-		PolicyDirs: policyDirs, PolicyTrust: wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned},
+		PolicyDirs: policyDirs, PolicyTrust: wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned}, PolicyState: *policyState,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
 		RegressionFile: *retain, Sink: os.Getenv("K_SINK"), Version: version, IntelDir: *intelDir,
 		Shared: shared, ApprovalMaxPending: *approvalMaxPending, ApprovalRetention: *approvalRetention,
@@ -159,6 +160,9 @@ func main() {
 	for _, b := range g.PolicyStatus().Bundles {
 		if b.Signed {
 			log.Info("policy directory verified", "dir", b.Dir, "signer", b.Signer, "signed_at", b.SignedAt, "files", b.Files)
+			if *policyState == "" {
+				log.Warn("no -policy-state: after a restart the guard loads an older signed bundle of this directory; key rotation is then the only control (B232)", "dir", b.Dir)
+			}
 		} else {
 			log.Warn("policy directory runs without a verified signature (coverage gap CG-POS-027)", "dir", b.Dir, "why", b.Unsigned)
 		}

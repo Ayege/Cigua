@@ -174,7 +174,9 @@ guard:
   # verifies with publicKey, every file matches it, it is not older than the
   # bundle in effect and it compiles; otherwise it records a Warning event
   # on the ConfigMap and the guards keep the bundle in effect. The guard
-  # verifies cigua-guard-policy again at start and on every reload. Guard
+  # verifies cigua-guard-policy again at start and on every reload, and
+  # keeps the newest signed_at it loaded on an emptyDir (-policy-state), so
+  # a restarted guard container refuses an older bundle too (B232). Guard
   # pods wait for cigua-guard-policy before they start.
   policyBundle:
     configMap: ""      # the ConfigMap you write; empty: the embedded bundle only

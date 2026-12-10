@@ -278,7 +278,8 @@ change you shipped is not running.
    - `unsigned`: no `bundle.dsse`, or no trusted key configured.
    - `signature`: no trusted key signed it.
    - `contents`: a file is missing, extra or changed since it was signed.
-   - `rollback`: signed before the bundle in effect.
+   - `rollback`: signed before the newest bundle the guard or the operator
+     loaded for that directory.
    - `read`: the directory could not be read.
 2. Reproduce it where the bundle was built: `cigua policy verify DIR --key
    policy.pub` prints the same reason and compiles the rules.
@@ -290,10 +291,18 @@ change you shipped is not running.
 
 A refused older bundle is not a fault: someone (or something) put back a
 bundle signed before the one in effect. The guard keeps the newest
-signed_at it has seen in memory and the operator compares with the bundle it
-rendered, but a guard that restarts with only an old directory on disk
-accepts it. To make sure an old signed bundle never loads again, rotate the
-key (see key rotation).
+signed_at it has loaded for each directory in `-policy-state` (the chart
+sets it on an `emptyDir`), so a restarted guard container refuses the older
+bundle at start and stays down until a newer one arrives; the operator
+compares with the bundle it rendered. Without `-policy-state`, or in a new
+pod, the guard has no mark yet. To make sure an old signed bundle never
+loads again anywhere, rotate the key (see key rotation).
+
+To go back to older rules on purpose, sign them again: `cigua policy sign`
+stamps the current time, so the bundle is newer than the mark. A mark set
+by a bundle signed with a clock in the future refuses every bundle until
+that time; stop the guard, delete the `-policy-state` file, and start it
+on a bundle you trust.
 
 ### A ScanPolicy reports KyvernoNotInstalled
 `kubectl get scanpolicy NAME -o jsonpath='{.status.conditions}'` shows

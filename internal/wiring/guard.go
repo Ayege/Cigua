@@ -41,8 +41,13 @@ type GuardOptions struct {
 	// PolicyDirs are policy directories loaded next to the embedded bundle,
 	// each verified under PolicyTrust before it compiles (ADR-0045), and
 	// reloaded by ReloadPolicy.
-	PolicyDirs         []string
-	PolicyTrust        PolicyTrust
+	PolicyDirs  []string
+	PolicyTrust PolicyTrust
+	// PolicyState is a file that keeps the newest signed_at loaded for each
+	// policy directory, so a restarted guard refuses an older, validly
+	// signed bundle as a rollback (B232, ADR-0045). Empty: the mark lives
+	// in process memory only.
+	PolicyState        string
 	DefaultProfile     string // profile name used when no GatewayPolicy matches
 	RequireAgentPolicy bool
 	Registry           prometheus.Registerer

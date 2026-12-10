@@ -13,6 +13,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -121,12 +122,17 @@ type PolicyStatus struct {
 // policySlot holds the policy decider in effect; a reload swaps it only
 // when the new directories verify and compile.
 type policySlot struct {
-	opts opa.Options // directories and trust; Previous is set per reload
+	opts opa.Options // directories and trust; Previous is set per load
 	cur  atomic.Pointer[opa.Decider]
 
 	mu     sync.Mutex // serializes reloads and guards the fields below
 	fp     string     // fingerprint of the directories last tried
 	status PolicyStatus
+	// marks is the newest signed_at loaded for each directory: a bundle
+	// signed before it is refused as a rollback. state keeps it across
+	// restarts (B232); nil: process memory only.
+	marks map[string]time.Time
+	state *store.PolicyMarks
 
 	onReject func(reason string)   // metric, optional
 	onLoad   func(bs []opa.Bundle) // metric and gap findings, optional
@@ -173,9 +179,7 @@ func (p *policySlot) reload() (bool, error) {
 		return false, nil
 	}
 	p.fp = fp
-	o := p.opts
-	o.Previous = p.cur.Load().Bundles()
-	d, err := opa.Load(o)
+	d, err := p.load()
 	if err != nil {
 		reason := "compile"
 		var be *opa.BundleError
@@ -185,7 +189,37 @@ func (p *policySlot) reload() (bool, error) {
 		return false, p.reject(reason, err)
 	}
 	p.set(d)
+	if err := p.raise(d.Bundles()); err != nil {
+		// The bundle verified and is newer: it stays in effect, and the
+		// mark in memory still refuses an older one until a restart.
+		slog.Warn("could not persist the policy rollback mark", "err", err)
+	}
 	return true, nil
+}
+
+// load loads the directories, refusing any signed before its mark.
+func (p *policySlot) load() (*opa.Decider, error) {
+	o := p.opts
+	o.Previous = make([]opa.Bundle, 0, len(p.marks))
+	for dir, at := range p.marks {
+		o.Previous = append(o.Previous, opa.Bundle{Dir: dir, Signed: true, SignedAt: at})
+	}
+	return opa.Load(o)
+}
+
+// raise moves each signed directory's mark up to bs and persists the marks
+// when they changed and a state file is set.
+func (p *policySlot) raise(bs []opa.Bundle) error {
+	changed := false
+	for _, b := range bs {
+		if b.Signed && b.SignedAt.After(p.marks[b.Dir]) {
+			p.marks[b.Dir], changed = b.SignedAt.UTC(), true
+		}
+	}
+	if !changed || p.state == nil {
+		return nil
+	}
+	return p.state.Save(p.marks)
 }
 
 // reject records a refused reload; p.mu is held.
@@ -207,22 +241,32 @@ func (p *policySlot) snapshot() PolicyStatus {
 }
 
 // newPolicySlot loads the guard's policy: the embedded bundle and
-// o.PolicyDirs, each checked under o.PolicyTrust. A directory that does not
-// verify stops the start.
+// o.PolicyDirs, each checked under o.PolicyTrust and against the marks in
+// o.PolicyState. A directory that does not verify, or that was signed
+// before its mark, stops the start.
 func newPolicySlot(o GuardOptions) (*policySlot, error) {
 	opts, err := o.PolicyTrust.Options(o.PolicyDirs)
 	if err != nil {
 		return nil, err
 	}
-	p := &policySlot{opts: opts, status: PolicyStatus{AllowUnsigned: opts.AllowUnsigned}}
+	p := &policySlot{opts: opts, status: PolicyStatus{AllowUnsigned: opts.AllowUnsigned}, marks: map[string]time.Time{}}
 	if len(opts.Dirs) > 0 {
 		if p.fp, err = dirsFingerprint(opts.Dirs); err != nil {
 			return nil, err
 		}
+		if o.PolicyState != "" {
+			p.state = &store.PolicyMarks{Path: o.PolicyState}
+			if p.marks, err = p.state.Load(); err != nil {
+				return nil, err
+			}
+		}
 	}
-	d, err := opa.Load(opts)
+	d, err := p.load()
 	if err != nil {
 		return nil, err
+	}
+	if err := p.raise(d.Bundles()); err != nil {
+		return nil, fmt.Errorf("policy state: %w", err)
 	}
 	p.cur.Store(d)
 	p.status.Bundles = d.Bundles()

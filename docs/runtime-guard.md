@@ -777,7 +777,13 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
   in `cigua_policy_bundle_rejected_total{reason}` (`read`, `unsigned`,
   `signature`, `contents`, `rollback`) and shown in `/readyz`. The same
   contents are not checked again until they change. A bundle signed before
-  the one in effect is refused (`rollback`).
+  the newest one loaded for its directory is refused (`rollback`).
+- `-policy-state FILE` (or `CIGUA_POLICY_STATE`) keeps that newest
+  signed_at for each directory, so a restarted guard refuses an older,
+  validly signed bundle at start too (B232). Keep the file where whoever
+  writes the bundles cannot write. A file that cannot be read stops the
+  start. Without it the mark lives in memory, and the guard logs a warning
+  at start for each signed directory.
 - `GET /readyz` (no key) answers 200 with `status`, the embedded bundle,
   each directory (`signed`, `signer`, `signed_at`, `digest`, `files`, or
   `unsigned` with the reason), `allow_unsigned`, the last refused reload
