@@ -55,7 +55,7 @@ func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPol
 	if runs {
 		for _, name := range sortedArgNames(call.Arguments) {
 			walkLeaves(call.Arguments[name], func(v any) {
-				if s, ok := v.(string); ok && (strings.Contains(s, ">") || strings.Contains(strings.ToLower(s), "tee")) {
+				if s, ok := v.(string); ok && (strings.Contains(s, ">") || containsFoldASCII(s, "tee")) {
 					for _, w := range commandWrites(s) {
 						vals = append(vals, locationValues(w)...)
 					}

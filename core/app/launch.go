@@ -14,10 +14,11 @@ import (
 // inventory lists. It unwraps the launchers an MCP server's command goes
 // through, so the checks see the command that actually runs: npm's Windows
 // shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
-// -Command and env (B199), PowerShell -EncodedCommand, and the package
-// managers' own runners: npm exec, pnpm dlx, yarn dlx and bun x (B224).
+// -Command and env (B199), PowerShell -EncodedCommand, sudo and doas
+// (B244), and the package managers' own runners: npm exec, pnpm dlx, yarn
+// dlx and bun x (B224).
 // Flow control reads the files a command line writes with the same
-// tokenizer (commandWrites, B244).
+// tokenizer and launchers (shellwrites.go, B244).
 
 // posixShells run the command line given after -c.
 var posixShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true}
@@ -101,6 +102,10 @@ func pwshParam(a string) string {
 	}
 	return ""
 }
+
+// abbrev reports p as an abbreviation of name at least n letters long, as
+// PowerShell accepts a parameter name.
+func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefix(name, p) }
 
 // managerRunners are the package manager subcommands that fetch and run a
 // package as npx does, and the runner whose reading they get.
@@ -213,10 +218,10 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		// (-c, -co, ...; -e, -ec, -en, -enc, ...).
 		for i, a := range args[:max(0, len(args)-1)] {
 			switch p := pwshParam(a); {
-			case p != "" && strings.HasPrefix("command", p):
+			case abbrev(p, "command", 1):
 				// -Command joins the arguments after it with spaces into one script.
 				return commandWords(strings.Join(args[i+1:], " "), '`', true), name + " -Command", true
-			case p == "ec" || p != "" && strings.HasPrefix("encodedcommand", p):
+			case p == "ec" || abbrev(p, "encodedcommand", 1):
 				script, ok := decodePwsh(args[i+1])
 				if !ok {
 					return nil, "", false
@@ -446,84 +451,4 @@ func split(words []string) []command {
 		out = append(out, cur)
 	}
 	return out
-}
-
-// maxWrites bounds the files read from one command line.
-const maxWrites = 32
-
-// commandWrites returns the files a command line writes by output
-// redirection or through tee (also behind sudo, and PowerShell's
-// Tee-Object), in the line itself and in the command lines of the launchers
-// it runs (sh -c, cmd /c, PowerShell -Command), up to maxUnwrapDepth levels
-// (B244). The line is read with no escape character, so a Windows path
-// keeps its backslashes. Devices (/dev/null, NUL) are not files.
-func commandWrites(line string) []string {
-	var out []string
-	add := func(files ...string) {
-		for _, f := range files {
-			if len(out) < maxWrites && !isDevice(f) {
-				out = append(out, f)
-			}
-		}
-	}
-	var walk func(words []string, depth int)
-	walk = func(words []string, depth int) {
-		for _, c := range split(words) {
-			add(c.writes...)
-			if len(c.words) == 0 {
-				continue
-			}
-			name, args := CommandName(c.words[0]), c.words[1:]
-			if name == "tee" || name == "tee-object" {
-				add(teeFiles(args)...)
-			} else if inner, _, ok := unwrap(name, args); ok && depth < maxUnwrapDepth {
-				walk(inner, depth+1)
-			}
-		}
-	}
-	walk(commandWords(line, 0, true), 0)
-	return out
-}
-
-// teeFiles are the files tee writes: its operands (GNU tee, and PowerShell's
-// tee alias of Tee-Object), and the value of -FilePath or -LiteralPath, or
-// an abbreviation PowerShell accepts. -Variable and -Encoding take a value
-// that is no file; GNU tee's flags take none.
-func teeFiles(args []string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		p, isParam := strings.CutPrefix(args[i], "-")
-		p = strings.ToLower(strings.TrimPrefix(p, "-"))
-		switch {
-		case !isParam:
-			out = append(out, args[i])
-		case i+1 < len(args) && (abbrev(p, "filepath", 2) || abbrev(p, "literalpath", 2) || p == "pspath" || p == "lp"):
-			i++
-			out = append(out, args[i])
-		case abbrev(p, "variable", 3) || abbrev(p, "encoding", 2) || abbrev(p, "inputobject", 2):
-			i++
-		}
-	}
-	return out
-}
-
-// abbrev reports p as an abbreviation of name at least n letters long.
-func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefix(name, p) }
-
-// isDevice reports a redirection target that holds nothing a later call
-// could run: /dev/null and the standard streams, bash's /dev/fd, /dev/tcp
-// and /dev/udp, Windows device names (NUL, CON, COM1, ...) and PowerShell's
-// $null. The rest of /dev counts as a file: /dev/shm is writable storage.
-func isDevice(f string) bool {
-	l := strings.ToLower(strings.TrimSuffix(f, ":"))
-	switch l {
-	case "/dev/null", "/dev/zero", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "$null", "nul", "con", "prn", "aux":
-		return true
-	}
-	for _, p := range []string{"/dev/fd/", "/dev/tcp/", "/dev/udp/"} {
-		if strings.HasPrefix(l, p) {
-			return true
-		}
-	}
-	return len(l) == 4 && (strings.HasPrefix(l, "com") || strings.HasPrefix(l, "lpt")) && l[3] >= '1' && l[3] <= '9'
 }

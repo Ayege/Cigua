@@ -435,13 +435,13 @@ Three of the cases above are now covered.
    PowerShell `*>`, `>&file`) and `tee` operands (also `sudo tee` and
    PowerShell `Tee-Object -FilePath`), in the command line and in the command
    lines of the launchers it runs (`sh -c`, `cmd /c`, PowerShell `-Command`,
-   `env`, `sudo`). The tokenizer is the agent-config scanner's
-   (`core/app/launch.go`). A duplication (`2>&1`) writes no file, and
-   devices (`/dev/null`, the standard streams, `/dev/fd`, `/dev/tcp`, `NUL`,
-   `$null`) are not files; `/dev/shm` is. The line is read with no escape
-   character, so a Windows path keeps its backslashes. A redirect inside a
-   write tool's content marks nothing: that content does not run now, and
-   running the file later is held by its path.
+   `env`, `sudo`), read by `core/app/shellwrites.go` with the agent-config
+   scanner's tokenizer and launchers (`core/app/launch.go`). A duplication
+   (`2>&1`) writes no file, and devices (`/dev/null`, the standard streams,
+   `/dev/fd`, `/dev/tcp`, `NUL`, `$null`) are not files; `/dev/shm` is. The
+   line is read with no escape character, so a Windows path keeps its
+   backslashes. A redirect inside a write tool's content marks nothing: that
+   content does not run now, and running the file later is held by its path.
 2. **`file://` URLs.** A written location and a later call's tokens are read
    as file paths: a `file:` URL's path (percent-decoded, `localhost`
    dropped, a Windows drive after the slash), with `.`, `..` and repeated

@@ -376,6 +376,11 @@ SAFETENSORS_DTYPES = {"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "
                       "F6_E3M2": 6, "I16": 16, "U16": 16, "F16": 16, "BF16": 16, "I32": 32, "U32": 32, "F32": 32,
                       "I64": 64, "U64": 64, "F64": 64, "C64": 64}
 SAFETENSORS_KEYS = re.compile(rb'"(?:dtype|data_offsets|__metadata__)"')
+SAFETENSORS_MESSAGES = {
+    "high": "safetensors header is invalid: the loader refuses the file, "
+            "and bytes outside its tensors can carry another format",
+    "medium": "safetensors metadata is unusual for weights: a tool that reads the metadata may run what it holds",
+}
 B64_URLSAFE = str.maketrans("-_", "+/")
 
 
@@ -562,7 +567,7 @@ def json_chat_templates(data) -> list[tuple[str, str]]:
     r"""The (name, template) pairs of a JSON object's chat_template field, as
     transformers reads tokenizer_config.json and chat_template.json: one
     string, or a list of {"name", "template"}. Decoded, so escapes in the JSON
-    text (_) are read as the loader reads them."""
+    text (\u005f) are read as the loader reads them."""
     try:
         doc = json.loads(bytes(data))
     except (ValueError, RecursionError):
@@ -747,44 +752,44 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
 
 
 def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
-    """What is wrong with a safetensors header, as (malformed, unusual): the
-    reason the reference loader refuses it, or why its __metadata__ is unusual
-    for weights. buffer is the byte count after the header: every byte of it
-    must be in exactly one tensor, so nothing else (a pickle, an archive) can
-    ride along."""
+    """What is wrong with a safetensors header, as (severity, reason): high
+    with the reason the reference loader refuses it, medium with why its
+    __metadata__ is unusual for weights, or ("", ""). buffer is the byte count
+    after the header: every byte of it must be in exactly one tensor, so
+    nothing else (a pickle, an archive) can ride along."""
     try:
         doc = json.loads(header.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
-        return "the header is not UTF-8 JSON", ""
+        return "high", "the header is not UTF-8 JSON"
     if not isinstance(doc, dict) or not header.startswith(b"{"):
-        return "the header is not a JSON object", ""
+        return "high", "the header is not a JSON object"
     meta = doc.pop("__metadata__", {})
     if not isinstance(meta, dict) or not all(isinstance(v, str) for v in meta.values()):
-        return "__metadata__ is not a map of strings", ""
+        return "high", "__metadata__ is not a map of strings"
     spans = []
     for name, t in doc.items():
         t = t if isinstance(t, dict) else {}
         shape, offsets, bits = t.get("shape"), t.get("data_offsets"), SAFETENSORS_DTYPES.get(t.get("dtype"))
         if not bits or not sizes(shape) or not sizes(offsets) or len(offsets) != 2 or offsets[0] > offsets[1]:
-            return f"tensor {name[:64]!r} is not a dtype, shape and data_offsets entry", ""
+            return "high", f"tensor {name[:64]!r} is not a dtype, shape and data_offsets entry"
         size = bits
         for d in shape:
             size *= d
         if size % 8 or size // 8 != offsets[1] - offsets[0]:
-            return f"tensor {name[:64]!r}: dtype and shape do not match its byte range", ""
+            return "high", f"tensor {name[:64]!r}: dtype and shape do not match its byte range"
         spans.append(offsets)
     end = 0
     for begin, stop in sorted(spans):
         if begin != end:
-            return ("tensors overlap" if begin < end else "bytes between tensors belong to none"), ""
+            return "high", ("tensors overlap" if begin < end else "bytes between tensors belong to none")
         end = stop
     if end != buffer:
-        return ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file"), ""
+        return "high", ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file")
     for key, v in meta.items():
         if looks_like_pickle(v[:2].encode("latin-1", "replace"), False) or looks_like_pickle(b64_head(v), False):
-            return "", f"__metadata__ {key[:64]!r} holds a pickle"
+            return "medium", f"__metadata__ {key[:64]!r} holds a pickle"
         if template_escape(v):
-            return "", f"__metadata__ {key[:64]!r} holds a Jinja sandbox escape"
+            return "medium", f"__metadata__ {key[:64]!r} holds a Jinja sandbox escape"
     return "", ""
 
 
@@ -810,19 +815,14 @@ def safetensors_findings(path: str, f, size: int, head: bytes) -> list[dict]:
             2 <= n <= SAFETENSORS_MAX_HEADER and head[8:9] == b"{" and SAFETENSORS_KEYS.search(head, 8)):
         return []
     if n < 0 or n > SAFETENSORS_MAX_HEADER or 8 + n > size:
-        malformed, unusual = f"the header length ({max(n, 0)} bytes) is out of range", ""
+        severity, reason = "high", f"the header length ({max(n, 0)} bytes) is out of range"
     else:
         f.seek(8)
-        malformed, unusual = safetensors_problem(f.read(n), size - 8 - n)
-    if malformed:
-        return [{"detection_id": "CG-SC-001", "severity": "high", "location": path, "evidence": malformed[:120],
-                 "message": "safetensors header is invalid: the loader refuses the file, and bytes outside "
-                            "its tensors can carry another format"}]
-    if unusual:
-        return [{"detection_id": "CG-SC-001", "severity": "medium", "location": path, "evidence": unusual[:120],
-                 "message": "safetensors metadata is unusual for weights: "
-                            "a tool that reads the metadata may run what it holds"}]
-    return []
+        severity, reason = safetensors_problem(f.read(n), size - 8 - n)
+    if not severity:
+        return []
+    return [{"detection_id": "CG-SC-001", "severity": severity, "location": path, "evidence": reason[:120],
+             "message": SAFETENSORS_MESSAGES[severity]}]
 
 
 def chat_template_file(path: str) -> bool:

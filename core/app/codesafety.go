@@ -248,13 +248,13 @@ func (cs *codeScan) line(raw string, off int) {
 	cs.credentialExfil(l, off)
 }
 
-// Shells and interpreters a download is piped into.
-var shellWords = map[string]bool{"sh": true, "bash": true, "zsh": true, "ksh": true, "dash": true, "fish": true, "ash": true,
-	"perl": true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
+// scriptRunners are the interpreters, besides the POSIX shells
+// (posixShells), that a download is piped into.
+var scriptRunners = map[string]bool{"perl": true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
 
 func isShellWord(w string) bool {
 	w = strings.TrimPrefix(strings.TrimPrefix(w, "/usr"), "/bin/")
-	if shellWords[w] {
+	if posixShells[w] || scriptRunners[w] {
 		return true
 	}
 	if rest, ok := strings.CutPrefix(w, "python"); ok {

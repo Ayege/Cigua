@@ -46,9 +46,9 @@ const (
 var (
 	// mcpJSONKeys are the JSON text one of MCPServers' keys leaves: "servers",
 	// "mcpServers", "mcp_servers" and "context_servers" end in ervers", and
-	// "extensions" and "mcp" are quoted keys. Without the quotes, they are the
-	// text every key mcpYAMLHint matches holds, which is checked before the
-	// regular expression.
+	// "extensions" and "mcp" are quoted keys. mcpYAMLKeys are the same text
+	// without the quotes: every key mcpYAMLHint matches holds one, so they
+	// are checked before the regular expression.
 	mcpJSONKeys = []string{`ervers"`, `"extensions"`, `"mcp"`}
 	mcpYAMLKeys = []string{"ervers", "extensions", "mcp"}
 	// mcpKeyEscape is a \u escape of an ASCII letter: a key hidden from
@@ -64,10 +64,10 @@ var (
 // configuration: by its name (IsMCPConfigName), or under any other name by
 // its extension and a look at its bytes before anything is decoded: JSON or
 // JSONC with the text of a server map key or an escaped letter that may
-// hide one, TOML with an [mcp_servers.NAME]
-// table, YAML with a server map key at the top level. So a tree's other
-// JSON, TOML and YAML files are never decoded. MCPJSON and MCPYAML mean the
-// file may hold servers; MCPServers on the decoded document decides.
+// hide one, TOML with an [mcp_servers.NAME] table, YAML with a server map
+// key at the top level. So a tree's other JSON, TOML and YAML files are
+// never decoded. MCPJSON and MCPYAML mean the file may hold servers;
+// MCPServers on the decoded document decides.
 func MCPConfigFormat(path string, b []byte) MCPFormat {
 	if IsMCPConfigName(path) {
 		return MCPJSON
