@@ -27,7 +27,6 @@ type Proxy struct {
 	Route            string
 	Agent            string // identity to attribute local traffic to
 	InspectResponses bool
-	MaxBody          int64
 }
 
 type ctxKey struct{}
@@ -80,13 +79,11 @@ func (p *Proxy) Handler() http.Handler {
 			writeBlock(w, out)
 			return
 		}
-		max := p.MaxBody
-		if max == 0 {
-			max = 16 << 20
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, max+1))
-		if err != nil || int64(len(body)) > max {
-			http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		// One byte past the request limit is enough for Request to refuse
+		// a longer body (B317): the rest is never read.
+		body, err := io.ReadAll(io.LimitReader(r.Body, p.Engine.MaxRequest()+1))
+		if err != nil {
+			http.Error(w, "request body unreadable", http.StatusBadRequest)
 			return
 		}
 		out := p.Engine.Request(r.Context(), m, body)

@@ -99,6 +99,11 @@ guard:
     ttl: 8h
     max: 10000
     maxPerAgent: 1000
+  # Largest request body the guard inspects, as received or decoded
+  # (-max-request-bytes, B317); a larger one is refused with 413. 32 MiB
+  # holds several base64 images. Envoy refuses a body past its buffer limit
+  # before the guard sees it, so raise that limit with this one.
+  maxRequestBytes: 33554432
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).
   autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}

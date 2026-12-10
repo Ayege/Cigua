@@ -302,6 +302,26 @@ func TestLocalGuardBoundsABufferedReply(t *testing.T) {
 	}
 }
 
+// B317: the local guard reads a request only up to the engine's request
+// limit (one byte more), and the engine refuses a longer one (413) with its
+// protocol's error; the upstream never sees it.
+func TestLocalGuardBoundsARequest(t *testing.T) {
+	const limit = 1 << 10
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { upstreamCalls++ }))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	eng := attackEngine()
+	eng.Decode = guard.DecodeLimits{MaxRequestBytes: limit}
+	p := &Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}}
+	body := strings.NewReader(`{"messages":[{"role":"user","content":"` + strings.Repeat("a", 16*limit) + `"}]}`)
+	rec := httptest.NewRecorder()
+	p.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body))
+	if read := body.Size() - int64(body.Len()); rec.Code != http.StatusRequestEntityTooLarge || read > limit+1 || upstreamCalls != 0 || !strings.Contains(rec.Body.String(), "cigua_policy_violation") {
+		t.Fatalf("status %d after reading %d bytes, upstream calls %d (%s), want a 413 block after at most %d bytes", rec.Code, read, upstreamCalls, rec.Body, limit+1)
+	}
+}
+
 // B49: the local guard does not redact a body the agent signed with SigV4
 // (the upstream would refuse the changed body): it blocks it.
 func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {

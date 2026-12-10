@@ -134,6 +134,7 @@ spec:
             - -plan-ttl={{ .Values.guard.plans.ttl }}
             - -plan-max={{ int .Values.guard.plans.max }}
             - -plan-max-per-agent={{ int .Values.guard.plans.maxPerAgent }}
+            - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
             {{- if eq $fs.backend "jetstream" }}
             # Flow state and plans shared through NATS JetStream (ADR-0041).
             - -flow-store=jetstream
