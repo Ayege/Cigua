@@ -2,7 +2,8 @@
 
 Writes the reference pages in [`docs/reference/`](../../docs/reference/)
 from their single sources, so none is written by hand. Standard library,
-`sigs.k8s.io/yaml` and the repository's own packages.
+`sigs.k8s.io/yaml`, the apiextensions CRD types and the repository's own
+packages.
 
 ```sh
 make reference         # go run ./hack/refgen: write the pages
@@ -13,9 +14,9 @@ make reference-check   # go run ./hack/refgen -check: exit 1 when one is stale (
 |---|---|---|
 | `cli.md` | `cmd/cigua` | `commands.go` builds the binary, reads the command table of `cigua help`, then each command's `-h`: the flag list `flag.PrintDefaults` writes and the `usage:` line |
 | `servers.md` | `cmd/cigua-{guard,operator,worker,broker}` | The same, with each server's `-h` |
-| `crds.md` | `deploy/helm/cigua/crds/*.yaml` | `crds.go` walks the stored version's OpenAPI schema: type, required, description, enum, default, bounds, pattern, CEL rules |
+| `crds.md` | `deploy/helm/cigua/crds/*.yaml` | `crds.go` reads each CRD into the API server's own type (`apiextensions/v1`) and walks the stored version's OpenAPI schema: type, required, description, enum, default, bounds, pattern, CEL rules |
 | `detections.md` | `catalog/detections.yaml` | `detections.go` parses it with `catalog.Parse`, so the page holds what the code loads |
-| `helm-values.md` | `deploy/helm/cigua/values.yaml` | `values.go` reads the keys with their comments line by line, and the values with a YAML parser |
+| `helm-values.md` | `deploy/helm/cigua/values.yaml` | `values.go` reads the keys with their comments line by line (`sigs.k8s.io/yaml` drops comments), and the values with `sigs.k8s.io/yaml` |
 | `metrics.md` | Go files under `adapters/`, `cmd/`, `internal/`, `plugins/` | `metrics.go` finds every `prometheus.New{Counter,Gauge,Histogram,Summary}[Vec]` call with `go/parser` |
 
 Each reader fails on input it doesn't understand, so a page never has a

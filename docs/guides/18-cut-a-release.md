@@ -44,10 +44,11 @@ against `main`) must pass.
 
 ## 2. Check that main is green
 
-Release from a commit on `main` whose checks passed: `make ci`, the `docs`
-workflow (`make docs-site`, `make docs-test`), the nightly `e2e` workflow
-and the weekly `compat` workflow (Helm upgrade and rollback on kind). A
-tag on a red commit ships the failure, signed.
+Release from a commit on `main` whose checks passed: every job of the `ci`
+workflow (`make ci` is only its `gates` job), the `docs` workflow
+(`make docs-site`, `make docs-test`), the nightly `e2e` workflow and the
+weekly `compat` workflow (Helm upgrade and rollback on kind). A tag on a
+red commit ships the failure, signed.
 
 Then rehearse the chart half of the release. The `chart-values` job writes
 `values-digests.yaml`, which pins three images by digest and turns on

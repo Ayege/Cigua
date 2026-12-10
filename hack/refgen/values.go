@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,11 +56,15 @@ func nextLine(lines []string, i int) (string, int) {
 	return "", 0
 }
 
-// scanValues reads the keys of values.yaml with their comments. A comment
-// block describes the key below it; commented-out YAML right under a key,
-// before any prose, is that key's example. Only block mappings are walked:
-// a flow value or a block sequence is one entry. Any other line is an
-// error, so a construct the scanner does not know fails the generator.
+// scanValues reads the keys of values.yaml with their comments. It reads
+// lines because sigs.k8s.io/yaml drops comments, and the parsers that keep
+// them are not on the maturity-gate allowlist (go.yaml.in/yaml/v3) or are
+// deprecated aliases of one (sigs.k8s.io/yaml/goyaml.v3); checkCoverage
+// holds the scan to the parsed values. A comment block describes the key
+// below it; commented-out YAML right under a key, before any prose, is that
+// key's example. Only block mappings are walked: a flow value or a block
+// sequence is one entry. Any other line is an error, so a construct the
+// scanner does not know fails the generator.
 func scanValues(src string) ([]valueDoc, error) {
 	lines := strings.Split(src, "\n")
 	var out []valueDoc
@@ -121,6 +126,11 @@ func scanValues(src string) ([]valueDoc, error) {
 		}
 	}
 	return out, nil
+}
+
+func jsonText(v any) string {
+	b, _ := json.Marshal(v) // values decoded from YAML always marshal
+	return string(b)
 }
 
 func lookup(values map[string]any, path string) (any, bool) {

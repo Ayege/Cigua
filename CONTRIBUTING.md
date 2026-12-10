@@ -52,9 +52,10 @@ make coverage        # coverage ratchet (core, adapters)
 make fuzz            # fuzz parsers of untrusted input
 make bench-gate      # Cigua Bench regression gate (Coraza + built-in scanners)
 make perf-gate       # plugin runtime and guard overhead, as ratios to a bare gRPC call
-make docs-test       # run every user guide end to end and check its output
+make docs-test       # run every guide end to end and check its output
 make docs-serve      # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
-make generate        # protobuf stubs, deepcopy, CRDs
+make generate        # protobuf stubs, deepcopy, CRDs, Scan API clients, reference pages
+make reference       # regenerate docs/reference after changing a flag, CRD, catalog entry, chart value or metric
 make proto           # regenerate gRPC stubs (buf)
 make proto-breaking  # buf breaking against the base branch
 make plugin-images   # build the modelscan and picklescan plugin images (Docker)

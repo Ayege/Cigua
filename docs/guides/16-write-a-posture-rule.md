@@ -151,16 +151,20 @@ EOF
 make policy-test
 ```
 
-`make policy-test` runs every Rego test of the bundle through
-`TestBundleUnitTests` in `adapters/outbound/opa/opa_test.go`. You should
-see:
+`make policy-test` runs every Rego test of the bundle with
+`cigua policy test`, built from your clone, in no fixed order. It fails when
+a test fails, or when the share of policy lines the tests evaluate falls
+below the floor in the `Makefile` (`POLICY_COVER`). Among the results you
+should see your two tests and a clean total:
 
 ```text
-go test ./adapters/outbound/opa/ -run TestBundleUnitTests -v
-=== RUN   TestBundleUnitTests
---- PASS: TestBundleUnitTests (0.05s)
-PASS
-ok  	github.com/ayege/cigua/adapters/outbound/opa	0.342s
+go run ./cmd/cigua policy test --threshold 94
+...
+PASS data.cigua.posture_test.test_filesystem_server_on_the_whole_disk
+PASS data.cigua.posture_test.test_filesystem_server_on_a_project_directory
+...
+111 tests, 0 failed
+coverage: 94.46% of policy lines (494 of 523)
 ```
 
 A failing Rego test prints its package, name and error here. The negative
@@ -169,21 +173,17 @@ project directory stays quiet.
 
 ## 4. See it fire
 
-The bundle is embedded in the binary. Rebuild the CLI, list your tests by
-name, and run posture on the example repository:
+The bundle is embedded in the binary. Rebuild the CLI and run posture on
+the example repository:
 
 ```sh
 go build -o bin/cigua ./cmd/cigua
-./bin/cigua policy test | grep -E 'filesystem|tests,'
 ./bin/cigua posture --path examples/vulnerable-agent-repo
 ```
 
 You should see:
 
 ```text
-PASS data.cigua.posture_test.test_filesystem_server_on_the_whole_disk 
-PASS data.cigua.posture_test.test_filesystem_server_on_a_project_directory 
-105 tests, 0 failed
 SEVERITY  DETECTION   LOCATION               SOURCE   MESSAGE
 high      CG-POS-006  .mcp.json#filesystem   posture  MCP server filesystem can read and write all of /
 high      CG-POS-003  .mcp.json#github       posture  mcp_server github has plaintext secrets in its configuration
@@ -248,9 +248,9 @@ go build -o bin/cigua ./cmd/cigua
 - A posture rule adds to `violations` in `cigua.posture`: an asset id, a
   catalog id, a message and a remediation. `EvaluatePosture` turns each one
   into a finding.
-- `make policy-test` runs the bundle's Rego tests, and a rebuilt CLI runs
-  the rule everywhere posture runs: the CLI, CI, compliance evidence and the
-  operator.
+- `make policy-test` runs the bundle's Rego tests and checks how much of
+  the bundle they cover, and a rebuilt CLI runs the rule everywhere posture
+  runs: the CLI, CI, compliance evidence and the operator.
 - A rule reads only facts an inventory source records; a missing fact is a
   change to the source, with its own test.
 

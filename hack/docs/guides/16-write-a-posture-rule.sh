@@ -21,22 +21,19 @@ overlay "$RULES"
 guide_heredoc "$MD" "$RULES" >>"$WORK/overlay/$RULES"
 overlay "$TESTS"
 guide_heredoc "$MD" "$TESTS" >>"$WORK/overlay/$TESTS"
-# make policy-test, against the copies.
-run_expect 0 go test -overlay "$OVERLAY" ./adapters/outbound/opa/ -run TestBundleUnitTests -v
-contains "--- PASS: TestBundleUnitTests"
-contains "ok  	github.com/ayege/cigua/adapters/outbound/opa"
-
-step "4. see it fire"
-go build -overlay "$OVERLAY" -o "$WORK/cigua" ./cmd/cigua
-run_expect 0 bash -c "'$WORK/cigua' policy test | grep -E 'filesystem|tests,'"
+# The guide's make policy-test, building from the copies.
+run_expect 0 env GOFLAGS="${GOFLAGS:-} -overlay=$OVERLAY" make policy-test
 contains "PASS data.cigua.posture_test.test_filesystem_server_on_the_whole_disk"
 contains "PASS data.cigua.posture_test.test_filesystem_server_on_a_project_directory"
 contains " tests, 0 failed"
+contains "coverage: "
+
+step "4. see it fire"
+go build -overlay "$OVERLAY" -o "$WORK/cigua" ./cmd/cigua
 run_expect 0 "$WORK/cigua" posture --path "$V" --intel-dir "$EMPTY"
 contains "high      CG-POS-006  .mcp.json#filesystem   posture  MCP server filesystem can read and write all of /"
 contains "high      CG-POS-003  .mcp.json#github       posture  mcp_server github has plaintext secrets in its configuration"
 contains "8 assets, 5 posture findings"
 contains "note: no threat-intel cache"
 
-git diff --quiet -- "$RULES" "$TESTS" || fail "the test changed tracked files"
 pass

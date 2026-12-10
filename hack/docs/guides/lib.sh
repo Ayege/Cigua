@@ -55,7 +55,12 @@ wait_log() {
   fail "no '$2' in $1"
 }
 
-pass() { printf '\nPASS %s\n' "$GUIDE"; }
+# pass: the guide passed. A guide that used overlay must have left the
+# tracked files it copied unchanged.
+pass() {
+  [ -z "${OVERLAY_FILES[*]:-}" ] || git diff --quiet -- "${OVERLAY_FILES[@]}" || fail "the test changed tracked files"
+  printf '\nPASS %s\n' "$GUIDE"
+}
 
 # cites FILE TEXT: FILE still holds TEXT, a function, table or type a
 # guide names, so a how-to that maps the code fails when the code moves.
@@ -84,12 +89,13 @@ PY
 # with `go ... -overlay "$OVERLAY"`, which reads each copy in place of the
 # tracked file (go:embed included).
 # overlay FILE: copy the tracked FILE to "$WORK/overlay/FILE" (edit it there)
-# and list the pair in $OVERLAY.
+# and list the pair in $OVERLAY; pass checks that FILE is unchanged.
 OVERLAY="$WORK/overlay.json"
-OVERLAY_PAIRS=()
+OVERLAY_FILES=() OVERLAY_PAIRS=()
 overlay() {
   local copy="$WORK/overlay/$1"
   mkdir -p "${copy%/*}" && cp "$1" "$copy"
+  OVERLAY_FILES+=("$1")
   OVERLAY_PAIRS+=("\"$ROOT/$1\":\"$copy\"")
   (IFS=,; printf '{"Replace":{%s}}\n' "${OVERLAY_PAIRS[*]}") >"$OVERLAY"
 }

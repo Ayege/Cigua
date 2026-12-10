@@ -36,14 +36,16 @@ type command struct {
 	Flags         []flagDoc
 }
 
-// buildBinaries builds cigua and the servers into dir.
+// buildBinaries builds cigua and the servers into dir, in one go build.
 func buildBinaries(root, dir string) error {
+	args := []string{"build", "-o", dir + string(filepath.Separator)}
 	for _, name := range append([]string{"cigua"}, servers...) {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(dir, name), "./cmd/"+name) // #nosec G204 -- fixed command names
-		cmd.Dir = root
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("go build ./cmd/%s: %v\n%s", name, err, out)
-		}
+		args = append(args, "./cmd/"+name)
+	}
+	cmd := exec.Command("go", args...) // #nosec G204 -- fixed command names
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return nil
 }

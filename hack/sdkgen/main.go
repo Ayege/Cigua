@@ -9,7 +9,8 @@
 //	go run ./hack/sdkgen          # make sdk: write the files
 //	go run ./hack/sdkgen -check   # make sdk-check: fail when a file is stale
 //
-// Standard library and sigs.k8s.io/yaml (already in go.mod) only.
+// Standard library, sigs.k8s.io/yaml (already in go.mod) and
+// hack/internal/genfile only.
 package main
 
 import (

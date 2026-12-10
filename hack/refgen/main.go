@@ -14,7 +14,8 @@
 //	go run ./hack/refgen          # make reference: write the pages
 //	go run ./hack/refgen -check   # make reference-check: fail when a page is stale
 //
-// Standard library, sigs.k8s.io/yaml and the repository's own packages.
+// Standard library, sigs.k8s.io/yaml, the apiextensions CRD types and the
+// repository's own packages.
 package main
 
 import (
