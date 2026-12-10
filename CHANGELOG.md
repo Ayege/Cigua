@@ -5,6 +5,45 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (alert delivery and red team follow-ups, 2026-12-08)
+
+- Alert error text is stored after `error: `, so a receiver's error message
+  can no longer be read back as a delivery marker after a restart. Older
+  events are still read (B327).
+- GitHub ticket lookups follow `Link` pages only on the same host (compared
+  without case), so the token is never sent elsewhere (B323).
+- RBAC on Workflows and task results in the campaign namespaces bounds who
+  can post a campaign result; campaign status is a report, not evidence
+  (T216, ADR-0051 amendment) (B111).
+
+### Fixed (alert delivery and red team follow-ups, 2026-12-08)
+
+- The alert store refuses at start a rule whose cooldown, or its 90-minute
+  retry window, is longer than `-retention`. **Upgrade note:** such a rule
+  now stops the start (B104).
+- Slack and Teams are repeated within one notification only when the
+  request certainly never arrived. The webhook, PagerDuty, Opsgenie and
+  CloudEvents channels retry on their dedup key (B103).
+- GitHub alert issues carry the ticket key in an HTML comment in the body,
+  plus the `cigua` label, instead of one label per ticket. Older issues
+  still match by label (B323).
+- `cigua redteam run` stops sending probes once more have failed than
+  `--max-probe-errors` allows. Unsent probes are reported as errored, "not
+  sent". **Behaviour change** (B74).
+- RedTeamCampaign gains `spec.baselineLibrary`, `status.libraryVersion` and
+  `recentRuns[].libraryVersion`, and the CLI gains `--baseline-library`. A
+  failed gate's reasons are in the `LastRunSucceeded` message. **Upgrade
+  note:** apply the CRDs first (B324).
+- Reports and attestations record `probe_set_digest`. The gate fails
+  against a baseline report that ran another probe set with the same
+  library, unless `--accept-library-change`. Older reports are compared by
+  library alone. **Behaviour change** (B325).
+- The operator watches campaign Workflows through a cache scoped to the
+  campaign namespaces, so the end of a run reaches status at once. No new
+  RBAC (B112).
+- Target timeouts stay retried, bounded by the probe error budget
+  (documented) (B73).
+
 ### Security (cloud guardrails, 2026-12-08)
 
 - The cloud-guardrails plugin reports only the checks that apply to each
