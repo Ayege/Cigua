@@ -34,6 +34,11 @@ content (T150).
    - **Crash safety:** a torn last line is truncated on open; a corrupt
      middle line is skipped and counted; a delete rewrites the segment and
      renames it over the old one.
+   - **Readers:** `cigua findings --store` and `cigua decisions --store`
+     open the store read-only (amended 2026-12-10, B398). The writer stays
+     the only process that changes the files: a reader skips a torn last
+     line instead of truncating it, since it may be a record the guard is
+     writing, leaves retention to the writer, and cannot write or delete.
    - **Retention:** whole segments are dropped (default 30 days).
 5. **Where it runs.**
    - **Local:** the guard writes directly (`-store-dir`).

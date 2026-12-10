@@ -117,7 +117,7 @@ func withView(collection, view, query string) (string, []string, error) {
 }
 
 func localQuery(ctx context.Context, env *cli.Env, collection, query string, f queryFlags) ([]byte, error) {
-	st, err := findingstore.OpenStore(f.store, env.Catalog, 0)
+	st, err := findingstore.OpenReader(f.store, env.Catalog)
 	if err != nil {
 		return nil, err
 	}

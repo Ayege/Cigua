@@ -154,6 +154,13 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
   `{"facets": {field: [{"value", "count"}]}}` with the 10 most frequent
   values per field (B397).
 - **API key:** set it in `CIGUA_QUERY_KEY`.
+- **A store a guard is writing:** `--store` opens the directory read-only,
+  so it is safe while a guard or `cigua-store` writes it: a record being
+  written is skipped, not cut, and retention is left to the writer. The
+  CLI reads the store as it was when the command started. A privacy
+  delete that rewrites a segment during a query can make that query fail;
+  run it again. For a store that is busy, prefer `--api` against the
+  process that writes it (B398).
 
 ## Scan API
 

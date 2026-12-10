@@ -19,7 +19,17 @@ type Store struct {
 
 // OpenStore opens dir/findings and dir/decisions.
 func OpenStore(dir string, cat *domain.Catalog, retention time.Duration) (*Store, error) {
-	o := Options{Retention: retention}
+	return openStore(dir, cat, Options{Retention: retention})
+}
+
+// OpenReader opens an existing store for queries only (Options.ReadOnly):
+// it changes nothing on disk, so it is safe while a guard or worker writes
+// the store (B398).
+func OpenReader(dir string, cat *domain.Catalog) (*Store, error) {
+	return openStore(dir, cat, Options{ReadOnly: true})
+}
+
+func openStore(dir string, cat *domain.Catalog, o Options) (*Store, error) {
 	f, err := Open(filepath.Join(dir, "findings"), app.FindingFields(cat), o)
 	if err != nil {
 		return nil, err
