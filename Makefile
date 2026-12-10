@@ -123,10 +123,9 @@ sdk-check:
 # generate regenerates every derived file (Go stubs, deepcopy, CRDs, Scan API clients).
 generate: proto crds sdk
 
-# Rego unit tests and the rule-coverage ratchet: the share of the bundle's
-# policy lines the tests evaluate (`cigua policy test --threshold`, counted
-# like `opa test --coverage` but without the test files). Raise POLICY_COVER
-# as coverage grows; never lower it.
+# Rego unit tests and the rule-coverage ratchet (`cigua policy test
+# --threshold`, docs/bench.md). Raise POLICY_COVER as coverage grows; never
+# lower it.
 POLICY_COVER ?= 94
 policy-test:
 	$(GO) run ./cmd/cigua policy test --threshold $(POLICY_COVER)
@@ -178,10 +177,8 @@ fuzz-gate:
 bench-gate: build
 	hack/bench/ci-gate.sh
 
-# Performance gate for gRPC detector plugins and the guard's own overhead
-# (B296): the plugin runtime and a guarded chat request against a no-op
-# loopback detector, each as a ratio to a bare gRPC call in the same run, so
-# runner speed cannot fail it (hack/perfgate).
+# Performance gate for gRPC detector plugins and the guard's own overhead,
+# as ratios to a bare gRPC call in the same run (hack/perfgate, docs/bench.md).
 perf-gate:
 	$(GO) run ./hack/perfgate
 

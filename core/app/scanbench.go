@@ -144,7 +144,7 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 		sc.Detections = append(sc.Detections, *d)
 	}
 	sort.Slice(sc.Detections, func(i, j int) bool { return sc.Detections[i].ID < sc.Detections[j].ID })
-	sc.P50, sc.P95, sc.P99 = percentile(lat, 50), percentile(lat, 95), percentile(lat, 99)
+	sc.P50, sc.P95, sc.P99 = Percentile(lat, 50), Percentile(lat, 95), Percentile(lat, 99)
 	if uc.Store != nil {
 		if err := uc.Store.Put(ctx, sc); err != nil {
 			return sc, err

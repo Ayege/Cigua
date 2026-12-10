@@ -90,15 +90,15 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 	c := rep.Coverage
 	if *perFile {
 		for _, f := range c.Files {
-			fmt.Fprintf(env.Out, "%6.2f%% %s (%d of %d lines)\n", f.Percent, f.File, f.Covered, f.Total())
+			fmt.Fprintf(env.Out, "%6.2f%% %s (%d of %d lines)\n", f.Percent(), f.File, f.Covered, f.Total())
 		}
 	}
-	fmt.Fprintf(env.Out, "coverage: %.2f%% of policy lines (%d of %d)\n", c.Percent, c.Covered, c.Total())
+	fmt.Fprintf(env.Out, "coverage: %.2f%% of policy lines (%d of %d)\n", c.Percent(), c.Covered, c.Total())
 	if failed > 0 {
 		return 1
 	}
-	if c.Percent < *threshold {
-		fmt.Fprintf(env.Err, "policy test: coverage %.2f%% is below the threshold %g%%\n", c.Percent, *threshold)
+	if c.Percent() < *threshold {
+		fmt.Fprintf(env.Err, "policy test: coverage %.2f%% is below the threshold %g%%\n", c.Percent(), *threshold)
 		return 1
 	}
 	return 0

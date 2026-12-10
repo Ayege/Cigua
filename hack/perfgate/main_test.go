@@ -11,38 +11,6 @@ import (
 	"time"
 )
 
-func ms(xs ...int) []time.Duration {
-	out := make([]time.Duration, len(xs))
-	for i, x := range xs {
-		out[i] = time.Duration(x) * time.Millisecond
-	}
-	return out
-}
-
-func TestPercentile(t *testing.T) {
-	hundred := make([]int, 100)
-	for i := range hundred {
-		hundred[i] = 100 - i // unsorted on purpose
-	}
-	for _, tc := range []struct {
-		name string
-		lat  []time.Duration
-		p    int
-		want time.Duration
-	}{
-		{"p50 of 1..100", ms(hundred...), 50, 50 * time.Millisecond},
-		{"p95 of 1..100", ms(hundred...), 95, 95 * time.Millisecond},
-		{"p95 of one", ms(7), 95, 7 * time.Millisecond},
-		{"p95 of 20 is the 19th", ms(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), 95, 19 * time.Millisecond},
-		{"p0 is the least", ms(3, 1, 2), 0, 1 * time.Millisecond},
-		{"none", nil, 95, 0},
-	} {
-		if got := percentile(tc.lat, tc.p); got != tc.want {
-			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestMedian(t *testing.T) {
 	for _, tc := range []struct {
 		xs   []float64
@@ -62,7 +30,7 @@ func TestSummarize(t *testing.T) {
 	add := func(round int, workload string, callers int, p95 int) {
 		samples = append(samples, sample{round: round, workload: workload, callers: callers, p50: time.Duration(p95/2) * time.Millisecond, p95: time.Duration(p95) * time.Millisecond})
 	}
-	// The machine is twice as slow in round 1, and round 2 has a noisy guard.
+	// The machine is twice as slow in round 1, and round 0 has a noisy guard.
 	for r, scale := range []int{1, 2, 1} {
 		for _, n := range []int{8, 1} {
 			add(r, engine, n, 10*scale*n)

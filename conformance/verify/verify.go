@@ -17,6 +17,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/conformance/fixtures"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -76,15 +77,6 @@ func (r *Report) add(name string, pass bool, detail string, args ...any) {
 
 func (r *Report) warn(name, detail string, args ...any) {
 	r.Checks = append(r.Checks, Check{Name: name, Warn: true, Detail: fmt.Sprintf(detail, args...)})
-}
-
-// p95 returns the 95th percentile of lat (sorted in place); 0 when empty.
-func p95(lat []time.Duration) time.Duration {
-	if len(lat) == 0 {
-		return 0
-	}
-	slices.Sort(lat)
-	return lat[(len(lat)*95+99)/100-1]
 }
 
 // Options tune verification.
@@ -258,7 +250,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 	if len(lat) == 0 {
 		add("latency.p95", false, "no successful calls")
 	} else {
-		r.P95 = p95(lat)
+		r.P95 = app.Percentile(lat, 95)
 		add("latency.p95", r.P95 <= o.Budget, "p95 %v (budget %v)", r.P95.Round(time.Microsecond), o.Budget)
 	}
 	return r, nil
