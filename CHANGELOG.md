@@ -5,6 +5,30 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (CI and test tooling, 2026-12-10)
+
+- CI runs the TypeScript Scan API client tests on Node 18 and 26 and the
+  Python SDK tests on Python 3.10 and 3.15. `npm test` names its test files,
+  because Node 22 and 24 rejected the directory form, and
+  `package-lock.json` pins TypeScript (B132).
+- `cigua policy test` reports Rego rule coverage over policy files only,
+  with `--coverage` per file and `--threshold`. `make policy-test` fails
+  below `POLICY_COVER` (94; measured 94.4%), and CI runs it. **Upgrade note
+  (Go embedders):** the opa adapter's `Test` returns a `TestReport` (B295).
+- The core coverage floor rises from 88% to 92% (measured 92.6%), backed by
+  new core/app tests and the `fakes.PrunedApprovals` and `fakes.Grants`
+  fakes. **Upgrade note:** `make coverage` fails below 92% for core (B254).
+- New `make perf-gate` (`hack/perfgate`, run in CI) holds the plugin
+  runtime under 3x and a guarded chat request under 25x of a bare loopback
+  gRPC call's p95, measured in the same run, median of 15 rounds (T226)
+  (B296).
+- The scanner Bench corpus adds PowerShell `-EncodedCommand`, `npm exec` and
+  tokenizer `chat_template` escape cases with hard negatives (suite
+  2026-12-10), and the scanner scorecard is refreshed (B332).
+- One nearest-rank percentile, `core/app.Percentile`, serves Bench, the
+  conformance kit and the perf gate. The guide tests pass on macOS (a
+  trailing slash in `$TMPDIR`).
+
 ### Fixed (operator optional watches, 2026-12-10)
 
 - The operator no longer stops on a cluster without Kyverno. It watched the
