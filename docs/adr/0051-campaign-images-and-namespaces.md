@@ -154,6 +154,19 @@ retried at the next reconcile instead of leaving the operator without the
 watch until it restarts. Kyverno's policies are watched the same way
 ([ADR-0005](0005-kyverno-imagevalidatingpolicy.md) amendment, B359).
 
+## Amendment (2026-12-10): Argo removed while the operator runs
+
+After the Argo CRDs are removed the RESTMapper still maps Workflow and
+CronWorkflow, so the API server answers NotFound instead of the no-match
+error the reconciler reported as `ArgoNotInstalled`: the create and the
+list of runs failed as plain errors, retried with back-off, and the
+campaign never said why (B385). A create in the campaign's own namespace
+and a list find no resource only when the kind is not served, so the
+reconciler now turns those NotFound answers into `ArgoNotInstalled`, as the
+ScanPolicy reconciler does for Kyverno (one helper, `notFoundAsNoMatch`).
+A get that finds nothing still means the object is gone: a started one-shot
+run is then `RunLost`, which is what happened to it.
+
 ## Alternatives considered
 
 - **Allow only the chart's image:** this is the default, but a fixed rule
