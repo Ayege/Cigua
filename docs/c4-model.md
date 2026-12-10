@@ -897,11 +897,9 @@ flowchart LR
 | `QuarantineReconciler` | `AgentQuarantine` in the policy namespaces, Pods in every namespace | Patches the quarantined label and annotation on agent pods matched by SPIFFE id; Events; requeues at `until` | — |
 | `InventoryLoop` | Timer (`--inventory-interval`) | `AIAsset` CRs from Deployments, StatefulSets, Services, ServiceAccounts, Namespaces, Ingresses, ClusterRoleBindings, KServe InferenceServices and Cigua policies; PolicyReports from `cigua.posture` | — |
 
-Watches on kinds of optional CRDs (Kyverno's `ImageValidatingPolicy`, Argo
-`Workflow`) are never set up with the controller: controller-runtime waits
-for every watch to sync at start and stops the manager when one cannot
-(B359). A reconcile adds them to the running controller through
-`optionalWatch` once the API server serves the kind (B358).
+The watches on Kyverno and Argo kinds start from a reconcile once the API
+server serves them (`optionalWatch`, [ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)
+amendment, B358, B359).
 
 CRDs (`deploy/helm/cigua/crds/`, `cigua.dev/v1beta1` stored, `v1alpha1`
 deprecated and still served, [ADR-0038](adr/0038-api-versions-and-compatibility.md)):

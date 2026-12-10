@@ -249,39 +249,28 @@ func (c *servedInformers) has(kind schema.GroupVersionKind) bool {
 // its own goroutine.
 type lockedInformer struct {
 	*controllertest.FakeInformer
-	mu         sync.Mutex
-	registered bool
+	mu sync.Mutex
 }
 
 func (i *lockedInformer) AddEventHandlerWithOptions(h toolscache.ResourceEventHandler, o toolscache.HandlerOptions) (toolscache.ResourceEventHandlerRegistration, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	i.registered = true
 	return i.FakeInformer.AddEventHandlerWithOptions(h, o)
 }
 
-// add delivers obj as added, once a watch has registered its handler.
+// add delivers obj as added to the handlers registered so far (none before
+// a watch starts).
 func (i *lockedInformer) add(obj client.Object) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.registered {
-		i.Add(obj)
-	}
+	i.Add(obj)
 }
 
-// update delivers obj as updated, once a watch has registered its handler.
+// update delivers obj as updated, as add does.
 func (i *lockedInformer) update(obj client.Object) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.registered {
-		i.Update(obj, obj)
-	}
-}
-
-// Start runs until ctx ends, as a real cache does.
-func (c *servedInformers) Start(ctx context.Context) error {
-	<-ctx.Done()
-	return nil
+	i.Update(obj, obj)
 }
 
 // notServed answers every request of the client for a kind of group the

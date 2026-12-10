@@ -14,7 +14,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -282,10 +281,7 @@ func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) []do
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(isvcGVK)
 	if err := k.Client.List(ctx, list); err != nil {
-		if meta.IsNoMatchError(err) {
-			return nil
-		}
-		return nil
+		return nil // KServe not installed (no match) or unreadable: best effort, as the lists in Discover
 	}
 	var out []domain.Asset
 	for _, is := range list.Items {

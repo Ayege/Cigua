@@ -30,7 +30,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -506,10 +505,7 @@ func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := mgr.Add(runs); err != nil {
 		return err
 	}
-	wf := &unstructured.Unstructured{}
-	wf.SetGroupVersionKind(argo.WorkflowGVK)
-	r.runs = watchWhenServed(mgr, c, argo.WorkflowGVK,
-		source.Kind[client.Object](runs, wf, handler.EnqueueRequestsFromMapFunc(campaignOfRun), runPhaseChanged))
+	r.runs = watchWhenServed(mgr, c, runs, argo.WorkflowGVK, handler.EnqueueRequestsFromMapFunc(campaignOfRun), runPhaseChanged)
 	return nil
 }
 
