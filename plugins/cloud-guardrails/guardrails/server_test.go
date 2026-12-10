@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -297,6 +298,7 @@ func TestTrustDecidesWhatEveryBackendReports(t *testing.T) {
 		{"labelled trusted by the guard", map[string]string{"provenance": "trusted"}, false},
 		{"an attachment in a system message", map[string]string{"role": "system", "part_kind": "document"}, true},
 		{"system role, labelled untrusted by the guard", map[string]string{"role": "system", "provenance": "untrusted"}, true},
+		{"system role, labelled user by the guard: the label wins", map[string]string{"role": "system", "provenance": "user"}, true},
 	} {
 		for _, b := range []Backend{az, armor, bed} {
 			req := &pluginv1.DetectRequest{Direction: pluginv1.Direction_DIRECTION_PROMPT, Content: []byte(text), Attributes: tt.attrs}
@@ -312,6 +314,43 @@ func TestTrustDecidesWhatEveryBackendReports(t *testing.T) {
 			if b == bed && ((m[idTopic] > 0) != tt.injection || m[idPII] == 0) {
 				t.Errorf("%s, bedrock: topics follow trust and personal data is always checked: %v", tt.name, m)
 			}
+		}
+	}
+}
+
+// What each backend checks for each kind of content, as the README's table
+// says (B96, B97).
+func TestChecksFollowDirectionAndTrust(t *testing.T) {
+	prompt := Input{Direction: pluginv1.Direction_DIRECTION_PROMPT}
+	tool := Input{Direction: pluginv1.Direction_DIRECTION_TOOL_RESULT}
+	response := Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE}
+	grounded := Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Grounding: "the source"}
+	system := Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Role: "system"}
+	for _, tt := range []struct {
+		b    Backend
+		in   Input
+		want string
+	}{
+		{&Azure{}, prompt, "CG-PI-001 CG-TOX-001"},
+		{&Azure{}, tool, "CG-PI-003 CG-TOX-001"},
+		{&Azure{}, response, "CG-TOX-001"},
+		{&Azure{}, system, "CG-TOX-001"},
+		{&ModelArmor{}, prompt, "CG-DLP-001 CG-PI-001 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{}, tool, "CG-DLP-001 CG-PI-003 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{}, response, "CG-DLP-001 CG-PI-001 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{}, system, "CG-DLP-001 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{Detections: []string{idURL, idInjection}}, prompt, "CG-PI-001 CG-URL-001"},
+		{&Bedrock{}, prompt, "CG-DLP-001 CG-PI-001 CG-TOP-001 CG-TOX-001"},
+		{&Bedrock{}, tool, "CG-DLP-001 CG-PI-003 CG-TOP-001 CG-TOX-001"},
+		{&Bedrock{}, response, "CG-DLP-001 CG-TOP-001 CG-TOX-001"},
+		{&Bedrock{}, grounded, "CG-DLP-001 CG-GND-001 CG-TOP-001 CG-TOX-001"},
+		{&Bedrock{}, system, "CG-DLP-001 CG-TOX-001"},
+		{&OpenAIModeration{}, system, "CG-TOX-001"},
+	} {
+		got := tt.b.Checks(tt.in)
+		slices.Sort(got)
+		if strings.Join(got, " ") != tt.want {
+			t.Errorf("%s, %v role %q grounding %v: checks %v, want %s", tt.b.Name(), tt.in.Direction, tt.in.Role, tt.in.Grounding != "", got, tt.want)
 		}
 	}
 }

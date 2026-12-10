@@ -22,6 +22,7 @@ import (
 	"time"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/internal/commalist"
 )
 
 // Version is the plugin version.
@@ -44,10 +45,10 @@ type Input struct {
 	Text      string
 	Grounding string
 	// Role is the guard's "role" attribute: "system" marks trusted
-	// instructions. PartKind is its "part_kind": set for text extracted
-	// from an attachment (image, audio, document, file). Provenance is the
-	// label the guard gave the content ("provenance" attribute, ADR-0016):
-	// trusted, user, model or untrusted.
+	// instructions when there is no provenance label. PartKind is its
+	// "part_kind": set for text extracted from an attachment (image, audio,
+	// document, file). Provenance is the label the guard gave the content
+	// ("provenance" attribute, ADR-0016): trusted, user, model or untrusted.
 	Role, PartKind, Provenance string
 }
 
@@ -63,7 +64,7 @@ func (in Input) untrusted() bool {
 // (B97), as the guard labels it; a caller that sends no label is read by
 // its role.
 func (in Input) trusted() bool {
-	return !in.untrusted() && (in.Provenance == "trusted" || in.Role == "system")
+	return !in.untrusted() && (in.Provenance == "trusted" || in.Provenance == "" && in.Role == "system")
 }
 
 // Backend is one cloud guardrail service.
@@ -81,15 +82,73 @@ type Backend interface {
 	Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error)
 }
 
-// within returns the ids that are also in allowed, in their order.
-func within(ids, allowed []string) []string {
+// scope is the content a backend's check for an id applies to (B96, B97).
+type scope uint8
+
+const (
+	// anyContent: every direction, trusted or not.
+	anyContent scope = iota
+	// notTrusted: not system instructions, which read like an attack to an
+	// injection filter and name the topics they forbid.
+	notTrusted
+	// sentNotTrusted: as notTrusted, and only what is sent to the model,
+	// for a filter that reads input only.
+	sentNotTrusted
+	// groundedReply: a response with a grounding source.
+	groundedReply
+)
+
+// applies reports whether a check of id with scope s applies to in. Of the
+// two injection ids only the one for the content's direction does.
+func (s scope) applies(id string, in Input) bool {
+	if (id == idInjection || id == idIndirect) && id != injectionID(in.Direction) {
+		return false
+	}
+	switch s {
+	case notTrusted:
+		return !in.trusted()
+	case sentNotTrusted:
+		return !in.trusted() && !isOutput(in.Direction)
+	case groundedReply:
+		return isOutput(in.Direction) && in.Grounding != ""
+	}
+	return true
+}
+
+// mapping is a backend's catalog ids, each with the content its check
+// applies to: IDs and Checks both come from it.
+type mapping []struct {
+	id    string
+	scope scope
+}
+
+// ids lists the mapped ids the operator configured (all of them when the
+// list is empty).
+func (m mapping) ids(configured []string) []string {
 	var out []string
-	for _, id := range ids {
-		if slices.Contains(allowed, id) {
-			out = append(out, id)
+	for _, c := range m {
+		if listed(configured, c.id) {
+			out = append(out, c.id)
 		}
 	}
 	return out
+}
+
+// checks lists those of m.ids(configured) that apply to in.
+func (m mapping) checks(configured []string, in Input) []string {
+	var out []string
+	for _, c := range m {
+		if listed(configured, c.id) && c.scope.applies(c.id, in) {
+			out = append(out, c.id)
+		}
+	}
+	return out
+}
+
+// listed reports whether the operator's list names id; an empty list names
+// every id.
+func listed(configured []string, id string) bool {
+	return len(configured) == 0 || slices.Contains(configured, id)
 }
 
 // Server implements cigua.plugin.v1.Detector over the enabled backends.
@@ -148,11 +207,12 @@ type outcome struct {
 func (o *outcome) keepApplicable() {
 	var kept []*pluginv1.Detection
 	var stray []string
+	declared := o.b.IDs()
 	for _, d := range o.dets {
 		switch {
 		case slices.Contains(o.checks, d.DetectionId):
 			kept = append(kept, d)
-		case !slices.Contains(o.b.IDs(), d.DetectionId):
+		case !slices.Contains(declared, d.DetectionId):
 			stray = append(stray, d.DetectionId)
 		}
 	}
@@ -379,28 +439,15 @@ func secret(getenv func(string) string, name string) (string, error) {
 
 // configuredDetections reads the ids an operator lists in the variable name
 // (comma separated): what the cloud-side configuration checks. Each must be
-// one of can, the ids the backend maps. Unset is nil: all of them.
-func configuredDetections(getenv func(string) string, name string, can []string) ([]string, error) {
-	var out []string
-	for _, id := range strings.Split(getenv(name), ",") {
-		switch id = strings.TrimSpace(id); {
-		case id == "":
-		case !slices.Contains(can, id):
+// one m maps. Unset is nil: all of them.
+func configuredDetections(getenv func(string) string, name string, m mapping) ([]string, error) {
+	list, can := commalist.Split(getenv(name)), m.ids(nil)
+	for _, id := range list {
+		if !slices.Contains(can, id) {
 			return nil, fmt.Errorf("%s: %q is not an id this backend maps (%s)", name, id, strings.Join(can, ", "))
-		default:
-			out = append(out, id)
 		}
 	}
-	return out, nil
-}
-
-// configured is the backend's ids as the operator configured them: all it
-// maps when the list is empty.
-func configured(all, list []string) []string {
-	if len(list) == 0 {
-		return all
-	}
-	return within(all, list)
+	return list, nil
 }
 
 // FromEnv builds the backends CIGUA_CLOUD_GUARDRAILS names (comma
@@ -408,14 +455,12 @@ func configured(all, list []string) []string {
 // default; a named backend without its configuration is an error.
 func FromEnv(getenv func(string) string) ([]Backend, error) {
 	var out []Backend
-	for _, name := range strings.Split(getenv("CIGUA_CLOUD_GUARDRAILS"), ",") {
+	for _, name := range commalist.Split(getenv("CIGUA_CLOUD_GUARDRAILS")) {
 		var (
 			b   Backend
 			err error
 		)
-		switch strings.TrimSpace(name) {
-		case "":
-			continue
+		switch name {
 		case "bedrock":
 			b, err = bedrockFromEnv(getenv)
 		case "azure":

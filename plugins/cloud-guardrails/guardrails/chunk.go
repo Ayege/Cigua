@@ -75,9 +75,9 @@ func capped(text string, size int) ([]string, error) {
 // check is one request to a service: what it found, or why it failed.
 type check func(context.Context) ([]*pluginv1.Detection, error)
 
-// perChunk is a check per request function and chunk of text (capped at
-// size characters).
-func perChunk(text string, size int, requests ...func(ctx context.Context, part string) ([]*pluginv1.Detection, error)) ([]check, error) {
+// perChunk runs each request on each chunk of text (capped, at most size
+// characters each) and collects what they found.
+func perChunk(ctx context.Context, text string, size int, requests ...func(ctx context.Context, part string) ([]*pluginv1.Detection, error)) ([]*pluginv1.Detection, error) {
 	parts, err := capped(text, size)
 	if err != nil {
 		return nil, err
@@ -88,47 +88,15 @@ func perChunk(text string, size int, requests ...func(ctx context.Context, part 
 			calls = append(calls, func(ctx context.Context) ([]*pluginv1.Detection, error) { return request(ctx, part) })
 		}
 	}
-	return calls, nil
+	return collect(ctx, calls)
 }
 
-// collect runs the checks a bounded number at a time and returns what they
+// collect runs the checks, a bounded number at a time, and returns what they
 // found together: each id and message once, at its highest score, so
-// overlapping chunks do not repeat a finding. What was found is kept when a
-// check fails; the error names the first failure.
+// overlapping chunks do not repeat a finding. One failing does not stop the
+// others, and what was found is kept; the error names the first failure.
 func collect(ctx context.Context, calls []check) ([]*pluginv1.Detection, error) {
-	var (
-		mu    sync.Mutex
-		found = map[[2]string]*pluginv1.Detection{}
-	)
-	run := make([]func(context.Context) error, len(calls))
-	for i, call := range calls {
-		run[i] = func(ctx context.Context) error {
-			dets, err := call(ctx)
-			mu.Lock()
-			defer mu.Unlock()
-			for _, d := range dets {
-				key := [2]string{d.DetectionId, d.Message}
-				if f, ok := found[key]; !ok || d.Score > f.Score {
-					found[key] = d
-				}
-			}
-			return err
-		}
-	}
-	err := fanOut(ctx, run)
-	var out []*pluginv1.Detection
-	for _, d := range found {
-		out = append(out, d)
-	}
-	slices.SortFunc(out, func(a, b *pluginv1.Detection) int {
-		return cmp.Or(cmp.Compare(a.DetectionId, b.DetectionId), cmp.Compare(a.Message, b.Message))
-	})
-	return out, err
-}
-
-// fanOut runs the calls with bounded concurrency. One failing does not stop
-// the others, so what they find is kept; the error names the first failure.
-func fanOut(ctx context.Context, calls []func(context.Context) error) error {
+	found := make([][]*pluginv1.Detection, len(calls))
 	errs := make([]error, len(calls))
 	sem := make(chan struct{}, parallelCalls)
 	var wg sync.WaitGroup
@@ -139,13 +107,20 @@ func fanOut(ctx context.Context, calls []func(context.Context) error) error {
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
-				errs[i] = call(ctx)
+				found[i], errs[i] = call(ctx)
 			case <-ctx.Done():
 				errs[i] = ctx.Err()
 			}
 		}()
 	}
 	wg.Wait()
+	out := slices.Concat(found...)
+	slices.SortFunc(out, func(a, b *pluginv1.Detection) int {
+		return cmp.Or(cmp.Compare(a.DetectionId, b.DetectionId), cmp.Compare(a.Message, b.Message), cmp.Compare(b.Score, a.Score))
+	})
+	out = slices.CompactFunc(out, func(a, b *pluginv1.Detection) bool {
+		return a.DetectionId == b.DetectionId && a.Message == b.Message
+	})
 	failed := 0
 	var first error
 	for _, err := range errs {
@@ -157,7 +132,7 @@ func fanOut(ctx context.Context, calls []func(context.Context) error) error {
 		}
 	}
 	if failed == 0 {
-		return nil
+		return out, nil
 	}
-	return fmt.Errorf("%d of %d requests failed, first: %w", failed, len(calls), first)
+	return out, fmt.Errorf("%d of %d requests failed, first: %w", failed, len(calls), first)
 }
