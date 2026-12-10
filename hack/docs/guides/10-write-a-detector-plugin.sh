@@ -9,14 +9,7 @@ command -v uv >/dev/null || { echo "SKIP $GUIDE: uv not installed"; pass; exit 0
 P="$WORK/p"; mkdir -p "$P/tests" "$P/config"
 MD=docs/guides/10-write-a-detector-plugin.md
 # heredoc FILE: body of `cat > /tmp/cigua-plugin/FILE <<...` in the guide.
-heredoc() {
-  python3 - "$MD" "$1" <<'PY'
-import re, sys
-md, name = open(sys.argv[1]).read(), sys.argv[2]
-m = re.search(r"cat > /tmp/cigua-plugin/" + re.escape(name) + r" <<'?EOF'?\n(.*?)\nEOF\n", md, re.S)
-sys.stdout.write(m.group(1) + "\n")
-PY
-}
+heredoc() { guide_heredoc "$MD" "/tmp/cigua-plugin/$1"; }
 PLUG=127.0.0.1:18680 G=127.0.0.1:18681 U=127.0.0.1:18682
 
 step "1. create the project"
@@ -51,11 +44,7 @@ contains "RESULT: FAIL"
 
 step "4. fix it and check again"
 # The guide's patch script, run verbatim against the plugin directory.
-python3 - "$MD" > "$WORK/patch.py" <<'PY'
-import re, sys
-md = open(sys.argv[1]).read()
-print(re.search(r"cd /tmp/cigua-plugin\npython3 - <<'EOF'\n(.*?)\nEOF\n", md, re.S).group(1))
-PY
+guide_block "$MD" "python3 -" > "$WORK/patch.py"
 (cd "$P" && python3 "$WORK/patch.py")
 run_expect 0 grep -A1 'AKIA + 16' "$P/detector.py"
 contains 'TOKEN = re.compile(rb"\bacme_(?:live|test)_[A-Za-z0-9]{32}\b|\bAKIA[0-9A-Z]{16}\b")'

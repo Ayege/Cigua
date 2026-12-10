@@ -13,7 +13,8 @@
   plaintext otherwise, which the guard accepts on loopback and Unix sockets
   only. The files are read again on every handshake. It imports only
   `adapters/outbound/credentials/mtls` (standard library and `core/domain`),
-  so a plugin with its own module stays small.
+  so a plugin with its own module stays small. Walkthrough:
+  [guide 14](../../docs/guides/14-write-a-go-detector-plugin.md).
 
 ```go
 opts, mode, err := pluginserve.Options(os.Getenv)

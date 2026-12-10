@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Tests docs/guides/18-cut-a-release.md. A release cannot run here, so this
+# runs the chart rehearsal from step 2 (helm; skipped when it is not
+# installed) and checks that the workflow, goreleaser config, installer and
+# chart still say what the guide says they do.
+source "$(dirname "$0")/lib.sh"
+
+MD=docs/guides/18-cut-a-release.md
+R=.github/workflows/release.yml
+
+step "2. rehearse the chart half"
+if command -v helm >/dev/null; then
+  guide_heredoc "$MD" /tmp/values-digests.yaml >"$WORK/values-digests.yaml"
+  # the guide's own command line, reading the copy in $WORK
+  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml |' "$MD")"
+  [ -n "$CMD" ] || fail "no helm template line in the guide"
+  run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
+  contains "image: ghcr.io/ayege/cigua@sha256:1111"
+  contains "image: ghcr.io/ayege/cigua-worker@sha256:2222"
+  contains "image: ghcr.io/ayege/cigua-coraza@sha256:3333"
+  lacks "image: ghcr.io/ayege/cigua:"
+
+  # A known gap the guide lists. Once the release pins the extractors this
+  # fails: drop the gap from "What is not checked yet" and this check.
+  step "an extractor is not pinned by the release"
+  run_expect 1 helm template cigua deploy/helm/cigua -f "$WORK/values-digests.yaml" --set extractors.doc-extractor.enabled=true
+  contains "image.requireDigest is set but ghcr.io/ayege/cigua-doc-extractor has no digest"
+else
+  echo "skip: helm not installed"
+fi
+
+step "3. the version the python-sdk job checks"
+cites $R '[ "v$v" = "$TAG" ] || { echo "tag $TAG but sdk/python version $v'
+cites sdk/python/pyproject.toml 'version = "'
+cites deploy/helm/cigua/templates/_helpers.tpl '$img.tag | default $root.Chart.AppVersion'
+cites .goreleaser.yaml '{{.Version}}'
+
+step "4. the jobs the tag starts"
+cites $R 'tags: ["v*"]'
+for job in binaries images chart-values python-sdk; do cites $R "  $job:"; done
+for img in cigua-worker cigua-coraza cigua-cloud-guardrails; do cites $R "{name: $img,"; done
+cites $R 'image: {digest: "$(cat cigua.digest)", requireDigest: true}'
+cites $R 'worker: {image: {digest: "$(cat cigua-worker.digest)"}}'
+cites $R 'coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}'
+cites $R 'environment: {name: pypi'
+cites .goreleaser.yaml 'name_template: "cigua_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'
+cites .goreleaser.yaml 'plugins/pickle-scanner/scanner.py'
+cites .goreleaser.yaml 'signature: "${artifact}.sigstore.json"'
+
+step "5. the signer the installer and cosign expect"
+cites actions/install-cigua.sh 'repo=Ayege/Cigua'
+cites actions/install-cigua.sh 'identity="https://github.com/${repo}/.github/workflows/release.yml@refs/tags/v${version}"'
+cites actions/install-cigua.sh 'dest=${CIGUA_BIN:-$PWD/.cigua/bin}'
+cites .github/workflows/compat.yml 'cron: "0 4 * * 1"'
+
+pass

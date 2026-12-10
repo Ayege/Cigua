@@ -108,6 +108,12 @@ nav:
       - guides/09-keep-threat-intel-current.md
   - Contribute:
       - Write a detector plugin: guides/10-write-a-detector-plugin.md
+      - Write a detector plugin in Go: guides/14-write-a-go-detector-plugin.md
+      - Add a detection id: guides/15-add-a-detection-id.md
+      - Write a posture rule: guides/16-write-a-posture-rule.md
+      - Add an LLM provider: guides/17-add-an-llm-provider.md
+      - Cut a release: guides/18-cut-a-release.md
+      - Write an ADR: guides/19-write-an-adr.md
       - How to contribute: https://github.com/Ayege/Cigua/blob/main/CONTRIBUTING.md
   - Reference:
       - Runtime guard: runtime-guard.md

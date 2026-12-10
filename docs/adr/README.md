@@ -1,7 +1,8 @@
 # Architecture decision records
 
 One decision per file, numbered, never deleted. To change a decision, write a
-new ADR that supersedes it and update the old one's status.
+new ADR that supersedes it and update the old one's status. How to write,
+number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 
 | ADR | Title | Status |
 |---|---|---|

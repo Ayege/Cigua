@@ -18,7 +18,7 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` is reported as not inspected (see below). Tests: `test_detector.py` with stub models, which CI runs |
 | `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. Coverage is judged per request from what each backend checks for that content and what the operator lists as configured in the cloud (`CIGUA_BEDROCK_DETECTIONS`, `CIGUA_MODEL_ARMOR_DETECTIONS`, B96). A failed backend that is the only one checking one of its ids leaves that id unchecked: the reply's `checked_ids` leaves it out (B43), and an older guard gets an error when nothing was found, never a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
 
-Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md).
+Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md). A Go Detector in its own module: [guide 14](../docs/guides/14-write-a-go-detector-plugin.md).
 
 `index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`.
 
