@@ -51,15 +51,20 @@ weekly `compat` workflow (Helm upgrade and rollback on kind). A tag on a
 red commit ships the failure, signed.
 
 Then rehearse the chart half of the release. The `chart-values` job writes
-`values-digests.yaml`, which pins three images by digest and turns on
-`image.requireDigest`. Render the chart with the same keys and stand-in
-digests, to check that they still cover every image a default install runs:
+`values-digests.yaml`, which pins every Cigua image of the chart by digest
+and turns on `image.requireDigest`. Render the chart with the same keys and
+stand-in digests, to check that they still cover every image a default
+install runs:
 
 ```sh
 cat > /tmp/values-digests.yaml <<'EOF'
 image: {digest: "sha256:1111", requireDigest: true}
 worker: {image: {digest: "sha256:2222"}}
 coraza: {image: {digest: "sha256:3333"}}
+extractors:
+  doc-extractor: {image: {digest: "sha256:4444"}}
+  ocr-extractor: {image: {digest: "sha256:5555"}}
+  asr-extractor: {image: {digest: "sha256:6666"}}
 EOF
 helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml | grep -oE 'image: .*' | sort -u
 ```
@@ -70,6 +75,19 @@ You should see each image pinned by digest, with no tag:
 image: ghcr.io/ayege/cigua-coraza@sha256:3333
 image: ghcr.io/ayege/cigua-worker@sha256:2222
 image: ghcr.io/ayege/cigua@sha256:1111
+```
+
+The extractor plugins are off by default. Turn them on to check that they
+are pinned too:
+
+```sh
+helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true | grep -oE 'image: .*-extractor.*' | sort -u
+```
+
+```text
+image: ghcr.io/ayege/cigua-asr-extractor@sha256:6666
+image: ghcr.io/ayege/cigua-doc-extractor@sha256:4444
+image: ghcr.io/ayege/cigua-ocr-extractor@sha256:5555
 ```
 
 If a chart change added an image that the job does not pin, `helm` stops
@@ -114,8 +132,8 @@ The tag starts the workflow. Its jobs:
 | Job | What it does |
 |---|---|
 | `binaries` | goreleaser (`.goreleaser.yaml`): builds `cigua` for Linux, macOS and Windows on amd64 and arm64, `cigua-guard` for Linux, and the agent-config scanner; packs the CLI archives `cigua_X.Y.Z_OS_ARCH` with the pickle scanner; writes `checksums.txt`, SBOMs (syft) and a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`); creates the GitHub release. Then a build provenance attestation over every file in `checksums.txt` |
-| `images` | for `cigua`, `cigua-worker`, `cigua-coraza` and `cigua-cloud-guardrails`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:vX.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
-| `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image pinned by digest, and `image.requireDigest: true` |
+| `images` | for `cigua`, `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:vX.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
+| `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
 | `python-sdk` | checks the tag against `sdk/python/pyproject.toml`, builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once) |
 
 Every signature is keyless: the certificate names the workflow
@@ -162,24 +180,12 @@ These are open, and the first release should settle them:
   that the release is cut from a tree whose `install-cigua.sh` matches the
   hash the templates pin (B126; `make actions-test` checks the pins against
   the installer in the same tree only).
-- Only the four images above are published. The other plugin images are
+- Only the seven images above are published. The other plugin images are
   not, and `plugins/index.yaml` has no digest-pinned `image:` lines yet
   (B284). The Helm chart is installed from the repository, not from a chart
   registry, and the TypeScript SDK is not published.
 - Image tags carry the `v` and the chart's default tag does not, as step 5
   says.
-- The extractor images are not built. `values.yaml` says the release
-  builds and digest-pins them, but `release.yml` has no extractor in its
-  `images` matrix, so an extractor turned on next to `values-digests.yaml`
-  fails to install:
-
-  ```sh
-  helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true
-  ```
-
-  ```text
-  Error: execution error at (cigua/templates/extractors.yaml:41:20): image.requireDigest is set but ghcr.io/ayege/cigua-doc-extractor has no digest
-  ```
 
 ## Troubleshooting
 

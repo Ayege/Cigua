@@ -41,6 +41,10 @@ jobs:
           - {name: cigua-worker, target: worker, file: Dockerfile}
           - {name: cigua-coraza, target: "", file: plugins/coraza-detector/Dockerfile}
           - {name: cigua-cloud-guardrails, target: "", file: plugins/cloud-guardrails/Dockerfile}  # Tier D, off by default
+          # Extractor plugins (ADR-0014): off by default in the chart, pinned by chart-values (B403).
+          - {name: cigua-doc-extractor, target: "", file: plugins/doc-extractor/Dockerfile}
+          - {name: cigua-ocr-extractor, target: "", file: plugins/ocr-extractor/Dockerfile}
+          - {name: cigua-asr-extractor, target: "", file: plugins/asr-extractor/Dockerfile}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -92,12 +96,18 @@ jobs:
       - name: Assemble values-digests.yaml
         env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", TAG: "${{ github.ref_name }}", REPO: "${{ github.repository }}"}
         run: |
-          for n in cigua cigua-worker cigua-coraza; do gh release download "$TAG" -R "$REPO" -p "$n.digest"; done
+          for n in cigua cigua-worker cigua-coraza cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do
+            gh release download "$TAG" -R "$REPO" -p "$n.digest"
+          done
           cat > values-digests.yaml <<EOF
           # helm install cigua deploy/helm/cigua -f values-digests.yaml  (release $TAG)
           image: {digest: "$(cat cigua.digest)", requireDigest: true}
           worker: {image: {digest: "$(cat cigua-worker.digest)"}}
           coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}
+          extractors:
+            doc-extractor: {image: {digest: "$(cat cigua-doc-extractor.digest)"}}
+            ocr-extractor: {image: {digest: "$(cat cigua-ocr-extractor.digest)"}}
+            asr-extractor: {image: {digest: "$(cat cigua-asr-extractor.digest)"}}
           EOF
           gh release upload "$TAG" values-digests.yaml -R "$REPO" --clobber
 
