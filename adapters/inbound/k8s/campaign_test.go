@@ -526,10 +526,32 @@ func TestCampaignInDeletionStartsNothing(t *testing.T) {
 	}
 }
 
+// Without the Argo CRDs, or after they were removed while the operator ran
+// (the RESTMapper still maps the kinds and the API server answers NotFound,
+// B385), a campaign reports ArgoNotInstalled and is retried slowly.
 func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
-	for name, c := range map[string]*v1alpha1.RedTeamCampaign{"one-shot": oneShotCampaign("early"), "scheduled": scheduledCampaign("early")} {
-		t.Run(name, func(t *testing.T) {
-			e := newCampaignEnv(t, c, notServed(argo.WorkflowGVK.Group, noMatch))
+	// A run started before Argo went: its Workflow is gone (RunLost), and
+	// listing the runs finds no resource.
+	started := func(name string) *v1alpha1.RedTeamCampaign {
+		c := oneShotCampaign(name)
+		c.Status.Conditions = []metav1.Condition{{Type: "LastRunSucceeded", Status: metav1.ConditionUnknown, Reason: "Running",
+			ObservedGeneration: 1, LastTransitionTime: metav1.Now()}}
+		return c
+	}
+	for _, tc := range []struct {
+		name    string
+		c       func(string) *v1alpha1.RedTeamCampaign
+		answer  func(schema.GroupVersionKind) error
+		lastRun string
+	}{
+		{"one-shot, not installed", oneShotCampaign, noMatch, "Pending"},
+		{"scheduled, not installed", scheduledCampaign, noMatch, "Pending"},
+		{"one-shot, removed after start", oneShotCampaign, removed, "Pending"},
+		{"scheduled, removed after start", scheduledCampaign, removed, "Pending"},
+		{"one-shot run started, removed after start", started, removed, "RunLost"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newCampaignEnv(t, tc.c("early"), notServed(argo.WorkflowGVK.Group, tc.answer))
 			res, err := e.r.Reconcile(context.Background(), ctrl.Request{NamespacedName: e.key})
 			if err != nil {
 				t.Fatalf("missing CRDs are a state to report, not an error to retry: %v", err)
@@ -541,8 +563,8 @@ func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
 				t.Fatalf("requeue slowly until Argo is installed, got %s", res.RequeueAfter)
 			}
 			e.wantNoResult("without Argo")
-			if got := e.condition("LastRunSucceeded"); got.Reason != "Pending" {
-				t.Fatalf("nothing ran, got %+v", got)
+			if got := e.condition("LastRunSucceeded"); got.Reason != tc.lastRun {
+				t.Fatalf("want last run %s, got %+v", tc.lastRun, got)
 			}
 		})
 	}

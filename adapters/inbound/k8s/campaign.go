@@ -179,7 +179,10 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 			setLastRun(c, metav1.ConditionFalse, reasonRunLost, "the workflow was removed before its result was read")
 		}
 	case apierrors.IsNotFound(err):
-		if err := r.Client.Create(ctx, desired); err != nil {
+		// The campaign's namespace exists, so a create that finds no
+		// resource means the Argo CRDs were removed after the RESTMapper
+		// cached the kind (B385).
+		if err := notFoundAsNoMatch(gvk, r.Client.Create(ctx, desired)); err != nil {
 			return ctrl.Result{}, fmt.Errorf("create %s: %w", gvk.Kind, err)
 		}
 	case err != nil:
@@ -227,8 +230,9 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1.RedTeamCampaign) error {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(argo.WorkflowGVK.GroupVersion().WithKind("WorkflowList"))
+	// A list finds no resource only when the CRD was removed (B385).
 	if err := r.Client.List(ctx, list, client.InNamespace(c.Namespace), client.MatchingLabels{argo.CampaignLabel: c.Name}); err != nil {
-		return err
+		return notFoundAsNoMatch(argo.WorkflowGVK, err)
 	}
 	type run struct {
 		finished time.Time
