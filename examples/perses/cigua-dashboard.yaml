@@ -1,4 +1,4 @@
-# Perses dashboard for the Cigua guard metrics: the same six panels and
+# Perses dashboard for the Cigua guard metrics: the same nine panels and
 # PromQL as deploy/grafana/cigua-dashboard.json, which stays the source of
 # truth. UNSUPPORTED EXAMPLE: Perses is a CNCF Sandbox project, so it is not
 # part of the chart or of Cigua's supported surface (ADR-0001 maturity rule,
@@ -131,6 +131,70 @@ spec:
                 spec:
                   query: "sum by (model, route) (rate(cigua_llm_cost_usd_total[1h])) * 3600"
                   seriesNameFormat: "{{model}} {{route}}"
+    flowHitRate:
+      kind: Panel
+      spec:
+        display:
+          name: Flow-control hit rate by mode
+        plugin:
+          kind: TimeSeriesChart
+          spec:
+            legend: {position: bottom, mode: list}
+            yAxis:
+              format: {unit: percent-decimal}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum by (mode) (rate(cigua_flow_checks_total{outcome="hit"}[5m])) / sum by (mode) (rate(cigua_flow_checks_total[5m]))'
+                  seriesNameFormat: "{{mode}}"
+    approvalsPerSession:
+      kind: Panel
+      spec:
+        display:
+          name: Approvals per session (1h)
+        plugin:
+          kind: TimeSeriesChart
+          spec:
+            legend: {position: bottom, mode: list}
+            yAxis:
+              format: {unit: decimal}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "sum(increase(cigua_approvals_requested_total[1h])) / sum(increase(cigua_tool_call_sessions_total[1h]))"
+                  seriesNameFormat: "approvals per session"
+    approvalWait:
+      kind: Panel
+      spec:
+        display:
+          name: Approval wait p50 / p95
+        plugin:
+          kind: TimeSeriesChart
+          spec:
+            legend: {position: bottom, mode: list}
+            yAxis:
+              format: {unit: seconds}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "histogram_quantile(0.5, sum by (le, decision) (rate(cigua_approval_wait_seconds_bucket[1h])))"
+                  seriesNameFormat: "p50 {{decision}}"
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "histogram_quantile(0.95, sum by (le, decision) (rate(cigua_approval_wait_seconds_bucket[1h])))"
+                  seriesNameFormat: "p95 {{decision}}"
   layouts:
     - kind: Grid
       spec:
@@ -141,3 +205,6 @@ spec:
         - {x: 12, y: 8, width: 12, height: 8, content: {"$ref": "#/spec/panels/detectorFailures"}}
         - {x: 0, y: 16, width: 12, height: 8, content: {"$ref": "#/spec/panels/tokens"}}
         - {x: 12, y: 16, width: 12, height: 8, content: {"$ref": "#/spec/panels/cost"}}
+        - {x: 0, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/flowHitRate"}}
+        - {x: 8, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/approvalsPerSession"}}
+        - {x: 16, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/approvalWait"}}

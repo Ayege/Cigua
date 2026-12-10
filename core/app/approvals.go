@@ -77,6 +77,12 @@ type ApproveToolCalls struct {
 	// DecideToolCall turned into a reason ("consume" or "request"). For
 	// metrics.
 	OnStoreError func(op string)
+	// OnRequested, if set, is told of every approval requested (a request
+	// that finds the call's pending approval asks nothing new), and
+	// OnDecided of every decision a human made, with the time the approval
+	// waited for it. For metrics (B248).
+	OnRequested func()
+	OnDecided   func(approved bool, waited time.Duration)
 
 	nextSweep atomic.Int64 // unix nanoseconds
 }
@@ -213,6 +219,9 @@ func (uc *ApproveToolCalls) Request(ctx context.Context, c domain.ToolCall, reas
 		e := callEvent(domain.KindApprovalRequested, c, domain.ActionRequireApproval)
 		e.ApprovalID, e.Reasons = a.ID, []string{reason}
 		uc.Decisions.Record(ctx, e)
+		if uc.OnRequested != nil {
+			uc.OnRequested()
+		}
 	}
 	return a, err
 }
@@ -268,6 +277,9 @@ func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, 
 		e := callEvent(domain.KindApprovalDecided, domain.ToolCall{Agent: a.Agent, Server: a.Server, Tool: a.Tool, Arguments: a.Arguments, Session: a.Session}, action)
 		e.ApprovalID, e.Actor, e.Reasons = a.ID, approver, []string{a.Reason}
 		uc.Decisions.Record(ctx, e)
+		if uc.OnDecided != nil && !a.Created.IsZero() {
+			uc.OnDecided(approve, max(a.Decided.Sub(a.Created), 0))
+		}
 	}
 	return a, err
 }
