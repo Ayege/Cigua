@@ -413,7 +413,7 @@ every change.
 |---|---|
 | **Done** | 0–8: engine, shift-left, admission, runtime guard, agent security, red teaming, posture, console and shipping · 9: Bench, for the reference plugins · 20: compliance evidence |
 | **Mostly done** | 11: vendor integrations, built and tested against fakes; nothing has run against a live vendor account yet (B30, B32, B33) · 15: multimodal; open: the VLM captioner and C2PA · 17: agent credentials and containment; open: the kind e2e with SPIRE, Tetragon and the broker, and shared flow state on a NATS cluster (B301) |
-| **Started** | 10: detector completion · 12: continuous learning · 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy, upgrade and rollback e2e, chaos test, FIPS builds) · 18: detection and response (session assessment) |
+| **Started** | 10: detector completion · 12: continuous learning · 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy, upgrade and rollback e2e, component version matrix, chaos test, FIPS builds) · 18: detection and response (session assessment) |
 | **Planned** | 13: ecosystem adapters · 16, 19, 21, 22: RAG and data security, workforce AI, privacy, fleet ([expansion plan](docs/expansion-plan.md)) |
 
 Two reviews shaped the current code. A black-box test on 2026-12-02 found

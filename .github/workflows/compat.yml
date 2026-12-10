@@ -1,6 +1,7 @@
 # Compatibility matrix (Phase 14, ADR-0038): Helm upgrade from the previous
-# release to this commit, CRD version move and rollback, on Kubernetes N-2..N.
-# Node images are the digests published with kind v0.33.0.
+# release to this commit, CRD version move and rollback, on Kubernetes N-2..N
+# (job upgrade); and each component Cigua works with at N-1 and N (job
+# components, B36). Node images are the digests published with kind v0.33.0.
 name: compat
 on:
   workflow_dispatch:
@@ -33,3 +34,41 @@ jobs:
         env:
           KIND_NODE_IMAGE: ${{ matrix.image }}
           BASE_REF: ${{ inputs.base_ref || (github.event_name == 'pull_request' && github.event.pull_request.base.sha) || '' }}
+  components:
+    # One component at one version (hack/e2e/components.sh). N is the version
+    # the other suites pin (gateway-inputs.sh, phase3-admission.sh, go.mod
+    # for OPA, the Argo release the CronWorkflow was validated on); raise it
+    # with them. Istio has no other suite, and N-1 is the newest patch of the
+    # previous minor. Every version was checked against the upstream release
+    # lists on 2026-12-10. Not on pull requests: ten kind clusters.
+    name: ${{ matrix.component }} ${{ matrix.version }} (${{ matrix.n }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {component: envoy-gateway, n: N-1, version: v1.9.5}
+          - {component: envoy-gateway, n: N, version: v1.10.0}
+          # Charts; kyverno_cosign is the cosign that release's Kyverno
+          # vendors (its go.mod), for the B176 floor check.
+          - {component: kyverno, n: N-1, version: "3.9.2", kyverno_cosign: v3.1.2} # Kyverno v1.19.2
+          - {component: kyverno, n: N, version: "3.10.0", kyverno_cosign: v3.1.3} # Kyverno v1.20.0
+          - {component: argo, n: N-1, version: v4.0.16}
+          - {component: argo, n: N, version: v4.1.7}
+          - {component: istio, n: N-1, version: "1.31.5"}
+          - {component: istio, n: N, version: "1.32.1"}
+          - {component: opa, n: N-1, version: v1.22.4}
+          - {component: opa, n: N, version: v1.23.0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: go install sigs.k8s.io/kind@v0.33.0
+      - run: hack/e2e/components.sh "$COMPONENT" "$VERSION"
+        env:
+          COMPONENT: ${{ matrix.component }}
+          VERSION: ${{ matrix.version }}
+          KYVERNO_COSIGN: ${{ matrix.kyverno_cosign }}

@@ -33,7 +33,10 @@ cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
-EG_VERSION=${EG_VERSION:-v1.10.0}
+# EG_PIN is the version the nightly e2e runs; the compat workflow runs its
+# other versions through hack/e2e/components.sh (B36).
+EG_PIN=v1.10.0
+EG_VERSION=${EG_VERSION:-$EG_PIN}
 CLUSTER=${CLUSTER:-cigua-gwin}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
 CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.11.1}
@@ -348,9 +351,14 @@ install_guard
 apply plain
 forward
 # The client certificate never reaches Envoy, the handshake with the guard
-# fails, and ext_proc fails closed. When this check fails, the issue is
-# fixed in $EG_VERSION: update the note in gateway.yaml.
-check "every request fails closed (500) while the issue is open" yes "$(wait_status 500 && echo yes || echo no)"
+# fails, and ext_proc fails closed. When this check fails on EG_PIN, the
+# issue is fixed there: update the note in gateway.yaml. On another version
+# the result is a note: the issue may not exist there.
+if [ "$EG_VERSION" = "$EG_PIN" ]; then
+  check "every request fails closed (500) while the issue is open" yes "$(wait_status 500 && echo yes || echo no)"
+else
+  echo "  NOTE issue #9726 on $EG_VERSION: $(wait_status 500 && echo present || echo absent)"
+fi
 
 log "2b. Q2: the old route-level RequestHeaderModifier (guard trusts gateway headers)"
 install_guard --set guard.trustGatewayHeaders=true

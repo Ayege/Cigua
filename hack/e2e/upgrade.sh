@@ -27,22 +27,7 @@ cleanup() {
 trap cleanup EXIT
 fail=0
 check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
-# plugins.tls=false: the kind cluster has no cert-manager or csi-driver-spiffe
-# (ADR-0046 decision 1, development opt-out); a base chart without the key
-# ignores it.
-values() { # $1: image tag
-  echo --set image.repository=docker.io/library/cigua --set image.tag="$1" --set image.pullPolicy=Never \
-    --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag="$1" \
-    --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag="$1" \
-    --set plugins.tls=false
-}
-images() { # $1: source dir, $2: tag
-  docker build -q --target cigua -t "cigua:$2" "$1" >/dev/null
-  docker build -q --target worker -t "cigua-worker:$2" "$1" >/dev/null
-  docker build -q -f "$1/plugins/coraza-detector/Dockerfile" -t "cigua-coraza:$2" "$1" >/dev/null
-  for i in cigua cigua-worker cigua-coraza; do kind load docker-image "$i:$2" --name "$CLUSTER" >/dev/null; done
-}
-rolled_out() { for d in $(kubectl -n $NS get deploy -o name); do kubectl -n $NS rollout status "$d" --timeout=180s >/dev/null || return 1; done; }
+. "$ROOT/hack/lib/kind-chart.sh"
 
 log "base release: $BASE_REF"
 git worktree add --detach "$BASE" "$BASE_REF" >/dev/null
@@ -54,19 +39,19 @@ kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --nam
 kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  Kubernetes", v["gitVersion"])'
 
 log "install the base release"
-images "$BASE" base
+chart_images "$BASE" base
 # shellcheck disable=SC2046
-helm install cigua "$BASE/deploy/helm/cigua" -n $NS --create-namespace --wait --timeout 5m $(values base) >/dev/null
+helm install cigua "$BASE/deploy/helm/cigua" -n $NS --create-namespace --wait --timeout 5m $(chart_values base) >/dev/null
 check "base release rolled out" rolled_out
 sed "s|name: default|name: before-upgrade|" "$BASE/examples/profiles/default.yaml" | kubectl -n $NS apply -f - >/dev/null
 check "object created at $OLD" "kubectl -n $NS get securityprofile before-upgrade >/dev/null"
 
 log "upgrade to the working tree"
-images "$ROOT" dev
+chart_images "$ROOT" dev
 # Helm never upgrades CRDs in crds/: apply them first (docs/compatibility.md).
 kubectl apply --server-side --force-conflicts -f deploy/helm/cigua/crds >/dev/null
 # shellcheck disable=SC2046
-helm upgrade cigua deploy/helm/cigua -n $NS --wait --timeout 5m $(values dev) >/dev/null
+helm upgrade cigua deploy/helm/cigua -n $NS --wait --timeout 5m $(chart_values dev) >/dev/null
 check "new release rolled out" rolled_out
 check "CRDs serve v1beta1 (stored) and v1alpha1" \
   "[ \"\$(kubectl get crd securityprofiles.cigua.dev -o jsonpath='{range .spec.versions[*]}{.name}={.storage},{end}')\" = 'v1beta1=true,v1alpha1=false,' ]"
