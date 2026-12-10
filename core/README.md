@@ -4,9 +4,12 @@ The engine, stdlib only (ADR-0003).
 
 - `domain/`: entities and value objects. `errors.go` names the error
   kinds (`ErrInvalid`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`,
-  `ErrExpired`): every refusal of a use case is declared with
-  `Refusal(kind, text)`, so an adapter maps `ErrorKind(err)` once (B314). `CapField` caps a request value
-  before it enters a record (B174), and `Finding`, `DecisionEvent` and
+  `ErrExpired`): every refusal of a use case that answers with one of
+  those statuses is declared with `Refusal(kind, text)`, so an adapter
+  maps `ErrorKind(err)` once (B314). A few have no kind on purpose: the
+  approval cap and denial become tool-call verdicts, and `ErrPlanLimit`
+  (429) and `ErrTooBroad` (422) have statuses no kind covers. `CapField`
+  caps a request value before it enters a record (B174), and `Finding`, `DecisionEvent` and
   `AuditRecord` have `Capped()`, which the core sinks call.
   `DecisionEvent.UntrustedInputs` records the identity and `x-cigua-*`
   headers the guard ignored because they did not come from the

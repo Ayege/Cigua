@@ -103,7 +103,9 @@ a reporter reviewing their own case 409.
   in the domain, not in `core/app`, because the lifecycle errors
   (`domain.ErrApprovalTransition`, `ErrFeedbackTransition`,
   `ErrApprovalExpired`) and `ports.ErrConflict` must wrap them, and those
-  packages may not import `core/app`.
+  packages may not import `core/app`. Errors that never become one of
+  these statuses keep no kind: the approval cap and denial (tool-call
+  verdict reasons), `ErrPlanLimit` (429) and `ErrTooBroad` (422).
 - **One mapping.** `httpapi.refuse` maps the kind: 400, 403, 404, 409 and
   410. An error of no kind is a failure: 503 with `Retry-After`.
 - **Acting on yourself is 403** on every route. The request is well formed
