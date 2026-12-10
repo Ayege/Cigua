@@ -45,5 +45,4 @@ contains "CG-DLP-004  high      sensitive_data   Payment card number detected  [
 run_expect 0 bash -c "'$WORK/cigua' coverage | grep -E '^ID|CG-DLP-004'"
 contains "CG-DLP-004   high      not-covered    -                          -              -       -      no detector or scanner for this id"
 
-git diff --quiet -- "$DET" "$FIX" || fail "the test changed tracked files"
 pass

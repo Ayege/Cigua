@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
 	"github.com/ayege/cigua/hack/internal/genfile"
 )
 
@@ -188,14 +190,17 @@ var (
 
 func TestCRDFields(t *testing.T) {
 	maxLen, one := int64(64), 1.0
-	s := &schema{Required: []string{"rules"}, Properties: map[string]*schema{
-		"rules": {Type: "array", Description: "Rules.", Items: &schema{Type: "object", Properties: map[string]*schema{
-			"id": {Type: "string", MaxLength: &maxLen, Pattern: "^(a|b)$"},
-		}}},
-		"targets": {Type: "object", AdditionalProperties: &schema{Type: "object", Properties: map[string]*schema{
-			"minRecall": {Type: "number", Minimum: &one},
-		}}},
-		"mode": {Type: "string", Enum: []any{"a", "b"}, Default: "a"},
+	s := &schema{Required: []string{"rules"}, Properties: map[string]schema{
+		"rules": {Type: "array", Description: "Rules.", Items: &apiextv1.JSONSchemaPropsOrArray{Schema: &schema{
+			Type: "object", Properties: map[string]schema{
+				"id": {Type: "string", MaxLength: &maxLen, Pattern: "^(a|b)$"},
+			}}}},
+		"targets": {Type: "object", AdditionalProperties: &apiextv1.JSONSchemaPropsOrBool{Allows: true, Schema: &schema{
+			Type: "object", Properties: map[string]schema{
+				"minRecall": {Type: "number", Minimum: &one},
+			}}}},
+		"mode": {Type: "string", Enum: []apiextv1.JSON{{Raw: []byte(`"a"`)}, {Raw: []byte(`"b"`)}},
+			Default: &apiextv1.JSON{Raw: []byte(`"a"`)}},
 	}}
 	var rows [][]string
 	fields("spec", s, &rows)

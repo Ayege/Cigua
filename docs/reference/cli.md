@@ -52,7 +52,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua plugin new`](#cigua-plugin-new) | scaffold a Python Detector plugin (SDK wiring, detector, tests, README) |
 | [`cigua plugin verify`](#cigua-plugin-verify) | run the conformance kit against a Detector plugin |
 | [`cigua policy sign`](#cigua-policy-sign) | sign a policy directory: write bundle.dsse over the digest of every file (ADR-0045) |
-| [`cigua policy test`](#cigua-policy-test) | run Rego unit tests (bundle + --policy-dir) |
+| [`cigua policy test`](#cigua-policy-test) | run Rego unit tests (bundle + --policy-dir) and report rule coverage |
 | [`cigua policy verify`](#cigua-policy-verify) | verify a policy directory against its bundle.dsse and compile it, as the guard loads it |
 | [`cigua posture`](#cigua-posture) | evaluate AI posture rules over the inventory; PolicyReports |
 | [`cigua redteam probes`](#cigua-redteam-probes) | list the attack library (built-in + --probes files) |
@@ -713,11 +713,13 @@ Usage: `cigua policy sign DIR --key signing.key`
 
 ## cigua policy test
 
-run Rego unit tests (bundle + --policy-dir)
+run Rego unit tests (bundle + --policy-dir) and report rule coverage
 
 | Flag | Default | Description |
 |---|---|---|
+| `-coverage` |  | also print the coverage of each policy file |
 | `-policy-dir value` |  | extra directory of .rego files and tests (repeatable) |
+| `-threshold float` |  | fail when the policy lines covered are below this percentage (0 to 100) |
 
 ## cigua policy verify
 

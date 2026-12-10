@@ -467,7 +467,7 @@ contribution is a detector plugin:
 ```sh
 make ci          # CI's gates job: vet, arch-lint, maturity-gate, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
 make lint        # golangci-lint with the depguard layer rules and gosec
-make docs-test   # run every user guide end to end and check its output
+make docs-test   # run every guide end to end and check its output
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) lists every `make` target and the
