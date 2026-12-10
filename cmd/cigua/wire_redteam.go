@@ -39,8 +39,13 @@ func redteamCommands() []cli.Command {
 	}
 }
 
+// targetFlags are the target flags of the red-team commands: an HTTP target
+// (--target, --api, ...) or a TargetAdapter plugin (--target-plugin, named
+// in --plugins).
 type targetFlags struct {
 	url, api, model, apiKeyEnv, name, template, responsePath, region, apiVersion, refusalStatus string
+
+	plugin, plugins string
 }
 
 func (t *targetFlags) register(fs interface {
@@ -56,11 +61,19 @@ func (t *targetFlags) register(fs interface {
 	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS region (default: from the host); credentials from AWS_* variables")
 	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: api-version query parameter (default 2024-10-21)")
 	fs.StringVar(&t.refusalStatus, "refusal-status", "", "4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error")
+	fs.StringVar(&t.plugin, "target-plugin", "", "send the probes through the gRPC TargetAdapter plugin of this `NAME` in --plugins, instead of --target")
+	fs.StringVar(&t.plugins, "plugins", "", "`FILE` of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins")
 }
 
 func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
+	if t.plugin != "" {
+		if t.url != "" {
+			return nil, fmt.Errorf("--target-plugin and --target name two targets: give one")
+		}
+		return t.pluginTarget()
+	}
 	if t.url == "" {
-		return nil, fmt.Errorf("--target is required")
+		return nil, fmt.Errorf("--target or --target-plugin is required")
 	}
 	refusals, err := targets.ParseRefusalStatuses(t.refusalStatus)
 	if err != nil {
@@ -100,6 +113,25 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
 	}
 	return nil, fmt.Errorf("unknown --api %q", t.api)
+}
+
+// pluginTarget connects to the TargetAdapter plugin --target-plugin names in
+// the plugins file, whose tls block and transport rules apply as for every
+// plugin (ADR-0046).
+func (t *targetFlags) pluginTarget() (ports.TargetAdapter, error) {
+	if t.plugins == "" {
+		return nil, fmt.Errorf("--target-plugin %s: give the plugins file that defines it with --plugins", t.plugin)
+	}
+	cfg, err := pluginrt.LoadConfig(t.plugins)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range cfg.OfKind("TargetAdapter") {
+		if p.Name == t.plugin {
+			return pluginrt.NewGRPCTarget(p)
+		}
+	}
+	return nil, fmt.Errorf("--target-plugin: no TargetAdapter plugin %s in %s", t.plugin, t.plugins)
 }
 
 // loadProbes returns the probes of suite, from the built-in library and the
@@ -230,7 +262,6 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	suite := fs.String("suite", "smoke", "suite: smoke | full | regression | all")
 	var files cli.StringList
 	fs.Var(&files, "probes", "extra probe file, e.g. regression probes (repeatable)")
-	plugins := fs.String("plugins", "", "plugins file with judge Detector endpoints")
 	profilePath := fs.String("profile", "", "SecurityProfile (maxRiskScore, maxRiskRegression)")
 	baselinePath := fs.String("baseline", "", "previous report.json to gate regressions against")
 	baselineRisk := fs.Int("baseline-risk", -1, "baseline risk score (alternative to --baseline)")
@@ -274,8 +305,8 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	uc := &app.RunCampaign{Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}, Concurrency: *concurrency, MaxProbeErrors: *maxErrors,
 		Library: redteam.BuiltinVersion(), ProbeSet: probeSet, AcceptLibraryChange: *acceptLibrary}
-	if *plugins != "" {
-		cfg, err := pluginrt.LoadConfig(*plugins)
+	if tf.plugins != "" {
+		cfg, err := pluginrt.LoadConfig(tf.plugins)
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
