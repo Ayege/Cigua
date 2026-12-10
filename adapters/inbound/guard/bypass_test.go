@@ -668,19 +668,26 @@ func TestConstantsInDataAreInspected(t *testing.T) {
 	const key = "AKIAIOSFODNN7EXAMPLE"
 	for name, c := range map[string]struct {
 		path, body, contentType string
-		reply                   bool
+		reply                   Format   // the reply's format; "" for a request
 		skipped                 []string // the envelope's constants, still not inspected
 	}{
-		"MCP structuredContent":           {"/mcp", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}],"structuredContent":{"category":"` + key + `"}}}`, "application/json", true, []string{"2.0"}},
-		"MCP result in an SSE stream":     {"/mcp", "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"structuredContent\":{\"status\":\"" + key + "\"}}}\n\n", "text/event-stream", true, nil},
-		"MCP request id":                  {"/mcp", `{"jsonrpc":"2.0","id":"` + key + `","method":"tools/list"}`, "", false, []string{"2.0", "tools/list"}},
-		"A2A data part":                   {"/a2a", `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"data","data":{"kind":"` + key + `"}}]}}}`, "", false, []string{"2.0", "message/send"}},
-		"Gemini functionResponse":         {"/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"id":"` + key + `"}}}]}]}`, "", false, []string{"user"}},
-		"Chat tool message, JSON content": {"/v1/chat/completions", `{"messages":[{"role":"tool","tool_call_id":"c1","content":[{"type":"text","text":"x","status":"` + key + `"}]}]}`, "", false, []string{"tool", "c1"}},
+		"MCP structuredContent":           {"/mcp", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}],"structuredContent":{"category":"` + key + `"}}}`, "application/json", FormatMCP, []string{"2.0"}},
+		"MCP result in an SSE stream":     {"/mcp", "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"structuredContent\":{\"status\":\"" + key + "\"}}}\n\n", "text/event-stream", FormatMCP, nil},
+		"MCP request id":                  {"/mcp", `{"jsonrpc":"2.0","id":"` + key + `","method":"tools/list"}`, "", "", []string{"2.0", "tools/list"}},
+		"A2A data part":                   {"/a2a", `{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"data","data":{"kind":"` + key + `"}}]}}}`, "", "", []string{"2.0", "message/send"}},
+		"Gemini functionResponse":         {"/v1beta/models/g:generateContent", `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"id":"` + key + `"}}}]}]}`, "", "", []string{"user"}},
+		"Chat tool message, JSON content": {"/v1/chat/completions", `{"messages":[{"role":"tool","tool_call_id":"c1","content":[{"type":"text","text":"x","status":"` + key + `"}]}]}`, "", "", []string{"tool", "c1"}},
+		// An unknown API streamed is read as strictly as the same reply
+		// buffered (B61).
+		"unknown API in an SSE stream": {"/x", "data: {\"status\":\"" + key + "\"}\n\n", "text/event-stream", FormatJSON, nil},
+		// Cohere citation sources hold a tool's output and a document, with
+		// their own fields; the source's own id stays an envelope constant.
+		"Cohere tool output in a streamed citation": {"/v2/chat", "event: citation-start\ndata: {\"type\":\"citation-start\",\"index\":0,\"delta\":{\"message\":{\"citations\":{\"start\":0,\"end\":2,\"text\":\"ok\",\"sources\":[{\"type\":\"tool\",\"id\":\"t1\",\"tool_output\":{\"id\":\"" + key + "\"}}]}}}}\n\n", "text/event-stream", FormatCohere, []string{"citation-start", "t1"}},
+		"Cohere document in a citation":             {"/v2/chat", `{"id":"r1","finish_reason":"COMPLETE","message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"citations":[{"start":0,"end":2,"text":"ok","sources":[{"type":"document","id":"d1","document":{"status":"` + key + `"}}]}]}}`, "application/json", FormatCohere, []string{"r1", "COMPLETE", "d1"}},
 	} {
 		e, rd := newEngine(t)
-		if c.reply {
-			e.Response(context.Background(), Meta{Path: c.path}, FormatMCP, c.contentType, []byte(c.body))
+		if c.reply != "" {
+			e.Response(context.Background(), Meta{Path: c.path}, c.reply, c.contentType, []byte(c.body))
 		} else {
 			e.Request(context.Background(), Meta{Path: c.path}, []byte(c.body))
 		}

@@ -534,8 +534,9 @@ func decodeJSON(body []byte) (any, error) {
 
 // structural keys hold protocol constants, not content, in a provider's
 // envelope. Only a constant (isConstant) under one of them is skipped, so
-// the key cannot hide text, and never in a strict walk (walkOpts.strict),
-// where the keys are a tool's or an agent's own fields (B61).
+// the key cannot hide text, and never in a strict walk (walkOpts.strict) or
+// a format with no envelope (strictFormat), where the keys are a tool's, an
+// agent's or an unknown API's own fields (B61).
 var structuralKeys = map[string]bool{
 	"model": true, "role": true, "type": true, "object": true, "jsonrpc": true, "method": true,
 	"finish_reason": true, "stop_reason": true, "id": true, "tool_call_id": true, "tool_use_id": true,
@@ -547,6 +548,11 @@ var structuralKeys = map[string]bool{
 }
 
 const structuralMax = 64
+
+// strictFormat reports a format with no provider envelope: an unknown JSON
+// API, where no key has a known meaning, so every string is inspected,
+// short structural ones included, buffered or streamed (B61).
+func strictFormat(f Format) bool { return f == FormatJSON }
 
 // isConstant reports whether s under key k is a protocol constant: a short
 // single token (no spaces) under a structural key. Chat templates of
@@ -1281,7 +1287,7 @@ func (p *parsed) requestDoc(doc any) {
 			p.stream = true
 		}
 	}
-	req := walkOpts{request: true, strict: f == FormatJSON}
+	req := walkOpts{request: true, strict: strictFormat(f)}
 	switch f {
 	case FormatMCP, FormatA2A:
 		dir := domain.DirectionToolCall
@@ -1558,21 +1564,25 @@ func (p *parsed) responseDoc(doc any) {
 		}
 	}
 	p.hostedResults(doc)
-	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: p.format == FormatJSON})
+	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: strictFormat(p.format)})
 }
 
-// hostedResultFields are the fields of an OpenAI Responses call item, for
-// a tool the provider runs, that hold what the tool returned.
+// hostedResultFields are the fields that hold what a tool returned, by the
+// type of the object that holds them: an OpenAI Responses call item, for a
+// tool the provider runs, and a Cohere citation source, which repeats a
+// tool's output or a document with their own fields (B61).
 var hostedResultFields = map[string][]string{
 	"mcp_call":              {"output", "error"},
 	"file_search_call":      {"results"},
 	"code_interpreter_call": {"outputs"},
+	"tool":                  {"tool_output"},
+	"document":              {"document"},
 }
 
 // hostedResults labels what provider-run tools returned inside a reply as
 // tool results (B154): Anthropic result blocks (web search and fetch, code
-// execution, MCP), the result fields of Responses call items, and Gemini
-// grounding chunks. The provider already ran the tool, so this cannot stop
+// execution, MCP), the result fields of Responses call items, Cohere
+// citation sources and Gemini grounding chunks. The provider already ran the tool, so this cannot stop
 // that call; labelling its output untrusted holds the later calls that use
 // it (ADR-0016). Claimed and skipped, so the reply walk does not label the
 // same text as the model's.
@@ -2132,7 +2142,9 @@ func (s *stream) fragment(sc *streamCall, fn map[string]any, nameKey, argsKey st
 
 // collect concatenates every unclaimed string by JSON path, so text split
 // over any number of events is inspected as the client will see it. An event
-// that is one JSON string is text at the root path (B149).
+// that is one JSON string is text at the root path (B149). Constants are
+// skipped as in a buffered reply of the format: only in a provider's
+// envelope (B61).
 func (s *stream) collect(v any, path string) {
 	p := s.p
 	switch t := v.(type) {
@@ -2154,7 +2166,7 @@ func (s *stream) collect(v any, path string) {
 				s.collect(t[k], path+"/"+k)
 				continue
 			}
-			if p.isClaimed(claim{ptr, k}) || isConstant(k, val) {
+			if p.isClaimed(claim{ptr, k}) || !strictFormat(p.format) && isConstant(k, val) {
 				continue
 			}
 			s.add(path+"/"+k, val)
