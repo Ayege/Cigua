@@ -29,9 +29,10 @@ else if (v.action !== "allow" && v.action !== "flag") throw new Error("blocked b
 - A redact verdict is not allow: use `redacted`, or block.
 
 ```sh
-npm install      # typescript only (devDependency)
+npm ci           # typescript only (devDependency), pinned in package-lock.json
 npm run check    # type-check
 npm test         # build to dist/, then node --test
 ```
 
-`dist/` and `node_modules/` are not committed.
+CI (`typescript-sdk` in `ci.yml`) runs `npm test` on Node 18, the `engines`
+minimum, and on Node 26. `dist/` and `node_modules/` are not committed.
