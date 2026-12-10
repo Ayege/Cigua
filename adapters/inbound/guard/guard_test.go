@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +44,23 @@ func (r *regexDetector) detect(_ context.Context, c domain.Content) (ports.Detec
 		out.Detections = append(out.Detections, domain.Detection{ID: "CG-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: loc[0], End: loc[1]}}})
 	}
 	return out, nil
+}
+
+// saw reports want in what the detector saw, in any direction: a whole
+// segment (segments of one direction reach it joined by blank lines), or
+// part of one.
+func (r *regexDetector) saw(want string, whole bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, texts := range r.seen {
+		for _, s := range texts {
+			_, text, _ := strings.Cut(s, ":")
+			if !whole && strings.Contains(text, want) || whole && slices.Contains(strings.Split(text, "\n\n"), want) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // policy: DLP -> redact, everything else -> block.

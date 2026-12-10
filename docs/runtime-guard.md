@@ -34,13 +34,29 @@ in the direction of the message.
 Rules that hold for every format:
 
 - **Format detection** reads the decoded body first: a JSON-RPC message
-  is MCP, or A2A when the path names `a2a` or a method is an A2A method, on
-  every path. It is recognized after decoding, so an escaped key does not
-  hide it. Otherwise the first provider path in `catalog/providers.yaml`
-  that matches decides ([providers](providers.md)), then generic JSON or
-  text. Paths are matched in lower case, percent-decoded, without the query
-  string, path parameters (`;x=1`), dot segments, or repeated and trailing
-  slashes.
+  (an object, or a batch of them, with a `jsonrpc` member in any case) is
+  MCP or A2A on every path, as the next rule decides. It is recognized
+  after decoding, so an escaped key does not hide it. Otherwise the first
+  provider path in `catalog/providers.yaml` that matches decides
+  ([providers](providers.md)), then generic JSON or text. Paths are matched
+  in lower case, percent-decoded, without the query string, path
+  parameters (`;x=1`), dot segments, or repeated and trailing slashes.
+- **MCP or A2A.** A route whose GatewayPolicy is configured for exactly one
+  of the two (`MCP` or `A2A` in `spec.protocols`; `spec.mcpAuth` counts as
+  `MCP`) reads every JSON-RPC message as that protocol, whatever its method
+  or path: the configuration names the upstream's protocol, which a method
+  name both define cannot (B60). Elsewhere a message is A2A on a path that
+  contains `a2a` or when a method in it is an A2A method: the A2A 1.0.0
+  names (`SendMessage`, `GetTask`, ...) and the A2A 0.3.0 ones
+  (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`,
+  `tasks/resubscribe`, `tasks/pushNotificationConfig/*`,
+  `agent/getAuthenticatedExtendedCard`). Any other method is MCP, so MCP
+  2025-11-25's `tasks/result` and `tasks/list` are MCP and the result of a
+  task is a tool result. MCP also has `tasks/get` and `tasks/cancel`;
+  without a route configured for MCP only they read as A2A, so their task
+  id is bound to its identity (ADR-0048), and the Task status they return
+  is inspected as an A2A reply (untrusted, RESPONSE direction) rather than
+  a tool result.
 - **The JSON-RPC envelope is strict.** A request with a `jsonrpc` member
   (in any case) must be plain JSON-RPC 2.0: only the members `jsonrpc`,
   `id`, `method`, `params`, `result` and `error`, `"jsonrpc": "2.0"`, a
@@ -49,27 +65,14 @@ Rules that hold for every format:
   (`uninspectable body: ambiguous JSON-RPC message`), whatever the failure
   mode, so a client cannot make the guard and the server read one body
   differently.
-- **Routes configured for MCP or A2A take JSON-RPC.** A route whose
+- **Routes configured for MCP or A2A take only JSON-RPC.** On a route whose
   GatewayPolicy lists `MCP` or `A2A` in `spec.protocols` (or has
-  `spec.mcpAuth`, which only an MCP server's route has) carries JSON-RPC.
-  There, an object that names a `method` (in any case) without a `jsonrpc`
-  member is refused with 400, whatever the failure mode: a server that
-  does not check the version would run it, while the guard would read
-  generic JSON and record no tool call (B55). Elsewhere such a body is
-  generic JSON, since a JSON API may use `method` for its own purposes.
-  A route configured for exactly one of the two reads every JSON-RPC
-  message as that protocol, whatever its method or path (B60).
-- **MCP or A2A by method.** Elsewhere a JSON-RPC message is A2A on an `a2a`
-  path or with an A2A method: the A2A 1.0.0 names (`SendMessage`,
-  `GetTask`, ...) and the A2A 0.3.0 ones (`message/send`, `message/stream`,
-  `tasks/get`, `tasks/cancel`, `tasks/resubscribe`,
-  `tasks/pushNotificationConfig/*`, `agent/getAuthenticatedExtendedCard`).
-  Any other method is MCP, so MCP 2025-11-25's `tasks/result` and
-  `tasks/list` are MCP and the result of a task is a tool result. MCP also
-  has `tasks/get` and `tasks/cancel`; without a route that says MCP they
-  read as A2A, so their task id is bound to its identity (ADR-0048), and
-  the Task status they return is inspected as an A2A reply (untrusted,
-  RESPONSE direction) rather than a tool result (B60).
+  `spec.mcpAuth`, which only an MCP server's route has), an object that
+  names a `method` (in any case) without a `jsonrpc` member is refused the
+  same way: a server that does not check the version would run it, while
+  the guard would read generic JSON and record no tool call (B55).
+  Elsewhere such a body is generic JSON, since a JSON API may use `method`
+  for its own purposes. JSON lines are refused there too (below).
 - **Unreadable bodies are refused.** Malformed JSON on a JSON API, or any
   object with a duplicate key, is blocked (400 for a request, 502 for an
   upstream reply), whatever the failure mode: the guard and the upstream
@@ -88,14 +91,13 @@ Rules that hold for every format:
   takes only the first line or every line sees it, and the raw text is
   inspected too. Nothing can be written back into them, so a redaction
   blocks; a line that claims JSON-RPC is refused, and so are JSON lines on
-  a route configured for MCP or A2A. A raw-text
-  reply on an MCP route is a tool result for flow control. Numbers keep the
-  digits they were written with, so an approval names one exact call. A
-  request with no body at all (length 0: a `GET` that lists or fetches) on
-  a JSON API has nothing to inspect and is not refused; white space or a
-  byte order mark alone is a body, and is (B220). On a credential route
-  such a request still has the agent's credentials removed and the
-  upstream's minted.
+  a route configured for MCP or A2A. A raw-text reply on an MCP route is a
+  tool result for flow control. Numbers keep the digits they were written
+  with, so an approval names one exact call. A request with no body at all
+  (length 0: a `GET` that lists or fetches) on a JSON API has nothing to
+  inspect and is not refused; white space or a byte order mark alone is a
+  body, and is (B220). On a credential route such a request still has the
+  agent's credentials removed and the upstream's minted.
 - **A JSON string is text.** A body, SSE `data:` line or NDJSON line that is
   one JSON string (`"…"`) is inspected decoded, so `\u` escapes hide
   nothing; a redaction of such a body is written back in place. A text body

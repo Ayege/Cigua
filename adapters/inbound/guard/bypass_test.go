@@ -652,19 +652,6 @@ func TestCallHashLargeIntegers(t *testing.T) {
 // here an AWS access key id.
 func TestConstantsInDataAreInspected(t *testing.T) {
 	const key = "AKIAIOSFODNN7EXAMPLE"
-	// saw reports want in what the detector saw: a whole segment (segments
-	// of one direction reach it joined by blank lines), or part of one.
-	saw := func(rd *regexDetector, want string, whole bool) bool {
-		for _, texts := range rd.seen {
-			for _, s := range texts {
-				_, text, _ := strings.Cut(s, ":")
-				if !whole && strings.Contains(text, want) || whole && slices.Contains(strings.Split(text, "\n\n"), want) {
-					return true
-				}
-			}
-		}
-		return false
-	}
 	for name, c := range map[string]struct {
 		path, body, contentType string
 		reply                   bool
@@ -683,11 +670,11 @@ func TestConstantsInDataAreInspected(t *testing.T) {
 		} else {
 			e.Request(context.Background(), Meta{Path: c.path}, []byte(c.body))
 		}
-		if !saw(rd, key, false) {
+		if !rd.saw(key, false) {
 			t.Errorf("%s: the value under a structural key was not inspected (%v)", name, rd.seen)
 		}
 		for _, v := range c.skipped {
-			if saw(rd, v, true) {
+			if rd.saw(v, true) {
 				t.Errorf("%s: the envelope constant %q reached the detector (%v)", name, v, rd.seen)
 			}
 		}

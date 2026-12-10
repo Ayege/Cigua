@@ -136,23 +136,28 @@ func TestJSONRPCRequestsStillPass(t *testing.T) {
 	}
 }
 
+// routeProtocols is Engine.Protocols for test routes named after what they
+// carry.
+func routeProtocols(route string) []domain.Protocol {
+	switch route {
+	case "mcp":
+		return []domain.Protocol{domain.ProtocolMCP}
+	case "a2a":
+		return []domain.Protocol{domain.ProtocolA2A}
+	case "both":
+		return []domain.Protocol{domain.ProtocolMCP, domain.ProtocolA2A}
+	case "chat":
+		return []domain.Protocol{domain.ProtocolLLMChat}
+	}
+	return nil
+}
+
 // B55: a JSON-RPC request without "jsonrpc" reads as generic JSON, so no
 // tool call is recorded, yet a server that does not require the member
 // runs it. On a route configured for MCP or A2A it is refused; elsewhere a
 // JSON API may use "method" for its own purposes, so it is still read as
 // generic JSON.
 func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
-	routes := func(route string) []domain.Protocol {
-		switch route {
-		case "mcp":
-			return []domain.Protocol{domain.ProtocolMCP}
-		case "a2a":
-			return []domain.Protocol{domain.ProtocolA2A}
-		case "chat":
-			return []domain.Protocol{domain.ProtocolLLMChat}
-		}
-		return nil
-	}
 	unversioned := `{"id":7,"method":"tools/call","params":{"name":"delete_users","arguments":{}}}`
 	for name, c := range map[string]struct{ route, body string }{
 		"tools/call on an MCP route":   {"mcp", unversioned},
@@ -162,7 +167,7 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 		"message/send on an A2A route": {"a2a", `{"id":7,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hi"}]}}}`},
 	} {
 		e, rd := newEngine(t)
-		e.Protocols = routes
+		e.Protocols = routeProtocols
 		out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body))
 		if out.Action != domain.ActionBlock || out.Status != 400 || !strings.Contains(strings.Join(out.Reasons, " "), "uninspectable body") || len(rd.seen) != 0 {
 			t.Errorf("%s: want a 400 refusal, got %s %v %d %v (inspected %v)", name, out.Format, out.Action, out.Status, out.Reasons, rd.seen)
@@ -175,7 +180,7 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 		"no method on an MCP route":    {"mcp", `{"id":7,"params":{"name":"lookup"}}`},
 	} {
 		e, _ := newEngine(t)
-		e.Protocols = routes
+		e.Protocols = routeProtocols
 		if out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body)); out.Action != domain.ActionAllow {
 			t.Errorf("%s: action %v, want allow (%v)", name, out.Action, out.Reasons)
 		}
@@ -223,7 +228,7 @@ func TestMalformedJSONRequests(t *testing.T) {
 	})
 	t.Run("JSON lines on an MCP route are refused", func(t *testing.T) {
 		e, _ := newEngine(t)
-		e.Protocols = func(string) []domain.Protocol { return []domain.Protocol{domain.ProtocolMCP} }
+		e.Protocols = routeProtocols
 		if out := e.Request(context.Background(), Meta{Route: "mcp", Path: "/mcp"}, []byte(`{"prompt":"hi"}`+"\n"+`{"done":true}`+"\n")); out.Action != domain.ActionBlock || out.Status != 400 {
 			t.Fatalf("action %v status %d", out.Action, out.Status)
 		}
@@ -253,17 +258,6 @@ func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
 			t.Errorf("%s: %s, want %s", method, got, want)
 		}
 	}
-	routes := func(route string) []domain.Protocol {
-		switch route {
-		case "mcp":
-			return []domain.Protocol{domain.ProtocolMCP}
-		case "a2a":
-			return []domain.Protocol{domain.ProtocolA2A}
-		case "both":
-			return []domain.Protocol{domain.ProtocolMCP, domain.ProtocolA2A}
-		}
-		return nil
-	}
 	for _, c := range []struct {
 		route, path, method string
 		want                Format
@@ -275,7 +269,7 @@ func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
 		{"both", "/x", "tasks/result", FormatMCP},
 	} {
 		e, _ := newEngine(t)
-		e.Protocols = routes
+		e.Protocols = routeProtocols
 		if out := e.Request(context.Background(), Meta{Route: c.route, Path: c.path}, []byte(rpc(c.method))); out.Format != c.want {
 			t.Errorf("%s on route %s: %s, want %s (%v)", c.method, c.route, out.Format, c.want, out.Reasons)
 		}

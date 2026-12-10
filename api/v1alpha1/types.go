@@ -336,7 +336,11 @@ type GatewayPolicySpec struct {
 	TokensPerMinute   int        `json:"tokensPerMinute,omitempty"`
 	// +kubebuilder:validation:Enum=open;closed
 	FailureMode string `json:"failureMode,omitempty"`
-	// Protocols inspected on this route: LLM_CHAT, MCP, A2A.
+	// Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard
+	// uses them to read JSON-RPC: on a route that lists MCP or A2A, an
+	// object that names a method without "jsonrpc" is refused, and a route
+	// that lists exactly one of the two reads every JSON-RPC message as
+	// that protocol.
 	// +kubebuilder:validation:MaxItems=8
 	// +kubebuilder:validation:items:MaxLength=32
 	Protocols []string `json:"protocols,omitempty"`
