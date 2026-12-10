@@ -543,26 +543,27 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 }
 
-// knownFormat reports bytes a content sniffer recognizes as a file format
-// (an image, audio, video, a PDF, an archive), not unknown binary or plain
-// text.
+// knownFormat reports bytes a content sniffer recognizes as a binary file
+// format (an image, audio, video, a font, a PDF, an archive): not unknown
+// binary, and not text (plain, HTML, XML), which a reader reads as text.
 func knownFormat(b []byte) bool {
 	mt, _, _ := strings.Cut(http.DetectContentType(b), ";")
-	return mt != "application/octet-stream" && mt != "text/plain"
+	return mt != "application/octet-stream" && !strings.HasPrefix(mt, "text/")
 }
 
 // addDecoded adds decoded bytes and reports whether they are text. Text is
 // inspected as text, anything else is a part for the extractors, and text
-// under a binary media type is both, so a label neither hides text from the
-// detectors nor keeps a document (an SVG, an ASCII PDF) from its extractor
-// (B62). Decoded bytes cannot be written back in place: no setter, so a
-// redaction of them becomes a block.
+// under a binary media type, or in a binary format a sniffer knows, is
+// both, so a label neither hides text from the detectors nor keeps a
+// document (an SVG, an ASCII PDF, an image with long text chunks) from its
+// extractor (B62, B360). Decoded bytes cannot be written back in place: no
+// setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
 	text := isText(data)
 	if text {
 		p.segments = append(p.segments, segment{dir: dir, role: role, text: string(data), origin: p.origin})
 	}
-	if !text || binaryMedia(mediaType) {
+	if !text || binaryMedia(mediaType) || knownFormat(data) {
 		if len(data) == 0 {
 			data = nil // nothing to extract: unresolved ("empty part")
 		}
@@ -694,20 +695,23 @@ func isRef(s string) bool {
 	return i > 0 && i < 12 && !strings.ContainsAny(s, " \n")
 }
 
-// isText reports whether b is valid UTF-8 made almost entirely of printable
-// characters (so images, audio and archives are not passed to text detectors).
+// isText reports whether b is made almost entirely of printable characters
+// and white space (so images, audio and archives are not passed to text
+// detectors). It reads b as a lenient UTF-8 reader does: Go's encoding/json,
+// the WHATWG TextDecoder and Python's errors="replace" read a byte that is
+// not valid UTF-8 as U+FFFD and go on, so text with a few such bytes is
+// still text (B360). Each such byte counts as not printable.
 func isText(b []byte) bool {
-	if len(b) == 0 || !utf8.Valid(b) {
-		return false
-	}
 	n, good := 0, 0
-	for _, r := range string(b) {
+	for len(b) > 0 {
+		r, size := utf8.DecodeRune(b)
+		b = b[size:]
 		n++
-		if unicode.IsPrint(r) || unicode.IsSpace(r) {
+		if (r != utf8.RuneError || size > 1) && (unicode.IsPrint(r) || unicode.IsSpace(r)) {
 			good++
 		}
 	}
-	return good*10 >= n*9
+	return n > 0 && good*10 >= n*9
 }
 
 // walkOpts configures a document walk.

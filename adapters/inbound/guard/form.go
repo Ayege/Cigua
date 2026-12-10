@@ -157,11 +157,22 @@ func (p *parsed) formText(s string) {
 }
 
 // addPayload adds one uploaded value as decoded bytes (addDecoded): text,
-// with the strings a JSON reader decodes from it, a part, or both. Nothing
-// here can be written back, so a redaction of an upload blocks.
+// with the strings a JSON reader decodes from it, a part, or both. Bytes
+// that are not text but neither a binary format a sniffer knows nor
+// declared as one (text padded with bytes that are not UTF-8, protobuf or
+// msgpack framing around strings) are inspected as text too, besides the
+// part: the upstream gets the bytes themselves, and a lenient reader reads
+// the text in them (B360). Nothing here can be written back, so a
+// redaction of an upload blocks.
 func (p *parsed) addPayload(mediaType string, data []byte) error {
-	if len(data) == 0 || !p.addDecoded(domain.DirectionPrompt, "", mediaType, data) {
+	if len(data) == 0 {
 		return nil
+	}
+	if !p.addDecoded(domain.DirectionPrompt, "", mediaType, data) {
+		if binaryMedia(mediaType) || knownFormat(data) {
+			return nil // a file: the extractors read it
+		}
+		p.segments = append(p.segments, segment{dir: domain.DirectionPrompt, text: string(data)})
 	}
 	return p.addJSONText(domain.DirectionPrompt, data)
 }
