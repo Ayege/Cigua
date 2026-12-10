@@ -5,10 +5,15 @@ import (
 	"sync"
 
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
@@ -31,8 +36,12 @@ type optionalWatch struct {
 	missing bool // the kind was found not served, and that was logged
 }
 
-// watchWhenServed returns c's watch on src, a source of objects of kind.
-func watchWhenServed(mgr ctrl.Manager, c controller.Controller, kind schema.GroupVersionKind, src source.Source) *optionalWatch {
+// watchWhenServed returns c's watch on the objects of kind in the cache
+// from: the events that preds admit go to h.
+func watchWhenServed(mgr ctrl.Manager, c controller.Controller, from cache.Cache, kind schema.GroupVersionKind, h handler.EventHandler, preds ...predicate.Predicate) *optionalWatch {
+	obj := &unstructured.Unstructured{}
+	obj.SetGroupVersionKind(kind)
+	src := source.Kind[client.Object](from, obj, h, preds...)
 	return &optionalWatch{kind: kind, mapper: mgr.GetRESTMapper(), watch: func() error { return c.Watch(src) }}
 }
 

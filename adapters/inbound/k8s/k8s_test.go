@@ -37,10 +37,9 @@ func scheme(t *testing.T) *runtime.Scheme {
 }
 
 func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
-	sp := &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "models", UID: "u1"}, Spec: v1alpha1.ScanPolicySpec{
-		ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"},
-		RequiredAttestations: []string{domain.PredicateScan},
-	}}
+	spec := signedModels()
+	spec.RequiredAttestations = []string{domain.PredicateScan}
+	sp := &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "models", UID: "u1"}, Spec: spec}
 	c := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(sp).WithStatusSubresource(sp).Build()
 	r := &ScanPolicyReconciler{Client: c}
 	req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "models"}}

@@ -14,7 +14,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/ayege/cigua/adapters/outbound/kyverno"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -123,10 +122,8 @@ func (r *ScanPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err != nil {
 		return err
 	}
-	owned := &unstructured.Unstructured{}
-	owned.SetGroupVersionKind(ClusterPolicyGVK)
-	r.policies = watchWhenServed(mgr, c, ClusterPolicyGVK, source.Kind[client.Object](mgr.GetCache(), owned,
-		handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &v1alpha1.ScanPolicy{}, handler.OnlyControllerOwner())))
+	r.policies = watchWhenServed(mgr, c, mgr.GetCache(), ClusterPolicyGVK,
+		handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &v1alpha1.ScanPolicy{}, handler.OnlyControllerOwner()))
 	return nil
 }
 

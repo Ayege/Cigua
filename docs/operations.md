@@ -272,8 +272,7 @@ policy and `status.generatedPolicy` is empty
 2. Until then, `cigua admit` in CI is the only gate on those artifacts.
 
 The operator logs once when the Kyverno policies or the campaigns'
-Workflows are not served, and again when it starts watching them. A missing
-Kyverno or Argo never stops it (B359).
+Workflows are not served, and again when it starts watching them.
 
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. A guard
