@@ -64,9 +64,11 @@ blind spot, but roles and tool results are not told apart.
 - **Embeddings:** text sent for embedding is usually headed for a RAG store;
   DLP can redact it and injection rules can block it before it is indexed.
 
-Streamed replies in the vendor formats are buffered and inspected whole;
-windowed release (ADR-0031) covers the OpenAI, Responses and Anthropic
-formats.
+Streamed replies in every format are buffered and inspected whole by
+default; a windowed profile (ADR-0031) releases inspected windows of
+OpenAI, Responses, Anthropic, Gemini (`alt=sse`) and Cohere SSE streams and
+of Bedrock event streams, and ends a blocked one with the provider's own
+stream error (B276). A Gemini stream without `alt=sse` stays buffered.
 
 ## Credentials
 

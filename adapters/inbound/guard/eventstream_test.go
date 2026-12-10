@@ -214,8 +214,8 @@ func BenchmarkEventStream(b *testing.B) {
 	}
 }
 
-// headerFrame encodes one message with the given headers, in order; typ is
-// the header value type (7 string, 6 byte array).
+// headerFrame encodes one message with the given headers, in order, all of
+// value type typ (6: byte array, which encodeEventFrame does not write).
 func headerFrame(typ byte, headers [][2]string, payload []byte) []byte {
 	var h bytes.Buffer
 	for _, kv := range headers {
@@ -247,7 +247,7 @@ func TestEventStreamHeaderTextIsInspected(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, rd := newEngine(t)
-			out := e.Response(context.Background(), Meta{Path: "/model/m/converse-stream"}, FormatBedrockConverse, eventStreamCT, headerFrame(7, headers, nil))
+			out := e.Response(context.Background(), Meta{Path: "/model/m/converse-stream"}, FormatBedrockConverse, eventStreamCT, encodeEventFrame(headers, nil))
 			if out.Action != domain.ActionBlock || len(detectionIDs(out.Verdicts)) == 0 {
 				t.Fatalf("header text not inspected: %v %v, seen %q", out.Action, out.Reasons, rd.seen)
 			}

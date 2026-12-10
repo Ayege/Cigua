@@ -160,6 +160,8 @@ content.
     runs them.
 - Streamed replies in the new formats are buffered (inspected whole). Windowed
   release (ADR-0031) covers only the OpenAI, Responses and Anthropic formats.
+  Since 2026-12-10 it covers Gemini and Cohere SSE and Bedrock event
+  streams too (ADR-0031 amendment, B276).
 - Gemini also accepts its key in the `?key=` query parameter. The guard strips
   credential headers but not query parameters, so since 2026-12-04 a request
   on a credential route that carries a credential query parameter is refused

@@ -26,6 +26,10 @@ var (
 // maxEventFrame bounds one message (AWS caps payloads at 16 MiB).
 const maxEventFrame = 16<<20 + 1<<16
 
+// eventPreludeLen is the size of a message's prelude: total length, headers
+// length and their CRC.
+const eventPreludeLen = 12
+
 // isEventStream reports an AWS event-stream content type.
 func isEventStream(contentType string) bool {
 	return strings.Contains(strings.ToLower(contentType), "application/vnd.amazon.eventstream")
@@ -40,12 +44,34 @@ func bedrockStreamRoute(f Format, path string) bool {
 // hasEventPrelude reports whether body starts with a message prelude whose
 // CRC checks out. Text does not: the first byte of a length is 0 or 1.
 func hasEventPrelude(body []byte) bool {
-	if len(body) < 12 {
+	if len(body) < eventPreludeLen {
 		return false
 	}
 	total, hlen := binary.BigEndian.Uint32(body[0:4]), binary.BigEndian.Uint32(body[4:8])
 	return total >= 16 && total <= maxEventFrame && hlen <= total-16 &&
 		crc32.ChecksumIEEE(body[0:8]) == binary.BigEndian.Uint32(body[8:12])
+}
+
+// encodeEventFrame encodes one message with string headers, in order.
+func encodeEventFrame(headers [][2]string, payload []byte) []byte {
+	hlen := 0
+	for _, kv := range headers {
+		hlen += 1 + len(kv[0]) + 3 + len(kv[1])
+	}
+	total := eventPreludeLen + hlen + len(payload) + 4
+	b := make([]byte, 0, total)
+	b = binary.BigEndian.AppendUint32(b, uint32(total))
+	b = binary.BigEndian.AppendUint32(b, uint32(hlen))
+	b = binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
+	for _, kv := range headers {
+		b = append(b, byte(len(kv[0])))
+		b = append(b, kv[0]...)
+		b = append(b, 7) // string
+		b = binary.BigEndian.AppendUint16(b, uint16(len(kv[1])))
+		b = append(b, kv[1]...)
+	}
+	b = append(b, payload...)
+	return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
 }
 
 // parseEventStream reads every message into the stream parser:

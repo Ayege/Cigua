@@ -132,7 +132,8 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	meta.ResponseEncoding = guard.HeaderList(resp.Header.Values("Content-Encoding"))
 	if p.Engine.StreamWindowed(meta.Route, st.format, resp.Header.Get("Content-Type"), meta.ResponseEncoding) {
 		// Windowed streaming (ADR-0031): release inspected windows as they
-		// arrive; ReverseProxy flushes text/event-stream immediately.
+		// arrive. ReverseProxy flushes a body of unknown length at once,
+		// SSE or an AWS event stream (B276).
 		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type"))}
 		resp.ContentLength = -1
 		resp.Header.Del("Content-Length")

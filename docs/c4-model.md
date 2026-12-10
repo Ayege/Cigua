@@ -780,7 +780,7 @@ flowchart TB
 | `guard.Engine` | `adapters/inbound/guard` | One pipeline behind `Request`, `Response`, `AuthorizeHeaders` and `NewStream`, shared by ext_proc and the local proxy |
 | Format detection | `protocol.go`, `providers.go` | JSON-RPC body first, then the provider path table from `catalog/providers.yaml`, then generic JSON or text. Covers OpenAI chat, Open Responses, Anthropic, MCP, A2A, Bedrock Converse and InvokeModel, Gemini, Cohere, embeddings ([ADR-0037](adr/0037-vendor-integrations.md)) |
 | Decoding | `encoding.go`, `eventstream.go`, `protocol.go` | Content-Encoding under `DecodeLimits`; AWS event stream, SSE and NDJSON. What cannot be read is refused ([ADR-0015](adr/0015-inspect-by-default.md)) |
-| `Stream` | `stream.go` | Windowed inspection of OpenAI chat, Responses and Anthropic SSE ([ADR-0031](adr/0031-windowed-streaming-inspection.md)) |
+| `Stream` | `stream.go` | Windowed inspection of OpenAI chat, Responses, Anthropic, Gemini and Cohere SSE and Bedrock event streams ([ADR-0031](adr/0031-windowed-streaming-inspection.md)) |
 | `MCPAuthPolicy` | `mcpauth.go` | MCP OAuth 2.1 resource-server checks with offline JWKS, RFC 9728 metadata, client token stripped before forwarding |
 | `TokenBudget` | `budget.go` | Per-route tokens per minute, per replica; 429 when over |
 | Credential injection | `credentials.go`, `sigv4.go` | Removes the agent's own credential headers, mints through the broker, sets the header or SigV4-signs |

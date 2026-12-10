@@ -407,7 +407,7 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
 
 ## Streaming
 
-A profile chooses how streamed (SSE) replies are inspected
+A profile chooses how streamed replies are inspected
 ([ADR-0031](adr/0031-windowed-streaming-inspection.md)):
 
 ```yaml
@@ -419,7 +419,8 @@ spec:
 
 - **buffered** holds the whole reply and inspects it once. Users see no tokens
   until the reply ends.
-- **windowed** releases complete SSE events once they pass inspection,
+- **windowed** releases complete events (SSE events, AWS event-stream
+  messages) once they pass inspection,
   always holding back the newest window: text is released only after the
   window that follows it was inspected with it, so an attack shorter than
   `windowBytes` is caught before any part of it is released. The newest
@@ -428,8 +429,10 @@ spec:
   so one large event sent in small chunks costs time linear in its size
   (B68). A block ends
   the stream with the protocol's error event (Chat Completions `error` then
-  `[DONE]`, Anthropic `event: error`, Open Responses `event: error`), and
-  later chunks are dropped. Tool-call fragments and redactions hold the rest
+  `[DONE]`, Anthropic `event: error`, Open Responses `event: error`, Gemini
+  an error object as a `data:` event, Cohere `message-end` with
+  `finish_reason: ERROR`, Bedrock an exception message,
+  `modelStreamErrorException`), and later chunks are dropped. Tool-call fragments and redactions hold the rest
   of the reply until the end, then follow the buffered rules. At the end the
   whole reply is inspected once more; that pass records usage and authorizes
   tool calls. The reply is kept for that pass up to the decoded body limit
@@ -449,11 +452,15 @@ spec:
   Gemini path and, by its shape, on a path of no known format; any other
   array is a list of values, each inspected on its own (B69).
 
-Windowed applies to Chat Completions, Open Responses and Anthropic Messages
-streams that are identity-encoded. MCP, A2A and encoded streams stay
-buffered. With Envoy, the ext_proc filter needs `allow_mode_override: true`
-(set in `deploy/envoy` and `deploy/gateway`); the guard switches only the
-matching responses to STREAMED. The local guard streams the same way.
+Windowed applies to identity-encoded token streams: Chat Completions, Open
+Responses, Anthropic Messages, Gemini (`alt=sse`) and Cohere SSE, and the
+Bedrock ConverseStream and InvokeModelWithResponseStream event streams,
+whose message preludes are checked as they arrive (a broken one ends the
+stream at once; B276). MCP, A2A, a Gemini stream without `alt=sse` (one
+JSON array) and encoded streams stay buffered. With Envoy, the ext_proc
+filter needs `allow_mode_override: true` (set in `deploy/envoy` and
+`deploy/gateway`); the guard switches only the matching responses to
+STREAMED. The local guard streams the same way.
 
 Trade-off: an attack longer than one window, or one only the whole reply
 shows, can be partly released before it is detected. Keep `buffered` where
