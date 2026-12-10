@@ -11,7 +11,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8slabels "k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -99,9 +98,11 @@ func TestCampaignRunWatchIsScopedToTheCampaignNamespaces(t *testing.T) {
 }
 
 func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
-	withArgo := meta.NewDefaultRESTMapper(nil)
-	withArgo.Add(argo.WorkflowGVK, meta.RESTScopeNamespace)
+	withArgo := newKindMapper()
+	withArgo.install(argo.WorkflowGVK, meta.RESTScopeNamespace)
 	down := errors.New("discovery failed")
+	failing := newKindMapper()
+	failing.err = down
 	for name, tc := range map[string]struct {
 		namespaces []string
 		mapper     meta.RESTMapper
@@ -109,9 +110,9 @@ func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
 		err        error
 	}{
 		"argo installed":  {[]string{"ai"}, withArgo, true, nil},
-		"argo missing":    {[]string{"ai"}, meta.NewDefaultRESTMapper(nil), false, nil},
+		"argo missing":    {[]string{"ai"}, newKindMapper(), false, nil},
 		"no namespaces":   {nil, withArgo, false, nil},
-		"discovery error": {[]string{"ai"}, failingMapper{err: down}, false, down},
+		"discovery error": {[]string{"ai"}, failing, false, down},
 	} {
 		r := &RedTeamCampaignReconciler{Namespaces: tc.namespaces}
 		got, err := r.watchesRuns(tc.mapper)
@@ -119,14 +120,4 @@ func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
 			t.Errorf("%s: watch %v (%v), want %v (%v)", name, got, err, tc.want, tc.err)
 		}
 	}
-}
-
-// failingMapper fails discovery; watchesRuns calls only RESTMapping.
-type failingMapper struct {
-	meta.RESTMapper
-	err error
-}
-
-func (f failingMapper) RESTMapping(schema.GroupKind, ...string) (*meta.RESTMapping, error) {
-	return nil, f.err
 }

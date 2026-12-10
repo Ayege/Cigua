@@ -12,7 +12,7 @@ backups and air-gapped installs. Open production gaps are tracked in the
 | Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`, four rules at a time. A channel that fails is retried with backoff (30 s doubling to 15 min, or longer if it asks, 6 attempts in all), and each failed attempt is an `alert_delivery_failed` event. Firings, cooldowns and attempt counts are read back from the decision log at start, so a restart neither repeats an alert nor resets the retry limit; a crash during a request may repeat that one request. A rule whose cooldown (or the 90-minute retry window) is longer than `store.retention` stops the store at start (ADR-0030) |
-| `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails |
+| `cigua-operator` | 1 replica with leader election | Renders guard config from CRDs. The guard keeps the last good config if a render fails. Kyverno and Argo Workflows are optional: without them the operator runs, ScanPolicies report `KyvernoNotInstalled` and campaigns `ArgoNotInstalled` ([below](#a-scanpolicy-reports-kyvernonotinstalled)) |
 | `cigua-console` | Off by default; 1 replica, read-only RBAC | Must sit behind the gateway's OIDC ([console](console.md)) |
 | Envoy `ext_proc` | `failure_mode_allow: false` | If every guard is down, Envoy refuses traffic (fail closed) |
 
@@ -257,6 +257,23 @@ signed_at it has seen in memory and the operator compares with the bundle it
 rendered, but a guard that restarts with only an old directory on disk
 accepts it. To make sure an old signed bundle never loads again, rotate the
 key (see key rotation).
+
+### A ScanPolicy reports KyvernoNotInstalled
+`kubectl get scanpolicy NAME -o jsonpath='{.status.conditions}'` shows
+`Ready=False`, reason `KyvernoNotInstalled`: the API server does not serve
+`policies.kyverno.io/v1` `ImageValidatingPolicy`, so nothing enforces the
+policy and `status.generatedPolicy` is empty
+([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment).
+1. Install Kyverno (the e2e suites use chart 3.10.0, Kyverno 1.20.0). The
+   operator retries every minute and renders the policy without a restart;
+   the condition turns to `Rendered`.
+2. Restart the operator once (`kubectl -n cigua-system rollout restart
+   deploy/cigua-operator`) so that it also watches the generated policies
+   and puts back one that someone edits or deletes.
+3. Until then, `cigua admit` in CI is the only gate on those artifacts.
+
+The operator logs at start whether it watches the Kyverno policies and the
+campaigns' Workflows. A missing Kyverno or Argo never stops it (B359).
 
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. A guard

@@ -890,7 +890,7 @@ flowchart LR
 
 | Reconciler | Watches | Creates or updates | Status written |
 |---|---|---|---|
-| `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (Rendered, InvalidSpec), `status.generatedPolicy` |
+| `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders (watched only when Kyverno is installed at start, B359) | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (Rendered, InvalidSpec, KyvernoNotInstalled: not enforced, retried every minute), `status.generatedPolicy` |
 | `SkillTrustReconciler` | `SkillTrust` | Status only, through `domain.TrustDecision.Transition`; actor from annotation `cigua.dev/actor` | `state`, `reason`, `actor`, `history` |
 | `RedTeamCampaignReconciler` | `RedTeamCampaign`; Argo Workflows by campaign label | CronWorkflow (scheduled) or Workflow `cigua-rt-<name>` running `cigua redteam run`; deletes the stale kind | `Ready`, `LastRunSucceeded`, `riskScore`, `passed`, `attempted`, `succeeded`, `lastRun` |
 | `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object. An invalid object keeps its last valid key and gets a Warning Event `InvalidConfig` (checks: `wiring.ConfigChecks`, B194) | — |

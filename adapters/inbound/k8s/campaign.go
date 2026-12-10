@@ -519,11 +519,7 @@ func (r *RedTeamCampaignReconciler) watchesRuns(mapper meta.RESTMapper) (bool, e
 	if len(r.Namespaces) == 0 {
 		return false, nil
 	}
-	_, err := mapper.RESTMapping(argo.WorkflowGVK.GroupKind(), argo.WorkflowGVK.Version)
-	if meta.IsNoMatchError(err) {
-		return false, nil
-	}
-	return err == nil, err
+	return served(mapper, argo.WorkflowGVK)
 }
 
 // runCacheOptions caches the Workflows that carry the campaign label in the

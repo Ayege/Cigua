@@ -73,3 +73,44 @@ Closed on 2026-12-06:
   attestation without `passed: true` (`not x == true`), an empty requirement
   list, and any reported problem. `cigua admit` without `--require` now gets
   a DENY that names the flag.
+
+## Amendment (2026-12-09): a ScanPolicy without Kyverno
+
+The operator set up its watch on `ImageValidatingPolicy` whether or not
+Kyverno was installed. In controller-runtime v0.25.3 a watch on a kind that
+the API server does not serve never syncs: the source retries every 10
+seconds, and after the cache sync timeout (2 minutes by default) the
+controller fails to start and the manager stops. So on a cluster without
+Kyverno the operator exited 2 minutes after each start, Kubernetes
+restarted it with a growing back-off (up to 5 minutes), and quarantine
+labels, guard config and policy bundles were reconciled only in between
+(B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`).
+
+Decision:
+- Kyverno stays optional for the operator. The operator watches the
+  policies it renders only when the kind is served at start; otherwise it
+  logs why and runs without that watch, as it does for Argo Workflows
+  (B112). A missing admission controller must not take down the other
+  controls. The watch repairs an edited or deleted generated policy; with
+  Kyverno installed later it starts at the next operator restart.
+- Kyverno is not optional for the policy. Without it nothing enforces a
+  ScanPolicy, so the ScanPolicy is never `Ready`: it reports
+  `Ready=False`, reason `KyvernoNotInstalled`, message "not enforced", and
+  `status.generatedPolicy` is empty. The operator still renders the spec
+  first, so a spec error is reported as `InvalidSpec` with or without
+  Kyverno. It retries every minute and renders the policy once Kyverno is
+  installed, without a restart.
+- The same holds when Kyverno is removed after a policy was rendered. The
+  RESTMapper still maps the kind, so the API server answers the create with
+  NotFound, which for a cluster-scoped kind means the kind is not served.
+  The ScanPolicy then drops `Rendered` and reports `KyvernoNotInstalled`.
+
+Why not fail instead: refusing to start without Kyverno, or crashing as
+before, would stop quarantine and policy-bundle reconciliation, which are
+security controls too. Rendering with no condition would let someone
+believe that admission is enforced when it is not. The condition is the
+single place that says whether a ScanPolicy is in effect (T230, T231).
+
+Residual: `Ready=True` means the operator wrote the `ImageValidatingPolicy`,
+not that Kyverno's admission webhook is running or that its failure policy
+is `Fail`; check Kyverno's own health for that.
