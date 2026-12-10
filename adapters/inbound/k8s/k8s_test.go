@@ -246,18 +246,9 @@ func (s staticSource) Name() string                                     { return
 func (s staticSource) Discover(context.Context) ([]domain.Asset, error) { return s.assets, nil }
 
 func TestInventoryLoop(t *testing.T) {
-	s := scheme(t)
 	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{ManagedByLabelKey: "cigua"}}}
-	c := fake.NewClientBuilder().WithScheme(s).WithObjects(stale).Build()
-	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RulePosture: func(in map[string]any) domain.Decision {
-		a := in["assets"].([]any)[0].(map[string]any)
-		return domain.Decision{Extra: map[string]any{"violations": []any{map[string]any{"asset_id": a["id"], "detection_id": "CG-POS-001", "message": "public"}}}}
-	}}}
-	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-POS-001", Title: "Public endpoint", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
-	l := &InventoryLoop{Client: c, Fallback: "cigua-system",
-		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
-			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai", "exposure": "public"}}}}}},
-		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+	c := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(stale).Build()
+	l := publicEndpointLoop(c)
 	if err := l.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -266,12 +257,7 @@ func TestInventoryLoop(t *testing.T) {
 	if len(as.Items) != 1 || as.Items[0].Spec.Name != "vllm" {
 		t.Fatalf("want only the vllm AIAsset (stale removed), got %+v", as.Items)
 	}
-	pr := &unstructured.Unstructured{}
-	pr.SetGroupVersionKind(schema.GroupVersionKind{Group: "wgpolicyk8s.io", Version: "v1alpha2", Kind: "PolicyReport"})
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "ai", Name: "cigua-ai-posture"}, pr); err != nil {
-		t.Fatalf("PolicyReport not written: %v", err)
-	}
-	res, _, _ := unstructured.NestedSlice(pr.Object, "results")
+	res := reportResults(t, c, "ai")
 	if len(res) != 1 || res[0].(map[string]any)["policy"] != "CG-POS-001" {
 		t.Fatalf("unexpected results %v", res)
 	}

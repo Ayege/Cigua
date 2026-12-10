@@ -80,13 +80,9 @@ func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.
 	err := r.Client.Get(ctx, client.ObjectKey{Name: desired.GetName()}, existing)
 	switch {
 	case apierrors.IsNotFound(err):
-		err := r.Client.Create(ctx, desired)
-		if apierrors.IsNotFound(err) {
-			// The kind is cluster-scoped: a create finds no resource only when
-			// its CRD was removed after the RESTMapper cached it.
-			return &meta.NoKindMatchError{GroupKind: ClusterPolicyGVK.GroupKind(), SearchedVersions: []string{ClusterPolicyGVK.Version}}
-		}
-		if err != nil {
+		// The kind is cluster-scoped: a create finds no resource only when
+		// its CRD was removed after the RESTMapper cached it.
+		if err := notFoundAsNoMatch(ClusterPolicyGVK, r.Client.Create(ctx, desired)); err != nil {
 			return fmt.Errorf("create %s: %w", desired.GetName(), err)
 		}
 		log.FromContext(ctx).Info("created Kyverno policy", "policy", desired.GetName())

@@ -94,9 +94,12 @@ campaign namespace before the install too
 Kyverno and Argo Workflows are optional. Without Kyverno, ScanPolicies are
 not enforced and report `Ready=False` `KyvernoNotInstalled`
 ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment); without
-Argo, RedTeamCampaigns report `ArgoNotInstalled`. The rest of the operator
-runs either way. Installed later, they are picked up within a minute,
-without a restart ([operations](operations.md#a-scanpolicy-reports-kyvernonotinstalled)).
+Argo, RedTeamCampaigns report `ArgoNotInstalled`; without the PolicyReport
+CRD, which Kyverno installs, posture findings are not published
+([operations](operations.md#posture-policyreports-are-missing)). The rest of
+the operator runs either way. Installed later, they are picked up within a
+minute (PolicyReports at the next inventory run), without a restart
+([operations](operations.md#a-scanpolicy-reports-kyvernonotinstalled)).
 
 ### Guard edge (mTLS)
 

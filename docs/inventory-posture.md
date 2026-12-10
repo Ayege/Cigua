@@ -92,6 +92,10 @@ cigua intel list --malicious       # what the cache knows
 - `AIAsset` resources and `wgpolicyk8s.io/v1alpha2` PolicyReports
   (`cigua-ai-posture` per namespace, ClusterPolicyReport for cloud/files),
   maintained by the operator's inventory loop (`--inventory-interval`).
+  The PolicyReport CRDs ship with Kyverno. Without them the loop still
+  writes the AIAssets, counts the findings it could not publish in
+  `cigua_posture_findings_unpublished` and logs that once
+  ([operations](operations.md#posture-policyreports-are-missing), B383).
 - CycloneDX 1.7 AI-BOM (`cigua bom`), validated against the official schema.
 - Falco runtime rules for AI workloads (`deploy/falco/cigua-ai-rules.yaml`):
   shells in model servers, pickle-exploit process trees, credential reads,
