@@ -1,8 +1,10 @@
-# Tekton Task: Cigua shift-left scan (maturity plan 11.4). Runs the signed,
-# distroless release image directly (no shell needed). The image has no
-# default: give it by digest (the release asset cigua.digest), which cannot
-# move, and check its signature first:
-#   cosign verify ghcr.io/ayege/cigua@sha256:... \
+# Tekton Task: Cigua shift-left scan (maturity plan 11.4). Runs `cigua` from
+# the signed cigua-worker release image, which carries the reference scanners
+# `cigua ci` runs by default, the pickle scanner with python3 among them; the
+# distroless cigua image has no pickle scanner, so every scan there fails
+# (B127). The image has no default: give it by digest (the release asset
+# cigua-worker.digest), which cannot move, and check its signature first:
+#   cosign verify ghcr.io/ayege/cigua-worker@sha256:... \
 #     --certificate-identity https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/v0.2.0 \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 apiVersion: tekton.dev/v1
@@ -13,7 +15,7 @@ metadata:
 spec:
   description: Scan MCP configs, skills, prompts and model files; fail on the SecurityProfile gate.
   params:
-    - {name: image, description: "Release image by digest: ghcr.io/ayege/cigua@sha256:..."}
+    - {name: image, description: "Worker release image by digest: ghcr.io/ayege/cigua-worker@sha256:..."}
     - {name: path, default: "."}
     - {name: profile, default: ".cigua/profile.yaml", description: "SecurityProfile in the workspace (must exist)"}
   workspaces:
@@ -21,6 +23,7 @@ spec:
   steps:
     - name: scan
       image: $(params.image)
+      command: [/usr/local/bin/cigua]
       workingDir: $(workspaces.source.path)
       args: ["ci", "$(params.path)", "--sarif", "cigua.sarif", "--profile", "$(params.profile)"]
       securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

@@ -323,7 +323,7 @@ systems run the same `cigua ci`:
 | Azure DevOps | `actions/azure-devops/cigua-scan.yml` | step template; SARIF in `CodeAnalysisLogs` for the SARIF SAST Scans Tab |
 | Jenkins | `actions/jenkins/vars/ciguaScan.groovy` | shared-library step |
 | Bitbucket | `actions/bitbucket/bitbucket-pipelines.yml` | pipeline step |
-| Tekton | `actions/tekton/cigua-scan-task.yaml` | Task running the signed release image directly |
+| Tekton | `actions/tekton/cigua-scan-task.yaml` | Task running `cigua` from the signed `cigua-worker` image, by digest |
 
 The release image is distroless (no shell), so the shell-based systems
 install a pinned release with `actions/install-cigua.sh`. It requires both
@@ -331,8 +331,16 @@ the archive's checksum in `checksums.txt` and the cosign signature of
 `checksums.txt` by the release workflow at the tag before anything runs
 (`CIGUA_INSECURE_SKIP_SIGNATURE=1` installs on the checksum alone, with a
 warning). Each template runs the installer only when its SHA-256 equals the
-one pinned in the template. The Tekton Task's `image` parameter has no
-default: give the release image by digest
+one pinned in the template. The installer puts in place `cigua` and the
+reference scanners that `cigua ci` runs by default, as the GitHub Action
+does: `cigua-agent-config-scanner` and `cigua-pickle-scanner` (B127). The
+pickle scanner is a Python script and runs on every scan, so the job needs
+`python3`: the GitLab and Bitbucket jobs install it, Azure DevOps and
+Jenkins agents must provide it, and without it every scan with the built-in
+scanners fails rather than skipping model files. The Tekton Task runs
+`cigua` from the worker image for the same reason (the distroless image has
+no Python and no pickle scanner). Its `image` parameter has no default: give
+the worker release image by digest
 ([actions](https://github.com/Ayege/Cigua/tree/main/actions#other-ci-systems-adr-0037)).
 
 ## Cloud guardrail APIs (optional, Tier D)
