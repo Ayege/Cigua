@@ -335,12 +335,26 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
 | Standalone Envoy (`deploy/envoy`) | decoded by the `decompressor` filter before `ext_proc` | decoded by the `decompressor` filter | reaches the guard encoded → **blocked (415)** |
 | Guard (ext_proc, Scan API, local guard) | decoded in process (Go standard library) | **blocked (415)** | **blocked** (415, or 400 if corrupt) |
 
-- Limits: 8 MiB decoded, a 100:1 ratio above 1 MiB, and one encoding per body
-  (`gzip, gzip` is refused). A decompression bomb is blocked with 413. A
-  buffered reply is bounded as received too: over 8 MiB, encoded or not, it
-  is blocked with 413 the same way, and the local guard reads at most one
-  byte past the limit (B64). A windowed stream past the limit ends with the
-  protocol's error event.
+- Limits: a reply 8 MiB decoded, a 100:1 ratio above 1 MiB, and one encoding
+  per body (`gzip, gzip` is refused). A decompression bomb is blocked with
+  413. A buffered reply is bounded as received too: over 8 MiB, encoded or
+  not, it is blocked with 413 the same way, and the local guard reads at
+  most one byte past the limit (B64). A windowed stream past the limit ends
+  with the protocol's error event.
+- A request has one limit, 32 MiB as received and as decoded
+  (`cigua-guard -max-request-bytes`, `cigua guard --local
+  --max-request-bytes`, chart `guard.maxRequestBytes`). The guard refuses a
+  larger request with 413 on every path (ext_proc, the local guard, the
+  Scan API's `/v1/scan/message`), and the local guard reads at most one
+  byte past it. A Scan API call may be the request limit plus 1 MiB for
+  its other fields. Requests are larger than replies because they carry
+  images and files inline; the providers' own limits are larger still
+  (Anthropic Messages 128 MB, Gemini inline data 100 MB, OpenAI 512 MB per
+  request; read 2026-12-10), so a request between the two is blocked,
+  never inspected in part. Behind Envoy, raise its buffer to at least this
+  limit (`per_connection_buffer_limit_bytes`, or Envoy Gateway's
+  `ClientTrafficPolicy` `connection.bufferLimit`), or Envoy answers 413
+  before the guard sees the request (B317).
 - Every `Content-Encoding` line is read. Repeated lines are one list joined
   with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
   `gzip` on one line and `br` on the next is a stacked coding and is

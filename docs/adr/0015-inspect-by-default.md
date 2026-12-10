@@ -299,3 +299,23 @@ leave generic JSON APIs working.
   (`UseNumber`); `encoding/json/v2`, whose decoder can be reset, is still
   behind `GOEXPERIMENT=jsonv2` in go1.27. `FuzzDuplicateKeys` holds the
   scanner to the tokenizer, kept in the test as the reference.
+- **One request limit (B317).** A request had two: the decoder's 8 MiB
+  for an encoded body, and the local guard's 16 MiB read cap for any body
+  (`proxy.MaxBody`), while ext_proc read raw bodies up to Envoy's buffer
+  with no limit of its own. A raw 12 MiB request passed and a gzip one
+  decoding to 12 MiB was refused. There is now one limit,
+  `DecodeLimits.MaxRequestBytes`, 32 MiB by default, which
+  `Engine.Request` applies as received and as decoded on every path; the
+  local guard reads one byte past it, and the Scan API allows it plus
+  1 MiB for a call's other fields. Requests get more than the 8 MiB
+  replies get because they carry images and files inline, and the
+  providers accept far more (Anthropic Messages 128 MB, Gemini inline data
+  100 MB, OpenAI 512 MB per request, read 2026-12-10). The limit is the
+  memory the guard spends on one request, so it is a process setting
+  (`-max-request-bytes`, chart `guard.maxRequestBytes`), not a profile one;
+  a request above it is blocked with 413, never inspected in part.
+  Upgrade: encoded requests up to 32 MiB decoded now pass, the local
+  guard's raw limit rises from 16 to 32 MiB, and an ext_proc request over
+  32 MiB, which was inspected before, is now blocked. Test:
+  `TestRequestHasOneLimit`, `TestLocalGuardBoundsARequest`,
+  `TestScanAPIBodyFollowsRequestLimit`.

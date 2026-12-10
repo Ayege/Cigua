@@ -126,6 +126,9 @@ type GuardOptions struct {
 	// ADR-0041). Those stores key the value hashes with the deployment's
 	// key, so the core hashes without a key of its own.
 	FlowStores *FlowStores
+	// MaxRequestBytes is the largest request the guard inspects, as
+	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
+	MaxRequestBytes int64
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -503,6 +506,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			return guard.CredentialRoute{Audience: aud}, ok
 		},
 		Approvals:          tools.Approvals,
+		Decode:             guard.DecodeLimits{MaxRequestBytes: o.MaxRequestBytes},
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
 		Profile: func(route string) domain.Profile {

@@ -157,6 +157,44 @@ func TestOversizedReplyIsRefusedLikeAnEncodedOne(t *testing.T) {
 	}
 }
 
+// B317: a request has one limit, Decode.MaxRequestBytes, as received and as
+// decoded, apart from the reply limit, so an adapter that reads a body raw
+// cannot pass more than one that arrives encoded.
+func TestRequestHasOneLimit(t *testing.T) {
+	const limit = 4096
+	request := func(n int) []byte { // a chat request of exactly n bytes
+		const head, tail = `{"messages":[{"role":"user","content":"`, `"}]}`
+		return []byte(head + strings.Repeat("a", n-len(head)-len(tail)) + tail)
+	}
+	e, _ := newEngine(t)
+	e.Decode = DecodeLimits{MaxBytes: limit / 4, MaxRequestBytes: limit}
+	if e.MaxRequest() != limit {
+		t.Fatalf("MaxRequest %d, want %d", e.MaxRequest(), limit)
+	}
+	for _, c := range []struct {
+		name, enc string
+		n         int
+		refused   bool
+	}{
+		{"raw at the limit", "", limit, false},
+		{"raw one byte past", "", limit + 1, true},
+		{"encoded at the limit, past the reply limit", "gzip", limit, false},
+		{"encoded one byte past", "gzip", limit + 1, true},
+	} {
+		body := request(c.n)
+		if c.enc != "" {
+			body = gz(t, body)
+		}
+		out := e.Request(context.Background(), Meta{RequestID: "r", Path: "/v1/chat/completions", RequestEncoding: c.enc}, body)
+		if refused := out.Status == http.StatusRequestEntityTooLarge; refused != c.refused || refused && out.Action != domain.ActionBlock {
+			t.Errorf("%s: %v %d %v, refused want %v", c.name, out.Action, out.Status, out.Reasons, c.refused)
+		}
+	}
+	if d, _ := newEngine(t); d.MaxRequest() != 32<<20 {
+		t.Errorf("default request limit %d, want 32 MiB", d.MaxRequest())
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add("gzip", gz(f, []byte(`{"a":1}`)))
 	f.Add("deflate", []byte{0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01})

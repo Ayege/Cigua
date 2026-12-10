@@ -173,7 +173,12 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return out
 	}
-	body, decoded, derr := Decode(m.RequestEncoding, body, e.Decode)
+	// One limit, as received and decoded, whatever the adapter (B317).
+	lim := e.Decode.requests()
+	if err := lim.bound(len(body)); err != nil {
+		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, err)
+	}
+	body, decoded, derr := Decode(m.RequestEncoding, body, lim)
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}

@@ -76,6 +76,27 @@ func TestScanAPICompressedRequests(t *testing.T) {
 	}
 }
 
+// TestScanAPIBodyFollowsRequestLimit (B317): a call has room for a message
+// at the guard's request limit, so the Scan API takes what the guard
+// would inspect inline; MaxBody overrides it and the query API keeps 8 MiB.
+func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
+	eng := &guard.Engine{Decode: guard.DecodeLimits{MaxRequestBytes: 4 << 20}}
+	for _, c := range []struct {
+		name string
+		api  API
+		want int64
+	}{
+		{"guard request limit", API{Engine: &guard.Engine{}}, guard.DefaultMaxRequestBytes + envelopeBytes},
+		{"configured request limit", API{Engine: eng}, 4<<20 + envelopeBytes},
+		{"MaxBody", API{Engine: eng, MaxBody: 64}, 64},
+		{"no engine", API{}, 8 << 20},
+	} {
+		if got := c.api.maxBody(); got != c.want {
+			t.Errorf("%s: maxBody = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 // A caller must not allowlist its own exfiltration host (CG-EXF-001).
 func TestScanAPIRenderAllowlistComesFromProfile(t *testing.T) {
 	var seen map[string]string

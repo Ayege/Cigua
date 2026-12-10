@@ -37,7 +37,9 @@ type API struct {
 	// Locked refuses every call when no key is configured. The guard sets it
 	// when the API listens beyond loopback, so an unauthenticated Scan API
 	// is never reachable from the network by default.
-	Locked  bool
+	Locked bool
+	// MaxBody bounds a call's body (maxBody). Zero: room for a message at
+	// the guard's request limit.
 	MaxBody int64
 	// Audit records grants, quarantines and approvals (Phase 20 audit log).
 	// When set, a change that cannot be audited is refused.
@@ -163,6 +165,23 @@ func (a *API) agentAuth(h http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
+// envelopeBytes is the room a call's body has besides the message it scans.
+const envelopeBytes = 1 << 20
+
+// maxBody is the largest body a call may send: MaxBody, or the guard's
+// request limit plus room for the call's other fields, so a message the
+// guard would inspect inline can be scanned here too (B317). Without an
+// engine (the worker's query API) it is 8 MiB.
+func (a *API) maxBody() int64 {
+	switch {
+	case a.MaxBody > 0:
+		return a.MaxBody
+	case a.Engine != nil:
+		return a.Engine.MaxRequest() + envelopeBytes
+	}
+	return 8 << 20
+}
+
 func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r, ok := a.authenticated(w, r)
@@ -173,20 +192,23 @@ func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "query keys are read-only: they can only search"})
 			return
 		}
-		max := a.MaxBody
-		if max == 0 {
-			max = 8 << 20
-		}
+		max := a.maxBody()
 		r.Body = http.MaxBytesReader(w, r.Body, max)
 		if ce := r.Header.Get("Content-Encoding"); ce != "" {
-			// Compressed API requests are decoded with the guard's limits;
-			// anything else is refused rather than parsed blind (T100).
+			// Compressed API requests are decoded with the guard's limits,
+			// up to the same body size; anything else is refused rather
+			// than parsed blind (T100).
 			raw, err := io.ReadAll(r.Body)
 			if err != nil {
 				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "request body too large or unreadable"})
 				return
 			}
-			dec, _, err := guard.Decode(ce, raw, a.Engine.Decode)
+			var lim guard.DecodeLimits
+			if a.Engine != nil {
+				lim = a.Engine.Decode
+			}
+			lim.MaxBytes = max
+			dec, _, err := guard.Decode(ce, raw, lim)
 			if err != nil {
 				writeJSON(w, guard.DecodeStatus(err), map[string]any{"error": err.Error()})
 				return

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/inbound/proxy"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/internal/wiring"
@@ -35,8 +36,13 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
 	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache for the malicious-package detector (CG-CODE-002)")
 	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; detection comes from plugins only")
+	maxRequest := fs.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413")
 	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
 	if _, err := cli.Parse(fs, args); err != nil {
+		return 2
+	}
+	if *maxRequest <= 0 {
+		fmt.Fprintln(env.Err, "--max-request-bytes must be positive")
 		return 2
 	}
 	if !*local {
@@ -49,7 +55,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
-		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys})
+		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys, MaxRequestBytes: *maxRequest})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

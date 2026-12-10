@@ -23,6 +23,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/ayege/cigua/adapters/inbound/extproc"
+	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/sys"
@@ -94,13 +95,14 @@ func main() {
 	reasoningMaxItems := flag.Int("reasoning-max-items", 200000, "encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged")
 	reasoningTTL := flag.Duration("reasoning-ttl", 24*time.Hour, "how long an encrypted reasoning item is known after its last use")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
+	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; Envoy's buffer limit must allow it)")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log) // adapters that log without a logger field write JSON too
-	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 {
-		log.Error("-plan-ttl, -plan-max and -plan-max-per-agent must be positive")
+	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 || *maxRequest <= 0 {
+		log.Error("-plan-ttl, -plan-max, -plan-max-per-agent and -max-request-bytes must be positive")
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -146,7 +148,7 @@ func main() {
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
 		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent,
-		FlowStores: flows, Audit: auditor,
+		FlowStores: flows, Audit: auditor, MaxRequestBytes: *maxRequest,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
