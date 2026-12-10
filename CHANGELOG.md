@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (developer docs, 2026-12-10)
+
+- Generated references in `docs/reference/`: CLI, server flags, CRD fields,
+  detection catalog, Helm values and metrics, written by `hack/refgen`
+  (`make reference`) from their sources. **For contributors:** `make ci`
+  now runs `make reference-check` and fails on a stale page; run
+  `make reference` after changing a flag, CRD, catalog entry, `values.yaml`
+  or metric (B293).
+- Tested guides 11 to 13: sign and verify a model with tamper detection,
+  search findings and decisions, and inspect images, documents and audio
+  (B291).
+- Tested developer how-tos 14 to 19: a Go detector plugin, a detection id,
+  a posture rule, an LLM provider, cutting a release and writing an ADR.
+  The guide 19 test checks that every ADR has an index row and every
+  `ADR-NNNN` mentioned has a file (B294).
+
+### Changed (developer docs, 2026-12-10)
+
+- `cigua help` sizes its command column to the longest name, and
+  `-policy-dir`, `-intel-dir` and `-predicate-only` show `DIR` or `FILE` as
+  their argument. sdkgen and refgen share `hack/internal/genfile`.
+- README and CONTRIBUTING say that `make ci` is CI's gates job, not all of
+  CI.
+
+### Fixed (developer docs, 2026-12-10)
+
+- The docs site includes folder index pages again (guides, ADRs,
+  reference); `exclude_docs` excludes only the root README.
+
 ### Fixed (CI and test tooling, 2026-12-10)
 
 - CI runs the TypeScript Scan API client tests on Node 18 and 26 and the
