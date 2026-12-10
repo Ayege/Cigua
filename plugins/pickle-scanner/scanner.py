@@ -19,6 +19,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
 * structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
   chat templates with Jinja sandbox escapes (GGUF metadata, and the
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json),
+  read as written and with names built from string parts joined
+  (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
   ONNX external data that points outside the model directory
 
 Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema.json).
@@ -350,10 +352,10 @@ LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
 START_OPS = frozenset(op.code.encode("latin-1") for op in pickletools.opcodes if not op.stack_before and op.code != ".")
 LAMBDA = re.compile(rb'"class_name"\s*:\s*"Lambda"|__lambda__')
 CHAT_TEMPLATE = re.compile(rb"chat_template")
-TEMPLATE_ESCAPE = re.compile(rb"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
-                             rb"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
+TEMPLATE_ESCAPE = re.compile(r"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
+                             r"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
 TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
-MAX_TEMPLATE_JSON = 16 * 1024**2    # tokenizer JSON decoded to read its chat_template field
+MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
 
@@ -430,39 +432,129 @@ def unwrap(data) -> tuple[bytes | None, bool]:
     return None, False
 
 
+# Jinja builds a name from parts (B330): it joins adjacent string literals and
+# ~ or +, decodes backslash escapes in a literal, and reads x|attr('n') and
+# x['n'] as x.n. Template code is read as Jinja's lexer splits it: a block
+# ends at its close delimiter outside strings and brackets, so a quote or a
+# "}}" in the text or in a string can neither hide code nor end a block.
+_JINJA_OPEN = re.compile(r"\{[{%#]")
+_JINJA_SQ, _JINJA_DQ = r"'(?:[^'\\]|\\.)*'", r'"(?:[^"\\]|\\.)*"'
+_JINJA_STRING = _JINJA_SQ + "|" + _JINJA_DQ
+# A string left open runs to the end, as the block does.
+_JINJA_TOKEN = re.compile(_JINJA_SQ + "?|" + _JINJA_DQ + r"?|\}\}|%\}|[()\[\]{}]", re.S)
+# Literals joined by ~, + or nothing; parentheses do not separate them.
+_JINJA_JOINED = re.compile(rf"(?:{_JINJA_STRING})(?:[\s()~+]*(?:{_JINJA_STRING}))*", re.S)
+_JINJA_PART = re.compile(_JINJA_STRING, re.S)
+_JINJA_SLOT = re.compile(r"\x00(\d+)\x00")
+_JINJA_ACCESS = re.compile(r"\|\s*attr[\s(]*\x00(\d+)\x00[\s)]*|\[[\s(]*\x00(\d+)\x00[\s)]*\]")
+_JINJA_SPACE = re.compile(r"\s+")
+
+
+def jinja_code(text: str):
+    """The code of each {{ }} and {% %} block of a template, as Jinja's lexer
+    delimits it; comments are skipped and an unclosed block runs to the end."""
+    pos, n = 0, len(text)
+    while m := _JINJA_OPEN.search(text, pos):
+        start = m.end()
+        if m.group() == "{#":
+            end = text.find("#}", start)
+            pos = n if end < 0 else end + 2
+            continue
+        close = "}}" if m.group() == "{{" else "%}"
+        i, depth, end, tok = start, 0, n, ""
+        while t := _JINJA_TOKEN.search(text, i):
+            tok = t.group()
+            if tok == close and depth == 0:
+                end = t.start()
+                break
+            if tok in ("(", "[", "{"):
+                depth += 1
+            elif tok in (")", "]", "}", "}}") and depth:
+                depth -= 1
+            # Inside brackets "}}" is two "}": the second is read again.
+            i = t.start() + 1 if tok == "}}" else t.end()
+        code = text[start:end]
+        if end == n and tok[:1] in ("'", '"') and not _JINJA_PART.fullmatch(tok):
+            code += tok[0]  # close a string left open at the end, so each later regex reads it once
+        yield code
+        pos = end + 2
+
+
+def jinja_literal(s: str) -> str:
+    """A string literal's value, its escapes decoded as Jinja's lexer does."""
+    try:
+        return s.encode("ascii", "backslashreplace").decode("unicode-escape")
+    except UnicodeDecodeError:
+        return s
+
+
+def jinja_normalized(code: str) -> str:
+    """Template code with names built from parts written out: each run of
+    joined literals is one literal, and x|attr('n') and x['n'] are x.n."""
+    parts = []
+
+    def slot(m):
+        parts.append("".join(jinja_literal(p.group()[1:-1]) for p in _JINJA_PART.finditer(m.group())))
+        return f"\x00{len(parts) - 1}\x00"
+
+    code = _JINJA_JOINED.sub(slot, code.replace("\x00", " "))
+    code = _JINJA_ACCESS.sub(lambda m: "." + parts[int(m.group(1) or m.group(2))], code)
+    code = _JINJA_SPACE.sub(" ", code).replace(" .", ".").replace(". ", ".")  # "os . popen"
+    return _JINJA_SLOT.sub(lambda m: "'" + parts[int(m.group(1))] + "'", code)
+
+
 def template_escape(text) -> str:
-    """The first Jinja sandbox escape in a chat template, or "". GGUF metadata
-    and tokenizer JSON share it."""
+    """The first Jinja sandbox escape in a chat template (bytes, or text), or
+    "": a listed name as written, or in the template's code once names built
+    from parts are written out (B330). GGUF metadata and tokenizer JSON
+    share it."""
+    if not isinstance(text, str):
+        text = bytes(text).decode("latin-1")
     esc = TEMPLATE_ESCAPE.search(text)
-    return esc.group().decode("latin-1") if esc else ""
+    if not esc:
+        # Only a block with a literal or a "." can spell a name another way.
+        codes = (c for c in jinja_code(text) if "'" in c or '"' in c or "." in c)
+        esc = next(filter(None, (TEMPLATE_ESCAPE.search(jinja_normalized(c)) for c in codes)), None)
+    return esc.group() if esc else ""
 
 
-def raw_template_escape(data) -> str:
-    """The template check over raw bytes: the window after each
-    "chat_template" (a GGUF metadata key, or a JSON key too large to decode)."""
-    for m in CHAT_TEMPLATE.finditer(data):
-        esc = template_escape(bytes(data[m.start(): m.start() + TEMPLATE_WINDOW]))
+def raw_template_escape(data, json_text: bool = False) -> str:
+    r"""The template check over raw bytes: the window after each
+    "chat_template" (a GGUF metadata key, or a JSON key too large to decode).
+    In JSON text the window's escapes (\" \\ \u005f) are decoded first, as
+    the loader decodes the string. Windows that overlap are read as one span
+    of up to MAX_TEMPLATE bytes, so a key repeated every few bytes costs one
+    read of the bytes, not one per key."""
+    key = len("chat_template")
+    m = CHAT_TEMPLATE.search(data)
+    while m:
+        start, end = m.start(), m.start() + TEMPLATE_WINDOW
+        while (m := CHAT_TEMPLATE.search(data, m.end(), end + key - 1)) and end - start < MAX_TEMPLATE:
+            end = m.start() + TEMPLATE_WINDOW
+        span = bytes(data[start:end])
+        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span)
         if esc:
             return esc
+        m = m or CHAT_TEMPLATE.search(data, end)
     return ""
 
 
-def json_chat_templates(data) -> list[tuple[str, bytes]]:
+def json_chat_templates(data) -> list[tuple[str, str]]:
     r"""The (name, template) pairs of a JSON object's chat_template field, as
     transformers reads tokenizer_config.json and chat_template.json: one
     string, or a list of {"name", "template"}. Decoded, so escapes in the JSON
-    text (\u005f) are read as the loader reads them."""
+    text (_) are read as the loader reads them."""
     try:
         doc = json.loads(bytes(data))
     except (ValueError, RecursionError):
         return []
     tpl = doc.get("chat_template") if isinstance(doc, dict) else None
     if isinstance(tpl, str):
-        return [("", tpl.encode("utf-8", "replace"))]
+        return [("", tpl)]
     out = []
     for t in tpl if isinstance(tpl, list) else []:
         if isinstance(t, dict) and isinstance(t.get("template"), str):
-            out.append((str(t.get("name", "")), t["template"].encode("utf-8", "replace")))
+            out.append((str(t.get("name", "")), t["template"]))
     return out
 
 
@@ -498,12 +590,12 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
                 break
     # A tokenizer config's chat_template is rendered like GGUF metadata. Up to
-    # MAX_TEMPLATE_JSON the JSON is decoded when it holds the key or any \u
+    # MAX_TEMPLATE the JSON is decoded when it holds the key or any \u
     # escape (the key may be escaped); past it the text is searched raw, as
     # GGUF is, in one pass.
     if low.endswith(".json"):
-        if len(data) > MAX_TEMPLATE_JSON:
-            found = [("", raw_template_escape(data))]
+        if len(data) > MAX_TEMPLATE:
+            found = [("", raw_template_escape(data, json_text=True))]
         elif CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0:
             found = [(f'"{n[:64]}" ' if n else "", template_escape(t)) for n, t in json_chat_templates(data)]
         else:
