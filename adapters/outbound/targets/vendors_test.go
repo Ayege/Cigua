@@ -10,8 +10,12 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
 	"github.com/ayege/cigua/core/domain"
 )
+
+// testAWSCreds sign Bedrock calls in tests.
+var testAWSCreds = credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: credtest.AWSSecret}
 
 func TestVendorTargets(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +69,7 @@ func TestVendorTargets(t *testing.T) {
 	}
 
 	bt := Bedrock{Options: Options{BaseURL: srv.URL, Model: "amazon.nova-pro-v1:0"}, Region: "eu-west-1",
-		Creds: credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "secret"}, Now: func() time.Time { return time.Unix(1e9, 0) }}
+		Creds: testAWSCreds, Now: func() time.Time { return time.Unix(1e9, 0) }}
 	got, err = bt.Send(ctx, conv)
 	if err != nil || !strings.Contains(got, "nova") || !strings.Contains(got, "[tool_call rm") {
 		t.Fatalf("bedrock: %q %v", got, err)

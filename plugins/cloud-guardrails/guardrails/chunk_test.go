@@ -9,7 +9,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/ayege/cigua/adapters/outbound/credentials"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 )
 
@@ -85,8 +84,7 @@ func TestCollectBoundsConcurrencyAndRunsEveryCall(t *testing.T) {
 // that straddles a chunk boundary, and fails without a call past the cap.
 func TestBackendsChunkLongInput(t *testing.T) {
 	f := fakeClouds(t)
-	creds := credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "s"}
-	bed := &Bedrock{Endpoint: f.URL, Region: "us-east-1", ID: "gr1", Version: "DRAFT", Creds: creds}
+	bed := &Bedrock{Endpoint: f.URL, Region: "us-east-1", ID: "gr1", Version: "DRAFT", Creds: testAWSCreds}
 	in := func(dir pluginv1.Direction, grounding string) func(string) Input {
 		return func(text string) Input { return Input{Direction: dir, Text: text, Grounding: grounding} }
 	}

@@ -1,5 +1,6 @@
-// Package credtest builds throwaway SPIFFE-style PKI for tests of the
-// credential broker. It is test support only.
+// Package credtest holds fixtures for tests of credentials: throwaway
+// SPIFFE-style PKI for the credential broker, and an AWS secret. It is test
+// support only.
 package credtest
 
 import (

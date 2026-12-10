@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -48,7 +47,7 @@ func everyTarget(o Options) map[string]ports.TargetAdapter {
 		"anthropic": Anthropic{v1},
 		"azure":     AzureOpenAI{Options: o},
 		"bedrock": Bedrock{Options: o, Region: "eu-west-1",
-			Creds: credentials.AWSCredentials{AccessKeyID: "AKID", SecretAccessKey: "secret"}, Now: func() time.Time { return time.Unix(1e9, 0) }},
+			Creds: testAWSCreds, Now: func() time.Time { return time.Unix(1e9, 0) }},
 		"gemini": Gemini{beta},
 		"cohere": Cohere{o},
 		"http":   HTTPTemplate{Options: o, URL: o.BaseURL + "/custom?token=querysecret", BodyTemplate: `{"q": {{json .Prompt}}}`, ResponsePath: "answer"},

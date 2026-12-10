@@ -16,7 +16,7 @@
 package oscal
 
 import (
-	"crypto/sha1" // #nosec G505 -- UUIDv5 is defined over SHA-1 (RFC 9562); not a security use
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -39,17 +39,25 @@ const (
 	SignatureFile = "assessment-results.intoto.json"
 )
 
-// uuidNS is the UUIDv5 namespace for Cigua OSCAL identifiers.
+// uuidNS is the namespace hashed before every name, so Cigua's OSCAL
+// identifiers do not collide with other name-based ones.
 var uuidNS = [16]byte{0x6b, 0x9e, 0x2c, 0x1a, 0x7d, 0x3f, 0x4e, 0x58, 0x9a, 0x01, 0x5c, 0x7e, 0x21, 0x43, 0x8f, 0xd2}
 
-// UUID returns a deterministic UUIDv5 for name, so the same report input
-// produces the same identifiers.
+// UUID returns the identifier for name: the first 16 bytes of SHA-256 over
+// uuidNS and name, with the version 4 and RFC 9562 variant bits set. The
+// same report input produces the same identifiers (ADR-0021).
+//
+// OSCAL 1.1.3 accepts only version 4 and 5 UUIDs. Version 5 needs SHA-1,
+// which FIPS 140-only mode refuses, and RFC 9562's SHA-256 name-based form
+// (version 8) does not match the schema. The schema's version 4 is "random
+// or pseudorandom"; the 122 bits taken from SHA-256 are pseudorandom
+// (ADR-0038 amendment, B37).
 func UUID(name string) string {
-	h := sha1.New() // #nosec G401 -- UUIDv5 construction, not a security use
+	h := sha256.New()
 	h.Write(uuidNS[:])
 	h.Write([]byte(name))
 	b := h.Sum(nil)[:16]
-	b[6] = (b[6] & 0x0f) | 0x50
+	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 	x := hex.EncodeToString(b)
 	return x[0:8] + "-" + x[8:12] + "-" + x[12:16] + "-" + x[16:20] + "-" + x[20:32]

@@ -102,12 +102,20 @@ func TestVendoredSchemaIsPinned(t *testing.T) {
 	}
 }
 
-func TestUUIDIsDeterministicV5(t *testing.T) {
+// OSCAL 1.1.3 accepts version 4 and 5 UUIDs only, and FIPS 140-only mode
+// refuses the SHA-1 of version 5 (B37). UUIDs are version 4 in layout, with
+// bits from SHA-256, so a report stays reproducible.
+func TestUUIDIsDeterministicV4FromSHA256(t *testing.T) {
 	u := UUID("x")
 	if u != UUID("x") || u == UUID("y") {
 		t.Fatal("UUIDs must be deterministic and distinct")
 	}
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(u) {
-		t.Fatalf("not a v5 UUID: %s", u)
+	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(u) {
+		t.Fatalf("not a version 4 UUID: %s", u)
+	}
+	// Computed outside Go: SHA-256 of the namespace bytes and "x", first 16
+	// bytes, version and variant bits set.
+	if want := "ec2a5ced-8883-4f85-a1bb-afd6699f905d"; u != want {
+		t.Fatalf("UUID(%q) = %s, want %s", "x", u, want)
 	}
 }

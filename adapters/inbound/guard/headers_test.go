@@ -121,7 +121,7 @@ func TestCredentialHeadersPhase(t *testing.T) {
 		u, _ := url.Parse("https://bedrock.us-east-1.amazonaws.com/foundation-models")
 		h := http.Header{}
 		credentials.SigV4{Region: "us-east-1", Service: "bedrock"}.Sign("GET", u, h, nil,
-			credentials.AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "secret", SessionToken: "tok"}, e.Now())
+			awsCreds, e.Now())
 		if out.Action != domain.ActionAllow || out.SetHeaders["authorization"] == "" || out.SetHeaders["authorization"] != h.Get("Authorization") {
 			t.Fatalf("action %v (%v): signature %q, want an independent signing %q", out.Action, out.Reasons, out.SetHeaders["authorization"], h.Get("Authorization"))
 		}
