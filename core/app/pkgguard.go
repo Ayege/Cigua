@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -322,12 +324,54 @@ type Install struct {
 	Tool string
 }
 
+// reInstall finds install commands and package runners; the runners come
+// from the launch reader's tables (runnerPattern, B373). The arguments start
+// after a space or tab, so a word that only starts with a command (npm init,
+// npm executes) names no package.
 var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])` +
-	`(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|poetry\s+add|pipx\s+(?:install|run)|uvx|` +
+	`(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|poetry\s+add|pipx\s+install|` +
 	`(?:conda|mamba|micromamba)\s+install|` +
-	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|npx(?:\s+-y)?|` +
-	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add)` +
-	`(?P<args>[^\n;&|]*)`)
+	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|` +
+	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add|` + runnerAlts + `)` +
+	`(?P<args>(?:[ \t][^\n;&|]*)?)`)
+
+// runnerAlts and runnerNames are the package runners in reInstall and
+// installHints.
+var runnerAlts, runnerNames = runnerPattern()
+
+// runnerPattern returns the regular expression alternatives for the package
+// runners the launch reader knows (packageRunners with their subcommand
+// words, and managerRunners), longest first so that no runner stops at a
+// shorter one, and the names that start them.
+func runnerPattern() (alts string, names []string) {
+	var cmds []string
+	for name, r := range packageRunners {
+		cmds = append(cmds, strings.Join(append([]string{name}, r.sub...), " "))
+	}
+	for cmd := range managerRunners {
+		cmds = append(cmds, cmd)
+	}
+	slices.SortFunc(cmds, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	for i, c := range cmds {
+		name, _, _ := strings.Cut(c, " ")
+		names = append(names, name)
+		cmds[i] = strings.ReplaceAll(regexp.QuoteMeta(c), " ", `\s+`)
+	}
+	slices.Sort(names)
+	return strings.Join(cmds, "|"), slices.Compact(names)
+}
+
+// installRunner returns the package runner an install command is, given as
+// single-spaced words: a runner and its subcommand words (packageRunners),
+// or a package manager's runner subcommand (managerRunners).
+func installRunner(cmd string) (packageRunner, bool) {
+	if name, ok := managerRunners[cmd]; ok {
+		cmd = name
+	}
+	f := strings.Fields(cmd)
+	r, rest, ok := runnerOf(f[0], f[1:])
+	return r, ok && len(rest) == 0
+}
 
 // Flags whose next token is a value, not a package.
 var flagValue = map[string]bool{"-r": true, "--requirement": true, "-c": true, "--constraint": true, "-e": true,
@@ -342,18 +386,28 @@ var ecoFlagValue = map[string]map[string]bool{
 }
 
 // Flags that name the index or repository packages are fetched from.
-var sourceFlag = map[string]bool{"-i": true, "--index-url": true, "--extra-index-url": true, "-f": true, "--find-links": true,
-	"--registry": true, "--index": true, "-s": true, "--source": true, "-c": true, "--channel": true}
+var sourceFlag = map[string]bool{"-i": true, "--index-url": true, "--extra-index-url": true, "--default-index": true,
+	"-f": true, "--find-links": true, "--registry": true, "--index": true, "-s": true, "--source": true, "-c": true, "--channel": true}
 
-// Every install command contains one of these: the (usual) text that names
-// none of them skips the command regular expression.
-var installHints = []string{"install", "add", "npx", "uvx", "pipx", "npm i", "pnpm i", "bun i", "go get"}
+// Every install command and runner contains one of these: the (usual) text
+// that names none of them skips the command regular expression.
+var installHints = shortestHints(append([]string{"install", "add", "npm i", "pnpm i", "bun i", "go get"}, runnerNames...))
+
+// shortestHints leaves out every hint that contains another, since text
+// that has it has the other too (npm covers "npm i" and pnpm).
+func shortestHints(hints []string) []string {
+	return slices.DeleteFunc(slices.Clone(hints), func(h string) bool {
+		return slices.ContainsFunc(hints, func(o string) bool { return o != h && strings.Contains(h, o) })
+	})
+}
 
 // ParseInstalls extracts packages from pip, uv, poetry, pipx, conda, npm,
-// yarn, pnpm, bun, npx, cargo, go and gem commands, from requirements blocks
-// in code fences, and from package.json and pyproject dependency lists.
-// Local paths are skipped; URLs and VCS references are returned with Direct
-// set and the name taken from the URL.
+// yarn, pnpm, bun, cargo, go and gem commands, from the package runners the
+// launch reader knows (npx, bunx, pnpx, uvx, uv tool run, pipx run, npm
+// exec, pnpm dlx, yarn dlx, bun x), from requirements blocks in code
+// fences, and from package.json and pyproject dependency lists. Local paths
+// are skipped; URLs and VCS references are returned with Direct set and the
+// name taken from the URL.
 func ParseInstalls(text string) []Install {
 	hit := false
 	for _, h := range installHints {
@@ -368,25 +422,8 @@ func ParseInstalls(text string) []Install {
 		cmds = reInstall.FindAllStringSubmatchIndex(text, -1)
 	}
 	for _, m := range cmds {
-		cmd := text[m[2]:m[3]]
+		cmd := strings.Join(strings.Fields(text[m[2]:m[3]]), " ")
 		tool, _, _ := strings.Cut(cmd, " ")
-		eco, flags := domain.EcosystemPyPI, map[string]bool(nil)
-		switch tool {
-		case "npm", "yarn", "pnpm", "bun", "npx":
-			eco = "npm"
-		case "conda", "mamba", "micromamba":
-			flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
-		case "cargo":
-			eco = domain.EcosystemCratesIO
-		case "go":
-			eco = "Go"
-		case "gem", "bundle":
-			eco = "RubyGems"
-		}
-		if flags == nil {
-			flags = ecoFlagValue[eco]
-		}
-		single := tool == "npx" || tool == "uvx" || tool == "pipx"
 		args, base := text[m[4]:m[5]], m[4]
 		// Stop at the end of inline code or a shell comment.
 		if i := strings.IndexAny(args, "`#"); i >= 0 && !strings.HasPrefix(args[i:], "#egg=") {
@@ -395,46 +432,35 @@ func ParseInstalls(text string) []Install {
 		if i := strings.Index(args, `\n`); i >= 0 { // escaped newline inside a JSON string
 			args = args[:i]
 		}
+		// Quotes, sentence punctuation and the closing punctuation of a JSON
+		// tool-call argument are not part of a word; ends[i] is where word i
+		// ends in text.
+		toks := tokens(args)
+		words, ends := make([]string, len(toks)), make([]int, len(toks))
+		for i, tok := range toks {
+			raw := args[tok[0]:tok[1]]
+			words[i] = strings.Trim(strings.TrimRight(strings.Trim(raw, `"'\`), "}),.:"), `"'\`)
+			ends[i] = base + tok[0] + strings.Index(raw, words[i]) + len(words[i])
+		}
 		first := len(out)
-		index, direct, pending := "", "", ""
-		for _, tok := range tokens(args) {
-			// Quotes, sentence punctuation and the closing punctuation of a
-			// JSON tool-call argument are not part of the token.
-			word := strings.Trim(strings.TrimRight(strings.Trim(args[tok[0]:tok[1]], `"'\`), "}),.:"), `"'\`)
-			if pending != "" {
-				switch {
-				case pending == "--git":
-					direct = word
-				case sourceFlag[pending] && strings.Contains(word, "://"):
-					index = word
+		// add records the package spec val, the end of word i.
+		add := func(i int, val string, ref domain.PackageRef, src string) {
+			out = append(out, Install{Ref: ref, Start: ends[i] - len(val), End: ends[i], Direct: src, Tool: tool})
+		}
+		index, direct := "", ""
+		if r, ok := installRunner(cmd); ok {
+			r.read(words, func(i int, flag, val string, kind runnerArg) bool {
+				if kind == argValue {
+					if sourceFlag[flag] && strings.Contains(val, "://") {
+						index = val
+					}
+				} else if ref, src, ok := parsePackage(r.eco, val); ok {
+					add(i, val, ref, src)
 				}
-				pending = ""
-				continue
-			}
-			if strings.HasPrefix(word, "-") {
-				name, val, eq := strings.Cut(word, "=")
-				switch {
-				case eq && name == "--git":
-					direct = val
-				case eq && sourceFlag[name] && strings.Contains(val, "://"):
-					index = val
-				case !eq && (flagValue[word] || flags[word]):
-					pending = word
-				}
-				continue
-			}
-			if ref, src, ok := parsePackage(eco, word); ok {
-				// The span covers the word, not the quotes or punctuation trimmed from it.
-				start, end := base+tok[0], base+tok[1]
-				if i := strings.Index(args[tok[0]:tok[1]], word); i >= 0 && word != "" {
-					start = base + tok[0] + i
-					end = start + len(word)
-				}
-				out = append(out, Install{Ref: ref, Start: start, End: end, Direct: src, Tool: tool})
-			}
-			if single {
-				break // npx/uvx/pipx run take one package; the rest are its arguments
-			}
+				return true
+			})
+		} else {
+			index, direct = commandInstalls(tool, words, add)
 		}
 		for i := first; i < len(out); i++ {
 			if out[i].Direct == "" {
@@ -452,6 +478,58 @@ func ParseInstalls(text string) []Install {
 		out = requirementBlocks(text, out)
 	}
 	return out
+}
+
+// commandInstalls reads the words after an install command (pip install,
+// npm install, cargo add, ...): every word that is not a flag or a flag's
+// value is a package, given to add. It returns the index the command names
+// and the repository of cargo --git.
+func commandInstalls(tool string, words []string, add func(i int, val string, ref domain.PackageRef, src string)) (index, direct string) {
+	eco, flags := domain.EcosystemPyPI, map[string]bool(nil)
+	switch tool {
+	case "npm", "yarn", "pnpm", "bun":
+		eco = domain.EcosystemNPM
+	case "conda", "mamba", "micromamba":
+		flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
+	case "cargo":
+		eco = domain.EcosystemCratesIO
+	case "go":
+		eco = "Go"
+	case "gem", "bundle":
+		eco = "RubyGems"
+	}
+	if flags == nil {
+		flags = ecoFlagValue[eco]
+	}
+	pending := ""
+	for i, word := range words {
+		if pending != "" {
+			switch {
+			case pending == "--git":
+				direct = word
+			case sourceFlag[pending] && strings.Contains(word, "://"):
+				index = word
+			}
+			pending = ""
+			continue
+		}
+		if strings.HasPrefix(word, "-") {
+			name, val, eq := strings.Cut(word, "=")
+			switch {
+			case eq && name == "--git":
+				direct = val
+			case eq && sourceFlag[name] && strings.Contains(val, "://"):
+				index = val
+			case !eq && (flagValue[word] || flags[word]):
+				pending = word
+			}
+			continue
+		}
+		if ref, src, ok := parsePackage(eco, word); ok {
+			add(i, word, ref, src)
+		}
+	}
+	return index, direct
 }
 
 func tokens(s string) [][2]int {

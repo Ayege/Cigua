@@ -128,6 +128,7 @@ func BenchmarkBuiltinsPathological(b *testing.B) {
 		"css-url":       rep("url("),
 		"pip-install":   rep("pip install "),
 		"unique-pkgs":   rep("pip install aaaaaaa bbbbbbbb ccccccccc\n"),
+		"runner-flags":  rep("npx -p "),
 		"fences":        rep("```\nx==1\n"),
 		"deps-open":     rep(`"dependencies":{`),
 		"dep-array":     rep("dependencies = ["),
