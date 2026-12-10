@@ -220,14 +220,6 @@ func (h *health) alive(name string, answered bool) {
 	}
 }
 
-// checking reports whether a liveness check of the plugin is running.
-func (h *health) checking(name string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	p := h.state[name]
-	return p != nil && p.checking
-}
-
 // degraded lists degraded plugins.
 func (h *health) degraded() []string {
 	h.mu.Lock()

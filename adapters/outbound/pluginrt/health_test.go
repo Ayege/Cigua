@@ -147,7 +147,7 @@ func TestLoadDoesNotDegradeAPlugin(t *testing.T) {
 	if d := g.Degraded(); len(d) != 0 {
 		t.Fatalf("timeouts of a slow plugin degraded it at once: %v", d)
 	}
-	waitUntil(t, "the liveness check to end", func() bool { return !g.health.checking("s") })
+	waitUntil(t, "the liveness check to end", func() bool { return !checking(&g.health, "s") })
 	if d := g.Degraded(); len(d) != 0 {
 		t.Fatalf("a plugin that answered the liveness check was degraded: %v", d)
 	}
@@ -170,6 +170,14 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 	}
+}
+
+// checking reports whether a liveness check of the plugin is running.
+func checking(h *health, name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.state[name]
+	return p != nil && p.checking
 }
 
 // lateClient answers "nothing found" only once the call's deadline has
@@ -314,7 +322,7 @@ func TestLivenessCheckDecidesTimeouts(t *testing.T) {
 			t.Fatalf("round %d: the second timeout must start a check", round)
 		}
 		h.alive("p", true)
-		if len(h.degraded()) != 0 || h.checking("p") {
+		if len(h.degraded()) != 0 || checking(h, "p") {
 			t.Fatalf("round %d: an answered check degraded the plugin or kept running", round)
 		}
 	}

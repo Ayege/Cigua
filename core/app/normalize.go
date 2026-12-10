@@ -31,10 +31,11 @@ import (
 //     are dropped, and fullwidth, mathematical, enclosed, small-capital and
 //     superscript letters are folded to ASCII;
 //   - look-alike Armenian, Cherokee, Coptic, Cyrillic, Greek and Lisu
-//     letters (UTS #39 confusables) inside mixed-script words, or in words made only of look-alikes in
-//     mostly Latin text, leetspeak inside words, letters separated by
-//     punctuation ("i.g.n.o.r.e"), letters spelled out with spaces, and
-//     markdown emphasis inside words ("ig**no**re") are folded or joined;
+//     letters (UTS #39 confusables) inside mixed-script words, or in words
+//     made only of look-alikes in mostly Latin text, leetspeak inside words,
+//     letters separated by punctuation ("i.g.n.o.r.e"), letters spelled out
+//     with spaces, and markdown emphasis inside words ("ig**no**re") are
+//     folded or joined;
 //   - whitespace used to split a phrase is collapsed and reported as a
 //     change: two or more wide or tab gaps between words inside a line, or
 //     three or more consecutive lines of one or two words ("ignore all\n
