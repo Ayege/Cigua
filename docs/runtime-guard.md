@@ -928,7 +928,9 @@ set themselves.
   external-processing configuration at `cigua-guard:9002` with buffered
   request/response bodies. Not yet exercised in CI (open item).
 - **Istio ambient**: attach the guard to a waypoint with an ext_proc filter;
-  not yet exercised in CI (open item).
+  not yet exercised in CI (open item). The `compat` workflow only runs the
+  chart in an ambient namespace, on Istio 1.31 and 1.32
+  ([compatibility](compatibility.md#supported-versions)).
 
 ## Try it
 

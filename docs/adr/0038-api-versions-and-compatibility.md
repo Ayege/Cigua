@@ -75,7 +75,7 @@ This is backlog B37. (Supported since the 2026-12-10 amendment below.)
   They run in CI.
 - Not covered by the matrix yet: version ranges of Envoy Gateway, Istio,
   Kyverno, OPA and Argo. The cluster e2e pins one version of each (backlog
-  B36).
+  B36). (Added by the 2026-12-10 amendment on component versions.)
 
 ## Alternatives considered
 
@@ -159,3 +159,49 @@ Consequences:
   makes the SigV4 signer panic instead of returning an error, and a
   dependency's code path that no test reaches (a Rego policy calling
   `crypto.md5`, for example) can still be refused.
+
+## Amendment (2026-12-10): component versions in the matrix (B36)
+
+The matrix covered Kubernetes only. The `compat` workflow gets a second job,
+`components`, that runs `hack/e2e/components.sh COMPONENT VERSION` for each
+component at N-1 and N:
+
+| Component | N-1 | N | Check |
+|---|---|---|---|
+| Envoy Gateway | v1.9.5 | v1.10.0 | `gateway-inputs.sh`: the shipped gateway configs in front of the guard |
+| Kyverno (chart) | 3.9.2 (v1.19.2) | 3.10.0 (v1.20.0) | `phase3-admission.sh`: the generated policy denies unsigned and unscanned images |
+| Argo Workflows | v4.0.16 | v4.1.7 | the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the release's CRDs |
+| Istio | 1.31.5 | 1.32.1 | ambient mode; the chart in an ambient namespace; a pod there reaches the guard through ztunnel |
+| OPA | v1.22.4 | v1.23.0 | the module built against it; the Rego bundle tests and the OPA adapter's importers |
+
+- **Which versions.** N is the version the other suites already pin
+  (`gateway-inputs.sh`, `phase3-admission.sh`, `go.mod`, the Argo release
+  the CronWorkflow was validated on), so N moves with them. N-1 is the
+  newest patch of the previous minor. Istio has no other suite, so N is its
+  newest release. Every version was checked against the upstream release
+  lists on 2026-12-10.
+- **What the rows were before.** The B36 row said the cluster e2e pinned
+  one version of each. Only Envoy Gateway and Kyverno were installed by a
+  suite. Istio was in none, Argo's CRDs were used once by hand, and OPA is
+  a library linked into the binaries, so its axis is a build against the
+  other version, with no cluster.
+- **Version-aware checks.** `gateway-inputs.sh` keeps its canary for Envoy
+  Gateway issue #9726 a failure only on the pinned version; on another
+  version it prints whether the issue is present. `phase3-admission.sh`
+  takes `KYVERNO_COSIGN`, the cosign the chart's Kyverno vendors, for the
+  B176 floor.
+- **Cost.** Ten kind clusters, so the job runs weekly and on demand, not on
+  pull requests.
+
+Consequences:
+- A version counts as supported once its job has passed; until then
+  `docs/compatibility.md` lists N-1 as "in the matrix, not yet run".
+- **Not run in this session** except the OPA rows (both passed locally).
+  Docker did not respond, so the cluster rows were checked with actionlint
+  and `bash -n` only.
+- The Istio row is the one most likely to fail first. In ambient mode,
+  traffic reaches a pod on the HBONE port 15008, and kubelet probes come
+  from 169.254.7.127, so NetworkPolicies must allow both (Istio, "Ambient
+  and Kubernetes NetworkPolicy"). The chart's policies allow neither: the
+  guard takes only 9002, 8080 and 9090, and its readiness port 9002 only
+  from the gateway's namespace.

@@ -9,14 +9,23 @@ What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
 |---|---|---|
 | Kubernetes | the three newest minor versions (1.35, 1.36, 1.37 today) | `compat` workflow: `hack/e2e/upgrade.sh` on kind for each |
 | Helm | 3.x | the same |
-| Envoy Gateway | v1.10 (Envoy 1.40.2). With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13). On v1.10.0, ext_proc over mTLS works only while some route of the Gateway has a TLS backend (Envoy Gateway issue #9726, open on 2026-12-07; `hack/e2e/gateway-inputs.sh` keeps a canary) | cluster e2e (`phase8-helm.sh`); a version range is not yet tested (B36) |
+| Envoy Gateway | v1.10 (Envoy 1.40.2). With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13). On v1.10.0, ext_proc over mTLS works only while some route of the Gateway has a TLS backend (Envoy Gateway issue #9726, open on 2026-12-07; `hack/e2e/gateway-inputs.sh` keeps a canary). v1.9 (N-1) is in the matrix, not yet run | cluster e2e (`phase8-helm.sh`); `compat` components job: `gateway-inputs.sh` on v1.9.5 and v1.10.0 |
 | Envoy (standalone) | `deploy/envoy/envoy-extproc.yaml` needs Envoy 1.33.0 or later, the first release that sends `xds.virtual_host_name` to ext_proc (Envoy changelog, 2025-01-14; [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)); tested with 1.40.2 | `hack/e2e/gateway-inputs.sh`, run by hand (B242) |
-| Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176) | cluster e2e |
+| Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176). Chart 3.9.2 (Kyverno v1.19.2, cosign v3.1.2; N-1) is in the matrix, not yet run | cluster e2e; `compat` components job: `phase3-admission.sh` on charts 3.9.2 and 3.10.0 |
 | SPIRE | chart spire 0.31.1 (SPIRE 1.16.0, 2026-11-05) and spire-crds 0.6.1, pinned in `phase17-containment.sh`. SPIRE 1.16.0 vendors cosign v3.1.4, so do not configure a workload attestor `sigstore` block (B176) | cluster e2e |
-| Argo Workflows, OPA, Istio | the versions pinned in the e2e suites | cluster e2e; ranges not yet tested (B36) |
+| Argo Workflows | v4.1 (the rendered CronWorkflow was validated on v4.1.7, 2026-12-01). v4.0 (N-1) is in the matrix, not yet run | `compat` components job: the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the CRDs of v4.0.16 and v4.1.7 |
+| Istio (optional) | not verified yet. The matrix installs 1.31.5 and 1.32.1 in ambient mode and runs the chart in an ambient namespace; attaching the guard to a waypoint is not exercised ([runtime guard](runtime-guard.md#other-gateways-aaif)) | `compat` components job |
+| OPA | linked into the binaries at the version in `go.mod` (v1.23.0); there is no OPA to install | CI at `go.mod`'s version; `compat` components job: the module builds, and the Rego bundle tests and the OPA adapter's importers pass, against v1.22.4 (N-1; passed on 2026-12-10) and v1.23.0 |
 | Go (building from source) | the version in `go.mod` | CI |
 | Python SDK and Scan API client (`cigua-sdk`) | Python 3.10 or later (`requires-python`) | `python-sdk` job in `ci.yml`, on 3.10 and 3.15 |
 | TypeScript Scan API client (`@cigua/scan-api`) | Node 18 or later (`engines`); Deno, Bun and browsers untested | `typescript-sdk` job in `ci.yml`, on Node 18 and 26 |
+
+The `components` job of the `compat` workflow (weekly and on demand) runs
+`hack/e2e/components.sh` for each component at N-1 and N. N is the version
+the other suites pin; N-1 is the newest patch of the previous minor release.
+A version counts as supported once its job has passed. As of 2026-12-10 only
+the OPA rows have run (locally); the cluster rows were checked statically
+(actionlint), because Docker was not available.
 
 ## API stability
 

@@ -25,7 +25,9 @@ COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 # release meets it as of 2026-12-07 (main still has v3.1.3); raise the pin
 # to the first release that does and update KYVERNO_COSIGN.
 KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0}
-KYVERNO_COSIGN=v3.1.3
+# The cosign the chart's Kyverno vendors (its go.mod). The compat workflow
+# sets both for its other chart versions (hack/e2e/components.sh, B36).
+KYVERNO_COSIGN=${KYVERNO_COSIGN:-v3.1.3}
 # Deadline (B176, decision D8): after 2027-01-31 the run fails while the
 # vendored cosign is below the floor.
 . "$ROOT/hack/lib/pin-deadline.sh"
@@ -75,8 +77,8 @@ docker network connect kind "$REG_NAME" 2>/dev/null || true
 kubectl config use-context "kind-$CLUSTER" >/dev/null
 
 log "install Kyverno (chart $KYVERNO_CHART_VERSION)"
-if [ "$KYVERNO_CHART_VERSION" = 3.10.0 ]; then
-  echo "  NOTE Kyverno chart 3.10.0 vendors cosign $KYVERNO_COSIGN, below the v3.1.6 floor (B176)"
+if version_lt "$KYVERNO_COSIGN" v3.1.6; then
+  echo "  NOTE Kyverno chart $KYVERNO_CHART_VERSION vendors cosign $KYVERNO_COSIGN, below the v3.1.6 floor (B176)"
 fi
 helm repo add kyverno https://kyverno.github.io/kyverno/ >/dev/null 2>&1 || true
 helm repo update kyverno >/dev/null

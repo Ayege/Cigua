@@ -41,7 +41,7 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode, retraining | Accepted |
 | [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
-| [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode) |
+| [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode, component versions in the matrix) |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
 | [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Accepted, built 2026-12-07 |
