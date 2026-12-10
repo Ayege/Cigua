@@ -118,7 +118,8 @@ single place that says whether a ScanPolicy is in effect (T230, T231).
 
 Residual: `Ready=True` means the operator wrote the `ImageValidatingPolicy`,
 not that Kyverno's admission webhook is running or that its failure policy
-is `Fail`; check Kyverno's own health for that.
+is `Fail`; check Kyverno's own health for that. (Narrowed by the amendment
+of 2026-12-10 below.)
 
 ## Amendment (2026-12-10): the CI pre-check admitted nothing (B395)
 
@@ -147,3 +148,34 @@ Decision:
   `TestAdmitThroughTheBundle` (OPA adapter) admits an artifact whose
   attestations verify and checks each deny reason. `TestAttestThenAdmit`
   (CLI) runs `cigua attest scan`, then `cigua admit`.
+
+## Amendment (2026-12-10): Ready follows Kyverno's own readiness
+
+A rendered policy is not an enforced one: Kyverno may not have loaded it yet,
+or may report it not ready (B384). The ScanPolicy's `Ready` condition now
+copies the readiness Kyverno reports for the generated
+`ImageValidatingPolicy`:
+
+- Kyverno 1.20 sets no `Ready` condition on its policies. It reports
+  `status.conditionStatus`, the status its policy types share: `ready`
+  (a boolean), `message`, and `conditions` (the e2e suite waits on
+  `.status.conditionStatus.ready`; the fields are in the Kyverno CRD).
+- `ready: true`: `Ready=True`, reason `KyvernoReady`.
+- Anything else, including a policy just created that Kyverno has not
+  looked at yet: `Ready=False`, reason `KyvernoNotReady`, message "not
+  enforced yet" with Kyverno's `message` and the messages of the conditions
+  that do not hold. `status.generatedPolicy` names the policy, which exists.
+  The operator watches the generated policy, so Kyverno's status change
+  reconciles the ScanPolicy at once; it also checks again every minute.
+- The reasons replace `Rendered`. Automation that waited for
+  `Ready=True` keeps working and now waits for Kyverno too; automation that
+  matched the reason `Rendered` must match `KyvernoReady`.
+- The operator's policy review counts a ScanPolicy as a deterministic
+  control (`CG-SC-003`) only when it is `Ready` (ADR-0018 amendment,
+  B308).
+
+Residual: Kyverno's readiness is what its controllers last wrote. An
+admission controller that goes down after the policy was reported ready
+is not seen here, though the rendered `failurePolicy: Fail` then denies the
+pods the policy matches instead of admitting them; the operator puts back
+a `failurePolicy` someone edits.
