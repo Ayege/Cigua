@@ -177,7 +177,9 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
 - **Alert state** (firings, cooldowns, delivery attempts) is rebuilt at the
   first evaluation from the `alert_fired`, `alert_delivered` and
   `alert_delivery_failed` events in the decision store, so `Alerts.Log`
-  must write to the store that `Alerts.DecisionStore` reads.
+  must write to the store that `Alerts.DecisionStore` reads, and
+  `Alerts.Retention` is that store's retention: `Validate` refuses a rule
+  whose cooldown or retry window outlives it (B104).
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
   `SkillTrust`, and the guard-state kinds `ToolApproval`, `AgentGrant`,

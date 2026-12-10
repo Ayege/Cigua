@@ -110,8 +110,9 @@ func TestTicketingChannels(t *testing.T) {
 }
 
 // The GitHub lookup reads the issues labelled cigua updated since shortly
-// before the firing, page by page on the channel's own host, and counts an issue whose
-// body carries the key, or, filed before B323, whose label is the key.
+// before the firing, page by page on the channel's own host, and counts an
+// issue whose body carries the key, or, filed before B323, whose label is
+// the key.
 func TestGitHubLookupReadsBodiesPageByPage(t *testing.T) {
 	key := ticketKey("gh", testAlert.DedupKey)
 	var elsewhere atomic.Int32
@@ -154,6 +155,25 @@ func TestGitHubLookupReadsBodiesPageByPage(t *testing.T) {
 	}
 	if elsewhere.Load() != 0 {
 		t.Fatal("a next page on another host was read with the channel's token")
+	}
+}
+
+// A next page is read only on the scheme and host of the lookup, which
+// carries the channel's token. A host is case-insensitive.
+func TestTicketPagesStayOnTheHost(t *testing.T) {
+	const at = "https://api.github.com/repos/o/r/issues?labels=cigua"
+	for next, want := range map[string]bool{
+		"https://api.github.com/repositories/1/issues?page=2": true,
+		"https://API.GitHub.com/repositories/1/issues?page=2": true,
+		"https://api.github.com:8443/repositories/1/issues":   false,
+		"http://api.github.com/repositories/1/issues":         false,
+		"https://evil.example/repositories/1/issues":          false,
+		"/repositories/1/issues?page=2":                       false,
+		"https://api.github.com/%zz":                          false,
+	} {
+		if got := sameHost(at, next); got != want {
+			t.Errorf("%s: same host %v, want %v", next, got, want)
+		}
 	}
 }
 

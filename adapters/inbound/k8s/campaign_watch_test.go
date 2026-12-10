@@ -111,7 +111,7 @@ func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
 		"argo installed":  {[]string{"ai"}, withArgo, true, nil},
 		"argo missing":    {[]string{"ai"}, meta.NewDefaultRESTMapper(nil), false, nil},
 		"no namespaces":   {nil, withArgo, false, nil},
-		"discovery error": {[]string{"ai"}, failingMapper{down}, false, down},
+		"discovery error": {[]string{"ai"}, failingMapper{err: down}, false, down},
 	} {
 		r := &RedTeamCampaignReconciler{Namespaces: tc.namespaces}
 		got, err := r.watchesRuns(tc.mapper)
@@ -121,30 +121,12 @@ func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
 	}
 }
 
-type failingMapper struct{ err error }
+// failingMapper fails discovery; watchesRuns calls only RESTMapping.
+type failingMapper struct {
+	meta.RESTMapper
+	err error
+}
 
 func (f failingMapper) RESTMapping(schema.GroupKind, ...string) (*meta.RESTMapping, error) {
 	return nil, f.err
 }
-
-func (f failingMapper) KindFor(schema.GroupVersionResource) (schema.GroupVersionKind, error) {
-	return schema.GroupVersionKind{}, f.err
-}
-
-func (f failingMapper) KindsFor(schema.GroupVersionResource) ([]schema.GroupVersionKind, error) {
-	return nil, f.err
-}
-
-func (f failingMapper) ResourceFor(schema.GroupVersionResource) (schema.GroupVersionResource, error) {
-	return schema.GroupVersionResource{}, f.err
-}
-
-func (f failingMapper) ResourcesFor(schema.GroupVersionResource) ([]schema.GroupVersionResource, error) {
-	return nil, f.err
-}
-
-func (f failingMapper) RESTMappings(schema.GroupKind, ...string) ([]*meta.RESTMapping, error) {
-	return nil, f.err
-}
-
-func (f failingMapper) ResourceSingularizer(string) (string, error) { return "", f.err }
