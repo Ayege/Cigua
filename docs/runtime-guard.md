@@ -172,10 +172,14 @@ Rules that hold for every format:
 - **Constants.** In the provider's envelope, a short single-token value
   under `role`, `type`, `model` or an id key is not inspected. Anything with
   a space, or under another key, is. Inside a tool result (below the object
-  that holds it) and in MCP and A2A messages nothing is skipped as a
-  constant: those keys are the tool's own fields there (B61). Only a
-  JSON-RPC message's `"2.0"` and its method name, which the guard reads to
-  dispatch it, are not inspected.
+  that holds it, a Cohere citation's `tool_output` and `document`
+  included), in MCP and A2A messages and on an unknown JSON API nothing is
+  skipped as a constant, streamed or buffered: those keys are the tool's
+  or the API's own fields there (B61). Only a JSON-RPC message's `"2.0"`
+  and its method name, which the guard reads to dispatch it, are not
+  inspected. Envelope ids (`tool_call_id`, `id`) and `model` stay skipped:
+  the provider writes them, not the model, the client echoes them, and a
+  redaction there would break the pairing of a call with its result.
 
 ## Large content
 

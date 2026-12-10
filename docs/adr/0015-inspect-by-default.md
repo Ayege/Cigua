@@ -319,3 +319,23 @@ leave generic JSON APIs working.
   32 MiB, which was inspected before, is now blocked. Test:
   `TestRequestHasOneLimit`, `TestLocalGuardBoundsARequest`,
   `TestScanAPIBodyFollowsRequestLimit`.
+- **§1, constants in streams (B61).** The B61 fix left streams out: the
+  stream reader skipped a short single token under a structural key in
+  every event, so `data: {"status":"AKIA..."}` on an unknown JSON API was
+  never inspected while the same reply buffered was, and a Cohere
+  citation, which repeats a tool's output or a document with their own
+  fields (`sources[].tool_output`, `sources[].document`), skipped their
+  `id` and `status` both streamed and buffered. Streams now skip
+  constants exactly where the buffered reply of the same format does
+  (`strictFormat`: an unknown JSON API has no envelope), and Cohere
+  citation sources are tool results (`hostedResultFields`), walked strict
+  and labelled untrusted like the other provider-run tool results (T193).
+  Decision on envelope ids: `tool_call_id`, the other id keys and `model`
+  stay skipped in a provider's envelope. In a reply the provider writes
+  them, not the model, so an injection cannot choose them; in a request
+  the client echoes the provider's ids and names its model. A constant
+  holds no space and at most 64 bytes of `A-Za-z0-9_.:/-`, so it cannot
+  carry a sentence, and ids are random strings that secret detectors read
+  as keys: a redaction there would change an id and break the pairing of
+  a call with its result, which the provider then refuses. Test:
+  `TestConstantsInDataAreInspected`.
