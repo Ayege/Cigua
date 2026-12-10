@@ -2,12 +2,10 @@ package k8s
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"testing"
 
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8slabels "k8s.io/apimachinery/pkg/labels"
@@ -97,27 +95,23 @@ func TestCampaignRunWatchIsScopedToTheCampaignNamespaces(t *testing.T) {
 	}
 }
 
-func TestCampaignWatchesRunsOnlyWhereItCan(t *testing.T) {
-	withArgo := newKindMapper()
-	withArgo.install(argo.WorkflowGVK, meta.RESTScopeNamespace)
-	down := errors.New("discovery failed")
-	failing := newKindMapper()
-	failing.err = down
+// The runs watch (started once Argo is installed: optionalWatch) exists only
+// with campaign namespaces: a cache without namespaces reads every one.
+func TestCampaignWatchesRunsOnlyInItsNamespaces(t *testing.T) {
 	for name, tc := range map[string]struct {
 		namespaces []string
-		mapper     meta.RESTMapper
-		want       bool
-		err        error
+		watch      bool
 	}{
-		"argo installed":  {[]string{"ai"}, withArgo, true, nil},
-		"argo missing":    {[]string{"ai"}, newKindMapper(), false, nil},
-		"no namespaces":   {nil, withArgo, false, nil},
-		"discovery error": {[]string{"ai"}, failing, false, down},
+		"campaign namespaces": {[]string{"ai"}, true},
+		"none":                {nil, false},
 	} {
-		r := &RedTeamCampaignReconciler{Namespaces: tc.namespaces}
-		got, err := r.watchesRuns(tc.mapper)
-		if got != tc.want || !errors.Is(err, tc.err) {
-			t.Errorf("%s: watch %v (%v), want %v (%v)", name, got, err, tc.want, tc.err)
+		mgr, _ := testManager(t, ciguaKinds())
+		r := &RedTeamCampaignReconciler{Client: mgr.GetClient(), Namespaces: tc.namespaces}
+		if err := r.SetupWithManager(mgr); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.runs != nil; got != tc.watch || got && r.runs.kind != argo.WorkflowGVK {
+			t.Errorf("%s: runs watch %+v, want one: %v", name, r.runs, tc.watch)
 		}
 	}
 }

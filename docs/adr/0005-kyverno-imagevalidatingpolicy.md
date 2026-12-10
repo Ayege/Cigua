@@ -87,12 +87,17 @@ labels, guard config and policy bundles were reconciled only in between
 (B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`).
 
 Decision:
-- Kyverno stays optional for the operator. The operator watches the
-  policies it renders only when the kind is served at start; otherwise it
-  logs why and runs without that watch, as it does for Argo Workflows
-  (B112). A missing admission controller must not take down the other
-  controls. The watch repairs an edited or deleted generated policy; with
-  Kyverno installed later it starts at the next operator restart.
+- Kyverno stays optional for the operator. A missing admission controller
+  must not take down the other controls. The watch on the generated
+  policies (it puts back one that is edited or deleted) is not set up when
+  the operator starts. A reconcile adds it to the running controller once
+  the API server serves the kind, whether Kyverno was there at start or
+  came later, so no restart is needed (B358). Until then the operator logs
+  once that the kind is not served. A watch added this way is not waited
+  for at start, so it cannot stop the manager either. The campaigns' watch
+  on Argo Workflows uses the same helper (`optionalWatch` in
+  `adapters/inbound/k8s`, [ADR-0051](0051-campaign-images-and-namespaces.md)
+  amendment).
 - Kyverno is not optional for the policy. Without it nothing enforces a
   ScanPolicy, so the ScanPolicy is never `Ready`: it reports
   `Ready=False`, reason `KyvernoNotInstalled`, message "not enforced", and

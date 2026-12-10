@@ -890,12 +890,18 @@ flowchart LR
 
 | Reconciler | Watches | Creates or updates | Status written |
 |---|---|---|---|
-| `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders (watched only when Kyverno is installed at start, B359) | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (Rendered, InvalidSpec, KyvernoNotInstalled: not enforced, retried every minute), `status.generatedPolicy` |
+| `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders (watched once Kyverno is installed) | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (Rendered, InvalidSpec, KyvernoNotInstalled: not enforced, retried every minute), `status.generatedPolicy` |
 | `SkillTrustReconciler` | `SkillTrust` | Status only, through `domain.TrustDecision.Transition`; actor from annotation `cigua.dev/actor` | `state`, `reason`, `actor`, `history` |
-| `RedTeamCampaignReconciler` | `RedTeamCampaign`; Argo Workflows by campaign label | CronWorkflow (scheduled) or Workflow `cigua-rt-<name>` running `cigua redteam run`; deletes the stale kind | `Ready`, `LastRunSucceeded`, `riskScore`, `passed`, `attempted`, `succeeded`, `lastRun` |
+| `RedTeamCampaignReconciler` | `RedTeamCampaign`; Argo Workflows by campaign label in the campaign namespaces (once Argo is installed) | CronWorkflow (scheduled) or Workflow `cigua-rt-<name>` running `cigua redteam run`; deletes the stale kind | `Ready`, `LastRunSucceeded`, `riskScore`, `passed`, `attempted`, `succeeded`, `lastRun` |
 | `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object. An invalid object keeps its last valid key and gets a Warning Event `InvalidConfig` (checks: `wiring.ConfigChecks`, B194) | — |
 | `QuarantineReconciler` | `AgentQuarantine` in the policy namespaces, Pods in every namespace | Patches the quarantined label and annotation on agent pods matched by SPIFFE id; Events; requeues at `until` | — |
 | `InventoryLoop` | Timer (`--inventory-interval`) | `AIAsset` CRs from Deployments, StatefulSets, Services, ServiceAccounts, Namespaces, Ingresses, ClusterRoleBindings, KServe InferenceServices and Cigua policies; PolicyReports from `cigua.posture` | — |
+
+Watches on kinds of optional CRDs (Kyverno's `ImageValidatingPolicy`, Argo
+`Workflow`) are never set up with the controller: controller-runtime waits
+for every watch to sync at start and stops the manager when one cannot
+(B359). A reconcile adds them to the running controller through
+`optionalWatch` once the API server serves the kind (B358).
 
 CRDs (`deploy/helm/cigua/crds/`, `cigua.dev/v1beta1` stored, `v1alpha1`
 deprecated and still served, [ADR-0038](adr/0038-api-versions-and-compatibility.md)):

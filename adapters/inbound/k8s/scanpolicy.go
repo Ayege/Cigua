@@ -12,7 +12,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/ayege/cigua/adapters/outbound/kyverno"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -30,6 +32,9 @@ var ClusterPolicyGVK = kyverno.PolicyGVK
 // minute until Kyverno is installed (B359, ADR-0005).
 type ScanPolicyReconciler struct {
 	Client client.Client
+	// policies watches the generated policies once Kyverno is installed
+	// (SetupWithManager sets it).
+	policies *optionalWatch
 }
 
 const reasonKyvernoNotInstalled = "KyvernoNotInstalled"
@@ -43,6 +48,7 @@ func (r *ScanPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if err := r.Client.Get(ctx, req.NamespacedName, &sp); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	r.policies.start(ctx)
 	rendered, err := kyverno.Render(&sp)
 	if err != nil {
 		r.setCondition(ctx, &sp, metav1.ConditionFalse, "InvalidSpec", err.Error(), "")
@@ -110,23 +116,18 @@ func (r *ScanPolicyReconciler) setCondition(ctx context.Context, sp *v1alpha1.Sc
 }
 
 // SetupWithManager registers the reconciler. It watches the policies it
-// renders only when Kyverno is installed: a watch on a kind that is not
-// served would stop the manager (served, B359).
+// renders once Kyverno is installed (optionalWatch, B358, B359), so that an
+// edited or deleted one is put back.
 func (r *ScanPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	b := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.ScanPolicy{})
-	ok, err := served(mgr.GetRESTMapper(), ClusterPolicyGVK)
-	if !ok {
-		msg := "the Kyverno policies that ScanPolicies render are not watched until the operator restarts"
-		if err != nil {
-			mgr.GetLogger().Error(err, msg)
-		} else {
-			mgr.GetLogger().Info(msg + " (Kyverno is not installed: ScanPolicies are not enforced and report " + reasonKyvernoNotInstalled + ")")
-		}
-		return b.Complete(r)
+	c, err := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.ScanPolicy{}).Build(r)
+	if err != nil {
+		return err
 	}
 	owned := &unstructured.Unstructured{}
 	owned.SetGroupVersionKind(ClusterPolicyGVK)
-	return b.Owns(owned).Complete(r)
+	r.policies = watchWhenServed(mgr, c, ClusterPolicyGVK, source.Kind[client.Object](mgr.GetCache(), owned,
+		handler.EnqueueRequestForOwner(mgr.GetScheme(), mgr.GetRESTMapper(), &v1alpha1.ScanPolicy{}, handler.OnlyControllerOwner())))
+	return nil
 }
 
 func ptr[T any](v T) *T { return &v }

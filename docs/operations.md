@@ -266,14 +266,14 @@ policy and `status.generatedPolicy` is empty
 ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment).
 1. Install Kyverno (the e2e suites use chart 3.10.0, Kyverno 1.20.0). The
    operator retries every minute and renders the policy without a restart;
-   the condition turns to `Rendered`.
-2. Restart the operator once (`kubectl -n cigua-system rollout restart
-   deploy/cigua-operator`) so that it also watches the generated policies
-   and puts back one that someone edits or deletes.
-3. Until then, `cigua admit` in CI is the only gate on those artifacts.
+   the condition turns to `Rendered`, and from then on the operator also
+   watches the generated policy and puts it back if someone edits or
+   deletes it (B358).
+2. Until then, `cigua admit` in CI is the only gate on those artifacts.
 
-The operator logs at start whether it watches the Kyverno policies and the
-campaigns' Workflows. A missing Kyverno or Argo never stops it (B359).
+The operator logs once when the Kyverno policies or the campaigns'
+Workflows are not served, and again when it starts watching them. A missing
+Kyverno or Argo never stops it (B359).
 
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. A guard
