@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"net"
+	"slices"
 	"testing"
 	"unicode/utf8"
 
@@ -13,8 +14,41 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/catalog"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/plugins/toy-detector/toy"
 )
+
+// TestFixturesNameCatalogIDs (B411): the kit runs a fixture only for an id a
+// plugin claims, and a plugin may claim only catalog ids, so a fixture whose
+// id, direction or expectation is mistyped would never run. Every embedded
+// fixture names a catalog id, a direction that id is evaluated in, and
+// detected or clean.
+func TestFixturesNameCatalogIDs(t *testing.T) {
+	fx, err := LoadFixtures(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fx) == 0 {
+		t.Fatal("no embedded fixtures")
+	}
+	cat := catalog.Default()
+	for i, f := range fx {
+		d := domain.Direction(f.Direction)
+		e, ok := cat.Lookup(domain.DetectionID(f.ID))
+		switch {
+		case !ok:
+			t.Errorf("fixture %d: id %q is not in catalog/detections.yaml", i, f.ID)
+		case pluginrt.DirectionToProto(d) == pluginv1.Direction_DIRECTION_UNSPECIFIED:
+			t.Errorf("fixture %d (%s): unknown direction %q", i, f.ID, f.Direction)
+		case len(e.Directions) > 0 && !slices.Contains(e.Directions, d):
+			// An entry without directions is evaluated in every one.
+			t.Errorf("fixture %d (%s): direction %s is not one of the catalog's %v", i, f.ID, d, e.Directions)
+		}
+		if f.Expect != "detected" && f.Expect != "clean" {
+			t.Errorf("fixture %d (%s): expect %q: want detected or clean", i, f.ID, f.Expect)
+		}
+	}
+}
 
 func serve(t *testing.T, srv pluginv1.DetectorServer) string {
 	t.Helper()
