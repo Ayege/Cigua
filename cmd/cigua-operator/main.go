@@ -51,7 +51,7 @@ func main() {
 	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "render a policy bundle without a verified signature (the guard needs the same flag and reports coverage gap CG-POS-027)")
 	plugins := flag.String("plugins", "", "the guards' plugins file: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins)")
 	pluginIndex := flag.String("plugin-index", wiring.PluginIndexPath(), "plugin index with the ids each plugin covers (default: plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml)")
-	scorecards := flag.String("scorecards", wiring.ScorecardDir(""), "directory of Bench scorecards the policy review rates detectors with (default: $CIGUA_SCORECARDS, else the image's /usr/share/cigua/scorecards, else bench/scorecards)")
+	scorecards := flag.String("scorecards", wiring.ScorecardDir(""), "directory of Bench scorecards the policy review rates detectors with (default: $CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards)")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()

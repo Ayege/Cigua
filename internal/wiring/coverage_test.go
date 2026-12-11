@@ -2,6 +2,8 @@ package wiring
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -116,4 +118,51 @@ func hasResult(rs []map[string]any, policy, kind, name, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// B458: the CLI, the guard and the operator find Bench scorecards in one
+// order, the one they find the plugin index in: an explicit path, then
+// $CIGUA_SCORECARDS, then the working directory's copy, then the image's.
+// The index and the scorecards then come from the same place.
+func TestDefaultLookupsShareOneOrder(t *testing.T) {
+	image, work, env := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, d := range []string{
+		filepath.Join(image, "scorecards"), filepath.Join(image, "plugins"),
+		filepath.Join(work, "bench", "scorecards"), filepath.Join(work, "plugins"),
+	} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{filepath.Join(image, "plugins", "index.yaml"), filepath.Join(work, "plugins", "index.yaml")} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := imageDir
+	imageDir = image
+	t.Cleanup(func() { imageDir = old })
+	t.Chdir(work)
+	t.Setenv("CIGUA_SCORECARDS", "")
+	if got, want := ScorecardDir(""), filepath.Join("bench", "scorecards"); got != want {
+		t.Errorf("working directory and image: scorecards from %q, want %q", got, want)
+	}
+	if got, want := PluginIndexPath(), filepath.Join("plugins", "index.yaml"); got != want {
+		t.Errorf("working directory and image: index from %q, want %q", got, want)
+	}
+	if got := ScorecardDir("missing"); got != "missing" {
+		t.Errorf("an explicit directory that does not exist: %q, want it as given", got)
+	}
+	t.Setenv("CIGUA_SCORECARDS", env)
+	if got := ScorecardDir(""); got != env {
+		t.Errorf("$CIGUA_SCORECARDS: %q", got)
+	}
+	t.Setenv("CIGUA_SCORECARDS", "")
+	t.Chdir(t.TempDir())
+	if got := ScorecardDir(""); got != filepath.Join(image, "scorecards") {
+		t.Errorf("image only: scorecards from %q", got)
+	}
+	if got := PluginIndexPath(); got != filepath.Join(image, "plugins", "index.yaml") {
+		t.Errorf("image only: index from %q", got)
+	}
 }

@@ -850,7 +850,11 @@ Every verdict says which kind of control decided (ADR-0018): `control` is
 probabilistic ones. For detector findings, the verdict and the OCSF finding
 (`unmapped.cigua`) carry the detector's measured recall, FPR and status
 (`covered`, `below-target`, `unmeasured`) from the Bench scorecards the guard
-reads (`--scorecards`, default `/usr/share/cigua/scorecards`).
+reads: `$CIGUA_SCORECARDS`, else `bench/scorecards` in the working
+directory, else the image's `/usr/share/cigua/scorecards`. `cigua coverage`
+(`--bench`) and the operator (`-scorecards`) look in the same order, the
+order the plugin index is found in, so all three rate a detector on the
+same scorecards (B458).
 
 `cigua coverage --config DIR --plugins plugins.yaml` lists every enabled
 detection as `deterministic`, `covered`, `below-target` or `not-covered`.

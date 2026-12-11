@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -41,16 +39,7 @@ func (o *coverageOpts) register(fs stringVarer) {
 func (o *coverageOpts) registerShared(fs stringVarer) {
 	fs.StringVar(&o.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls)")
 	fs.StringVar(&o.index, "plugin-index", wiring.PluginIndexPath(), "plugin index with the ids each plugin covers")
-	fs.StringVar(&o.bench, "bench", defaultBench(), "directory of Bench scorecards")
-}
-
-func defaultBench() string {
-	for _, d := range []string{os.Getenv("CIGUA_SCORECARDS"), filepath.Join("bench", "scorecards"), "/usr/share/cigua/scorecards"} {
-		if st, err := os.Stat(d); d != "" && err == nil && st.IsDir() { // #nosec G703 -- operator-chosen directory, only stat
-			return d
-		}
-	}
-	return ""
+	fs.StringVar(&o.bench, "bench", wiring.ScorecardDir(""), "directory of Bench scorecards")
 }
 
 func runCoverage(ctx context.Context, env *cli.Env, args []string) int {

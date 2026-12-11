@@ -140,13 +140,36 @@ func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
 	return src
 }
 
+// imageDir is where the Cigua image keeps its copies of the plugin index
+// and the Bench scorecards (Dockerfile); a variable so tests can move it.
+var imageDir = "/usr/share/cigua"
+
 // PluginIndexPath returns the plugin index to read by default: the
 // repository's plugins/index.yaml in the working directory, else the copy in
 // the Cigua image, else "" (none).
 func PluginIndexPath() string {
-	for _, p := range []string{filepath.Join("plugins", "index.yaml"), "/usr/share/cigua/plugins/index.yaml"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
+	return lookup("", false, filepath.Join("plugins", "index.yaml"), filepath.Join(imageDir, "plugins", "index.yaml"))
+}
+
+// ScorecardDir returns explicit, as given, else the first Bench scorecards
+// directory found: $CIGUA_SCORECARDS, bench/scorecards in the working
+// directory, the copy in the Cigua image; "" when there is none. It looks
+// where PluginIndexPath does, in the same order, so the scorecards come from
+// where the index does; the CLI, the guard and the operator all use it
+// (B458).
+func ScorecardDir(explicit string) string {
+	return lookup(explicit, true, os.Getenv("CIGUA_SCORECARDS"), filepath.Join("bench", "scorecards"), filepath.Join(imageDir, "scorecards"))
+}
+
+// lookup returns explicit, as given, else the first candidate that exists (a
+// directory when dir is set); "" when none does.
+func lookup(explicit string, dir bool, candidates ...string) string {
+	if explicit != "" {
+		return explicit
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); c != "" && err == nil && (!dir || st.IsDir()) { // #nosec G703 -- operator-chosen paths, only stat
+			return c
 		}
 	}
 	return ""
