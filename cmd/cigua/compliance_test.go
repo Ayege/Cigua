@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,11 +17,25 @@ import (
 	"github.com/ayege/cigua/catalog"
 )
 
+// runCLI runs cigua with args and returns its exit code and its stdout and
+// stderr together.
 func runCLI(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	var out bytes.Buffer
-	env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
-	return newApp().Run(context.Background(), env, args), out.String()
+	return runCLITo(&out, &out, args...), out.String()
+}
+
+// runCLISplit is runCLI with stdout and stderr apart.
+func runCLISplit(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code = runCLITo(&out, &errb, args...)
+	return code, out.String(), errb.String()
+}
+
+func runCLITo(out, errw io.Writer, args ...string) int {
+	env := &cli.Env{Out: out, Err: errw, Version: "test", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	return newApp().Run(context.Background(), env, args)
 }
 
 // Phase 20 exit criterion, in process: a signed, schema-valid OSCAL bundle;
