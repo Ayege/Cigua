@@ -114,6 +114,56 @@ func TestCheckLabels(t *testing.T) {
 	}
 }
 
+// B432: only test files, and the test helpers themselves, import the test
+// helpers (core/ports/fakes, credtest, the store contract tests).
+func TestCheckTestHelpers(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakes, cred := strconv.Quote(modulePath+"/core/ports/fakes"), strconv.Quote(modulePath+"/adapters/outbound/credentials/credtest")
+	write("core/app/uses.go", "package app\nimport _ "+fakes+"\n")
+	write("cmd/cigua/wire.go", "package main\nimport c "+cred+"\nvar _ = c.X\n")
+	write("core/app/uses_test.go", "package app\nimport _ "+fakes+"\n")
+	write("adapters/outbound/flowstore/flowstoretest/contract.go", "package flowstoretest\nimport _ "+fakes+"\n")
+	write("adapters/outbound/attest/model.go", "package attest\nimport _ \""+modulePath+"/core/domain\"\n")
+	write(".claude/worktrees/x/core/app/bad.go", "package app\nimport _ "+fakes+"\n")
+	write("core/app/testdata/bad.go", "package app\nimport _ "+fakes+"\n")
+
+	got, err := check(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"cmd/cigua/wire.go: imports " + cred + ": a test helper",
+		"core/app/uses.go: imports " + fakes + ": a test helper",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d violations, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("violation %d = %q, want prefix %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestTestHelpersExist fails when a listed test helper is moved or renamed,
+// so the rule cannot silently stop matching.
+func TestTestHelpersExist(t *testing.T) {
+	for _, h := range testHelpers {
+		if m, _ := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(h), "*.go")); len(m) == 0 {
+			t.Errorf("testHelpers lists %s, which holds no Go file", h)
+		}
+	}
+}
+
 // TestLabelRuleNamesExist fails when a watched identifier is renamed in the
 // core, so the labeling rule cannot silently stop matching.
 func TestLabelRuleNamesExist(t *testing.T) {
