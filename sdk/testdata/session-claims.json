@@ -1,5 +1,5 @@
 {
-  "about": "Session claim vectors (ADR-0044) every SDK signer must produce, from session, parent_session and ancestors (agent and session of each earlier actor, the parent's parent first). Each claim was built with openssl (header and payload are compact JSON with sorted keys and non-ASCII escaped as in Python's json.dumps, base64url without padding, HMAC-SHA256 over header.payload with key), not with an SDK. sdk/go/scanapi checks that the guard verifies every one.",
+  "about": "Session claim vectors (ADR-0044) every SDK signer must produce, from session, parent_session and ancestors (agent and session of each earlier actor, the parent's parent first). Each claim was built with openssl (header and payload are compact JSON with sorted keys and non-ASCII escaped as in Python's json.dumps, base64url without padding, HMAC-SHA256 over header.payload with key), not with an SDK. sdk/go/scanapi checks that the guard verifies every one. keys: key values as a key file or CIGUA_SESSION_KEY holds them (UTF-8), each with the claim of the first vector it signs; only ASCII white space (space, \\t, \\n, \\v, \\f, \\r) around a key is dropped, by every SDK and by the guard (internal/wiring checks the guard's key files).",
   "key": "0123456789abcdef0123456789abcdef",
   "key_id": "k1",
   "ttl": 300,
@@ -28,6 +28,19 @@
       "name": "a session with quotes, non-ASCII and a character outside the BMP",
       "session": "t\u00e2che \"42\" & <\ud83d\ude00>",
       "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidFx1MDBlMmNoZSBcIjQyXCIgJiA8XHVkODNkXHVkZTAwPiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0.56BdkJmynVo_cjze5qzaZzT2U5hKTOKdMyhVFAm5lf8"
+    }
+  ]
+,
+  "keys": [
+    {
+      "name": "ASCII white space around the key is dropped",
+      "key": "\t \u000b0123456789abcdef0123456789abcdef\r\n\u000c",
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0.veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
+    },
+    {
+      "name": "other white space is part of the key (U+00A0 and U+0085, B483)",
+      "key": "\u00a00123456789abcdef0123456789abcdef\u0085",
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0.oZNcFMRtFvB7wrMNPipZ5lh3HbDnfpAvSSVV0XJYXw4"
     }
   ]
 }

@@ -9,4 +9,5 @@
   session a framework hook runs, with the parent of a sub-agent (B235) and
   its earlier ancestors (B303), and write the same bytes. `testdata/session-claims.json` holds the openssl
   vectors every SDK's tests sign; the Go tests also verify them with the
-  guard (B234).
+  guard (B234). Its `keys` entries pin the key bytes: the SDKs and the
+  guard's key files drop only ASCII white space around a key (B483).

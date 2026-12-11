@@ -56,6 +56,11 @@ const (
 
 var sessionKeyName = regexp.MustCompile(`^[A-Za-z0-9][-._A-Za-z0-9]*$`)
 
+// sessionKeySpace is the white space dropped around a key: ASCII only, as
+// the guard drops it from a key file and the Python and TypeScript SDKs from
+// their keys (B483). Other white space, such as U+00A0, is part of the key.
+const sessionKeySpace = " \t\n\v\f\r"
+
 // SessionSigner signs session claims with one key the guard shares. It is
 // safe for concurrent use.
 type SessionSigner struct {
@@ -66,13 +71,13 @@ type SessionSigner struct {
 }
 
 // NewSessionSigner returns a signer for key (at least MinSessionKeyLen
-// bytes; surrounding white space is dropped, as the guard drops it from a
-// key file) named keyID (the key's file name in the guard's -session-keys
+// bytes; surrounding ASCII white space is dropped, as the guard drops it
+// from a key file) named keyID (the key's file name in the guard's -session-keys
 // directory and its name in the AgentPolicy's sessionKeys). Each claim is
 // valid for ttl, whole seconds from 1s to MaxSessionClaimTTL; 0 means
 // DefaultSessionTTL. A fresh claim is signed for every request.
 func NewSessionSigner(key []byte, keyID string, ttl time.Duration) (*SessionSigner, error) {
-	k := bytes.TrimSpace(key)
+	k := bytes.Trim(key, sessionKeySpace)
 	if len(k) < MinSessionKeyLen {
 		return nil, fmt.Errorf("scanapi: session key must be at least %d bytes, got %d", MinSessionKeyLen, len(k))
 	}

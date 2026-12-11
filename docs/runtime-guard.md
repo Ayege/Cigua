@@ -1059,7 +1059,9 @@ first of these that applies:
   all searchable (B303).
 
 A session key is at least 32 bytes and lives in a Secret, one entry per key;
-the entry name is the key id:
+the entry name is the key id. The guard and the SDKs drop only ASCII white
+space around a key (a trailing newline, for example); other white space,
+such as U+00A0, is part of the key (B483):
 
 ```sh
 kubectl -n cigua-system create secret generic cigua-session-keys \

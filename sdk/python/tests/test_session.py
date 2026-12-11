@@ -51,6 +51,15 @@ def test_key_may_be_bytes_with_white_space():
     assert SessionSigner(("  " + KEY + "\n").encode(), "k1").claim(AGENT, "task-42", now=ISSUED + 0.9) == VECTOR
 
 
+@pytest.mark.parametrize("k", VECTORS["keys"], ids=lambda k: k["name"])
+def test_key_trim_matches_the_shared_vectors(k):
+    # Only ASCII white space around the key is dropped, as by the guard and
+    # the other SDKs (B483): a key ending in U+00A0 signs with those bytes.
+    for key in (k["key"], k["key"].encode()):
+        s = SessionSigner(key, VECTORS["key_id"], ttl=VECTORS["ttl"])
+        assert s.claim(AGENT, VECTORS["vectors"][0]["session"], now=ISSUED) == k["claim"]
+
+
 def test_parent_agent_and_root_default():
     # The parent's agent and the root default to the agent and the parent.
     s = SessionSigner(KEY, "k1", ttl=300)
