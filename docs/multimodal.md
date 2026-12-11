@@ -44,9 +44,16 @@ runs the whole path locally with the toy extractor.
 - Extracted text is inspected in the direction of the part (a screenshot in
   a tool result is `TOOL_RESULT`). It cannot be redacted, so a redaction
   becomes a block.
-- Detections on extracted text also report the multimodal ids:
+- A part's text as written (when its bytes are text) and the extractor's
+  text are inspected together, with every part of the same kind,
+  direction and role, so an instruction both show is one detection, one
+  finding and one count (B413, B468, ADR-0014 amendment). Both are the
+  attachment's text: untrusted (ADR-0016).
+- Detections on the text of a part also report the multimodal ids:
   `CG-PI-004` (injection in an image or audio), `CG-PI-005` (injection in
-  hidden document text), `CG-DLP-003` (sensitive data in a file).
+  hidden document text: a detection with a span in text the extractor
+  marked hidden, or with no span in a content that holds hidden text),
+  `CG-DLP-003` (sensitive data in a file).
 - Without an extractor for a part, the part is unresolved: flagged in
   prompts and responses, **blocked** in tool calls and tool results. An MCP
   tool that returns screenshots therefore needs the OCR extractor.

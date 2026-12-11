@@ -105,9 +105,17 @@ type segment struct {
 	role string // "system" for trusted developer instructions, else ""
 	text string
 	set  func(string) // writes a replacement back into the document
-	// source is set for text extracted from a part: the part kind, with
-	// ":hidden" for text that is invisible when rendered.
+	// source is the part kind for the text of a part: what an extractor
+	// read from it, and its bytes as written when they are text too
+	// (ofPart). All of one kind are inspected together, so one instruction
+	// seen both ways is one detection (B413, B468).
 	source string
+	// hidden marks extracted text that is invisible when rendered.
+	hidden bool
+	// ofPart is 1 + the index of the part whose bytes this text is, as
+	// written; 0 for text that is no part's. extractParts gives it the
+	// part's kind.
+	ofPart int
 	// origin is a fact for information-flow control, not part of the
 	// grouping: domain.OriginModel for assistant history in a request,
 	// domain.OriginDefinition for tool definitions.
@@ -686,10 +694,15 @@ func knownFormat(b []byte) bool {
 // setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
 	text := isText(data)
+	part := !text || binaryMedia(mediaType) || knownFormat(data)
 	if text {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: string(data), origin: p.origin})
+		seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+		if part {
+			seg.ofPart = len(p.parts) + 1 // the part added below
+		}
+		p.segments = append(p.segments, seg)
 	}
-	if !text || binaryMedia(mediaType) || knownFormat(data) {
+	if part {
 		if len(data) == 0 {
 			data = nil // nothing to extract: unresolved ("empty part")
 		}

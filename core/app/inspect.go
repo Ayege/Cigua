@@ -169,7 +169,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 
 	dets, failed, gaps := collectOutcomes(p, pins, outcomes)
 
-	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
+	dets = deriveMultimodal(uc.Catalog, c, dets)
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
 	dets = append(dets, sdets...)
 

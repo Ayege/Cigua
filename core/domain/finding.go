@@ -22,6 +22,10 @@ type Content struct {
 	// Origins mark ranges of Body another author wrote (model history in a
 	// prompt). Information-flow control reads them; detectors do not.
 	Origins []Origin
+	// Hidden marks ranges of Body that are invisible when rendered (text an
+	// extractor marked hidden). The core derives the hidden-text id from
+	// detections in them; detectors do not see them.
+	Hidden []Span
 	// UntrustedInputs are request headers the inbound adapter did not read
 	// because no authenticated gateway set them ("name=value", ADR-0043).
 	// The decision event records them; they are never sent to plugins.

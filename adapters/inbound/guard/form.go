@@ -172,7 +172,7 @@ func (p *parsed) addPayload(mediaType string, data []byte) error {
 		if binaryMedia(mediaType) || knownFormat(data) {
 			return nil // a file: the extractors read it
 		}
-		p.segments = append(p.segments, segment{dir: domain.DirectionPrompt, text: string(data)})
+		p.segments = append(p.segments, segment{dir: domain.DirectionPrompt, text: string(data), ofPart: len(p.parts)})
 	}
 	return p.addJSONText(domain.DirectionPrompt, data)
 }

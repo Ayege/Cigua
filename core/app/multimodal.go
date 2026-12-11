@@ -9,7 +9,7 @@ const (
 	AttrDirection = "direction"
 	AttrProtocol  = "protocol"
 	AttrPartKind  = "part_kind" // image | audio | document | file
-	AttrHidden    = "hidden"    // "true" for text invisible when rendered
+	AttrHidden    = "hidden"    // "true" when all of the text is invisible when rendered (see Content.Hidden)
 	AttrRole      = "role"      // "system" for trusted developer instructions
 	// AttrProvenance is set by InspectContent (ProvenanceOf). A caller may
 	// send "untrusted" to mark retrieved text; any other value is replaced.
@@ -27,15 +27,20 @@ const (
 	IDSensitiveInFile domain.DetectionID = "CG-DLP-003"
 )
 
-// deriveMultimodal adds the multimodal ids for detections on extracted text,
-// so policies and reports can tell an injection rendered in an image or
-// hidden in a PDF from one typed by a user. The derived detection has the
-// same score as the one it comes from; ids missing from the catalog are not
-// derived.
-func deriveMultimodal(cat *domain.Catalog, attrs map[string]string, dets []domain.Detection) []domain.Detection {
-	kind := attrs[AttrPartKind]
+// deriveMultimodal adds the multimodal ids for detections on the text of a
+// part (c.Attributes[AttrPartKind]: its bytes as written and what an
+// extractor read from them), so policies and reports can tell an injection
+// rendered in an image or hidden in a PDF from one typed by a user. The
+// derived detection has the same score as the one it comes from; ids
+// missing from the catalog are not derived.
+func deriveMultimodal(cat *domain.Catalog, c domain.Content, dets []domain.Detection) []domain.Detection {
+	kind := c.Attributes[AttrPartKind]
 	if kind == "" || cat == nil {
 		return dets
+	}
+	hidden := c.Hidden
+	if c.Attributes[AttrHidden] == "true" {
+		hidden = []domain.Span{{Start: 0, End: len(c.Body)}}
 	}
 	best := map[domain.DetectionID]domain.Detection{}
 	add := func(id domain.DetectionID, from domain.Detection) {
@@ -44,7 +49,7 @@ func deriveMultimodal(cat *domain.Catalog, attrs map[string]string, dets []domai
 		}
 		if b, ok := best[id]; !ok || from.Score > b.Score {
 			best[id] = domain.Detection{ID: id, Score: from.Score, Detector: "cigua-multimodal",
-				Message: "derived from " + string(from.ID) + " on text extracted from a " + kind + " part"}
+				Message: "derived from " + string(from.ID) + " on the text of a " + kind + " part"}
 		}
 	}
 	for _, d := range dets {
@@ -54,7 +59,7 @@ func deriveMultimodal(cat *domain.Catalog, attrs map[string]string, dets []domai
 			if kind == string(domain.PartImage) || kind == string(domain.PartAudio) {
 				add(IDMediaInjection, d)
 			}
-			if attrs[AttrHidden] == "true" {
+			if inHidden(d, hidden) {
 				add(IDHiddenText, d)
 			}
 		case domain.CategorySensitiveData:
@@ -67,4 +72,24 @@ func deriveMultimodal(cat *domain.Catalog, attrs map[string]string, dets []domai
 		}
 	}
 	return dets
+}
+
+// inHidden reports a detection in hidden text: one of its spans overlaps a
+// hidden range, or it has no span and the content holds hidden text (it
+// cannot say where it fired, so it counts as hidden).
+func inHidden(d domain.Detection, hidden []domain.Span) bool {
+	if len(hidden) == 0 {
+		return false
+	}
+	if len(d.Spans) == 0 {
+		return true
+	}
+	for _, s := range d.Spans {
+		for _, h := range hidden {
+			if s.Start < h.End && h.Start < s.End {
+				return true
+			}
+		}
+	}
+	return false
 }

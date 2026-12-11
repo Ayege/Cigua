@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -532,8 +533,14 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		role, source, _ := strings.Cut(rest, "\x00")
 		d := domain.Direction(ds)
 		idx := groups[key]
+		// Hidden text goes first: the part's text as written holds it too,
+		// and a detector that reports its first match then points into the
+		// hidden range (CG-PI-005). Text of parts has no setter, so the
+		// order changes no redaction.
+		slices.SortStableFunc(idx, func(a, b int) int { return cmpHidden(p.segments[a], p.segments[b]) })
 		texts := make([]string, len(idx))
 		var origins []domain.Origin
+		var hidden []domain.Span
 		off := 0
 		for i, j := range idx {
 			seg := p.segments[j]
@@ -543,6 +550,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			}
 			if seg.origin != "" {
 				origins = append(origins, domain.Origin{Start: off, End: off + len(seg.text), Kind: seg.origin})
+			}
+			if seg.hidden {
+				hidden = append(hidden, domain.Span{Start: off, End: off + len(seg.text)})
 			}
 			off += len(seg.text)
 		}
@@ -558,17 +568,13 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			attrs[app.AttrConversation] = m.Conversation
 		}
 		if source != "" {
-			// Text extracted from a part: core derives the multimodal ids
-			// (CG-PI-004/005, CG-DLP-003) from these attributes.
-			kind, hidden := strings.CutSuffix(source, ":hidden")
-			attrs[app.AttrPartKind] = kind
-			if hidden {
-				attrs[app.AttrHidden] = "true"
-			}
+			// The text of parts: core derives the multimodal ids
+			// (CG-PI-004/005, CG-DLP-003) from the kind and hidden ranges.
+			attrs[app.AttrPartKind] = source
 		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, UntrustedInputs: m.Untrusted}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System = m.Grounding, m.System
 		}
@@ -594,6 +600,17 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		out.Action = domain.Stricter(out.Action, v.Action)
 	}
+}
+
+// cmpHidden orders hidden segments before the others.
+func cmpHidden(a, b segment) int {
+	switch {
+	case a.hidden == b.hidden:
+		return 0
+	case a.hidden:
+		return -1
+	}
+	return 1
 }
 
 // redactSegments masks the spans of fired detections inside the joined text

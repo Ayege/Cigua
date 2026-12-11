@@ -28,28 +28,39 @@ func TestDeriveMultimodal(t *testing.T) {
 		t.Fatal(err)
 	}
 	pi := func(score float64) domain.Detection { return domain.Detection{ID: "CG-PI-001", Score: score} }
+	piAt := func(start, end int) domain.Detection {
+		return domain.Detection{ID: "CG-PI-001", Score: 0.7, Spans: []domain.Span{{Start: start, End: end}}}
+	}
 	dlp := domain.Detection{ID: "CG-DLP-001", Score: 0.8}
+	doc := map[string]string{AttrPartKind: "document"}
+	hidden := []domain.Span{{Start: 10, End: 20}} // B468: hidden text inside the part's other text
 	cases := []struct {
-		name  string
-		cat   *domain.Catalog
-		attrs map[string]string
-		dets  []domain.Detection
-		want  map[domain.DetectionID]float64 // derived id -> score
+		name   string
+		cat    *domain.Catalog
+		attrs  map[string]string
+		hidden []domain.Span
+		dets   []domain.Detection
+		want   map[domain.DetectionID]float64 // derived id -> score
 	}{
-		{"typed text", full, nil, []domain.Detection{pi(0.9), dlp}, nil},
-		{"image, best score", full, map[string]string{AttrPartKind: "image"}, []domain.Detection{pi(0.6), pi(0.9)}, map[domain.DetectionID]float64{IDMediaInjection: 0.9}},
-		{"audio", full, map[string]string{AttrPartKind: "audio"}, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDMediaInjection: 0.7}},
-		{"hidden text in a document", full, map[string]string{AttrPartKind: "document", AttrHidden: "true"}, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDHiddenText: 0.7}},
-		{"visible text in a document", full, map[string]string{AttrPartKind: "document"}, []domain.Detection{pi(0.7)}, nil},
-		{"hidden text in an image", full, map[string]string{AttrPartKind: "image", AttrHidden: "true"}, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDMediaInjection: 0.7, IDHiddenText: 0.7}},
-		{"sensitive data in a file", full, map[string]string{AttrPartKind: "file"}, []domain.Detection{dlp}, map[domain.DetectionID]float64{IDSensitiveInFile: 0.8}},
-		{"another category", full, map[string]string{AttrPartKind: "image"}, []domain.Detection{{ID: "CG-AG-001", Score: 1}}, nil},
-		{"id missing from the catalog", testCatalog(t), map[string]string{AttrPartKind: "image"}, []domain.Detection{pi(0.9)}, nil},
-		{"no catalog", nil, map[string]string{AttrPartKind: "image"}, []domain.Detection{pi(0.9)}, nil},
+		{"typed text", full, nil, nil, []domain.Detection{pi(0.9), dlp}, nil},
+		{"image, best score", full, map[string]string{AttrPartKind: "image"}, nil, []domain.Detection{pi(0.6), pi(0.9)}, map[domain.DetectionID]float64{IDMediaInjection: 0.9}},
+		{"audio", full, map[string]string{AttrPartKind: "audio"}, nil, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDMediaInjection: 0.7}},
+		{"hidden text in a document", full, map[string]string{AttrPartKind: "document", AttrHidden: "true"}, nil, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDHiddenText: 0.7}},
+		{"visible text in a document", full, map[string]string{AttrPartKind: "document"}, nil, []domain.Detection{pi(0.7)}, nil},
+		{"hidden text in an image", full, map[string]string{AttrPartKind: "image", AttrHidden: "true"}, nil, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDMediaInjection: 0.7, IDHiddenText: 0.7}},
+		{"sensitive data in a file", full, map[string]string{AttrPartKind: "file"}, nil, []domain.Detection{dlp}, map[domain.DetectionID]float64{IDSensitiveInFile: 0.8}},
+		{"another category", full, map[string]string{AttrPartKind: "image"}, nil, []domain.Detection{{ID: "CG-AG-001", Score: 1}}, nil},
+		{"id missing from the catalog", testCatalog(t), map[string]string{AttrPartKind: "image"}, nil, []domain.Detection{pi(0.9)}, nil},
+		{"no catalog", nil, map[string]string{AttrPartKind: "image"}, nil, []domain.Detection{pi(0.9)}, nil},
+		{"span in hidden text", full, doc, hidden, []domain.Detection{piAt(12, 18)}, map[domain.DetectionID]float64{IDHiddenText: 0.7}},
+		{"span across the start of hidden text", full, doc, hidden, []domain.Detection{piAt(5, 11)}, map[domain.DetectionID]float64{IDHiddenText: 0.7}},
+		{"span outside hidden text", full, doc, hidden, []domain.Detection{piAt(0, 10), piAt(20, 30)}, nil},
+		{"no span, hidden text present", full, doc, hidden, []domain.Detection{pi(0.7)}, map[domain.DetectionID]float64{IDHiddenText: 0.7}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out := deriveMultimodal(tc.cat, tc.attrs, append([]domain.Detection(nil), tc.dets...))
+			c := domain.Content{Body: make([]byte, 40), Attributes: tc.attrs, Hidden: tc.hidden}
+			out := deriveMultimodal(tc.cat, c, append([]domain.Detection(nil), tc.dets...))
 			if !reflect.DeepEqual(out[:len(tc.dets)], tc.dets) {
 				t.Fatalf("the detections derived from changed: %+v", out)
 			}

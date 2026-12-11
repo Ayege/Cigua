@@ -111,8 +111,9 @@ func (t *ProvenanceTracker) hashAll(vs []nsv) []domain.ValueHash {
 // labels are decided: adapters report facts (direction, protocol, role,
 // part kind) and InspectContent labels every inspection with this. The label
 // only moves toward untrusted: tool results (including tool definitions and
-// retrieved documents the guard files under them), text extracted from media,
-// messages from other agents and content a caller marks untrusted are
+// retrieved documents the guard files under them), the text of media and
+// files (part kind: extracted, or the bytes as written), messages from
+// other agents and content a caller marks untrusted are
 // untrusted, whatever role they carry; system instructions are trusted;
 // model output, tool-call arguments and assistant history are the model's,
 // which never explains a value; everything else is user input.

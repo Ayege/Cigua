@@ -93,8 +93,10 @@ the text above did not match the code.
    labeling API, a label type or the flow store
    ([ADR-0003](0003-clean-architecture.md)). The
    label only moves toward untrusted: tool results (with the tool
-   definitions and retrieved documents the guard files under them), text
-   extracted from media (also in a system message), A2A messages and content
+   definitions and retrieved documents the guard files under them), the
+   text of media and files (what an extractor read, and the bytes as
+   written when they are text, B468; also in a system message), A2A
+   messages and content
    a caller marks `provenance: untrusted` are untrusted whatever role they
    carry; system instructions are trusted; the rest is user input. A caller
    cannot mark content trusted.

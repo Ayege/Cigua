@@ -160,8 +160,9 @@ Rules that hold for every format:
   decodes to text (as defined for uploads above), whatever media type its
   block declares; under a binary type
   (an SVG, an ASCII PDF), or when its bytes sniff as a binary format, it is
-  a part too (B62, B360). Images, audio, PDFs
-  and other files become parts: the Extractor plugins turn them into text
+  a part too (B62, B360), and its text is inspected with the extracted
+  text of the part, so what both show is reported once (B413, B468).
+  Images, audio, PDFs and other files become parts: the Extractor plugins turn them into text
   once and every detector inspects it ([multimodal.md](multimodal.md)). A
   typed string that does not decode, or a short one (under 512 characters)
   that decodes to no format a content sniffer knows, is also inspected as
