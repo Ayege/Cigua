@@ -674,6 +674,45 @@ func TestRedactionRemovesBodyDigests(t *testing.T) {
 	}
 }
 
+// B552: a redacted reply goes to the client without the upstream's digest
+// and checksum headers, and so does a windowed one, whose headers leave
+// before a block can change its body; a reply forwarded unchanged keeps
+// them.
+func TestRedactedReplyRemovesBodyDigests(t *testing.T) {
+	reply := func(content string) string {
+		return `{"choices":[{"message":{"role":"assistant","content":"` + content + `"}}]}`
+	}
+	for _, c := range []struct {
+		name     string
+		windowed bool
+		in       []*extprocv3.ProcessingRequest
+		want     []string
+	}{
+		{name: "redacted", want: []string{"content-md5", "x-amz-checksum-sha256"},
+			in: []*extprocv3.ProcessingRequest{respHeaders("content-type", "application/json", "Content-MD5", "v", "x-amz-checksum-sha256", "v", "x-reply-note", "v"),
+				respBody(reply("mail a@b.co"))}},
+		{name: "unchanged",
+			in: []*extprocv3.ProcessingRequest{respHeaders("content-type", "application/json", "Content-MD5", "v", "x-reply-note", "v"), respBody(reply("ok"))}},
+		{name: "windowed", windowed: true, want: []string{"content-length", "content-md5"},
+			in: []*extprocv3.ProcessingRequest{respHeaders("content-type", "text/event-stream", "content-md5", "v", "x-reply-note", "v")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newServer(t)
+			if c.windowed {
+				s.Engine.Routes = windowed
+			}
+			out := run(t, s, append([]*extprocv3.ProcessingRequest{reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`)}, c.in...)...)
+			hm := out[len(out)-1].GetResponseBody().GetResponse().GetHeaderMutation()
+			if c.windowed {
+				hm = out[2].GetResponseHeaders().GetResponse().GetHeaderMutation()
+			}
+			if got := hm.GetRemoveHeaders(); !slices.Equal(got, c.want) {
+				t.Fatalf("removed %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // B49: a body the agent signed with SigV4 is not redacted, since AWS would
 // refuse the changed body; without the guard's credentials it is blocked.
 func TestRedactionOfASigV4SignedBodyIsBlocked(t *testing.T) {

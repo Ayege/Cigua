@@ -112,6 +112,10 @@ type Meta struct {
 	// (guard.BodyDigests): removed when the guard forwards another body
 	// (B362).
 	BodyDigests []string
+	// ReplyDigests are the reply's digest and checksum headers
+	// (guard.BodyDigests): removed when the client gets another body than
+	// the upstream's (B552).
+	ReplyDigests []string
 	// Untrusted lists, as "name=value", identity and x-cigua-* headers the
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
@@ -143,9 +147,11 @@ type Outcome struct {
 	// Decoded reports that the body arrived Content-Encoded and was decoded
 	// for inspection; see DropContentEncoding.
 	Decoded bool
-	// SetHeaders and RemoveHeaders change the forwarded request's headers
-	// (an injected upstream credential). Values are secrets: never logged
-	// and never returned by the Scan API.
+	// SetHeaders and RemoveHeaders change the forwarded message's headers:
+	// the request's (an injected upstream credential, the digests of a
+	// redacted body) or the reply's (the digests of a reply the client gets
+	// in place of the upstream's). Values are secrets: never logged and
+	// never returned by the Scan API.
 	SetHeaders    map[string]string
 	RemoveHeaders []string
 }
@@ -177,7 +183,13 @@ func ReplyAction(request, reply domain.Action) string {
 // identity-encoded while the original was not, so the Content-Encoding header
 // must be removed: a block or approval reply, or a rewrite of a decoded body.
 func (o Outcome) DropContentEncoding() bool {
-	return o.Action == domain.ActionBlock || o.Action == domain.ActionRequireApproval || (o.Mutated && o.Decoded)
+	return o.held() || (o.Mutated && o.Decoded)
+}
+
+// held reports a block or a held call: the caller answers with Body in
+// place of the message.
+func (o Outcome) held() bool {
+	return o.Action == domain.ActionBlock || o.Action == domain.ActionRequireApproval
 }
 
 // Route is what the configuration says about one route: its
@@ -398,8 +410,19 @@ func (e *Engine) Reply(ctx context.Context, m Meta, contentType string, body []b
 	return e.response(ctx, m, rt, rt.jsonRPC().of(DetectFormat(m.Path, body)), contentType, body)
 }
 
-// response is Response on the route rt, resolved by the caller.
+// response is Response on the route rt, resolved by the caller. A reply the
+// client gets in place of the upstream's goes without the upstream's digest
+// and checksum headers, which describe the upstream's bytes (B552).
 func (e *Engine) response(ctx context.Context, m Meta, rt Route, reqFormat Format, contentType string, body []byte) Outcome {
+	out := e.inspectReply(ctx, m, rt, reqFormat, contentType, body)
+	if out.Mutated || out.held() {
+		out.RemoveHeaders = append(out.RemoveHeaders, m.ReplyDigests...)
+	}
+	return out
+}
+
+// inspectReply decides on a reply: response without its header changes.
+func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat Format, contentType string, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionResponse); ok {
 		return out // drain: an in-flight reply does not reach a quarantined agent
 	}

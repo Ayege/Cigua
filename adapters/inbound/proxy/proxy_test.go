@@ -467,3 +467,47 @@ func TestLocalGuardRemovesDigestsOfARedactedBody(t *testing.T) {
 		t.Fatalf("an unchanged body lost its digests: %v", saw)
 	}
 }
+
+// B552: the local guard returns a redacted reply without the upstream's
+// digest and checksum headers, and a windowed one too, whose headers leave
+// before a block can change its body; a reply returned unchanged keeps
+// them.
+func TestLocalGuardRemovesDigestsOfARedactedReply(t *testing.T) {
+	for _, c := range []struct {
+		name, reply string
+		windowed    bool
+		kept        bool
+	}{
+		{name: "redacted", reply: "mail a@b.co"},
+		{name: "unchanged", reply: "ok", kept: true},
+		{name: "windowed", reply: "ok", windowed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				for _, k := range []string{"Content-MD5", "X-Amz-Checksum-Sha256", "X-Reply-Note"} {
+					w.Header().Set(k, "v")
+				}
+				if c.windowed {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"`+c.reply+`"}}]}`+"\n\ndata: [DONE]\n\n")
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"`+c.reply+`"}}]}`)
+			}))
+			defer up.Close()
+			u, _ := url.Parse(up.URL)
+			eng := redactingEngine()
+			if c.windowed {
+				eng.Routes = windowed
+			}
+			rec := httptest.NewRecorder()
+			(&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler().ServeHTTP(rec,
+				httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"messages":[{"role":"user","content":"hi"}]}`)))
+			h := rec.Header()
+			if kept := h.Get("Content-MD5") != "" || h.Get("X-Amz-Checksum-Sha256") != ""; kept != c.kept || h.Get("X-Reply-Note") != "v" {
+				t.Fatalf("reply %q with headers %v; want the digests kept: %v", rec.Body, h, c.kept)
+			}
+		})
+	}
+}

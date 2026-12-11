@@ -526,7 +526,9 @@ guard signs the redacted body itself; see
 redacted body goes without the request's digest and checksum headers,
 `Content-MD5`, `Digest`, `Content-Digest`, `Repr-Digest`,
 `x-amz-checksum-*`, `x-goog-hash` and `x-ms-content-crc64`, which describe
-the agent's bytes, B362), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
+the agent's bytes, B362; a reply the client gets in place of the
+upstream's, redacted, blocked or windowed, goes without the reply's,
+B552), `require_approval`, `block` (protocol-correct reply: OpenAI-style 403,
 Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).

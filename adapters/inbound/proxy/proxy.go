@@ -136,13 +136,18 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	}
 	meta := st.meta
 	meta.ResponseEncoding = guard.HeaderList(resp.Header.Values("Content-Encoding"))
+	meta.ReplyDigests = guard.BodyDigests(maps.Keys(resp.Header))
 	if s := p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type")); s != nil {
 		// Windowed streaming (ADR-0031): release inspected windows as they
 		// arrive. ReverseProxy flushes a body of unknown length at once,
-		// SSE or an AWS event stream (B276).
+		// SSE or an AWS event stream (B276). The headers leave before a
+		// block can change the body: its length and digests go (B552).
 		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: s}
 		resp.ContentLength = -1
 		resp.Header.Del("Content-Length")
+		for _, h := range meta.ReplyDigests {
+			resp.Header.Del(h)
+		}
 		// The reply's verdict is not known when the headers go out.
 		resp.Header.Set(guard.ActionHeader, guard.StreamedAction(st.action))
 		return nil
@@ -166,6 +171,9 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	}
 	if out.DropContentEncoding() {
 		resp.Header.Del("Content-Encoding")
+	}
+	for _, h := range out.RemoveHeaders {
+		resp.Header.Del(h)
 	}
 	resp.Header.Set(guard.ActionHeader, guard.ReplyAction(st.action, out.Action))
 	resp.Body = io.NopCloser(bytes.NewReader(body))
