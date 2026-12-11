@@ -82,7 +82,12 @@ the query) is therefore a block, with a reason that says why: the decision
 then records what happened, and the agent gets Cigua's reply rather than an
 AWS signature error (`guard.SignsBody`, B49). To keep redaction on such a
 route, give it a credential audience, so the guard holds the credential and
-signs what it forwards.
+signs what it forwards. A body the guard forwards in place of the agent's,
+on any route, goes without the request's digest and checksum headers
+(`Content-MD5`, `x-amz-checksum-*` with `x-amz-sdk-checksum-algorithm`,
+`Content-Digest` and the others `guard.BodyDigests` lists): they describe
+the agent's bytes. An S3 request that must carry a checksum (Object Lock)
+is then refused by S3 rather than stored unredacted (B362).
 
 ## Configuration
 

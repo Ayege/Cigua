@@ -265,6 +265,11 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 	x.meta.RequestEncoding = headerList(hm, "content-encoding")
 	x.meta.ContentType = header(hm, "content-type")
 	x.meta.SignedBody = guard.SignsBody(x.meta.Path, headerLines(hm, "authorization"))
+	names := make([]string, 0, len(hm.GetHeaders()))
+	for _, h := range hm.GetHeaders() {
+		names = append(names, h.GetKey())
+	}
+	x.meta.BodyDigests = guard.BodyDigests(names)
 
 	// Attributes are Envoy's own routing result. They select a profile
 	// and name a server, never an identity, so they are read from any

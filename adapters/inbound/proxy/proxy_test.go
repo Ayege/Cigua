@@ -343,12 +343,8 @@ func TestLocalGuardBoundsARequest(t *testing.T) {
 	}
 }
 
-// B49: the local guard does not redact a body the agent signed with SigV4
-// (the upstream would refuse the changed body): it blocks it.
-func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
-	upstreamCalls := 0
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { upstreamCalls++ }))
-	defer up.Close()
+// redactingEngine redacts "a@b.co" (CG-DLP-001) and allows the rest.
+func redactingEngine() *guard.Engine {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		if i := bytes.Index(c.Body, []byte("a@b.co")); i >= 0 {
@@ -362,9 +358,17 @@ func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
 		}
 		return domain.Decision{Action: domain.ActionAllow}
 	}}}
-	eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+	return &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+}
+
+// B49: the local guard does not redact a body the agent signed with SigV4
+// (the upstream would refuse the changed body): it blocks it.
+func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
+	upstreamCalls := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { upstreamCalls++ }))
+	defer up.Close()
 	u, _ := url.Parse(up.URL)
-	h := (&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}}).Handler()
+	h := (&Proxy{Engine: redactingEngine(), Upstream: u, IDs: &fakes.IDGen{}}).Handler()
 	r := httptest.NewRequest(http.MethodPost, "/model/m/converse", strings.NewReader(`{"messages":[{"role":"user","content":[{"text":"mail a@b.co"}]}]}`))
 	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=AKID/20261208/us-east-1/bedrock/aws4_request, SignedHeaders=host, Signature=abc")
 	rec := httptest.NewRecorder()
@@ -432,5 +436,35 @@ func TestLocalGuardActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 				t.Fatalf("status %d, X-Cigua-Action %q; want 200 and %q", rec.Code, got, tc.want)
 			}
 		})
+	}
+}
+
+// B362: the local guard forwards a redacted body without the digest and
+// checksum headers of the agent's body; an unchanged body keeps them.
+func TestLocalGuardRemovesDigestsOfARedactedBody(t *testing.T) {
+	var saw http.Header
+	var got string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		saw, got = r.Header.Clone(), string(b)
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: redactingEngine(), Upstream: u, IDs: &fakes.IDGen{}}).Handler()
+	send := func(content string) {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"messages":[{"role":"user","content":"`+content+`"}]}`))
+		for _, k := range []string{"Content-MD5", "Content-Digest", "X-Amz-Checksum-Sha256", "X-Goog-Hash", "X-Request-Note"} {
+			r.Header.Set(k, "v")
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	send("mail a@b.co")
+	if !strings.Contains(got, "[REDACTED]") || saw.Get("Content-MD5") != "" || saw.Get("Content-Digest") != "" || saw.Get("X-Amz-Checksum-Sha256") != "" ||
+		saw.Get("X-Goog-Hash") != "" || saw.Get("X-Request-Note") != "v" {
+		t.Fatalf("upstream got %q with headers %v", got, saw)
+	}
+	send("hello")
+	if saw.Get("Content-MD5") != "v" || saw.Get("X-Amz-Checksum-Sha256") != "v" {
+		t.Fatalf("an unchanged body lost its digests: %v", saw)
 	}
 }

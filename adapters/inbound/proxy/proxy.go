@@ -8,9 +8,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -51,7 +53,7 @@ func (p *Proxy) Handler() http.Handler {
 		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
-			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization"))}
+			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(slices.Collect(maps.Keys(r.Header)))}
 		// The session and its parent come from a signed claim, or from the
 		// client's headers only where its policy accepts them (ADR-0044,
 		// B235); the claim is for the guard, not the upstream.
