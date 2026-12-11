@@ -49,16 +49,18 @@ script when you upgrade Envoy (B300).
 ### Flow state across replicas (NATS JetStream)
 
 With `guard.flowStore.backend: jetstream`, every guard replica keeps flow
-state, plans and A2A bindings in three NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
+state, plans, A2A bindings and session features in four NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
 
 1. Run NATS server 2.14 or later with JetStream on three servers (file
    storage). Give the guard a NATS user with JetStream API access to the
-   streams `KV_cigua-flow`, `KV_cigua-flow-plans` and `KV_cigua-flow-a2a`
-   (the last since 2026-12-10, B227; not created with `-a2a-bind=false`).
-   The guard creates them with three replicas, allow_direct off and a TTL
-   just past the label TTL (30 min), the plan TTL (8 h by default,
-   `guard.plans.ttl`) and the A2A binding TTL (24 h, `-a2a-binding-ttl`).
-   It refuses an older server.
+   streams `KV_cigua-flow`, `KV_cigua-flow-plans`, `KV_cigua-flow-a2a`
+   (since 2026-12-10, B227; not created with `-a2a-bind=false`) and
+   `KV_cigua-flow-sessions` (since 2026-12-10, B24). The guard creates them
+   with three replicas, allow_direct off and a TTL just past the label TTL
+   (30 min), the plan TTL (8 h by default, `guard.plans.ttl`) and the A2A
+   binding TTL (24 h, `-a2a-binding-ttl`); session records carry their own
+   TTL (per-message TTLs, a profile's `session.ttlSeconds`). It refuses an
+   older server.
 2. Create the HMAC key Secret: `kubectl create secret generic
    cigua-flow-keys --from-literal=current="$(openssl rand -base64 32)"`.
    If NATS needs credentials, put `nats.creds` (and `ca.crt` for a private
@@ -77,7 +79,11 @@ operation), untrusted content of an agent session is blocked and sensitive
 calls are held (`cigua_flow_store_errors_total{op}`). A record that NATS
 lost while it should be live fails closed on every replica that wrote or read
 it, until the state would have expired (amendment 3). So does a record that
-was not written with the deployment's key.
+was not written with the deployment's key. Session features are the
+exception: session assessment fails open (ADR-0036), so a NATS error leaves
+the turn to the single-turn checks, and a lost or forged session record is
+reported once and replaced (`cigua_session_store_errors_total`; alert on
+it).
 
 
 guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate

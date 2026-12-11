@@ -96,6 +96,48 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
 
 A2A bindings joined the store on 2026-12-10 in a third bucket,
 `<bucket>-a2a` ([ADR-0048 amendment](0048-a2a-ids-bound-to-identity.md#amendment-2026-12-10-scoped-listtasks-a-shared-store-declared-delegation-b227),
-B227). Not built: reasoning items stay per replica (B227), and so do
-session features (B24). A two-replica e2e test against a NATS cluster is
-B301.
+B227), and session features the same day in a fourth, `<bucket>-sessions`
+(amendment 5 below, B24). Not built: reasoning items stay per replica
+(B227). A two-replica e2e test against a NATS cluster is B301.
+
+## Amendment 5 (2026-12-10): session features (B24)
+
+The session features of ADR-0036 move into the same store, so a session
+spread over replicas is assessed whole (`Stores.Sessions`, a
+`ports.SessionStore`; `-flow-store=jetstream` turns it on with the rest).
+
+1. **Bucket.** `<bucket>-sessions`, one key per session (and per identity,
+   for probing): `s.<mac(k, session, key)>`. File storage, `replicas`
+   copies, allow_direct off, as the others. It has no bucket TTL: every
+   record carries a per-message TTL (NATS `allow_msg_ttl`) of its own TTL
+   plus two slacks, never shorter than what the key held before, so the
+   bucket keeps only live state whatever `ttlSeconds` or
+   `blockWindowSeconds` a profile sets.
+2. **No hash of the text.** Each turn's 16-byte hash is encrypted with
+   AES-256 under a key derived from the HMAC key (one block per hash), so
+   the core still compares hashes to recognize a resent turn and the bucket
+   holds nothing a dictionary of short prompts can be matched against.
+   Times, scores and directions are features, stored as they are.
+3. **The same rules as flow state.** Compare-and-swap on every write, a MAC
+   on every record, a write counter, and the previous key read during a
+   rotation (a session written under it moves to the current key).
+4. **Fail open, reported once.** Session assessment adds signals to a
+   single-turn decision and fails open on store errors (ADR-0036). A record
+   that is gone or older than this replica saw it (`ErrStateLost`), or that
+   does not verify (`ErrTampered`), is reported on the update that finds it
+   (a reason on the verdict, `cigua_session_store_errors_total`), and the
+   update goes in over an empty state, so the session is assessed again from
+   that turn on. Unlike flow state, staying in error until the lost state
+   expires would only keep the session unassessed for longer.
+5. **Bounds.** The memory store evicts the oldest of 50,000 sessions; the
+   bucket is bounded by `-flow-store-max-bytes` instead, and a full bucket
+   refuses new sessions, which are then decided turn by turn. Either way an
+   attacker who floods sessions weakens assessment and blocks no one
+   (T166).
+
+Tests: `TestSessionsContract` (the `sessionstoretest` contract the memory
+store also passes), `TestSessionSpreadOverReplicasIsAssessedWhole` (a
+crescendo alternating between two replicas trips `CG-MT-001` on its third
+suspicious turn; with per-replica memory stores it never tripped),
+`TestSessionLossAndForgeryReportedOnce`, `TestSessionKeyRotation`,
+`TestSessionStoredDataIsKeyed`, `TestSessionRecordExpiresInNATS`.

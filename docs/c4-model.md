@@ -292,8 +292,8 @@ flowchart LR
   and the Rego bundle compiled into the binary from `policies/`
   (`policies/embed.go`), plus any `-policy-dir`, which must carry a signed
   `bundle.dsse` ([ADR-0045](adr/0045-signed-policy-bundles.md)).
-- Session features and token budgets are kept per guard replica in memory.
-  Flow state and plans are too, unless `guard.flowStore.backend: jetstream`
+- Token budgets are kept per guard replica in memory. Flow state, plans and
+  session features are too, unless `guard.flowStore.backend: jetstream`
   shares them through NATS JetStream key-value
   ([ADR-0041](adr/0041-shared-flow-state.md)); with memory,
   `guard.flowRouting` records how traffic meets more than one replica
@@ -645,7 +645,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `QuarantineStore` | `Quarantines` | `kubestate.Store.QuarantineStore()`; a runtime map in `Quarantines` *(memory)* | `AgentQuarantine` CRs |
 | `GrantStore` | `GrantLedger` | `kubestate.Store.GrantStore()`; the ledger's runtime list *(memory)* | `AgentGrant`, `GrantUsage` CRs |
 | `ProvenanceStore`, `PlanStore` | `ProvenanceTracker`, `PlanRegistry` | `flowstore.Provenance`, `flowstore.Plans` *(memory)*; `jetstream.Provenance`, `jetstream.Plans` (NATS JetStream KV, `-flow-store=jetstream`, [ADR-0041](adr/0041-shared-flow-state.md)); contract suite `flowstoretest` | — |
-| `SessionStore` | `AssessSession` | `sessionstore.Memory` *(memory)* | — |
+| `SessionStore` | `AssessSession` | `sessionstore.Memory` *(memory)*; `jetstream.Sessions` (NATS JetStream KV, `-flow-store=jetstream`, ADR-0041 amendment 5); contract suite `sessionstoretest` | — |
 | `CredentialBroker` | `MintCredential` (broker); guard engine | Broker sources: `KubernetesSecret`, `TokenExchange`, `AWSWebIdentity`, `GCPWorkloadIdentity`, `AzureFederated`. Guard side: `credentials.Client` | STS, Secrets; cigua-broker |
 | `Auditor` | `MintCredential` (required); `Quarantines` (releases by expiry, B82) | `credentials.FileAuditor` (broker); `app.AuditTrail` (guard, `-audit-log`) | JSON lines on stdout; the audit log |
 | `AuditStore`, `AnchorReceiptStore` | `AuditTrail` | `audit.FileStore`, `audit.WORMStore`; `audit` receipts | Directory; S3 Object Lock |
@@ -712,7 +712,7 @@ flowchart TB
       ge["pluginrt.GRPCExtractors"]:::component
       opa["opa.Decider<br/>embedded Rego"]:::component
       fs["flowstore or flowstore/jetstream<br/>Provenance, Plans"]:::component
-      ss["sessionstore.Memory"]:::component
+      ss["sessionstore.Memory or<br/>flowstore/jetstream Sessions"]:::component
       ks["kubestate.Store or<br/>store.MemoryApprovals"]:::component
       ce["events.CloudEvents"]:::component
       fst["findingstore.Store<br/>(-store-dir)"]:::component

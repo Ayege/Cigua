@@ -1,6 +1,7 @@
 // Package sessionstore keeps per-session features for assessment across
 // turns (ADR-0036) in process memory: bounded, with expiry. State is per
-// replica; a shared backend follows the Phase 14 state decision.
+// replica; the shared backend is the flow store's JetStream bucket
+// (adapters/outbound/flowstore/jetstream, ADR-0041).
 package sessionstore
 
 import (
@@ -21,8 +22,6 @@ const DefaultMaxSessions = 50000
 type Memory struct {
 	// MaxSessions bounds the keys kept (default DefaultMaxSessions).
 	MaxSessions int
-	// Now is the clock (default time.Now).
-	Now func() time.Time
 
 	mu  sync.Mutex
 	m   map[string]*list.Element
@@ -35,21 +34,13 @@ type entry struct {
 	expires time.Time
 }
 
-func (s *Memory) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
-}
-
 // Update implements ports.SessionStore.
-func (s *Memory) Update(_ context.Context, key string, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+func (s *Memory) Update(_ context.Context, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m == nil {
 		s.m, s.lru = map[string]*list.Element{}, list.New()
 	}
-	now := s.now()
 	el, ok := s.m[key]
 	if ok && !now.Before(el.Value.(*entry).expires) {
 		s.remove(el)

@@ -67,13 +67,16 @@ guard:
   # affinity and accept the gap (not for agents with flow control). Ignored
   # with flowStore.backend: jetstream.
   flowRouting: ""
-  # Where flow state, task plans and A2A bindings live (ADR-0041). memory
-  # (default): each replica's own memory; one replica, or see flowRouting.
-  # jetstream: NATS JetStream key-value buckets every replica shares. It
-  # needs NATS server 2.14 or later with JetStream on three servers; the
-  # guard creates the buckets (file storage, `replicas` copies, allow_direct
-  # off), so its NATS user needs JetStream API access to KV_<bucket>,
-  # KV_<bucket>-plans and KV_<bucket>-a2a (since 2026-12-10, B227).
+  # Where flow state, task plans, A2A bindings and session features live
+  # (ADR-0041, ADR-0036). memory (default): each replica's own memory; one
+  # replica, or see flowRouting. jetstream: NATS JetStream key-value buckets
+  # every replica shares. It needs NATS server 2.14 or later with JetStream
+  # on three servers; the guard creates the buckets (file storage,
+  # `replicas` copies, allow_direct off), so its NATS user needs JetStream
+  # API access to KV_<bucket>, KV_<bucket>-plans, KV_<bucket>-a2a (since
+  # 2026-12-10, B227) and KV_<bucket>-sessions (since 2026-12-10, B24).
+  # Session records carry their own TTL; session store errors fail open
+  # (the turn is decided on its own).
   # Every write is compare-and-swap, so records from two replicas union;
   # keys and value hashes are HMAC-SHA256 under the key in hmacKeySecret.
   # A record that NATS lost while it should be live fails closed. Measured
@@ -81,7 +84,7 @@ guard:
   flowStore:
     backend: memory
     url: ""                # nats://nats.nats.svc:4222, or tls://
-    bucket: cigua-flow     # plans use <bucket>-plans, A2A bindings <bucket>-a2a
+    bucket: cigua-flow     # plans use <bucket>-plans, A2A bindings <bucket>-a2a, session features <bucket>-sessions
     replicas: 3            # JetStream replicas of each bucket
     # Secret with nats.creds (NATS user JWT and seed) and, for tls:// with
     # a private CA, ca.crt. Empty: connect without credentials.

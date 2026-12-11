@@ -1,7 +1,8 @@
-// Package jetstream keeps information-flow state, task plans and A2A
-// bindings in NATS JetStream key-value buckets that every guard replica
-// shares (ADR-0041), behind ports.ProvenanceStore, ports.PlanStore and
-// ports.A2ABindingStore. It needs NATS server 2.14 or later.
+// Package jetstream keeps information-flow state, task plans, A2A bindings
+// and session features in NATS JetStream key-value buckets that every guard
+// replica shares (ADR-0041, ADR-0036), behind ports.ProvenanceStore,
+// ports.PlanStore, ports.A2ABindingStore and ports.SessionStore. It needs
+// NATS server 2.14 or later.
 //
 //   - Every update is a compare-and-swap on the key's revision, so records
 //     from two replicas union instead of overwriting each other.
@@ -106,7 +107,8 @@ type Config struct {
 	CredsFile string // NATS user credentials (JWT and NKey seed); optional
 	CAFile    string // CA of the server certificate for tls://; optional
 	// Bucket names the flow-state bucket; plans live in Bucket+"-plans",
-	// A2A bindings in Bucket+"-a2a".
+	// A2A bindings in Bucket+"-a2a" and session features in
+	// Bucket+"-sessions".
 	Bucket   string
 	Replicas int // JetStream replicas of each bucket (default 3)
 	Keys     Keys
@@ -137,6 +139,7 @@ type Stores struct {
 	Provenance *Provenance
 	Plans      *Plans
 	A2A        *A2ABindings // nil without Config.A2ATTL
+	Sessions   *Sessions
 	close      func()
 }
 
@@ -198,27 +201,35 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("flow store: %w", err)
 	}
-	flowKV, err := ensure(ctx, js, bucket, bucketTTL(cfg.LabelTTL), replicas, cfg.MaxBytes)
+	flowKV, err := ensure(ctx, js, streamConfig(bucket, bucketTTL(cfg.LabelTTL), replicas, cfg.MaxBytes))
 	if err != nil {
 		return nil, err
 	}
-	planKV, err := ensure(ctx, js, bucket+"-plans", bucketTTL(cfg.PlanTTL), replicas, cfg.MaxBytes)
+	planKV, err := ensure(ctx, js, streamConfig(bucket+"-plans", bucketTTL(cfg.PlanTTL), replicas, cfg.MaxBytes))
 	if err != nil {
 		return nil, err
+	}
+	sessionKV, err := ensure(ctx, js, sessionStreamConfig(bucket+"-sessions", replicas, cfg.MaxBytes))
+	if err != nil {
+		return nil, err
+	}
+	kv := func(b jetstream.KeyValue) *bucketKV {
+		return &bucketKV{kv: b, js: js, subject: "$KV." + b.Bucket() + ".", timeout: timeout, keys: cfg.Keys}
 	}
 	maxSessions := orInt(cfg.MaxSessions, defaultMaxSessions)
 	// A value set is one key: it must fit the server's message size.
 	maxValues := min(orInt(cfg.MaxValues, defaultMaxValues), int((nc.MaxPayload()-labelHeader-tagLen)/hashLen))
 	s := &Stores{
-		Provenance: newProvenance(&bucketKV{kv: flowKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
-		Plans:      newPlans(&bucketKV{kv: planKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
+		Provenance: newProvenance(kv(flowKV), cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
+		Plans:      newPlans(kv(planKV), cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
+		Sessions:   newSessions(kv(sessionKV), cfg.Keys),
 	}
 	if cfg.A2ATTL > 0 {
-		a2aKV, err := ensure(ctx, js, bucket+"-a2a", bucketTTL(cfg.A2ATTL), replicas, cfg.MaxBytes)
+		a2aKV, err := ensure(ctx, js, streamConfig(bucket+"-a2a", bucketTTL(cfg.A2ATTL), replicas, cfg.MaxBytes))
 		if err != nil {
 			return nil, err
 		}
-		s.A2A = newA2ABindings(&bucketKV{kv: a2aKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.A2ATTL, orInt(cfg.MaxA2ABindings, defaultMaxA2ABindings))
+		s.A2A = newA2ABindings(kv(a2aKV), cfg.Keys, cfg.A2ATTL, orInt(cfg.MaxA2ABindings, defaultMaxA2ABindings))
 	}
 	return s, nil
 }
@@ -256,8 +267,19 @@ func streamConfig(bucket string, ttl time.Duration, replicas int, maxBytes int64
 	}
 }
 
-func ensure(ctx context.Context, js jetstream.JetStream, bucket string, ttl time.Duration, replicas int, maxBytes int64) (jetstream.KeyValue, error) {
-	s, err := js.CreateOrUpdateStream(ctx, streamConfig(bucket, ttl, replicas, maxBytes))
+// sessionStreamConfig is the session-features bucket: no bucket TTL, since
+// every record carries its own (a per-message TTL past the session's), so a
+// profile's session TTL needs no bucket setting.
+func sessionStreamConfig(bucket string, replicas int, maxBytes int64) jetstream.StreamConfig {
+	c := streamConfig(bucket, 0, replicas, maxBytes)
+	c.Description = "Cigua session features (ADR-0036)"
+	c.AllowMsgTTL = true
+	return c
+}
+
+func ensure(ctx context.Context, js jetstream.JetStream, c jetstream.StreamConfig) (jetstream.KeyValue, error) {
+	bucket := strings.TrimPrefix(c.Name, "KV_")
+	s, err := js.CreateOrUpdateStream(ctx, c)
 	if err != nil {
 		return nil, fmt.Errorf("flow store: bucket %s: %w", bucket, err)
 	}
@@ -318,6 +340,8 @@ func leaseID(sum []byte) [8]byte {
 // name and the value, under the current key, verified under any key.
 type bucketKV struct {
 	kv      jetstream.KeyValue
+	js      jetstream.JetStream
+	subject string // "$KV.<bucket>.": a key's subject is subject+key
 	timeout time.Duration
 	keys    Keys
 }
@@ -336,17 +360,19 @@ func (b *bucketKV) seal(key string, val []byte) []byte {
 	return append(val[:len(val):len(val)], tag(b.keys.Current, key, val)...)
 }
 
-func (b *bucketKV) open(key string, sealed []byte) ([]byte, error) {
+// open returns the value of a sealed record and the index, in keys.all(),
+// of the key that sealed it.
+func (b *bucketKV) open(key string, sealed []byte) ([]byte, int, error) {
 	if len(sealed) < tagLen {
-		return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
+		return nil, 0, fmt.Errorf("%w (key %s)", ErrTampered, key)
 	}
 	val, t := sealed[:len(sealed)-tagLen], sealed[len(sealed)-tagLen:]
-	for _, k := range b.keys.all() {
+	for i, k := range b.keys.all() {
 		if hmac.Equal(t, tag(k, key, val)) {
-			return val, nil
+			return val, i, nil
 		}
 	}
-	return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
+	return nil, 0, fmt.Errorf("%w (key %s)", ErrTampered, key)
 }
 
 // maxRetries bounds compare-and-swap retries on one key.
@@ -354,15 +380,23 @@ const maxRetries = 32
 
 // get returns key's value and revision; ok is false when the key is absent.
 func (b *bucketKV) get(ctx context.Context, key string) (val []byte, rev uint64, ok bool, err error) {
+	val, _, rev, ok, err = b.read(ctx, key)
+	return val, rev, ok, err
+}
+
+// read is get that also returns the index, in keys.all(), of the key that
+// sealed the value. A record that verifies under no key returns ErrTampered
+// with its revision.
+func (b *bucketKV) read(ctx context.Context, key string) (val []byte, ki int, rev uint64, ok bool, err error) {
 	e, err := b.kv.Get(ctx, key)
 	if errors.Is(err, jetstream.ErrKeyNotFound) {
-		return nil, 0, false, nil
+		return nil, 0, 0, false, nil
 	}
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
-	val, err = b.open(key, e.Value())
-	return val, e.Revision(), err == nil, err
+	val, ki, err = b.open(key, e.Value())
+	return val, ki, e.Revision(), err == nil, err
 }
 
 type got struct {
@@ -394,10 +428,37 @@ func (b *bucketKV) put(ctx context.Context, key string, val []byte, rev uint64, 
 	} else {
 		_, err = b.kv.Create(ctx, key, val)
 	}
-	if errors.Is(err, jetstream.ErrKeyRevisionMismatch) || errors.Is(err, jetstream.ErrKeyExists) {
-		return true, nil
+	return casConflict(err), unlessConflict(err)
+}
+
+// putTTL is put with a per-message TTL (the bucket allows them): NATS removes
+// the record ttl after this write. present says a record is there, valid or
+// not, so rev is the revision to replace.
+func (b *bucketKV) putTTL(ctx context.Context, key string, val []byte, rev uint64, present bool, ttl time.Duration) (conflict bool, err error) {
+	val = b.seal(key, val)
+	if present {
+		_, err = b.js.PublishMsg(ctx, &nats.Msg{Subject: b.subject + key, Data: val},
+			jetstream.WithExpectLastSequencePerSubject(rev), jetstream.WithMsgTTL(ttl))
+	} else {
+		_, err = b.kv.Create(ctx, key, val, jetstream.KeyTTL(ttl))
 	}
-	return false, err
+	return casConflict(err), unlessConflict(err)
+}
+
+// casConflict reports a compare-and-swap that lost to a concurrent write. A
+// replicated stream reports it with another code (10164) than one replica.
+func casConflict(err error) bool {
+	var apiErr *jetstream.APIError
+	return errors.Is(err, jetstream.ErrKeyRevisionMismatch) || errors.Is(err, jetstream.ErrKeyExists) ||
+		errors.As(err, &apiErr) && (apiErr.ErrorCode == jetstream.JSErrCodeStreamWrongLastSequence ||
+			apiErr.ErrorCode == jetstream.JSErrCodeStreamWrongLastSequenceConstant)
+}
+
+func unlessConflict(err error) error {
+	if casConflict(err) {
+		return nil
+	}
+	return err
 }
 
 // update applies fn to key's current value (nil and false when absent) and

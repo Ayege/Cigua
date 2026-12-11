@@ -77,8 +77,10 @@ const MaxSessionTurns = 16
 
 // SessionTurn is what a session keeps of one turn: never the text (SEC-08).
 type SessionTurn struct {
-	At        time.Time
-	Hash      string // hash of the inspected text: recognizes a resent turn
+	At time.Time
+	// Hash is the first 16 bytes of the SHA-256 of the direction and the
+	// inspected text: it recognizes a resent turn.
+	Hash      [16]byte
 	Direction Direction
 	Level     float64 // highest suspicious score, 0 when none reached the floor
 }

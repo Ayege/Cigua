@@ -698,8 +698,11 @@ spec:
   attacker can open a new conversation for every retry.
 - **No content is kept.** Per turn: a hash of the text, its highest
   suspicious score, its direction and time. Plus the times of recent blocks
-  and leaks. In memory, per replica, at most 50,000 sessions, 30 minutes
-  after the last turn.
+  and leaks, 30 minutes after the last turn. In memory, per replica, at most
+  50,000 sessions; or, with `-flow-store=jetstream`, in the flow store's
+  `<bucket>-sessions` bucket, shared by every replica, with each turn hash
+  encrypted under the deployment's key (B24,
+  [ADR-0041](adr/0041-shared-flow-state.md#amendment-5-2026-12-10-session-features-b24) amendment 5).
 - **Rises, not sums.** Chat APIs resend the history, so one suspicious
   early message stays in every later request with the same score. A steady
   score never trips escalation; a climbing one does. Resent turns (agent
@@ -715,8 +718,12 @@ spec:
   without it.
 - Custom policy can use `input.session` (turns, suspicious, rise, blocks,
   identity_blocks, exfil) in the runtime decision.
-- Limits: state is per replica (use session affinity or accept partial
-  views), and stateful APIs that keep the history at the provider
+- Store errors fail open: the turn is decided on its own, the verdict names
+  the error and `cigua_session_store_errors_total` counts it. A shared
+  record that was lost or forged is reported once and replaced.
+- Limits: with the memory store, state is per replica (use
+  `-flow-store=jetstream`, session affinity, or accept partial views), and
+  stateful APIs that keep the history at the provider
   (`previous_response_id`) need a session id ([session identity](#session-identity)). Streaming window passes
   record nothing; the final pass over the stream does.
 

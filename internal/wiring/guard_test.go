@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
+	"github.com/ayege/cigua/adapters/outbound/sessionstore"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports/fakes"
@@ -264,12 +265,13 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 
 // ADR-0041: shared flow stores replace the memory stores, and the core then
 // hashes without a key of its own (the stores key with the deployment's).
+// Session features go to the shared store too (B24).
 func TestSharedFlowStores(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "plugins.yaml")
 	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
-	prov, plans, a2a := &fakes.Provenance{}, &flowstore.Plans{}, &flowstore.A2ABindings{}
+	prov, plans, a2a, sessions := &fakes.Provenance{}, &flowstore.Plans{}, &flowstore.A2ABindings{}, &fakes.Sessions{}
 	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
-		FlowStores: &FlowStores{Provenance: prov, Plans: plans, A2A: a2a}})
+		FlowStores: &FlowStores{Provenance: prov, Plans: plans, A2A: a2a, Sessions: sessions}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,6 +282,9 @@ func TestSharedFlowStores(t *testing.T) {
 	}
 	if g.Engine.A2A.Store != a2a {
 		t.Fatal("the shared A2A binding store is not wired (B227)")
+	}
+	if g.Inspect.Sessions.Store != sessions {
+		t.Fatalf("shared session store not wired: %T", g.Inspect.Sessions.Store)
 	}
 	// A shared store without A2A bindings keeps them in memory.
 	noA2A, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
@@ -298,6 +303,9 @@ func TestSharedFlowStores(t *testing.T) {
 	defer mem.Close()
 	if _, ok := mem.Inspect.Flow.Store.(*flowstore.Provenance); !ok || len(mem.Inspect.Flow.Key) != 32 {
 		t.Fatal("the memory store keeps a per-process key")
+	}
+	if _, ok := mem.Inspect.Sessions.Store.(*sessionstore.Memory); !ok {
+		t.Fatalf("session store %T, want the memory store", mem.Inspect.Sessions.Store)
 	}
 }
 

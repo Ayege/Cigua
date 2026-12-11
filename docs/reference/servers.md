@@ -29,8 +29,8 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-extproc string` | `":9002"` | Envoy ext\_proc gRPC listen address (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
 | `-flow-max-sessions int` | `10000` | agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked |
 | `-flow-max-values int` | `50000` | values kept per agent session and label; past it every argument of a sensitive call counts as tainted |
-| `-flow-store string` | `"memory"` | where information-flow state and task plans live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041) |
-| `-flow-store-bucket string` | `"cigua-flow"` | key-value bucket for flow state; plans use BUCKET-plans |
+| `-flow-store string` | `"memory"` | where information-flow state, task plans and session features live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041) |
+| `-flow-store-bucket string` | `"cigua-flow"` | key-value bucket for flow state; plans use BUCKET-plans and session features BUCKET-sessions |
 | `-flow-store-creds string` |  | directory with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret) |
 | `-flow-store-keys string` |  | directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream) |
 | `-flow-store-max-bytes int` |  | size limit of each bucket in bytes; a full bucket refuses new records, which fail closed (0: the server's limits) |

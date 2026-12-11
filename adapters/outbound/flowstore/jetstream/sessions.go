@@ -1,0 +1,226 @@
+package jetstream
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+)
+
+// Sessions is a ports.SessionStore on a JetStream key-value bucket (B24):
+// the session features of ADR-0036, shared by every guard replica, so a
+// session spread over replicas is assessed whole.
+//
+// Keys, under the current HMAC key k:
+//
+//	s.<mac(k, session, key)>  the session's (or identity's) features
+//
+// Each record carries its own TTL (a per-message TTL just past the
+// session's), so the bucket keeps only live state whatever TTL a profile
+// sets. Turn hashes are encrypted under a key derived from k (AES, one block
+// each), so the bucket holds no hash of the text, while the core still
+// compares them. As in the other stores, every write is a compare-and-swap,
+// each record carries a MAC and a write counter, and a record written under
+// the previous key is read during a rotation. Session assessment fails open
+// (ADR-0036): a lost or forged record is reported once and replaced, so the
+// session is assessed again from that turn on.
+type Sessions struct {
+	b       *bucketKV
+	keys    Keys
+	ciphers []cipher.Block // per keys.all(): encrypts turn hashes
+	witness *witness
+}
+
+var _ ports.SessionStore = (*Sessions)(nil)
+
+// sessionWitness bounds the sessions whose write counters a replica
+// remembers (the memory store's session bound).
+const sessionWitness = 50000
+
+func newSessions(b *bucketKV, keys Keys) *Sessions {
+	s := &Sessions{b: b, keys: keys, witness: newWitness(sessionWitness)}
+	for _, k := range keys.all() {
+		c, err := aes.NewCipher(mac(k, "session-turn-hash")) // 32 bytes: AES-256, never fails
+		if err != nil {
+			panic(err)
+		}
+		s.ciphers = append(s.ciphers, c)
+	}
+	return s
+}
+
+func sessionKey(k []byte, key string) string { return "s." + keyID(mac(k, "session", key)) }
+
+// sessionRecord is one stored session: the core's state, until when it is
+// live and how many writes it holds.
+type sessionRecord struct {
+	expires int64
+	writes  uint64
+	state   domain.SessionState
+}
+
+// Encoding (big endian, times in Unix nanoseconds, 0 for the zero time):
+// version, expires, writes, last, the counts of turns, blocks and exfil
+// times, then each turn (time, level, direction, encrypted hash) and the
+// times.
+const (
+	sessionHeader = 1 + 8 + 8 + 8 + 3*2
+	turnLen       = 8 + 8 + 1 + 16
+)
+
+func nanos(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
+
+func fromNanos(n int64) time.Time {
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n).UTC()
+}
+
+func (r sessionRecord) encode(c cipher.Block) ([]byte, error) {
+	st := r.state
+	if len(st.Turns) > math.MaxUint16 || len(st.Blocks) > math.MaxUint16 || len(st.Exfil) > math.MaxUint16 {
+		return nil, errors.New("flow store: session state too large")
+	}
+	b := make([]byte, 0, sessionHeader+turnLen*len(st.Turns)+8*(len(st.Blocks)+len(st.Exfil)))
+	b = append(b, recordVersion)
+	b = binary.BigEndian.AppendUint64(b, uint64(r.expires)) // #nosec G115 -- Unix nanoseconds
+	b = binary.BigEndian.AppendUint64(b, r.writes)
+	b = binary.BigEndian.AppendUint64(b, uint64(nanos(st.Last))) // #nosec G115 -- Unix nanoseconds
+	for _, n := range []int{len(st.Turns), len(st.Blocks), len(st.Exfil)} {
+		b = binary.BigEndian.AppendUint16(b, uint16(n)) // #nosec G115 -- checked above
+	}
+	for _, t := range st.Turns {
+		d := slices.Index(domain.Directions(), t.Direction)
+		if d < 0 {
+			return nil, fmt.Errorf("flow store: session turn with direction %q", t.Direction)
+		}
+		b = binary.BigEndian.AppendUint64(b, uint64(nanos(t.At))) // #nosec G115 -- Unix nanoseconds
+		b = binary.BigEndian.AppendUint64(b, math.Float64bits(t.Level))
+		b = append(b, byte(d))
+		var h [16]byte
+		c.Encrypt(h[:], t.Hash[:])
+		b = append(b, h[:]...)
+	}
+	for _, ts := range [][]time.Time{st.Blocks, st.Exfil} {
+		for _, t := range ts {
+			b = binary.BigEndian.AppendUint64(b, uint64(nanos(t))) // #nosec G115 -- Unix nanoseconds
+		}
+	}
+	return b, nil
+}
+
+func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
+	if len(b) < sessionHeader || b[0] != recordVersion {
+		return sessionRecord{}, errBadRecord
+	}
+	u64 := func(p int) int64 { return int64(binary.BigEndian.Uint64(b[p:])) } // #nosec G115 -- written by encode
+	r := sessionRecord{expires: u64(1), writes: binary.BigEndian.Uint64(b[9:])}
+	r.state.Last = fromNanos(u64(17))
+	nt, nb, ne := int(binary.BigEndian.Uint16(b[25:])), int(binary.BigEndian.Uint16(b[27:])), int(binary.BigEndian.Uint16(b[29:]))
+	if len(b) != sessionHeader+turnLen*nt+8*(nb+ne) {
+		return sessionRecord{}, errBadRecord
+	}
+	dirs := domain.Directions()
+	p := sessionHeader
+	for range nt {
+		if int(b[p+16]) >= len(dirs) {
+			return sessionRecord{}, errBadRecord
+		}
+		t := domain.SessionTurn{At: fromNanos(u64(p)), Level: math.Float64frombits(binary.BigEndian.Uint64(b[p+8:])), Direction: dirs[b[p+16]]}
+		c.Decrypt(t.Hash[:], b[p+17:p+33])
+		r.state.Turns = append(r.state.Turns, t)
+		p += turnLen
+	}
+	times := func(n int) []time.Time {
+		var out []time.Time
+		for range n {
+			out = append(out, fromNanos(u64(p)))
+			p += 8
+		}
+		return out
+	}
+	r.state.Blocks, r.state.Exfil = times(nb), times(ne)
+	return r, nil
+}
+
+// load reads the record at sk. A record that verifies under no key reads as
+// empty and is reported (forged); it is still present, so the next write
+// replaces it.
+func (s *Sessions) load(ctx context.Context, sk string) (rec sessionRecord, rev uint64, present bool, forged, err error) {
+	val, ki, rev, ok, err := s.b.read(ctx, sk)
+	switch {
+	case errors.Is(err, ErrTampered):
+		return sessionRecord{}, rev, true, err, nil
+	case err != nil || !ok:
+		return sessionRecord{}, rev, false, nil, err
+	}
+	rec, err = decodeSession(val, s.ciphers[ki])
+	return rec, rev, true, nil, err
+}
+
+// Update implements ports.SessionStore. It returns the state with
+// ErrStateLost when the record is gone or older than this replica saw it
+// while it should still be live, or with ErrTampered when it does not
+// verify; in both cases the update went in over an empty state.
+func (s *Sessions) Update(ctx context.Context, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+	if ttl <= 0 {
+		return domain.SessionState{}, fmt.Errorf("flow store: session TTL %s must be positive", ttl)
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.b.timeout)
+	defer cancel()
+	sk := sessionKey(s.keys.Current, key)
+	t, exp := now.UnixNano(), now.Add(ttl).UnixNano()
+	snap := s.witness.before(sk, t)
+	for range maxRetries {
+		rec, rev, present, found, err := s.load(ctx, sk)
+		if err != nil {
+			return domain.SessionState{}, err
+		}
+		if !present && len(s.keys.all()) > 1 {
+			// A session written under the previous key moves to the current one.
+			if rec, _, _, found, err = s.load(ctx, sessionKey(s.keys.Previous, key)); err != nil {
+				return domain.SessionState{}, err
+			}
+		}
+		if found == nil && snap.expires > t && (!present || rec.writes < snap.writes) {
+			found = fmt.Errorf("%w (session)", ErrStateLost)
+		}
+		var st domain.SessionState
+		if rec.expires > t {
+			st = rec.state
+		}
+		fn(&st)
+		next := sessionRecord{expires: exp, writes: rec.writes + 1, state: st}
+		b, err := next.encode(s.ciphers[0])
+		if err != nil {
+			return domain.SessionState{}, err
+		}
+		// NATS keeps the record past the latest expiry any write gave it, so
+		// no replica sees a record it read as live vanish (a profile with a
+		// shorter TTL may write the same key).
+		life := time.Duration(max(exp, rec.expires) - t)
+		conflict, err := s.b.putTTL(ctx, sk, b, rev, present, max(bucketTTL(life), time.Second))
+		if err != nil {
+			return domain.SessionState{}, err
+		}
+		if !conflict {
+			s.witness.wrote(sk, next.writes, exp, t)
+			return st, found
+		}
+	}
+	return domain.SessionState{}, fmt.Errorf("flow store: session: %d concurrent writes in a row", maxRetries)
+}

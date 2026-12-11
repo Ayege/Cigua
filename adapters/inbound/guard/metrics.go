@@ -54,6 +54,9 @@ type Metrics struct {
 	// FlowStoreErrors counts information-flow and plan store failures (op:
 	// record, lookup, plan_submit, plan_get). Every one fails closed.
 	FlowStoreErrors *prometheus.CounterVec
+	// SessionStoreErrors counts session store failures (ADR-0036): the
+	// turn was decided on its own, without session signals (fail open).
+	SessionStoreErrors prometheus.Counter
 	// QuarantineErrors counts kill switch failures (op: list, when the
 	// shared store cannot be read and the last list read stands; expire,
 	// when an expired stored entry could not be ended; audit, when the
@@ -228,6 +231,8 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Decision events that could not be published (the decision stood; its record was lost)."}),
 		FlowStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_store_errors_total",
 			Help: "Information-flow and plan store failures; each fails closed."}, []string{"op"}),
+		SessionStoreErrors: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_session_store_errors_total",
+			Help: "Session store failures; the turn was decided without session signals (fail open)."}),
 		QuarantineErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_quarantine_errors_total",
 			Help: "Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended; audit: an expiry not in the audit log); none lifts a quarantine."}, []string{"op"}),
 		PolicyRejected: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_policy_bundle_rejected_total",
@@ -252,7 +257,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
-			m.DecisionPublishErrors, m.FlowStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned,
+			m.DecisionPublishErrors, m.FlowStoreErrors, m.SessionStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned,
 			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.Scores)
 	}
 	return m
