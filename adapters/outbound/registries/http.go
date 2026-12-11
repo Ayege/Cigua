@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"golang.org/x/net/http/httpproxy"
 )
 
 // Errors a caller can test with errors.Is. Messages never hold a token or a
@@ -165,10 +167,33 @@ type guardDialer struct {
 }
 
 func (g *guardDialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	if g.allowPrivate || g.trusted[strings.ToLower(addr)] {
+	ips, err := g.allowed(ctx, addr)
+	if err != nil {
+		return nil, err
+	}
+	if ips == nil {
 		return g.dialer.DialContext(ctx, network, addr)
 	}
-	host, port, err := net.SplitHostPort(addr)
+	_, port, _ := net.SplitHostPort(addr)
+	var last error
+	for _, ip := range ips {
+		c, derr := g.dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+		if derr == nil {
+			return c, nil
+		}
+		last = derr
+	}
+	return nil, last
+}
+
+// allowed checks that a fetch may connect to addr (host:port) and returns
+// the resolved addresses to dial. A trusted host, or any host when private
+// networks are allowed, is not resolved: it returns nil and no error.
+func (g *guardDialer) allowed(ctx context.Context, addr string) ([]netip.Addr, error) {
+	if g.allowPrivate || g.trusted[strings.ToLower(addr)] {
+		return nil, nil
+	}
+	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
@@ -186,15 +211,72 @@ func (g *guardDialer) DialContext(ctx context.Context, network, addr string) (ne
 			return nil, fmt.Errorf("%w: %s", ErrBlockedAddress, host)
 		}
 	}
-	var last error
-	for _, ip := range ips {
-		c, derr := g.dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
-		if derr == nil {
-			return c, nil
-		}
-		last = derr
+	return ips, nil
+}
+
+// proxyFor returns the Transport's Proxy function (nil without a proxy). A
+// request the proxy would carry is checked against the same address rules
+// first, on the client's own DNS answer, because the proxy, not this dialer,
+// then connects to the target. The proxy itself was configured by the
+// operator, so newClient trusts its address.
+func (g *guardDialer) proxyFor(p *Proxy) func(*http.Request) (*url.URL, error) {
+	if p == nil || p.URL == nil {
+		return nil
 	}
-	return nil, last
+	proxyURL := p.proxyFunc()
+	return func(req *http.Request) (*url.URL, error) {
+		pu, err := proxyURL(req.URL)
+		if err != nil || pu == nil {
+			return nil, err
+		}
+		if _, err := g.allowed(req.Context(), hostPort(req.URL)); err != nil {
+			return nil, err
+		}
+		return pu, nil
+	}
+}
+
+// Proxy is the proxy https fetches go through (HTTPS_PROXY, NO_PROXY), as a
+// CONNECT tunnel, so TLS stays end to end with the registry. Plain http is
+// accepted for loopback hosts only, which are never proxied, so HTTP_PROXY
+// is not used.
+type Proxy struct {
+	URL     *url.URL // http or https; user info is sent as Proxy-Authorization
+	NoProxy string   // NO_PROXY syntax: hosts, .domains, CIDR ranges, "*"
+}
+
+// ProxyFromEnv reads HTTPS_PROXY (or https_proxy) and NO_PROXY (or
+// no_proxy), with the same parsing as Go's net/http. It returns nil when no
+// proxy is set. An error never shows the proxy's credentials.
+func ProxyFromEnv(getenv func(string) string) (*Proxy, error) {
+	first := func(names ...string) string {
+		for _, n := range names {
+			if v := getenv(n); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	raw := first("HTTPS_PROXY", "https_proxy")
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		if u, err = url.Parse("http://" + raw); err != nil {
+			return nil, fmt.Errorf("%w: HTTPS_PROXY is not a URL", ErrNotConfigured)
+		}
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != schemeHTTP && scheme != schemeHTTPS) || u.Hostname() == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("%w: HTTPS_PROXY must be an http or https proxy URL with no path, not %s", ErrNotConfigured, redactURL(u))
+	}
+	return &Proxy{URL: u, NoProxy: first("NO_PROXY", "no_proxy")}, nil
+}
+
+// proxyFunc applies NO_PROXY and Go's rules (loopback is never proxied).
+func (p *Proxy) proxyFunc() func(*url.URL) (*url.URL, error) {
+	return (&httpproxy.Config{HTTPSProxy: p.URL.String(), NoProxy: p.NoProxy}).ProxyFunc()
 }
 
 // client is the one HTTP client every fetcher uses.
@@ -218,14 +300,16 @@ func newClient(o Options, trusted ...*url.URL) *client {
 	if o.resolver != nil {
 		g.resolver = o.resolver
 	}
+	if o.Proxy != nil && o.Proxy.URL != nil {
+		trusted = append(trusted, o.Proxy.URL)
+	}
 	for _, u := range trusted {
 		if u != nil {
 			g.trusted[hostPort(u)] = true
 		}
 	}
 	tr := &http.Transport{
-		// No proxy: the address check must see the real destination.
-		Proxy:                  nil,
+		Proxy:                  g.proxyFor(o.Proxy),
 		DialContext:            g.DialContext,
 		TLSHandshakeTimeout:    lim.RequestTimeout,
 		ResponseHeaderTimeout:  lim.RequestTimeout,

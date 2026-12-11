@@ -307,7 +307,7 @@ the tutorial [Sign and verify a model](guides/11-sign-and-verify-a-model.md).
 | Hugging Face Hub | `hf://ORG/REPO[@REVISION][/PATH]` | `HF_TOKEN`, `HF_ENDPOINT` |
 | MLflow Model Registry | `mlflow://MODEL/VERSION` or `models:/MODEL/VERSION` | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN` (or `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`) |
 | Kubeflow Model Registry | `kfmr://REGISTERED_MODEL/VERSION` | `CIGUA_KFMR_URL`, `CIGUA_KFMR_TOKEN` |
-| OCI (ECR, Artifact Registry, ACR, Harbor, GHCR) | `oci://HOST/REPO[:TAG][@sha256:HEX]` | `CIGUA_REGISTRY_USERNAME`, `CIGUA_REGISTRY_PASSWORD`, or `CIGUA_REGISTRY_AUTH_FILE` (`auths` entries only), `CIGUA_REGISTRY_PLATFORM` |
+| OCI (ECR, Artifact Registry, ACR, Harbor, GHCR) | `oci://HOST/REPO[:TAG][@sha256:HEX]` | `CIGUA_REGISTRY_USERNAME`, `CIGUA_REGISTRY_PASSWORD`, or `CIGUA_REGISTRY_AUTH_FILE` (default `$DOCKER_CONFIG/config.json` or `~/.docker/config.json`: credential helpers and `auths`), `CIGUA_REGISTRY_PLATFORM` |
 | HTTPS file | `https://HOST/PATH` | none |
 
 ```sh
@@ -323,7 +323,16 @@ cigua scan oci://harbor.example.com/models/fraud:v1
 - OCI credentials: ECR uses user `AWS` and the output of
   `aws ecr get-login-password`; Artifact Registry uses `oauth2accesstoken`
   and `gcloud auth print-access-token`; ACR a service principal or
-  repository token; Harbor a robot account. Credential helpers are not read.
+  repository token; Harbor a robot account. From the docker config file,
+  the registry's credential helper (`credHelpers`, else `credsStore`: for
+  example `ecr-login`, `gcloud`, `desktop`, `osxkeychain`) is asked first,
+  as Docker does, then its `auths` entry. Cigua runs
+  `docker-credential-NAME get` from `PATH` with no shell, within 30 seconds,
+  and never shows its output. A helper that is not installed, fails or
+  times out is an error, not anonymous access; a helper that has no
+  credentials for the registry falls back to `auths`. Identity tokens
+  (`<token>`, ACR's refresh tokens) are not used: set the user name and
+  password variables instead.
 - OCI layers: a tar layer (a container image such as a KServe modelcar, a
   KitOps ModelKit, a ModelPack artifact; uncompressed or gzip) is unpacked
   into one tree, so the scanners see the files it holds. A raw KitOps or
@@ -338,8 +347,17 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
 - Only https. Credentials are dropped when a redirect changes host. A
   redirect or a registry-supplied URI may not point to a private, link-local
-  or metadata address unless `CIGUA_FETCH_ALLOW_PRIVATE=true`. HTTP proxies
-  are not used, because the destination address could not be checked.
+  or metadata address unless `CIGUA_FETCH_ALLOW_PRIVATE=true`.
+- Proxy: `HTTPS_PROXY` (an http or https proxy URL, with credentials if
+  needed) and `NO_PROXY` are honoured, with Go's rules; loopback hosts are
+  never proxied, so `HTTP_PROXY` is not used. Requests go through the proxy
+  as a CONNECT tunnel, so TLS and the registry token stay end to end. The
+  proxy may be on a private address. A target the proxy would reach is
+  still checked first: a name is resolved with the machine's own DNS and
+  refused when any answer is private, loopback, link-local or metadata. The
+  proxy resolves the name again, so give it its own egress rules; where only
+  the proxy can resolve names, a redirect to a CDN fails unless
+  `CIGUA_FETCH_ALLOW_PRIVATE=true`, which leaves the check to the proxy.
 - Verified by digest: OCI manifests and blobs, Hugging Face LFS files. Not
   verified, because no sha256 is advertised: Hugging Face non-LFS files and
   MLflow artifacts.

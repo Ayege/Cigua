@@ -77,6 +77,7 @@ func FuzzDecodeReplies(f *testing.F) {
 		`{"manifests":[{"digest":"sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","size":1,"platform":{"os":"linux","architecture":"amd64"}}]}`,
 		`{"token":"abc","access_token":"def"}`,
 		`{"auths":{"https://index.docker.io/v1/":{"auth":"dXNlcjpwdw=="},"ghcr.io":{"username":"u","password":"p"}}}`,
+		`{"credsStore":"desktop","credHelpers":{"gcr.io":"gcloud","https://x.dkr.ecr.eu-west-1.amazonaws.com":"../../bin/sh"}}`,
 		`{}`, `[]`, `null`, `{"files":null}`, `{"siblings":[null]}`, `{"layers":[{}]}`, `{"file_size":1e400}`,
 	} {
 		f.Add([]byte(s))

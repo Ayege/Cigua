@@ -3,7 +3,6 @@ package registries
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -29,7 +28,7 @@ import (
 // annotation under that name, and any other layer as blobs/sha256/HEX
 // (planLayer in ocilayer.go).
 type OCI struct {
-	AuthFile    string // docker-config-style JSON ("auths" only; no credential helpers)
+	AuthFile    string // docker-config-style JSON: credHelpers, credsStore, auths (credhelper.go)
 	UserEnv     string // variables for references the user typed
 	PasswordEnv string
 	Platform    string // "os/arch" picked from an index ("" = linux/amd64)
@@ -263,42 +262,12 @@ func decodeOCIToken(b []byte) (string, error) {
 
 type ociCred struct{ user, pass string }
 
-// decodeDockerConfig reads the "auths" of a docker-config-style file into a
-// map keyed by host. Credential helpers and identity tokens are not used.
-func decodeDockerConfig(b []byte) (map[string]ociCred, error) {
-	var v struct {
-		Auths map[string]struct {
-			Auth     string `json:"auth"`
-			Username string `json:"username"`
-			Password string `json:"password"`
-		} `json:"auths"`
-	}
-	if err := decodeJSON(b, &v, "registry auth file"); err != nil {
-		return nil, err
-	}
-	out := map[string]ociCred{}
-	for key, a := range v.Auths {
-		host := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(key), "https://"), "http://")
-		host, _, _ = strings.Cut(host, "/")
-		c := ociCred{user: a.Username, pass: a.Password}
-		if a.Auth != "" {
-			raw, err := base64.StdEncoding.DecodeString(a.Auth)
-			if err != nil {
-				continue
-			}
-			c.user, c.pass, _ = strings.Cut(string(raw), ":")
-		}
-		if host != "" && c.user != "" {
-			out[host] = c
-		}
-	}
-	return out, nil
-}
-
 // cred finds credentials for host. Environment credentials are for the
 // registry the user named, so they are not offered to a registry that another
-// registry's reply pointed to.
-func (o *OCI) cred(host string, untrusted bool) (ociCred, error) {
+// registry's reply pointed to. From the auth file, the host's credential
+// helper (credHelpers, else credsStore) is asked first, as Docker does, then
+// its "auths" entry.
+func (o *OCI) cred(ctx context.Context, host string, untrusted bool) (ociCred, error) {
 	if !untrusted && o.Getenv != nil && o.UserEnv != "" {
 		if user := o.Getenv(o.UserEnv); user != "" {
 			return ociCred{user: user, pass: o.Getenv(o.PasswordEnv)}, nil
@@ -316,14 +285,20 @@ func (o *OCI) cred(host string, untrusted bool) (ociCred, error) {
 	if err != nil {
 		return ociCred{}, fmt.Errorf("registry auth file: %w", err)
 	}
-	creds, err := decodeDockerConfig(b)
+	cfg, err := decodeDockerConfig(b)
 	if err != nil {
 		return ociCred{}, err
 	}
 	if host == dockerHubHost || host == dockerHubAPI {
 		host = dockerHubAuth
 	}
-	return creds[host], nil
+	if helper := cfg.helperFor(host); helper != "" {
+		c, found, err := runCredentialHelper(ctx, helper, credServerURL(host), o.Limits.withDefaults().RequestTimeout)
+		if err != nil || found {
+			return c, err
+		}
+	}
+	return cfg.auths[host], nil
 }
 
 // ociSession is one pull from one repository.
@@ -455,7 +430,7 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 	if err != nil {
 		return art, fmt.Errorf("%w: %w", ErrBadReference, err)
 	}
-	cred, err := o.cred(r.Host, untrusted)
+	cred, err := o.cred(ctx, r.Host, untrusted)
 	if err != nil {
 		return art, err
 	}

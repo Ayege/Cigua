@@ -82,7 +82,7 @@ func TestResolveArtifact(t *testing.T) {
 	if _, _, err := resolveArtifact(ctx, "hf://acme/model"); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Errorf("over the byte limit: %v", err)
 	}
-	for name, bad := range map[string]string{envFetchMaxBytes: "lots", envFetchMaxFiles: "-1", envFetchTimeout: "soon", envFetchPrivate: "maybe"} {
+	for name, bad := range map[string]string{envFetchMaxBytes: "lots", envFetchMaxFiles: "-1", envFetchTimeout: "soon", envFetchPrivate: "maybe", "HTTPS_PROXY": "socks5://proxy:1080"} {
 		getenv := func(k string) string {
 			if k == name {
 				return bad
@@ -92,6 +92,13 @@ func TestResolveArtifact(t *testing.T) {
 		if _, err := registryConfig(getenv); err == nil {
 			t.Errorf("%s=%q was accepted", name, bad)
 		}
+	}
+	// HTTPS_PROXY and NO_PROXY reach every fetcher.
+	cfg, err := registryConfig(func(k string) string {
+		return map[string]string{"HTTPS_PROXY": "http://proxy.corp:3128", "NO_PROXY": "internal.corp"}[k]
+	})
+	if err != nil || cfg.Proxy == nil || cfg.Proxy.URL.Host != "proxy.corp:3128" || cfg.Proxy.NoProxy != "internal.corp" {
+		t.Errorf("proxy config = %+v, %v", cfg.Proxy, err)
 	}
 }
 

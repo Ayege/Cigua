@@ -39,6 +39,9 @@ type Options struct {
 	UserAgent            string
 	// TempDir is the parent of the per-fetch directory ("" = os.TempDir()).
 	TempDir string
+	// Proxy carries https requests through an HTTP proxy (nil = direct).
+	// Targets are checked as without one (proxyFor in http.go).
+	Proxy *Proxy
 	// Log receives progress lines such as the pinned revision. It never
 	// receives a token or a query string. Nil discards them.
 	Log func(format string, args ...any)
