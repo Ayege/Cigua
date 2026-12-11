@@ -15,7 +15,7 @@
 //	go run ./hack/unicodegen -ucd DIR -out FILE       # from local copies
 //	go run ./hack/unicodegen -check -out FILE         # fail when FILE is not a fresh generation
 //
-// Standard library only. The letter and script filters come from Go's
+// Standard library and hack/internal/genfile only. The letter and script filters come from Go's
 // unicode tables, so the command refuses a -version other than Go's
 // unicode.Version: the output then depends only on the two input files,
 // whose dates and SHA-256 digests it records. Two drift tests in core/app
@@ -45,6 +45,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/ayege/cigua/hack/internal/genfile"
 )
 
 // Unicode 17.0.0 moved the UTS #39 data under /Public/<version>/security/.
@@ -92,45 +94,34 @@ func main() {
 	out := flag.String("out", "unicode_tables.go", "output file")
 	check := flag.Bool("check", false, "compare a fresh generation with -out instead of writing it")
 	flag.Parse()
-	if err := run(*version, *ucd, *out, *check); err != nil {
+	src, err := source(*version, *ucd)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "unicodegen:", err)
 		os.Exit(1)
 	}
+	// -out is relative to the working directory or absolute, so genfile
+	// joins it to an empty root. genfile writes and checks it as sdkgen and
+	// refgen do their files (B425).
+	os.Exit(genfile.Main("unicodegen", "", *check, map[string][]byte{*out: src},
+		"the tables are not what the pinned Unicode data generates: run go generate ./core/app, and do not edit them by hand"))
 }
 
-func run(version, ucd, out string, check bool) error {
+// source loads the two Unicode files of version, from ucd or downloaded, and
+// returns the generated tables.
+func source(version, ucd string) ([]byte, error) {
 	if version != unicode.Version {
-		return fmt.Errorf("go's unicode tables are Unicode %s: generate %s with a Go toolchain built on it, or generate %s (the letter and script filters come from Go's tables)",
+		return nil, fmt.Errorf("go's unicode tables are Unicode %s: generate %s with a Go toolchain built on it, or generate %s (the letter and script filters come from Go's tables)",
 			unicode.Version, version, unicode.Version)
 	}
 	derived, err := load(ucd, "DerivedCoreProperties.txt", fmt.Sprintf(derivedURL, version))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	conf, err := load(ucd, "confusables.txt", fmt.Sprintf(confusableURL, version))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	src, err := generate(version, derived, conf)
-	if err != nil {
-		return err
-	}
-	if check {
-		return compare(out, src)
-	}
-	return os.WriteFile(out, src, 0o600)
-}
-
-// compare fails when the file at path is not src.
-func compare(path string, src []byte) error {
-	cur, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(cur, src) {
-		return fmt.Errorf("%s is not what the pinned Unicode data generates: run go generate ./core/app, and do not edit it by hand", path)
-	}
-	return nil
+	return generate(version, derived, conf)
 }
 
 // load reads name from dir, or downloads url when dir is empty.

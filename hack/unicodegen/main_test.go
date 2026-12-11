@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -102,31 +100,10 @@ func TestGenerateNamesScriptsAndInputs(t *testing.T) {
 	}
 }
 
-// -check fails on a stale or edited file and passes on a fresh one.
-func TestCompare(t *testing.T) {
-	src, err := generate("17.0.0", []byte(derivedSample), []byte(confusablesSample))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(t.TempDir(), "unicode_tables.go")
-	if err := os.WriteFile(out, src, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := compare(out, src); err != nil {
-		t.Fatalf("a fresh file: %v", err)
-	}
-	if err := os.WriteFile(out, append(src, "// edited\n"...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := compare(out, src); err == nil {
-		t.Fatal("an edited file passed")
-	}
-}
-
 // The letter and script filters come from Go's unicode tables, so another
 // Unicode version than Go's would mix two versions.
 func TestRunRefusesAnotherUnicodeVersion(t *testing.T) {
-	if err := run("1.1.0", t.TempDir(), "unused.go", false); err == nil || !strings.Contains(err.Error(), unicode.Version) {
+	if _, err := source("1.1.0", t.TempDir()); err == nil || !strings.Contains(err.Error(), unicode.Version) {
 		t.Fatalf("err = %v, want a refusal naming Go's Unicode version", err)
 	}
 }

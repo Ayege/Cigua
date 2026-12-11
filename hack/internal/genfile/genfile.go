@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Stale lists, sorted, the files whose content under root differs from
@@ -26,18 +28,31 @@ func Stale(root string, files map[string][]byte) []string {
 	return out
 }
 
-// Write writes every file under root, creating directories as needed.
+// Write writes every file under root, creating directories as needed. Each
+// file is replaced whole (internal/atomicfile), so an interrupted run leaves
+// the old file or the new one, never part of one.
 func Write(root string, files map[string][]byte) error {
 	for name, content := range files {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, content, 0o644); err != nil { //nolint:gosec // generated source, world-readable like the rest of the tree
+		if err := write(filepath.Join(root, name), content); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func write(path string, content []byte) error {
+	p, err := atomicfile.Create(path)
+	if err != nil {
+		return err
+	}
+	defer p.Cleanup()
+	if _, err := p.Write(content); err != nil {
+		return err
+	}
+	if err := p.Chmod(0o644); err != nil { //nolint:gosec // generated source, world-readable like the rest of the tree
+		return err
+	}
+	return p.Replace()
 }
 
 // Main is the end of a generator's main: with check it prints each stale
