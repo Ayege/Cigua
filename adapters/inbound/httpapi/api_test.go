@@ -299,3 +299,35 @@ func TestScanAPIRefusesAnUnknownDirection(t *testing.T) {
 		}
 	}
 }
+
+// B509: /v1/scan and /v1/toolcall take the three protocols as the contract
+// spells them and refuse any other with the list. An unknown protocol used
+// to be inspected as given, so it could miss protocol-specific detectors
+// and rules without a word.
+func TestScanAPIRefusesAnUnknownProtocol(t *testing.T) {
+	var seen map[string]string
+	scan := newAPI(t, &seen)
+	calls, _ := approvalAPI(t, &API{})
+	for _, c := range []struct {
+		srv        *httptest.Server
+		path, body string
+		code       int
+	}{
+		{scan, "/v1/scan", `{"content":"hi"}`, http.StatusOK},
+		{scan, "/v1/scan", `{"content":"hi","protocol":"A2A"}`, http.StatusOK},
+		{scan, "/v1/scan", `{"content":"hi","protocol":"mcp"}`, http.StatusBadRequest},
+		{scan, "/v1/scan", `{"content":"hi","protocol":"GRPC"}`, http.StatusBadRequest},
+		{calls, "/v1/toolcall", `{"agent":"spiffe://acme/bot","server":"crm","tool":"lookup"}`, http.StatusOK},
+		{calls, "/v1/toolcall", `{"agent":"spiffe://acme/bot","server":"crm","tool":"lookup","protocol":"LLM_CHAT"}`, http.StatusOK},
+		{calls, "/v1/toolcall", `{"agent":"spiffe://acme/bot","server":"crm","tool":"lookup","protocol":"a2a"}`, http.StatusBadRequest},
+	} {
+		code, out := do(t, c.srv, "POST", c.path, "", c.body)
+		if code != c.code {
+			t.Errorf("%s %s: %d %v, want %d", c.path, c.body, code, out, c.code)
+			continue
+		}
+		if msg, _ := out["error"].(string); c.code != http.StatusOK && !strings.Contains(msg, "LLM_CHAT, MCP, A2A") {
+			t.Errorf("%s %s: error %q, want it to name the protocols", c.path, c.body, msg)
+		}
+	}
+}

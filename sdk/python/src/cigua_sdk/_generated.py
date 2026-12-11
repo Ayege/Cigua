@@ -32,6 +32,9 @@ FEEDBACK_LABEL_VALUES: tuple[str, ...] = ("missed", "false-positive")
 FeedbackStatus = Literal["pending", "accepted", "rejected"]
 FEEDBACK_STATUS_VALUES: tuple[str, ...] = ("pending", "accepted", "rejected")
 
+Protocol = Literal["LLM_CHAT", "MCP", "A2A"]
+PROTOCOL_VALUES: tuple[str, ...] = ("LLM_CHAT", "MCP", "A2A")
+
 
 class Activity(TypedDict):
     agent: str
@@ -381,8 +384,8 @@ class ScanRequest(_ScanRequestRequired, total=False):
     grounding_context: str
     # The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
     parts: list[str]
-    # LLM_CHAT (default), MCP or A2A.
-    protocol: str
+    # Default LLM_CHAT. Any other value than the three is refused with 400.
+    protocol: Protocol
     # Generated when empty.
     request_id: str
     # Selects the SecurityProfile.
@@ -433,8 +436,8 @@ class ToolCallRequest(_ToolCallRequestRequired, total=False):
     parent_agent: str
     # Session of the task that started this one (a sub-agent): its flow state counts for this call under the AgentPolicy's `sessionSource: client`, or with the key's task binding when the agent was already recorded in it. Otherwise it is ignored (`parent_source`); a signed claim's `act` takes its place.
     parent_session: str
-    # Default MCP.
-    protocol: str
+    # Default MCP. Any other value than the three is refused with 400.
+    protocol: Protocol
     route: str
     server: str
     # Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so). Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above).

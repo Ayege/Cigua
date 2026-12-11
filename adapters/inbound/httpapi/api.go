@@ -258,6 +258,11 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	if in.Protocol == "" {
 		in.Protocol = string(domain.ProtocolLLMChat)
 	}
+	proto, err := domain.ParseProtocol(in.Protocol)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
 	if in.RequestID == "" {
 		in.RequestID = a.IDs.NewID()
 	}
@@ -298,7 +303,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.Scan(r.Context(), in.Route, prof, domain.Content{
-		RequestID: in.RequestID, Direction: dir, Protocol: domain.Protocol(in.Protocol),
+		RequestID: in.RequestID, Direction: dir, Protocol: proto,
 		Body: []byte(in.Content), Grounding: []byte(in.Grounding), Attributes: attrs,
 	}, in.Parts)
 	if err != nil {
@@ -401,6 +406,14 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "agent policies are not configured"})
 		return
 	}
+	if in.Protocol == "" {
+		in.Protocol = string(domain.ProtocolMCP)
+	}
+	proto, err := domain.ParseProtocol(in.Protocol)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
 	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B401)
 	if refuseActingFor(w, r, in.Agent) {
 		return
@@ -424,10 +437,6 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	sess, ok := a.session(w, r, in.Agent, app.SessionSources{Client: in.Session, ParentClient: in.ParentSession, ParentAgentClient: in.ParentAgent})
 	if !ok || (sess.ParentAgent != "" && sess.ParentAgent != in.Agent && refuseActingFor(w, r, sess.ParentAgent)) {
 		return
-	}
-	proto := domain.ProtocolMCP
-	if in.Protocol != "" {
-		proto = domain.Protocol(in.Protocol)
 	}
 	prof := domain.DefaultProfile()
 	if a.Engine.Profile != nil {

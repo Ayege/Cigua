@@ -100,17 +100,7 @@ func (d Direction) Valid() bool { return slices.Contains(Directions(), d) }
 
 // ParseDirection returns s as a Direction, or an ErrInvalid refusal that
 // names the four directions when s is none of them, spelled exactly (B444).
-func ParseDirection(s string) (Direction, error) {
-	if d := Direction(s); d.Valid() {
-		return d, nil
-	}
-	ds := Directions()
-	names := make([]string, len(ds))
-	for i, d := range ds {
-		names[i] = string(d)
-	}
-	return "", Refusal(ErrInvalid, "unknown direction %q: the directions are %s", s, strings.Join(names, ", "))
-}
+func ParseDirection(s string) (Direction, error) { return parseName("direction", s, Directions()) }
 
 // Protocol is the application protocol carrying the content.
 type Protocol string
@@ -120,6 +110,26 @@ const (
 	ProtocolMCP     Protocol = "MCP"      // Model Context Protocol (AAIF)
 	ProtocolA2A     Protocol = "A2A"      // Agent2Agent (AAIF)
 )
+
+// Protocols returns the three protocols.
+func Protocols() []Protocol { return []Protocol{ProtocolLLMChat, ProtocolMCP, ProtocolA2A} }
+
+// ParseProtocol returns s as a Protocol, or an ErrInvalid refusal that names
+// the three protocols when s is none of them, spelled exactly (B509).
+func ParseProtocol(s string) (Protocol, error) { return parseName("protocol", s, Protocols()) }
+
+// parseName returns s when it is one of names, spelled exactly, or an
+// ErrInvalid refusal that lists them.
+func parseName[T ~string](kind, s string, names []T) (T, error) {
+	if slices.Contains(names, T(s)) {
+		return T(s), nil
+	}
+	list := make([]string, len(names))
+	for i, n := range names {
+		list[i] = string(n)
+	}
+	return "", Refusal(ErrInvalid, "unknown %s %q: the %ss are %s", kind, s, kind, strings.Join(list, ", "))
+}
 
 // FailureMode decides what happens when a detector or the policy engine fails.
 type FailureMode string
