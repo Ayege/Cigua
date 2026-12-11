@@ -116,6 +116,10 @@ type Meta struct {
 	// SignedBody reports that the agent signed the request over its body
 	// (SignsBody): a redaction would break the signature (B49).
 	SignedBody bool
+	// BodyDigests are the request's digest and checksum headers
+	// (guard.BodyDigests): removed when the guard forwards another body
+	// (B362).
+	BodyDigests []string
 	// Untrusted lists, as "name=value", identity and x-cigua-* headers the
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
@@ -283,6 +287,10 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	e.keepSignature(m, &out)
 	e.finish(p, &out)
 	e.injectCredential(ctx, m, p, body, &out)
+	if out.Mutated {
+		// The digests describe the agent's bytes, not the ones forwarded.
+		out.RemoveHeaders = append(out.RemoveHeaders, m.BodyDigests...)
+	}
 	return out
 }
 

@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -45,6 +46,31 @@ func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) 
 		return Outcome{}, false
 	}
 	return e.refuse(m, FormatText, domain.DirectionPrompt, http.StatusForbidden, reason), true
+}
+
+// bodyDigests are the headers that carry a digest or checksum of the body:
+// Content-MD5 (RFC 1864), Digest (RFC 3230), Content-Digest and
+// Repr-Digest (RFC 9530), x-goog-hash (Cloud Storage) and
+// x-ms-content-crc64 (Azure Storage). S3's x-amz-checksum-* headers and
+// the x-amz-sdk-checksum-algorithm that announces one are matched by
+// prefix (BodyDigests).
+var bodyDigests = map[string]bool{"content-md5": true, "digest": true, "content-digest": true, "repr-digest": true,
+	"x-goog-hash": true, "x-ms-content-crc64": true, "x-amz-sdk-checksum-algorithm": true}
+
+// BodyDigests returns, in lower case and once each, the names among a
+// request's header names that carry a digest or checksum of its body.
+// They describe the agent's bytes: when the guard forwards another body (a
+// redaction), Request removes them (Meta.BodyDigests), so the upstream
+// neither refuses the redacted body nor checks it against the agent's (B362).
+func BodyDigests(names []string) []string {
+	var out []string
+	for _, n := range names {
+		n = strings.ToLower(n)
+		if (bodyDigests[n] || strings.HasPrefix(n, "x-amz-checksum-")) && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // SignsBody reports a request the agent signed over its body: AWS

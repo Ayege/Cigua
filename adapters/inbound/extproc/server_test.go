@@ -631,6 +631,39 @@ func TestRepeatedContentEncodingLinesAreMerged(t *testing.T) {
 	})
 }
 
+// B362: a digest or checksum header describes the agent's body. When the
+// guard forwards another body (a redaction), it is removed, so the upstream
+// gets the redacted body without a digest that no longer matches; a body
+// forwarded as it came keeps its digests.
+func TestRedactionRemovesBodyDigests(t *testing.T) {
+	digests := []string{"content-md5", "Content-Digest", "repr-digest", "digest", "x-amz-checksum-crc32", "X-Amz-Checksum-Crc64nvme",
+		"x-amz-sdk-checksum-algorithm", "x-goog-hash", "x-ms-content-crc64"}
+	var kv []string
+	for _, h := range append(digests, "x-request-note") {
+		kv = append(kv, h, "v")
+	}
+	removed := func(out []*extprocv3.ProcessingResponse) map[string]bool {
+		rm := map[string]bool{}
+		for _, h := range out[1].GetRequestBody().GetResponse().GetHeaderMutation().GetRemoveHeaders() {
+			rm[h] = true
+		}
+		return rm
+	}
+	s, _ := newServer(t)
+	rm := removed(run(t, s, reqHeaders(append([]string{":path", chatPath}, kv...)...), reqBody(`{"messages":[{"role":"user","content":"mail a@b.co"}]}`)))
+	for _, h := range digests {
+		if !rm[strings.ToLower(h)] {
+			t.Errorf("redaction kept %s (removed %v)", h, rm)
+		}
+	}
+	if rm["x-request-note"] {
+		t.Errorf("an unrelated header was removed")
+	}
+	if rm := removed(run(t, s, reqHeaders(append([]string{":path", chatPath}, kv...)...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))); len(rm) != 0 {
+		t.Errorf("a body forwarded unchanged lost headers: %v", rm)
+	}
+}
+
 // B49: a body the agent signed with SigV4 is not redacted, since AWS would
 // refuse the changed body; without the guard's credentials it is blocked.
 func TestRedactionOfASigV4SignedBodyIsBlocked(t *testing.T) {
