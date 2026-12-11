@@ -5,6 +5,43 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (engine features, 2026-12-10)
+
+- `cigua import sarif FILE...` reads other tools' SARIF 2.1.0 logs into
+  Cigua findings through the new `FindingImporter` port and
+  `app.ImportFindings`. A result maps to a catalog id when its rule id or a
+  tag names one, otherwise to the new `CG-EXT-001` ("Finding imported from
+  another tool") with the tool's rule id in `rule_id`; the source is always
+  `import/sarif/<tool>`; logs over 128 MiB or 100,000 results, other SARIF
+  versions and trailing data are refused; `--format`, `-o` and `--fail-on`
+  work as on `cigua scan`. Phase 13 has started (B282, ADR-0002 amendment,
+  T248).
+- SecurityProfile detection rules accept `detector: auto`: for that id the
+  guard counts only the detector with the best Bench scorecard whose measured
+  p95 fits `detectorTimeoutMs`, resolved when profiles load or reload. With
+  no qualifying scorecard, or for a direction the chosen detector does not
+  handle, every detector counts as before; `cigua coverage` rates the id on
+  the chosen detector; `detector: auto` with `minDetectors` above 1 is
+  refused. **Upgrade note:** apply the new SecurityProfile CRD first; an API
+  server with the old CRD prunes the field, and every detector then counts
+  (B260, ADR-0009 amendment, T249).
+
+### Changed (engine features, 2026-12-10)
+
+- Asset persistence goes through `ports.AssetStore`: `inventory.AIAssets`
+  writes the AIAsset resources, and `app.DiscoverAssets` calls it and reports
+  the assets with their register. The SARIF presenter and reader share one
+  set of SARIF types. **Go API change:** `ports.AssetStore` is
+  `Replace(ctx, assets, complete)` (`Put` and `List` are removed), and
+  `ManagedByLabelKey` and `ManagedByValue` moved to `api/v1alpha1` (B214).
+
+### Fixed (engine features, 2026-12-10)
+
+- An inventory run in which a source failed no longer deletes every managed
+  AIAsset and the register people wrote on it: a run with a source error
+  removes nothing, and the operator logs each source error, which it used to
+  drop silently.
+
 ### Security (agent identity and bindings, 2026-12-10)
 
 - A restarted guard refuses an older signed policy bundle as a rollback: it
