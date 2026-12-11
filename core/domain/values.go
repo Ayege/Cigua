@@ -95,6 +95,20 @@ func Directions() []Direction {
 // (upper case).
 func (d Direction) Valid() bool { return slices.Contains(Directions(), d) }
 
+// ParseDirection returns s as a Direction, or an ErrInvalid refusal that
+// names the four directions when s is none of them, spelled exactly (B444).
+func ParseDirection(s string) (Direction, error) {
+	if d := Direction(s); d.Valid() {
+		return d, nil
+	}
+	ds := Directions()
+	names := make([]string, len(ds))
+	for i, d := range ds {
+		names[i] = string(d)
+	}
+	return "", Refusal(ErrInvalid, "unknown direction %q: the directions are %s", s, strings.Join(names, ", "))
+}
+
 // Protocol is the application protocol carrying the content.
 type Protocol string
 

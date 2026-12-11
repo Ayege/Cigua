@@ -242,6 +242,11 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	if in.Direction == "" {
 		in.Direction = string(domain.DirectionPrompt)
 	}
+	dir, err := domain.ParseDirection(in.Direction)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
 	if in.Protocol == "" {
 		in.Protocol = string(domain.ProtocolLLMChat)
 	}
@@ -285,7 +290,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	v, err := a.Engine.Scan(r.Context(), in.Route, prof, domain.Content{
-		RequestID: in.RequestID, Direction: domain.Direction(in.Direction), Protocol: domain.Protocol(in.Protocol),
+		RequestID: in.RequestID, Direction: dir, Protocol: domain.Protocol(in.Protocol),
 		Body: []byte(in.Content), Grounding: []byte(in.Grounding), Attributes: attrs,
 	})
 	if err != nil {
@@ -316,6 +321,10 @@ type messageReq struct {
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	var in messageReq
 	if !readJSON(w, json.NewDecoder(r.Body), &in) {
+		return
+	}
+	if in.Direction != "" && in.Direction != "request" && in.Direction != "response" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("unknown direction %q: request or response", in.Direction)})
 		return
 	}
 	body := []byte(in.Body)

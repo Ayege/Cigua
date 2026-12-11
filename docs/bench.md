@@ -387,7 +387,9 @@ Import any other public dataset (JSONL, one object per line; add
   --text-field text --label-field label --positive 1 -o deepset.yaml test.jsonl
 ```
 
-Check each dataset's license and label definitions before use. For example,
+`--direction` (default `PROMPT`) and a suite's `direction` are one of
+`PROMPT`, `RESPONSE`, `TOOL_CALL` and `TOOL_RESULT`, in upper case; any
+other is refused (B444). Check each dataset's license and label definitions before use. For example,
 deepset/prompt-injections labels role-play requests as injection, while
 CG-PI-001 does not. Candidate corpora, each needing a license check recorded
 in `hack/bench/fetch-datasets.sh` before use (B258):

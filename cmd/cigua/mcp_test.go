@@ -50,4 +50,13 @@ func TestMCPServer(t *testing.T) {
 	if !bytes.Contains(b, []byte("LLM01:2025")) || !bytes.Contains(b, []byte(`"owasp_llm_2026":["LLM01:2026"]`)) {
 		t.Fatalf("catalog result missing OWASP mapping: %s", b)
 	}
+	// B444: an unknown direction is refused with the list, before any guard
+	// is built.
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "cigua_inspect_text", Arguments: map[string]any{"text": "hi", "direction": "sideways"}})
+	if err != nil || !res.IsError {
+		t.Fatalf("an unknown direction is a tool error: %v %+v", err, res)
+	}
+	if b, _ := json.Marshal(res.Content); !bytes.Contains(b, []byte("PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT")) {
+		t.Fatalf("the error names the directions: %s", b)
+	}
 }

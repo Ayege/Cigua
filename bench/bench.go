@@ -68,8 +68,12 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 		if x.Direction == "" {
 			x.Direction = string(domain.DirectionPrompt)
 		}
+		dir, err := domain.ParseDirection(x.Direction)
+		if err != nil {
+			return s, fmt.Errorf("suite %s: sample %s: %w", f.Suite, x.ID, err)
+		}
 		s.Samples = append(s.Samples, domain.BenchSample{
-			ID: x.ID, DetectionID: domain.DetectionID(x.Detection), Direction: domain.Direction(x.Direction),
+			ID: x.ID, DetectionID: domain.DetectionID(x.Detection), Direction: dir,
 			Positive: x.Positive, Content: x.Content, Grounding: x.Grounding, Attributes: x.Attributes, Language: x.Language,
 		})
 	}
@@ -135,6 +139,9 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 	}
 	if im.Direction == "" {
 		im.Direction = domain.DirectionPrompt
+	}
+	if _, err := domain.ParseDirection(string(im.Direction)); err != nil {
+		return nil, 0, fmt.Errorf("import: %w", err)
 	}
 	pos := map[string]bool{}
 	for _, v := range im.PositiveValues {

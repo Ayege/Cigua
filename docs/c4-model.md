@@ -484,7 +484,7 @@ audit log. The local guard's route is `local` and its agent comes from
 | **TargetAdapter plugins** | gRPC | gRPC `cigua.plugin.v1.TargetAdapter` | Red-team connector for a custom target | None | `contracts/proto/cigua/plugin/v1/plugin.proto` |
 | **cigua CLI** | Go binary `cigua` | None, except the commands below | Every shift-left command; cluster commands with `--api` | Local files | `cmd/cigua/` |
 | **Local guard** | `cigua guard --local` | HTTP `127.0.0.1:8787` | Reverse proxy to `-upstream`, same pipeline as the guard | In memory | `cmd/cigua/wire_guard.go`, `adapters/inbound/proxy/` |
-| **Cigua MCP server** | `cigua mcp` | MCP over stdio | Tools `cigua_scan_path`, `cigua_inspect_text`, `cigua_check_tool_call`, `cigua_catalog` | None | `cmd/cigua/wire_mcp.go` |
+| **Cigua MCP server** | `cigua mcp` | MCP over stdio | Tools `cigua_scan_path`, `cigua_inspect_text` (an unknown direction is a tool error that lists the four; B444), `cigua_check_tool_call`, `cigua_catalog` | None | `cmd/cigua/wire_mcp.go` |
 | **SDKs** | Python (`sdk/python`), TypeScript and Go clients | — | Plugin base classes; Scan API client; hooks for LangChain, OpenAI Agents SDK, LiteLLM, Claude Agent SDK and others | — | `sdk/` |
 | **Backstage plugin** | TypeScript | — | The console's tabs in Backstage, through the Backstage proxy | — | `console/backstage-plugin-cigua/` |
 
@@ -794,8 +794,8 @@ flowchart TB
 | Route | Key | Use case |
 |---|---|---|
 | `GET /healthz` | none | — |
-| `POST /v1/scan` | application | `InspectContent.Inspect` on raw text |
-| `POST /v1/scan/message` | application | `Engine.Request` or `Engine.Response` on a wire-format body |
+| `POST /v1/scan` | application | `InspectContent.Inspect` on raw text (the direction is one of the four, else 400; B444) |
+| `POST /v1/scan/message` | application | `Engine.Request` or `Engine.Response` on a wire-format body (`request` or `response`, else 400; B444) |
 | `POST /v1/toolcall` | application | `DecideToolCall.Decide` |
 | `POST /v1/plans` | any but query (replacing a plan needs an approver) | `PlanRegistry.Submit` (429 over the agent's limit) |
 | `POST /v1/grants` | approver | `GrantLedger.Validate`, audit, then `Create` |
