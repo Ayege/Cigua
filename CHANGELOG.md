@@ -5,6 +5,45 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (follow-ups 2, 2026-12-11)
+
+- Every Anthropic block type that ends in `_tool_result`
+  (bash_code_execution, text_editor_code_execution, tool_search and later
+  ones) is read as untrusted tool output, not model text (B437, T193).
+- A playbook's quarantine is create-only: it never overwrites a live runtime
+  quarantine set after its check (`QuarantineStore.Create`,
+  `Quarantines.AddNew`) (B501, T113).
+- Playbooks run on findings the guard decides itself (A2A and reasoning
+  binding, CG-MT-003, CG-AG-001, CG-AG-008) and on agent-policy tool-call
+  denials. **Upgrade note:** a playbook that matches those ids now acts on
+  them (B502).
+- The JetStream flow store's HMAC keys drop only ASCII white space, as
+  session keys do (`internal/keyfile`). **Upgrade note:** a raw-bytes key
+  file that starts or ends with an encoded U+00A0 or U+0085 becomes a
+  different key; rotate it through `previous` (B512).
+
+### Fixed (follow-ups 2, 2026-12-11)
+
+- Detectors get at most 64 KiB of grounding per call (the head), with
+  `grounding_truncated` set to the full length, so a long prompt no longer
+  goes over plugin receive limits on every window. The Python SDK exports
+  `MAX_RECEIVE_BYTES` and `GROUNDING_TRUNCATED`. **Upgrade note:** grounding
+  past 64 KiB is no longer sent (B508, ADR-0015 amendment, T260).
+- ext_proc sets `x-cigua-action` on every reply from the stricter of the
+  request's and the reply's actions (`windowed` for streamed replies), as
+  the local proxy does, and no longer sends it upstream on a rewritten
+  request. **Upgrade note:** clients and gateways see the header on allowed
+  replies too (B466).
+- `POST /v1/toolcall` verdicts are counted in `cigua_verdicts_total` (B493).
+- `/v1/scan` and `/v1/toolcall` refuse an unknown `protocol` with 400; the
+  OpenAPI `Protocol` enum types the SDK fields. **Upgrade note:** a Go SDK
+  caller that assigns a `string` variable to `Protocol` needs
+  `scanapi.Protocol(...)` (B509).
+- New operator gauge `cigua_policy_review_failed` and chart alert
+  `CiguaPolicyReviewFailing` (B510).
+- One atomic file write for every file store (`internal/atomicfile`):
+  feedback and intel files are synced before the rename, and findingstore
+  loads the old segment back after a failed replace (B479).
 ### Security (SDK and docs, 2026-12-11)
 
 - Kubernetes approval store: two replicas handling the same first tool call
