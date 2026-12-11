@@ -521,9 +521,10 @@ mode per direction: tool calls/results closed, chat open (SecurityProfile).
   replica it reaches, so approvals per session reads low; an approval that
   expires undecided has no wait. The Grafana dashboard
   (`deploy/grafana/cigua-dashboard.json`) charts all three. The `model`
-  label of the token and cost metrics is cut to 128 bytes, and characters outside `A-Za-z0-9._-:/@+` are shown as
-  `_`. After 256 distinct names in one process, further names are counted
-  as `other`; a model priced in the GatewayPolicy keeps its name.
+  label of the token and cost metrics is cut to 128 bytes, and characters
+  outside `A-Za-z0-9._-:/@+` are shown as `_`. After 256 distinct names in
+  one process, further names are counted as `other`; a model priced in the
+  GatewayPolicy keeps its name.
 - Request values in records (B174): the model, agent, session, peer, route,
   request id, tool and server names a request carries, and the token issuer,
   key id, algorithm and audience in an MCP authorization refusal, are capped

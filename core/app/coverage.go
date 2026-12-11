@@ -186,10 +186,10 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
 
 // preferCard reports whether scorecard a is better evidence than b for id on
 // a source that runs version running: a scorecard of the running version
-// first; then the newer release, which decides only between scorecards of
-// different releases, so when the running version is unknown or every
-// scorecard is stale (B304); then external suites; then the worse one (the
-// claim must hold on every external suite).
+// first; then the newer release (current scorecards share one release, so
+// this decides only when the running version is unknown or both are stale,
+// B304); then external suites; then the worse one (the claim must hold on
+// every external suite).
 func preferCard(a, b domain.Scorecard, running string, targets domain.QualityTargets, id domain.DetectionID, target domain.QualityTarget) bool {
 	if ca, cb := !staleFor(running, a.Version), !staleFor(running, b.Version); ca != cb {
 		return ca

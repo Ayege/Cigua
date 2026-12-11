@@ -98,9 +98,15 @@ func (m *Metrics) ToolCallDecided(o app.ToolCallOutcome) {
 }
 
 // newSession reports whether the session was not seen in this generation or
-// the last one, and remembers it.
+// the last one, and remembers it. It hashes agent and session without
+// joining them, so a tool call allocates nothing here.
 func (m *Metrics) newSession(agent, session string) bool {
-	h := maphash.String(m.sessionSeed, agent+"\x00"+session)
+	var hash maphash.Hash
+	hash.SetSeed(m.sessionSeed)
+	hash.WriteString(agent)
+	hash.WriteByte(0)
+	hash.WriteString(session)
+	h := hash.Sum64()
 	m.sessionMu.Lock()
 	defer m.sessionMu.Unlock()
 	if m.sessions[h] {

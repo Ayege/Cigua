@@ -150,7 +150,7 @@ func signedModels() v1alpha1.ScanPolicySpec {
 // Ready, and it is retried until Kyverno is installed.
 func TestScanPolicyReportsThatKyvernoIsNotInstalled(t *testing.T) {
 	rendered := v1alpha1.ScanPolicyStatus{GeneratedPolicy: "cigua-models", Conditions: []metav1.Condition{
-		{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Rendered", LastTransitionTime: metav1.Now()}}}
+		{Type: "Ready", Status: metav1.ConditionTrue, Reason: reasonKyvernoReady, LastTransitionTime: metav1.Now()}}}
 	for name, tc := range map[string]struct {
 		spec    v1alpha1.ScanPolicySpec
 		status  v1alpha1.ScanPolicyStatus

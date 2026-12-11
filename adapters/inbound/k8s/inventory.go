@@ -182,7 +182,7 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) e
 		u.SetGroupVersionKind(gvk)
 		err := l.writeReport(ctx, u)
 		if meta.IsNoMatchError(err) {
-			results, _, _ := unstructured.NestedSlice(u.Object, "results")
+			results, _ := r["results"].([]any) // as policyreport.Render built it
 			unpublished += len(results)
 			continue
 		}
