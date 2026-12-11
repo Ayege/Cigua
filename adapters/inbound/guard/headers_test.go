@@ -113,9 +113,7 @@ func TestCredentialHeadersPhase(t *testing.T) {
 		e, _ := newEngine(t)
 		e.Broker = awsBroker{}
 		e.Now = func() time.Time { return time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC) }
-		e.CredentialRoute = func(string) (CredentialRoute, bool) {
-			return CredentialRoute{Audience: "bedrock.us-east-1.amazonaws.com"}, true
-		}
+		e.Routes = audience("bedrock.us-east-1.amazonaws.com")
 		ma := Meta{RequestID: "r", Route: "bedrock", Path: "/foundation-models", Method: "GET", Agent: "spiffe://a/b"}
 		out := e.CredentialHeaders(context.Background(), ma, true)
 		u, _ := url.Parse("https://bedrock.us-east-1.amazonaws.com/foundation-models")

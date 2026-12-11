@@ -106,6 +106,72 @@ func newEngine(t testing.TB) (*Engine, *regexDetector) {
 		AgentPolicy: func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{Name: "p"}, true }}, rd
 }
 
+// profileRoutes is Engine.Routes with prof on every route.
+func profileRoutes(prof domain.Profile) func(string) Route {
+	return func(string) Route { return Route{Profile: prof} }
+}
+
+// routesWith is Engine.Routes with the default profile on every route
+// and what set adds to each.
+func routesWith(set func(route string, r *Route)) func(string) Route {
+	return func(route string) Route {
+		r := Route{Profile: domain.DefaultProfile()}
+		set(route, &r)
+		return r
+	}
+}
+
+// audience is Engine.Routes for routes that all inject the credential of
+// aud.
+func audience(aud string) func(string) Route {
+	return routesWith(func(_ string, r *Route) { r.Credential.Audience = aud })
+}
+
+// B366: each call of the Engine resolves its route once, so a configuration
+// reloaded during the call cannot give it the protocols, MCP authorization,
+// credential audience and profile of two configurations. A windowed stream
+// resolves it when it starts, for every window and the final pass.
+func TestEachCallResolvesItsRouteOnce(t *testing.T) {
+	ctx := context.Background()
+	m := Meta{RequestID: "r", Route: "crm", Path: "/mcp", Method: "GET", Agent: "spiffe://a/b"}
+	chat := m
+	chat.Path = "/v1/chat/completions"
+	reply := strings.Repeat(`data: {"choices":[{"delta":{"content":"a calm reply "}}]}`+"\n\n", 8) + "data: [DONE]\n\n"
+	for _, c := range []struct {
+		name string
+		call func(e *Engine)
+	}{
+		{"Request", func(e *Engine) { e.Request(ctx, m, []byte(lookupCall)) }},
+		{"Response", func(e *Engine) {
+			e.Response(ctx, m, FormatMCP, contentTypeJSON, []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+		}},
+		{"AuthorizeHeaders", func(e *Engine) { e.AuthorizeHeaders(m, "GET", "mcp.example", "") }},
+		{"CredentialHeaders", func(e *Engine) { e.CredentialHeaders(ctx, m, true) }},
+		{"a windowed stream", func(e *Engine) {
+			s := e.NewStream(chat, FormatChatCompletions, "text/event-stream")
+			for i := range len(reply) {
+				s.Write(ctx, []byte{reply[i]}, i == len(reply)-1)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, _ := newEngine(t)
+			e.Broker = &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+			resolved := 0
+			e.Routes = routesWith(func(_ string, r *Route) {
+				resolved++
+				r.Protocols = []domain.Protocol{domain.ProtocolMCP}
+				r.Credential.Audience = "https://crm.example"
+				r.Profile.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+			})
+			c.call(e)
+			if resolved != 1 {
+				t.Fatalf("the route was resolved %d times, want once", resolved)
+			}
+		})
+	}
+}
+
 func TestChatRequestDirectionsAndRedaction(t *testing.T) {
 	e, rd := newEngine(t)
 	body := `{"model":"m","messages":[{"role":"system","content":"You are helpful."},{"role":"user","content":"mail me at a.b@x.com"},{"role":"tool","content":"weather is fine"}]}`

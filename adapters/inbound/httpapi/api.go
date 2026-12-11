@@ -266,10 +266,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	if in.RequestID == "" {
 		in.RequestID = a.IDs.NewID()
 	}
-	prof := domain.DefaultProfile()
-	if a.Engine.Profile != nil {
-		prof = a.Engine.Profile(in.Route)
-	}
+	prof := a.Engine.Route(in.Route).Profile
 	// Profile-owned attributes (topics, exfiltration allowlist) and the
 	// provenance label are applied by InspectContent.
 	attrs := make(map[string]string, len(in.Attributes)+1)
@@ -363,7 +360,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if in.Direction == "response" {
 		// No request to take the format from: the reply's, read as the
 		// route's protocol (B365).
-		out = a.Engine.Response(r.Context(), m, a.Engine.Format(in.Route, in.Path, body), in.ContentType, body)
+		out = a.Engine.Response(r.Context(), m, a.Engine.Route(in.Route).Format(in.Path, body), in.ContentType, body)
 	} else {
 		m.ContentType = in.ContentType // a form is split as its upstream reads it (B150)
 		out = a.Engine.Request(r.Context(), m, body)
@@ -440,10 +437,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	if !ok || (sess.ParentAgent != "" && sess.ParentAgent != in.Agent && refuseActingFor(w, r, sess.ParentAgent)) {
 		return
 	}
-	prof := domain.DefaultProfile()
-	if a.Engine.Profile != nil {
-		prof = a.Engine.Profile(in.Route)
-	}
+	prof := a.Engine.Route(in.Route).Profile
 	start := time.Now()
 	v, err := a.Engine.ScanToolCall(r.Context(), in.Route, prof, pol, domain.ToolCall{
 		RequestID: requestID, Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,

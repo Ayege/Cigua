@@ -137,21 +137,20 @@ func TestJSONRPCRequestsStillPass(t *testing.T) {
 	}
 }
 
-// routeProtocols is Engine.Protocols for test routes named after what they
-// carry.
-func routeProtocols(route string) []domain.Protocol {
+// protocolRoutes is Engine.Routes for test routes named after the
+// protocols they carry.
+var protocolRoutes = routesWith(func(route string, r *Route) {
 	switch route {
 	case "mcp":
-		return []domain.Protocol{domain.ProtocolMCP}
+		r.Protocols = []domain.Protocol{domain.ProtocolMCP}
 	case "a2a":
-		return []domain.Protocol{domain.ProtocolA2A}
+		r.Protocols = []domain.Protocol{domain.ProtocolA2A}
 	case "both":
-		return []domain.Protocol{domain.ProtocolMCP, domain.ProtocolA2A}
+		r.Protocols = []domain.Protocol{domain.ProtocolMCP, domain.ProtocolA2A}
 	case "chat":
-		return []domain.Protocol{domain.ProtocolLLMChat}
+		r.Protocols = []domain.Protocol{domain.ProtocolLLMChat}
 	}
-	return nil
-}
+})
 
 // B55: a JSON-RPC request without "jsonrpc" reads as generic JSON, so no
 // tool call is recorded, yet a server that does not require the member
@@ -168,7 +167,7 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 		"message/send on an A2A route": {"a2a", `{"id":7,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"hi"}]}}}`},
 	} {
 		e, rd := newEngine(t)
-		e.Protocols = routeProtocols
+		e.Routes = protocolRoutes
 		out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body))
 		if out.Action != domain.ActionBlock || out.Status != 400 || !strings.Contains(strings.Join(out.Reasons, " "), "uninspectable body") || len(rd.seen) != 0 {
 			t.Errorf("%s: want a 400 refusal, got %s %v %d %v (inspected %v)", name, out.Format, out.Action, out.Status, out.Reasons, rd.seen)
@@ -181,7 +180,7 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 		"no method on an MCP route":    {"mcp", `{"id":7,"params":{"name":"lookup"}}`},
 	} {
 		e, _ := newEngine(t)
-		e.Protocols = routeProtocols
+		e.Routes = protocolRoutes
 		if out := e.Request(context.Background(), Meta{Route: c.route, Path: "/x", Agent: "spiffe://x/a"}, []byte(c.body)); out.Action != domain.ActionAllow {
 			t.Errorf("%s: action %v, want allow (%v)", name, out.Action, out.Reasons)
 		}
@@ -229,7 +228,7 @@ func TestMalformedJSONRequests(t *testing.T) {
 	})
 	t.Run("JSON lines on an MCP route are refused", func(t *testing.T) {
 		e, _ := newEngine(t)
-		e.Protocols = routeProtocols
+		e.Routes = protocolRoutes
 		if out := e.Request(context.Background(), Meta{Route: "mcp", Path: "/mcp"}, []byte(`{"prompt":"hi"}`+"\n"+`{"done":true}`+"\n")); out.Action != domain.ActionBlock || out.Status != 400 {
 			t.Fatalf("action %v status %d", out.Action, out.Status)
 		}
@@ -293,7 +292,7 @@ func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
 		{"a2a", "/x", both, FormatA2A, false},
 	} {
 		e, _ := newEngine(t)
-		e.Protocols = routeProtocols
+		e.Routes = protocolRoutes
 		out := e.Request(context.Background(), Meta{Route: c.route, Path: c.path}, []byte(c.body))
 		if out.Format != c.want || (out.Status == http.StatusBadRequest) != c.refused {
 			t.Errorf("%s on route %q: %s status %d, want %s refused %v (%v)", c.body, c.route, out.Format, out.Status, c.want, c.refused, out.Reasons)

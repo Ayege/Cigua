@@ -438,7 +438,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return AuthOutcome{Refused: true, Status: out.Status, Body: out.Body, Headers: map[string]string{"content-type": contentTypeJSON}}
 	}
-	pol := e.mcpAuth(m.Route)
+	pol := e.Route(m.Route).MCPAuth
 	if pol == nil {
 		return AuthOutcome{}
 	}
@@ -472,14 +472,6 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 		return e.refuseMCPAuth(m, pol, host, aerr)
 	}
 	return AuthOutcome{StripAuthorization: !pol.KeepToken}
-}
-
-// mcpAuth returns the MCP authorization policy of a route, or nil.
-func (e *Engine) mcpAuth(route string) *MCPAuthPolicy {
-	if e.MCPAuth == nil {
-		return nil
-	}
-	return e.MCPAuth(route)
 }
 
 // refuseMCPAuth is the reply to a refused MCP request: the status and

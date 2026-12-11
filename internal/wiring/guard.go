@@ -228,7 +228,7 @@ type snapshot struct {
 	// playbooks are the ResponsePlaybooks (Phase 18.6).
 	playbooks []domain.Playbook
 	// protocols are the protocols each route is configured for
-	// (domain.GatewayRoute.Carries), for guard.Engine.Protocols.
+	// (domain.GatewayRoute.Carries), for guard.Route.Protocols.
 	protocols map[string][]domain.Protocol
 }
 
@@ -238,6 +238,18 @@ func (sn *snapshot) selectDetectors(resolve func(domain.Profile) domain.Profile)
 	for route, p := range sn.routeProfile {
 		sn.routeProfile[route] = resolve(p)
 	}
+}
+
+// route is what the snapshot says about route: its profile, or the default
+// one, and its GatewayPolicy's protocols, MCP authorization and credential
+// audience, from one configuration (B366).
+func (sn *snapshot) route(route string) guard.Route {
+	p, ok := sn.routeProfile[route]
+	if !ok {
+		p = sn.def
+	}
+	return guard.Route{Profile: p, Protocols: sn.protocols[route], MCPAuth: sn.mcpAuth[route],
+		Credential: guard.CredentialRoute{Audience: sn.credAud[route]}}
 }
 
 // Reload re-reads the config directory; on error the previous configuration
@@ -593,33 +605,19 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	playbooks.Source = func() []domain.Playbook { return g.snap.Load().playbooks }
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
-		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
-		Budget:     &guard.TokenBudget{Limits: sn.budget},
-		Extract:    &app.ExtractParts{Extractors: exts},
-		Quarantine: quarantines,
-		A2A:        a2a,
-		Sessions:   sessions,
-		Reasoning:  reasoning,
-		MCPAuth: func(route string) *guard.MCPAuthPolicy {
-			return g.snap.Load().mcpAuth[route]
-		},
-		Protocols: func(route string) []domain.Protocol { return g.snap.Load().protocols[route] },
-		CredentialRoute: func(route string) (guard.CredentialRoute, bool) {
-			aud, ok := g.snap.Load().credAud[route]
-			return guard.CredentialRoute{Audience: aud}, ok
-		},
+		PriceFor:           func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
+		Budget:             &guard.TokenBudget{Limits: sn.budget},
+		Extract:            &app.ExtractParts{Extractors: exts},
+		Quarantine:         quarantines,
+		A2A:                a2a,
+		Sessions:           sessions,
+		Reasoning:          reasoning,
+		Routes:             func(route string) guard.Route { return g.snap.Load().route(route) },
 		Approvals:          tools.Approvals,
 		Decode:             guard.DecodeLimits{MaxRequestBytes: o.MaxRequestBytes},
 		RequireAgentPolicy: o.RequireAgentPolicy,
 		HasAgentPolicies:   func() bool { return len(g.snap.Load().policies) > 0 },
-		Profile: func(route string) domain.Profile {
-			cur := g.snap.Load()
-			if p, ok := cur.routeProfile[route]; ok {
-				return p
-			}
-			return cur.def
-		},
-		AgentPolicy: g.agentPolicy,
+		AgentPolicy:        g.agentPolicy,
 	}
 	if o.RegressionFile != "" {
 		rp := &store.RegressionProbes{Path: o.RegressionFile}

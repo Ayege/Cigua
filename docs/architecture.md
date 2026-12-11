@@ -69,6 +69,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app` (`ToolCallInput`, `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
+| Route configuration | `guard.Route` (profile, protocols, MCP authorization, credential audience), resolved once per call of the guard engine from one configuration snapshot (`Engine.Routes`, the wiring snapshot's `route`; B366) | ext_proc, the local proxy, the Scan API, the MCP server, windowed streams (every window and the final pass) |
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI); in the cluster, detector and extractor Deployments and the scanner Jobs the worker launches (`JobScanners`, B274), behind the same `DetectorRunner` and `ScannerRunner` ports |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |

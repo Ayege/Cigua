@@ -39,7 +39,7 @@ func TestGuardResolvesDetectorAuto(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer g.Close()
-	if r := g.Engine.Profile("").Rule("CG-CODE-001"); r.Detector != app.DetectorCodeSafety {
+	if r := g.Engine.Route("").Profile.Rule("CG-CODE-001"); r.Detector != app.DetectorCodeSafety {
 		t.Fatalf("at start: %+v, want detector %s", r, app.DetectorCodeSafety)
 	}
 	write("flag")
@@ -48,7 +48,7 @@ func TestGuardResolvesDetectorAuto(t *testing.T) {
 	if changed, err := g.Reload(); err != nil || !changed {
 		t.Fatalf("reload: changed=%v err=%v", changed, err)
 	}
-	if p := g.Engine.Profile(""); p.DefaultAction != domain.ActionFlag || p.Rule("CG-CODE-001").Detector != app.DetectorCodeSafety {
+	if p := g.Engine.Route("").Profile; p.DefaultAction != domain.ActionFlag || p.Rule("CG-CODE-001").Detector != app.DetectorCodeSafety {
 		t.Fatalf("after a reload: %+v", p)
 	}
 }

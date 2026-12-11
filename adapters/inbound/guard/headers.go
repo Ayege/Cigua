@@ -103,7 +103,8 @@ func SignsBody(path string, authorization []string) bool {
 // a body is minted when the body is inspected, after its tool call is
 // known. Other routes get a zero Outcome.
 func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) Outcome {
-	if _, ok := e.credentialRoute(m.Route); !ok {
+	rt := e.Route(m.Route)
+	if _, ok := e.credentialRoute(rt); !ok {
 		return Outcome{}
 	}
 	p := &parsed{format: DetectFormat(m.Path, nil)}
@@ -112,7 +113,7 @@ func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) O
 		dropAgentCredentials(&out)
 		return out
 	}
-	e.injectCredential(ctx, m, p, nil, &out)
+	e.injectCredential(ctx, m, rt, p, nil, &out)
 	if out.Action == domain.ActionBlock {
 		out.Status = http.StatusForbidden
 	}
