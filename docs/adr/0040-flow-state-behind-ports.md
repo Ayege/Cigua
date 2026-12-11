@@ -62,7 +62,8 @@ found four problems with that:
   another session.
 - A shared backend is an adapter behind the same contract, not a rewrite.
 - The other rules (runtime, admission, CI, posture, bench, red team) keep
-  untyped inputs for now (B140).
+  untyped inputs for now (B140). Since 2026-12-10 admission, CI and red
+  team are typed too (amendment below); runtime, posture and bench are not.
 - Policy load is slower once (one compile with type checking) and the first
   request is faster.
 
@@ -72,3 +73,36 @@ found four problems with that:
   leaves no failure path and no way to share state.
 - **A Rego-side input check (`object.get` with defaults):** the previous
   state; it hides drift instead of failing on it.
+
+## Amendment (2026-12-10): admission and the gates are typed (B140)
+
+The admission rule took a hand-built map, and a nil Go slice in it reached
+Rego as null: `count(null)` is undefined, so `cigua admit` denied every
+artifact without a reason (B395). A typed input would not have stopped the
+null by itself (a nil slice marshals as null whatever its type), but it puts
+the lists in one place where they are made non-nil, and a schema that
+fails the rule's compile when it reads a field the Go side does not send.
+
+1. `cigua.admission` takes `app.AdmissionInput`
+   (`policies/schemas/admission_input.json`), `cigua.ci` takes
+   `app.CIGateInput` (`ci_gate_input.json`) and `cigua.redteam` takes
+   `app.RedTeamGateInput` (`redteam_gate_input.json`). Each rule names its
+   schema in a package METADATA annotation, `opa.InputSchemas` registers
+   the types, and the drift test regenerates and compares the schemas, as
+   for the tool-call rule. The use cases convert the typed input with the
+   same `inputMap` the tool-call rule uses (numbers stay `json.Number`).
+2. The gates share `app.ProfileInput`. The runtime rule still takes a map,
+   built on every inspection; its profile map is made from the typed
+   `ProfileInput`, and a test keeps the two the same.
+3. `admission.rego` keeps reading a missing or null list as empty (B395):
+   the type check covers what the rule reads, not the values a caller
+   sends, and a Rego test or another caller can still send null.
+4. Not typed yet: the runtime rule (its input carries an optional session
+   block and is built on the hot path), posture (asset `properties` are
+   open, and custom posture rules read them by name) and bench. Each needs
+   the same steps.
+
+Tests: `TestTypeCheckRejectsUnknownInputField` (one subtest per typed
+package, failing before the annotations), `TestSchemasMatchTypes`,
+`TestProfileInputMatchesItsType`, and the use-case tests decode the inputs
+their fake rules receive into the typed contracts.

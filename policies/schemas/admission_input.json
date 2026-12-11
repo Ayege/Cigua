@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Generated from app.AdmissionInput by adapters/outbound/opa.GenerateSchema; do not edit.",
+  "properties": {
+    "artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "digest",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "attestations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "predicate": {
+            "type": "object"
+          },
+          "predicate_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "predicate",
+          "predicate_type"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "required": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "artifact",
+    "attestations",
+    "problems",
+    "required"
+  ],
+  "title": "admission_input",
+  "type": "object"
+}

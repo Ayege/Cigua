@@ -42,19 +42,30 @@ func TestSchemasMatchTypes(t *testing.T) {
 }
 
 // The type checker rejects a rule that reads an input field the schema
-// does not have: the Rego side cannot drift from the Go side unnoticed.
+// does not have, in every package with a typed input: the Rego side cannot
+// drift from the Go side unnoticed (B140 for admission and the gates).
 func TestTypeCheckRejectsUnknownInputField(t *testing.T) {
-	src, err := loadModules(false, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src["drift.rego"] = "package cigua.agent\n\nimport rego.v1\n\ndrift if input.flow.tainted_argz\n"
 	ss, err := loadSchemas()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := compileModules(src, ss); err == nil || !strings.Contains(err.Error(), "tainted_argz") {
-		t.Fatalf("want a type error naming the unknown field, got %v", err)
+	for pkg, field := range map[string]string{
+		"cigua.agent":     "input.flow.tainted_argz",
+		"cigua.admission": "input.attestations[_].predicate_typ",
+		"cigua.ci":        "input.findings[_].detection",
+		"cigua.redteam":   "input.baseline.librar",
+	} {
+		t.Run(pkg, func(t *testing.T) {
+			src, err := loadModules(false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src["drift.rego"] = "package " + pkg + "\n\nimport rego.v1\n\ndrift if " + field + "\n"
+			last := field[strings.LastIndex(field, ".")+1:]
+			if _, _, err := compileModules(src, ss); err == nil || !strings.Contains(err.Error(), last) {
+				t.Fatalf("want a type error naming %s, got %v", last, err)
+			}
+		})
 	}
 }
 

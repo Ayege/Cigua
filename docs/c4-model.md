@@ -1236,7 +1236,10 @@ Adapter names are shortened: `GRPCDetectors` is `pluginrt.GRPCDetectors`,
 `sessionstore.Memory`, and `CloudEvents` is `events.CloudEvents`. The rule
 input and output types (`app.ToolCallInput`, `app.ToolCallOutput`) generate
 `policies/schemas/tool_call_input.json`, and OPA type-checks `cigua.agent`
-against it at load ([ADR-0040](adr/0040-flow-state-behind-ports.md)).
+against it at load ([ADR-0040](adr/0040-flow-state-behind-ports.md)); the
+inputs of admission and the CI and red-team gates (`app.AdmissionInput`,
+`app.CIGateInput`, `app.RedTeamGateInput`) generate their schemas and
+type-check `cigua.admission`, `cigua.ci` and `cigua.redteam` the same way.
 
 ## Dynamic views
 

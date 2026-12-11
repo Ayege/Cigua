@@ -65,27 +65,21 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		return rep.Findings[i].Resource.Location < rep.Findings[j].Resource.Location
 	})
 
-	findings := make([]any, 0, len(rep.Findings))
+	in := CIGateInput{Profile: newProfileInput(p, domain.DirectionPrompt), Target: TargetInput{Kind: t.Kind, Ref: t.Ref},
+		Findings: make([]FindingInput, 0, len(rep.Findings)), FailedScanners: sortedKeys(rep.FailedScanners)}
 	for _, f := range rep.Findings {
-		findings = append(findings, map[string]any{
-			"detection_id": string(f.DetectionID),
-			"severity":     f.Severity.String(),
-			"category":     string(f.Category),
-			"source":       f.Source,
-			"location":     f.Resource.Location,
-			"attributes":   attrs(f.Attributes),
-		})
+		attributes := f.Attributes
+		if attributes == nil {
+			attributes = map[string]string{}
+		}
+		in.Findings = append(in.Findings, FindingInput{DetectionID: string(f.DetectionID), Severity: f.Severity.String(),
+			Category: string(f.Category), Source: f.Source, Location: f.Resource.Location, Attributes: attributes})
 	}
-	failed := make([]any, 0, len(rep.FailedScanners))
-	for _, k := range sortedKeys(rep.FailedScanners) {
-		failed = append(failed, k)
+	input, err := inputMap(in)
+	var dec domain.Decision
+	if err == nil {
+		dec, err = uc.Policy.Decide(ctx, RuleCIGate, input)
 	}
-	dec, err := uc.Policy.Decide(ctx, RuleCIGate, map[string]any{
-		"profile":         profileInput(p, domain.DirectionPrompt),
-		"target":          map[string]any{"kind": t.Kind, "ref": t.Ref},
-		"findings":        findings,
-		"failed_scanners": failed,
-	})
 	if err != nil {
 		rep.Passed = false
 		rep.Reasons = []string{"policy error: " + err.Error()}

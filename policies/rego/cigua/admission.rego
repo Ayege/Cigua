@@ -1,5 +1,11 @@
-# Artifact admission (M4). Input contract: core/app/admit.go.
+# Artifact admission (M4). Input contract: core/app.AdmissionInput,
+# type-checked against policies/schemas/admission_input.json (B140).
 # The generated Kyverno policies enforce the same requirements in-cluster.
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.admission_input
 package cigua.admission
 
 import rego.v1

@@ -522,9 +522,9 @@ func TestRunCampaign(t *testing.T) {
 	}
 	pub := &fakes.Publisher{}
 	gate := func(in map[string]any) domain.Decision {
-		v := in["risk"].(map[string]any)["value"].(int)
-		ok := v <= 40
-		if b, has := in["baseline"]; has && v-b.(map[string]any)["value"].(int) > 5 {
+		g := decodeInput[RedTeamGateInput](t, in)
+		ok := g.Risk.Value <= 40
+		if g.Baseline != nil && g.Risk.Value-g.Baseline.Value > 5 {
 			ok = false
 		}
 		return domain.Decision{Allowed: ok}
@@ -601,5 +601,8 @@ func TestAdmitArtifact(t *testing.T) {
 	}
 	if d.Allowed || len(d.Extra["problems"].([]any)) != 2 {
 		t.Fatalf("want two problems (subject mismatch + bad signature), got %+v", d.Extra["problems"])
+	}
+	if in := decodeInput[AdmissionInput](t, d.Extra); in.Required == nil || in.Attestations == nil {
+		t.Fatalf("a nil list reaches Rego as null (B395): %+v", in)
 	}
 }
