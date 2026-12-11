@@ -170,6 +170,12 @@ func StreamedAction(request domain.Action) string {
 	return "windowed"
 }
 
+// ReplyAction is the ActionHeader value of a reply inspected whole: the
+// stricter of the request's action and the reply's (B396, B466).
+func ReplyAction(request, reply domain.Action) string {
+	return domain.Stricter(request, reply).String()
+}
+
 // DropContentEncoding reports whether the body the caller forwards is
 // identity-encoded while the original was not, so the Content-Encoding header
 // must be removed: a block or approval reply, or a rewrite of a decoded body.

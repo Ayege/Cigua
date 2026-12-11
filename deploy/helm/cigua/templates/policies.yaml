@@ -216,7 +216,7 @@ spec:
           expr: max(cigua_policy_review_failed) > 0
           for: 15m
           labels: {severity: warning}
-          annotations: {summary: "The operator's policy review keeps failing: the posture PolicyReports carry the last review's coverage findings. See the operator log, policy review (docs/operations.md, The policy review fails)"}
+          annotations: {summary: "The operator's policy review keeps failing: the posture PolicyReports carry the last review's coverage findings. Read the error in the operator log (docs/operations.md, The policy review fails)"}
 {{- with .Values.prometheusRule.scoreDrift }}
 {{- if .enabled }}
     - name: cigua-score-drift
