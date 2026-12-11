@@ -82,8 +82,8 @@ export class SessionSigner {
   #hmac: Promise<CryptoKey> | undefined;
 
   /**
-   * key: at least 32 bytes (surrounding white space is dropped, as the guard
-   * drops it from a key file); keyId: the key's name in the guard's key
+   * key: at least 32 bytes (surrounding ASCII white space is dropped, as the
+   * guard drops it from a key file); keyId: the key's name in the guard's key
    * directory and in the AgentPolicy's sessionKeys; ttl: seconds a claim is
    * valid (a fresh claim is signed for every request).
    */

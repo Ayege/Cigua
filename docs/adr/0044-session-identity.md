@@ -128,7 +128,13 @@ Keys are files in the directory given to `-session-keys` (Helm
 `guard.sessionKeysSecret`, mounted read-only); the file name is the key id.
 A key must be at least 32 bytes, the SHA-256 output length. RFC 2104
 (February 1997, §3) says a key shorter than the output "is strongly
-discouraged".
+discouraged". The key is the file's bytes without the ASCII white space
+around them (space, tab, LF, VT, FF, CR), and every SDK drops the same bytes
+from its key: other white space, such as U+00A0, is part of the key. Until
+B483 the guard and the Go SDK also dropped Unicode white space, so a key
+ending in U+00A0 gave the Python and TypeScript SDKs claims the guard
+refused. The `keys` entries of `sdk/testdata/session-claims.json` pin the
+rule for the guard and the three SDKs.
 
 The Python SDK signs claims with `cigua_sdk.session.SessionSigner`. It is
 configured from `CIGUA_SESSION_KEY` and `CIGUA_SESSION_KEY_ID`, signs a new

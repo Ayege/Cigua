@@ -20,6 +20,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 const testSessionKey = "0123456789abcdef0123456789abcdef"
@@ -65,6 +66,42 @@ func TestLoadSessionKeys(t *testing.T) {
 	}
 	if _, err := LoadSessionKeys(filepath.Join(dir, "missing")); err == nil {
 		t.Error("a missing directory must fail")
+	}
+}
+
+// TestSessionKeyFilesTrimAsTheSDKs (B483): a key file loses only the ASCII
+// white space around it, as every SDK drops it from its key, so the guard
+// verifies the claims the SDKs sign from the shared key vectors.
+func TestSessionKeyFilesTrimAsTheSDKs(t *testing.T) {
+	b, err := os.ReadFile("../../sdk/testdata/session-claims.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		KeyID   string                              `json:"key_id"`
+		Iat     int64                               `json:"iat"`
+		Agent   string                              `json:"agent"`
+		Vectors []struct{ Session string }          `json:"vectors"`
+		Keys    []struct{ Name, Key, Claim string } `json:"keys"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil || len(v.Keys) == 0 || len(v.Vectors) == 0 {
+		t.Fatalf("vectors: %v", err)
+	}
+	pol := domain.AgentPolicy{Name: "p", SessionKeys: []string{v.KeyID}}
+	policyOf := func(string) (domain.AgentPolicy, bool) { return pol, true }
+	for _, k := range v.Keys {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, v.KeyID), []byte(k.Key), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		keys, err := LoadSessionKeys(dir)
+		if err != nil {
+			t.Fatalf("%s: %v", k.Name, err)
+		}
+		ids := &app.SessionIdentity{Keys: keys, Clock: fakes.Clock{T: time.Unix(v.Iat, 0)}}
+		if s, err := ids.Resolve(pol, v.Agent, app.SessionSources{Claim: k.Claim}, policyOf); err != nil || s.ID != v.Vectors[0].Session {
+			t.Errorf("%s: the guard resolved %+v %v", k.Name, s, err)
+		}
 	}
 }
 

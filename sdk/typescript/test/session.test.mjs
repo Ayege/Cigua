@@ -40,6 +40,17 @@ test("the signer writes the openssl vectors", async () => {
   assert.ok(Math.abs(payload.iat - Date.now() / 1000) < 5 && payload.exp === payload.iat + 300);
 });
 
+test("only ASCII white space around a key is dropped (B483)", async () => {
+  // As by the guard and the other SDKs: a key ending in U+00A0 signs with
+  // those bytes.
+  for (const k of V.keys) {
+    for (const key of [k.key, new TextEncoder().encode(k.key)]) {
+      const s = new SessionSigner(key, V.key_id, V.ttl);
+      assert.equal(await s.claim(V.agent, V.vectors[0].session, {}, V.iat), k.claim, k.name);
+    }
+  }
+});
+
 test("the signer refuses what the guard would", async () => {
   for (const [key, keyId, ttl] of [
     ["x".repeat(31), "k1", 300], // shorter than the hash output (RFC 2104 §3)

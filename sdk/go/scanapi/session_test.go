@@ -33,6 +33,9 @@ type claimVectors struct {
 		ParentSession        string               `json:"parent_session"`
 		Ancestors            []scanapi.ClaimActor `json:"ancestors"`
 	} `json:"vectors"`
+	// Keys are key values, each with the claim of the first vector it
+	// signs (B483).
+	Keys []struct{ Name, Key, Claim string } `json:"keys"`
 }
 
 func loadVectors(t *testing.T) claimVectors {
@@ -92,6 +95,26 @@ func TestSessionSignerMatchesTheVectors(t *testing.T) {
 		p := scanapi.ClaimParent{Session: vec.ParentSession, Agent: v.Agent, Ancestors: vec.Ancestors, Root: root}
 		if got, err := s.ClaimAt(iat, v.Agent, vec.Session, p); err != nil || got != vec.Claim {
 			t.Fatalf("%s with an explicit parent agent and root: %q %v", vec.Name, got, err)
+		}
+	}
+}
+
+// TestSessionKeyTrimIsShared (B483): the signer drops only ASCII white
+// space around a key, as the guard and the other SDKs do, so a key ending in
+// U+00A0 signs with those bytes.
+func TestSessionKeyTrimIsShared(t *testing.T) {
+	v := loadVectors(t)
+	iat := time.Unix(v.Iat, 0)
+	if len(v.Keys) == 0 {
+		t.Fatal("no key vectors")
+	}
+	for _, k := range v.Keys {
+		s, err := scanapi.NewSessionSigner([]byte(k.Key), v.KeyID, time.Duration(v.TTL)*time.Second)
+		if err != nil {
+			t.Fatalf("%s: %v", k.Name, err)
+		}
+		if got, err := s.ClaimAt(iat, v.Agent, v.Vectors[0].Session, scanapi.ClaimParent{}); err != nil || got != k.Claim {
+			t.Errorf("%s: %q %v, want %q", k.Name, got, err, k.Claim)
 		}
 	}
 }
