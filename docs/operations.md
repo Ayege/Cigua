@@ -422,6 +422,19 @@ is enforced. The message carries Kyverno's own reasons (B384,
    admission and background controllers run. The operator checks again
    every minute.
 
+### A ScanPolicy reports NameConflict
+`Ready=False`, reason `NameConflict`: an `ImageValidatingPolicy` named
+`cigua-<ScanPolicy name>` exists that this ScanPolicy does not control (no
+owner reference with `controller: true` and its UID). The operator never
+rewrites or adopts it, so the ScanPolicy is not enforced and
+`status.generatedPolicy` is empty (B537,
+[ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md) amendment).
+1. `kubectl get imagevalidatingpolicy cigua-NAME -o yaml` shows its owner.
+   A ScanPolicy deleted and created again under the same name waits for
+   garbage collection to remove the old policy.
+2. Otherwise rename the ScanPolicy, or delete the other policy if it is not
+   needed. The operator checks again every minute and renders its own.
+
 ### Posture PolicyReports are missing
 `kubectl get policyreport -A -l app.kubernetes.io/managed-by=cigua` shows
 nothing, or the operator's metric `cigua_posture_findings_unpublished` (its

@@ -4,6 +4,7 @@ package k8s
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,6 +27,11 @@ var ClusterPolicyGVK = kyverno.PolicyGVK
 
 // ScanPolicyReconciler renders each ScanPolicy into a Kyverno ClusterPolicy
 // owned by it (deleted with it through garbage collection).
+//
+// A policy with the generated name that the ScanPolicy does not control (an
+// owner reference with controller: true and its UID) is someone else's: it
+// is never updated or adopted, and the ScanPolicy reports Ready=False
+// NameConflict until the name is free (B537, T8).
 //
 // Kyverno is optional for the operator but not for the policy: without it
 // nothing enforces a ScanPolicy, so the ScanPolicy reports Ready=False
@@ -68,10 +74,15 @@ func (r *ScanPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		APIVersion: v1alpha1.GroupVersion.String(), Kind: "ScanPolicy", Name: sp.Name, UID: sp.UID,
 		Controller: ptr(true), BlockOwnerDeletion: ptr(true),
 	}})
-	applied, err := r.apply(ctx, desired)
+	applied, err := r.apply(ctx, &sp, desired)
 	if meta.IsNoMatchError(err) {
 		r.setCondition(ctx, &sp, metav1.ConditionFalse, reasonKyvernoNotInstalled, "not enforced: Kyverno is not installed (the API server does not serve "+
 			ClusterPolicyGVK.GroupVersion().String()+" "+ClusterPolicyGVK.Kind+")", "")
+		return ctrl.Result{RequeueAfter: blockedRetry}, nil
+	}
+	var stop *blocked
+	if errors.As(err, &stop) {
+		r.setCondition(ctx, &sp, metav1.ConditionFalse, stop.reason, stop.message, "")
 		return ctrl.Result{RequeueAfter: blockedRetry}, nil
 	}
 	if err != nil {
@@ -113,9 +124,10 @@ func kyvernoReady(policy *unstructured.Unstructured) (bool, string) {
 	return false, ": " + strings.Join(why, "; ")
 }
 
-// apply creates or updates the generated policy and returns it as stored. A
-// no-match error means the API server does not serve its kind.
-func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+// apply creates or updates the generated policy of sp and returns it as
+// stored. A no-match error means the API server does not serve its kind; a
+// blocked error, that a policy with its name exists that sp does not control.
+func (r *ScanPolicyReconciler) apply(ctx context.Context, sp *v1alpha1.ScanPolicy, desired *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	existing := &unstructured.Unstructured{}
 	existing.SetGroupVersionKind(ClusterPolicyGVK)
 	err := r.Client.Get(ctx, client.ObjectKey{Name: desired.GetName()}, existing)
@@ -130,6 +142,8 @@ func (r *ScanPolicyReconciler) apply(ctx context.Context, desired *unstructured.
 		return desired, nil
 	case err != nil:
 		return nil, err
+	case !metav1.IsControlledBy(existing, sp):
+		return nil, &blocked{reasonNameConflict, ClusterPolicyGVK.Kind + " " + existing.GetName() + " exists and is not controlled by this ScanPolicy"}
 	}
 	existing.Object["spec"] = desired.Object["spec"]
 	existing.SetLabels(desired.GetLabels())

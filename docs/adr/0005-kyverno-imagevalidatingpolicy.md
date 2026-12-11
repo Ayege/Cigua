@@ -179,3 +179,23 @@ admission controller that goes down after the policy was reported ready
 is not seen here, though the rendered `failurePolicy: Fail` then denies the
 pods the policy matches instead of admitting them; the operator puts back
 a `failurePolicy` someone edits.
+
+## Amendment (2026-12-11): a policy the ScanPolicy does not control
+
+The operator updated any `ImageValidatingPolicy` named `cigua-<name>` and
+set the ScanPolicy as its controller (B537). Anyone allowed to create a
+ScanPolicy could so replace a Kyverno policy of that name they could not
+write, and deleting the ScanPolicy then had it garbage-collected (T8).
+
+- The operator now writes only a policy the ScanPolicy controls: an owner
+  reference with `controller: true` and the ScanPolicy's UID, the same
+  check the campaign reconciler makes for its Argo objects
+  (`metav1.IsControlledBy` in `adapters/inbound/k8s`, threat T8).
+- Any other policy of that name is left as it is. The ScanPolicy reports
+  `Ready=False`, reason `NameConflict`, names no generated policy and is
+  checked again every minute, so it renders its own once the name is free.
+- Policies an earlier operator rendered always carried the controller
+  reference, so an upgrade adopts nothing and refuses nothing it made. A
+  ScanPolicy deleted and created again under the same name has a new UID:
+  it reports `NameConflict` until garbage collection removes the old
+  policy.
