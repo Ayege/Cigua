@@ -18,6 +18,17 @@ const MaxModelLabels = 256
 
 const maxModelLabelLen = 128
 
+// MaxScoreRoutes caps the distinct values of the route label of
+// cigua_detection_score in one process; further routes are counted as
+// "other". Each value is a histogram per detection id, so the cap keeps a
+// client-chosen route (the Scan API takes one) from creating series without
+// limit (T202).
+const MaxScoreRoutes = 32
+
+// scoreBuckets are the bounds of cigua_detection_score: profile thresholds
+// fall between 0.5 and 0.99, and most detectors report only above a floor.
+var scoreBuckets = []float64{.1, .2, .3, .4, .5, .6, .7, .8, .9, .95, .99}
+
 // maxSessionsSeen bounds the sessions ToolCallSessions remembers, per
 // generation: when one is full the older one is forgotten, so at most twice
 // this many hashes are kept, and a session forgotten that way counts again.
@@ -68,9 +79,13 @@ type Metrics struct {
 	// ApprovalWait is how long an approval waited for a human (decision:
 	// approved or denied). One that expired undecided is not in it.
 	ApprovalWait *prometheus.HistogramVec
+	// Scores is the distribution of the scores detectors report, fired or
+	// not, by catalog id and route (B280): a shift is score drift, which
+	// moves recall and false positives before any verdict count does.
+	Scores *prometheus.HistogramVec
 
-	modelMu sync.Mutex
-	models  map[string]bool // model label values handed out, at most MaxModelLabels
+	models      boundedLabel // model label values, at most MaxModelLabels
+	scoreRoutes boundedLabel // route label values of Scores, at most MaxScoreRoutes
 
 	sessionMu             sync.Mutex
 	sessionSeed           maphash.Seed
@@ -129,6 +144,46 @@ func (m *Metrics) ApprovalDecided(approved bool, waited time.Duration) {
 	m.ApprovalWait.WithLabelValues(decision).Observe(waited.Seconds())
 }
 
+// boundedLabel hands out at most max distinct values of one label; after
+// that a new value is "other". Values handed out keep their name.
+type boundedLabel struct {
+	mu   sync.Mutex
+	seen map[string]bool
+	max  int
+}
+
+func (b *boundedLabel) value(v string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.seen[v] {
+		if len(b.seen) >= b.max {
+			return "other"
+		}
+		if b.seen == nil {
+			b.seen = map[string]bool{}
+		}
+		b.seen[v] = true
+	}
+	return v
+}
+
+// observeScores records the score of every detection: by its catalog id
+// ("other" for an id cat does not hold) and by route, capped like the other
+// route labels and bounded by MaxScoreRoutes.
+func (m *Metrics) observeScores(cat *domain.Catalog, route string, dets []domain.Detection) {
+	if len(dets) == 0 {
+		return
+	}
+	route = m.scoreRoutes.value(domain.CapField(route))
+	for _, d := range dets {
+		id := "other"
+		if _, ok := cat.Lookup(d.ID); ok {
+			id = string(d.ID)
+		}
+		m.Scores.WithLabelValues(id, route).Observe(d.Score)
+	}
+}
+
 // modelLabel returns the value of the model label for a model name: cut to
 // a fixed length and character set, and "other" once MaxModelLabels names
 // were seen. A known model (one the operator priced) always keeps its name.
@@ -147,18 +202,7 @@ func (m *Metrics) modelLabel(model string, known bool) string {
 	if known {
 		return label
 	}
-	m.modelMu.Lock()
-	defer m.modelMu.Unlock()
-	if !m.models[label] {
-		if len(m.models) >= MaxModelLabels {
-			return "other"
-		}
-		if m.models == nil {
-			m.models = map[string]bool{}
-		}
-		m.models[label] = true
-	}
-	return label
+	return m.models.value(label)
 }
 
 // NewMetrics registers the metrics on reg.
@@ -199,12 +243,17 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		ApprovalWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_approval_wait_seconds",
 			Help:    "Time an approval waited for a human decision (approved, denied); expired approvals are not in it.",
 			Buckets: []float64{5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200}}, []string{"decision"}),
+		Scores: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_detection_score",
+			Help:    "Scores detectors reported, fired or not, by catalog id and route (both bounded; the rest is other); a shift is score drift.",
+			Buckets: scoreBuckets}, []string{"detection_id", "route"}),
+		models:      boundedLabel{max: MaxModelLabels},
+		scoreRoutes: boundedLabel{max: MaxScoreRoutes},
 		sessionSeed: maphash.MakeSeed(),
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
 			m.DecisionPublishErrors, m.FlowStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned,
-			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait)
+			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.Scores)
 	}
 	return m
 }

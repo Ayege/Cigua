@@ -211,3 +211,30 @@ names on a local file, where anyone who can write the file can do anything)
 spread a flood below the threshold. The flip check compares exact text, so
 a changed word escapes it. The label audit in a frozen embedding space,
 judged by retraining, stays open as model work (B281).
+
+## Amendment (2026-12-10): score drift
+
+Closes B280. The Context said nothing re-measured a running detector;
+`cigua bench check` does so on fixed suites, nightly. Between those runs,
+and on traffic no suite holds, nothing showed a change in the scores.
+
+- The guard observes every score a detector reports, fired or not, in the
+  histogram `cigua_detection_score{detection_id,route}` (buckets 0.1 to
+  0.99). Ids outside the catalog are `other`. Each route value is a
+  histogram per id, so the route label is capped as on the other metrics
+  and bounded to 32 values per process (`guard.MaxScoreRoutes`); further
+  routes are `other` (T202).
+- The chart's PrometheusRule (`prometheusRule.scoreDrift`, on with the
+  rule) records the 1-hour mean per id and route and fires
+  `CiguaDetectionScoreDrift` when it moves more than `maxShift` (0.1) from
+  its 7-day average, for 30 minutes, with at least `minScores` (50) scores
+  in the hour. A recording rule keeps the 7-day baseline cheap: the alert
+  averages the recorded series instead of reading 7 days of buckets.
+- The Grafana dashboard (and the Perses example) charts the mean per id
+  and route and the p50 and p90 per id.
+
+The mean is the signal because most detectors report only above a floor
+(ml-detectors from 0.5): the histogram holds the reported tail, and its
+rate is the report rate. A rolling baseline follows a slow change; the
+nightly bench check against fixed scorecards is the control for that
+(T250).

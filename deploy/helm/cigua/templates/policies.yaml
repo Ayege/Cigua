@@ -202,4 +202,25 @@ spec:
           expr: increase(cigua_detections_total{detection_id=~"CG-AG-001|CG-PI-003"}[5m]) > 0
           labels: {severity: critical}
           annotations: {summary: "Agent goal hijack / indirect injection detected"}
+{{- with .Values.prometheusRule.scoreDrift }}
+{{- if .enabled }}
+    - name: cigua-score-drift
+      rules:
+        - record: detection_id_route:cigua_detection_score:mean1h
+          expr: >-
+            sum by (detection_id, route) (rate(cigua_detection_score_sum[1h]))
+            / sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
+        - alert: CiguaDetectionScoreDrift
+          expr: >-
+            abs(detection_id_route:cigua_detection_score:mean1h
+            - avg_over_time(detection_id_route:cigua_detection_score:mean1h[7d])) > {{ .maxShift }}
+            and on (detection_id, route)
+            sum by (detection_id, route) (increase(cigua_detection_score_count[1h])) >= {{ .minScores }}
+          for: {{ .for }}
+          labels: {severity: warning}
+          annotations:
+            summary: "Detector scores for {{ "{{" }} $labels.detection_id {{ "}}" }} on route {{ "{{" }} $labels.route {{ "}}" }} moved more than {{ .maxShift }} from their 7-day mean"
+            description: "Score drift: recall and false positives may have moved. Re-run cigua bench check and cigua bench run --sweep on the affected id."
+{{- end }}
+{{- end }}
 {{- end }}

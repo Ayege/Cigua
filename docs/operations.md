@@ -94,10 +94,19 @@ divide the budget by the replica count.
 | Kill switch | An agent is blocked at every replica within 5 s | `hack/e2e/state-shared.sh` |
 | Coverage | No critical id `not-covered` on any route | `cigua coverage`, `CG-POS-020/021` PolicyReports (the operator rates each SecurityProfile in the policy namespaces at every inventory run, B308) |
 
-The shipped `PrometheusRule` alerts on block-rate spikes
-(`CiguaBlockedRateHigh`), detector failures (`CiguaDetectorFailures`) and
-goal-hijack detections (`CiguaGoalHijackDetected`). Measure your own baseline with the load
-generator:
+The shipped `PrometheusRule` (`prometheusRule.enabled`) alerts on
+block-rate spikes (`CiguaBlockedRateHigh`), detector failures
+(`CiguaDetectorFailures`), goal-hijack detections
+(`CiguaGoalHijackDetected`) and score drift (`CiguaDetectionScoreDrift`,
+B280). For score drift it records the mean score detectors report per
+detection id and route over an hour
+(`detection_id_route:cigua_detection_score:mean1h`) and alerts when that
+mean moves more than `prometheusRule.scoreDrift.maxShift` (0.1) from its
+7-day average, for 30 minutes, with at least `minScores` (50) scores in
+the hour. A new model or plugin version, a dependency upgrade or a change
+in the traffic moves recall and false positives before the verdict counts
+show it. When it fires, see [A detector's scores drift](#a-detectors-scores-drift).
+Measure your own baseline with the load generator:
 
 ```sh
 go run ./hack/load -url http://<guard-or-envoy>/v1/chat/completions -c 32 -d 60s -size 2000
@@ -232,6 +241,22 @@ To size a deployment:
    skipped an id (a cloud backend down) or part of the content (over its
    size limit). That is not a degraded plugin; look at the plugin's own
    logs for the backend or the limit.
+
+### A detector's scores drift
+1. `CiguaDetectionScoreDrift` names a detection id and a route. The
+   Grafana panels "Mean detector score by id and route" and "Detector score
+   p50 / p90 by id" show when the shift began.
+2. Check what changed then: a plugin image or model, a dependency, the
+   profile, or the traffic on that route (a new client, a new language).
+3. Measure the detector again on its suites: `cigua bench check` (or the
+   nightly `bench.enabled` job) gates it against its baseline, and
+   `cigua bench run --sweep` shows the threshold that now meets the
+   false-positive budget.
+4. A shift down with the same traffic is lost recall: roll the plugin back
+   (digest-pinned) or lower the threshold after the sweep. A shift up is
+   more false positives or an attack wave: look at the
+   `cigua_detections_total` rate and the decisions on the route before
+   changing anything.
 
 ### The guard cannot reach a plugin over mTLS
 1. The plugin's calls fail (`cigua_detector_failures_total`) and the error

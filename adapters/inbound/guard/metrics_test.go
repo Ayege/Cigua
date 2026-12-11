@@ -3,9 +3,14 @@ package guard
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -157,5 +162,68 @@ func TestModelComesFromProviderPathsOnly(t *testing.T) {
 	}
 	if out := e.Response(context.Background(), Meta{Path: "/model/m7/invoke"}, FormatBedrockInvoke, "application/json", []byte(`{"completion":"hi"}`)); out.Model != "m7" {
 		t.Errorf("bedrock reply model %q, want m7", out.Model)
+	}
+}
+
+// scoreSeries returns the sample count and sum of cigua_detection_score per
+// "detection_id route" pair.
+func scoreSeries(t *testing.T, reg *prometheus.Registry) map[string][2]float64 {
+	t.Helper()
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][2]float64{}
+	for _, mf := range mfs {
+		if mf.GetName() != "cigua_detection_score" {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			l := map[string]string{}
+			for _, p := range m.GetLabel() {
+				l[p.GetName()] = p.GetValue()
+			}
+			out[l["detection_id"]+" "+l["route"]] = [2]float64{float64(m.GetHistogram().GetSampleCount()), m.GetHistogram().GetSampleSum()}
+		}
+	}
+	return out
+}
+
+// TestDetectionScoreHistogram (B280): every score a detector reports is
+// observed per catalog id and route, whether it fired or not, so a shift of
+// the distribution shows before the verdicts change. An id outside the
+// catalog is "other", and so is every route after MaxScoreRoutes (T202).
+func TestDetectionScoreHistogram(t *testing.T) {
+	e, _ := newEngine(t)
+	e.Inspect.Detectors = &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "sc"}}, Funcs: map[string]fakes.DetectorFunc{
+		"sc": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			s, err := strconv.ParseFloat(strings.Fields(string(c.Body))[0], 64)
+			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: s}, {ID: "CG-UNKNOWN-9", Score: s}}}, err
+		}}}
+	reg := prometheus.NewRegistry()
+	e.Metrics = NewMetrics(reg)
+	ask := func(route, text string) {
+		e.Request(context.Background(), Meta{Path: "/v1/chat/completions", Route: route},
+			[]byte(`{"model":"m","messages":[{"role":"user","content":"`+text+`"}]}`))
+	}
+	for _, s := range []string{"0.2", "0.45", "0.95"} {
+		ask("chat", s)
+	}
+	got := scoreSeries(t, reg)
+	if c := got["CG-PI-001 chat"]; c[0] != 3 || math.Abs(c[1]-1.6) > 1e-9 {
+		t.Fatalf("CG-PI-001 on chat: count %v sum %v, want 3 and 1.6 (all: %v)", c[0], c[1], got)
+	}
+	if got["other chat"][0] != 3 {
+		t.Fatalf("an id outside the catalog must be other: %v", got)
+	}
+	for i := range 2 * MaxScoreRoutes {
+		ask(fmt.Sprintf("r-%d", i), "0.1 x")
+	}
+	routes := map[string]bool{}
+	for k := range scoreSeries(t, reg) {
+		routes[strings.Fields(k)[1]] = true
+	}
+	if len(routes) != MaxScoreRoutes+1 || !routes["other"] || !routes["chat"] {
+		t.Fatalf("%d route label values, want %d and other", len(routes), MaxScoreRoutes)
 	}
 }
