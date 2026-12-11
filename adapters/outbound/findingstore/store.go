@@ -60,6 +60,10 @@ type Collection[T any] struct {
 	now       func() time.Time
 	readOnly  bool
 
+	// replace renames a rewritten segment over the old one:
+	// (*atomicfile.Pending).Replace, or a failing rename in a test (B526).
+	replace func(*atomicfile.Pending) error
+
 	mu      sync.RWMutex
 	segs    map[int64]*segment // by hour start (unix seconds)
 	byID    map[uint64][]loc   // id hash -> locations (collisions verified on read)
@@ -108,7 +112,7 @@ func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T]
 		return nil, err
 	}
 	c := &Collection[T]{dir: dir, fields: fields, indexed: fields.Indexed(), retention: o.Retention, now: o.Now, readOnly: o.ReadOnly,
-		segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
+		replace: (*atomicfile.Pending).Replace, segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
 	if c.retention <= 0 {
 		c.retention = DefaultRetention
 	}
@@ -776,7 +780,7 @@ func (c *Collection[T]) rewrite(s *segment, b bitset, p plan) (int, error) {
 	// segment, never neither. The segment's handles close first; a failed
 	// replace leaves the old file, which is loaded back.
 	c.forget(s)
-	if err := out.Replace(); err != nil {
+	if err := c.replace(out); err != nil {
 		return 0, errors.Join(err, c.load(s.start, s.path))
 	}
 	return drop, c.load(s.start, s.path)

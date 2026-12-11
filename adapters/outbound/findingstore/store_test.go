@@ -14,6 +14,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 var base = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
@@ -338,5 +339,64 @@ func TestStorePublishersAndTee(t *testing.T) {
 	}
 	if err := st.Findings.Put(context.Background(), domain.Finding{ID: "no-time"}); err == nil {
 		t.Fatal("records without a time are refused")
+	}
+}
+
+// A segment whose rewritten copy cannot be renamed over it is loaded back
+// from the old file (B479): a delete that fails there keeps what it had
+// already deleted, loses no other record, leaves no temporary file, and the
+// store keeps working. The rename fails through the replace hook (B526),
+// since a real rename cannot be made to fail in a unit test.
+func TestFailedReplaceReloadsTheSegment(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	c := openFindings(t, dir, nil)
+	r := rand.New(rand.NewSource(3))
+	var recs []domain.Finding
+	for i := 0; i < 1200; i++ { // three hourly segments
+		recs = append(recs, genFinding(r, i))
+	}
+	if err := c.Put(ctx, recs...); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("rename refused")
+	calls := 0
+	c.replace = func(p *atomicfile.Pending) error {
+		if calls++; calls == 1 {
+			return p.Replace()
+		}
+		_ = p.Close() // as Replace leaves it when only the rename fails
+		return refused
+	}
+	q, _ := app.FindingFields(nil).Parse("model:gpt", base)
+	matches := len(all(t, c, q, 100))
+	n, err := c.Delete(ctx, q)
+	if !errors.Is(err, refused) || n == 0 || n >= matches {
+		t.Fatalf("delete: %d of %d, %v; want the first segment's matches and the rename error", n, matches, err)
+	}
+	if got := len(all(t, c, q, 100)); got != matches-n {
+		t.Errorf("%d matches left, want %d: the failed segment was not loaded back", got, matches-n)
+	}
+	if got := len(all(t, c, domain.Query{}, 100)); got != len(recs)-n {
+		t.Errorf("%d records, want %d", got, len(recs)-n)
+	}
+	for _, f := range recs[len(recs)-3:] {
+		if got, ok, err := c.Get(ctx, f.ID); err != nil || !ok || got.ID != f.ID {
+			t.Errorf("Get %s after the failed replace: %v %v", f.ID, ok, err)
+		}
+	}
+	if tmp, _ := filepath.Glob(filepath.Join(dir, ".*")); len(tmp) != 0 {
+		t.Errorf("temporary files left: %v", tmp)
+	}
+	if err := c.Put(ctx, genFinding(r, len(recs))); err != nil {
+		t.Fatal(err)
+	}
+	c.replace = (*atomicfile.Pending).Replace
+	if m, err := c.Delete(ctx, q); err != nil || m != matches-n {
+		t.Fatalf("delete after the failure: %d, %v; want %d", m, err, matches-n)
+	}
+	_ = c.Close()
+	if got := len(all(t, openFindings(t, dir, nil), domain.Query{}, 100)); got != len(recs)+1-matches {
+		t.Errorf("after reopen: %d records, want %d", got, len(recs)+1-matches)
 	}
 }

@@ -20,6 +20,12 @@ The store keeps 30 days by default (`-retention`, Helm `store.retention`).
 It holds redacted evidence only. Decisions never hold content or argument
 values; tool-call arguments are kept as a `sha256:` digest.
 
+A delete rewrites each hourly segment it touches to a temporary file and
+renames that over the segment. When the rename fails, the delete reports the
+error and the old segment is loaded back, so its records stay searchable;
+the segments already rewritten stay deleted (B479; tested with a failing
+rename, `TestFailedReplaceReloadsTheSegment`, B526).
+
 ## Query language
 
 ```
