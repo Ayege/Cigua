@@ -140,8 +140,9 @@ type parsed struct {
 	rpcIDs   []any
 	usageIn  int
 	usageOut int
-	// a2aRefs are the A2A contexts and tasks the document names (B209).
-	a2aRefs []domain.A2ARef
+	// a2aRefs are the A2A contexts and tasks the document names (B209);
+	// a2aListed those a ListTasks reply lists, checked but not bound (B227).
+	a2aRefs, a2aListed []domain.A2ARef
 	// reasoning are the encrypted reasoning items the document carries,
 	// once each (B208).
 	reasoning     []domain.ReasoningItem
@@ -1589,6 +1590,7 @@ func (p *parsed) responseDoc(doc any) {
 			p.claimDispatch(m)
 			if p.format == FormatA2A {
 				p.a2aRefs = append(p.a2aRefs, a2aReplyRefs(m)...)
+				p.a2aListed = append(p.a2aListed, a2aListedRefs(m)...)
 			}
 		}
 		// Results, errors and server-to-client requests (sampling,

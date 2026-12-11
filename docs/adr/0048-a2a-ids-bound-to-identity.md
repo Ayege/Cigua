@@ -69,11 +69,12 @@ another path was read as MCP, so its peer was not checked either.
 
 - A deployment where one agent hands a task id to another identity on
   purpose (a supervisor and a worker with different SPIFFE ids) is refused.
-  It needs `-a2a-bind=false` until delegation can be declared.
+  It needs `-a2a-bind=false` until delegation can be declared (designed in
+  the 2026-12-10 amendment, not built).
 - Bindings are per replica. Behind more than one replica, an exchange that
   reaches another replica is not checked against the first replica's
-  bindings: the same session-affine routing as flow state applies, and a
-  shared store (as ADR-0041 proposes for flow state) is future work.
+  bindings: the same session-affine routing as flow state applies.
+  Since 2026-12-10 `-flow-store=jetstream` shares them (amendment below).
 - A reply binds only when the guard inspects replies. Without reply
   inspection, the owner's next request binds the task id, so a task id that
   leaks before then can be taken first.
@@ -85,7 +86,8 @@ another path was read as MCP, so its peer was not checked either.
   AgentPolicy: it needs an allow rule for the method and an allowed peer.
 - `ListTasks` replies are not read for ids: the tasks a server lists are its
   scoping decision. A `ListTasks` request filtered by another identity's
-  context is refused.
+  context is refused. (Replaced on 2026-12-10: a reply that lists another
+  identity's task is blocked, amendment below.)
 
 ## Alternatives considered
 
@@ -108,3 +110,53 @@ A2A was inspected as a reply, not a tool result. `tasks/get` and
 bound, unless the route's GatewayPolicy carries MCP only. A route that
 carries exactly one of the two protocols reads every JSON-RPC message as
 that protocol (B60, [ADR-0015 amendment](0015-inspect-by-default.md#amendment-2026-12-08-request-formats)).
+
+## Amendment (2026-12-10): scoped ListTasks, a shared store, declared delegation (B227)
+
+1. **A `ListTasks` reply is scoped to the caller.** The guard reads the
+   tasks a reply lists (`result.tasks`, each a Task: its `id`, `contextId`
+   and the proto field names). When one of them, or its context, is bound
+   to another identity, the reply is blocked and reported as `CG-AG-005`,
+   as any reply that names such an id; the reason names the id, never its
+   owner. Listing is not use: a listed id nobody bound stays unbound, and
+   the owner's own tasks pass. A server that leaks another caller's tasks
+   in a list is the case §13.1 asks servers to prevent; the guard now
+   holds that line as it does for `GetTask` (`app.A2ABindings.Check`,
+   `TestA2AListTasksIsScoped`). A task bound on another replica is seen
+   only with the shared store (point 2).
+2. **Bindings in the shared store.** With `-flow-store=jetstream`
+   (ADR-0041) the bindings live in a third bucket, `<bucket>-a2a`, which
+   every replica reads, so an exchange that reaches another replica meets
+   the same owner. The bucket's TTL is `-a2a-binding-ttl` plus two slacks;
+   the store-wide bound (`-a2a-max-bindings`) is spread over index keys of
+   up to 512 entries, as for plans, and the per-identity bound has an index
+   key per owner. Every write is compare-and-swap, so two identities that
+   bind one id at once through two replicas get one owner. The ref is
+   keyed with the deployment's HMAC key, and the owner and session, which
+   `Get` must return, are encrypted with AES-256-GCM under a key derived
+   from it and bound to the record's key, so the bucket holds no agent,
+   session or A2A id. A lost binding fails closed (`ErrStateLost`), so
+   another identity cannot take a task whose record NATS lost. During a
+   key rotation a binding under the previous key still holds its id, and
+   its owner's next use moves it to the current key. With `-a2a-bind=false`
+   the bucket is not created. The store passes `flowstoretest.A2ABindings`
+   against an embedded NATS server; a two-replica test against a NATS
+   cluster stays with B301.
+3. **Declared delegation (designed, not built).** A supervisor that hands a
+   task to a worker with another SPIFFE id still needs `-a2a-bind=false`.
+   The design: the AgentPolicy that covers the owner lists who may use its
+   ids, `spec.a2a.delegates` (SPIFFE patterns, as `allowedPeers`). A
+   request or reply that names an id bound to identity A, from identity B,
+   passes when a loaded AgentPolicy whose `agents` match A lists B; the
+   binding keeps A as its owner, B's use does not renew it, and the
+   decision records `a2a_delegated_by` with the policy name. Delegation is
+   one hop: B cannot delegate A's ids on. It is declared by policy, not at
+   run time by the owner, because policies come only from the policy
+   namespaces (ADR-0047) while anything the owner sends at run time could
+   come from an injected prompt. It needs a CRD field, the loader check,
+   the operator check and the use case; the residual stays in T201.
+
+Reasoning items (ADR-0049) are not in the shared store yet: their port
+bounds live hashes store-wide, which needs a counted index per shard rather
+than the per-key leases A2A bindings use, and their key is drawn per
+replica at start. That is a follow-up row.

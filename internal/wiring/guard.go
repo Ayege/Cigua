@@ -94,8 +94,9 @@ type GuardOptions struct {
 	FlowMaxSessions, FlowMaxValues int
 	// NoA2ABinding turns off the binding of A2A contexts and tasks to the
 	// identity that first used them (B209, ADR-0048; on by default).
-	// A2AMaxBindings bounds the replica's live bindings (default 100000; a
-	// store full of live bindings blocks an exchange that names a new id);
+	// A2AMaxBindings bounds the live bindings (default 100000; a store full
+	// of live bindings blocks an exchange that names a new id; a shared
+	// store must be opened with the same bound and TTL);
 	// A2ABindingTTL is how long a binding lives after its owner's last use
 	// (default 24h).
 	NoA2ABinding   bool
@@ -126,8 +127,8 @@ type GuardOptions struct {
 	// with the same TTL and PlanMax (B79).
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
-	// FlowStores, when set, replaces process memory for flow state and plans
-	// with stores every replica shares (cigua-guard -flow-store=jetstream,
+	// FlowStores, when set, replaces process memory for flow state, plans
+	// and (when it has one) A2A bindings with stores every replica shares (cigua-guard -flow-store=jetstream,
 	// ADR-0041). Those stores key the value hashes with the deployment's
 	// key, so the core hashes without a key of its own.
 	FlowStores *FlowStores
@@ -144,11 +145,12 @@ type SharedState struct {
 	Grants      ports.GrantStore
 }
 
-// FlowStores are flow-state and plan stores shared across replicas
-// (ADR-0041).
+// FlowStores are flow-state, plan and A2A binding stores shared across
+// replicas (ADR-0041). A nil A2A keeps A2A bindings in process memory.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
 	Plans      ports.PlanStore
+	A2A        ports.A2ABindingStore
 }
 
 // FlowTTL is how long a provenance label lives after its last content; a
@@ -430,7 +432,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions,
 		MaxPending: o.ApprovalMaxPending, Retention: o.ApprovalRetention}
 	// A2A contexts and tasks are bound to the identity that first used
-	// them, in this replica's memory like flow state (B209, ADR-0048).
+	// them, in this replica's memory or the shared store (B209, B227,
+	// ADR-0048).
 	// Session ids come from a source the agent does not control (ADR-0044).
 	sessions := &app.SessionIdentity{Clock: sys.Clock{}}
 	if o.SessionKeysDir != "" {
@@ -441,7 +444,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	var a2a *app.A2ABindings
 	if !o.NoA2ABinding {
-		a2a = &app.A2ABindings{Store: &flowstore.A2ABindings{}, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
+		var store ports.A2ABindingStore = &flowstore.A2ABindings{}
+		if fs := o.FlowStores; fs != nil && fs.A2A != nil {
+			store = fs.A2A
+		}
+		a2a = &app.A2ABindings{Store: store, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
 	}
 	// Encrypted reasoning items are bound to the agent, session and model
 	// whose reply carried them, in this replica's memory and under a key of

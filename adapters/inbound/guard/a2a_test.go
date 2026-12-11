@@ -140,6 +140,48 @@ func TestA2AIdsAreBoundToTheirIdentity(t *testing.T) {
 	}
 }
 
+// TestA2AListTasksIsScoped (B227): a ListTasks reply that lists a task or
+// context bound to another identity is blocked, as any reply that names one
+// is. Listing is not use: a listed task nobody bound stays unbound, so a
+// server that lists every task does not hand them to the first lister.
+func TestA2AListTasksIsScoped(t *testing.T) {
+	e, pub := a2aEngine(t, &flowstore.A2ABindings{})
+	ctx := context.Background()
+	if out := e.Response(ctx, Meta{Path: "/", Agent: alice}, FormatA2A, "application/json",
+		[]byte(`{"jsonrpc":"2.0","id":1,"result":{"task":{"id":"task-a","contextId":"ctx-a","status":{"state":"TASK_STATE_SUBMITTED"}}}}`)); out.Action != domain.ActionAllow {
+		t.Fatalf("alice's task: %v %v", out.Action, out.Reasons)
+	}
+	list := func(tasks string) string {
+		return `{"jsonrpc":"2.0","id":2,"result":{"tasks":[` + tasks + `],"nextPageToken":"","pageSize":50,"totalSize":2}}`
+	}
+	free := `{"id":"task-free","contextId":"ctx-free","status":{"state":"TASK_STATE_WORKING"}}`
+	for name, tt := range map[string]struct {
+		agent, body string
+		want        domain.Action
+	}{
+		"another identity's task":    {bob, list(free + `,{"id":"task-a","contextId":"ctx-z","status":{"state":"TASK_STATE_WORKING"}}`), domain.ActionBlock},
+		"another identity's context": {bob, list(`{"id":"task-y","contextId":"ctx-a","status":{"state":"TASK_STATE_WORKING"}}`), domain.ActionBlock},
+		"the proto field name":       {bob, list(`{"id":"task-y","context_id":"ctx-a","status":{"state":"TASK_STATE_WORKING"}}`), domain.ActionBlock},
+		"an anonymous caller":        {"", list(`{"id":"task-a","contextId":"ctx-a","status":{"state":"TASK_STATE_WORKING"}}`), domain.ActionBlock},
+		"the owner's own tasks":      {alice, list(free + `,{"id":"task-a","contextId":"ctx-a","status":{"state":"TASK_STATE_WORKING"}}`), domain.ActionAllow},
+		"tasks nobody bound":         {bob, list(free), domain.ActionAllow},
+		"an empty page":              {bob, list(""), domain.ActionAllow},
+	} {
+		before := len(pub.Findings)
+		out := e.Response(ctx, Meta{Path: "/", Agent: tt.agent}, FormatA2A, "application/json", []byte(tt.body))
+		if out.Action != tt.want {
+			t.Errorf("%s: %v %v, want %v", name, out.Action, out.Reasons, tt.want)
+		}
+		if tt.want == domain.ActionBlock && (len(pub.Findings) != before+1 || pub.Findings[before].DetectionID != IDA2ABinding) {
+			t.Errorf("%s: want one %s finding, got %+v", name, IDA2ABinding, pub.Findings[before:])
+		}
+	}
+	// Listing bound nothing: the listed free task is still anyone's.
+	if out := e.Request(ctx, Meta{Path: "/", Agent: alice}, []byte(`{"jsonrpc":"2.0","id":3,"method":"GetTask","params":{"id":"task-free"}}`)); out.Action != domain.ActionAllow {
+		t.Fatalf("a listed task was bound to its lister: %v %v", out.Action, out.Reasons)
+	}
+}
+
 // failingBindings fails every call.
 type failingBindings struct{}
 

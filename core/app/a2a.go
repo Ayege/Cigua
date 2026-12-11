@@ -41,12 +41,12 @@ func (uc *A2ABindings) failed(op string, err error) error {
 	return storeErrors{Full: ErrA2ABindingsFull, Limit: ErrA2ABindingLimit, Failed: ErrA2ABindingStore}.wrap(err, op, uc.OnError)
 }
 
-// Claim checks refs for agent and binds the free ones to it (with session,
-// recorded only). It returns the live bindings of other identities among
-// refs; when there is one, nothing is bound. An anonymous caller (agent
-// "") binds nothing, and every bound ref is another identity's. An error
-// means the check could not be made: the caller fails closed.
-func (uc *A2ABindings) Claim(ctx context.Context, agent, session string, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+// Check returns the live bindings of identities other than agent among
+// refs, and binds nothing: a ListTasks reply names tasks the caller did not
+// use (B227). Every bound ref is another identity's for an anonymous caller
+// (agent ""). An error means the check could not be made: the caller fails
+// closed.
+func (uc *A2ABindings) Check(ctx context.Context, agent string, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
 	if uc == nil || uc.Store == nil || len(refs) == 0 {
 		return nil, nil
 	}
@@ -61,9 +61,20 @@ func (uc *A2ABindings) Claim(ctx context.Context, agent, session string, refs []
 			others = append(others, b)
 		}
 	}
-	if len(others) > 0 || agent == "" {
-		return others, nil
+	return others, nil
+}
+
+// Claim checks refs for agent and binds the free ones to it (with session,
+// recorded only). It returns the live bindings of other identities among
+// refs; when there is one, nothing is bound. An anonymous caller (agent
+// "") binds nothing, and every bound ref is another identity's. An error
+// means the check could not be made: the caller fails closed.
+func (uc *A2ABindings) Claim(ctx context.Context, agent, session string, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+	others, err := uc.Check(ctx, agent, refs)
+	if err != nil || len(others) > 0 || agent == "" || uc == nil || uc.Store == nil {
+		return others, err
 	}
+	now := uc.Clock.Now()
 	lim := ports.A2ABindingLimits{Max: positive(uc.MaxBindings, 100000), PerAgent: positive(uc.MaxPerAgent, 10000)}
 	exp := now.Add(positive(uc.TTL, 24*time.Hour))
 	for _, r := range refs {

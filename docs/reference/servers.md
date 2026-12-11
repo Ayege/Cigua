@@ -14,7 +14,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 |---|---|---|
 | `-a2a-bind` | `true` | bind A2A contexts and tasks to the identity that first used them and block another identity's use (CG-AG-005) |
 | `-a2a-binding-ttl duration` | `24h0m0s` | how long an A2A binding lives after its owner's last use |
-| `-a2a-max-bindings int` | `100000` | live A2A context and task bindings this replica keeps; when all are live, an exchange that names a new id is blocked |
+| `-a2a-max-bindings int` | `100000` | live A2A context and task bindings the binding store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, an exchange that names a new id is blocked |
 | `-allow-unauthenticated-scan-api` |  | serve the Scan API without API keys on a non-loopback address (not recommended) |
 | `-allow-unsigned-policy` |  | load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in /readyz) |
 | `-approval-max-pending int` | `100` | approvals of one agent that may wait for a decision; a call beyond it is held without a new approval |

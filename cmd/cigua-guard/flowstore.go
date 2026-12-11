@@ -12,20 +12,21 @@ import (
 	"github.com/ayege/cigua/internal/wiring"
 )
 
-// flowStoreOptions are the -flow-store flags, with the flow and plan bounds
-// the buckets are sized by.
+// flowStoreOptions are the -flow-store flags, with the flow, plan and A2A
+// binding bounds the buckets are sized by. A2ATTL is zero when A2A binding
+// is off.
 type flowStoreOptions struct {
-	Backend, URL, Bucket, CredsDir, KeysDir string
-	Replicas                                int
-	MaxBytes                                int64
-	MaxSessions, MaxValues, MaxPlans        int
-	PlanTTL                                 time.Duration
+	Backend, URL, Bucket, CredsDir, KeysDir          string
+	Replicas                                         int
+	MaxBytes                                         int64
+	MaxSessions, MaxValues, MaxPlans, MaxA2ABindings int
+	PlanTTL, A2ATTL                                  time.Duration
 }
 
 // flowStores builds the flow-state backend (ADR-0040, ADR-0041). "memory"
-// keeps flow state and plans in this replica (nil stores); "jetstream"
-// shares them through NATS JetStream key-value buckets. close releases the
-// connection.
+// keeps flow state, plans and A2A bindings in this replica (nil stores);
+// "jetstream" shares them through NATS JetStream key-value buckets. close
+// releases the connection.
 func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowStores, closeFn func(), err error) {
 	switch o.Backend {
 	case "", "memory":
@@ -43,7 +44,8 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 	}
 	cfg := jetstream.Config{URL: o.URL, Bucket: o.Bucket, Replicas: o.Replicas, Keys: keys,
 		LabelTTL: wiring.FlowTTL, PlanTTL: o.PlanTTL, MaxBytes: o.MaxBytes,
-		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans}
+		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans,
+		A2ATTL: o.A2ATTL, MaxA2ABindings: o.MaxA2ABindings}
 	if o.CredsDir != "" {
 		cfg.CredsFile = existing(filepath.Join(o.CredsDir, "nats.creds"))
 		cfg.CAFile = existing(filepath.Join(o.CredsDir, "ca.crt"))
@@ -52,7 +54,11 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 	if err != nil {
 		return nil, nil, err
 	}
-	return &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans}, s.Close, nil
+	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans}
+	if s.A2A != nil { // a nil *A2ABindings is not a nil interface
+		fs.A2A = s.A2A
+	}
+	return fs, s.Close, nil
 }
 
 // existing returns path when the file exists, else "".

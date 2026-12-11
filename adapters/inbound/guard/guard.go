@@ -230,7 +230,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	if out.Action != domain.ActionBlock {
 		// Only a request that may go on claims its A2A ids (B209).
-		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionPrompt, &out)
+		e.bindA2A(ctx, m, p.a2aRefs, nil, domain.DirectionPrompt, &out)
 	}
 	var prompt, system []string
 	for _, s := range p.segments {
@@ -354,8 +354,8 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	}
 	if out.Action != domain.ActionBlock {
 		// A reply binds the new A2A ids it names to the caller, and is
-		// blocked when it names another identity's (B209).
-		e.bindA2A(ctx, m, p.a2aRefs, domain.DirectionResponse, &out)
+		// blocked when it names or lists another identity's (B209, B227).
+		e.bindA2A(ctx, m, p.a2aRefs, p.a2aListed, domain.DirectionResponse, &out)
 	}
 	e.issueReasoning(ctx, m, p, &out) // B208, whatever the verdict
 	if p.stream && out.Action == domain.ActionRedact {

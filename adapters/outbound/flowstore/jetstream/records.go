@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Encodings are big endian, versioned by their first byte. Times are Unix
@@ -237,6 +241,54 @@ func (b *bucketKV) release(ctx context.Context, key string, id [8]byte) error {
 		delete(l, id)
 		return l.encode(), nil
 	})
+}
+
+// reserveOwned counts id until exp in its owner's index (r.<mac(k, agent,
+// owner)>, within perOwner) and in its shard of the store-wide index
+// (q.<shard>, n keys sharing max); a zero bound never refuses. The owner's
+// bound is checked first: a store-wide refusal releases the owner's entry.
+func (b *bucketKV) reserveOwned(ctx context.Context, k []byte, owner string, id [8]byte, exp, now int64, perOwner, max, n int) error {
+	ak := "r." + keyID(mac(k, "agent", owner))
+	if _, err := b.reserve(ctx, ak, id, exp, exp, now, perOwner, ports.ErrLimit); err != nil {
+		return err
+	}
+	per := 0
+	if max > 0 {
+		per = (max + n - 1) / n
+	}
+	_, err := b.reserve(ctx, shardKey("q.", id, n), id, exp, exp, now, per, ports.ErrCapacity)
+	if errors.Is(err, ports.ErrCapacity) {
+		if rerr := b.release(ctx, ak, id); rerr != nil {
+			return errors.Join(err, rerr)
+		}
+	}
+	return err
+}
+
+// counted is a JSON record with a write counter and an expiry.
+type counted interface {
+	counts() (writes uint64, expires time.Time)
+}
+
+// readRecord reads the JSON record at key and compares it with snap, what
+// this replica knew of it before the read (w.before): a lost write is
+// ErrStateLost, naming what. ok reports a record present, live one present
+// and unexpired at now.
+func readRecord[T counted](ctx context.Context, b *bucketKV, w *witness, key string, snap seen, now int64, what string) (v T, rev uint64, ok, live bool, err error) {
+	cur, rev, ok, err := b.get(ctx, key)
+	if err != nil {
+		return v, 0, false, false, err
+	}
+	if ok {
+		if err := json.Unmarshal(cur, &v); err != nil {
+			return v, 0, false, false, fmt.Errorf("%w: %v", errBadRecord, err)
+		}
+	}
+	writes, exp := v.counts()
+	if w.check(key, snap, ok, writes, exp.UnixNano(), now) {
+		return v, 0, false, false, fmt.Errorf("%w (%s)", ErrStateLost, what)
+	}
+	return v, rev, ok, ok && exp.UnixNano() > now, nil
 }
 
 // memo is a bounded map of what this replica wrote or read. It is never the

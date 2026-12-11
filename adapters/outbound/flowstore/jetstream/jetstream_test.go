@@ -67,15 +67,31 @@ func connect(t *testing.T) *nats.Conn {
 	return nc
 }
 
-// replica attaches one guard replica's stores to bucket.
-func replica(t *testing.T, bucket string, keys Keys, maxSessions, maxValues, maxPlans int) *Stores {
+// attach attaches one guard replica's stores, with one copy of each bucket,
+// the default label TTL and an 8-hour plan TTL.
+func attach(t *testing.T, cfg Config) *Stores {
 	t.Helper()
-	s, err := Attach(context.Background(), connect(t), Config{Bucket: bucket, Replicas: 1, Keys: keys,
-		LabelTTL: 30 * time.Minute, PlanTTL: 8 * time.Hour, MaxSessions: maxSessions, MaxValues: maxValues, MaxPlans: maxPlans})
+	cfg.Replicas, cfg.LabelTTL, cfg.PlanTTL = 1, 30*time.Minute, 8*time.Hour
+	s, err := Attach(context.Background(), connect(t), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// replica attaches one guard replica's stores to bucket.
+func replica(t *testing.T, bucket string, keys Keys, maxSessions, maxValues, maxPlans int) *Stores {
+	t.Helper()
+	return attach(t, Config{Bucket: bucket, Keys: keys, MaxSessions: maxSessions, MaxValues: maxValues, MaxPlans: maxPlans})
+}
+
+// a2aTTL is the A2A binding TTL of a2aReplica.
+const a2aTTL = 24 * time.Hour
+
+// a2aReplica attaches one guard replica's A2A binding store to bucket.
+func a2aReplica(t *testing.T, bucket string, keys Keys, maxBindings int) *A2ABindings {
+	t.Helper()
+	return attach(t, Config{Bucket: bucket, Keys: keys, A2ATTL: a2aTTL, MaxA2ABindings: maxBindings}).A2A
 }
 
 func TestProvenanceContract(t *testing.T) {
@@ -88,6 +104,49 @@ func TestPlansContract(t *testing.T) {
 	flowstoretest.Plans(t, func() ports.PlanStore {
 		return replica(t, freshBucket(), Keys{Current: key1}, 0, 0, 3).Plans
 	})
+}
+
+func TestA2ABindingsContract(t *testing.T) {
+	flowstoretest.A2ABindings(t, func() ports.A2ABindingStore {
+		return a2aReplica(t, freshBucket(), Keys{Current: key1}, 3)
+	})
+}
+
+var task = domain.A2ARef{Kind: domain.A2ATask, ID: "task-1"}
+
+func binding(agent string, at time.Time) domain.A2ABinding {
+	return domain.A2ABinding{Ref: task, Agent: agent, Session: "s-" + agent, Created: at, ExpiresAt: at.Add(time.Hour)}
+}
+
+// B227: replicas share A2A bindings. Identities that bind one task at once
+// through two replicas get one owner, and each replica sees it.
+func TestA2ABindingsShared(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	stores := []*A2ABindings{a2aReplica(t, bucket, Keys{Current: key1}, 0), a2aReplica(t, bucket, Keys{Current: key1}, 0)}
+	const callers = 8
+	owners := make([]string, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Go(func() {
+			got, err := stores[i%2].Bind(ctx, binding(fmt.Sprintf("spiffe://x/%d", i), t0), t0, ports.A2ABindingLimits{})
+			if err != nil {
+				t.Error(err)
+			}
+			owners[i] = got.Agent
+		})
+	}
+	wg.Wait()
+	for i, o := range owners {
+		if o != owners[0] {
+			t.Fatalf("caller %d sees owner %q, caller 0 %q", i, o, owners[0])
+		}
+	}
+	for i, s := range stores {
+		if b, ok, err := s.Get(ctx, task, t0.Add(time.Minute)); err != nil || !ok || b.Agent != owners[0] || b.Session != "s-"+owners[0] {
+			t.Fatalf("replica %d: %+v %v %v", i, b, ok, err)
+		}
+	}
 }
 
 func vh(i int) domain.ValueHash { return domain.ValueHash{byte(i >> 8), byte(i), 0xAA} }
@@ -244,6 +303,24 @@ func TestMissingRecordFailsClosed(t *testing.T) {
 			t.Fatalf("Create over a lost plan: %v", err)
 		}
 	})
+	t.Run("a lost A2A binding", func(t *testing.T) {
+		bucket := freshBucket()
+		a := a2aReplica(t, bucket, Keys{Current: key1}, 0)
+		if _, err := a.Bind(ctx, binding("alice", t0), t0, ports.A2ABindingLimits{}); err != nil {
+			t.Fatal(err)
+		}
+		bk, _ := a2aKey(key1, task)
+		if err := rawKV(t, bucket+"-a2a").Delete(ctx, bk); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := a.Get(ctx, task, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("Get of a lost binding: %v", err)
+		}
+		// Another identity cannot take the task in its place.
+		if _, err := a.Bind(ctx, binding("mallory", t0.Add(time.Minute)), t0.Add(time.Minute), ports.A2ABindingLimits{}); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("Bind over a lost binding: %v", err)
+		}
+	})
 }
 
 // During a key rotation, state written under the previous key is still
@@ -281,35 +358,70 @@ func TestKeyRotation(t *testing.T) {
 	}
 }
 
-// SEC-08: the bucket holds no agent or session id and no core hash.
+// A binding under the previous key holds its task during the grace window,
+// and its owner's use moves it to the current key.
+func TestA2AKeyRotation(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	before := a2aReplica(t, bucket, Keys{Current: key1}, 0)
+	during := a2aReplica(t, bucket, Keys{Current: key2, Previous: key1}, 0)
+	after := a2aReplica(t, bucket, Keys{Current: key2}, 0)
+	if _, err := before.Bind(ctx, binding("alice", t0), t0, ports.A2ABindingLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	at := t0.Add(time.Minute)
+	if got, err := during.Bind(ctx, binding("mallory", at), at, ports.A2ABindingLimits{}); err != nil || got.Agent != "alice" {
+		t.Fatalf("a binding under the previous key must hold the task: %+v %v", got, err)
+	}
+	if _, ok, _ := after.Get(ctx, task, at); ok {
+		t.Fatal("after the grace window only the current key counts")
+	}
+	got, err := during.Bind(ctx, binding("alice", at), at, ports.A2ABindingLimits{})
+	if err != nil || got.Agent != "alice" || got.Session != "s-alice" || !got.Created.Equal(t0) || !got.ExpiresAt.Equal(at.Add(time.Hour)) {
+		t.Fatalf("the owner's use: %+v %v", got, err)
+	}
+	if b, ok, err := after.Get(ctx, task, at); err != nil || !ok || b.Agent != "alice" || !b.Created.Equal(t0) {
+		t.Fatalf("the owner's use must move the binding to the current key: %+v %v %v", b, ok, err)
+	}
+}
+
+// SEC-08: the buckets hold no agent or session id, no A2A id and no core
+// hash.
 func TestStoredDataIsKeyed(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
-	s := replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	s := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL})
 	core := vh(7)
 	if err := s.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{core}}, t0, 30*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	kv := rawKV(t, bucket)
-	lister, err := kv.ListKeys(ctx)
-	if err != nil {
+	b := domain.A2ABinding{Ref: task, Agent: sess.Agent, Session: sess.Session, Created: t0, ExpiresAt: t0.Add(time.Hour)}
+	if _, err := s.A2A.Bind(ctx, b, t0, ports.A2ABindingLimits{}); err != nil {
 		t.Fatal(err)
 	}
-	n := 0
-	for k := range lister.Keys() {
-		n++
-		e, err := kv.Get(ctx, k)
+	// label set, session index, agent key; binding, owner index, shard
+	for name, want := range map[string]int{bucket: 3, bucket + "-a2a": 3} {
+		kv := rawKV(t, name)
+		lister, err := kv.ListKeys(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range [][]byte{[]byte("spiffe://x/a"), []byte("s1"), core[:3]} {
-			if bytes.Contains([]byte(k), secret) || bytes.Contains(e.Value(), secret) {
-				t.Fatalf("key %s holds %q", k, secret)
+		n := 0
+		for k := range lister.Keys() {
+			n++
+			e, err := kv.Get(ctx, k)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, secret := range [][]byte{[]byte("spiffe://x/a"), []byte("s1"), []byte(task.ID), core[:3]} {
+				if bytes.Contains([]byte(k), secret) || bytes.Contains(e.Value(), secret) {
+					t.Fatalf("%s: key %s holds %q", name, k, secret)
+				}
 			}
 		}
-	}
-	if n != 3 { // label set, session index, agent key
-		t.Fatalf("want 3 keys, got %d", n)
+		if n != want {
+			t.Fatalf("%s: want %d keys, got %d", name, want, n)
+		}
 	}
 }
 
@@ -318,12 +430,12 @@ func TestStoredDataIsKeyed(t *testing.T) {
 func TestBucketConfig(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
-	replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL})
 	js, err := natsjs.New(connect(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, ttl := range map[string]time.Duration{bucket: 30 * time.Minute, bucket + "-plans": 8 * time.Hour} {
+	for name, ttl := range map[string]time.Duration{bucket: 30 * time.Minute, bucket + "-plans": 8 * time.Hour, bucket + "-a2a": a2aTTL} {
 		st, err := js.Stream(ctx, "KV_"+name)
 		if err != nil {
 			t.Fatal(err)
@@ -335,6 +447,14 @@ func TestBucketConfig(t *testing.T) {
 	}
 	// Attaching again (another replica, a restart) keeps the bucket.
 	replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
+	// Without an A2A TTL there is no A2A bucket.
+	other := freshBucket()
+	if s := replica(t, other, Keys{Current: key1}, 0, 0, 0); s.A2A != nil {
+		t.Fatal("an A2A store without an A2A TTL")
+	}
+	if _, err := js.Stream(ctx, "KV_"+other+"-a2a"); !errors.Is(err, natsjs.ErrStreamNotFound) {
+		t.Fatalf("an A2A bucket without an A2A TTL: %v", err)
+	}
 }
 
 func TestRecordTTLPastTheBucket(t *testing.T) {

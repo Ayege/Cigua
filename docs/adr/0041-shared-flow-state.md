@@ -94,6 +94,8 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
    falls by 62% (one replica) and 81% (three replicas), so memory stays the
    default (B302).
 
-Not built: A2A bindings and reasoning items stay per replica (B227), and so
-do session features (B24). A two-replica e2e test against a NATS cluster is
+A2A bindings joined the store on 2026-12-10 in a third bucket,
+`<bucket>-a2a` ([ADR-0048 amendment](0048-a2a-ids-bound-to-identity.md#amendment-2026-12-10-scoped-listtasks-a-shared-store-declared-delegation-b227),
+B227). Not built: reasoning items stay per replica (B227), and so do
+session features (B24). A two-replica e2e test against a NATS cluster is
 B301.
