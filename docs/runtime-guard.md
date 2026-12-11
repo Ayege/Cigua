@@ -93,7 +93,11 @@ Rules that hold for every format:
   400 (B59): Go's `json.Decoder` (gin, Ollama) and Jackson read the first
   value and ignore the rest, Python's `json` reads `NaN`, so such a body
   has fields (tool results, provider-run tools, reasoning items) that plain
-  text would not show the guard. JSON lines (every line one JSON value) are
+  text would not show the guard. So is a request in UTF-16 or UTF-32
+  (told by a byte order mark or NUL bytes among the first four, as Python's
+  `json.loads` and Jackson tell it) whose text starts like JSON; UTF-16 or
+  UTF-32 text that does not, and such a form value, file or base64
+  payload, is inspected decoded (B361). JSON lines (every line one JSON value) are
   the exception: each line is read as a JSON request, as a reader that
   takes only the first line or every line sees it, and the raw text is
   inspected too. Nothing can be written back into them, so a redaction

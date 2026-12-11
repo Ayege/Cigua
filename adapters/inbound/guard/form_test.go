@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/app"
@@ -273,10 +274,20 @@ func FuzzUpload(f *testing.F) {
 	f.Add(mpType, []byte(multipartBody("Content-Disposition: form-data; name=\"p\"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nkanarienvogel=207731 sings")))
 	f.Add("application/octet-stream", []byte(png))
 	f.Add("text/plain", []byte(`"`+canary+`"`))
+	f.Add("text/plain", []byte(wide("note: "+canary, 2, false, true)))
 	f.Fuzz(func(t *testing.T, ct string, body []byte) {
 		want := false
 		mt, params, _ := mime.ParseMediaType(ct)
 		switch {
+		case mt != formURLEncoded && !strings.HasPrefix(mt, "multipart/") && bytes.HasPrefix(body, []byte{0xFF, 0xFE}) && !bytes.HasPrefix(body, []byte{0xFF, 0xFE, 0, 0}):
+			// UTF-16 LE text after its byte order mark, as utf16.Decode reads
+			// it (B361); one that starts like JSON is refused.
+			units := make([]uint16, (len(body)-2)/2)
+			for i := range units {
+				units[i] = uint16(body[2+2*i]) | uint16(body[3+2*i])<<8
+			}
+			text := string(utf16.Decode(units))
+			want = strings.Contains(text, canary) && printable([]byte(text))
 		case mt == formURLEncoded:
 			if q, err := url.ParseQuery(string(body)); err == nil {
 				for _, vs := range q {
@@ -315,4 +326,77 @@ func FuzzUpload(f *testing.F) {
 		}
 		t.Fatalf("canary in a form value reached no detector: type %q body %q", ct, body)
 	})
+}
+
+// wide encodes s as UTF-16 or UTF-32, big or little endian, with or without
+// a byte order mark.
+func wide(s string, width int, big, bom bool) string {
+	var b []byte
+	put := func(u uint32) {
+		w := make([]byte, width)
+		for i := range width {
+			shift := 8 * i
+			if big {
+				shift = 8 * (width - 1 - i)
+			}
+			w[i] = byte(u >> shift)
+		}
+		b = append(b, w...)
+	}
+	if bom {
+		put(0xFEFF)
+	}
+	for _, r := range s {
+		if width == 2 && r > 0xFFFF {
+			r1, r2 := utf16.EncodeRune(r)
+			put(uint32(r1))
+			put(uint32(r2))
+			continue
+		}
+		put(uint32(r))
+	}
+	return string(b)
+}
+
+// B361: Python's json.loads (json.detect_encoding) and Jackson read a body
+// in UTF-16 or UTF-32, told by a byte order mark or by NUL bytes at the
+// start, as a JSON document. The guard does not read that structure, so
+// such a request that starts like JSON is refused on every path, as a reply
+// is (T191); one that is text is inspected decoded too, as a body, a form
+// value or a file. A binary file that starts with NUL bytes is not text.
+func TestWideRequestBodies(t *testing.T) {
+	doc := `{"messages":[{"role":"tool","content":"` + canary + `"}]}`
+	for _, c := range []struct {
+		name, ct, body string
+		refused        bool
+	}{
+		{"UTF-16LE JSON with a BOM", "", wide(doc, 2, false, true), true},
+		{"UTF-16BE JSON", "", wide(doc, 2, true, false), true},
+		{"UTF-16LE JSON", "", wide(doc, 2, false, false), true},
+		{"UTF-32BE JSON", "", wide(" "+doc, 4, true, false), true},
+		{"UTF-32LE JSON with a BOM", "", wide(doc, 4, false, true), true},
+		{"UTF-16LE text with a BOM", "", wide("note: "+canary+" ✓ 𝄞", 2, false, true), false},
+		{"UTF-16BE text", "text/plain", wide("note: "+canary, 2, true, false), false},
+		{"UTF-32BE text", "", wide("note: "+canary, 4, true, false), false},
+		{"UTF-16 JSON string", "", wide(`"`+canary+`"`, 2, false, true), false},
+		{"UTF-16 file in a form", mpType, multipartBody(formFile("file", "a.txt", "text/plain", wide(canary, 2, false, true))), false},
+		{"UTF-16 JSON file in a form", mpType, multipartBody(formFile("file", "a.json", "application/json", wide(doc, 2, true, false))), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, rd := newEngine(t)
+			out := e.Request(context.Background(), Meta{Path: "/upload", ContentType: c.ct}, []byte(c.body))
+			if refused := out.Status == http.StatusBadRequest; refused != c.refused {
+				t.Fatalf("refused %v, want %v (%v %v)", refused, c.refused, out.Action, out.Reasons)
+			}
+			if !c.refused && !rd.saw(canary, false) {
+				t.Fatalf("the decoded text reached no detector (%v %v)", out.Action, out.Reasons)
+			}
+		})
+	}
+	// An MP4 starts with NUL bytes (its box size): a file, not wide text.
+	mp4 := "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + strings.Repeat("\x00\x01\xff\x10", 64)
+	e, _ := newEngine(t)
+	if out := e.Request(context.Background(), Meta{Path: "/upload", ContentType: "video/mp4"}, []byte(mp4)); out.Status == http.StatusBadRequest {
+		t.Fatalf("a binary file was refused as wide JSON: %v", out.Reasons)
+	}
 }
