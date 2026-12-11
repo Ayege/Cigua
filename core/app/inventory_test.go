@@ -172,3 +172,35 @@ func TestDiscoverAssetsMergeKeepsDigestAndFirstSeen(t *testing.T) {
 		t.Fatalf("%v %+v", err, rep.Assets)
 	}
 }
+
+// B273: a report about Kubernetes objects joins posture only for the
+// objects the inventory found: a finding whose location is an asset's takes
+// the asset's kind, name and asset_id (of several assets at one location,
+// the first), and the others are counted and left out. The findings passed
+// in are not changed.
+func TestFindingsOnAssets(t *testing.T) {
+	chat := domain.Asset{ID: "endpoint-1", Kind: domain.AssetEndpoint, Name: "chat", Location: "team-a/deployment/chat"}
+	agent := domain.Asset{ID: "agent-1", Kind: domain.AssetAgent, Name: "chat-agent", Location: "team-a/deployment/chat"}
+	model := domain.Asset{ID: "model-1", Kind: domain.AssetModel, Name: "gemma", Location: "team-a/model/gemma"}
+	f := func(loc string) domain.Finding {
+		return domain.Finding{Title: "C-0017", Resource: domain.Resource{Kind: "Deployment", Name: "x", Location: loc}, Attributes: map[string]string{"rule_id": "C-0017"}}
+	}
+	in := []domain.Finding{f("team-a/deployment/chat"), f("web/deployment/shop"), f("team-a/model/gemma"), f("")}
+	got, dropped := FindingsOnAssets(in, []domain.Asset{chat, agent, model})
+	if dropped != 2 || len(got) != 2 {
+		t.Fatalf("kept %+v, dropped %d", got, dropped)
+	}
+	for i, a := range []domain.Asset{chat, model} {
+		r := got[i].Resource
+		if r.Kind != string(a.Kind) || r.Name != a.Name || r.Location != a.Location ||
+			!maps.Equal(got[i].Attributes, map[string]string{"rule_id": "C-0017", "asset_id": a.ID}) {
+			t.Errorf("finding %d: %+v %v, want on %+v", i, r, got[i].Attributes, a)
+		}
+	}
+	if in[0].Resource.Kind != "Deployment" || len(in[0].Attributes) != 1 {
+		t.Errorf("input changed: %+v", in[0])
+	}
+	if got, dropped := FindingsOnAssets(in, nil); len(got) != 0 || dropped != 4 {
+		t.Errorf("no assets: %+v %d", got, dropped)
+	}
+}

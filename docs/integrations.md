@@ -406,6 +406,13 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
 
 The import writes findings out only; it does not store or publish them.
 
+`cigua import kubescape report.json` reads a Kubescape JSON report the same
+way (one finding per failed control, `CG-EXT-001`, source
+`import/kubescape`, the control id in `rule_id`), and `cigua posture
+--kubescape` adds those on the AI workloads Cigua inventoried to the posture
+findings ([inventory and posture](inventory-posture.md#kubernetes-hardening-kubescape-reports-off-by-default),
+ADR-0073, B273).
+
 ## Cloud guardrail APIs (optional, Tier D)
 
 `plugins/cloud-guardrails` asks AWS Bedrock Guardrails, Azure AI Content

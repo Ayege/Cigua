@@ -9,6 +9,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/present/kubescape"
 	"github.com/ayege/cigua/adapters/present/sarif"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -22,6 +23,8 @@ func importCommands() []cli.Command {
 	return []cli.Command{
 		{Name: "import sarif", Summary: "read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps)",
 			Run: runImport(sarif.Importer{})},
+		{Name: "import kubescape", Summary: "read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073)",
+			Run: runImport(kubescape.Importer{})},
 	}
 }
 
@@ -48,15 +51,10 @@ func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []stri
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
-		uc := &app.ImportFindings{Importer: imp, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}
-		var findings []domain.Finding
-		for _, name := range files {
-			got, err := importFile(ctx, uc, name)
-			if err != nil {
-				fmt.Fprintf(env.Err, "%s: %v\n", name, err)
-				return 2
-			}
-			findings = append(findings, got...)
+		findings, err := importReports(ctx, env, imp, files)
+		if err != nil {
+			fmt.Fprintln(env.Err, err)
+			return 2
 		}
 		if err := cli.WriteFindings(env, *format, *output, findings); err != nil {
 			fmt.Fprintln(env.Err, err)
@@ -68,6 +66,20 @@ func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []stri
 		}
 		return 0
 	}
+}
+
+// importReports reads every file with imp, through app.ImportFindings.
+func importReports(ctx context.Context, env *cli.Env, imp ports.FindingImporter, files []string) ([]domain.Finding, error) {
+	uc := &app.ImportFindings{Importer: imp, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	var findings []domain.Finding
+	for _, name := range files {
+		got, err := importFile(ctx, uc, name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		findings = append(findings, got...)
+	}
+	return findings, nil
 }
 
 func importFile(ctx context.Context, uc *app.ImportFindings, name string) ([]domain.Finding, error) {

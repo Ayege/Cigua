@@ -420,7 +420,7 @@ func runComplianceCards(ctx context.Context, env *cli.Env, args []string) int {
 			Components: c.components, Scorecards: c.scores, RedTeam: c.redteams, Generated: now, Disclaimer: domain.ComplianceDisclaimer}
 		id := a.ToAsset().ID
 		for _, f := range c.posture {
-			if f.Attributes["asset_id"] == id {
+			if f.Attributes[app.AttrAssetID] == id {
 				card.Posture = append(card.Posture, string(f.DetectionID)+" "+f.Message)
 			}
 		}

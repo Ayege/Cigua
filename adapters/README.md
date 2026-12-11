@@ -71,6 +71,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 - `present/`: OCSF, SARIF (render, and read other tools' logs as
   `ports.FindingImporter` for `cigua import sarif`, B282), CycloneDX
   (render, and `Parse` for the AI-BOMs `inventory.AIBOM` reads, B272),
+  Kubescape (reads its JSON reports, `ports.FindingImporter` for
+  `cigua import kubescape` and `cigua posture --kubescape`, B273,
+  ADR-0073),
   PolicyReport, OSCAL (render and read), CLI table/JSON.
 
 Starts in Phase 1 (presenters, plugin runtime).

@@ -91,6 +91,33 @@ use. Not covered, because Custodian has no resource type: Vertex AI Agent
 Engine and Vector Search index endpoints. The Custodian output directory is
 read as untrusted input (size bounds, regular files only, sanitized values).
 
+### Kubernetes hardening: Kubescape reports (off by default)
+
+[Kubescape](https://kubescape.io) (CNCF Incubating,
+[ADR-0073](adr/0073-kubescape-posture-reports.md)) checks workloads against
+the NSA/CISA, MITRE and CIS controls. Run it yourself, then give Cigua the
+JSON report; Cigua neither runs nor bundles it (B273):
+
+```sh
+kubescape scan --format json --output report.json
+cigua posture --cluster --kubescape report.json   # its findings on the AI workloads Cigua found
+cigua import kubescape report.json                # every failed control
+```
+
+Each control that failed on an object is a finding: `CG-EXT-001`, source
+`import/kubescape`, the control id as `rule_id` and at the start of the title
+(`C-0017 Immutable container filesystem`), Kubescape's severity, and a
+message naming the paths and the fix Kubescape gives. Passed, skipped and
+excepted controls are left out, and no value from the scanned objects is
+copied. `posture` keeps the findings on objects the inventory holds (the
+object's `namespace/kind/name` is an asset's location), attaches them to
+that asset, and adds them to the table, the PolicyReports and `--fail-on`;
+it prints how many it left out. Without `--cluster` (or k8s-aibom BOMs) the
+inventory holds no Kubernetes objects and every Kubescape finding is left
+out. The report is read as untrusted input (128 MiB, 100,000 failed
+controls, refused whole otherwise; T257). Kubescape's SARIF is no
+substitute: it holds no findings for a cluster scan.
+
 ## Threat intel (CG-POS-012 / 013)
 
 Cigua checks the packages your agents and assistants actually run against
