@@ -78,7 +78,14 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
    HMAC-SHA256 under the key in `current`. The core hashes without a key of
    its own, and the store keys every hash, so rotation is the store's
    concern. Lookups read under `previous` too. A record that verifies under
-   neither key fails closed.
+   neither key fails closed. A key is its file's bytes without the ASCII
+   white space around them (space, tab, LF, VT, FF, CR), the rule of the
+   session keys (ADR-0044, B483), kept once in `internal/keyfile`; other
+   white space, such as U+00A0 or U+0085, is part of the key. Until B512
+   the store dropped Unicode white space too, which could shorten a key of
+   raw bytes ending in one of those encodings; such a key is a different
+   key after the upgrade, so rotate it through `previous`
+   ([key rotation](../operations.md#key-rotation)).
 5. **Write counter (amendment 3).** Each record carries its count of writes,
    and each replica remembers, per key, the count it last wrote or read
    while the record was live. A record that is gone, or holds fewer writes,

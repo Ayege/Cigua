@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -499,6 +500,35 @@ func TestLoadKeys(t *testing.T) {
 	write("previous", bytes.Repeat([]byte("p"), 40))
 	if k, err := LoadKeys(dir); err != nil || len(k.Previous) != 40 || len(k.all()) != 2 {
 		t.Fatalf("%v %v", k, err)
+	}
+}
+
+// B512: a key file loses only the ASCII white space around it, as a session
+// key file does (B483). Other white space, such as U+00A0 or U+0085, is key
+// material, so a key never comes out shorter than its bytes.
+func TestLoadKeysTrimsASCIIWhiteSpaceOnly(t *testing.T) {
+	k32 := bytes.Repeat([]byte("k"), 32)
+	for _, tc := range []struct {
+		name string
+		file []byte
+		want []byte
+	}{
+		{"trailing newline", append(slices.Clone(k32), '\n'), k32},
+		{"ASCII white space", append([]byte(" \t\r\n\v\f"), append(slices.Clone(k32), " \r\n"...)...), k32},
+		{"no-break space kept", append([]byte("\u00a0"), append(slices.Clone(k32), "\u00a0"...)...),
+			append([]byte("\u00a0"), append(slices.Clone(k32), "\u00a0"...)...)},
+		{"next line kept", append(slices.Clone(k32), "\u0085\n"...), append(slices.Clone(k32), "\u0085"...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "current"), tc.file, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			k, err := LoadKeys(dir)
+			if err != nil || !bytes.Equal(k.Current, tc.want) {
+				t.Fatalf("key %q %v, want %q", k.Current, err, tc.want)
+			}
+		})
 	}
 }
 

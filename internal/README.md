@@ -9,6 +9,7 @@ not import it: `hack/arch-lint` allows `core/` to import only `core/`.
 | `wiring` | Shared composition root for `cmd/cigua`, `cmd/cigua-guard`, `cmd/cigua-operator` and `cmd/cigua-worker`: builds the guard, policy, alerts and session keys from configuration | everything except `cmd/` |
 | `commalist` | `Split` for comma-separated flag, environment and query values: trims spaces and drops empty entries | standard library only |
 | `atomicfile` | `Write` and `Create`/`Replace`: replace a file through a synced temporary file beside it (mode 0600, created directory 0750) and a rename, so a reader or a restart sees the old file or the new one. The file stores (`store`, `feedbackfile`, `intel`, `findingstore`) all use it (B479) | standard library only |
+| `keyfile` | `Trim`: the ASCII white space dropped around a key read from a file (space, tab, LF, VT, FF, CR; other white space is key material), for the guard's session keys and the JetStream flow store's HMAC keys (B483, B512) | standard library only |
 
 Add a helper here only when two or more packages need it and the standard
 library has no equivalent (`cmp.Or`, `slices.Contains`, `strings.Cut`). A
