@@ -32,7 +32,7 @@ type AIAssets struct {
 var _ ports.AssetStore = (*AIAssets)(nil)
 
 // Replace implements ports.AssetStore.
-func (s *AIAssets) Replace(ctx context.Context, assets []domain.Asset) ([]domain.Asset, error) {
+func (s *AIAssets) Replace(ctx context.Context, assets []domain.Asset, complete bool) ([]domain.Asset, error) {
 	out := make([]domain.Asset, len(assets))
 	keep := map[client.ObjectKey]bool{}
 	for i, a := range assets {
@@ -64,6 +64,9 @@ func (s *AIAssets) Replace(ctx context.Context, assets []domain.Asset) ([]domain
 				return nil, err
 			}
 		}
+	}
+	if !complete {
+		return out, nil
 	}
 	// Remove the assets that vanished.
 	var all v1alpha1.AIAssetList

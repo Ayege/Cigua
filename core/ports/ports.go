@@ -126,12 +126,14 @@ type FindingImporter interface {
 // AssetStore keeps the discovered inventory; in the cluster, the operator's
 // AIAsset resources (B214).
 type AssetStore interface {
-	// Replace makes assets the stored inventory: it adds or updates each one
-	// and removes the stored assets that are not among them. It returns the
+	// Replace adds or updates each of assets and, when complete is set,
+	// removes the stored assets that are not among them. app.DiscoverAssets
+	// sets complete only when every source answered: a source that failed
+	// found nothing, which does not mean its assets are gone. It returns the
 	// assets as stored, in the same order, with what people record on a
 	// stored asset (its register) merged into the properties, so posture
 	// sees it (CG-POS-017).
-	Replace(ctx context.Context, assets []domain.Asset) ([]domain.Asset, error)
+	Replace(ctx context.Context, assets []domain.Asset, complete bool) ([]domain.Asset, error)
 }
 
 // InventorySource discovers assets (Kubernetes, cloud, filesystem, traffic).

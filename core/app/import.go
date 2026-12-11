@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"maps"
@@ -54,7 +55,7 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 		f.Attributes["rule_id"] = x.RuleID
 		out = append(out, enrichFinding(uc.Catalog, uc.IDs, f, f.Source, now).Capped())
 	}
-	slices.SortStableFunc(out, func(a, b domain.Finding) int { return int(b.Severity) - int(a.Severity) })
+	slices.SortStableFunc(out, func(a, b domain.Finding) int { return cmp.Compare(b.Severity, a.Severity) })
 	return out, nil
 }
 

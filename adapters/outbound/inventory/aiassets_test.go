@@ -11,15 +11,13 @@ import (
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
-	"github.com/ayege/cigua/core/ports"
 )
-
-var _ ports.AssetStore = (*AIAssets)(nil)
 
 // B214: the AIAsset store mirrors the inventory as AIAsset resources. It
 // creates and updates them, keeps the register people wrote and returns it
 // in the properties (CG-POS-017), removes the managed assets that vanished
-// and leaves AIAssets it does not manage alone.
+// (only from a complete inventory) and leaves AIAssets it does not manage
+// alone.
 func TestAIAssetsReplace(t *testing.T) {
 	s := runtime.NewScheme()
 	if err := v1alpha1.AddToScheme(s); err != nil {
@@ -36,7 +34,7 @@ func TestAIAssetsReplace(t *testing.T) {
 			Properties: map[string]string{"namespace": "ai", "exposure": "public"}},
 		{ID: "model-ba9876543210", Kind: domain.AssetModel, Name: "Llama 3", Location: "s3://models/llama"},
 	}
-	got, err := store.Replace(ctx, assets)
+	got, err := store.Replace(ctx, assets, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +56,14 @@ func TestAIAssetsReplace(t *testing.T) {
 	if err := c.Update(ctx, &vllm); err != nil {
 		t.Fatal(err)
 	}
-	got, err = store.Replace(ctx, assets[:1])
+	// An incomplete inventory (a source failed) removes nothing.
+	if _, err := store.Replace(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "cigua-system", Name: "model-llama-3-543210"}, &model); err != nil {
+		t.Fatalf("an incomplete inventory removed an AIAsset: %v", err)
+	}
+	got, err = store.Replace(ctx, assets[:1], true)
 	if err != nil {
 		t.Fatal(err)
 	}

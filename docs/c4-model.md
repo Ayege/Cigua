@@ -636,6 +636,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `PolicyDecider` | `InspectContent`, `DecideToolCall`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `EvaluatePosture`, `GateBench` | `opa.Decider` (OPA library, embedded bundle) | — |
 | `FindingPublisher` | `InspectContent`, `ScanArtifact`, `RunCampaign`, `EvaluatePosture` | `events.CloudEvents`; `findingstore.Store` | `K_SINK`; local disk |
 | `DecisionPublisher` | `DecisionLog` | `events.CloudEvents`; `findingstore.Store` | `K_SINK`; local disk |
+| `FindingImporter` | `ImportFindings` (`cigua import sarif`) | `sarif.Importer` (B282) | Other tools' SARIF 2.1.0 logs |
 | `FindingStore`, `DecisionStore` (`RecordStore[T]`) | `Alerts`, query API | `findingstore.Collection[T]` | JSON Lines segments |
 | `SuppressionStore` | `Suppressions` | `store.Suppressions` | `suppressions.json` |
 | `AlertNotifier` | `Alerts` | `events.AlertChannels` | Alert channels |
@@ -652,7 +653,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `AttestationSigner` | `AdmitArtifact`, `AuditTrail` checkpoints, `cigua sign`, `cigua attest` | `attest.Signer` | — |
 | `ArtifactFetcher` | `cigua scan` of remote models | `registries` | OCI, Hugging Face, MLflow, Kubeflow, https |
 | `InventorySource` | `DiscoverAssets` | `inventory.Kubernetes` (operator); `inventory.Filesystem`, `inventory.Custodian`, `inventory.OTLP` (CLI) | Kubernetes API; source trees; Custodian output; OBI spans |
-| `AssetStore` | `DiscoverAssets` | None wired (backlog B214) | — |
+| `AssetStore` | `DiscoverAssets` | `inventory.AIAssets` (operator; removes no AIAsset in a run in which a source failed, B214) | `AIAsset` CRs |
 | `TrustStore` | `TrustSkill` | `store.FileTrust` | Local file |
 | `ScorecardStore` | `RunBench`, `QualityIndex`, console | `store.Scorecards` | Scorecard files |
 | `AdvisorySource` | `SyncIntel` | `intel.OSV` | OSV.dev |
@@ -1598,8 +1599,9 @@ query or approver keys).
 **Known gaps** found while building this model, logged in the
 [backlog](backlog.md#c4-model-review-2026-12-07):
 
-- B214: `ports.AssetStore` has no adapter. The operator's `InventoryLoop`
-  writes `AIAsset` CRs itself.
+- B214 (closed): `inventory.AIAssets` is the `ports.AssetStore`, and the
+  operator's `InventoryLoop` keeps the `AIAsset` CRs through
+  `app.DiscoverAssets`.
 - B216: the chart has no value for the guard's `-audit-log`, so approvals,
   grants and quarantines changed in a cluster are not in the tamper-evident
   log by default.

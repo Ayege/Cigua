@@ -384,8 +384,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if dir := ScorecardDir(o.ScorecardDir); dir != "" {
 		cards, _ = (store.Scorecards{Dir: dir}).List(ctx) // unreadable: nothing is measured
 	}
+	targets := catalog.Targets()
 	if len(cards) > 0 {
-		qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {
+		qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: func(name string) string {
 			for _, r := range runner.Detectors() {
 				if r.Name == name {
 					return r.Version
@@ -399,7 +400,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// reload, against the detectors that run and their scorecards (B260).
 	selectDetectors := func(p domain.Profile) domain.Profile {
 		return app.SelectDetectors(app.CoverageInput{Catalog: cat, Profile: p, Sources: app.DetectorSources(runner.Detectors()),
-			Scorecards: cards, Targets: catalog.Targets()})
+			Scorecards: cards, Targets: targets})
 	}
 	sn.selectDetectors(selectDetectors)
 	pubs, err := publishers(o, cat)

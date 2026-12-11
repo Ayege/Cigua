@@ -114,15 +114,17 @@ type Assets struct {
 	byID map[string]domain.Asset
 }
 
-func (a *Assets) Replace(_ context.Context, as []domain.Asset) ([]domain.Asset, error) {
+func (a *Assets) Replace(_ context.Context, as []domain.Asset, complete bool) ([]domain.Asset, error) {
 	if a.Err != nil {
 		return nil, a.Err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.byID = make(map[string]domain.Asset, len(as))
+	if complete {
+		clear(a.byID)
+	}
 	for _, x := range as {
-		a.byID[x.ID] = x
+		put(&a.byID, x.ID, x)
 	}
 	return slices.Clone(as), nil
 }

@@ -3,6 +3,7 @@ package k8s
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
@@ -317,13 +319,16 @@ func TestInventoryLoop(t *testing.T) {
 }
 
 // The register is written by people: an inventory run keeps it and posture
-// sees it (Phase 20.4, CG-POS-017).
+// sees it (Phase 20.4, CG-POS-017). A run in which the source fails finds
+// nothing, and removes neither the AIAsset nor its register (B214).
 func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 	s := scheme(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()
 	var seen map[string]any
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RulePosture: func(in map[string]any) domain.Decision {
-		seen = in["assets"].([]any)[0].(map[string]any)["properties"].(map[string]any)
+		if as, _ := in["assets"].([]any); len(as) > 0 {
+			seen = as[0].(map[string]any)["properties"].(map[string]any)
+		}
 		return domain.Decision{Extra: map[string]any{"violations": []any{}}}
 	}}}
 	cat, _ := domain.NewCatalog(nil)
@@ -350,6 +355,14 @@ func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 	}
 	if seen["risk_tier"] != "high" || seen["owner"] != "ml-team" {
 		t.Fatalf("posture did not see the register: %v", seen)
+	}
+	l.Discover.Sources = []ports.InventorySource{fakes.Source{N: "kubernetes", Err: errors.New("list deployments: forbidden")}}
+	if err := l.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cur = v1alpha1.AIAsset{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: a.Namespace, Name: a.Name}, &cur); err != nil || cur.Spec.Register == nil {
+		t.Fatalf("a failed source removed the AIAsset or its register: %v, %+v", err, cur.Spec)
 	}
 }
 

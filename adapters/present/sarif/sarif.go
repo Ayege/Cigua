@@ -3,9 +3,10 @@
 package sarif
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -13,82 +14,140 @@ import (
 
 const schema = "https://json.schemastore.org/sarif-2.1.0.json"
 
+// The SARIF 2.1.0 objects Cigua uses: Render writes them and Importer reads
+// other tools' logs into them. Only what a finding needs is modelled; the
+// fields Render does not set are left out of its output.
+type (
+	logFile struct {
+		Schema  string `json:"$schema,omitempty"`
+		Version string `json:"version"`
+		Runs    []run  `json:"runs"`
+	}
+	run struct {
+		Tool      tool       `json:"tool"`
+		Artifacts []artifact `json:"artifacts,omitempty"`
+		Results   []result   `json:"results"`
+	}
+	tool struct {
+		Driver     component   `json:"driver"`
+		Extensions []component `json:"extensions,omitempty"`
+	}
+	artifact struct {
+		Location artifactLocation `json:"location"`
+	}
+	component struct {
+		Name           string `json:"name"`
+		Version        string `json:"version"`
+		InformationURI string `json:"informationUri,omitempty"`
+		Rules          []rule `json:"rules"`
+	}
+	rule struct {
+		ID                   string     `json:"id"`
+		Name                 string     `json:"name,omitempty"`
+		ShortDescription     message    `json:"shortDescription,omitzero"`
+		FullDescription      message    `json:"fullDescription,omitzero"`
+		HelpURI              string     `json:"helpUri,omitempty"`
+		DefaultConfiguration ruleConfig `json:"defaultConfiguration,omitzero"`
+		Properties           properties `json:"properties,omitzero"`
+	}
+	ruleConfig struct {
+		Level string `json:"level,omitempty"`
+	}
+	result struct {
+		RuleID              *string           `json:"ruleId,omitempty"`
+		RuleIndex           *int              `json:"ruleIndex,omitempty"`
+		Rule                *ruleReference    `json:"rule,omitempty"`
+		Kind                string            `json:"kind,omitempty"`
+		Level               string            `json:"level,omitempty"`
+		Message             message           `json:"message"`
+		Locations           []location        `json:"locations,omitempty"`
+		PartialFingerprints map[string]string `json:"partialFingerprints,omitempty"`
+		Suppressions        []suppression     `json:"suppressions,omitempty"`
+		BaselineState       string            `json:"baselineState,omitempty"`
+		Properties          properties        `json:"properties,omitzero"`
+	}
+	// ruleReference names a result's rule by id or index, in the driver or
+	// in the tool extension its toolComponent names.
+	ruleReference struct {
+		ID            string `json:"id,omitempty"`
+		Index         *int   `json:"index,omitempty"`
+		ToolComponent *struct {
+			Index *int `json:"index,omitempty"`
+		} `json:"toolComponent,omitempty"`
+	}
+	suppression struct {
+		Status string `json:"status,omitempty"`
+	}
+	message struct {
+		Text string `json:"text"`
+	}
+	location struct {
+		PhysicalLocation physicalLocation `json:"physicalLocation"`
+	}
+	physicalLocation struct {
+		ArtifactLocation artifactLocation `json:"artifactLocation"`
+		Region           region           `json:"region,omitzero"`
+	}
+	region struct {
+		StartLine int `json:"startLine"`
+	}
+	artifactLocation struct {
+		URI   string `json:"uri"`
+		Index *int   `json:"index,omitempty"`
+	}
+	// properties is a property bag: tags, Cigua's own severity and source,
+	// and GitHub's security-severity (a number written as a string).
+	properties struct {
+		Tags             []string `json:"tags,omitempty"`
+		Severity         string   `json:"severity,omitempty"`
+		SecuritySeverity any      `json:"security-severity,omitempty"`
+		Source           string   `json:"source,omitempty"`
+	}
+)
+
 // Render produces a SARIF log for findings.
 func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byte, error) {
-	ruleIdx := map[string]int{}
-	var rules []any
-	var results []any
-	ids := make([]string, 0)
-	seen := map[string]bool{}
+	ids := make([]string, 0, len(fs))
 	for _, f := range fs {
-		if !seen[string(f.DetectionID)] {
-			seen[string(f.DetectionID)] = true
-			ids = append(ids, string(f.DetectionID))
-		}
+		ids = append(ids, string(f.DetectionID))
 	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	ruleIdx := make(map[string]int, len(ids))
+	rules := make([]rule, 0, len(ids))
+	for i, id := range ids {
 		e, _ := cat.Lookup(domain.DetectionID(id))
-		title := e.Title
-		if title == "" {
-			title = id
-		}
+		title := cmp.Or(e.Title, id)
 		tags := []string{"security", "ai"}
 		tags = append(tags, e.OWASPLLM...)
 		tags = append(tags, e.OWASPLLM2026...)
 		tags = append(tags, e.OWASPAgentic...)
 		tags = append(tags, e.ATLASIDs()...)
-		ruleIdx[id] = len(rules)
-		rules = append(rules, map[string]any{
-			"id":               id,
-			"name":             strings.ReplaceAll(title, " ", ""),
-			"shortDescription": map[string]any{"text": title},
-			"helpUri":          "https://github.com/ayege/cigua/blob/main/catalog/detections.yaml",
-			"properties": map[string]any{
-				"tags":              tags,
-				"security-severity": securitySeverity(cat.Severity(domain.DetectionID(id))),
-			},
-		})
+		ruleIdx[id] = i
+		rules = append(rules, rule{ID: id, Name: strings.ReplaceAll(title, " ", ""), ShortDescription: message{title},
+			HelpURI:    "https://github.com/ayege/cigua/blob/main/catalog/detections.yaml",
+			Properties: properties{Tags: tags, SecuritySeverity: securitySeverity(cat.Severity(domain.DetectionID(id)))}})
 	}
+	results := make([]result, 0, len(fs))
 	for _, f := range fs {
-		loc := map[string]any{"artifactLocation": map[string]any{"uri": f.Resource.Location}}
+		id := string(f.DetectionID)
+		idx := ruleIdx[id]
+		loc := physicalLocation{ArtifactLocation: artifactLocation{URI: f.Resource.Location}}
 		if f.Resource.Line > 0 {
-			loc["region"] = map[string]any{"startLine": f.Resource.Line}
+			loc.Region.StartLine = f.Resource.Line
 		}
-		msg := f.Message
-		if msg == "" {
-			msg = f.Title
-		}
-		results = append(results, map[string]any{
-			"ruleId":    string(f.DetectionID),
-			"ruleIndex": ruleIdx[string(f.DetectionID)],
-			"level":     level(f.Severity),
-			"message":   map[string]any{"text": msg},
-			"locations": []any{map[string]any{"physicalLocation": loc}},
-			"partialFingerprints": map[string]any{
+		results = append(results, result{RuleID: &id, RuleIndex: &idx, Level: level(f.Severity), Message: message{cmp.Or(f.Message, f.Title)},
+			Locations: []location{{PhysicalLocation: loc}},
+			PartialFingerprints: map[string]string{
 				"cigua/v1": fmt.Sprintf("%s:%s:%d:%s", f.DetectionID, f.Resource.Location, f.Resource.Line, f.Source),
 			},
-			"properties": map[string]any{"source": f.Source, "severity": f.Severity.String()},
-		})
+			Properties: properties{Source: f.Source, Severity: f.Severity.String()}})
 	}
-	if results == nil {
-		results = []any{}
-	}
-	if rules == nil {
-		rules = []any{}
-	}
-	log := map[string]any{
-		"$schema": schema,
-		"version": "2.1.0",
-		"runs": []any{map[string]any{
-			"tool": map[string]any{"driver": map[string]any{
-				"name": "Cigua", "version": toolVersion,
-				"informationUri": "https://github.com/ayege/cigua", "rules": rules,
-			}},
-			"results": results,
-		}},
-	}
-	return json.MarshalIndent(log, "", "  ")
+	return json.MarshalIndent(logFile{Schema: schema, Version: "2.1.0", Runs: []run{{
+		Tool: tool{Driver: component{Name: "Cigua", Version: toolVersion,
+			InformationURI: "https://github.com/ayege/cigua", Rules: rules}},
+		Results: results,
+	}}}, "", "  ")
 }
 
 func level(s domain.Severity) string {

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"sort"
-
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -102,7 +100,7 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			continue
 		}
 		row := CoverageRow{ID: e.ID, Severity: e.DefaultSeverity}
-		best, found := bestEvidence(in, e)
+		best, found := bestEvidence(in, e, nil)
 		switch {
 		case in.Deterministic[e.ID] != "":
 			row.Status, row.Control = CovDeterministic, in.Deterministic[e.ID]
@@ -124,22 +122,23 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 	return rep
 }
 
-// bestEvidence picks the best source for an id (better), or the one the
-// profile pins the id to.
-func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
+// bestEvidence picks the source with the best evidence for an id (better;
+// the first of equals) among those that implement it, are the one the
+// profile pins it to, if any, and whose scorecard passes qualifies (nil
+// passes every source).
+func bestEvidence(in CoverageInput, e domain.CatalogEntry, qualifies func(*domain.Scorecard) bool) (best CoverageRow, found bool) {
 	pin := in.Profile.Rule(e.ID).Pin()
-	var rows []CoverageRow
 	for _, src := range in.Sources {
-		if hasID(src.IDs, e.ID) && (pin == "" || pin == src.Name) {
-			row, _ := evidence(in, e, src)
-			rows = append(rows, row)
+		if !hasID(src.IDs, e.ID) || pin != "" && pin != src.Name {
+			continue
 		}
+		row, sc := evidence(in, e, src)
+		if qualifies != nil && !qualifies(sc) || found && !better(row, best) {
+			continue
+		}
+		best, found = row, true
 	}
-	if len(rows) == 0 {
-		return CoverageRow{}, false
-	}
-	sort.SliceStable(rows, func(i, j int) bool { return better(rows[i], rows[j]) })
-	return rows[0], true
+	return best, found
 }
 
 // evidence is the Bench evidence of src for an id it implements, with the
@@ -290,11 +289,7 @@ func (q *QualityIndex) Quality(detector string, id domain.DetectionID) (domain.D
 	if q.Versions != nil {
 		ver = q.Versions(detector)
 	}
-	row, found := bestEvidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets,
-		Sources: []CoverageSource{{Name: detector, Version: ver, IDs: []domain.DetectionID{id}}}}, e)
-	if !found {
-		return domain.DetectorQuality{}, false
-	}
+	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, CoverageSource{Name: detector, Version: ver})
 	st := row.Status
 	if row.Suite == "" {
 		st = "unmeasured"

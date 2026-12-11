@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -85,11 +86,14 @@ func (l *InventoryLoop) NeedLeaderElection() bool { return true }
 
 // RunOnce performs one discovery + posture cycle. Discover keeps the
 // inventory through its store (the AIAssets, B214) and returns the assets
-// with their register.
+// with their register; a run in which a source failed removes no AIAsset.
 func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	rep, err := l.Discover.Discover(ctx)
 	if err != nil {
 		return err
+	}
+	for src, msg := range rep.SourceErrors {
+		log.FromContext(ctx).Error(errors.New(msg), "inventory source failed; no AIAsset is removed in this run", "source", src)
 	}
 	fs, err := l.Posture.Evaluate(ctx, rep.Assets)
 	if err != nil {
