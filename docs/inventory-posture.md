@@ -88,7 +88,12 @@ was wrong.
 The Azure and Google Cloud policies were checked against the Custodian
 0.9.53.0 source, not run: run `custodian validate` on them before first
 use. Not covered, because Custodian has no resource type: Vertex AI Agent
-Engine and Vector Search index endpoints. The Custodian output directory is
+Engine and Vector Search index endpoints. Databricks and Snowflake Cortex are
+not covered either: no mature open-source collector reads them (Custodian
+and Prowler have no Databricks or Snowflake provider, Databricks' Security
+Analysis Tool is not open source, Steampipe's CLI is AGPL-3.0), and a Cigua
+collector would add vendor SDKs and need a live account to build
+([ADR-0007](adr/0007-cloud-custodian.md) update 2026-12-11, B275). The Custodian output directory is
 read as untrusted input (size bounds, regular files only, sanitized values).
 
 ### Kubernetes hardening: Kubescape reports (off by default)
