@@ -103,9 +103,10 @@ divide the budget by the replica count.
 The shipped `PrometheusRule` (`prometheusRule.enabled`) alerts on
 block-rate spikes (`CiguaBlockedRateHigh`), detector failures
 (`CiguaDetectorFailures`), goal-hijack detections
-(`CiguaGoalHijackDetected`) and score drift (`CiguaDetectionScoreDrift`,
-B280). For score drift it records the mean score detectors report per
-detection id and route over an hour
+(`CiguaGoalHijackDetected`), posture findings the operator could not
+publish for 15 minutes (`CiguaPostureFindingsUnpublished`, B450) and score
+drift (`CiguaDetectionScoreDrift`, B280). For score drift it records the
+mean score detectors report per detection id and route over an hour
 (`detection_id_route:cigua_detection_score:mean1h`) and alerts when that
 mean moves more than `prometheusRule.scoreDrift.maxShift` (0.1) from its
 7-day average, for 30 minutes, with at least `minScores` (50) scores in
@@ -389,8 +390,9 @@ nothing, or the operator's metric `cigua_posture_findings_unpublished` (its
 metrics endpoint, port 8080) is above 0: the API server does not serve
 `wgpolicyk8s.io/v1alpha2` `PolicyReport` or `ClusterPolicyReport`. Their
 CRDs ship with Kyverno. The inventory run still writes the AIAssets; the
-findings it could not publish are counted in that gauge, and the operator
-logs once "posture findings not published" (B383).
+findings it could not publish are counted in that gauge, which the shipped
+`PrometheusRule` alerts on after 15 minutes (`CiguaPostureFindingsUnpublished`,
+B450), and the operator logs once "posture findings not published" (B383).
 1. Install Kyverno, or only the `wgpolicyk8s.io` CRDs. The next inventory
    run (`--inventory-interval`, chart `operator.inventoryInterval`)
    publishes the reports, logs that they are published again and sets the
