@@ -283,7 +283,7 @@ leave generic JSON APIs working.
   an image with long text chunks still reaches its extractor. Remaining:
   text padded past the bar under a declared binary type (`image/png`) is
   a part only, decided by the multimodal policy; UTF-16 and UTF-32 bodies
-  are B361. Every decoded payload, an image too, now reads to its end
+  were B361 (amendment of 2026-12-11). Every decoded payload, an image too, now reads to its end
   instead of stopping at the first byte that is not UTF-8, so `isText`
   stops once more than a tenth of the bytes are not printable and reads
   ASCII without decoding it: 4 MiB of image bytes take about 5 ms instead
@@ -436,3 +436,29 @@ a source of 50 or 100 text units by Region and fails the call past it, so
 in Regions with 50 a 64 KiB head of ASCII still fails, as the whole
 context did. Tests: `TestGroundingIsCappedPerCall`,
 `test_receives_the_largest_request_the_guard_sends`.
+
+## Amendment (2026-12-11): UTF-16 and UTF-32 requests (B361)
+
+A request body in UTF-16 or UTF-32 that does not start with `{` or `[` in
+its first byte (big-endian, or behind a byte order mark) was read as text
+or a binary upload. Python's `json.loads` and Jackson read such bytes as a
+JSON document: they tell the encoding by a byte order mark or by NUL bytes
+among the first four (`json.detect_encoding`, RFC 4627 §3). So a
+UTF-16 document with a tool result in it reached the upstream with its
+structure while the guard saw NUL-interleaved bytes, which no text
+detector matches.
+
+Decision, as for replies (T191): the guard decodes such a body the way
+those readers tell it (`wideText`). One that is text and starts like JSON
+is refused with 400 on every path: the guard does not read its structure,
+and RFC 8259 §8.1 asks for UTF-8 between systems. Text that does not
+start like JSON (a UTF-16 note, a JSON string), and a UTF-16 or UTF-32
+form value, file or base64 payload, is inspected decoded, besides the part
+an upload is; a code unit that is no character counts as not printable,
+so a binary file that starts with NUL bytes (an MP4 box size) is not
+text. The bytes as written are still read as text where they were before
+(an upload of no binary format, B360): ASCII among NUL bytes can look like
+UTF-16 to `json.detect_encoding` and still be what a lenient reader reads.
+Tests: `TestWideRequestBodies`, FuzzUpload, whose oracle reads a body
+behind a UTF-16 byte order mark with `utf16.Decode`, and the FuzzCanary
+seed `b361-utf16-looking-bytes`.

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
@@ -61,6 +62,7 @@ var (
 	errDuplicateKey = errors.New("ambiguous JSON: duplicate object key")
 	errMalformed    = errors.New("malformed JSON body")
 	errEnvelope     = errors.New("ambiguous JSON-RPC message")
+	errWideJSON     = errors.New("JSON body in UTF-16 or UTF-32, not UTF-8")
 	errDepth        = errors.New("JSON nested deeper than " + strconv.Itoa(MaxJSONDepth) + " levels")
 )
 
@@ -685,21 +687,28 @@ func knownFormat(b []byte) bool {
 	return mt != "application/octet-stream" && !strings.HasPrefix(mt, "text/")
 }
 
-// addDecoded adds decoded bytes and reports whether they are text. Text is
-// inspected as text, anything else is a part for the extractors, and text
-// under a binary media type, or in a binary format a sniffer knows, is
-// both, so a label neither hides text from the detectors nor keeps a
-// document (an SVG, an ASCII PDF, an image with long text chunks) from its
-// extractor (B62, B360). Decoded bytes cannot be written back in place: no
-// setter, so a redaction of them becomes a block.
+// addDecoded adds decoded bytes and reports whether they are text (UTF-8).
+// Text is inspected as text, anything else is a part for the extractors,
+// and text under a binary media type, or in a binary format a sniffer
+// knows, is both, so a label neither hides text from the detectors nor
+// keeps a document (an SVG, an ASCII PDF, an image with long text chunks)
+// from its extractor (B62, B360). Bytes that are UTF-16 or UTF-32 text as
+// wideText reads them are a part whose text is inspected decoded (B361);
+// they are not reported as text, so the callers that read bytes of no known
+// format as written still do. Decoded bytes cannot be written back in
+// place: no setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
 	text := isText(data)
 	part := !text || binaryMedia(mediaType) || knownFormat(data)
+	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+	if part {
+		seg.ofPart = len(p.parts) + 1 // the part added below
+	}
 	if text {
-		seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
-		if part {
-			seg.ofPart = len(p.parts) + 1 // the part added below
-		}
+		p.segments = append(p.segments, seg)
+	} else if wide, ok := wideText(data); ok {
+		// UTF-16 or UTF-32 text is text to a reader that detects it (B361).
+		seg.text = wide
 		p.segments = append(p.segments, seg)
 	}
 	if part {
@@ -873,6 +882,75 @@ func isText(b []byte) bool {
 		}
 	}
 	return n > 0 && bad*10 <= n
+}
+
+// wideText decodes b when a reader would read it as UTF-32 or UTF-16 text,
+// as Python's json.loads tells them (json.detect_encoding; Jackson and RFC
+// 4627 §3 do the same): by a byte order mark, or by NUL bytes among the
+// first four bytes (in a two-byte body, the first two). It reports whether
+// the result is text: a code unit that is no character (a lone surrogate
+// in UTF-16, a value past U+10FFFF in UTF-32) counts as one that is not
+// printable, and a trailing partial unit is dropped (B361).
+func wideText(b []byte) (string, bool) {
+	width, big, skip := 0, false, 0
+	switch {
+	case bytes.HasPrefix(b, []byte{0, 0, 0xFE, 0xFF}):
+		width, big, skip = 4, true, 4
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE, 0, 0}):
+		width, skip = 4, 4
+	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
+		width, big, skip = 2, true, 2
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
+		width, skip = 2, 2
+	case len(b) >= 4 && b[0] == 0:
+		width, big = 4, true
+		if b[1] != 0 {
+			width = 2
+		}
+	case len(b) >= 4 && b[1] == 0:
+		width = 4
+		if b[2] != 0 || b[3] != 0 {
+			width = 2
+		}
+	case len(b) == 2 && (b[0] == 0 || b[1] == 0):
+		width, big = 2, b[0] == 0
+	default:
+		return "", false
+	}
+	units := make([]uint32, 0, (len(b)-skip)/width)
+	for i := skip; i+width <= len(b); i += width {
+		var u uint32
+		for j := range width {
+			k := i + j
+			if big {
+				u = u<<8 | uint32(b[k])
+			} else {
+				u |= uint32(b[k]) << (8 * j)
+			}
+		}
+		units = append(units, u)
+	}
+	var out strings.Builder
+	bad := 0
+	for i := 0; i < len(units); i++ {
+		r := rune(units[i])
+		if width == 2 && utf16.IsSurrogate(r) {
+			if i+1 < len(units) {
+				if d := utf16.DecodeRune(r, rune(units[i+1])); d != utf8.RuneError {
+					out.WriteRune(d)
+					i++
+					continue
+				}
+			}
+			r = utf8.RuneError
+		}
+		if !utf8.ValidRune(r) || r == utf8.RuneError {
+			bad++
+		}
+		out.WriteRune(r)
+	}
+	text := out.String()
+	return text, len(units) > 0 && bad*10 <= len(units) && isText([]byte(text))
 }
 
 // walkOpts configures a document walk.
@@ -1235,6 +1313,12 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 	if !looksJSON(body) {
 		f := formatOf(path, body, nil)
 		if f == FormatText {
+			if text, ok := wideText(body); ok && looksJSON([]byte(text)) {
+				// A reader that detects UTF-16 or UTF-32 reads a document
+				// whose structure the guard does not read: refused, as a
+				// reply is (B361, T191). RFC 8259 §8.1 asks for UTF-8.
+				return f, nil, errWideJSON
+			}
 			p, err := parseUpload(contentType, body)
 			return f, p, err
 		}
