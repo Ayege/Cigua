@@ -434,7 +434,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		prof = a.Engine.Profile(in.Route)
 	}
 	start := time.Now()
-	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
+	v, err := a.Engine.ScanToolCall(r.Context(), in.Route, prof, pol, domain.ToolCall{
 		RequestID: requestID, Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,
 		SessionSource: sess.Origin, Lineage: sess.Lineage,
 	})
