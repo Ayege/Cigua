@@ -160,8 +160,11 @@ func level(s domain.Severity) string {
 	return "note"
 }
 
-// securitySeverity follows GitHub's 0-10 scale used for code-scanning severity.
-func securitySeverity(s domain.Severity) string {
+// securitySeverity follows GitHub's 0-10 scale for code-scanning severity
+// (over 9.0 critical, 7.0 to 8.9 high, 4.0 to 6.9 medium, 3.9 or less low).
+// The scale has no info, so an info rule gets none (nil, left out of the
+// property bag) and GitHub shows its results by level, as notes (B491).
+func securitySeverity(s domain.Severity) any {
 	switch s {
 	case domain.SeverityCritical:
 		return "9.5"
@@ -172,5 +175,5 @@ func securitySeverity(s domain.Severity) string {
 	case domain.SeverityLow:
 		return "3.0"
 	}
-	return "1.0"
+	return nil
 }

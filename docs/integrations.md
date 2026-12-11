@@ -355,6 +355,13 @@ systems run the same `cigua ci`:
 | Bitbucket | `actions/bitbucket/bitbucket-pipelines.yml` | pipeline step |
 | Tekton | `actions/tekton/cigua-scan-task.yaml` | Task running `cigua` from the signed `cigua-worker` image, by digest |
 
+In the SARIF `cigua ci` writes, each result's `level` is `error` for high
+and critical, `warning` for medium and `note` for low and info, and its
+`severity` property is Cigua's own. Each rule carries GitHub's
+`security-severity` for the detection's catalog severity: 9.5 critical,
+8.0 high, 5.5 medium, 3.0 low. Info gets none, because GitHub reads any
+score of 3.9 or less as low; its results show as notes (B491).
+
 The release image is distroless (no shell), so the shell-based systems
 install a pinned release with `actions/install-cigua.sh`. It requires both
 the archive's checksum in `checksums.txt` and the cosign signature of
