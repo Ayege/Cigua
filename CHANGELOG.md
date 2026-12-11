@@ -5,6 +5,48 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (agent identity and bindings, 2026-12-10)
+
+- A restarted guard refuses an older signed policy bundle as a rollback: it
+  keeps the newest `signed_at` of each policy directory in `-policy-state`
+  (`CIGUA_POLICY_STATE`), the chart keeps that file on an `emptyDir` when
+  `guard.policyBundle.configMap` is set, and an unreadable state file stops
+  the start. **Upgrade note:** a new flag and chart volume; the rollback
+  reason reads "before the newest bundle loaded for it" (B232, ADR-0045
+  amendment 2, T5).
+- An A2A `ListTasks` reply that lists another identity's task or context is
+  blocked as CG-AG-005; listing binds nothing (B227).
+- With `-flow-store=jetstream`, A2A bindings are shared across replicas in
+  `<bucket>-a2a`, with owners encrypted; a lost record fails closed, and the
+  bucket is created only when A2A binding is on. **Upgrade note:** the NATS
+  user needs JetStream access to `KV_<bucket>-a2a`, and every replica must
+  use the same `-a2a-max-bindings` and `-a2a-binding-ttl` (B227, ADR-0048
+  amendment).
+- AgentPolicy `spec.a2aBinding: session` binds an agent's A2A contexts and
+  tasks to its verified session, and an exchange without a verified session
+  is blocked. **Upgrade note:** apply the CRDs first; an older CRD drops the
+  field (B236, ADR-0048 amendment 2).
+
+### Added (agent identity and bindings, 2026-12-10)
+
+- Gemini thought signatures and Bedrock Converse reasoning signatures and
+  redacted content are bound as encrypted reasoning items (CG-AG-009), with
+  ConverseStream fragments joined per block (B243, ADR-0049 amendment).
+- The Go (`scanapi.SessionSigner`, `WithSession`) and TypeScript
+  (`SessionSigner`, `ClientOptions.session`) SDKs sign session claims byte
+  for byte as the Python SDK does, with the parent and the ancestors; the
+  three SDKs sign the shared vectors in `sdk/testdata/session-claims.json`
+  (B234).
+
+### Fixed (agent identity and bindings, 2026-12-10)
+
+- `state: kubernetes` collects GrantUsage counters whose session is not
+  their grant's, left from before ADR-0044, using the AgentPolicy grants the
+  guard loaded (B237).
+- The `store` package writes advisories, regression cases, trust decisions
+  and scorecards through one atomic write (a unique temporary file, fsync,
+  rename) instead of four copies with a fixed `.tmp` name.
+
 ### Deprecated (agent flow control, 2026-12-10)
 
 - `AgentPolicy.spec.profile` is deprecated: the guard never applied it. The
