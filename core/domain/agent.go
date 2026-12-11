@@ -149,7 +149,9 @@ type ArgConstraint struct {
 	MaxLength int      // max length of the string form; 0 = unlimited
 	Deny      []string // substrings that must not appear
 	// Explain is ArgExplainExempt for prose that explained mode does not
-	// require to be explained (taint matching still applies); "" otherwise.
+	// require to be explained (taint matching still applies),
+	// ArgExplainRequired for an argument that must be explained in taint
+	// mode too; "" otherwise.
 	Explain string
 }
 

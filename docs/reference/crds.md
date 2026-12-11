@@ -41,7 +41,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.tools[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.tools[].args.<key>.deny` | `[]string` |  |  | max items 256 |
 | `spec.tools[].args.<key>.enum` | `[]string` |  |  | max items 256 |
-| `spec.tools[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt (ADR-0016). | one of `"exempt"` |
+| `spec.tools[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt. Explain: required makes taint mode hold this argument too when, after untrusted content, no user input, trusted instruction or policy constant explains its value (a computed amount, date or target); it wins over exempt (ADR-0016). | one of `"exempt"`, `"required"` |
 | `spec.tools[].args.<key>.maxLength` | `integer` |  |  | minimum 0 |
 | `spec.tools[].args.<key>.pattern` | `string` |  | Pattern is an RE2 regexp that the whole value must match (it is anchored: "\[0-9\]+" admits "42", not "42; rm"). A value that is not a string is matched as its JSON text. | max length 4096 |
 | `spec.tools[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
@@ -65,7 +65,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.allow[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.allow[].args.<key>.deny` | `[]string` |  |  | max items 256 |
 | `spec.allow[].args.<key>.enum` | `[]string` |  |  | max items 256 |
-| `spec.allow[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt (ADR-0016). | one of `"exempt"` |
+| `spec.allow[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt. Explain: required makes taint mode hold this argument too when, after untrusted content, no user input, trusted instruction or policy constant explains its value (a computed amount, date or target); it wins over exempt (ADR-0016). | one of `"exempt"`, `"required"` |
 | `spec.allow[].args.<key>.maxLength` | `integer` |  |  | minimum 0 |
 | `spec.allow[].args.<key>.pattern` | `string` |  | Pattern is an RE2 regexp that the whole value must match (it is anchored: "\[0-9\]+" admits "42", not "42; rm"). A value that is not a string is matched as its JSON text. | max length 4096 |
 | `spec.allow[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
@@ -82,7 +82,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.deny[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.deny[].args.<key>.deny` | `[]string` |  |  | max items 256 |
 | `spec.deny[].args.<key>.enum` | `[]string` |  |  | max items 256 |
-| `spec.deny[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt (ADR-0016). | one of `"exempt"` |
+| `spec.deny[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt. Explain: required makes taint mode hold this argument too when, after untrusted content, no user input, trusted instruction or policy constant explains its value (a computed amount, date or target); it wins over exempt (ADR-0016). | one of `"exempt"`, `"required"` |
 | `spec.deny[].args.<key>.maxLength` | `integer` |  |  | minimum 0 |
 | `spec.deny[].args.<key>.pattern` | `string` |  | Pattern is an RE2 regexp that the whole value must match (it is anchored: "\[0-9\]+" admits "42", not "42; rm"). A value that is not a string is matched as its JSON text. | max length 4096 |
 | `spec.deny[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
@@ -101,7 +101,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.grants[].tools[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.grants[].tools[].args.<key>.deny` | `[]string` |  |  | max items 256 |
 | `spec.grants[].tools[].args.<key>.enum` | `[]string` |  |  | max items 256 |
-| `spec.grants[].tools[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt (ADR-0016). | one of `"exempt"` |
+| `spec.grants[].tools[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt. Explain: required makes taint mode hold this argument too when, after untrusted content, no user input, trusted instruction or policy constant explains its value (a computed amount, date or target); it wins over exempt (ADR-0016). | one of `"exempt"`, `"required"` |
 | `spec.grants[].tools[].args.<key>.maxLength` | `integer` |  |  | minimum 0 |
 | `spec.grants[].tools[].args.<key>.pattern` | `string` |  | Pattern is an RE2 regexp that the whole value must match (it is anchored: "\[0-9\]+" admits "42", not "42; rm"). A value that is not a string is matched as its JSON text. | max length 4096 |
 | `spec.grants[].tools[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
@@ -112,7 +112,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.requireApproval[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.requireApproval[].args.<key>.deny` | `[]string` |  |  | max items 256 |
 | `spec.requireApproval[].args.<key>.enum` | `[]string` |  |  | max items 256 |
-| `spec.requireApproval[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt (ADR-0016). | one of `"exempt"` |
+| `spec.requireApproval[].args.<key>.explain` | `string` |  | Explain: exempt lets this argument (prose: a message body, a subject) skip the explained-mode check; taint matching still applies to it. A number is never exempt. Explain: required makes taint mode hold this argument too when, after untrusted content, no user input, trusted instruction or policy constant explains its value (a computed amount, date or target); it wins over exempt (ADR-0016). | one of `"exempt"`, `"required"` |
 | `spec.requireApproval[].args.<key>.maxLength` | `integer` |  |  | minimum 0 |
 | `spec.requireApproval[].args.<key>.pattern` | `string` |  | Pattern is an RE2 regexp that the whole value must match (it is anchored: "\[0-9\]+" admits "42", not "42; rm"). A value that is not a string is matched as its JSON text. | max length 4096 |
 | `spec.requireApproval[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |

@@ -132,8 +132,8 @@ func TestToolCallFlowModes(t *testing.T) {
 	}
 	none := []string{}
 	pol := app.AgentPolicyInput{Name: "p", Agents: []string{}, Allow: []app.ToolRuleInput{{Server: "*", Tool: "*", Args: map[string]app.ArgInput{
-		"memo": {Explain: "exempt"}}}}, Deny: []app.ToolRuleInput{}, RequireApproval: []app.ToolRuleInput{}, DefaultAction: "block", AllowedPeers: []string{}}
-	call := app.CallInput{Agent: "a", Server: "bank", Tool: "pay", Arguments: map[string]any{"to": "x", "memo": "y"}, Protocol: "MCP"}
+		"memo": {Explain: "exempt"}, "amount": {Explain: "required"}}}}, Deny: []app.ToolRuleInput{}, RequireApproval: []app.ToolRuleInput{}, DefaultAction: "block", AllowedPeers: []string{}}
+	call := app.CallInput{Agent: "a", Server: "bank", Tool: "pay", Arguments: map[string]any{"to": "x", "memo": "y", "amount": 3}, Protocol: "MCP"}
 	flow := func(mode, match string, tainted, unexplained []string, store bool) app.FlowInput {
 		return app.FlowInput{Mode: mode, Match: match, Class: "privileged", Untrusted: true, TaintedArgs: tainted, UnexplainedArgs: unexplained,
 			UnexplainedNumbers: []string{}, UnsourcedIDs: []string{}, Destinations: []string{}, OffAllowlist: []string{}, StoreError: store}
@@ -162,6 +162,9 @@ func TestToolCallFlowModes(t *testing.T) {
 		{"approve, taint, unsourced id (B141)", unsourced("approve", "taint"), "require_approval", "flow", true},
 		{"strict, taint, unsourced id", unsourced("strict", "taint"), "block", "flow", true},
 		{"monitor, taint, unsourced id", unsourced("monitor", "taint"), "allow", "policy", true},
+		{"approve, taint, unexplained argument", flow("approve", "taint", none, []string{"to"}, false), "allow", "policy", false},
+		{"approve, taint, unexplained required argument (B469)", flow("approve", "taint", none, []string{"amount"}, false), "require_approval", "flow", true},
+		{"strict, taint, unexplained required argument", flow("strict", "taint", none, []string{"amount"}, false), "block", "flow", true},
 	}
 	for _, tt := range tests {
 		b, _ := json.Marshal(app.ToolCallInput{Call: call, Policy: pol, Flow: tt.flow})

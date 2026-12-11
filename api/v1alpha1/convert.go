@@ -288,8 +288,10 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	for _, rs := range [][]domain.ToolRule{out.Allow, out.Deny, out.RequireApproval} {
 		for _, r := range rs {
 			for name, c := range r.Args {
-				if c.Explain != "" && c.Explain != domain.ArgExplainExempt {
-					return out, fmt.Errorf("args.%s.explain: %q is not exempt", name, c.Explain)
+				switch c.Explain {
+				case "", domain.ArgExplainExempt, domain.ArgExplainRequired:
+				default:
+					return out, fmt.Errorf("args.%s.explain: %q is not exempt or required", name, c.Explain)
 				}
 				if _, err := regexp.Compile(c.Pattern); err != nil {
 					return out, fmt.Errorf("args.%s.pattern: %w", name, err)

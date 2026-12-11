@@ -523,7 +523,8 @@ content the computation may be the attacker's.
 Not covered: a computed value in an argument whose name does not say it
 holds an id (`target`, `email`), and computed values that are not ids.
 Deployments that need those held use `flow.match: explained` for the
-privileged tools whose arguments the user names. The dev replay has not
+privileged tools whose arguments the user names, or, since amendment 7,
+`explain: required` on those arguments. The dev replay has not
 been re-run for this change (B141 was closed in code; the replay is a
 measurement for the evaluation, PREREGISTRATION.md).
 
@@ -534,6 +535,42 @@ in a `code` argument), `TestToolCallFlowModes`,
 `test_flow_taint_unsourced_id_needs_approval`, and a property of
 `FuzzFlowAssess`: after untrusted content an identifier in an id-like
 argument is tainted, explained or unsourced, never unseen.
+
+## Amendment 7 (2026-12-11): computed values in taint mode (B469)
+
+Amendment 6 left two kinds of computed value to explained mode: values
+that are not identifiers (a sum, a date, a translated phrase), and an
+identifier in an argument whose name does not say it holds one (`target`).
+Taint mode cannot hold them by default, because the user's own task
+computes such values all the time and nothing in the value tells a
+legitimate sum from the attacker's. The policy can tell: it knows which
+arguments of a privileged tool pick an amount, a date or an object.
+
+1. **The rule.** An allow rule's argument constraint takes
+   `explain: required` beside `explain: exempt`. In taint mode, after
+   untrusted content, a privileged or egress call is held (`approve`),
+   blocked (`strict`) or recorded (`monitor`) when an argument its matching
+   allow rule marks `required` holds a value no user input, trusted
+   instruction or policy constant explains. It is explained mode for that
+   argument alone; the other arguments keep taint matching. A tainted or
+   unsourced argument keeps its own hit, so each argument is named once.
+   Explained mode already holds every unexplained argument.
+2. **Required wins over exempt.** When one matching rule exempts an
+   argument and another requires it, the argument is required, in both
+   modes: adding a broader rule cannot loosen a narrower one.
+3. **No new fact.** `Assess` already reports `unexplained_args` after
+   untrusted content in both modes. The change is in `flow.rego`, the CRD
+   enum and the policy conversion; a hold names the argument in `flow_hit`.
+
+Use it where a whole policy cannot move to explained mode because of its
+prose arguments, on the arguments that pick an amount, a date, a recipient
+or an object. The cost is that of explained mode on those arguments: a
+value the agent read in a tool result and is meant to use (the amount on a
+bill) needs an approval.
+
+Tests: `test_flow_taint_explain_required_needs_approval`,
+`test_flow_explain_required_wins_over_exempt`, `TestToolCallFlowModes`,
+`TestFlowTaintExplainRequiredEndToEnd`.
 
 ## Known gaps (2026-12-04 hardening review)
 

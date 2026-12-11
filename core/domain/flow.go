@@ -53,10 +53,16 @@ const (
 	FlowMatchExplained = "explained" // after untrusted content, every argument must be explained by user or trusted input
 )
 
-// ArgExplainExempt marks a prose argument that explained mode does not
-// require to be explained; it falls back to taint matching. Numbers are
-// never exempt.
-const ArgExplainExempt = "exempt"
+// Argument explanation (ArgConstraint.Explain). ArgExplainExempt marks a
+// prose argument that explained mode does not require to be explained; it
+// falls back to taint matching, and numbers are never exempt.
+// ArgExplainRequired marks an argument that must be explained in taint mode
+// too, so a value the model computed after untrusted content holds the call
+// (B469); it wins over an exemption.
+const (
+	ArgExplainExempt   = "exempt"
+	ArgExplainRequired = "required"
+)
 
 // Origin marks a byte range of Content.Body whose source differs from the
 // rest: model-authored history inside a prompt, tool definitions among tool

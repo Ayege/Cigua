@@ -73,12 +73,36 @@ flow_hits contains sprintf("argument %s of %s/%s is an identifier no content the
 	not explain_exempt(a)
 }
 
+# Taint mode: an argument an allow rule requires to be explained
+# (args[].explain: required, B469) may not hold a value no user input,
+# trusted instruction or policy constant explains after untrusted content.
+# It is explained mode for that argument: a value the model computed (a
+# sum, a date, a translation, an id under a name that does not say so) is
+# held. A tainted or unsourced argument has its own hit already (a list
+# the input lacks counts as empty, so the rule never fails open).
+flow_hits contains sprintf("argument %s of %s/%s must be explained by user input, trusted instructions or policy constants (explain: required), and is not (class %s)", [a, call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	flow_match != "explained"
+	input.flow.untrusted
+	some a in input.flow.unexplained_args
+	explain_required(a)
+	not a in object.get(input.flow, "tainted_args", [])
+	not a in object.get(input.flow, "unsourced_ids", [])
+}
+
 # An allow rule that matches the call may exempt a prose argument from
-# explanation (args[].explain: exempt). A number is never exempt.
+# explanation (args[].explain: exempt). A number is never exempt, nor is an
+# argument another matching rule requires to be explained.
 explain_exempt(a) if {
 	some r in allow_matches
 	r.args[a].explain == "exempt"
 	not a in input.flow.unexplained_numbers
+	not explain_required(a)
+}
+
+explain_required(a) if {
+	some r in allow_matches
+	r.args[a].explain == "required"
 }
 
 # Untrusted data may not leave through egress tools to destinations outside
