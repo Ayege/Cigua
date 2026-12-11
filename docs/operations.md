@@ -101,7 +101,9 @@ divide the budget by the replica count.
 On SIGTERM (a rollout, a node drain, a scale-down) the guard drains like the
 cloud-guardrails plugin (B99, B352; `internal/drain`):
 
-1. It reports `NOT_SERVING` on the gRPC health service.
+1. It reports `NOT_SERVING` on the gRPC health service, and the Scan API's
+   `/readyz` answers 503 `draining` for a load balancer that probes it
+   rather than following the pod's endpoints (B554).
 2. It keeps answering ext_proc, the Scan API and metrics for `-drain-delay`
    (`guard.drain.delaySeconds`, default 5s), while Kubernetes removes the
    pod's endpoint and Envoy and the Service stop sending it new calls. A call

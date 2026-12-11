@@ -294,7 +294,7 @@ export interface QuarantineRequest {
 }
 
 export interface Readiness {
-  /** `ready`. */
+  /** `ready`, or `draining` from SIGTERM. */
   status: string;
   /** Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory. */
   coverage_gaps?: (Record<string, unknown>)[];

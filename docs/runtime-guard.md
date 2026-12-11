@@ -928,6 +928,10 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
   fail at once and stop all traffic while the last good bundle still
   decides. Alert on `cigua_policy_bundle_rejected_total` and
   `cigua_policy_bundles_unsigned` (directories running unsigned) instead.
+  From SIGTERM it answers 503 with `status: draining` and the same
+  details, so a load balancer that probes it stops sending Scan API calls
+  during the drain delay ([operations](operations.md#rollouts-and-shutdown),
+  B554).
 - In Kubernetes the operator renders the bundle (chart
   `guard.policyBundle`; see [install](install.md#on-kubernetes) and the
   [runbook](operations.md#a-policy-bundle-is-refused)).

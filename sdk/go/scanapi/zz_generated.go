@@ -426,7 +426,7 @@ type QuarantineRequest struct {
 }
 
 type Readiness struct {
-	// `ready`.
+	// `ready`, or `draining` from SIGTERM.
 	Status string `json:"status"`
 	// Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
 	CoverageGaps []map[string]any `json:"coverage_gaps,omitempty"`
