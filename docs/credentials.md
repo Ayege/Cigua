@@ -163,6 +163,11 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
   works (`broker.tls.volume`).
 - The default allowed caller is the guard's service account:
   `spiffe://<operator.trustDomain>/ns/<namespace>/sa/cigua-guard`.
+- The guard's `-broker` must be an https URL. Its client is Go's default
+  transport with the guard's certificate, as its sink's client (B372):
+  `HTTPS_PROXY` and `NO_PROXY` apply, through a CONNECT tunnel, so mTLS
+  stays end to end with the broker. If the guard's pods set a proxy, list
+  the broker's service (for example `.svc`) in `NO_PROXY`.
 
 ## Open items
 

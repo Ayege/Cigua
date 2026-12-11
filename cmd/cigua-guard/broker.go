@@ -2,20 +2,29 @@ package main
 
 import (
 	"errors"
-	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/credentials"
+	"github.com/ayege/cigua/adapters/outbound/events"
 )
+
+// brokerTimeout bounds one mint call.
+const brokerTimeout = 5 * time.Second
 
 // wireBroker connects the guard to the credential broker over mTLS (the
 // guard presents its SVID; the broker must present brokerID) and maps
 // routes to the audience whose credential is injected (Phase 17.1).
-func wireBroker(e *guard.Engine, url, brokerID string, files credentials.TLSFiles, routes []string) error {
+func wireBroker(e *guard.Engine, endpoint, brokerID string, files credentials.TLSFiles, routes []string) error {
 	if brokerID == "" || files.Cert == "" || files.Key == "" || files.Bundle == "" {
 		return errors.New("-broker needs -broker-id, -svid-cert, -svid-key and -svid-bundle (mTLS is required)")
+	}
+	// The certificate and the pinned broker id apply only to https: an
+	// http URL would send the mint requests in clear (B372).
+	if u, err := url.Parse(endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("-broker must be an https URL (mTLS is required)")
 	}
 	m, err := parseCredentialRoutes(routes)
 	if err != nil {
@@ -25,8 +34,13 @@ func wireBroker(e *guard.Engine, url, brokerID string, files credentials.TLSFile
 	if err != nil {
 		return err
 	}
-	e.Broker = &credentials.Client{Endpoint: strings.TrimRight(url, "/"),
-		HTTPClient: &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 5 * time.Second}}
+	// Go's default transport with the guard's certificate, as the sink's
+	// client: HTTPS_PROXY and NO_PROXY apply (a CONNECT tunnel, so mTLS
+	// stays end to end with the broker), and HTTP/2 and the dial and idle
+	// timeouts are kept (B372).
+	hc := events.TLSClient(cfg)
+	hc.Timeout = brokerTimeout
+	e.Broker = &credentials.Client{Endpoint: strings.TrimRight(endpoint, "/"), HTTPClient: hc}
 	crd := &guard.Engine{Routes: e.Routes} // GatewayPolicy.spec.credentialAudience
 	e.Routes = func(route string) guard.Route {
 		r := crd.Route(route)
