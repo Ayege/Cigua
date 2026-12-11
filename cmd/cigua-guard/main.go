@@ -104,14 +104,11 @@ func main() {
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log) // adapters that log without a logger field write JSON too
-	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 || *maxRequest <= 0 {
-		log.Error("-plan-ttl, -plan-max, -plan-max-per-agent and -max-request-bytes must be positive")
-		os.Exit(1)
-	}
-	// A shared store sizes its buckets by these: zero would keep the
-	// bindings out of it, in this replica's memory (B227).
-	if *a2aBindingTTL <= 0 || *a2aMaxBindings <= 0 || *reasoningTTL <= 0 || *reasoningMaxItems <= 0 {
-		log.Error("-a2a-binding-ttl, -a2a-max-bindings, -reasoning-ttl and -reasoning-max-items must be positive")
+	// A shared store sizes its buckets by the A2A and reasoning bounds: zero
+	// would keep the bindings out of it, in this replica's memory (B227).
+	if n := nonPositive(flag.CommandLine, "plan-ttl", "plan-max", "plan-max-per-agent", "max-request-bytes",
+		"a2a-binding-ttl", "a2a-max-bindings", "reasoning-ttl", "reasoning-max-items"); n != "" {
+		log.Error("-" + n + " must be positive")
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -315,4 +312,30 @@ func warnConfig(log *slog.Logger, b *v1alpha1.Bundle) {
 	for _, w := range b.Warnings {
 		log.Warn("configuration uses a deprecated field", "warning", w)
 	}
+}
+
+// nonPositive returns the first of the named int, int64 or duration flags
+// of fs whose value is zero or negative, or "" when all are positive.
+func nonPositive(fs *flag.FlagSet, names ...string) string {
+	for _, n := range names {
+		f := fs.Lookup(n)
+		if f == nil {
+			panic("nonPositive: no flag -" + n)
+		}
+		var v int64
+		switch x := f.Value.(flag.Getter).Get().(type) {
+		case int:
+			v = int64(x)
+		case int64:
+			v = x
+		case time.Duration:
+			v = int64(x)
+		default:
+			panic("nonPositive: -" + n + " is not an int, int64 or duration flag")
+		}
+		if v <= 0 {
+			return n
+		}
+	}
+	return ""
 }

@@ -319,8 +319,6 @@ func TestAgentPolicyA2ABinding(t *testing.T) {
 	}
 }
 
-// B206: a scoped egress entry that could be read two ways is refused at
-// load; plain host entries load as before.
 // ADR-0048 amendment 3: a2a.delegates loads into the domain policy; a
 // pattern beyond one trust domain or not a SPIFFE pattern is refused.
 func TestAgentPolicyA2ADelegates(t *testing.T) {
@@ -340,6 +338,8 @@ func TestAgentPolicyA2ADelegates(t *testing.T) {
 	}
 }
 
+// B206: a scoped egress entry that could be read two ways is refused at
+// load; plain host entries load as before.
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
 	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{
 		EgressDestinations: []string{"*.corp.example", "huggingface.co/acme/", "api.example.com/v1/files?tenant=acme"}}}}
