@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from .session import CLAIM_HEADER, SessionSigner
 
@@ -171,13 +171,17 @@ class CiguaScan:
     parent_session (and parent_agent) name the task that started this one;
     with session_signer the claim carries them (B235), and without one the
     guard counts them only under sessionSource: client, or in a key session
-    the agent was already recorded in.
+    the agent was already recorded in. ancestors, (agent, session) pairs of
+    the earlier tasks (the parent's parent first), are signed into the
+    claim too, and their flow state counts (B303); without session_signer
+    they are not sent.
     """
 
     def __init__(self, api: str, api_key: str | None = None, agent: str = "", route: str = "",
                  session: str = "", timeout: float = 5.0, fail_open: bool = False,
                  parent_session: str = "", parent_agent: str = "",
-                 session_signer: SessionSigner | None = None):
+                 session_signer: SessionSigner | None = None,
+                 ancestors: Sequence[tuple[str, str]] = ()):
         if session_signer is not None and not agent:
             raise ValueError("session_signer needs agent: a session claim names the agent")
         self.api = api.rstrip("/")
@@ -190,6 +194,7 @@ class CiguaScan:
         # flow state counts for this agent's tool calls (ADR-0016).
         self.parent_session = parent_session
         self.parent_agent = parent_agent
+        self.ancestors = tuple(ancestors)
         self.timeout = timeout
         self.fail_open = fail_open
         self._local = threading.local()
@@ -220,7 +225,8 @@ class CiguaScan:
             if self.session_signer is not None:
                 headers[CLAIM_HEADER] = self.session_signer.claim(
                     self.agent, self.session, parent_session=self.parent_session,
-                    parent_agent=self.parent_agent if self.parent_session else "")
+                    parent_agent=self.parent_agent if self.parent_session else "",
+                    ancestors=self.ancestors if self.parent_session else ())
         deadline = time.monotonic() + self.timeout
         try:
             status, reply, raw = self._send(url, data, headers, self.timeout)

@@ -414,7 +414,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	v, err := a.Engine.ToolCalls.Decide(r.Context(), prof, pol, domain.ToolCall{
 		RequestID: requestID, Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: proto, Session: sess.ID,
-		SessionSource: sess.Origin, ParentAgent: sess.ParentAgent, ParentSession: sess.Parent, ParentSource: sess.ParentOrigin,
+		SessionSource: sess.Origin, Lineage: sess.Lineage,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})

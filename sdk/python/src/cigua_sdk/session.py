@@ -21,8 +21,10 @@ header {"alg":"HS256","kid":KEY_ID,"typ":"cigua-session+jwt"}, payload
 A sub-agent's claim also names the task that started it (B235): act, the
 RFC 8693 actor claim, holds the parent's agent and session
 ({"sub": PARENT_AGENT, "sid": PARENT_SESSION}), and txn the root session
-(OAuth Transaction Tokens). The guard counts a parent session only when it
-is signed this way (or under the AgentPolicy's sessionSource: client).
+(OAuth Transaction Tokens). A grandchild's claim nests the earlier actors
+inside act (B303): each one's flow state counts too, at most MAX_ACTORS in
+all. The guard counts a parent session only when it is signed this way (or
+under the AgentPolicy's sessionSource: client).
 Keep the key where the model cannot read it (not in the prompt, tools or
 files it can open).
 """
@@ -37,7 +39,7 @@ import os
 import re
 import time
 import unicodedata
-from typing import Mapping
+from typing import Mapping, Sequence
 
 CLAIM_HEADER = "X-Cigua-Session-Claim"
 PARENT_HEADER = "X-Cigua-Parent-Session"  # the client's own; the claim's act takes its place
@@ -45,6 +47,7 @@ CLAIM_TYPE = "cigua-session+jwt"
 MIN_KEY_LEN = 32  # the hash output length (RFC 2104 §3); the guard refuses shorter keys
 MAX_TTL = 24 * 3600  # the guard refuses a claim that expires further ahead
 MAX_SESSION_LEN = 1024  # bytes of UTF-8
+MAX_ACTORS = 4  # the parent and three earlier actors; the guard refuses a longer act chain
 _KEY_ID = re.compile(r"[A-Za-z0-9][-._A-Za-z0-9]*")
 
 
@@ -102,25 +105,36 @@ class SessionSigner:
         return time.time()
 
     def claim(self, agent: str, session: str, now: float | None = None, *,
-              parent_session: str = "", parent_agent: str = "", root: str = "") -> str:
+              parent_session: str = "", parent_agent: str = "", root: str = "",
+              ancestors: Sequence[tuple[str, str]] = ()) -> str:
         """The claim that agent runs session, valid for ttl seconds from now.
 
         parent_session names the task that started this one (a sub-agent):
         its flow state counts for this session's tool calls. parent_agent is
         its agent (default agent itself; another agent's AgentPolicy must
-        name this key too). root is the session at the top of the chain
-        (default parent_session); it is informational.
+        name this key too). ancestors are the earlier tasks, as (agent,
+        session) pairs, the parent's parent first: their flow state counts
+        too (B303), so a grandchild is held by what the root read. root is
+        the session at the top of the chain (default: the last ancestor's,
+        else parent_session); decisions record it for search.
         """
         if not agent:
             raise ValueError("a session claim names the agent")
         check_session_id(session)
         claims: dict = {"sid": session, "sub": agent}
         if parent_session:
-            check_session_id(parent_session)
-            claims["act"] = {"sid": parent_session, "sub": parent_agent or agent}
-            claims["txn"] = root or parent_session
-        elif parent_agent or root:
-            raise ValueError("parent_agent and root need parent_session")
+            if len(ancestors) >= MAX_ACTORS:
+                raise ValueError(f"at most {MAX_ACTORS - 1} ancestors: the guard refuses a longer act chain")
+            act: dict | None = None
+            for a_agent, a_session in reversed([(parent_agent or agent, parent_session), *ancestors]):
+                if not a_agent:
+                    raise ValueError("an ancestor names its agent")
+                check_session_id(a_session)
+                act = {"sid": a_session, "sub": a_agent, **({"act": act} if act else {})}
+            claims["act"] = act
+            claims["txn"] = root or (ancestors[-1][1] if ancestors else parent_session)
+        elif parent_agent or root or ancestors:
+            raise ValueError("parent_agent, root and ancestors need parent_session")
         if root:
             check_session_id(root)
         iat = int(self._now() if now is None else now)

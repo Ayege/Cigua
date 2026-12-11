@@ -59,6 +59,29 @@ const (
 	ParentUnseen SessionOrigin = "unseen"
 )
 
+// Lineage names the tasks that started a sub-agent's session (B235, B303).
+// The parent's flow state counts for the session's tool calls when
+// ParentSource says it does; so does each earlier actor of a signed claim.
+type Lineage struct {
+	// ParentAgent and ParentSession are the task that started this one.
+	// app.SessionIdentity.Resolve sets them only for a parent that counts,
+	// or may count (ParentIfSeen); inbound adapters set them only after
+	// checking that the caller may act for ParentAgent. ParentSource says
+	// where the parent came from, or why a parent the client named was
+	// ignored.
+	ParentAgent, ParentSession string
+	ParentSource               SessionOrigin
+	// Ancestors are the earlier actors of a signed session claim (its
+	// nested act: the parent's parent first), each checked as the parent
+	// is. Only a claim sets them (ParentSource SessionFromClaim).
+	Ancestors []ProvenanceKey
+	// Root is the root session a signed claim names (txn, the transaction
+	// id of OAuth Transaction Tokens). It is recorded for search; flow
+	// state is read through the parent and the ancestors, which name their
+	// agent, and txn does not.
+	Root string
+}
+
 // MaxSessionIDLen bounds a session id from any source (the AgentPolicy CRD
 // bounds a grant's session the same way).
 const MaxSessionIDLen = 1024

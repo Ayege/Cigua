@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,6 +29,13 @@ import (
 //
 //	payload {"act":{"sid":"task-41","sub":"spiffe://acme.dev/ns/support/sa/bot"},"exp":1796731500,
 //	         "iat":1796731200,"sid":"task-42","sub":"spiffe://acme.dev/ns/support/sa/bot","txn":"task-41"}
+//
+// vectorAncestorClaim is a grandchild's claim, built the same way (B303):
+// the parent's act nests the earlier actor, and txn is the root session:
+//
+//	payload {"act":{"act":{"sid":"task-40","sub":"spiffe://acme.dev/ns/support/sa/planner"},
+//	         "sid":"task-41","sub":"spiffe://acme.dev/ns/support/sa/bot"},"exp":1796731500,
+//	         "iat":1796731200,"sid":"task-42","sub":"spiffe://acme.dev/ns/support/sa/bot","txn":"task-40"}
 const (
 	vectorKey   = "0123456789abcdef0123456789abcdef"
 	vectorAgent = "spiffe://acme.dev/ns/support/sa/bot"
@@ -37,6 +45,10 @@ const (
 	vectorParentClaim = "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ." +
 		"eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0." +
 		"YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
+	vectorAncestorClaim = "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ." +
+		"eyJhY3QiOnsiYWN0Ijp7InNpZCI6InRhc2stNDAiLCJzdWIiOiJzcGlmZmU6Ly9hY21lLmRldi9ucy9zdXBwb3J0L3NhL3BsYW5uZXIifSwic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N" +
+		"1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQwIn0." +
+		"lNnknHl_8KmweLo7V2ZmNseW1DLAH_V7teDqGLynThE"
 )
 
 // vectorIat is the vector's iat: 2026-12-08T12:00:00Z; it expires 5 minutes later.
@@ -131,8 +143,8 @@ func TestSessionParent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		got, err := ids.Resolve(tt.pol, vectorAgent, tt.in, nil)
-		if err != nil || got.ParentAgent != tt.parentAgent || got.Parent != tt.parent || got.ParentOrigin != tt.origin {
-			t.Errorf("%s: got parent %q/%q from %q (%v), want %q/%q from %q", tt.name, got.ParentAgent, got.Parent, got.ParentOrigin, err,
+		if err != nil || got.ParentAgent != tt.parentAgent || got.ParentSession != tt.parent || got.ParentSource != tt.origin {
+			t.Errorf("%s: got parent %q/%q from %q (%v), want %q/%q from %q", tt.name, got.ParentAgent, got.ParentSession, got.ParentSource, err,
 				tt.parentAgent, tt.parent, tt.origin)
 		}
 	}
@@ -144,8 +156,8 @@ func TestSessionParent(t *testing.T) {
 	if _, err := ids.Resolve(clientPolicy(), vectorAgent, SessionSources{ParentClient: "a\x00b"}, nil); !errors.Is(err, ErrSessionID) {
 		t.Errorf("an invalid parent under sessionSource client: %v", err)
 	}
-	if got, err := ids.Resolve(signed, vectorAgent, SessionSources{ParentClient: "a\x00b"}, nil); err != nil || got.ParentOrigin != domain.SessionUnsigned {
-		t.Errorf("an ignored invalid parent: %q %v", got.ParentOrigin, err)
+	if got, err := ids.Resolve(signed, vectorAgent, SessionSources{ParentClient: "a\x00b"}, nil); err != nil || got.ParentSource != domain.SessionUnsigned {
+		t.Errorf("an ignored invalid parent: %q %v", got.ParentSource, err)
 	}
 
 	// The claim's parent may be another agent only when that agent's
@@ -153,7 +165,7 @@ func TestSessionParent(t *testing.T) {
 	exp := vectorIat.Add(5 * time.Minute).Unix()
 	cross := signTestClaim(vectorKey, testHeader, `{"act":{"sid":"p-1","sub":"`+other+`"},"exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`)
 	trusting := func(a string) (domain.AgentPolicy, bool) { return signed, a == other }
-	if got, err := ids.Resolve(signed, vectorAgent, SessionSources{Claim: cross}, trusting); err != nil || got.ParentAgent != other || got.Parent != "p-1" {
+	if got, err := ids.Resolve(signed, vectorAgent, SessionSources{Claim: cross}, trusting); err != nil || got.ParentAgent != other || got.ParentSession != "p-1" {
 		t.Errorf("a parent agent whose policy names the key: %+v %v", got, err)
 	}
 	for name, policyOf := range map[string]func(string) (domain.AgentPolicy, bool){
@@ -163,6 +175,75 @@ func TestSessionParent(t *testing.T) {
 	} {
 		if _, err := ids.Resolve(signed, vectorAgent, SessionSources{Claim: cross}, policyOf); !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), "parent agent") {
 			t.Errorf("%s: a cross-agent parent must be refused, got %v", name, err)
+		}
+	}
+}
+
+// actChain is the payload of a claim for vectorAgent in session s whose
+// act chain is actors, the parent first ({agent, session} each).
+func actChain(exp int64, txn string, actors ...[2]string) string {
+	act := ""
+	for i := len(actors) - 1; i >= 0; i-- {
+		inner := ""
+		if act != "" {
+			inner = `,"act":` + act
+		}
+		act = `{"sid":"` + actors[i][1] + `","sub":"` + actors[i][0] + `"` + inner + `}`
+	}
+	out := `{"exp":` + strconv.FormatInt(exp, 10) + `,"sid":"s","sub":"` + vectorAgent + `"`
+	if act != "" {
+		out += `,"act":` + act
+	}
+	if txn != "" {
+		out += `,"txn":"` + txn + `"`
+	}
+	return out + "}"
+}
+
+// TestSessionClaimActChain (B303): a nested act names the parent's own
+// parent, and so on. Each earlier actor is checked as the parent is and
+// becomes an ancestor whose flow state counts; txn is kept as the root,
+// for search. A chain longer than maxClaimActors is refused, not cut, so
+// no ancestor is silently left out.
+func TestSessionClaimActChain(t *testing.T) {
+	ids := &SessionIdentity{Keys: map[string][]byte{"k1": []byte(vectorKey)}, Clock: fakes.Clock{T: vectorIat}}
+	signed := domain.AgentPolicy{SessionKeys: []string{"k1"}}
+	const root = "spiffe://acme.dev/ns/support/sa/planner"
+	trusting := func(a string) (domain.AgentPolicy, bool) { return signed, a == root }
+	exp := vectorIat.Add(5 * time.Minute).Unix()
+	claim := func(txn string, actors ...[2]string) SessionSources {
+		return SessionSources{Claim: signTestClaim(vectorKey, testHeader, actChain(exp, txn, actors...))}
+	}
+	got, err := ids.Resolve(signed, vectorAgent, claim("r", [2]string{vectorAgent, "p"}, [2]string{root, "gp"}, [2]string{root, "r"}), trusting)
+	want := domain.Lineage{ParentAgent: vectorAgent, ParentSession: "p", ParentSource: domain.SessionFromClaim,
+		Ancestors: []domain.ProvenanceKey{{Agent: root, Session: "gp"}, {Agent: root, Session: "r"}}, Root: "r"}
+	if err != nil || got.ID != "s" || !reflect.DeepEqual(got.Lineage, want) {
+		t.Fatalf("a chain of three: %+v %v, want %+v", got.Lineage, err, want)
+	}
+	// The Python SDK signs the same chain (openssl vector).
+	got, err = ids.Resolve(signed, vectorAgent, SessionSources{Claim: vectorAncestorClaim}, trusting)
+	want = domain.Lineage{ParentAgent: vectorAgent, ParentSession: "task-41", ParentSource: domain.SessionFromClaim,
+		Ancestors: []domain.ProvenanceKey{{Agent: root, Session: "task-40"}}, Root: "task-40"}
+	if err != nil || got.ID != "task-42" || !reflect.DeepEqual(got.Lineage, want) {
+		t.Errorf("the ancestor vector: %+v %v", got.Lineage, err)
+	}
+	if got, err := ids.Resolve(signed, vectorAgent, claim("r"), nil); err != nil || !reflect.DeepEqual(got.Lineage, domain.Lineage{Root: "r"}) {
+		t.Errorf("txn without act is recorded: %+v %v", got.Lineage, err)
+	}
+	long := [][2]string{{vectorAgent, "a1"}, {vectorAgent, "a2"}, {vectorAgent, "a3"}, {vectorAgent, "a4"}}
+	if got, err := ids.Resolve(signed, vectorAgent, claim("", long...), nil); err != nil || len(got.Ancestors) != maxClaimActors-1 {
+		t.Errorf("a chain of %d actors: %+v %v", maxClaimActors, got.Lineage, err)
+	}
+	for name, tt := range map[string]struct {
+		in   SessionSources
+		want string
+	}{
+		"a chain past the bound":                       {claim("", append(long, [2]string{vectorAgent, "a5"})...), "act chain longer than 4"},
+		"an earlier actor of an agent without the key": {claim("", [2]string{vectorAgent, "p"}, [2]string{"spiffe://acme.dev/ns/x/sa/y", "q"}), "parent agent"},
+		"an earlier actor without a session":           {claim("", [2]string{vectorAgent, "p"}, [2]string{vectorAgent, ""}), "act session id"},
+	} {
+		if _, err := ids.Resolve(signed, vectorAgent, tt.in, trusting); !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: want ErrSessionClaim mentioning %q, got %v", name, tt.want, err)
 		}
 	}
 }
@@ -213,7 +294,7 @@ func TestSessionClaimRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		got, err := ids.Resolve(tt.pol, tt.agent, SessionSources{Claim: tt.claim, Client: "fallback"}, nil)
-		if !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), tt.want) || got != (Session{}) {
+		if !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), tt.want) || !reflect.DeepEqual(got, Session{}) {
 			t.Errorf("%s: got %+v %v, want ErrSessionClaim mentioning %q", tt.name, got, err, tt.want)
 		}
 	}

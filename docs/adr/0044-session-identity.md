@@ -174,8 +174,9 @@ P7 in backlog-prompts.md.
 
 **Built (2026-12-07).** A claim may carry `act: {"sub": PARENT_AGENT,
 "sid": PARENT_SESSION}` and `txn: ROOT_SESSION`. Only the outermost `act`
-counts; a nested `act` and `txn` are signed but informational (RFC 8693
-§4.1 says the same of earlier actors). A parent of another agent is
+counted; a nested `act` and `txn` were signed but informational (RFC 8693
+§4.1 says the same of earlier actors). Amendment 2 (B303) makes nested
+actors count and records `txn`. A parent of another agent is
 accepted only when that agent's AgentPolicy names the claim's key too. A
 claim without `act` still verifies, and the first openssl vector is
 unchanged; a second vector with a parent is in `sessionid_test.go` and the
@@ -192,3 +193,44 @@ resolves its session like `/v1/toolcall`. A body session counts only under
 An approver that replaces a plan names the session in the body. A
 gateway or key session can still name one of its own earlier sessions as
 its parent; the maintainer accepted that in D7.
+
+## Amendment 2 (2026-12-10): every signed ancestor counts (B303)
+
+The amendment above read only the outermost `act`. A grandchild therefore
+did not see untrusted content the root read unless its parent had recorded
+it, which it does not when the root hands the child a summary as its task.
+B303 asked whether to read every ancestor (bounded) or the root through
+`txn`.
+
+**Decision: every actor of the signed `act` chain counts, at most four.**
+
+- Each nested `act` (the parent's parent, and so on) is checked as the
+  parent is: an agent and a valid session, and another identity only when
+  that identity's AgentPolicy names the claim's key. Its flow state is
+  read for the call, after the parent's (`domain.Lineage.Ancestors`).
+- RFC 8693 §4.1 calls earlier actors informational *for access control*.
+  Flow control is not an access decision about the actor: it asks what
+  content could have shaped the call, and every actor's session could
+  have. Reading more labels only holds more calls, except explaining
+  labels in `explained` mode, which come from the same signed chain as
+  the parent's.
+- A chain of more than four actors (the parent and three earlier ones)
+  refuses the claim (403), so an ancestor is never silently left out. Each
+  actor costs one flow-store lookup per tool call; four keeps a call at
+  five lookups. The Python SDK refuses a longer chain before signing.
+- `txn` is not read. It names a session and no agent, and flow state is
+  kept per (agent, session); guessing the root's agent would read the
+  wrong state. It is recorded instead.
+- Decisions record `parent_agent`, `parent_session` and `root_session` (the
+  claim's `txn`), all indexed, so one search finds every call of a task
+  tree.
+
+Not covered: a client-named parent carries no ancestors, and a hook that
+leaves an ancestor out of the claim leaves its state out. The SDK takes the
+chain from the framework (`SessionSigner.claim(ancestors=...)`,
+`CiguaScan(ancestors=...)`, `CiguaAgent.session_headers(ancestors=...)`),
+and `txn` defaults to the last ancestor.
+
+Tests: `TestSessionClaimActChain` (with a third openssl vector that the
+Python SDK's `test_ancestor_claim_matches_the_openssl_vector` produces too),
+`TestFlowClaimAncestors`, `TestScanAPIParentSession` (the decision fields).

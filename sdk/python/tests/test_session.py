@@ -30,6 +30,14 @@ PARENT_VECTOR = (
     "eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0."
     "YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
 )
+# A grandchild's claim, built with openssl (B303): the parent's act nests
+# {"act":{"sid":"task-40","sub":PLANNER}}, and txn is the root, "task-40".
+PLANNER = "spiffe://acme.dev/ns/support/sa/planner"
+ANCESTOR_VECTOR = (
+    "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ."
+    "eyJhY3QiOnsiYWN0Ijp7InNpZCI6InRhc2stNDAiLCJzdWIiOiJzcGlmZmU6Ly9hY21lLmRldi9ucy9zdXBwb3J0L3NhL3BsYW5uZXIifSwic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQwIn0."
+    "lNnknHl_8KmweLo7V2ZmNseW1DLAH_V7teDqGLynThE"
+)
 
 
 def test_claim_matches_the_openssl_vector():
@@ -48,11 +56,22 @@ def test_parent_claim_matches_the_openssl_vector():
     assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="") == VECTOR
 
 
+def test_ancestor_claim_matches_the_openssl_vector():
+    s = SessionSigner(KEY, "k1", ttl=300)
+    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", ancestors=[(PLANNER, "task-40")]) == ANCESTOR_VECTOR
+    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", root="task-40",
+                   ancestors=((PLANNER, "task-40"),)) == ANCESTOR_VECTOR
+
+
 @pytest.mark.parametrize("kwargs", [
     {"parent_session": "a\tb"},
     {"parent_agent": AGENT},  # a parent agent without a parent session
     {"root": "task-1"},
     {"parent_session": "p", "root": "x" * 1025},
+    {"ancestors": [(AGENT, "p")]},  # ancestors without a parent session
+    {"parent_session": "p", "ancestors": [("", "q")]},
+    {"parent_session": "p", "ancestors": [(AGENT, "a\tb")]},
+    {"parent_session": "p", "ancestors": [(AGENT, "a"), (AGENT, "b"), (AGENT, "c"), (AGENT, "d")]},  # five actors
 ])
 def test_parent_claim_refuses_what_the_guard_would(kwargs):
     with pytest.raises(ValueError):
@@ -136,6 +155,9 @@ def test_agent_session_headers():
     # A sub-agent's parent is signed into the claim (B235).
     assert a.session_headers("task-42", parent_session="task-41") == {
         "X-Cigua-Session": "task-42", PARENT_HEADER: "task-41", CLAIM_HEADER: PARENT_VECTOR}
+    # A grandchild's earlier actors too (B303), in the claim only.
+    assert a.session_headers("task-42", parent_session="task-41", ancestors=[(PLANNER, "task-40")]) == {
+        "X-Cigua-Session": "task-42", PARENT_HEADER: "task-41", CLAIM_HEADER: ANCESTOR_VECTOR}
 
 
 def test_scan_client_signs_its_parent(base):
@@ -144,7 +166,10 @@ def test_scan_client_signs_its_parent(base):
     SEEN.clear()
     with CiguaScan(base, agent=AGENT, session="task-42", parent_session="task-41", session_signer=signer) as c:
         c.toolcall("lookup", {}, server="crm")
-    assert SEEN[0].get(CLAIM_HEADER) == PARENT_VECTOR
+    with CiguaScan(base, agent=AGENT, session="task-42", parent_session="task-41", session_signer=signer,
+                   ancestors=[(PLANNER, "task-40")]) as c:
+        c.toolcall("lookup", {}, server="crm")
+    assert [h.get(CLAIM_HEADER) for h in SEEN[:2]] == [PARENT_VECTOR, ANCESTOR_VECTOR]
 
 
 def test_plan_carries_the_claim(base):

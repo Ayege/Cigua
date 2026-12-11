@@ -22,14 +22,10 @@ type ToolCall struct {
 	// SessionSource says where Session came from (ADR-0044); decision
 	// events record it.
 	SessionSource SessionOrigin
-	// ParentAgent and ParentSession name the task that started this one (a
-	// sub-agent): the parent's flow state counts for this call too. They
-	// come from app.SessionIdentity.Resolve, which sets them only for a
-	// parent that counts (or ParentIfSeen); inbound adapters set them only
-	// after checking that the caller may act for ParentAgent. ParentSource
-	// says where the parent came from, or why it was ignored (B235).
-	ParentAgent, ParentSession string
-	ParentSource               SessionOrigin
+	// Lineage names the tasks that started this one (a sub-agent): the
+	// parent's flow state, and that of a signed claim's earlier actors,
+	// counts for this call too (B235, B303).
+	Lineage
 	// ArgsInspected is set when the adapter already ran the detectors on the
 	// arguments (the guard inspects every TOOL_CALL segment), so the use
 	// case does not inspect them a second time.

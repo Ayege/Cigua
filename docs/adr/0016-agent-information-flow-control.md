@@ -207,7 +207,9 @@ or made explicit here. The state now sits behind ports (ADR-0040).
    key may act for the parent agent. Since ADR-0044's amendment (B235) the
    parent counts only when the session claim signs it, under
    `sessionSource: client`, or when the caller's own identity was already
-   recorded in it (gateway and key sessions).
+   recorded in it (gateway and key sessions). Since B303 (2026-12-10) the
+   earlier actors a signed claim nests in `act` count too, so a
+   grandchild's call is held by what the root read (ADR-0044 amendment 2).
 5. **Failure.** A store that cannot record untrusted content blocks it; one
    that cannot be read holds every privileged or egress call (all
    arguments tainted and unexplained, `store_error`); a session whose

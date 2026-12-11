@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from typing import Sequence
 
 from .session import CLAIM_HEADER, PARENT_HEADER, SessionSigner
 
@@ -82,10 +83,14 @@ class CiguaAgent:
             h[PARENT_HEADER] = parent_session
         return h
 
-    def session_headers(self, session: str, parent_session: str = "", parent_agent: str = "") -> dict[str, str]:
-        """Headers that bind requests through the gateway to the session (and its parent), signed with session_signer."""
+    def session_headers(self, session: str, parent_session: str = "", parent_agent: str = "",
+                        ancestors: Sequence[tuple[str, str]] = ()) -> dict[str, str]:
+        """Headers that bind requests through the gateway to the session (and its parent), signed with session_signer.
+
+        ancestors are the earlier tasks, (agent, session) pairs, the parent's parent first; only the claim carries them.
+        """
         h = self.headers(session, parent_session)
         if self.session_signer is not None:
             h[CLAIM_HEADER] = self.session_signer.claim(self.agent, session, parent_session=parent_session,
-                                                        parent_agent=parent_agent)
+                                                        parent_agent=parent_agent, ancestors=ancestors)
         return h
