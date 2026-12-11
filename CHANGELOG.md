@@ -5,6 +5,56 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (follow-ups 1, 2026-12-10)
+
+- A request up to the guard's 32 MiB limit reaches the guard through the
+  shipped gateways: `deploy/envoy` sets `request_body_buffer_limit`,
+  `deploy/gateway` sets BackendTrafficPolicy
+  `requestBuffer {limit: 32 MiB, mode: LimitOnly}`, and the guard's ext_proc
+  gRPC server accepts a whole buffered body (the larger of the request and
+  reply limits plus 1 MiB). It kept gRPC's default 4 MiB, so a body over
+  4 MiB through Envoy got a 500. The install notes warn when
+  `guard.maxRequestBytes` is above 32 MiB. **Upgrade note:** the shipped
+  Envoy config needs Envoy 1.36.0 or later and the Envoy Gateway config
+  Envoy Gateway 1.10.0 or later; operators with their own gateway configs
+  must raise the request body buffer themselves (B434, T252).
+- The operator still publishes posture PolicyReports when the policy review
+  fails: it logs the error and keeps the last review's findings (B456).
+- The operator empties Cigua's posture PolicyReport in a namespace with no
+  findings left, so a fixed weakness stops showing as fail; nothing is
+  emptied before a review has succeeded (B449).
+- An unknown direction is refused, with the list of valid ones, on
+  `/v1/scan` and `/v1/scan/message` (400), the MCP `cigua_inspect_text`
+  tool, bench suites and `cigua bench import --direction`. **Upgrade note:**
+  `/v1/scan/message` treated any value other than `response` as `request`
+  (B444).
+- A key bound to one literal identity acts as that identity on
+  `/v1/scan/message` and `/v1/plans` when the call names no agent, as on
+  `/v1/scan`; `PlanRequest.agent` is optional, and the SDKs are regenerated
+  (B460).
+- The `cigua posture` summary line goes to stderr, so its json, ocsf and
+  sarif output is pure. **Upgrade note:** scripts that read the line from
+  stdout must read stderr (B461).
+- `cigua scan` refuses an unknown `--format` before scanning (B462).
+- cloud-guardrails does not retry a request it could not build (B445).
+- A red-team `--target-plugin` gRPC connection is closed when the command
+  ends (B465).
+- A refused nested session-claim actor is named by its path in the claim and
+  its agent (B474).
+- The guard's session key files and the Go SDK drop only ASCII white space
+  around a key, as the Python and TypeScript SDKs do, with shared key
+  vectors in `sdk/testdata/session-claims.json`. **Upgrade note:** a key that
+  begins or ends with U+00A0 or U+0085 now keeps it (B483).
+- The Go SDK exports `scanapi.SessionKeyNamePattern`, pinned by a test to
+  the guard's pattern (B484).
+
+### Added (follow-ups 1, 2026-12-10)
+
+- The chart's PrometheusRule alerts `CiguaPostureFindingsUnpublished`
+  (B450), and the chart tests check the request limits
+  (`hack/chart-request-limit-test.sh`) and every alert's metrics
+  (`hack/chart-prometheus-rule-test.sh`).
+
 ### Added (session assessment, 2026-12-10)
 
 - Session features are shared across guard replicas: with
