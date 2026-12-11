@@ -10,6 +10,23 @@ type DetectionRule struct {
 	// MinDetectors is a k-of-n quorum: at least this many distinct detectors
 	// must report the id at or above Threshold (0 or 1 = any detector).
 	MinDetectors int
+	// Detector is empty or DetectorAuto: every detector that reports the id
+	// counts. Any other value names the one detector whose detections of the
+	// id count, as app.SelectDetectors resolves DetectorAuto (B260).
+	Detector string
+}
+
+// DetectorAuto in DetectionRule.Detector asks for the detector with the best
+// Bench evidence for the id within the profile's per-detector timeout (B260).
+const DetectorAuto = "auto"
+
+// Pin is the one detector whose detections count for the rule, or empty
+// when every detector's do (Detector empty or still DetectorAuto).
+func (r DetectionRule) Pin() string {
+	if r.Detector == DetectorAuto {
+		return ""
+	}
+	return r.Detector
 }
 
 // Profile is the domain form of the SecurityProfile CRD. The same profile file

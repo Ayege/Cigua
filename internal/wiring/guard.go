@@ -172,6 +172,8 @@ type Guard struct {
 	opts   GuardOptions
 	snap   atomic.Pointer[snapshot]
 	policy *policySlot
+	// selectDetectors resolves `detector: auto` in a loaded profile (B260).
+	selectDetectors func(domain.Profile) domain.Profile
 }
 
 // snapshot is the hot-reloadable part of the configuration.
@@ -193,6 +195,14 @@ type snapshot struct {
 	protocols map[string][]domain.Protocol
 }
 
+// selectDetectors resolves `detector: auto` in every profile of the snapshot.
+func (sn *snapshot) selectDetectors(resolve func(domain.Profile) domain.Profile) {
+	sn.def = resolve(sn.def)
+	for route, p := range sn.routeProfile {
+		sn.routeProfile[route] = resolve(p)
+	}
+}
+
 // Reload re-reads the config directory; on error the previous configuration
 // stays active. It returns true when the configuration changed.
 func (g *Guard) Reload() (bool, error) {
@@ -207,6 +217,7 @@ func (g *Guard) Reload() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	sn.selectDetectors(g.selectDetectors)
 	sn.fingerprint = fp
 	g.snap.Store(sn)
 	g.Engine.Budget.SetLimits(sn.budget)
@@ -369,19 +380,28 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// Session assessment (ADR-0036) runs only for profiles that set
 		// spec.session. State is per replica, in memory.
 		Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: sys.Clock{}}}
+	var cards []domain.Scorecard
 	if dir := ScorecardDir(o.ScorecardDir); dir != "" {
-		if cards, err := (store.Scorecards{Dir: dir}).List(ctx); err == nil && len(cards) > 0 {
-			qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {
-				for _, r := range runner.Detectors() {
-					if r.Name == name {
-						return r.Version
-					}
-				}
-				return ""
-			}}
-			inspect.Quality = qi.Quality
-		}
+		cards, _ = (store.Scorecards{Dir: dir}).List(ctx) // unreadable: nothing is measured
 	}
+	if len(cards) > 0 {
+		qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: catalog.Targets(), Versions: func(name string) string {
+			for _, r := range runner.Detectors() {
+				if r.Name == name {
+					return r.Version
+				}
+			}
+			return ""
+		}}
+		inspect.Quality = qi.Quality
+	}
+	// `detector: auto` is resolved when profiles load, at start and on each
+	// reload, against the detectors that run and their scorecards (B260).
+	selectDetectors := func(p domain.Profile) domain.Profile {
+		return app.SelectDetectors(app.CoverageInput{Catalog: cat, Profile: p, Sources: app.DetectorSources(runner.Detectors()),
+			Scorecards: cards, Targets: catalog.Targets()})
+	}
+	sn.selectDetectors(selectDetectors)
 	pubs, err := publishers(o, cat)
 	if err != nil {
 		closeAll()
@@ -482,7 +502,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			reasoning.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("reasoning_" + op).Inc() }
 		}
 	}
-	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol}
+	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
+		selectDetectors: selectDetectors}
 	g.snap.Store(sn)
 	// Policy bundles: a refused reload counts, and every load reports its
 	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).

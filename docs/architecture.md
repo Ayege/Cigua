@@ -76,7 +76,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Reference pages | The binaries' own flag help, the generated CRDs, `catalog/detections.yaml`, `values.yaml` and its comments, the `prometheus.New*` calls | `docs/reference/` (CLI, server flags, CRD fields, catalog, Helm values, metrics), written by `hack/refgen`; `make reference-check` in `make ci` fails on a stale page |
 | Threat intel | `catalog/ai-packages.yaml` (watchlist), OSV via `AdvisorySource`, local `AdvisoryStore` cache, `app.MatchAdvisories` ([ADR-0011](adr/0011-threat-intel-feed.md)) | Posture CG-POS-012/013, `cigua intel`, daily intel workflow, GitHub Action `intel` input |
 | Red-team reply reading | `targets.Options.postSigned` and `refusal` in `adapters/outbound/targets`, the one place a target's HTTP status is read | Every built-in target; the `RedTeamCampaign` CRD's CEL rule for `refusalStatuses` (kept equal by `TestCRDRefusalStatusesAgreeWithTheCLI`); the guard's block replies (a test runs the real `adapters/inbound/guard` engine as the target) |
-| Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (Phase 10), console |
+| Detector quality | Cigua Bench scorecards (`bench/scorecards/`, `ScorecardStore`), gate in Rego (`cigua/bench/decision`) | Plugin index, CI upgrade gate, `detector: auto` (`app.SelectDetectors` in the guard and `cigua coverage`, B260), console |
 | Dependency allowlist | `hack/maturity-gate/allowlist.txt` | CI gate for go.mod, Helm chart, plugin index |
 | Standard versions | `contracts/VERSIONS` | Codegen, presenters, docs |
 
@@ -127,7 +127,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   answer received at or after its deadline counts as a failure, so the
   failure mode applies; any detections it carries still count. Budget:
   p95 ≤ 50 ms per detector. A rule's `minDetectors` makes Rego require that
-  many distinct detectors to agree (k-of-n).
+  many distinct detectors to agree (k-of-n). A rule's `detector: auto`
+  counts only the detector with the best Bench scorecard for the id whose
+  measured p95 fits the profile's `detectorTimeoutMs`; the guard resolves
+  it when profiles load (`app.SelectDetectors`, B260).
 - **Streamed replies:** buffered by default. With `streaming.mode: windowed`
   the guard switches matching token streams (SSE, Bedrock event streams) to
   ext_proc STREAMED mode with a per-response mode override and releases

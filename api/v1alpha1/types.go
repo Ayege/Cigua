@@ -75,6 +75,7 @@ type CiguaPluginList struct {
 // -------------------------------------------------------------- SecurityProfile
 
 // DetectionRule configures one catalog detection.
+// +kubebuilder:validation:XValidation:rule="!has(self.detector) || !has(self.minDetectors) || self.minDetectors <= 1",message="detector: auto counts one detector, so minDetectors must be 1"
 type DetectionRule struct {
 	// +kubebuilder:validation:MaxLength=64
 	ID string `json:"id"`
@@ -91,6 +92,15 @@ type DetectionRule struct {
 	// Default 1 (any detector).
 	// +kubebuilder:validation:Minimum=1
 	MinDetectors int `json:"minDetectors,omitempty"`
+	// Detector auto counts, for this id, only the detector plugin with the
+	// best Bench scorecard among those that implement it and whose measured
+	// p95 latency fits detectorTimeoutMs; a detector that serves no other
+	// id then does not run. When no detector has a scorecard for the id
+	// within the budget, or the chosen one does not handle the content's
+	// direction, every detector that implements the id counts, as without
+	// the field (B260).
+	// +kubebuilder:validation:Enum=auto
+	Detector string `json:"detector,omitempty"`
 }
 
 // SecurityProfileSpec is the single security configuration used by every surface.

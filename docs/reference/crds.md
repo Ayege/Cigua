@@ -338,6 +338,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.defaultAction` | `string` |  |  | one of `"allow"`, `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
 | `spec.detections` | `[]object` |  |  | max items 256 |
 | `spec.detections[].action` | `string` |  |  | one of `"allow"`, `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
+| `spec.detections[].detector` | `string` |  | Detector auto counts, for this id, only the detector plugin with the best Bench scorecard among those that implement it and whose measured p95 latency fits detectorTimeoutMs; a detector that serves no other id then does not run. When no detector has a scorecard for the id within the budget, or the chosen one does not handle the content's direction, every detector that implements the id counts, as without the field (B260). | one of `"auto"` |
 | `spec.detections[].enabled` | `boolean` |  |  | default `true` |
 | `spec.detections[].id` | `string` | yes |  | max length 64 |
 | `spec.detections[].minDetectors` | `integer` |  | MinDetectors is a k-of-n quorum: the detection fires only when at least this many distinct detectors report it at or above Threshold. Use it to run a lower threshold over two detectors without more false positives. Default 1 (any detector). | minimum 1 |

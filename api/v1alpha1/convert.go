@@ -50,6 +50,15 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			return out, fmt.Errorf("detection %s: minDetectors %d must be at least 1", r.ID, r.MinDetectors)
 		}
 		rule.MinDetectors = r.MinDetectors
+		// As the CRD's enum and CEL rule refuse them, so a laptop refuses
+		// them too.
+		if r.Detector != "" && r.Detector != domain.DetectorAuto {
+			return out, fmt.Errorf("detection %s: detector %q must be %s", r.ID, r.Detector, domain.DetectorAuto)
+		}
+		if r.Detector != "" && r.MinDetectors > 1 {
+			return out, fmt.Errorf("detection %s: detector: auto counts one detector, so minDetectors must be 1", r.ID)
+		}
+		rule.Detector = r.Detector
 		out.Detections[domain.DetectionID(r.ID)] = rule
 	}
 	// Keys and values as the CRD rules spell them, so a file refused by the

@@ -391,3 +391,16 @@ func TestCRDFailureModesRules(t *testing.T) {
 		t.Fatalf("failureModes rules:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
 }
+
+// B260: the API server accepts only detector auto, and refuses it with a
+// quorum, as ToDomain does on a laptop.
+func TestCRDDetectorAgreesWithTheGoValidation(t *testing.T) {
+	rule := items(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detections"))
+	if enum, _ := child(rule, "detector")["enum"].([]any); len(enum) != 1 || enum[0] != domain.DetectorAuto {
+		t.Fatalf("detector enum %v, want [%s]", enum, domain.DetectorAuto)
+	}
+	rules, _ := rule["x-kubernetes-validations"].([]any)
+	if len(rules) != 1 || !strings.Contains(rules[0].(map[string]any)["rule"].(string), "self.minDetectors <= 1") {
+		t.Fatalf("detection rule CEL rules %v, want one that keeps minDetectors at 1 with a detector", rules)
+	}
+}

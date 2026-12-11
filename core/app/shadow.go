@@ -29,7 +29,7 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 		return
 	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	refs := slices.DeleteFunc(uc.selectDetectors(p, c, true), func(r ports.DetectorRef) bool {
+	refs := slices.DeleteFunc(selectDetectors(uc.Detectors.Detectors(), p, c, true, nil), func(r ports.DetectorRef) bool {
 		return r.ShadowPercent > 0 && r.ShadowPercent < 100 && uc.roll() >= r.ShadowPercent
 	})
 	if len(refs) == 0 {
@@ -85,7 +85,7 @@ func (uc *InspectContent) shadowOne(ctx context.Context, p domain.Profile, c dom
 		dets = append(dets, d)
 	}
 	failed := slices.DeleteFunc(slices.Clone(v.FailedDetectors), func(n string) bool { return n == ref.Replaces })
-	if _, gap := coverageGap(p, ref.Name, o.result); gap {
+	if _, gap := coverageGap(p, nil, ref.Name, o.result); gap {
 		failed = append(failed, ref.Name) // as it would be live (ADR-0046)
 	}
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(p, c, deriveMultimodal(uc.Catalog, c.Attributes, dets), failed))
