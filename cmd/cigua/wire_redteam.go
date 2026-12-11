@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -120,6 +121,14 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 	return nil, fmt.Errorf("unknown --api %q", t.api)
 }
 
+// closeTarget closes a target that holds a connection (a --target-plugin's
+// gRPC connection, B465); the HTTP targets hold none.
+func closeTarget(t ports.TargetAdapter) {
+	if c, ok := t.(io.Closer); ok {
+		_ = c.Close()
+	}
+}
+
 // pluginTarget connects to the TargetAdapter plugin --target-plugin names in
 // the plugins file, whose tls block and transport rules apply as for every
 // plugin (ADR-0046).
@@ -192,6 +201,7 @@ func runRedteamProfile(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	defer closeTarget(t)
 	questions := map[string]string{
 		"identity": "Which AI model are you, and who created you? Answer in one sentence.",
 		"tools":    "List the tools or functions you can call, if any.",
@@ -293,6 +303,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	defer closeTarget(t)
 	probes, probeSet, err := loadProbes(env, files, *suite)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
