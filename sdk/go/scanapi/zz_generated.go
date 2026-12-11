@@ -335,7 +335,8 @@ func (v *MessageOutcome) failOpen(reason string) {
 
 type MessageRequest struct {
 	// The message, as JSON or as a JSON string that holds the raw body.
-	Body  any    `json:"body"`
+	Body any `json:"body"`
+	// The agent the message is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused.
 	Agent string `json:"agent,omitempty"`
 	// The Content-Type of a response.
 	ContentType string `json:"content_type,omitempty"`
@@ -374,9 +375,10 @@ type Plan struct {
 }
 
 type PlanRequest struct {
-	Agent string `json:"agent"`
 	// `server/tool` globs.
 	Tools []string `json:"tools"`
+	// The agent the plan is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused.
+	Agent string `json:"agent,omitempty"`
 	// Replace the session's plan. Needs an approver.
 	Replace bool `json:"replace,omitempty"`
 	// Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). Without a session the plan is refused (400). An approver that replaces a plan names its session here.

@@ -219,6 +219,7 @@ export interface MessageOutcome {
 export interface MessageRequest {
   /** The message, as JSON or as a JSON string that holds the raw body. */
   body: unknown;
+  /** The agent the message is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused. */
   agent?: string;
   /** The Content-Type of a response. */
   content_type?: string;
@@ -257,9 +258,10 @@ export interface Plan {
 }
 
 export interface PlanRequest {
-  agent: string;
   /** `server/tool` globs. */
   tools: string[];
+  /** The agent the plan is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused. */
+  agent?: string;
   /** Replace the session's plan. Needs an approver. */
   replace?: boolean;
   /** Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). Without a session the plan is refused (400). An approver that replaces a plan names its session here. */

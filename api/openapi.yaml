@@ -1057,7 +1057,13 @@ components:
           description: The Content-Type of a response.
           type: string
         route: {type: string}
-        agent: {type: string}
+        agent:
+          description: >-
+            The agent the message is for. A key bound to agents may only name
+            an agent it may act for (403 otherwise); when this is empty, a
+            key bound to one literal identity acts as it, as `/v1/scan`
+            does, and a key bound to a pattern is refused.
+          type: string
         peer: {type: string}
         session:
           description: "Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above)."
@@ -1200,9 +1206,15 @@ components:
 
     PlanRequest:
       type: object
-      required: [agent, tools]
+      required: [tools]
       properties:
-        agent: {type: string}
+        agent:
+          description: >-
+            The agent the plan is for. A key bound to agents may only name
+            an agent it may act for (403 otherwise); when this is empty, a
+            key bound to one literal identity acts as it, as `/v1/scan`
+            does, and a key bound to a pattern is refused.
+          type: string
         session:
           description: >-
             Counts only under the AgentPolicy's `sessionSource: client`; a

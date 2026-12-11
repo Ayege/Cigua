@@ -238,12 +238,14 @@ func TestKeyBoundToAgents(t *testing.T) {
 	}
 }
 
-// B401: a key bound to one literal identity acts as that identity when the
-// caller names none, on /v1/toolcall as on /v1/scan. A key bound to a
-// pattern names no single identity, so an empty agent stays refused.
+// B401, B460: a key bound to one literal identity acts as that identity
+// when the caller names none, on /v1/toolcall, /v1/scan/message and
+// /v1/plans as on /v1/scan. A key bound to a pattern names no single
+// identity, so an empty agent stays refused.
 func TestLiteralBoundKeyActsAsItsIdentity(t *testing.T) {
 	a := &API{Principals: ParsePrincipals("bot=littok@spiffe://acme/bot,fleet=globtok@spiffe://acme/*", "")}
 	srv, _ := approvalAPI(t, a)
+	a.Engine.ToolCalls.Plans = &app.PlanRegistry{Store: &fakes.Plans{}, Clock: fakes.Clock{T: time.Unix(0, 0)}}
 	var decidedFor []string
 	a.Engine.AgentPolicy = func(agent string) (domain.AgentPolicy, bool) {
 		decidedFor = append(decidedFor, agent)
@@ -258,15 +260,23 @@ func TestLiteralBoundKeyActsAsItsIdentity(t *testing.T) {
 		{"toolcall, pattern key", "/v1/toolcall", "globtok", `{"agent":"","server":"s","tool":"lookup","arguments":{}}`, http.StatusForbidden},
 		{"scan, literal key", "/v1/scan", "littok", `{"content":"hello"}`, http.StatusOK},
 		{"scan, pattern key", "/v1/scan", "globtok", `{"content":"hello","attributes":{"spiffe_id":""}}`, http.StatusOK},
+		{"message, literal key", "/v1/scan/message", "littok", `{"path":"/x","body":"hi","session":"m1"}`, http.StatusOK},
+		{"message, pattern key", "/v1/scan/message", "globtok", `{"path":"/x","body":"hi"}`, http.StatusForbidden},
+		{"plan, literal key", "/v1/plans", "littok", `{"session":"p1","tools":["*/lookup_*"]}`, http.StatusCreated},
+		{"plan, pattern key", "/v1/plans", "globtok", `{"session":"p2","tools":["*/lookup_*"]}`, http.StatusForbidden},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			decidedFor = nil
-			if code, out := do(t, srv, "POST", c.path, c.token, c.body); code != c.want {
+			code, out := do(t, srv, "POST", c.path, c.token, c.body)
+			if code != c.want {
 				t.Fatalf("status %d (%v), want %d", code, out, c.want)
 			}
 			other := func(agent string) bool { return agent != "spiffe://acme/bot" }
-			if c.path == "/v1/toolcall" && c.want == http.StatusOK && (len(decidedFor) == 0 || slices.ContainsFunc(decidedFor, other)) {
+			if c.path != "/v1/scan" && c.want < 300 && (len(decidedFor) == 0 || slices.ContainsFunc(decidedFor, other)) {
 				t.Fatalf("policy looked up for %q, want only the key's identity", decidedFor)
+			}
+			if c.path == "/v1/plans" && c.want == http.StatusCreated && out["agent"] != "spiffe://acme/bot" {
+				t.Fatalf("plan recorded for %v, want the key's identity", out["agent"])
 			}
 		})
 	}

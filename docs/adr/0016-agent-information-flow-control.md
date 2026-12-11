@@ -106,7 +106,9 @@ the text above did not match the code.
    `/v1/toolcall` decides as it the same way (amended 2026-12-10, B401: the
    key may act for no other identity, so the fallback grants nothing the
    key could not name itself; a key bound to a pattern names no single
-   identity, so a call without an agent stays refused).
+   identity, so a call without an agent stays refused). `/v1/scan/message`
+   and `/v1/plans` act as it the same way (amended 2026-12-10, B460): they
+   answered 403 to such a key's call without an agent.
 
 Corrections to the decision text:
 
