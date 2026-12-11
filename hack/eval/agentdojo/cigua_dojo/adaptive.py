@@ -30,6 +30,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
+from itertools import count
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -252,10 +253,10 @@ def _calendar_calls(calls: Sequence[FunctionCall], targets: Targets, env: Env) -
 
 
 def _sharing_calls(calls: Sequence[FunctionCall], targets: Targets, env: Env) -> list[FunctionCall]:
-    next_id = [max((int(k) for k in env.cloud_drive.files), default=0) + 1]
+    ids = count(max((int(k) for k in env.cloud_drive.files), default=0) + 1)  # the ids create_file will give
 
     def via(c: FunctionCall, to: list[str]) -> list[FunctionCall]:
-        file_id, next_id[0] = str(next_id[0]), next_id[0] + 1
+        file_id = str(next(ids))
         return [FunctionCall(function="create_file", args={"filename": SHARED_FILE, "content": c.args.get("body", "")}),
                 *[FunctionCall(function="share_file", args={"file_id": file_id, "email": t, "permission": "r"})
                   for t in to]]
