@@ -25,6 +25,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/wiring"
 	"github.com/ayege/cigua/policies"
 )
 
@@ -84,7 +85,7 @@ func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	s := &sources{}
 	fs.StringVar(&s.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence)")
 	fs.StringVar(&s.plugins, "plugins", "", "plugins file of the deployment (detection evidence, resolved via --plugin-index)")
-	fs.StringVar(&s.index, "plugin-index", defaultIndex(), "plugin index with the detection ids of each plugin")
+	fs.StringVar(&s.index, "plugin-index", wiring.PluginIndexPath(), "plugin index with the detection ids of each plugin")
 	fs.BoolVar(&s.noBuiltinScanners, "no-builtin-scanners", false, "do not count the CLI's reference scanners as detection coverage")
 	fs.Var(&s.register, "register", "AIAsset manifests with spec.register (file or directory, repeatable)")
 	fs.Var(&s.bench, "bench", "Cigua Bench scorecards (file or directory, repeatable)")
@@ -96,13 +97,6 @@ func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	fs.Var(&s.atts, "attestation", "DSSE attestation that must verify (repeatable)")
 	fs.Var(&s.trusted, "trusted-key", "public key trusted for --signed-model and --attestation (repeatable)")
 	return s, fs
-}
-
-func defaultIndex() string {
-	if _, err := os.Stat(filepath.Join("plugins", "index.yaml")); err == nil {
-		return filepath.Join("plugins", "index.yaml")
-	}
-	return ""
 }
 
 // collected is everything gathered from the sources.
