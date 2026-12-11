@@ -269,14 +269,13 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 		return
 	}
 	d := domain.Detection{ID: id, Score: 1, Detector: "cigua-agent-policy", Message: strings.Join(v.Reasons, "; ")}
-	f := uc.Inspect.findingFor(d, toolCallContent(call, nil), v.Action, uc.Inspect.Clock.Now())
+	c := toolCallContent(call, nil)
+	f := uc.Inspect.findingFor(d, c, v.Action, uc.Inspect.Clock.Now())
 	f.Attributes["tool"], f.Attributes["server"] = domain.CapField(call.Tool), domain.CapField(call.Server)
 	v.Detections = append(v.Detections, d)
 	v.Findings = append(v.Findings, f)
-	if uc.Inspect.Publisher != nil {
-		if err := uc.Inspect.Publisher.Publish(ctx, f); err != nil {
-			v.Reasons = append(v.Reasons, "publish failed: "+err.Error())
-		}
+	if err := uc.Inspect.publishOwn(ctx, c, v.Action, f); err != nil {
+		v.Reasons = append(v.Reasons, "publish failed: "+err.Error())
 	}
 }
 
