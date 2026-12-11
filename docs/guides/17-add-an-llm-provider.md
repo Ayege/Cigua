@@ -203,8 +203,9 @@ in `targets.go`:
 
 Then register the API name:
 
-- in the `switch` of `targetFlags.build` in `cmd/cigua/wire_redteam.go`,
-  and in `targetAPIs` there, from which the `--api` flag text is built;
+- in `targetBuilders` in `cmd/cigua/wire_redteam.go`: one entry, the API
+  name and the function that builds its target. `targetFlags.build` picks
+  the entry by `--api`, and the `--api` flag text is built from the list;
 - in `providerRedteam` in `catalog/providers.go`, and as `redteam:` on the
   provider's catalog row. `TestCatalogRedteamAPIsBuild` in
   `cmd/cigua/redteam_targets_test.go` builds a target for every API the
@@ -212,7 +213,8 @@ Then register the API name:
 - in the description of `RedTeamCampaign` `spec.api` in
   `api/v1alpha1/types.go` (then `make crds`): the operator's workflow passes
   it to `cigua redteam run --api`. `TestCampaignAPIsAreTheCLIAPIs` checks
-  that the description names `targetAPIs` and that each of them builds.
+  that the description names every API of `targetBuilders` and that each
+  of them builds.
 
 Test it against a fake server that answers with the provider's documented
 reply shapes: add cases to `TestVendorTargets`
@@ -238,7 +240,7 @@ vendor integration, is an amendment to the ADR
 | `TestProviderRoutes`: `provider acme: format x unknown to the guard` | Add the new format to the list at the end of the test, and handle it in the guard. |
 | Requests on the new path still read as another provider | An earlier entry matches first. Move the new entry above it. |
 | The SDK reports a generic HTTP error on a block | `blockReply` has no case for the format: add the provider's error shape. |
-| `TestCatalogRedteamAPIsBuild`: `unknown --api` | The catalog names a red-team API that `targetFlags.build` does not build. |
+| `TestCatalogRedteamAPIsBuild`: `unknown --api` | The catalog names a red-team API that has no entry in `targetBuilders`. |
 
 ## What you learned
 
