@@ -250,8 +250,9 @@ To size a deployment:
    profile, or the traffic on that route (a new client, a new language).
 3. Measure the detector again on its suites: `cigua bench check` (or the
    nightly `bench.enabled` job) gates it against its baseline, and
-   `cigua bench run --sweep` shows the threshold that now meets the
-   false-positive budget.
+   `cigua bench run --sweep` followed by `cigua bench calibrate` proposes
+   the threshold that now meets the false-positive budget, as a profile
+   change to review ([bench](bench.md#calibration)).
 4. A shift down with the same traffic is lost recall: roll the plugin back
    (digest-pinned) or lower the threshold after the sweep. A shift up is
    more false positives or an attack wave: look at the

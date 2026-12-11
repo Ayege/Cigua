@@ -22,6 +22,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua audit append`](#cigua-audit-append) | append a record to the tamper-evident audit log |
 | [`cigua audit checkpoint`](#cigua-audit-checkpoint) | sign a checkpoint of the audit log head |
 | [`cigua audit verify`](#cigua-audit-verify) | verify the audit log hash chain and signed checkpoints |
+| [`cigua bench calibrate`](#cigua-bench-calibrate) | turn threshold sweeps (bench run --sweep) into a SecurityProfile threshold change to review: cigua bench calibrate --profile FILE --scorecard FILE... \[-o FILE\] |
 | [`cigua bench check`](#cigua-bench-check) | scheduled quality checks: run, gate against baselines, publish bench\_regression events (--config FILE) |
 | [`cigua bench gate`](#cigua-bench-gate) | gate a scorecard: targets, regression vs. baseline, latency |
 | [`cigua bench guard`](#cigua-bench-guard) | replay wire-format exchanges through the guard (bypass suite) |
@@ -251,6 +252,21 @@ Usage: `cigua audit verify --log DIR --key signer.pub`
 | `-log string` |  | audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
 | `-rekor string` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
 | `-rekor-key string` |  | Rekor public key PEM, to verify signed entry timestamps |
+
+## cigua bench calibrate
+
+turn threshold sweeps (bench run --sweep) into a SecurityProfile threshold change to review: cigua bench calibrate --profile FILE --scorecard FILE... \[-o FILE\]
+
+Usage: `cigua bench calibrate --profile FILE --scorecard FILE [--scorecard FILE] [--max-fpr 0.01] [-o FILE]`
+
+| Flag | Default | Description |
+|---|---|---|
+| `-max-fpr float` | `0.01` | false-positive budget |
+| `-min-negatives int` | `1/max-fpr` | negatives an id needs |
+| `-min-positives int` | `20` | positives an id needs in the sweeps before its threshold moves |
+| `-o string` |  | write the calibrated profile to this file (comments in the profile are not kept) |
+| `-profile string` |  | SecurityProfile file to calibrate (required) |
+| `-scorecard value` |  | scorecard of cigua bench run --sweep, one per suite, all of one detector (repeatable, required) |
 
 ## cigua bench check
 

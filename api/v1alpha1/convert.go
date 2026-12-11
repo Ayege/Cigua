@@ -12,6 +12,54 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
+// RuleChange is one detection rule of a SecurityProfile before and after
+// WithThresholds; Old is nil for a rule it added. It is not an API type.
+// +kubebuilder:object:generate=false
+type RuleChange struct {
+	Old *DetectionRule
+	New DetectionRule
+}
+
+// WithThresholds returns a copy of the profile with the threshold of each
+// id in t set on its rule, or on a new rule after the others (which then
+// takes the default action), and the rules it changed, by id (B279).
+func (p *SecurityProfile) WithThresholds(t map[domain.DetectionID]float64) (*SecurityProfile, []RuleChange) {
+	out := p.DeepCopy()
+	var changes []RuleChange
+	for _, id := range slices.Sorted(maps.Keys(t)) {
+		v := strconv.FormatFloat(t[id], 'f', -1, 64)
+		i := slices.IndexFunc(out.Spec.Detections, func(r DetectionRule) bool { return r.ID == string(id) })
+		if i < 0 {
+			out.Spec.Detections = append(out.Spec.Detections, DetectionRule{ID: string(id), Threshold: v})
+			changes = append(changes, RuleChange{New: out.Spec.Detections[len(out.Spec.Detections)-1]})
+			continue
+		}
+		old := out.Spec.Detections[i]
+		out.Spec.Detections[i].Threshold = v
+		changes = append(changes, RuleChange{Old: &old, New: out.Spec.Detections[i]})
+	}
+	return out, changes
+}
+
+// String is the rule as a YAML flow mapping, the form the example profiles
+// use: {id: CG-DLP-001, action: redact, threshold: "0.7"}.
+func (r DetectionRule) String() string {
+	parts := []string{"id: " + r.ID}
+	if r.Enabled != nil {
+		parts = append(parts, "enabled: "+strconv.FormatBool(*r.Enabled))
+	}
+	if r.Action != "" {
+		parts = append(parts, "action: "+r.Action)
+	}
+	if r.Threshold != "" {
+		parts = append(parts, "threshold: "+strconv.Quote(r.Threshold))
+	}
+	if r.MinDetectors != 0 {
+		parts = append(parts, "minDetectors: "+strconv.Itoa(r.MinDetectors))
+	}
+	return "{" + strings.Join(parts, ", ") + "}"
+}
+
 // ToDomain converts a SecurityProfile into the domain profile, starting from
 // domain.DefaultProfile so unset fields keep safe defaults.
 func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
