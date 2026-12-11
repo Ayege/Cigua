@@ -76,7 +76,7 @@ func TestGRPCDetectorsRoundTrip(t *testing.T) {
 }
 
 func TestEnumConversionsRoundTrip(t *testing.T) {
-	for _, d := range []domain.Direction{domain.DirectionPrompt, domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult} {
+	for _, d := range domain.Directions() {
 		if got := DirectionFromProto(DirectionToProto(d)); got != d {
 			t.Errorf("direction %s -> %s", d, got)
 		}

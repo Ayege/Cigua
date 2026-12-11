@@ -121,6 +121,8 @@ func profileInput(p domain.Profile, d domain.Direction) map[string]any {
 	}
 }
 
+// stringsToAny converts ss for a Rego input. It never returns nil: a nil
+// slice reaches Rego as null, not as an empty list (B395).
 func stringsToAny(ss []string) []any {
 	out := make([]any, len(ss))
 	for i, s := range ss {

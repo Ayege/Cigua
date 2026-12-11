@@ -58,14 +58,14 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 	// default while the profile reads as set (B426). Sorted, so the error
 	// names the same key every time.
 	for _, dir := range slices.Sorted(maps.Keys(s.FailureModes)) {
-		m := s.FailureModes[dir]
-		if !domain.Direction(dir).Valid() {
+		d, m := domain.Direction(dir), s.FailureModes[dir]
+		if !d.Valid() {
 			return out, fmt.Errorf("failureModes: unknown direction %q: the keys are %s, in upper case", dir, directionList())
 		}
 		if m != string(domain.FailOpen) && m != string(domain.FailClosed) {
 			return out, fmt.Errorf("failureModes.%s: %q must be open or closed", dir, m)
 		}
-		out.FailureModes[domain.Direction(dir)] = domain.FailureMode(m)
+		out.FailureModes[d] = domain.FailureMode(m)
 	}
 	if s.FailOn != "" {
 		sev, err := domain.ParseSeverity(s.FailOn)
