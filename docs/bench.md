@@ -140,7 +140,9 @@ Coverage takes the scorecards of the running version and the worst external
 suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR. When the
 running version is unknown (a plugin index entry without `version:`, or a
 plugin that reports none), the newest release's scorecards decide, not the
-worst of all releases (B304); unversioned scorecards count for any version.
+worst of all releases (B304); unversioned scorecards count for any version,
+after every scorecard of a release that is not stale, so the choice does
+not depend on the order of the files (B457).
 
 **Long input (2026-12-07, B185).** ml-detectors now classifies every
 window of its input and splits a window until each model reads it whole

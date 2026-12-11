@@ -153,6 +153,31 @@ func TestCoverageFailingExternalSuiteDecides(t *testing.T) {
 // `version:`), and among stale scorecards the newest one is named. Before,
 // every release counted as current and the worst of them decided, so
 // coraza-crs read below target from its 0.1.0 scorecard while 0.3.0 ran.
+// B457: an unversioned scorecard ranks after every versioned one that is
+// not stale, so the pick is the same in any file order. Before, unversioned
+// A lost to external B, A beat C (both internal, A weaker) and C beat B
+// (newer): a cycle, and the pick depended on the order.
+func TestCoverageUnversionedScorecardHasOnePlace(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"default": {MinF1: 0.85, MaxFPR: 0.02}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver, suite string, f1 float64) domain.Scorecard {
+		return domain.Scorecard{Detector: "coraza-crs", Version: ver, Suite: suite,
+			Detections: []domain.DetectionScore{{ID: "CG-SQL-001", F1: f1, Recall: 1}}}
+	}
+	a, b, c := card("unversioned", "seed", 0.5), card("0.1.0", "external", 0.6), card("0.2.0", "seed", 0.7)
+	for _, running := range []string{"", "0.2.0"} {
+		for _, order := range [][]domain.Scorecard{{a, b, c}, {a, c, b}, {b, a, c}, {b, c, a}, {c, a, b}, {c, b, a}} {
+			rep := ComputeCoverage(CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: order,
+				Sources: []CoverageSource{{Name: "coraza-crs", Version: running, IDs: []domain.DetectionID{"CG-SQL-001"}}}})
+			if r := rep.Rows[0]; r.Suite != "seed" || r.F1 != 0.7 {
+				t.Errorf("running %q, order %s %s %s: picked %s F1 %.1f, want the 0.2.0 card", running, order[0].Version, order[1].Version, order[2].Version, r.Suite, r.F1)
+			}
+		}
+	}
+}
+
 func TestCoverageNewestReleaseDecides(t *testing.T) {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
