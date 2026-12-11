@@ -22,6 +22,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Registry-name snapshots (expansion plan 10.A5, CG-CODE-004).
@@ -341,14 +342,11 @@ func safeEco(eco string) string {
 // writeSnapshot writes the sorted names (gzip, one per line) and the
 // metadata atomically: a reader sees the old snapshot or the new one.
 func writeSnapshot(dir, eco string, names []string, meta NameMeta) error {
-	if err := os.MkdirAll(namesDir(dir), 0o750); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(namesDir(dir), ".names-*")
+	tmp, err := atomicfile.Create(snapshotPath(dir, eco))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }() // no-op after the rename
+	defer tmp.Cleanup()
 	zw := gzip.NewWriter(tmp)
 	bw := bufio.NewWriter(zw)
 	for _, n := range names {
@@ -361,18 +359,11 @@ func writeSnapshot(dir, eco string, names []string, meta NameMeta) error {
 	if err := zw.Close(); err != nil {
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp.Name(), snapshotPath(dir, eco)); err != nil {
+	if err := tmp.Replace(); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(meta, "", "  ")
-	mt := metaPath(dir, eco) + ".tmp"
-	if err := os.WriteFile(mt, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(mt, metaPath(dir, eco))
+	return atomicfile.Write(metaPath(dir, eco), b)
 }
 
 // NameIndex implements ports.PackageNameIndex over the snapshots in

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // FileTrust is a JSON-file TrustStore (default .cigua/trust.json). In the
@@ -56,7 +57,7 @@ func (f *FileTrust) Put(_ context.Context, d domain.TrustDecision) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(f.Path, b)
+	return atomicfile.Write(f.Path, b)
 }
 
 // List implements ports.TrustStore.

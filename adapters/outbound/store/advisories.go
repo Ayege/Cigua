@@ -13,6 +13,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Advisories is the local threat-intel cache: one JSON file
@@ -133,5 +134,5 @@ func (s *Advisories) Put(_ context.Context, advs ...domain.Advisory) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.path(), b)
+	return atomicfile.Write(s.path(), b)
 }
