@@ -137,3 +137,34 @@ Options for publishing (user decision):
    cost of building and maintaining that FFmpeg.
 
 Option 2 is preferred for a published image.
+
+## Amendment (2026-12-11): one part's views are one inspection (B413, B468)
+
+Since B62 and B360 a part whose bytes are text and also go to the extractor
+(an ASCII PDF, an SVG, an upload of unknown binary with text in it) is seen
+two ways: as written, by a reader that reads the bytes as text, and as the
+extractor renders it. Both views are needed: the bytes hold what no
+renderer shows (comments, metadata), and the renderer shows what the bytes
+do not spell out. They used to be inspected apart: the text as written with
+the message's typed text, the extracted text on its own and hidden text on
+its own again. One instruction both views show was then two detections, two
+published findings, two counts in `cigua_detections_total` and two entries
+in session assessment.
+
+Decision:
+
+- The part's text as written takes the part's kind, like its extracted
+  text, and all text of parts of one kind, direction and role is inspected
+  in one content. What both views show is one detection.
+- Hidden text is no longer a content of its own. The guard passes its byte
+  ranges as `domain.Content.Hidden`, puts it first in the content, and the
+  core derives `CG-PI-005` from a prompt-injection detection with a span in
+  a hidden range. A detection with no span cannot say where it fired: in a
+  content that holds hidden text it counts as hidden, so the hidden-text id
+  is never lost (it can be reported for visible text of a document that
+  also hides some). A caller of the Scan API that sets `hidden: "true"`
+  still marks its whole content hidden.
+- The text as written of an attachment is the attachment's, so it gets the
+  attachment's provenance (untrusted, ADR-0016) and derives `CG-PI-004` and
+  `CG-DLP-003` as the extracted text does, whether or not the part could be
+  extracted.

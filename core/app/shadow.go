@@ -88,7 +88,7 @@ func (uc *InspectContent) shadowOne(ctx context.Context, p domain.Profile, c dom
 	if _, gap := coverageGap(p, nil, ref.Name, o.result); gap {
 		failed = append(failed, ref.Name) // as it would be live (ADR-0046)
 	}
-	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(p, c, deriveMultimodal(uc.Catalog, c.Attributes, dets), failed))
+	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(p, c, deriveMultimodal(uc.Catalog, c, dets), failed))
 	if err != nil {
 		uc.observeShadow(ref.Name, ShadowError)
 		return

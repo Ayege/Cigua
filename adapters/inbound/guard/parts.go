@@ -15,10 +15,12 @@ const MaxParts = 32
 
 // extractParts runs the extractor pre-pass (Phase 15.4, ADR-0014): every
 // image, audio clip and file found in the message is turned into text once.
-// Extracted text becomes ordinary segments (no setter: media is never
-// redacted, so a redaction becomes a block). A part that cannot be inspected
-// follows the profile's multimodal policy, which always blocks in tool calls
-// and tool results (SEC-01).
+// Extracted text becomes segments of the part's kind (no setter: media is
+// never redacted, so a redaction becomes a block), and so does the part's
+// own text as written, when its bytes are text too (B62, B360): both are
+// inspected together, so what both show is one detection (B413, B468). A
+// part that cannot be inspected follows the profile's multimodal policy,
+// which always blocks in tool calls and tool results (SEC-01).
 func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, p *parsed, proto domain.Protocol, out *Outcome) {
 	if len(p.parts) == 0 {
 		return
@@ -36,12 +38,14 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 		part.Data = nil
 		exs = append(exs, domain.Extraction{Part: part, Unresolved: fmt.Sprintf("more than %d parts in one message", MaxParts)})
 	}
+	kinds := make(map[int]string, len(exs))
 	for _, ex := range exs {
 		part := ex.Part
 		kind := part.Kind
 		if kind == "" {
 			kind = app.PartKindOf(part.MediaType)
 		}
+		kinds[part.Index+1] = string(kind)
 		if ex.Unresolved != "" {
 			act := prof.Multimodal.UnresolvedAction(part.Direction)
 			reason := fmt.Sprintf("%s part %d (%s) not inspected: %s", kind, part.Index, mediaOr(part.MediaType), ex.Unresolved)
@@ -56,14 +60,15 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 			if s.Text == "" {
 				continue
 			}
-			src := string(kind)
-			if s.Hidden {
-				src += ":hidden"
-			}
-			p.segments = append(p.segments, segment{dir: part.Direction, role: partRole(part.Role), text: s.Text, source: src})
+			p.segments = append(p.segments, segment{dir: part.Direction, role: partRole(part.Role), text: s.Text, source: string(kind), hidden: s.Hidden})
 		}
 		if ex.Truncated {
 			out.Reasons = append(out.Reasons, fmt.Sprintf("%s part %d: extracted text truncated to the budget", kind, part.Index))
+		}
+	}
+	for i := range p.segments {
+		if s := &p.segments[i]; s.ofPart > 0 {
+			s.source = kinds[s.ofPart]
 		}
 	}
 }
