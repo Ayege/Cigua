@@ -57,6 +57,9 @@ func (r DetectionRule) String() string {
 	if r.MinDetectors != 0 {
 		parts = append(parts, "minDetectors: "+strconv.Itoa(r.MinDetectors))
 	}
+	if r.Detector != "" {
+		parts = append(parts, "detector: "+r.Detector)
+	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
