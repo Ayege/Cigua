@@ -6,19 +6,21 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"sort"
 
 	"github.com/ayege/cigua/core/domain"
 )
 
+// CalibrateMinPositives is the default of CalibrateOptions.MinPositives.
+const CalibrateMinPositives = 20
+
 // CalibrateOptions tune a calibration (B279).
 type CalibrateOptions struct {
-	// MaxFPR is the false-positive budget (default 0.01).
+	// MaxFPR is the false-positive budget (default SweepMaxFPR).
 	MaxFPR float64
 	// MinPositives and MinNegatives are the samples an id needs in the
-	// sweeps before its threshold is moved. The defaults are 20 positives
-	// and 1/MaxFPR negatives: with fewer, one false positive is already
-	// over the budget and none says little.
+	// sweeps before its threshold is moved. The defaults are
+	// CalibrateMinPositives and 1/MaxFPR negatives: with fewer, one false
+	// positive is already over the budget and none says little.
 	MinPositives, MinNegatives int
 }
 
@@ -76,10 +78,10 @@ func Calibrate(p domain.Profile, cards []domain.Scorecard, o CalibrateOptions) (
 		return Calibration{}, errors.New("no scorecard to calibrate from")
 	}
 	if o.MaxFPR <= 0 {
-		o.MaxFPR = 0.01
+		o.MaxFPR = SweepMaxFPR
 	}
 	if o.MinPositives <= 0 {
-		o.MinPositives = 20
+		o.MinPositives = CalibrateMinPositives
 	}
 	if o.MinNegatives <= 0 {
 		o.MinNegatives = int(math.Ceil(1 / o.MaxFPR))
@@ -117,17 +119,15 @@ func Calibrate(p domain.Profile, cards []domain.Scorecard, o CalibrateOptions) (
 // propose calibrates one id from its merged points.
 func propose(rule domain.DetectionRule, id domain.DetectionID, points map[int]domain.ThresholdPoint, o CalibrateOptions) ThresholdProposal {
 	sw := domain.Sweep{ID: id, MaxFPR: o.MaxFPR}
-	for _, pt := range points {
+	for _, k := range slices.Sorted(maps.Keys(points)) {
+		pt := points[k]
 		pt.Derive()
 		sw.Points = append(sw.Points, pt)
 	}
-	sort.Slice(sw.Points, func(i, j int) bool { return sw.Points[i].Threshold < sw.Points[j].Threshold })
 	sw.Recommend()
 	pr := ThresholdProposal{ID: id, From: rule.Threshold, To: rule.Threshold}
-	for i, pt := range sw.Points {
-		if pt.Threshold == rule.Threshold {
-			pr.Current = &sw.Points[i]
-		}
+	if i := slices.IndexFunc(sw.Points, func(pt domain.ThresholdPoint) bool { return pt.Threshold == rule.Threshold }); i >= 0 {
+		pr.Current = &sw.Points[i]
 	}
 	if len(sw.Points) > 0 { // every point counts the same samples
 		pr.Positives, pr.Negatives = sw.Points[0].TP+sw.Points[0].FN, sw.Points[0].FP+sw.Points[0].TN

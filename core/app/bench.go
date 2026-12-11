@@ -42,8 +42,12 @@ type BenchOptions struct {
 	// Sweep also scores every threshold in SweepThresholds on the unmutated
 	// samples and recommends one per id (ADR-0017: tune thresholds first).
 	Sweep  bool
-	MaxFPR float64 // false-positive budget for the recommendation (default 0.01)
+	MaxFPR float64 // false-positive budget for the recommendation (default SweepMaxFPR)
 }
+
+// SweepMaxFPR is the false-positive budget of a sweep's recommendation, and
+// of a calibration, when none is given.
+const SweepMaxFPR = 0.01
 
 // SweepThresholds are the operating points a sweep evaluates.
 var SweepThresholds = func() []float64 {
@@ -302,7 +306,7 @@ func (t *benchTally) finish(sc *domain.Scorecard) {
 // sweep scores every SweepThresholds point per id on unmutated samples.
 func sweep(results []benchResult, maxFPR float64) []domain.Sweep {
 	if maxFPR == 0 {
-		maxFPR = 0.01
+		maxFPR = SweepMaxFPR
 	}
 	byID := map[domain.DetectionID][]benchResult{}
 	for _, r := range results {

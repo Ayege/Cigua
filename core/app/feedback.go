@@ -21,10 +21,10 @@ const MaxFeedbackBytes = 64 << 10
 
 // Feedback turns reported misses and false positives into reviewed Bench
 // regression samples (ADR-0035): add (personal data and secrets masked),
-// review (accept or reject, by a named reviewer; two for the cases
-// FeedbackQuorumReviewers names), export accepted cases as a suite. Accepted misses
-// must stay caught and accepted false positives must stay quiet in every
-// later release (`cigua bench gate`).
+// review (accept or reject, by a named reviewer; by two for the cases the
+// review quorum names, B281), export accepted cases as a suite. Accepted
+// misses must stay caught and accepted false positives must stay quiet in
+// every later release (`cigua bench gate`).
 type Feedback struct {
 	Store   ports.FeedbackStore
 	Catalog *domain.Catalog
@@ -59,8 +59,9 @@ var (
 // critical default severity in the catalog, when its reporter filed at
 // least FeedbackBurst cases with its label on its id within
 // FeedbackBurstWindow of it, rejected ones included (a label-source
-// anomaly: one source floods a detector with labels), or when another case not rejected has its content
-// and id and the other label (a label flip). Other cases need one.
+// anomaly: one source floods a detector with labels), or when another case,
+// not rejected, has its content and id and the other label (a label flip).
+// Other cases need one.
 const (
 	FeedbackQuorumReviewers = 2
 	FeedbackBurst           = 5
@@ -233,13 +234,30 @@ func (uc *Feedback) cases(ctx context.Context) ([]domain.FeedbackCase, error) {
 }
 
 // setQuorums sets the Quorum of every case (see FeedbackQuorumReviewers).
-// Only cases on the same detection id are compared with each other.
+// Cases are grouped once, by id, reporter and label for the burst (times
+// sorted, so a window is two binary searches) and by id and text for the
+// flip, so a large feedback file costs n log n, not n squared per id.
 func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
-	byID := map[domain.DetectionID][]int{}
-	text := make([]string, len(all)) // content with spacing normalized
+	type source struct {
+		id       domain.DetectionID
+		reporter string
+		label    domain.FeedbackLabel
+	}
+	type sample struct {
+		id   domain.DetectionID
+		text string // content with spacing normalized
+	}
+	times := map[source][]time.Time{}
+	same := map[sample][]int{}
+	samples := make([]sample, len(all))
 	for i, c := range all {
-		byID[c.DetectionID] = append(byID[c.DetectionID], i)
-		text[i] = strings.Join(strings.Fields(c.Content), " ")
+		s := source{c.DetectionID, c.Reporter, c.Label}
+		times[s] = append(times[s], c.Time)
+		samples[i] = sample{c.DetectionID, strings.Join(strings.Fields(c.Content), " ")}
+		same[samples[i]] = append(same[samples[i]], i)
+	}
+	for _, ts := range times {
+		slices.SortFunc(ts, time.Time.Compare)
 	}
 	for i := range all {
 		c := &all[i]
@@ -247,13 +265,14 @@ func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
 		if e, ok := cat.Lookup(c.DetectionID); ok && e.DefaultSeverity >= domain.SeverityHigh {
 			q.Reasons = append(q.Reasons, fmt.Sprintf("%s is of %s severity", c.DetectionID, e.DefaultSeverity))
 		}
-		burst := 0
-		for _, j := range byID[c.DetectionID] {
-			o := all[j]
-			if o.Reporter == c.Reporter && o.Label == c.Label && o.Time.Sub(c.Time).Abs() <= FeedbackBurstWindow {
-				burst++ // c itself included
-			}
-			if o.Label != c.Label && o.Status != domain.FeedbackRejected && text[j] == text[i] {
+		// The reporter's cases with c's label on c's id within the window
+		// on either side, c itself included.
+		ts := times[source{c.DetectionID, c.Reporter, c.Label}]
+		from, to := c.Time.Add(-FeedbackBurstWindow), c.Time.Add(FeedbackBurstWindow)
+		burst := sort.Search(len(ts), func(k int) bool { return ts[k].After(to) }) -
+			sort.Search(len(ts), func(k int) bool { return !ts[k].Before(from) })
+		for _, j := range same[samples[i]] {
+			if o := all[j]; o.Label != c.Label && o.Status != domain.FeedbackRejected {
 				q.Contradicts = append(q.Contradicts, o.ID)
 			}
 		}

@@ -284,7 +284,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		attrs["route"] = in.Route
 	}
 	start := time.Now()
-	v, err := a.Engine.Inspect.Inspect(r.Context(), prof, domain.Content{
+	v, err := a.Engine.Scan(r.Context(), in.Route, prof, domain.Content{
 		RequestID: in.RequestID, Direction: domain.Direction(in.Direction), Protocol: domain.Protocol(in.Protocol),
 		Body: []byte(in.Content), Grounding: []byte(in.Grounding), Attributes: attrs,
 	})

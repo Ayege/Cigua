@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,10 +16,18 @@ import (
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func newAPI(t *testing.T, seen *map[string]string) *httptest.Server {
 	t.Helper()
+	return serve(t, newScanEngine(seen))
+}
+
+// newScanEngine is a guard engine with one detector that reports CG-PI-001
+// at 0.9 for content holding "attack" and a policy that blocks it; seen
+// gets the attributes of the last content inspected.
+func newScanEngine(seen *map[string]string) *guard.Engine {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
 		*seen = c.Attributes
@@ -35,13 +44,56 @@ func newAPI(t *testing.T, seen *map[string]string) *httptest.Server {
 	}}}
 	prof := domain.DefaultProfile()
 	prof.AllowedRenderDomains = []string{"corp.example"}
-	eng := &guard.Engine{
+	return &guard.Engine{
 		Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}},
 		Profile: func(string) domain.Profile { return prof },
 	}
+}
+
+func serve(t *testing.T, eng *guard.Engine) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer((&API{Engine: eng, IDs: &fakes.IDGen{}}).Handler())
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// TestScanAPIRecordsMetrics: a verdict of POST /v1/scan counts in the guard
+// metrics as a verdict of the gateway path does (verdicts, detections and
+// detector scores, by the route the call names).
+func TestScanAPIRecordsMetrics(t *testing.T) {
+	var seen map[string]string
+	eng := newScanEngine(&seen)
+	reg := prometheus.NewRegistry()
+	eng.Metrics = guard.NewMetrics(reg)
+	srv := serve(t, eng)
+	resp, err := http.Post(srv.URL+"/v1/scan", "application/json", strings.NewReader(`{"content":"an attack","route":"chat"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, mf := range mfs {
+		for _, m := range mf.GetMetric() {
+			var labels []string
+			for _, l := range m.GetLabel() {
+				labels = append(labels, l.GetName()+"="+l.GetValue())
+			}
+			got[mf.GetName()] = strings.Join(labels, ",")
+		}
+	}
+	for name, want := range map[string]string{
+		"cigua_verdicts_total":   "action=block,direction=PROMPT,protocol=LLM_CHAT,route=chat",
+		"cigua_detections_total": "detection_id=CG-PI-001,direction=PROMPT",
+		"cigua_detection_score":  "detection_id=CG-PI-001,route=chat",
+	} {
+		if got[name] != want {
+			t.Errorf("%s = {%s}, want {%s}", name, got[name], want)
+		}
+	}
 }
 
 func TestScanAPICompressedRequests(t *testing.T) {
