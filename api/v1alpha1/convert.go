@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"regexp"
@@ -8,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -42,23 +46,24 @@ func (p *SecurityProfile) WithThresholds(t map[domain.DetectionID]float64) (*Sec
 }
 
 // String is the rule as a YAML flow mapping, the form the example profiles
-// use: {id: CG-DLP-001, action: redact, threshold: "0.7"}.
+// use: {id: CG-DLP-001, action: redact, threshold: "0.7"}. It is written
+// from the rule's JSON form, so the keys are its json tags, in field order,
+// and a field the rule leaves empty is left out (B499). Each value is
+// written as YAML writes it: plain, or quoted when it would read as another
+// type, as a threshold would.
 func (r DetectionRule) String() string {
-	parts := []string{"id: " + r.ID}
-	if r.Enabled != nil {
-		parts = append(parts, "enabled: "+strconv.FormatBool(*r.Enabled))
-	}
-	if r.Action != "" {
-		parts = append(parts, "action: "+r.Action)
-	}
-	if r.Threshold != "" {
-		parts = append(parts, "threshold: "+strconv.Quote(r.Threshold))
-	}
-	if r.MinDetectors != 0 {
-		parts = append(parts, "minDetectors: "+strconv.Itoa(r.MinDetectors))
-	}
-	if r.Detector != "" {
-		parts = append(parts, "detector: "+r.Detector)
+	// Strings, a bool pointer and an int: marshaling cannot fail, and each
+	// value is one token.
+	b, _ := json.Marshal(r)
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	_, _ = dec.Token() // {
+	var parts []string
+	for dec.More() {
+		k, _ := dec.Token()
+		v, _ := dec.Token()
+		y, _ := yaml.Marshal(v)
+		parts = append(parts, fmt.Sprint(k)+": "+strings.TrimSuffix(string(y), "\n"))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }

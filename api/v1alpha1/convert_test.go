@@ -1,6 +1,7 @@
 package v1alpha1
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -422,15 +424,41 @@ func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
 	}
 }
 
+// B499: String is a YAML flow mapping that reads back as the same rule, for
+// a rule with every field set (a field added later is set here too), and
+// leaves out the fields a rule leaves empty.
+func TestDetectionRuleStringReadsBack(t *testing.T) {
+	var full DetectionRule
+	v := reflect.ValueOf(&full).Elem()
+	for i := range v.NumField() {
+		f := v.Field(i)
+		switch f.Kind() {
+		case reflect.String:
+			f.SetString(cmp.Or(map[string]string{"ID": "CG-DLP-001", "Action": "redact", "Threshold": "0.7", "Detector": domain.DetectorAuto}[v.Type().Field(i).Name], "x"))
+		case reflect.Int:
+			f.SetInt(2)
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+		default:
+			t.Fatalf("DetectionRule.%s: set a %s here", v.Type().Field(i).Name, f.Kind())
+		}
+	}
+	for _, r := range []DetectionRule{full, {ID: "CG-PI-001", Threshold: "0.30"}, {ID: "CG-DLP-001", Action: "redact"}} {
+		s := r.String()
+		var back DetectionRule
+		if err := yaml.UnmarshalStrict([]byte(s), &back); err != nil || !reflect.DeepEqual(back, r) {
+			t.Errorf("%s reads back as %#v (%v), want %#v", s, back, err, r)
+		}
+	}
+	if got := (DetectionRule{ID: "CG-PI-001", Threshold: "0.30"}).String(); got != `{id: CG-PI-001, threshold: "0.30"}` {
+		t.Errorf("String = %s", got)
+	}
+}
+
 // WithThresholds (B279) sets the threshold on a copy: an existing rule keeps
 // its other fields, an id without a rule gets one after the others, and the
 // profile it was called on is not changed.
 func TestWithThresholds(t *testing.T) {
-	// String writes each field by hand: a new DetectionRule field must be
-	// added there too, or the calibration's before and after lines omit it.
-	if n := reflect.TypeOf(DetectionRule{}).NumField(); n != 6 {
-		t.Fatalf("DetectionRule has %d fields: add the new one to DetectionRule.String and to this count", n)
-	}
 	off := false
 	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{
 		{ID: "CG-DLP-001", Action: "redact", Threshold: "0.7", Detector: domain.DetectorAuto},
