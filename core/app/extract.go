@@ -132,10 +132,18 @@ func capSegments(segs []domain.ExtractedSegment, max int64) ([]domain.ExtractedS
 	return segs, false
 }
 
+// signedTypes are the image types whose files always start with a
+// signature http.DetectContentType reads: bytes declared as one that do not
+// sniff as it are not that format, whatever the label says (B435).
+var signedTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/bmp": true}
+
 // SniffMediaType returns the media type of data. The sniffed type wins over
 // the declared one, so a PDF labeled "image/png" still reaches the document
 // extractor. The declared type is kept only when sniffing is generic and the
-// declaration refines it (ZIP-based Office files, plain text formats).
+// declaration refines it (ZIP-based Office files, plain text formats), or
+// names a binary format the sniffer cannot verify (HEIC, FLAC). Bytes of no
+// format the sniffer knows, declared as one it does verify (signedTypes),
+// are application/octet-stream: the label hides nothing (B435).
 func SniffMediaType(data []byte, declared string) string {
 	sniffed := baseType(http.DetectContentType(data))
 	declared = baseType(declared)
@@ -146,7 +154,7 @@ func SniffMediaType(data []byte, declared string) string {
 			return declared
 		}
 	case "application/octet-stream":
-		if declared != "" && !strings.HasPrefix(declared, "text/") {
+		if declared != "" && !strings.HasPrefix(declared, "text/") && !signedTypes[declared] {
 			return declared // unknown binary: trust the declaration, the extractor validates it
 		}
 	case "text/plain", "text/xml", "text/html":

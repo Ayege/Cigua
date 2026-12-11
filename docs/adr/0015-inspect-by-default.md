@@ -282,8 +282,9 @@ leave generic JSON APIs working.
   Decoded bytes that sniff as a binary format are always a part too, so
   an image with long text chunks still reaches its extractor. Remaining:
   text padded past the bar under a declared binary type (`image/png`) is
-  a part only, decided by the multimodal policy; UTF-16 and UTF-32 bodies
-  were B361 (amendment of 2026-12-11). Every decoded payload, an image too, now reads to its end
+  a part only, decided by the multimodal policy (since B435, 2026-12-11,
+  only under a type the sniffer cannot verify; see below); UTF-16 and
+  UTF-32 bodies were B361 (amendment of 2026-12-11). Every decoded payload, an image too, now reads to its end
   instead of stopping at the first byte that is not UTF-8, so `isText`
   stops once more than a tenth of the bytes are not printable and reads
   ASCII without decoding it: 4 MiB of image bytes take about 5 ms instead
@@ -463,6 +464,28 @@ inspected. No `attributes_truncated` attribute is set: the detectors read
 short values (a role, a tool name, the topics, the report floor), which
 the cap leaves whole. Tests: `TestAttributesAreCappedPerCall`,
 `TestScanAPIRefusesOversizedAttributes`.
+
+## Amendment (2026-12-11): a declared image type its bytes are not (B435)
+
+The B360 residual: an upload or raw body declared `image/png` whose bytes
+are text padded past the 90% bar with bytes that are not UTF-8 was a part
+only. No PNG decoder reads it, so the extractor failed and the multimodal
+policy decided (a flag in prompts), while the upstream got the bytes and a
+lenient reader reads the text in them. Decision: a declaration counts as
+the content sniffer reads it. PNG, JPEG, GIF, WebP and BMP files always
+start with a signature `http.DetectContentType` reads, so bytes declared as
+one that do not sniff as any known format are no such image:
+`SniffMediaType` returns `application/octet-stream` for them, and an
+upload of them is inspected as text besides the part, as an upload of no
+declared type is. A format the sniffer cannot verify (HEIC, AVIF, TIFF,
+FLAC) keeps its label: reading every such upload as text would send
+megabytes of compressed noise to the text detectors, each window a chance
+of a false positive and a failure that blocks whatever the mode (T129).
+Printable runs were rejected: junk every few characters keeps runs short
+while a reader still reads the text. Base64 payloads in JSON are
+unchanged: the provider decodes them by their declared type and refuses
+bytes that are not that format. Tests: `TestSniffMediaType`,
+`TestTextWithInvalidUTF8IsInspected`.
 
 ## Amendment (2026-12-11): UTF-16 and UTF-32 requests (B361)
 

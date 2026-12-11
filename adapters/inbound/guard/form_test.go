@@ -136,6 +136,9 @@ func TestTextWithInvalidUTF8IsInspected(t *testing.T) {
 		{"text padded with bad bytes", "/upload", "", strings.Repeat("\xff", 40) + canary},
 		{"JSON string padded with bad bytes", "/upload", "", "\"" + strings.Repeat("\xa7", 40) + canary + "\""},
 		{"octet-stream of no known format", "/upload", "application/octet-stream", "\x00\x01\x02\x03\x08\x12" + canary + "\x00\x1a"},
+		// B435: a declared image type its bytes are not hides no text.
+		{"image/png of no known format", "/upload", "image/png", strings.Repeat("\xff\x00", 20) + canary},
+		{"multipart image/png of no known format", "/upload", mpType, multipartBody(formFile("file", "a.png", "image/png", strings.Repeat("\xff\x00", 20)+canary))},
 		{"urlencoded value with a bad byte", "/upload", formURLEncoded, "prompt=%A7" + url.QueryEscape(canary)},
 		{"multipart file with a bad byte", "/upload", mpType, multipartBody(formFile("file", "a.txt", "application/octet-stream", "\xa7"+canary))},
 		{"long base64 text with a bad byte", "/upload", "", `{"data":"` + base64.StdEncoding.EncodeToString([]byte(long)) + `"}`},
