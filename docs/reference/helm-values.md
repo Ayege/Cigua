@@ -262,7 +262,7 @@ PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spi
 | Key | Default | Description |
 |---|---|---|
 | `prometheusRule.enabled` | `false` |  |
-| `prometheusRule.scoreDrift` |  | Score drift (B280): records the mean score detectors report per detection id and route over 1h (detection\_id\_route:cigua\_detection\_score:mean1h) and fires CiguaDetectionScoreDrift when it moves more than maxShift from its 7-day average, with at least minScores scores in the hour, for `for`. A model, plugin or traffic change moves recall and false positives before the verdict counts show it; re-run the Bench check and the threshold sweep (`cigua bench run --sweep`) when it fires. |
+| `prometheusRule.scoreDrift` |  | Score drift (B280): records the mean score detectors report per detection id and route over 1h (detection\_id\_route:cigua\_detection\_score:mean1h) and fires CiguaDetectionScoreDrift when it moves more than maxShift from its 7-day average, with at least minScores scores in the hour, for `for`. A model, plugin or traffic change moves recall and false positives before the verdict counts show it; re-run the Bench check, then the threshold sweep and calibration (`cigua bench run --sweep`, `cigua bench calibrate`) when it fires. |
 | `prometheusRule.scoreDrift.enabled` | `true` |  |
 | `prometheusRule.scoreDrift.maxShift` | `0.1` | largest move of the 1h mean from the 7-day mean (scores are 0..1) |
 | `prometheusRule.scoreDrift.minScores` | `50` | scores an id needs on a route in the hour before it can alert |

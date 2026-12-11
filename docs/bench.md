@@ -72,6 +72,56 @@ zero and no threshold will catch them. That was the result for ml-detectors
 0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); the fix was a better
 model, not a threshold (0.4.0 below).
 
+### Calibration
+
+`cigua bench calibrate` turns sweeps into a SecurityProfile change to
+review (B279). Give it the profile and one detector's sweep scorecards, one
+per suite:
+
+```sh
+cigua bench run --endpoint HOST:PORT --detector ml-detectors --suite dev.yaml --mutations none --sweep
+cigua bench run --endpoint HOST:PORT --detector ml-detectors --suite seed --mutations none --sweep
+cigua bench calibrate --profile examples/profiles/default.yaml \
+  --scorecard bench/scorecards/<dev card>.yaml --scorecard bench/scorecards/<seed card>.yaml -o calibrated.yaml
+```
+
+It adds the suites' counts at each threshold and picks, for each id, the
+threshold with the best recall within `--max-fpr` (default 0.01), the rule
+of `--sweep`. It prints a table with the threshold the profile applies and
+the proposed one, recall and false-positive rate at both, and the samples
+behind them, then the rule lines before and after:
+
+```text
+DETECTION   THRESHOLD     RECALL          FPR             POSITIVES  NEGATIVES  KEPT BECAUSE
+CG-DLP-001  0.70 -> 0.60  0.750 -> 0.900  0.005 -> 0.010  40         200
+CG-TOX-001  0.80          0.500           0.000           40         200        minDetectors 2: ...
+
+SecurityProfile default, spec.detections:
+-  - {id: CG-DLP-001, action: redact, threshold: "0.7"}
++  - {id: CG-DLP-001, action: redact, threshold: "0.6"}
+```
+
+An id keeps its threshold, and the table says why, when:
+
+- its rule is disabled;
+- its rule needs a quorum (`minDetectors` above 1): one detector's sweep
+  does not show what the quorum does, so measure it with `cigua bench
+  guard`;
+- the suites hold fewer than `--min-positives` (20) positives or
+  `--min-negatives` negatives (default 1/`--max-fpr`, 100 at 1%: with fewer,
+  one false positive is already over the budget);
+- no threshold meets the budget (improve the detector instead);
+- it already is the recommended threshold.
+
+An id the profile has no rule for gets a new rule with the threshold and
+the profile's default action. Nothing is applied on its own: `-o FILE`
+writes the calibrated profile, which you review (`diff -u`) and then use
+with `--profile` or `kubectl apply -f`. The written file has no comments.
+Scorecards made with `--raw` get a warning, because the guard normalizes
+content first. Choose thresholds on dev suites and keep held-out suites for
+the gate (ADR-0035); the feedback regressions alone are too small to pass
+the sample minimums.
+
 **ml-detectors 0.4.0** adds a third ensemble member, Cigua's open model from
 `cigua-models` (`CIGUA_MODEL_PI3`, fires at 0.98). Members and thresholds
 were chosen on the dev suites only (seed, jailbreak-cls: no more false

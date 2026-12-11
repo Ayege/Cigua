@@ -400,3 +400,27 @@ func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
 		}
 	}
 }
+
+// WithThresholds (B279) sets the threshold on a copy: an existing rule keeps
+// its other fields, an id without a rule gets one after the others, and the
+// profile it was called on is not changed.
+func TestWithThresholds(t *testing.T) {
+	off := false
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{
+		{ID: "CG-DLP-001", Action: "redact", Threshold: "0.7"},
+		{ID: "CG-TOX-001", Enabled: &off, MinDetectors: 2},
+	}}}
+	got, changes := p.WithThresholds(map[domain.DetectionID]float64{"CG-PI-001": 0.35, "CG-DLP-001": 0.6})
+	if p.Spec.Detections[0].Threshold != "0.7" || len(p.Spec.Detections) != 2 {
+		t.Fatalf("the original changed: %+v", p.Spec.Detections)
+	}
+	want := []string{`{id: CG-DLP-001, action: redact, threshold: "0.6"}`, `{id: CG-TOX-001, enabled: false, minDetectors: 2}`, `{id: CG-PI-001, threshold: "0.35"}`}
+	for i, r := range got.Spec.Detections {
+		if r.String() != want[i] {
+			t.Errorf("rule %d = %s, want %s", i, r, want[i])
+		}
+	}
+	if len(changes) != 2 || changes[0].Old.String() != `{id: CG-DLP-001, action: redact, threshold: "0.7"}` || changes[1].Old != nil || changes[1].New.ID != "CG-PI-001" {
+		t.Fatalf("changes = %+v", changes)
+	}
+}

@@ -16,11 +16,13 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/table"
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/bench"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/wiring"
+	"sigs.k8s.io/yaml"
 )
 
 func init() { registry = append(registry, benchCommands) }
@@ -29,6 +31,7 @@ func benchCommands() []cli.Command {
 	return []cli.Command{
 		{Name: "bench run", Summary: "benchmark a Detector plugin on a labeled suite (Cigua Bench)", Run: runBench},
 		{Name: "bench gate", Summary: "gate a scorecard: targets, regression vs. baseline, latency", Run: runBenchGate},
+		{Name: "bench calibrate", Summary: "turn threshold sweeps (bench run --sweep) into a SecurityProfile threshold change to review: cigua bench calibrate --profile FILE --scorecard FILE... [-o FILE]", Run: runBenchCalibrate},
 		{Name: "bench import", Summary: "convert a public JSONL dataset into a Bench suite", Run: runBenchImport},
 		{Name: "bench list", Summary: "list stored scorecards", Run: runBenchList},
 		{Name: "bench scan", Summary: "benchmark batch scanners on a labeled artifact corpus", Run: runBenchScan},
@@ -125,6 +128,79 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	if *out != "" {
 		fmt.Fprintf(env.Out, "\nscorecard stored in %s\n", *out)
 	}
+	return 0
+}
+
+// runBenchCalibrate proposes thresholds for a profile from one detector's
+// sweep scorecards (B279): a review table, the rule lines before and after,
+// and with -o the calibrated profile. Nothing is applied on its own.
+func runBenchCalibrate(_ context.Context, env *cli.Env, args []string) int {
+	fs := cli.Flags(env, "bench calibrate")
+	profilePath := fs.String("profile", "", "SecurityProfile file to calibrate (required)")
+	var cardPaths cli.StringList
+	fs.Var(&cardPaths, "scorecard", "scorecard of cigua bench run --sweep, one per suite, all of one detector (repeatable, required)")
+	maxFPR := fs.Float64("max-fpr", 0.01, "false-positive budget")
+	minPos := fs.Int("min-positives", 20, "positives an id needs in the sweeps before its threshold moves")
+	minNeg := fs.Int("min-negatives", 0, "negatives an id needs (default 1/max-fpr)")
+	out := fs.String("o", "", "write the calibrated profile to this file (comments in the profile are not kept)")
+	if fs.Parse(args) != nil || *profilePath == "" || len(cardPaths) == 0 {
+		fmt.Fprintln(env.Err, "usage: cigua bench calibrate --profile FILE --scorecard FILE [--scorecard FILE] [--max-fpr 0.01] [-o FILE]")
+		return 2
+	}
+	sp, err := v1alpha1.LoadProfile(*profilePath)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	prof, err := sp.ToDomain()
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	cards := make([]domain.Scorecard, 0, len(cardPaths))
+	for _, path := range cardPaths {
+		sc, err := readScorecard(path)
+		if err != nil {
+			fmt.Fprintf(env.Err, "%s: %v\n", path, err)
+			return 2
+		}
+		cards = append(cards, sc)
+	}
+	c, err := app.Calibrate(prof, cards, app.CalibrateOptions{MaxFPR: *maxFPR, MinPositives: *minPos, MinNegatives: *minNeg})
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if c.Raw {
+		cli.Warn(env, "a scorecard was made with --raw: its scores skip the normalization the guard applies")
+	}
+	if err := table.Calibration(env.Out, c); err != nil {
+		return 1
+	}
+	calibrated, changes := sp.WithThresholds(c.Thresholds())
+	if len(changes) == 0 {
+		fmt.Fprintln(env.Out, "\nno threshold changes")
+	} else {
+		fmt.Fprintf(env.Out, "\nSecurityProfile %s, spec.detections:\n", sp.Name)
+		for _, ch := range changes {
+			if ch.Old != nil {
+				fmt.Fprintf(env.Out, "-  - %s\n", ch.Old)
+			}
+			fmt.Fprintf(env.Out, "+  - %s\n", ch.New)
+		}
+	}
+	if *out == "" {
+		return 0
+	}
+	b, err := yaml.Marshal(calibrated)
+	if err == nil {
+		err = os.WriteFile(*out, b, 0o600)
+	}
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 1
+	}
+	fmt.Fprintf(env.Out, "\ncalibrated profile written to %s: review it, then use it with --profile or kubectl apply -f\n", *out)
 	return 0
 }
 

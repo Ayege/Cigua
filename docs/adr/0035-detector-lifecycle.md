@@ -238,3 +238,32 @@ The mean is the signal because most detectors report only above a floor
 rate is the report rate. A rolling baseline follows a slow change; the
 nightly bench check against fixed scorecards is the control for that
 (T250).
+
+## Amendment (2026-12-10): calibration
+
+Narrows B279. ADR-0017 says to tune thresholds before changing models, and
+`cigua bench run --sweep` recommends a threshold per scorecard, which a
+person copied into the profile by hand. `cigua bench calibrate --profile
+FILE --scorecard FILE...` closes that step:
+
+- `app.Calibrate` adds the counts of one detector's sweeps (one scorecard
+  per suite) at each threshold and recommends again with `Sweep.Recommend`
+  on the merged counts and `--max-fpr`, so a threshold is chosen on all the
+  dev suites at once. Scorecards of two detectors are refused: a profile
+  threshold applies to every detector that reports the id.
+- An id keeps its threshold when its rule is disabled, when it needs a
+  quorum (`minDetectors` above 1, which one detector's sweep cannot show),
+  when the suites hold fewer than 20 positives or 1/`max-fpr` negatives,
+  when no threshold meets the budget, or when it already has the
+  recommended one.
+- The command prints the review table and the rule lines before and
+  after; `-o FILE` writes the calibrated profile
+  (`SecurityProfile.WithThresholds`; the file loses its comments). An id
+  without a rule gets one with the default action.
+- Nothing applies itself. The person who applies the file reviews it, as
+  for a retrained candidate. The sample minimums keep a small suite, such
+  as the feedback regressions alone, from moving a threshold (T251).
+
+Still open in B279: the Phase 12 exit e2e on a cluster (a labeled false
+positive producing a calibrated profile change and a regression case).
+Shadow promotion stays a manual decision, as decided above.
