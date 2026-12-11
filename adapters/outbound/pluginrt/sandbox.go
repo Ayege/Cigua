@@ -2,14 +2,17 @@ package pluginrt
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 )
 
 // Sandbox bounds an image-based scanner that the local container runtime
-// runs (B177). Empty fields take the defaults below; the scanner always
-// runs without capabilities, without new privileges and on a read-only root.
+// runs (B177) or that runs as a Job in the cluster (JobScanners, B274), where
+// PidsLimit does not apply: the node's kubelet sets the pod's PID limit.
+// Empty fields take the defaults below; the scanner always runs without
+// capabilities, without new privileges and on a read-only root.
 type Sandbox struct {
 	// User is a numeric uid[:gid], never 0 (default 65532:65532, the
 	// nonroot user of the plugin images). Names are refused: inside an
@@ -116,12 +119,7 @@ func containerArgs(s PluginSpec, mount, target string, cfg []byte) []string {
 		args = append(args, "-v", mount+":/target:ro")
 	}
 	args = append(args, "-e", "CIGUA_TARGET="+target, "-e", "CIGUA_CONFIG="+string(cfg))
-	keys := make([]string, 0, len(s.Env))
-	for k := range s.Env {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(s.Env)) {
 		args = append(args, "-e", k+"="+s.Env[k])
 	}
 	return append(args, s.Image)

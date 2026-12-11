@@ -380,7 +380,7 @@ flowchart LR
   kn -.->|"Trigger"| otel
   kn -.->|"Trigger: scan.requested.v1,<br/>scanner.output.v1"| worker
   otel --> siem
-  worker -->|"exec"| scn
+  worker -->|"exec, or Jobs<br/>(worker.scannerJobs)"| scn
   worker -.->|"finding.v1 to K_SINK"| kn
   worker -->|"HTTPS"| osv
   worker -->|"writes"| intelpvc
@@ -473,14 +473,14 @@ audit log. The local guard's route is `local` and its agent comes from
 | **cigua-guard** | Go binary `cigua-guard`; Deployment with HPA and PodDisruptionBudget | `:9002` gRPC ext_proc v3 and gRPC health; `:8080` HTTP Scan API; `:9090` HTTP `/metrics` | Inspects every request and response; decides tool calls; holds approvals, grants, plans and quarantines; injects upstream credentials | In memory: flow state, sessions, token budgets. CRs with `-state=kubernetes`. Optional `-store-dir` and `-audit-log` | `cmd/cigua-guard/`, `internal/wiring/guard.go`, `templates/guard.yaml` |
 | **cigua-broker** | Go binary `cigua-broker`; Deployment with PDB; `broker.enabled` | `:8443` HTTPS mTLS; `:9090` metrics | Mints short-lived, audience-bound upstream credentials for the guard ([credentials](credentials.md)) | Credential cache in memory | `cmd/cigua-broker/`, `templates/broker.yaml` |
 | **cigua-operator** | Go, controller-runtime; Deployment with leader election | `:8080` metrics; `:8081` `/healthz`, `/readyz` | Reconciles CRDs into guard config, Kyverno policies, Argo workflows, pod quarantine labels and SkillTrust state; runs inventory and posture | None of its own (Kubernetes API) | `cmd/cigua-operator/`, `adapters/inbound/k8s/` |
-| **cigua-worker** | Go binary `cigua-worker`; Deployment; optional KEDA ScaledObject | `:8080` CloudEvents, `/healthz` | Batch scans on events; threat-intel sync | Intel volume when `intel.enabled` | `cmd/cigua-worker/`, `templates/worker.yaml` |
+| **cigua-worker** | Go binary `cigua-worker`; Deployment; optional KEDA ScaledObject | `:8080` CloudEvents, `/healthz` | Batch scans on events, in process or, with `worker.scannerJobs`, as sandboxed scanner Jobs it launches (`-scanner-namespace`, B274); threat-intel sync | Intel volume when `intel.enabled` | `cmd/cigua-worker/`, `templates/worker.yaml` |
 | **cigua-store** | The `cigua-worker` binary with `-store-dir`; StatefulSet, one replica; `store.enabled` | `:8080` CloudEvents and query API | Stores findings and decisions; search, export, alerts, suppressions, feedback ([ADR-0028](adr/0028-findings-store-and-query.md)) | PVC at `/var/lib/cigua/store` | `templates/store.yaml`, `internal/wiring/alerts.go` |
 | **cigua-console** | `cigua ui --cluster`; Deployment; `console.enabled` | `:8090` HTTP | Server-rendered pages and read-only `/api/v1/` JSON ([ADR-0025](adr/0025-built-in-console.md), [ADR-0033](adr/0033-console-pages-and-api-tokens.md)) | None | `cmd/cigua/wire_ui.go`, `adapters/inbound/console/` |
 | **cigua-bench** | `cigua bench check`; CronJob, `concurrencyPolicy: Forbid`; `bench.enabled` | None | Nightly detector quality checks; publishes `bench_regression` decisions ([ADR-0035](adr/0035-detector-lifecycle.md)) | emptyDir | `templates/bench.yaml`, `cmd/cigua/wire_bench_check.go` |
 | **Red-team runner** | `cigua redteam run` in an Argo Workflow pod, service account `cigua-redteam` with no token (Argo's executor uses `cigua-redteam-executor`); created by the operator only in a campaign namespace, from a listed image by digest ([ADR-0051](adr/0051-campaign-images-and-namespaces.md)) | None | Runs a campaign, scores risk, applies the gate | Workflow output parameter `report` | `adapters/inbound/k8s/campaign.go`, [red teaming](red-teaming.md) |
 | **Detector plugins** | gRPC containers, label `cigua.dev/plugin=detector`. Coraza + CRS ships in the chart; others from `plugins/index.yaml` | gRPC `cigua.plugin.v1.Detector` | Detect; return detections and spans | None; no egress | `plugins/`, `templates/coraza.yaml` |
 | **Extractor plugins** | gRPC containers, label `cigua.dev/plugin=extractor` | gRPC `cigua.plugin.v1.Extractor` | Turn images, audio and documents into text ([ADR-0014](adr/0014-multimodal-extraction.md)) | Memory-backed emptyDir; no egress | `templates/extractors.yaml` |
-| **Scanner plugins** | Processes or containers run by the worker or the CLI | stdout JSON lines, or CloudEvents to `K_SINK` | Batch scans of models, MCP configs, skills, endpoints | None | `plugins/index.yaml`, `adapters/outbound/pluginrt` |
+| **Scanner plugins** | Processes or containers run by the CLI; in the cluster, Jobs the worker launches (account `cigua-scanner`, no token, SEC-02 pod, ADR-0046 amendment, B274) | stdout JSON lines (a Job's pod log), or CloudEvents to `K_SINK` | Batch scans of models, MCP configs, skills, endpoints | None | `plugins/index.yaml`, `adapters/outbound/pluginrt` |
 | **TargetAdapter plugins** | gRPC | gRPC `cigua.plugin.v1.TargetAdapter` | Red-team connector for a custom target | None | `contracts/proto/cigua/plugin/v1/plugin.proto` |
 | **cigua CLI** | Go binary `cigua` | None, except the commands below | Every shift-left command; cluster commands with `--api` | Local files | `cmd/cigua/` |
 | **Local guard** | `cigua guard --local` | HTTP `127.0.0.1:8787` | Reverse proxy to `-upstream`, same pipeline as the guard | In memory | `cmd/cigua/wire_guard.go`, `adapters/inbound/proxy/` |
@@ -974,7 +974,7 @@ flowchart LR
   subgraph worker["cigua-worker [Go process]"]
     rcv["events.Receiver<br/>POST /, 202, 400 no retry,<br/>5xx so Knative retries"]:::component
     sa["app.ScanArtifact"]:::component
-    ps["pluginrt.ProcessScanners"]:::component
+    ps["pluginrt.ProcessScanners<br/>or pluginrt.JobScanners<br/>(-scanner-namespace)"]:::component
     opa["opa.Decider"]:::component
     ce["events.CloudEvents<br/>source cigua/worker"]:::component
     si["app.SyncIntel<br/>[background loop]"]:::component
@@ -1003,7 +1003,9 @@ flowchart LR
 ```
 
 The worker never calls the guard, the store or the console (its
-NetworkPolicy says so). KEDA scales it on
+NetworkPolicy says so). With `-scanner-namespace` it calls the Kubernetes
+API to create, read and delete scanner Jobs and read their pods' logs
+there, and nothing else (Role `cigua-worker-scanner-jobs`, B274). KEDA scales it on
 `sum(rate(http_requests_total{service="cigua-worker"}[2m]))`.
 
 ### cigua-console
@@ -1545,7 +1547,8 @@ flowchart TB
 | Detector and extractor plugins | `coraza.enabled` (on); `extractors.<name>.enabled` (off) | From the guard only | None |
 | cigua-broker | `broker.enabled` (off) | 8443 from the guard; 9090 | DNS; 443 and 6443 |
 | cigua-store | `store.enabled` (off) | 8080 from the guard, the console and `store.allowFrom` | None, unless alert rules (DNS, 443, `alerts.egressTo`) or a masking plugin |
-| cigua-worker | `worker.enabled` (on) | 8080 from the namespace and `worker.allowFrom` | DNS; 443; the namespace; `worker.egressTo` |
+| cigua-worker | `worker.enabled` (on) | 8080 from the namespace and `worker.allowFrom` | DNS; 443; the namespace; `worker.egressTo`; 6443 with `worker.scannerJobs` |
+| Scanner Jobs | `worker.scannerJobs.enabled` (off) | None | None; endpoint scans: DNS and `worker.scannerJobs.endpointEgressTo` |
 | cigua-console | `console.enabled` (off) | From `console.allowFrom` (the gateway) | — |
 | cigua-bench | `bench.enabled` (off) | None | DNS; the namespace; `bench.egressTo` |
 | cigua-operator | `operator.enabled` (on) | — | — |
@@ -1572,7 +1575,7 @@ boundaries. This is where each sits in the model.
 | # | Boundary | Where in the model | Control today |
 |---|---|---|---|
 | 1 | Client ↔ gateway and guard | I1, I2, I10 | Gateway JWT and mTLS; guard NetworkPolicy on 9002; Scan API keys with roles. ext_proc over mTLS with `-gateway-id`, and identity and `x-cigua-*` headers read only from that peer; the chart's default serves plaintext and trusts no peer ([ADR-0042](adr/0042-authenticated-guard-edge.md)). Route and MCP server from Envoy's request attributes, never client headers ([ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)) |
-| 2 | Guard ↔ plugins | I3, I4; worker and CLI to scanners | Out of process; `cigua-plugins` NetworkPolicy (guard ingress only, no egress); replies validated, and only the guard redacts; mTLS by default with each plugin's identity pinned, and a plugin reports the ids and ranges it did not cover, which the route's failure mode decides ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)) |
+| 2 | Guard ↔ plugins | I3, I4; worker and CLI to scanners | Out of process; `cigua-plugins` NetworkPolicy (guard ingress only, no egress); replies validated, and only the guard redacts; mTLS by default with each plugin's identity pinned, and a plugin reports the ids and ranges it did not cover, which the route's failure mode decides ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)); scanner Jobs in the cluster run as SEC-02 pods with no token and no egress (`cigua-scanners` NetworkPolicy, ADR-0046 amendment, T256) |
 | 3 | Guard ↔ OPA | In process | Bundle embedded in the binary and compiled at load; an extra `-policy-dir` or ConfigMap bundle compiles only after its DSSE-signed manifest verifies ([ADR-0045](adr/0045-signed-policy-bundles.md)); unsigned only with `--allow-unsigned-policy` (CG-POS-027) |
 | 4 | Guard ↔ upstreams | I9, response path | Replies and tool results are inspected; values from tool results are labelled untrusted and tracked by `ProvenanceTracker` |
 | 5 | CI or laptop ↔ registry ↔ admission | Model admission view | Signatures and in-toto attestations; generated `ImageValidatingPolicy` |

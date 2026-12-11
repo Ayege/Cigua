@@ -1,6 +1,7 @@
 // Command cigua-worker processes CloudEvents from the bus (Knative Trigger
-// subscriber, scaled by KEDA): scan requests for artifacts and raw scanner
-// output, publishing OCSF findings to K_SINK. With -store-dir it also stores
+// subscriber, scaled by KEDA): scan requests for artifacts, run through the
+// Scanner plugins in process or, with -scanner-namespace, as sandboxed
+// Jobs (B274), and raw scanner output, publishing OCSF findings to K_SINK. With -store-dir it also stores
 // the findings and decisions guards publish, and serves search over them
 // (GET /v1/findings, /v1/decisions, ...; ADR-0028, ADR-0029).
 package main
@@ -18,6 +19,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"k8s.io/client-go/kubernetes"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/config"
 
 	"github.com/ayege/cigua/adapters/inbound/events"
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
@@ -45,6 +50,9 @@ var product = ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}
 func main() {
 	addr := flag.String("listen", ":8080", "CloudEvents receiver address")
 	plugins := flag.String("plugins", "", "plugins file (Scanner plugins)")
+	scannerNS := flag.String("scanner-namespace", os.Getenv("CIGUA_SCANNER_NAMESPACE"), "run the Scanner plugins of -plugins as sandboxed Kubernetes Jobs in this namespace (B274; each an image pinned by digest; targets oci://name@sha256:... or http(s) endpoints); empty: run them in this process")
+	scannerSA := flag.String("scanner-service-account", pluginrt.DefaultScannerServiceAccount, "with -scanner-namespace: the service account of the scanner pods (no token is mounted)")
+	scannerJobs := flag.Int("scanner-max-jobs", 4, "with -scanner-namespace: scanner Jobs that run at once; further scans wait")
 	intelDir := flag.String("intel-dir", os.Getenv("CIGUA_INTEL_DIR"), "threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume)")
 	names := flag.Bool("sync-names", false, "sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004)")
 	advisories := flag.Bool("sync-advisories", false, "sync OSV advisories (vulnerable and malicious packages) for the built-in AI package watchlist into -intel-dir, for the console and posture rules")
@@ -70,7 +78,7 @@ func main() {
 		log.Error("plugins", "err", err)
 		os.Exit(1)
 	}
-	scanners, err := pluginrt.NewProcessScanners(cfg.OfKind("Scanner"))
+	scanners, err := scannerRunner(cfg.OfKind("Scanner"), *scannerNS, *scannerSA, *scannerJobs)
 	if err != nil {
 		log.Error("scanners", "err", err)
 		os.Exit(1)
@@ -163,6 +171,32 @@ func main() {
 		log.Error("serve", "err", err)
 		os.Exit(1)
 	}
+}
+
+// scannerRunner runs the Scanner plugins in this process, or as sandboxed
+// Jobs in namespace when one is named (B274).
+func scannerRunner(specs []pluginrt.PluginSpec, namespace, serviceAccount string, maxJobs int) (ports.ScannerRunner, error) {
+	if namespace == "" {
+		return pluginrt.NewProcessScanners(specs)
+	}
+	rc, err := config.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	cl, err := client.New(rc, client.Options{})
+	if err != nil {
+		return nil, err
+	}
+	cs, err := kubernetes.NewForConfig(rc)
+	if err != nil {
+		return nil, err
+	}
+	j, err := pluginrt.NewJobScanners(cl, pluginrt.ClientsetLogs{Clientset: cs}, namespace, maxJobs, specs)
+	if err != nil {
+		return nil, err
+	}
+	j.ServiceAccount = serviceAccount
+	return j, nil
 }
 
 // parsePackages reads -advisory-packages: comma-separated ECOSYSTEM:NAME
