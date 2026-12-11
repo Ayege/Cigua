@@ -5,6 +5,52 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (registries, frameworks and CRS, 2026-12-11)
+
+- Model fetches from OCI registries unpack tar layers (KServe modelcars,
+  KitOps ModelKits, ModelPack) into the fetch directory under the fetch
+  limits: links, devices and whiteouts are never created, every archive
+  entry counts toward the file limit, the decompressed stream is capped, the
+  stored bytes are checked against the layer digest, raw layers are written
+  under `org.cncf.model.filepath`, and zstd and encrypted layers are refused
+  (T264, `FuzzUnpackTar`) (B33).
+- OCI fetches use Docker credential helpers (`credHelpers`, then
+  `credsStore`, then `auths`): `docker-credential-NAME get` from PATH, no
+  shell, a timeout, output bounded and never quoted; a helper that is
+  missing, fails or returns an identity token is an error (T265) (B33).
+- MLflow references take an alias (`models:/MODEL@ALIAS`,
+  `mlflow://MODEL@ALIAS`), resolved to a version that pins the artifact and
+  the log (B33).
+- CG-POS-006 covers AWS and Azure: `deploy/custodian/aws-ai-iam.yaml` (IAM
+  roles SageMaker, Bedrock or AgentCore can assume that hold broad managed
+  policies or IAM write actions) and `deploy/custodian/azure-ai-iam.yaml`
+  (service principals with Owner, Contributor, access-administrator or AI
+  administrator roles at subscription or management-group scope), read by
+  `cigua inventory|posture --custodian`. Checked against the c7n 0.9.53.0
+  source, not run (B33).
+- Python SDK: `cigua_middleware` for AG2 1.x (`Agent(middleware=[...])`):
+  each model call is inspected whole and the model reads a redacted copy,
+  the reply is redacted, the AgentPolicy decides each tool call before it
+  runs, and tool results are inspected as TOOL_RESULT; tested against a real
+  ag2 1.4.1 Agent (B33).
+- Python SDK: Semantic Kernel streamed results (`kernel.invoke_stream`) are
+  held until they end and inspected whole; a redacted reply goes into the
+  first chunk, and a block raises where the stream is read (B33).
+
+### Changed (registries, frameworks and CRS, 2026-12-11)
+
+- **Upgrade note:** registry fetches honour `HTTPS_PROXY` and `NO_PROXY`
+  (they were ignored). Each proxied request is checked against the client's
+  own DNS answer first, so private and metadata targets stay refused;
+  `golang.org/x/net` becomes a direct dependency (T176, T265) (B33).
+- The CG-POS-006 remediation names the fix for the identity's cloud (Google
+  Cloud, AWS, Azure, or generic) (B33).
+- **Upgrade note:** coraza-crs 0.4.0 loads OWASP CRS 4.31.0
+  (`coraza-coreruleset/crs/v4`) in place of CRS 4.25.2 LTS. The Bench seed,
+  guard-bypass and residual results are unchanged; over `bench/datasets`, a
+  quoted `'curl … | sh'` in prose and base64 URL query data no longer match
+  CG-CODE-001 at paranoia 1, and three benign false positives are gone at
+  paranoia 4; new seed scorecard (B298, ADR-0006 update).
 ### Fixed (follow-ups 4, 2026-12-11)
 
 - **Upgrade note:** SARIF output leaves `security-severity` out of info
