@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -68,6 +69,8 @@ const (
 var (
 	// ErrQuarantineInvalid rejects an entry without one exact identity.
 	ErrQuarantineInvalid = domain.Refusal(domain.ErrInvalid, "a quarantine names one agent identity (no globs) and an approver")
+	// ErrAlreadyQuarantined: AddNew found a live runtime quarantine.
+	ErrAlreadyQuarantined = domain.Refusal(domain.ErrConflict, "already quarantined")
 	// ErrNoRuntimeQuarantine: Lift has nothing to release. A quarantine from
 	// an AgentQuarantine made by hand is lifted by deleting the resource.
 	ErrNoRuntimeQuarantine = domain.Refusal(domain.ErrNotFound, "no runtime quarantine (CRD quarantines are lifted by deleting the AgentQuarantine)")
@@ -82,9 +85,21 @@ func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
 	q.fromCRD, q.crdFrom = f, q.Clock.Now()
 }
 
-// Add quarantines an identity at runtime.
+// Add quarantines an identity at runtime, replacing its runtime quarantine
+// if it has one.
 func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
-	got, err := q.add(e)
+	return q.addRecorded(e, false)
+}
+
+// AddNew is Add for an automatic action (a playbook): it never replaces a
+// live runtime quarantine, which a person may have set since the caller
+// checked, and returns ErrAlreadyQuarantined instead (B501).
+func (q *Quarantines) AddNew(e domain.Quarantine) (domain.Quarantine, error) {
+	return q.addRecorded(e, true)
+}
+
+func (q *Quarantines) addRecorded(e domain.Quarantine, createOnly bool) (domain.Quarantine, error) {
+	got, err := q.add(e, createOnly)
 	if err == nil {
 		q.record(domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock,
 			Control: domain.ControlPolicy, Agent: got.Agent, Actor: got.By, Reasons: []string{got.Reason}})
@@ -105,7 +120,7 @@ func (q *Quarantines) Validate(e domain.Quarantine) error {
 
 var errSelfQuarantine = domain.Refusal(domain.ErrForbidden, "an agent cannot quarantine itself")
 
-func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
+func (q *Quarantines) add(e domain.Quarantine, createOnly bool) (domain.Quarantine, error) {
 	if err := q.Validate(e); err != nil {
 		return e, err
 	}
@@ -113,10 +128,20 @@ func (q *Quarantines) add(e domain.Quarantine) (domain.Quarantine, error) {
 	if q.Store != nil {
 		ctx, cancel := storeCtx()
 		defer cancel()
-		return e, q.Store.Put(ctx, e)
+		if !createOnly {
+			return e, q.Store.Put(ctx, e)
+		}
+		if err := q.Store.Create(ctx, e); errors.Is(err, ports.ErrExists) {
+			return e, ErrAlreadyQuarantined
+		} else {
+			return e, err
+		}
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if cur, ok := q.runtime[e.Agent]; createOnly && ok && live(cur, e.Since) {
+		return e, ErrAlreadyQuarantined
+	}
 	if q.runtime == nil {
 		q.runtime = map[string]domain.Quarantine{}
 	}

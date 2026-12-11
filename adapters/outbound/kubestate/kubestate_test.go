@@ -399,6 +399,53 @@ func TestQuarantinePutRetriesOnConflict(t *testing.T) {
 	}
 }
 
+// B501: Create stores a quarantine only when the agent has no live entry:
+// a live one, from Put or Create, stays as it is (ports.ErrExists), an
+// expired one is replaced, and a conflict on the replace is retried.
+func TestQuarantineCreateKeepsALiveEntry(t *testing.T) {
+	conflicts := 0
+	st := storeWith(t, interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
+			if conflicts > 0 {
+				conflicts--
+				return apierrors.NewConflict(schema.GroupResource{Group: "cigua.dev", Resource: "agentquarantines"}, o.GetName(), errors.New("stale"))
+			}
+			return c.Update(ctx, o, opts...)
+		}})
+	ctx := context.Background()
+	qs := st.QuarantineStore()
+	agent := "spiffe://x/a"
+	stored := func() domain.Quarantine {
+		l, err := st.ListQuarantines(ctx)
+		if err != nil || len(l) != 1 {
+			t.Fatalf("want one entry: %+v %v", l, err)
+		}
+		return l[0]
+	}
+	if err := qs.Create(ctx, domain.Quarantine{Agent: agent, By: "playbook p", Reason: "first", Since: now, Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := qs.Put(ctx, domain.Quarantine{Agent: agent, By: "alice", Reason: "hijacked", Since: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := qs.Create(ctx, domain.Quarantine{Agent: agent, By: "playbook p", Reason: "again", Since: now.Add(time.Hour), Until: now.Add(2 * time.Hour)}); !errors.Is(err, ports.ErrExists) {
+		t.Fatalf("Create over a live entry: %v, want ErrExists", err)
+	}
+	if q := stored(); q.By != "alice" || !q.Until.IsZero() {
+		t.Fatalf("the live entry was replaced: %+v", q)
+	}
+	if err := qs.Put(ctx, domain.Quarantine{Agent: agent, By: "alice", Reason: "short", Since: now, Until: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	conflicts = 1
+	if err := qs.Create(ctx, domain.Quarantine{Agent: agent, By: "playbook p", Reason: "after expiry", Since: now.Add(time.Hour), Until: now.Add(2 * time.Hour)}); err != nil {
+		t.Fatalf("Create over an expired entry: %v", err)
+	}
+	if q := stored(); q.By != "playbook p" || q.Reason != "after expiry" {
+		t.Fatalf("the expired entry was not replaced: %+v", q)
+	}
+}
+
 type decisions struct{ events []domain.DecisionEvent }
 
 func (d *decisions) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {

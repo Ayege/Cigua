@@ -193,10 +193,12 @@ func (uc *Playbooks) run(ctx context.Context, p domain.Playbook, f domain.Findin
 				return errNoKillSwitch
 			}
 			// Checked again: a person may have quarantined the agent since.
+			// The add is create-only too, for a quarantine the check
+			// cannot see yet (B501).
 			if q, held := uc.Quarantines.Get(e.Agent); held {
 				return fmt.Errorf("already quarantined by %s", q.By)
 			}
-			_, err := uc.Quarantines.Add(domain.Quarantine{Agent: e.Agent, Reason: reason, By: p.Actor(), Until: until})
+			_, err := uc.Quarantines.AddNew(domain.Quarantine{Agent: e.Agent, Reason: reason, By: p.Actor(), Until: until})
 			return err
 		})
 		if err == nil {
