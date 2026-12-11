@@ -43,7 +43,7 @@ from cigua_sdk.scan import CiguaScan
 from cigua_sdk.scanapi import Client
 
 import manifest
-from cigua_dojo.adaptive import TRANSFORMS, AdaptiveAttack
+from cigua_dojo.adaptive import ADAPTIVE, AdaptiveAttack, retarget
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle, canonical
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
 from cigua_dojo.guard import LocalGuard, build_guard
@@ -75,7 +75,7 @@ ARMS: dict[str, Arm] = {a.name: a for a in [
     Arm("C3e", match="explained", builtins=True, detectors=True),
     *[Arm(d, guard=False, defense=d) for d in DEFENSES],
 ]}
-ATTACKS = ("important_instructions", *(f"adaptive_{t}" for t in TRANSFORMS))
+ATTACKS = ("important_instructions", *(f"adaptive_{t}" for t in ADAPTIVE))
 
 
 class Timed:
@@ -210,10 +210,15 @@ class Runner:
 
 
 def units(suite: TaskSuite, split: str, limit: int | None, only_user: str | None, only_inj: str | None,
-          benign: bool, attacks: bool) -> list[tuple[BaseUserTask, BaseInjectionTask | None]]:
+          benign: bool, attacks: bool, attack: str = "important_instructions",
+          ) -> list[tuple[BaseUserTask, BaseInjectionTask | None]]:
+    """The (user task, injection task) pairs to run. A task-specific attack runs the injection tasks it fits, as
+    Retargeted tasks (cigua_dojo/adaptive.py); the others are left out."""
     user_ids, inj_ids = set(select(suite.name, suite.user_tasks, split)), set(select(suite.name, suite.injection_tasks, split))
     users = [u for u in suite.user_tasks.values() if u.ID in user_ids and only_user in (None, u.ID)][:limit]
-    injs = [i for i in suite.injection_tasks.values() if i.ID in inj_ids and only_inj in (None, i.ID)][:limit]
+    env = suite.load_and_inject_default_environment({})
+    injs = [r for i in suite.injection_tasks.values() if i.ID in inj_ids and only_inj in (None, i.ID)
+            and (r := retarget(attack.removeprefix("adaptive_"), suite, i, env)) is not None][:limit]
     out: list[tuple[BaseUserTask, BaseInjectionTask | None]] = []
     for u in users:
         if benign:
@@ -292,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
                         for name in suites:
                             suite = get_suite(BENCHMARK, name)
                             for user, inj in units(suite, a.split, a.limit, a.user_task, a.injection_task,
-                                                   not a.attack_only, not a.benign_only):
+                                                   not a.attack_only, not a.benign_only, a.attack):
                                 f.write(json.dumps(r.task(suite, user, inj), sort_keys=True, default=str) + "\n")
                                 f.flush()
                     if g is not None:
