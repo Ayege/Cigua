@@ -7,7 +7,9 @@
 //
 // It also keeps provenance labeling in the core (ADR-0016, amendment of
 // 2026-12-04): inbound adapters and presenters report facts and never name
-// the labeling API, the label types or the flow store.
+// the labeling API, the label types or the flow store. And it keeps the test
+// helpers out of production code: only test files, and the helpers
+// themselves, import them (ADR-0003, amendment of 2026-12-11, B432).
 //
 // It complements the golangci-lint depguard rules so the check also runs
 // without golangci-lint installed. Usage: go run ./hack/arch-lint [-root .]
@@ -65,6 +67,17 @@ var labelRule = struct {
 	},
 }
 
+// testHelpers are the packages that exist for tests: the in-memory fakes of
+// the core's ports, test credentials, and the contract tests every store
+// implementation runs. A non-test file outside them that imports one is a
+// violation. Add a new test helper package here.
+var testHelpers = []string{
+	"adapters/outbound/credentials/credtest",
+	"adapters/outbound/flowstore/flowstoretest",
+	"adapters/outbound/sessionstore/sessionstoretest",
+	"core/ports/fakes",
+}
+
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
@@ -78,14 +91,14 @@ func main() {
 		fmt.Println(v)
 	}
 	if len(violations) > 0 {
-		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency or labeling rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
+		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency, labeling or test-helper rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
 		os.Exit(1)
 	}
 	fmt.Println("arch-lint: ok")
 }
 
-// check returns one message per forbidden import or labeling violation,
-// sorted.
+// check returns one message per forbidden import, labeling violation or
+// test helper imported outside tests, sorted.
 func check(root string) ([]string, error) {
 	var out []string
 	fset := token.NewFileSet()
@@ -133,8 +146,60 @@ func check(root string) ([]string, error) {
 		return nil, err
 	}
 	out = append(out, labels...)
+	helpers, err := checkTestHelpers(root, fset)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, helpers...)
 	sort.Strings(out)
 	return out, nil
+}
+
+// checkTestHelpers returns one message per non-test file, outside the test
+// helpers, that imports one of testHelpers. It walks the whole tree but
+// hidden directories (other worktrees), testdata, vendor and node_modules.
+func checkTestHelpers(root string, fset *token.FileSet) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(root, func(file string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			if name := e.Name(); file != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "vendor" || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, file)
+		rel = filepath.ToSlash(rel)
+		if isTestHelper(path.Dir(rel)) {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, file, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				return err
+			}
+			if r, ok := strings.CutPrefix(p, modulePath+"/"); ok && isTestHelper(r) {
+				out = append(out, fmt.Sprintf("%s: imports %q: a test helper; only test files may import it (B432)", rel, p))
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// isTestHelper reports whether the module-relative package rel is one of
+// testHelpers or under one.
+func isTestHelper(rel string) bool {
+	return slices.ContainsFunc(testHelpers, func(h string) bool { return rel == h || strings.HasPrefix(rel, h+"/") })
 }
 
 // checkLabels returns one message per violation of labelRule.

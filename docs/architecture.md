@@ -40,6 +40,10 @@ Enforcement:
   Inbound adapters report facts (direction, role, `domain.Origin` kinds,
   attributes) instead ([ADR-0016](adr/0016-agent-information-flow-control.md),
   amendment of 2026-12-04).
+- Test helpers stay in tests: both tools reject a non-test file that imports
+  `core/ports/fakes`, `credtest`, `flowstoretest` or `sessionstoretest`,
+  except inside those helpers ([ADR-0003](adr/0003-clean-architecture.md),
+  amendment of 2026-12-11, B432).
 - Use cases receive ports through constructors; wiring is manual in `cmd/*`
   and `internal/wiring` (no DI framework).
 - A helper is written once. Before adding one, check the standard library

@@ -2,7 +2,7 @@
 
 Build-time tools, never shipped. Both run in `make ci` and CI, and both are stdlib-only.
 
-- `arch-lint/`: enforces the Clean Architecture dependency rule in `core/` (ADR-0003), and keeps provenance labeling in the core: inbound adapters and presenters may not name the labeling API or label types, or import the flow store (ADR-0016, amendment of 2026-12-04).
+- `arch-lint/`: enforces the Clean Architecture dependency rule in `core/` (ADR-0003), keeps provenance labeling in the core: inbound adapters and presenters may not name the labeling API or label types, or import the flow store (ADR-0016, amendment of 2026-12-04), and keeps the test helpers (`core/ports/fakes`, `credtest`, `flowstoretest`, `sessionstoretest`) out of non-test files (ADR-0003, amendment of 2026-12-11, B432).
 - `maturity-gate/`: checks go.mod, Helm chart dependencies and the plugin index against `allowlist.txt` (ADR-0001), and that every `A-adr` (CNCF Incubating) line names an `ADR-NNNN` whose file exists in `docs/adr` (B406).
 - `coverage-gate.sh`: coverage ratchet used by `make coverage` (floors in the Makefile, targets in the script).
 - `fuzz-gate.sh`: fails when a `Fuzz*` target in a tracked test file is not run by `make fuzz` (SEC-03, B203); part of `make ci` (`make fuzz-gate`).

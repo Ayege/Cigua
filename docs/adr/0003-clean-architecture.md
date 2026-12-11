@@ -56,3 +56,16 @@ Enforced twice, so the rule holds even without golangci-lint installed:
   label or flow-state type, and both enforcers reject an import of the flow
   store there. depguard checks imports only, so the name check is in
   arch-lint alone.
+
+## Amendment (2026-12-11): test helpers stay in tests (B432)
+
+The in-memory fakes of the ports (`core/ports/fakes`), the test credentials
+(`credtest`) and the store contract suites (`flowstoretest`,
+`sessionstoretest`) exist for tests. A production package that imported one
+would ship a fake store or a fixed key, so the rule is no longer checked by
+hand: `hack/arch-lint` rejects a non-test file that imports one, anywhere in
+the tree (hidden directories, `testdata`, `vendor` and `node_modules` are
+skipped), except inside the helpers themselves (a contract suite runs over
+the fakes). The list of helpers is `testHelpers` in `hack/arch-lint`; a test
+fails when a listed helper no longer exists, and a new helper package is
+added there. depguard mirrors it (`no-test-helpers` in `.golangci.yml`).
