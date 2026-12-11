@@ -438,7 +438,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return AuthOutcome{Refused: true, Status: out.Status, Body: out.Body, Headers: map[string]string{"content-type": contentTypeJSON}}
 	}
-	pol := e.Route(m.Route).MCPAuth
+	pol := e.routeOf(m).MCPAuth
 	if pol == nil {
 		return AuthOutcome{}
 	}

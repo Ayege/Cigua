@@ -511,3 +511,30 @@ func TestLocalGuardRemovesDigestsOfARedactedReply(t *testing.T) {
 		})
 	}
 }
+
+// B553: the local guard resolves the route once for an exchange, at its
+// request headers: a reload while the request is upstream cannot give its
+// reply another configuration. Here the reload makes the route buffered,
+// and the reply is still windowed.
+func TestLocalGuardResolvesTheRouteOncePerExchange(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	eng := redactingEngine()
+	resolved := 0
+	eng.Routes = func(route string) guard.Route {
+		if resolved++; resolved == 1 {
+			return windowed(route)
+		}
+		return guard.Route{Profile: domain.DefaultProfile()} // reloaded
+	}
+	rec := httptest.NewRecorder()
+	(&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler().ServeHTTP(rec,
+		httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
+	if got := rec.Header().Get(guard.ActionHeader); resolved != 1 || got != "windowed" {
+		t.Fatalf("the route was resolved %d times, and the reply reports %q; want once, windowed", resolved, got)
+	}
+}

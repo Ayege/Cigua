@@ -209,6 +209,8 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3.HttpHeaders, attrs map[string]*structpb.Struct) *extprocv3.ProcessingResponse {
 	hm := h.GetHeaders()
 	s.requestHeaders(x, hm, attrs, x.gateway)
+	// One configuration for every phase of the exchange (B553).
+	s.Engine.Resolve(&x.meta)
 	x.phase = phaseRequestHeaders
 	if x.sessionErr != nil {
 		return requestBodyResponse(s.Engine.RefuseSession(x.meta, x.sessionErr))

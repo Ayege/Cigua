@@ -545,6 +545,39 @@ func TestBufferedProfileKeepsBufferedMode(t *testing.T) {
 	}
 }
 
+// B553: the phases of one exchange (request headers, request body, reply
+// headers, reply body) read the route's configuration as it was resolved at
+// request headers, so a reload between them cannot give the request one
+// configuration and its reply another: here the reload makes the route
+// buffered, and the reply is still windowed.
+func TestAnExchangeResolvesItsRouteOnce(t *testing.T) {
+	sse := respChunk(`data: {"choices":[{"delta":{"content":"ok"}}]}`+"\n\ndata: [DONE]\n\n", true)
+	for _, c := range []struct {
+		name string
+		in   []*extprocv3.ProcessingRequest
+	}{
+		{"with a body", []*extprocv3.ProcessingRequest{reqHeaders(":path", chatPath), reqBody(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
+			respHeaders("content-type", "text/event-stream"), sse}},
+		{"without a body", []*extprocv3.ProcessingRequest{reqHeadersOnly(":path", chatPath, ":method", "GET"),
+			respHeaders("content-type", "text/event-stream"), sse}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newServer(t)
+			resolved := 0
+			s.Engine.Routes = func(route string) guard.Route {
+				if resolved++; resolved == 1 {
+					return windowed(route)
+				}
+				return guard.Route{Profile: domain.DefaultProfile()} // reloaded
+			}
+			out := run(t, s, c.in...)
+			if replied := out[len(out)-2]; resolved != 1 || replied.GetModeOverride() == nil {
+				t.Fatalf("the route was resolved %d times, and the reply windowed: %v; want once, windowed", resolved, replied.GetModeOverride() != nil)
+			}
+		})
+	}
+}
+
 func reqHeadersOnly(kv ...string) *extprocv3.ProcessingRequest {
 	return &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_RequestHeaders{RequestHeaders: &extprocv3.HttpHeaders{Headers: headers(kv...), EndOfStream: true}}}
 }

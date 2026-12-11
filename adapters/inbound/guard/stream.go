@@ -100,10 +100,10 @@ type Stream struct {
 // does not ask for windows, the body is encoded (m.ResponseEncoding: it
 // cannot be decoded chunk by chunk), or it is not a token stream of an LLM
 // API (streamFramer: MCP and A2A streams carry whole JSON-RPC messages and
-// keep buffered inspection). The route is resolved here once, for every
-// window and the final pass (B366).
+// keep buffered inspection). Every window and the final pass read one
+// route: the exchange's (Meta.Config, B553), or one resolved here (B366).
 func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
-	rt := e.Route(m.Route)
+	rt := e.routeOf(m)
 	if !rt.Profile.Streaming.Windowed() {
 		return nil
 	}

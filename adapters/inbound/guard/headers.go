@@ -113,7 +113,7 @@ func SignsBody(path string, authorization []string) bool {
 // a body is minted when the body is inspected, after its tool call is
 // known. Other routes get a zero Outcome.
 func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) Outcome {
-	rt := e.Route(m.Route)
+	rt := e.routeOf(m)
 	if !e.injects(rt) {
 		return Outcome{}
 	}
