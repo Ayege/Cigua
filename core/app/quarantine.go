@@ -131,11 +131,11 @@ func (q *Quarantines) add(e domain.Quarantine, createOnly bool) (domain.Quaranti
 		if !createOnly {
 			return e, q.Store.Put(ctx, e)
 		}
-		if err := q.Store.Create(ctx, e); errors.Is(err, ports.ErrExists) {
-			return e, ErrAlreadyQuarantined
-		} else {
-			return e, err
+		err := q.Store.Create(ctx, e)
+		if errors.Is(err, ports.ErrExists) {
+			err = ErrAlreadyQuarantined
 		}
+		return e, err
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
