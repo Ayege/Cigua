@@ -309,3 +309,17 @@ parameter has no default.
   the running image does not have and skipped `.wh.` files the KitOps
   tools write. Tests: `TestOCIWhiteouts`, `TestOCIHostileLayers`,
   `FuzzUnpackTar` (two layers, the second applied).
+- **Identity tokens are exchanged (B545).** A credential helper that
+  answers the user name `<token>` (ACR's helper, `docker login` with an
+  Azure AD account) and an `auths` entry's `identitytoken` hold an OAuth2
+  refresh token, not a password. Cigua now does what the Docker registry
+  token spec (OAuth2) and Docker's own client do: on a Bearer challenge it
+  POSTs `grant_type=refresh_token`, the token, `service`, the pull scope and
+  `client_id=cigua` to the challenge's realm and uses the `access_token` of
+  the reply. The token is only in the form body. The client refuses to
+  follow any redirect of a POST, since a 307 or 308 would send the form
+  again to whatever host it names (a redirect of a GET only loses its
+  Authorization header on a host change). A registry that answers with a
+  Basic challenge gets no identity token. A refreshed token in the reply is
+  not kept. Before, such helpers were an error and those registries needed
+  `CIGUA_REGISTRY_*` credentials. Test: `TestOCIIdentityTokens`.

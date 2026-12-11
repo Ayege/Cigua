@@ -327,6 +327,11 @@ func newClient(o Options, trusted ...*url.URL) *client {
 	hc := &http.Client{
 		Transport: tr,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// A POST is a token request: its form holds a refresh token,
+			// which a redirect would send again, to whatever host.
+			if via[0].Method != http.MethodGet {
+				return fmt.Errorf("%w: a %s is not redirected", ErrRedirect, via[0].Method)
+			}
 			if len(via) > maxRedirects {
 				return fmt.Errorf("%w: more than %d redirects", ErrRedirect, maxRedirects)
 			}
@@ -358,10 +363,20 @@ func (c *client) close() { c.hc.CloseIdleConnections() }
 // get sends a GET. auth, when not empty, is the whole Authorization value.
 // The caller closes the body.
 func (c *client) get(ctx context.Context, u *url.URL, auth string, hdr http.Header) (*http.Response, error) {
+	return c.send(ctx, http.MethodGet, u, "", auth, hdr)
+}
+
+// send sends a request with body (none when ""). The caller closes the
+// reply's body.
+func (c *client) send(ctx context.Context, method string, u *url.URL, body, auth string, hdr http.Header) (*http.Response, error) {
 	if err := checkScheme(u); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrBadReference, redactURL(u))
 	}
@@ -405,12 +420,26 @@ func statusErr(resp *http.Response) error {
 
 // getBody fetches one bounded API reply within the per-request timeout.
 func (c *client) getBody(ctx context.Context, u *url.URL, auth string, hdr http.Header) ([]byte, http.Header, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.lim.RequestTimeout)
-	defer cancel()
 	if hdr == nil {
 		hdr = http.Header{hdrAccept: {mimeJSON}}
 	}
-	resp, err := c.get(ctx, u, auth, hdr)
+	return c.reply(ctx, http.MethodGet, u, "", auth, hdr)
+}
+
+// postForm posts form (an OAuth2 token request) and returns the bounded
+// JSON reply. The form is never redirected (newClient).
+func (c *client) postForm(ctx context.Context, u *url.URL, form url.Values) ([]byte, error) {
+	b, _, err := c.reply(ctx, http.MethodPost, u, form.Encode(), "",
+		http.Header{hdrAccept: {mimeJSON}, "Content-Type": {"application/x-www-form-urlencoded"}})
+	return b, err
+}
+
+// reply sends one request and reads its bounded reply within the
+// per-request timeout.
+func (c *client) reply(ctx context.Context, method string, u *url.URL, body, auth string, hdr http.Header) ([]byte, http.Header, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.lim.RequestTimeout)
+	defer cancel()
+	resp, err := c.send(ctx, method, u, body, auth, hdr)
 	if err != nil {
 		return nil, nil, err
 	}

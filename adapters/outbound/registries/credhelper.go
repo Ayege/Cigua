@@ -13,8 +13,9 @@ import (
 )
 
 // dockerConfig is what Cigua reads of a docker config file: credentials per
-// host ("auths"), the default credential helper ("credsStore") and helpers
-// per host ("credHelpers"). Identity tokens are not used.
+// host ("auths": a user name and password, or an identity token), the
+// default credential helper ("credsStore") and helpers per host
+// ("credHelpers").
 type dockerConfig struct {
 	auths   map[string]ociCred
 	store   string
@@ -26,9 +27,10 @@ type dockerConfig struct {
 func decodeDockerConfig(b []byte) (dockerConfig, error) {
 	var v struct {
 		Auths map[string]struct {
-			Auth     string `json:"auth"`
-			Username string `json:"username"`
-			Password string `json:"password"`
+			Auth          string `json:"auth"`
+			Username      string `json:"username"`
+			Password      string `json:"password"`
+			IdentityToken string `json:"identitytoken"`
 		} `json:"auths"`
 		CredsStore  string            `json:"credsStore"`
 		CredHelpers map[string]string `json:"credHelpers"`
@@ -38,7 +40,7 @@ func decodeDockerConfig(b []byte) (dockerConfig, error) {
 	}
 	out := dockerConfig{auths: map[string]ociCred{}, store: v.CredsStore, helpers: map[string]string{}}
 	for key, a := range v.Auths {
-		c := ociCred{user: a.Username, pass: a.Password}
+		c := ociCred{user: a.Username, pass: a.Password, token: a.IdentityToken}
 		if a.Auth != "" {
 			raw, err := base64.StdEncoding.DecodeString(a.Auth)
 			if err != nil {
@@ -46,7 +48,7 @@ func decodeDockerConfig(b []byte) (dockerConfig, error) {
 			}
 			c.user, c.pass, _ = strings.Cut(string(raw), ":")
 		}
-		if host := configHost(key); host != "" && c.user != "" {
+		if host := configHost(key); host != "" && (c.user != "" || c.token != "") {
 			out.auths[host] = c
 		}
 	}
@@ -167,8 +169,8 @@ func runCredentialHelper(ctx context.Context, name, serverURL string, timeout ti
 		return fail("answer is not JSON")
 	}
 	switch {
-	case v.Username == identityTokenUser:
-		return fail("returned an identity token, which Cigua does not use; set CIGUA_REGISTRY_USERNAME and CIGUA_REGISTRY_PASSWORD")
+	case v.Username == identityTokenUser && v.Secret != "":
+		return ociCred{token: v.Secret}, true, nil // a refresh token (B545)
 	case v.Username == "" || v.Secret == "" || strings.Contains(v.Username, ":"):
 		return fail("answer has no usable user name and secret")
 	}
