@@ -290,3 +290,22 @@ parameter has no default.
   into chunks has no right answer, so it goes into the choice's first text
   chunk and the others are emptied. A chat service or agent streamed
   without a kernel function runs no function filter; the gateway covers it.
+
+## Amendment (2026-12-11): OCI whiteouts, identity tokens and the proxy (B544, B545, B546)
+
+- **Whiteouts are applied in container image layers (B544).** The OCI image
+  spec (layer.md) defines whiteouts for image layer changesets, which "are
+  applied, rather than simply extracted": `.wh.NAME` removes NAME from the
+  lower layers, `.wh..wh..opq` hides the children of its directory, and a
+  whiteout never applies to its own layer. A layer with an OCI image or
+  Docker layer media type (not an ORAS packed directory) is unpacked, and
+  then its whiteouts remove the files earlier layers wrote; a directory goes
+  with them, so a later layer may write a file of its name. The fetch log
+  names every file removed. A whiteout that names nothing, `.` or `..` is
+  refused. KitOps ModelKits, ModelPack and ORAS directories are extracted by
+  their tools, not applied, so a `.wh.` name there stays an ordinary file
+  and is scanned: applying it would hide a file the consumer writes.
+  Before, whiteouts were dropped and nothing removed, which scanned files
+  the running image does not have and skipped `.wh.` files the KitOps
+  tools write. Tests: `TestOCIWhiteouts`, `TestOCIHostileLayers`,
+  `FuzzUnpackTar` (two layers, the second applied).

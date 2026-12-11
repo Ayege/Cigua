@@ -149,31 +149,37 @@ func FuzzSafeRelPath(f *testing.F) {
 	})
 }
 
-// FuzzUnpackTar feeds untrusted layer archives to the tar unpacker and checks
-// that whatever it writes is plain directories and regular files inside the
-// fetch directory, within the limits.
+// FuzzUnpackTar feeds untrusted layer archives to the tar unpacker, a lower
+// layer extracted and an upper one applied as an image layer (its whiteouts
+// remove what the lower one wrote, B544), and checks that whatever it writes
+// is plain directories and regular files inside the fetch directory, within
+// the limits, and that the files on disk are the files it counts.
 func FuzzUnpackTar(f *testing.F) {
-	for _, seed := range [][]tarEntry{
-		{{name: "model/weights.pkl", body: "PICKLE"}, {name: "./src/", typ: tar.TypeDir}},
-		{{name: "../../x", body: "x"}, {name: "/abs", body: "x"}},
-		{{name: "l", typ: tar.TypeSymlink, link: "/etc"}, {name: "l/passwd", body: "x"}, {name: "h", typ: tar.TypeLink, link: "/etc/shadow"}},
-		{{name: "m", body: "a"}, {name: "m", body: "b"}, {name: "bin/.wh.ls"}},
-		{{name: "p", body: "P", pax: map[string]string{"comment": strings.Repeat("c", 4096)}}},
+	for _, seed := range [][2][]tarEntry{
+		{{{name: "model/weights.pkl", body: "PICKLE"}, {name: "./src/", typ: tar.TypeDir}}, {{name: "model/.wh.weights.pkl"}, {name: "src/.wh..wh..opq"}}},
+		{{{name: "../../x", body: "x"}, {name: "/abs", body: "x"}}, {{name: ".wh."}, {name: "a/.wh.."}}},
+		{{{name: "l", typ: tar.TypeSymlink, link: "/etc"}, {name: "l/passwd", body: "x"}, {name: "h", typ: tar.TypeLink, link: "/etc/shadow"}}, {{name: ".wh.l"}, {name: "l", body: "f"}}},
+		{{{name: "m", body: "a"}, {name: "m", body: "b"}, {name: "bin/.wh.ls"}}, {{name: ".wh..wh..opq"}, {name: "m", body: "c"}}},
+		{{{name: "d/a", body: "A"}, {name: "d/e/b", body: "B"}}, {{name: ".wh.d"}, {name: "d", body: "file where a directory was"}}},
+		{{{name: "p", body: "P", pax: map[string]string{"comment": strings.Repeat("c", 4096)}}}, nil},
 	} {
-		f.Add([]byte(tarball(f, false, seed...)))
+		f.Add([]byte(tarball(f, false, seed[0]...)), []byte(tarball(f, false, seed[1]...)))
 	}
 	parent := f.TempDir() // one parent: a temporary directory per input is slow on macOS
-	f.Fuzz(func(t *testing.T, b []byte) {
+	f.Fuzz(func(t *testing.T, lower, upper []byte) {
 		lim := Limits{MaxTotalBytes: 1 << 16, MaxFileBytes: 1 << 14, MaxFiles: 64}.withDefaults()
 		dst, err := newDest(lim, parent)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer dst.discard()
-		_, _ = unpackTar(dst, bytes.NewReader(b))
+		if _, err := unpackTar(dst, bytes.NewReader(lower), false); err == nil {
+			_, _ = unpackTar(dst, bytes.NewReader(upper), true)
+		}
 		if dst.total > lim.MaxTotalBytes || len(dst.sums) > lim.MaxFiles || dst.entries > lim.MaxFiles+1 {
 			t.Fatalf("limits passed: %d bytes, %d files, %d entries", dst.total, len(dst.sums), dst.entries)
 		}
+		files := 0
 		err = filepath.WalkDir(dst.dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -181,13 +187,23 @@ func FuzzUnpackTar(f *testing.F) {
 			if !d.Type().IsDir() && !d.Type().IsRegular() {
 				t.Fatalf("wrote %s with type %v", p, d.Type())
 			}
-			if rel, rerr := filepath.Rel(dst.dir, p); rerr != nil || !filepath.IsLocal(rel) && rel != "." {
+			rel, rerr := filepath.Rel(dst.dir, p)
+			if rerr != nil || !filepath.IsLocal(rel) && rel != "." {
 				t.Fatalf("wrote %s outside the directory", p)
+			}
+			if d.Type().IsRegular() {
+				if _, ok := dst.sums[filepath.ToSlash(rel)]; !ok {
+					t.Fatalf("%s is on disk but not counted", rel)
+				}
+				files++
 			}
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if files != len(dst.sums) {
+			t.Fatalf("%d files on disk, %d counted", files, len(dst.sums))
 		}
 	})
 }

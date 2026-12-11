@@ -349,10 +349,16 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   ModelPack layer is written under its `org.cncf.model.filepath`, an ORAS
   file under its title, and any other layer as `blobs/sha256/HEX`. Each
   archive entry counts toward `CIGUA_FETCH_MAX_FILES`, so an image on a large
-  base needs a higher limit. Links, devices and whiteouts are never created
-  (a link's target in the image is scanned under its own name, and a file a
-  later layer deletes is still scanned); a later layer's file replaces an
-  earlier one, as in the image. zstd and encrypted layers are refused.
+  base needs a higher limit. Links and devices are never created (a link's
+  target in the image is scanned under its own name); a later layer's file
+  replaces an earlier one, as in the image. In a container image layer
+  (OCI image or Docker layer media type) whiteouts are applied as the
+  container runtime applies them: `.wh.NAME` removes the file or directory
+  NAME an earlier layer wrote, `.wh..wh..opq` the children of its directory,
+  never what the whiteout's own layer wrote, and the fetch log names every
+  file removed (B544). KitOps, ModelPack and ORAS layers are extracted, not
+  applied, so there a `.wh.` name is an ordinary file and is scanned. zstd
+  and encrypted layers are refused.
 - Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
   (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
 - Only https. Credentials are dropped when a redirect changes host. A

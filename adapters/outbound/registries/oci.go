@@ -497,17 +497,20 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 		if _, dup := dst.sums[p.name]; dup && p.blob {
 			continue // the same untitled blob listed twice
 		}
-		skipped := 0
+		var u unpacked
 		if p.tar || p.gzip {
-			skipped, err = s.unpack(ctx, dst, l, p)
+			u, err = s.unpack(ctx, dst, l, p)
 		} else {
 			err = s.blob(ctx, dst, p.name, l.Digest, l.Size)
 		}
 		if err != nil {
 			return art, fmt.Errorf("oci %s/%s: %w", r.Host, r.Repo, err)
 		}
-		if skipped > 0 {
-			o.logf("oci layer %s: %d links, devices and whiteouts not written", l.Digest, skipped)
+		if u.skipped > 0 {
+			o.logf("oci layer %s: %d links and devices not written", l.Digest, u.skipped)
+		}
+		if len(u.removed) > 0 {
+			o.logf("oci layer %s: whiteouts removed %d files of earlier layers: %s", l.Digest, len(u.removed), strings.Join(u.removed, ", "))
 		}
 	}
 	dir, err := dst.finish()

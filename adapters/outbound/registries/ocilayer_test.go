@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,9 +136,10 @@ func TestOCIUnpacksLayers(t *testing.T) {
 			want: map[string]string{"weights/model.safetensors": "ST", "config.json": "{}", "blobs/sha256/" + sha("RAW"): "RAW"},
 		},
 		{
-			// A KServe modelcar: a base image layer, then the model. Links,
-			// devices and whiteouts are not written; a later layer's file
-			// replaces an earlier one, as in the image's file system.
+			// A KServe modelcar: a base image layer, then the model. Links
+			// and devices are not written, nor whiteouts, which here hide
+			// nothing an earlier layer wrote; a later layer's file replaces
+			// an earlier one, as in the image's file system.
 			name: "modelcar image",
 			layers: []layer{
 				{body: tarball(t, true,
@@ -190,8 +192,85 @@ func TestOCIUnpacksLayers(t *testing.T) {
 					t.Errorf("%s = %q, want %q (tree %v)", name, got[name], body, got)
 				}
 			}
-			if tc.name == "modelcar image" && !strings.Contains(log.String(), ": 4 links, devices and whiteouts not written") {
+			if tc.name == "modelcar image" && !strings.Contains(log.String(), ": 4 links and devices not written") {
 				t.Errorf("skipped entries are not logged: %s", log.String())
+			}
+		})
+	}
+}
+
+// TestOCIWhiteouts (B544): in a container image layer a whiteout removes
+// what earlier layers wrote, as the container runtime does (OCI image spec,
+// layer.md): .wh.NAME a file or a directory, .wh..wh..opq the children of
+// its directory, never what its own layer wrote. The removed files are named
+// in the fetch log. KitOps, ModelPack and ORAS layers are extracted, not
+// applied, so there a .wh. name is an ordinary file and is written.
+func TestOCIWhiteouts(t *testing.T) {
+	cases := []struct {
+		name   string
+		layers []layer
+		want   map[string]string
+		log    string
+	}{
+		{
+			name: "image layers",
+			layers: []layer{
+				{body: tarball(t, true,
+					tarEntry{name: "bin/busybox", body: "ELF"},
+					tarEntry{name: "etc/passwd", body: "root"},
+					tarEntry{name: "models/old.bin", body: "OLD"},
+					tarEntry{name: "models/sub/x.bin", body: "X"},
+					tarEntry{name: "opt/tool/a", body: "A"},
+					tarEntry{name: "opt/tool/b", body: "B"},
+					tarEntry{name: "keep/k", body: "K"}), mediaType: mtOCITarGzip},
+				{body: tarball(t, false,
+					tarEntry{name: "etc/.wh.passwd"},
+					tarEntry{name: "etc/.wh.ghost"}, // nothing to remove
+					tarEntry{name: "models/.wh..wh..opq"},
+					tarEntry{name: "models/new.bin", body: "NEW"},
+					tarEntry{name: "opt/.wh.tool"},
+					tarEntry{name: "keep/.wh.k2"},                     // its own layer's file stays
+					tarEntry{name: "keep/k2", body: "K2"}), mediaType: mtOCITar},
+				{body: tarball(t, true, tarEntry{name: "opt/tool", body: "T"}), mediaType: mtDockerGzip}, // a file where a removed directory was
+			},
+			want: map[string]string{"bin/busybox": "ELF", "models/new.bin": "NEW", "opt/tool": "T", "keep/k": "K", "keep/k2": "K2"},
+			log:  ": whiteouts removed 5 files of earlier layers: etc/passwd, models/old.bin, models/sub/x.bin, opt/tool/a, opt/tool/b\n",
+		},
+		{
+			name: "opaque whiteout at the root",
+			layers: []layer{
+				{body: tarball(t, false, tarEntry{name: "a", body: "A"}, tarEntry{name: "d/b", body: "B"}), mediaType: mtOCITar},
+				{body: tarball(t, false, tarEntry{name: ".wh..wh..opq"}, tarEntry{name: "c", body: "C"}), mediaType: mtOCITar},
+			},
+			want: map[string]string{"c": "C"},
+			log:  ": whiteouts removed 2 files of earlier layers: a, d/b\n",
+		},
+		{
+			name: "ModelKit",
+			layers: []layer{
+				{body: tarball(t, true, tarEntry{name: "model/weights.pkl", body: "PICKLE"}), mediaType: mtKitModel},
+				{body: tarball(t, false, tarEntry{name: "model/.wh.weights.pkl", body: "PICKLE2"}), mediaType: mtKitCode},
+				{body: tarball(t, true, tarEntry{name: "d/.wh..wh..opq", body: "P"}), mediaType: mtOCITarGzip, ann: map[string]string{ociTitle: "d", orasUnpack: "true"}},
+			},
+			want: map[string]string{"model/weights.pkl": "PICKLE", "model/.wh.weights.pkl": "PICKLE2", "d/.wh..wh..opq": "P"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := layerRegistry(t, tc.layers...)
+			var log logBuf
+			o := testOpts(t)
+			o.Log = log.logf
+			o.Limits.MaxFiles, o.Limits.MaxTotalBytes = 32, 1<<20
+			art, err := (&OCI{Options: o}).Fetch(context.Background(), f.ref(":v1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readTree(t, art.Path); !maps.Equal(got, tc.want) {
+				t.Errorf("tree = %v, want %v", got, tc.want)
+			}
+			if tc.log != "" && !strings.Contains(log.String(), tc.log) || tc.log == "" && strings.Contains(log.String(), "whiteouts") {
+				t.Errorf("log %q, want %q", log.String(), tc.log)
 			}
 		})
 	}
@@ -261,6 +340,9 @@ func TestOCIHostileLayers(t *testing.T) {
 		{name: "encrypted", layer: layer{mediaType: "application/vnd.oci.image.layer.v1.tar+gzip+encrypted", body: ok}, want: ErrBadResponse},
 		{name: "kitops zstd raw", layer: layer{mediaType: "application/vnd.kitops.modelkit.model.v1.raw+zstd", body: ok}, want: ErrBadResponse},
 		{name: "unknown entry type", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x", typ: 'Z'})}, want: ErrBadResponse},
+		{name: "whiteout without a name", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x/.wh."})}, want: ErrBadResponse},
+		{name: "whiteout of its directory", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x/.wh.."})}, want: ErrUnsafePath},
+		{name: "whiteout of the parent", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x/.wh..."})}, want: ErrUnsafePath},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -286,11 +368,11 @@ func TestPlanLayer(t *testing.T) {
 		d    ociDescriptor
 		want layerPlan
 	}{
-		{d(mtOCITar, nil), layerPlan{tar: true}},
-		{d(mtOCITarGzip, nil), layerPlan{tar: true, gzip: true}},
-		{d(mtDockerGzip, nil), layerPlan{tar: true, gzip: true}},
-		{d("application/vnd.docker.image.rootfs.foreign.diff.tar.gzip", nil), layerPlan{tar: true, gzip: true}},
-		{d("application/vnd.oci.image.layer.nondistributable.v1.tar+gzip", nil), layerPlan{tar: true, gzip: true}},
+		{d(mtOCITar, nil), layerPlan{tar: true, changeset: true}},
+		{d(mtOCITarGzip, nil), layerPlan{tar: true, gzip: true, changeset: true}},
+		{d(mtDockerGzip, nil), layerPlan{tar: true, gzip: true, changeset: true}},
+		{d("application/vnd.docker.image.rootfs.foreign.diff.tar.gzip", nil), layerPlan{tar: true, gzip: true, changeset: true}},
+		{d("application/vnd.oci.image.layer.nondistributable.v1.tar+gzip", nil), layerPlan{tar: true, gzip: true, changeset: true}},
 		{d(mtKitModel, nil), layerPlan{tar: true, gzip: true}},
 		{d("APPLICATION/VND.KITOPS.MODELKIT.CODE.V1.TAR", nil), layerPlan{tar: true}},
 		{d(mtKitDocs, map[string]string{ociFilePath: "README.md"}), layerPlan{name: "README.md"}},
