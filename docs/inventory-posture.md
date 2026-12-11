@@ -87,7 +87,8 @@ cigua intel list --malicious       # what the cache knows
   flagged only when it is malicious in every version.
 - **Privacy:** only package names, ecosystems and versions are sent to OSV.
 - **Continuous:** `.github/workflows/intel.yml` syncs daily and opens an
-  issue listing new advisories and Bench datasets with new upstream samples.
+  issue listing new advisories, Bench datasets with new upstream samples,
+  and what a new MITRE ATLAS release changes for the catalog's mappings.
   In your own pipelines, set `intel: "true"` on the `actions/scan` action.
 
 ## Outputs

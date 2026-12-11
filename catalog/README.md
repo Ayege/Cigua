@@ -13,6 +13,10 @@ Framework versions in the mappings, and where they come from:
 When OWASP or MITRE publish a new edition, add a column (or update the ATLAS
 ids), the framework and its controls in `controls.yaml`, and the
 hand-built tables in `catalog_test.go` and `controls_test.go`.
+For ATLAS, `go run ./hack/catalog-diff -atlas LATEST.yaml -atlas-base
+BASE.yaml` lists what a new release changes for the techniques mapped here
+and what to edit; the daily intel workflow runs it and adds the list to its
+issue (B277).
 
 `ai-packages.yaml` is the AI package watchlist for threat intel
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one
