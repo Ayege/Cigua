@@ -72,6 +72,7 @@ func Decision(e domain.DecisionEvent) map[string]any {
 	put("root_session", e.RootSession)
 	put("untrusted_inputs", e.UntrustedInputs)
 	put("provenance_error", e.ProvenanceError)
+	put("a2a_delegated_by", e.A2ADelegatedBy)
 	put("off_plan", e.OffPlan)
 	put("grant", e.GrantID)
 	put("approval", e.ApprovalID)

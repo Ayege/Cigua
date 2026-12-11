@@ -179,6 +179,8 @@ func (r record) outcome() string {
 			s += "; the live decision was " + live
 		}
 		return s + ". A shadow never changes a verdict (ADR-0035)."
+	case string(domain.KindA2ADelegated):
+		return "Allowed: the AgentPolicy " + r.str("a2a_delegated_by") + " of another agent identity lists this agent as a delegate of its A2A contexts and tasks."
 	case string(domain.KindBenchRegression):
 		d := r.str("detector")
 		if d == "" {

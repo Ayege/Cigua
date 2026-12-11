@@ -234,6 +234,63 @@ func TestA2AListTasksIsScoped(t *testing.T) {
 	}
 }
 
+// TestA2ADelegates (B227, ADR-0048 amendment 3): an identity the owner's
+// AgentPolicy lists in a2a.delegates uses the owner's tasks, in requests,
+// replies and task lists, and each exchange is recorded as an a2a_delegated
+// decision naming the policy. Its use does not take the task: another
+// identity is still blocked, and so is the delegate's own delegate (one
+// hop).
+func TestA2ADelegates(t *testing.T) {
+	const carol = "spiffe://acme/ns/workers/sa/carol"
+	e, pub := a2aEngine(t, &flowstore.A2ABindings{})
+	e.AgentPolicy = func(agent string) (domain.AgentPolicy, bool) {
+		switch agent {
+		case alice:
+			return domain.AgentPolicy{Name: "supervisors", A2ADelegates: []string{"spiffe://acme/ns/apps/sa/b*"}}, true
+		case bob:
+			return domain.AgentPolicy{Name: "workers", A2ADelegates: []string{carol}}, true
+		}
+		return domain.AgentPolicy{}, false
+	}
+	e.A2A.Policy = e.AgentPolicy
+	sink := &eventSink{}
+	e.A2A.Decisions = &app.DecisionLog{Publisher: sink, Clock: fakes.Clock{}, IDs: &fakes.IDGen{}}
+	ctx := context.Background()
+	get := `{"jsonrpc":"2.0","id":2,"method":"GetTask","params":{"id":"task-a"}}`
+	if out := e.Response(ctx, Meta{Path: "/", Agent: alice}, FormatA2A, "application/json",
+		[]byte(`{"jsonrpc":"2.0","id":1,"result":{"task":{"id":"task-a","contextId":"ctx-a","status":{"state":"TASK_STATE_SUBMITTED"}}}}`)); out.Action != domain.ActionAllow {
+		t.Fatalf("alice's task: %v %v", out.Action, out.Reasons)
+	}
+	m := Meta{Path: "/", Agent: bob, Session: "b1", RequestID: "req-1", Route: "agents"}
+	if out := e.Request(ctx, m, []byte(get)); out.Action != domain.ActionAllow {
+		t.Fatalf("the delegate's request: %v %v", out.Action, out.Reasons)
+	}
+	if out := e.Response(ctx, m, FormatA2A, "application/json",
+		[]byte(`{"jsonrpc":"2.0","id":2,"result":{"tasks":[{"id":"task-a","contextId":"ctx-a","status":{"state":"TASK_STATE_WORKING"}}]}}`)); out.Action != domain.ActionAllow {
+		t.Fatalf("a task list of the owner's tasks, to the delegate: %v %v", out.Action, out.Reasons)
+	}
+	if len(sink.events) != 1 {
+		t.Fatalf("want one a2a_delegated decision (listing is not use), got %+v", sink.events)
+	}
+	if ev := sink.events[0]; ev.Kind != domain.KindA2ADelegated || ev.A2ADelegatedBy != "supervisors" || ev.Agent != bob || ev.Session != "b1" ||
+		ev.RequestID != "req-1" || ev.Route != "agents" || ev.Protocol != domain.ProtocolA2A || ev.Direction != domain.DirectionPrompt {
+		t.Fatalf("decision %+v", ev)
+	}
+	findings := len(pub.Findings)
+	for name, agent := range map[string]string{"the delegate's own delegate": carol, "an identity no policy lists": "spiffe://acme/ns/apps/sa/mallory"} {
+		if out := e.Request(ctx, Meta{Path: "/", Agent: agent}, []byte(get)); out.Action != domain.ActionBlock {
+			t.Errorf("%s: %v %v", name, out.Action, out.Reasons)
+		}
+	}
+	if len(pub.Findings) != findings+2 || len(sink.events) != 1 {
+		t.Fatalf("blocked uses: %d findings, %d decisions", len(pub.Findings)-findings, len(sink.events))
+	}
+	// The owner keeps its task.
+	if out := e.Request(ctx, Meta{Path: "/", Agent: alice}, []byte(get)); out.Action != domain.ActionAllow {
+		t.Fatalf("the owner after its delegate: %v %v", out.Action, out.Reasons)
+	}
+}
+
 // failingBindings fails every call.
 type failingBindings struct{}
 

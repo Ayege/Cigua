@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -320,6 +321,25 @@ func TestAgentPolicyA2ABinding(t *testing.T) {
 
 // B206: a scoped egress entry that could be read two ways is refused at
 // load; plain host entries load as before.
+// ADR-0048 amendment 3: a2a.delegates loads into the domain policy; a
+// pattern beyond one trust domain or not a SPIFFE pattern is refused.
+func TestAgentPolicyA2ADelegates(t *testing.T) {
+	ok := []string{"spiffe://acme.dev/ns/workers/*", "spiffe://acme.dev/ns/billing/sa/bot"}
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2A: &A2APolicy{Delegates: ok}}}
+	if d, err := p.ToDomain(); err != nil || !slices.Equal(d.A2ADelegates, ok) {
+		t.Fatalf("delegates %v, %v", d.A2ADelegates, err)
+	}
+	if d, err := (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}}}).ToDomain(); err != nil || d.A2ADelegates != nil {
+		t.Fatalf("no a2a: delegates %v, %v", d.A2ADelegates, err)
+	}
+	for _, bad := range []string{"*", "spiffe://*", "spiffe://acme*", "spiffe://acme.dev/[ab]", ""} {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2A: &A2APolicy{Delegates: []string{ok[0], bad}}}}
+		if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "spec.a2a.delegates[1]") {
+			t.Errorf("%q: want a spec.a2a.delegates[1] error, got %v", bad, err)
+		}
+	}
+}
+
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
 	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{
 		EgressDestinations: []string{"*.corp.example", "huggingface.co/acme/", "api.example.com/v1/files?tenant=acme"}}}}

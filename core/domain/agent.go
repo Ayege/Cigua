@@ -191,6 +191,12 @@ type AgentPolicy struct {
 	// identity that first used it) or A2ABindSession (to the identity and
 	// its verified session; B236).
 	A2ABinding string
+	// A2ADelegates are the identities (SPIFFE ids or patterns within a
+	// trust domain) that may use the A2A contexts and tasks these agents
+	// own (spec.a2a.delegates, ADR-0048 amendment 3). One hop: only the
+	// owner's policy counts, so a delegate cannot pass the ids on, and its
+	// use neither takes nor renews the binding.
+	A2ADelegates []string
 	// Containment is the node-level containment of these agents (Phase
 	// 17.7), nil when the policy has none. The renderers read the CRD; the
 	// core needs only whether it is enforced (app.ReviewAgentPolicy).

@@ -100,6 +100,23 @@ func ValidateSPIFFEPattern(p string) error {
 	return nil
 }
 
+// ValidateTrustDomainPattern returns nil when p is an identity pattern
+// (ValidateSPIFFEPattern) that stays within one trust domain: not "*" or
+// "spiffe://*", and a glob only after the trust domain and a '/', so
+// "spiffe://acme*", every trust domain whose name starts with acme, is
+// refused. AgentPolicy a2a.delegates takes these (ADR-0048 amendment 3): a
+// policy must not hand its A2A tasks to every identity.
+func ValidateTrustDomainPattern(p string) error {
+	if err := ValidateSPIFFEPattern(p); err != nil {
+		return err
+	}
+	prefix, glob := strings.CutSuffix(p, spiffeGlob)
+	if glob && !strings.Contains(strings.TrimPrefix(prefix, spiffeScheme), "/") {
+		return fmt.Errorf("identity pattern %q reaches beyond one trust domain: name the trust domain and a '/' before the '*'", p)
+	}
+	return nil
+}
+
 // AgentMatches reports whether pattern matches id, an agent identity. An
 // identity that is not a valid SPIFFE id matches no pattern, not even "*"
 // (B192): an empty, mixed-case, dot-segment or percent-encoded identity

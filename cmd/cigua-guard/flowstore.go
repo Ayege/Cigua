@@ -9,24 +9,25 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/flowstore/jetstream"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
-// flowStoreOptions are the -flow-store flags, with the flow, plan and A2A
-// binding bounds the buckets are sized by. A2ATTL is zero when A2A binding
-// is off.
+// flowStoreOptions are the -flow-store flags, with the flow, plan, A2A
+// binding and reasoning item bounds the buckets are sized by. A2ATTL is zero
+// when A2A binding is off, ReasoningTTL when reasoning binding is.
 type flowStoreOptions struct {
-	Backend, URL, Bucket, CredsDir, KeysDir          string
-	Replicas                                         int
-	MaxBytes                                         int64
-	MaxSessions, MaxValues, MaxPlans, MaxA2ABindings int
-	PlanTTL, A2ATTL                                  time.Duration
+	Backend, URL, Bucket, CredsDir, KeysDir                             string
+	Replicas                                                            int
+	MaxBytes                                                            int64
+	MaxSessions, MaxValues, MaxPlans, MaxA2ABindings, MaxReasoningItems int
+	PlanTTL, A2ATTL, ReasoningTTL                                       time.Duration
 }
 
 // flowStores builds the flow-state backend (ADR-0040, ADR-0041). "memory"
-// keeps flow state, plans, A2A bindings and session features in this
-// replica (nil stores); "jetstream" shares them through NATS JetStream
-// key-value buckets. close releases the connection.
+// keeps flow state, plans, A2A bindings, reasoning items and session
+// features in this replica (nil stores); "jetstream" shares them through
+// NATS JetStream key-value buckets. close releases the connection.
 func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowStores, closeFn func(), err error) {
 	switch o.Backend {
 	case "", "memory":
@@ -45,7 +46,8 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 	cfg := jetstream.Config{URL: o.URL, Bucket: o.Bucket, Replicas: o.Replicas, Keys: keys,
 		LabelTTL: wiring.FlowTTL, PlanTTL: o.PlanTTL, MaxBytes: o.MaxBytes,
 		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans,
-		A2ATTL: o.A2ATTL, MaxA2ABindings: o.MaxA2ABindings}
+		A2ATTL: o.A2ATTL, MaxA2ABindings: o.MaxA2ABindings,
+		ReasoningTTL: o.ReasoningTTL, MaxReasoningItems: o.MaxReasoningItems, MaxReasoningPerKey: app.DefaultReasoningMaxPerKey}
 	if o.CredsDir != "" {
 		cfg.CredsFile = existing(filepath.Join(o.CredsDir, "nats.creds"))
 		cfg.CAFile = existing(filepath.Join(o.CredsDir, "ca.crt"))
@@ -55,8 +57,12 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 		return nil, nil, err
 	}
 	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans, Sessions: s.Sessions}
-	if s.A2A != nil { // a nil *A2ABindings is not a nil interface
+	// A nil pointer is not a nil interface.
+	if s.A2A != nil {
 		fs.A2A = s.A2A
+	}
+	if s.Reasoning != nil {
+		fs.Reasoning = s.Reasoning
 	}
 	return fs, s.Close, nil
 }

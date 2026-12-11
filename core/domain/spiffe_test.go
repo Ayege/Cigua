@@ -90,6 +90,26 @@ func TestValidateSPIFFEPattern(t *testing.T) {
 	}
 }
 
+// TestValidateTrustDomainPattern (ADR-0048 amendment 3): a2a.delegates
+// patterns stay within one trust domain.
+func TestValidateTrustDomainPattern(t *testing.T) {
+	for p, ok := range map[string]bool{
+		"spiffe://acme.dev/ns/workers/*":      true,
+		"spiffe://acme.dev/ns/work*":          true,
+		"spiffe://acme.dev/*":                 true,
+		"spiffe://acme.dev/ns/workers/sa/bot": true,
+		"spiffe://acme.dev":                   true,
+		"*":                                   false,
+		"spiffe://*":                          false,
+		"spiffe://acme.dev*":                  false,
+		"spiffe://acme.dev/ns/*/sa/bot":       false, // not a pattern at all
+	} {
+		if err := ValidateTrustDomainPattern(p); (err == nil) != ok {
+			t.Errorf("ValidateTrustDomainPattern(%q) = %v, want ok=%v", p, err, ok)
+		}
+	}
+}
+
 func TestAgentMatches(t *testing.T) {
 	for _, c := range []struct {
 		pattern, id string

@@ -57,12 +57,14 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   `ports.ProvenanceStore`, `ports.PlanStore`, `ports.A2ABindingStore` and
   `ports.ReasoningItemStore`, with a contract suite in `flowstoretest`;
   ADR-0040, ADR-0048, ADR-0049), flowstore/jetstream (flow provenance,
-  plans, A2A bindings and session features in NATS JetStream key-value
-  shared by every guard replica, with compare-and-swap writes,
-  deployment-keyed names and hashes, the binding's owner encrypted, and
-  fail closed on a lost or forged flow, plan or binding record; a lost or
-  forged session record is reported once and replaced, as session
-  assessment fails open; ADR-0041, B227, B24). `opa` type-checks the Rego
+  plans, A2A bindings, encrypted reasoning items and session features in
+  NATS JetStream key-value shared by every guard replica, with
+  compare-and-swap writes, deployment-keyed names and hashes, the
+  binding's owner encrypted, a counted index for the reasoning items'
+  store-wide bound, and fail closed on a lost or forged flow, plan,
+  binding or reasoning record; a lost or forged session record is reported
+  once and replaced, as session assessment fails open; ADR-0041, B227,
+  B24). `opa` type-checks the Rego
   bundle against the JSON Schemas generated from the use cases' input
   types, and turns a rule output without a known `action` into a block that
   names the rule (B173). Its `Test` runs the Rego unit tests with coverage tracing and

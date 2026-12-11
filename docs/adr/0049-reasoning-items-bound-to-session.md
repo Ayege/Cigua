@@ -66,7 +66,8 @@ flag a mismatch (B208).
    may already have reached the client before the final pass.
 3. **Only keyed hashes are kept.** The guard stores an HMAC-SHA256 of each
    item's kind and value, under a key drawn when the guard starts. It never
-   stores, logs or reports the value. A finding's reason names how many
+   stores, logs or reports the value. (The shared store keys them with the
+   deployment's key instead, amendment 2.) A finding's reason names how many
    items there were and their kind.
 4. **A request with an item the guard did not issue there is flagged.**
    Each item a request carries is looked up under its agent, session and
@@ -102,7 +103,7 @@ flag a mismatch (B208).
 
    A shared store ([ADR-0041](0041-shared-flow-state.md), proposed) will
    need a key shared by the deployment's replicas instead of one per
-   process.
+   process. (Built on 2026-12-11 with the deployment's key, amendment 2.)
 7. **On by default.** `cigua-guard -reasoning-bind=false` turns it off.
    The Scan API's `POST /v1/scan/message` takes the request's `model` for a
    response scanned on its own, so SDK users bind items to the same model
@@ -193,3 +194,66 @@ Tests: `TestReasoningItemsParsed` (Gemini history, reply and stream;
 Converse history, reply and event stream with split fragments) and
 `TestReasoningItemsGeminiAndConverse` (issued, known, flagged from another
 session or model).
+
+## Amendment 2 (2026-12-11): items in the shared store (B227)
+
+Decisions 3 and 6 kept the items per replica under a key drawn at start,
+so a restart or another replica read every live item as unknown, and a
+blocking profile needed session affinity. With `-flow-store=jetstream`
+([ADR-0041](0041-shared-flow-state.md)) the items now live in a fifth
+bucket, `<bucket>-reasoning`, that every replica reads:
+
+1. **The deployment's key.** The store keys every hash, its key names and
+   a MAC per record with the deployment's HMAC key (`current`, and
+   `previous` while rotating), as it does for flow state. The core then
+   hashes with no key of its own, so two replicas and a restarted guard
+   compute the same hash for an item. During a rotation an item under the
+   previous key is still known, and its next use records it under the
+   current key. With the memory store the key is still drawn at start.
+2. **One record per (agent, session, model).** Key
+   `i.<mac(k, reasoning, agent, session, model)>` holds the keyed item
+   hashes, sorted, each with its own expiry, a write counter and a MAC.
+   Every write is compare-and-swap, so items recorded through two replicas
+   at once union. The per-key bound (4,096) is checked in that record; a
+   record must fit the server's message size, which caps the per-key bound
+   too (about 43,000 at NATS's default 1 MiB).
+3. **A counted index for the store-wide bound.** A2A bindings and plans
+   bound their totals with a lease per entry in index keys of up to 512.
+   A lease per item hash would cost one index write per item and 391 index
+   keys for the default 200,000. Instead, index key `c.<shard>` holds one
+   entry per (agent, session, model): how many live hashes it holds and
+   until when. A record reserves its new hashes there before it writes the
+   item record, so the index never counts fewer than the record holds.
+   Each shard holds its share of `-reasoning-max-items`, and there are as
+   many shards as leave each share at least the per-key bound (48 for the
+   defaults), so one conversation can reach its own bound in any shard. A
+   live entry never shrinks: a key keeps its largest count until its last
+   item expires. That over-counts a conversation whose client dropped
+   items from its history, and it never under-counts, even when two
+   replicas race on one record. A full shard records no new item, as a
+   full memory store does.
+4. **Loss and forgery.** A record that NATS lost while it should be live,
+   or one that does not verify, makes `Known` fail (`ErrStateLost`,
+   `ErrTampered`), so the check cannot be made and decision 5 applies: a
+   blocking profile fails closed, a flagging one flags. Recording goes on
+   over a lost record, as for flow state.
+5. **Same bounds on every replica.** The bucket's TTL is `-reasoning-ttl`
+   plus two slacks, and the index is sized by `-reasoning-max-items`, so
+   every replica must run with the same values (the guard refuses zero or
+   negative ones). With `-reasoning-bind=false` the bucket is not created.
+
+The Consequences above that follow from per-replica state (a restart or
+another replica flags live conversations; blocking needs affinity) now hold
+for the memory store only. Cost: a request that carries items reads their
+record, then renews them with a read and a write of the record and of its
+index entry; a reply with new items does the same.
+
+Tests: `TestReasoningItemsContract` (jetstream, the `flowstoretest`
+contract), `TestReasoningItemsShared` (two replicas record at once, a
+restarted replica knows every item), `TestReasoningBoundAcrossReplicas`,
+`TestReasoningKeyReachesItsBound`, `TestReasoningKeyRotation`,
+`TestMissingRecordFailsClosed/lost_reasoning_items`,
+`TestStoredDataIsKeyed`, `TestBucketConfig`, and
+`TestReasoningItemsSharedAcrossGuards` (two guards on one shared store:
+an item one issued passes on the other; with per-process keys it was
+flagged).

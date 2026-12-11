@@ -95,6 +95,11 @@ type DecisionEvent struct {
 	// is what a shadow detector would have decided.
 	Detector   string
 	LiveAction Action
+
+	// A2ADelegatedBy names the AgentPolicy whose a2a.delegates let the
+	// caller use an A2A context or task another identity owns, on an
+	// a2a_delegated event (ADR-0048 amendment 3).
+	A2ADelegatedBy string
 }
 
 // Controls that decide (ADR-0018). Flow, policy and approval are
@@ -130,4 +135,7 @@ const (
 	// gate against the baseline scorecard.
 	KindShadowDisagreement DecisionKind = "shadow_disagreement"
 	KindBenchRegression    DecisionKind = "bench_regression"
+	// KindA2ADelegated: an exchange used A2A ids of another identity whose
+	// AgentPolicy lists the caller as a delegate (ADR-0048 amendment 3).
+	KindA2ADelegated DecisionKind = "a2a_delegated"
 )

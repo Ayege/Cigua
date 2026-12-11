@@ -322,6 +322,22 @@ func TestMissingRecordFailsClosed(t *testing.T) {
 			t.Fatalf("Bind over a lost binding: %v", err)
 		}
 	})
+	t.Run("lost reasoning items", func(t *testing.T) {
+		// B227: the check cannot be made, so the profile's action applies
+		// (ADR-0049 decision 5) instead of reading every item as unknown.
+		bucket := freshBucket()
+		a := reasoningReplica(t, bucket, Keys{Current: key1}, 0)
+		if err := a.Record(ctx, conv, []domain.ValueHash{vh(1)}, t0, time.Hour, ports.ReasoningItemLimits{}); err != nil {
+			t.Fatal(err)
+		}
+		ik, _ := itemKey(key1, conv)
+		if err := rawKV(t, bucket+"-reasoning").Delete(ctx, ik); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Known(ctx, conv, []domain.ValueHash{vh(1)}, t0.Add(time.Minute)); !errors.Is(err, ErrStateLost) {
+			t.Fatalf("Known over lost items: %v", err)
+		}
+	})
 }
 
 // During a key rotation, state written under the previous key is still
@@ -386,12 +402,12 @@ func TestA2AKeyRotation(t *testing.T) {
 	}
 }
 
-// SEC-08: the buckets hold no agent or session id, no A2A id and no core
-// hash.
+// SEC-08: the buckets hold no agent or session id, no A2A id, no model and
+// no core hash.
 func TestStoredDataIsKeyed(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
-	s := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL})
+	s := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL, ReasoningTTL: reasoningTTL})
 	core := vh(7)
 	// A session id long enough that no random ciphertext holds it by chance
 	// (a binding's owner is encrypted with a random nonce).
@@ -403,8 +419,13 @@ func TestStoredDataIsKeyed(t *testing.T) {
 	if _, err := s.A2A.Bind(ctx, b, t0, ports.A2ABindingLimits{}); err != nil {
 		t.Fatal(err)
 	}
-	// label set, session index, agent key; binding, owner index, shard
-	for name, want := range map[string]int{bucket: 3, bucket + "-a2a": 3} {
+	model := "model-0001"
+	if err := s.Reasoning.Record(ctx, domain.ReasoningKey{Agent: key.Agent, Session: key.Session, Model: model}, []domain.ValueHash{core}, t0, time.Hour, ports.ReasoningItemLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	// label set, session index, agent key; binding, owner index, shard;
+	// item set, counted shard
+	for name, want := range map[string]int{bucket: 3, bucket + "-a2a": 3, bucket + "-reasoning": 2} {
 		kv := rawKV(t, name)
 		lister, err := kv.ListKeys(ctx)
 		if err != nil {
@@ -417,7 +438,7 @@ func TestStoredDataIsKeyed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, secret := range [][]byte{[]byte(key.Agent), []byte(key.Session), []byte(task.ID), core[:3]} {
+			for _, secret := range [][]byte{[]byte(key.Agent), []byte(key.Session), []byte(task.ID), []byte(model), core[:3]} {
 				if bytes.Contains([]byte(k), secret) || bytes.Contains(e.Value(), secret) {
 					t.Fatalf("%s: key %s holds %q", name, k, secret)
 				}
@@ -434,12 +455,12 @@ func TestStoredDataIsKeyed(t *testing.T) {
 func TestBucketConfig(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
-	attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL})
+	attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL, ReasoningTTL: reasoningTTL})
 	js, err := natsjs.New(connect(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, ttl := range map[string]time.Duration{bucket: 30 * time.Minute, bucket + "-plans": 8 * time.Hour, bucket + "-a2a": a2aTTL} {
+	for name, ttl := range map[string]time.Duration{bucket: 30 * time.Minute, bucket + "-plans": 8 * time.Hour, bucket + "-a2a": a2aTTL, bucket + "-reasoning": reasoningTTL} {
 		st, err := js.Stream(ctx, "KV_"+name)
 		if err != nil {
 			t.Fatal(err)
@@ -451,21 +472,26 @@ func TestBucketConfig(t *testing.T) {
 	}
 	// Attaching again (another replica, a restart) keeps the bucket.
 	replica(t, bucket, Keys{Current: key1}, 0, 0, 0)
-	// Without an A2A TTL there is no A2A bucket.
+	// Without an A2A or reasoning TTL there is no A2A or reasoning bucket.
 	other := freshBucket()
-	if s := replica(t, other, Keys{Current: key1}, 0, 0, 0); s.A2A != nil {
-		t.Fatal("an A2A store without an A2A TTL")
+	if s := replica(t, other, Keys{Current: key1}, 0, 0, 0); s.A2A != nil || s.Reasoning != nil {
+		t.Fatal("an A2A or reasoning store without its TTL")
 	}
-	if _, err := js.Stream(ctx, "KV_"+other+"-a2a"); !errors.Is(err, natsjs.ErrStreamNotFound) {
-		t.Fatalf("an A2A bucket without an A2A TTL: %v", err)
+	for _, suffix := range []string{"-a2a", "-reasoning"} {
+		if _, err := js.Stream(ctx, "KV_"+other+suffix); !errors.Is(err, natsjs.ErrStreamNotFound) {
+			t.Fatalf("a %s bucket without its TTL: %v", suffix, err)
+		}
 	}
 }
 
 func TestRecordTTLPastTheBucket(t *testing.T) {
-	s := replica(t, freshBucket(), Keys{Current: key1}, 0, 0, 0)
+	s := attach(t, Config{Bucket: freshBucket(), Keys: Keys{Current: key1}, ReasoningTTL: reasoningTTL})
 	err := s.Provenance.Record(context.Background(), sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted}, t0, time.Hour)
 	if err == nil {
 		t.Fatal("a label TTL past the bucket's must be refused")
+	}
+	if err := s.Reasoning.Record(context.Background(), conv, []domain.ValueHash{vh(1)}, t0, 2*reasoningTTL, ports.ReasoningItemLimits{}); err == nil {
+		t.Fatal("a reasoning item TTL past the bucket's must be refused")
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -110,6 +111,199 @@ func (s *labelSet) add(vs [][hashLen]byte, max int) {
 	}
 	merged = append(merged, s.values[i:]...)
 	s.values = append(merged, added[j:]...)
+}
+
+// itemSet is one reasoning key: the keyed hashes of the items issued to it,
+// sorted, each with its expiry.
+type itemSet struct {
+	writes uint64
+	items  []item
+}
+
+type item struct {
+	hash    [hashLen]byte
+	expires int64
+}
+
+const (
+	itemHeader = 1 + 8 + 4 // version, writes, count
+	itemLen    = hashLen + 8
+)
+
+func decodeItemSet(b []byte, ok bool) (itemSet, error) {
+	if !ok {
+		return itemSet{}, nil
+	}
+	if len(b) < itemHeader || b[0] != recordVersion {
+		return itemSet{}, errBadRecord
+	}
+	n := int(binary.BigEndian.Uint32(b[9:]))
+	if len(b) != itemHeader+n*itemLen {
+		return itemSet{}, errBadRecord
+	}
+	s := itemSet{writes: binary.BigEndian.Uint64(b[1:]), items: make([]item, n)}
+	for i := range s.items {
+		p := itemHeader + i*itemLen
+		copy(s.items[i].hash[:], b[p:])
+		s.items[i].expires = int64(binary.BigEndian.Uint64(b[p+hashLen:])) // #nosec G115 -- a time written by encode
+	}
+	return s, nil
+}
+
+func (s itemSet) encode() []byte {
+	b := make([]byte, itemHeader, itemHeader+len(s.items)*itemLen)
+	b[0] = recordVersion
+	binary.BigEndian.PutUint64(b[1:], s.writes)
+	binary.BigEndian.PutUint32(b[9:], uint32(len(s.items))) // #nosec G115 -- bounded by the message size
+	for _, it := range s.items {
+		b = append(b, it.hash[:]...)
+		b = binary.BigEndian.AppendUint64(b, uint64(it.expires)) // #nosec G115 -- Unix nanoseconds
+	}
+	return b
+}
+
+// expires is when the last item expires (0: none).
+func (s itemSet) expires() int64 {
+	var e int64
+	for _, it := range s.items {
+		e = max(e, it.expires)
+	}
+	return e
+}
+
+// sweep drops the items expired at now.
+func (s *itemSet) sweep(now int64) {
+	s.items = slices.DeleteFunc(s.items, func(it item) bool { return it.expires <= now })
+}
+
+// expiry returns h's expiry, when the set holds it.
+func (s itemSet) expiry(h [hashLen]byte) (int64, bool) {
+	i, ok := slices.BinarySearchFunc(s.items, h, func(it item, h [hashLen]byte) int { return cmpHash(it.hash, h) })
+	if !ok {
+		return 0, false
+	}
+	return s.items[i].expires, true
+}
+
+func (s itemSet) equal(o itemSet) bool { return slices.Equal(s.items, o.items) }
+
+// fresh counts the distinct hashes of hs the set does not hold.
+func (s itemSet) fresh(hs [][hashLen]byte) int {
+	seen := make(map[[hashLen]byte]bool, len(hs))
+	for _, h := range hs {
+		if _, ok := s.expiry(h); !ok {
+			seen[h] = true
+		}
+	}
+	return len(seen)
+}
+
+// add returns s with hs added in order, each live until exp: a hash s holds
+// is renewed, and new hashes are added up to cut of them. stopped reports a
+// new hash past cut; it and every hash after it are left out, as in the
+// memory store.
+func (s itemSet) add(hs [][hashLen]byte, exp int64, cut int) (next itemSet, stopped bool) {
+	m := make(map[[hashLen]byte]int64, len(s.items)+min(len(hs), cut))
+	for _, it := range s.items {
+		m[it.hash] = it.expires
+	}
+	added := 0
+	for _, h := range hs {
+		if e, ok := m[h]; ok {
+			m[h] = max(e, exp)
+			continue
+		}
+		if added == cut {
+			stopped = true
+			break
+		}
+		m[h] = exp
+		added++
+	}
+	next = itemSet{writes: s.writes, items: make([]item, 0, len(m))}
+	for h, e := range m {
+		next.items = append(next.items, item{hash: h, expires: e})
+	}
+	slices.SortFunc(next.items, func(a, b item) int { return cmpHash(a.hash, b.hash) })
+	return next, stopped
+}
+
+// tallies is a counted index: entry id (one reasoning key) to how many live
+// hashes it holds and until when. One entry counts a key's hashes, where
+// leases would take one entry per hash.
+type tallies map[[8]byte]tally
+
+type tally struct {
+	count uint32
+	until int64
+}
+
+const tallyLen = 8 + 4 + 8
+
+func decodeTallies(b []byte, ok bool) (tallies, error) {
+	t := tallies{}
+	if !ok {
+		return t, nil
+	}
+	if len(b) < 1 || b[0] != recordVersion || (len(b)-1)%tallyLen != 0 {
+		return nil, errBadRecord
+	}
+	for p := 1; p < len(b); p += tallyLen {
+		var id [8]byte
+		copy(id[:], b[p:])
+		t[id] = tally{count: binary.BigEndian.Uint32(b[p+8:]), until: int64(binary.BigEndian.Uint64(b[p+12:]))} // #nosec G115 -- a time written by encode
+	}
+	return t, nil
+}
+
+func (t tallies) encode() []byte {
+	ids := slices.SortedFunc(maps.Keys(t), func(a, b [8]byte) int { return bytes.Compare(a[:], b[:]) })
+	b := make([]byte, 1, 1+tallyLen*len(t))
+	b[0] = recordVersion
+	for _, id := range ids {
+		b = append(b, id[:]...)
+		b = binary.BigEndian.AppendUint32(b, t[id].count)
+		b = binary.BigEndian.AppendUint64(b, uint64(t[id].until)) // #nosec G115 -- Unix nanoseconds
+	}
+	return b
+}
+
+// tally counts want live hashes for id until until in the counted index at
+// key, which holds at most share live hashes (0: no bound). base of them,
+// the hashes id holds already, are counted whatever the bound; of the rest
+// it grants as many as fit. A live entry never shrinks, so a lost race over
+// id's record over-counts and never under-counts. It returns base plus the
+// hashes granted.
+func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want int, until, now int64, share int) (int, error) {
+	granted := want
+	err := b.update(ctx, key, func(cur []byte, ok bool) ([]byte, error) {
+		t, err := decodeTallies(cur, ok)
+		if err != nil {
+			return nil, err
+		}
+		others := 0
+		for k, e := range t {
+			switch {
+			case e.until <= now:
+				delete(t, k)
+			case k != id:
+				others += int(e.count)
+			}
+		}
+		held := t[id]
+		counted := int(held.count)
+		granted = want
+		if share > 0 && others+want > share {
+			granted = min(want, max(base, counted, share-others))
+		}
+		n := max(granted, counted)
+		if n == 0 || n == counted && held.until >= until {
+			return nil, nil
+		}
+		t[id] = tally{count: uint32(n), until: max(until, held.until)} // #nosec G115 -- bounded by the per-key bound
+		return t.encode(), nil
+	})
+	return granted, err
 }
 
 // expiries are per-label expiries: the agent-wide labels (AgentLive).

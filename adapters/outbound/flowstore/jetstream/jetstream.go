@@ -1,8 +1,9 @@
-// Package jetstream keeps information-flow state, task plans, A2A bindings
-// and session features in NATS JetStream key-value buckets that every guard
-// replica shares (ADR-0041, ADR-0036), behind ports.ProvenanceStore,
-// ports.PlanStore, ports.A2ABindingStore and ports.SessionStore. It needs
-// NATS server 2.14 or later.
+// Package jetstream keeps information-flow state, task plans, A2A bindings,
+// encrypted reasoning items and session features in NATS JetStream
+// key-value buckets that every guard replica shares (ADR-0041, ADR-0036),
+// behind ports.ProvenanceStore, ports.PlanStore, ports.A2ABindingStore,
+// ports.ReasoningItemStore and ports.SessionStore. It needs NATS server 2.14
+// or later.
 //
 //   - Every update is a compare-and-swap on the key's revision, so records
 //     from two replicas union instead of overwriting each other.
@@ -41,6 +42,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/internal/keyfile"
 )
 
@@ -111,8 +113,8 @@ type Config struct {
 	CredsFile string // NATS user credentials (JWT and NKey seed); optional
 	CAFile    string // CA of the server certificate for tls://; optional
 	// Bucket names the flow-state bucket; plans live in Bucket+"-plans",
-	// A2A bindings in Bucket+"-a2a" and session features in
-	// Bucket+"-sessions".
+	// A2A bindings in Bucket+"-a2a", reasoning items in
+	// Bucket+"-reasoning" and session features in Bucket+"-sessions".
 	Bucket   string
 	Replicas int // JetStream replicas of each bucket (default 3)
 	Keys     Keys
@@ -127,6 +129,14 @@ type Config struct {
 	// many keys the binding index spans (B227).
 	A2ATTL         time.Duration
 	MaxA2ABindings int
+	// ReasoningTTL is the core's reasoning item TTL (ADR-0049). Zero keeps
+	// reasoning items out of the store (and creates no bucket for them).
+	// MaxReasoningItems and MaxReasoningPerKey are the core's bounds
+	// (defaults app.DefaultReasoningMaxItems and
+	// app.DefaultReasoningMaxPerKey), which set how many keys the counted
+	// index spans (B227).
+	ReasoningTTL                          time.Duration
+	MaxReasoningItems, MaxReasoningPerKey int
 	// MaxBytes limits each bucket (0: the server's limits). A full bucket
 	// refuses new records, which then fail closed.
 	MaxBytes int64
@@ -142,7 +152,8 @@ type Config struct {
 type Stores struct {
 	Provenance *Provenance
 	Plans      *Plans
-	A2A        *A2ABindings // nil without Config.A2ATTL
+	A2A        *A2ABindings    // nil without Config.A2ATTL
+	Reasoning  *ReasoningItems // nil without Config.ReasoningTTL
 	Sessions   *Sessions
 	close      func()
 }
@@ -234,6 +245,16 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 			return nil, err
 		}
 		s.A2A = newA2ABindings(kv(a2aKV), cfg.Keys, cfg.A2ATTL, orInt(cfg.MaxA2ABindings, defaultMaxA2ABindings))
+	}
+	if cfg.ReasoningTTL > 0 {
+		itemKV, err := ensure(ctx, js, streamConfig(bucket+"-reasoning", bucketTTL(cfg.ReasoningTTL), replicas, cfg.MaxBytes))
+		if err != nil {
+			return nil, err
+		}
+		// A key's items are one record: it must fit the server's message size.
+		perRecord := int((nc.MaxPayload() - itemHeader - tagLen) / itemLen)
+		s.Reasoning = newReasoningItems(kv(itemKV), cfg.Keys, cfg.ReasoningTTL, orInt(cfg.MaxReasoningItems, app.DefaultReasoningMaxItems),
+			orInt(cfg.MaxReasoningPerKey, app.DefaultReasoningMaxPerKey), perRecord)
 	}
 	return s, nil
 }

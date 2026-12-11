@@ -89,6 +89,9 @@ func TestExplain(t *testing.T) {
 			Detector: "pi-v4", Detections: []domain.DetectionID{"CG-PI-001"}},
 			outcome: "Shadow detector pi-v4 would have decided block; the live decision was allow. A shadow never changes a verdict (ADR-0035).",
 			mustNot: []string{"Detection CG-PI-001 fired"}},
+		{name: "a2a delegated use", e: domain.DecisionEvent{Kind: domain.KindA2ADelegated, Action: domain.ActionAllow, Control: domain.ControlPolicy,
+			Protocol: domain.ProtocolA2A, A2ADelegatedBy: "supervisors"},
+			outcome: "Allowed: the AgentPolicy supervisors of another agent identity lists this agent as a delegate of its A2A contexts and tasks."},
 		// B401: the approval control is named by who decides, so a hold
 		// does not read "Held for approval by a person's approval".
 		{name: "held by the approval control", e: toolCall(func(e *domain.DecisionEvent) {
