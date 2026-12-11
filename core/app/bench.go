@@ -509,7 +509,7 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 			}
 			hit = domain.Stricter(r.act, want) == r.act
 		} else {
-			hit = r.act > domain.ActionFlag
+			hit = !r.act.Passes()
 		}
 		tally.add(s.DetectionID, s.ID, s.Language, s.Positive, hit)
 	}

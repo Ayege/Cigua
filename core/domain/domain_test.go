@@ -20,6 +20,11 @@ func TestActions(t *testing.T) {
 	if Action(99).String() != "block" || Stricter(ActionRedact, ActionFlag) != ActionRedact || Stricter(ActionAllow, ActionBlock) != ActionBlock {
 		t.Error("action ordering broken")
 	}
+	for a, want := range map[Action]bool{ActionAllow: true, ActionFlag: true, ActionRedact: false, ActionRequireApproval: false, ActionBlock: false, -1: false} {
+		if a.Passes() != want {
+			t.Errorf("%v.Passes() = %v, want %v", a, !want, want)
+		}
+	}
 }
 
 func TestSeverities(t *testing.T) {

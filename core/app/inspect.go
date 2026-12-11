@@ -110,9 +110,11 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 	return uc.inspectRecorded(ctx, p, c, nil)
 }
 
-// inspectRecorded is Inspect, with then (optional) applied to the verdict
-// before it is recorded, unless the values could not be recorded.
-func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile, c domain.Content, then func(domain.Verdict) domain.Verdict) (domain.Verdict, error) {
+// inspectRecorded is Inspect for content whose body is parts joined by
+// PartSeparator (InspectParts); parts is nil for any other content. The
+// parts are singled out before the verdict is recorded, and never when the
+// values could not be recorded.
+func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile, c domain.Content, parts []string) (domain.Verdict, error) {
 	c = labelProvenance(c)
 	obsErr := uc.Flow.observe(ctx, c)
 	v, err := uc.inspect(ctx, p, c)
@@ -121,8 +123,8 @@ func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile,
 	}
 	if obsErr != nil {
 		v = provenanceFailed(c, v, obsErr)
-	} else if then != nil {
-		v = then(v)
+	} else {
+		v = uc.localize(ctx, p, c, parts, v)
 	}
 	if uc.Publisher != nil && len(v.Findings) > 0 {
 		if err := uc.Publisher.Publish(ctx, v.Findings...); err != nil {

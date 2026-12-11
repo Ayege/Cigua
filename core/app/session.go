@@ -243,7 +243,7 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 	now := s.Clock.Now()
 	blockedByOthers := c.Direction == domain.DirectionPrompt && v.Action == domain.ActionBlock && firedOther(v)
 	_, pii := s.levels(dets, t.pol.Floor)
-	leaked := pii && exfilDirection(c.Direction) && (v.Action == domain.ActionAllow || v.Action == domain.ActionFlag)
+	leaked := pii && exfilDirection(c.Direction) && v.Action.Passes()
 	if t.key != "" && (blockedByOthers || leaked) {
 		if _, err := s.Store.Update(ctx, t.key, now, t.pol.TTL, func(st *domain.SessionState) {
 			if blockedByOthers {

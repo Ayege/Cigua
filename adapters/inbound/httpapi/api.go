@@ -306,7 +306,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := verdictJSON(v, time.Since(start))
-	if in.Parts != nil && v.Action > domain.ActionFlag {
+	if in.Parts != nil && !v.Action.Passes() {
 		out["parts"] = nonNil(v.Parts) // [] says no part could be singled out
 	}
 	writeJSON(w, http.StatusOK, out)
