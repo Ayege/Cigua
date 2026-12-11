@@ -483,10 +483,11 @@ The dashboard's last row shows why (B248):
    (`toolClasses`), allow the destinations it must reach
    (`flow.egressDestinations`) or grant known flows ahead of time
    ([agent security](agent-security.md)); never lower the rule.
-2. Approval wait p95 near the approval TTL (default one hour): approvers do
-   not keep up, and calls expire undecided (those have no wait in the
-   histogram). Add approvers or route the pending list to them
-   ([alerts](integrations.md#alerts-on-call-and-tickets)).
+2. Approval wait p95 near the approval TTL (default one hour), or
+   `cigua_approvals_expired_total` rising: approvers do not keep up, and
+   calls expire undecided (those have no wait in the histogram; each is
+   counted once in that counter, B455). Add approvers or route the pending
+   list to them ([alerts](integrations.md#alerts-on-call-and-tickets)).
 3. With more than one guard replica and no session affinity, a session
    counts at every replica it reaches, so approvals per session reads low;
    compare it over time, not with the bench's 0.32.

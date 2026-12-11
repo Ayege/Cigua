@@ -83,6 +83,9 @@ type ApproveToolCalls struct {
 	// waited for it. For metrics (B248).
 	OnRequested func()
 	OnDecided   func(approved bool, waited time.Duration)
+	// OnExpired, if set, is told of every approval that expired without a
+	// decision, once across replicas (B455).
+	OnExpired func()
 
 	nextSweep atomic.Int64 // unix nanoseconds
 }
@@ -119,10 +122,12 @@ func (uc *ApproveToolCalls) query(ctx context.Context, q domain.ApprovalQuery) (
 	return out, nil
 }
 
-// sweep removes the approvals finished for Retention, at most once per
-// approvalSweepEvery. Best effort: a failed sweep is retried by the next.
-// A denial is kept for at least the TTL: Request needs it to refuse a
-// retry of the denied call (ErrApprovalDenied).
+// sweep, at most once per approvalSweepEvery and with a store that prunes
+// (both guard stores do), notes the approvals that expired without a
+// decision and removes the approvals finished for Retention. Best effort: a
+// failed sweep is retried by the next. A denial is kept for at least the
+// TTL: Request needs it to refuse a retry of the denied call
+// (ErrApprovalDenied).
 func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 	p, ok := uc.Store.(ports.ApprovalPruner)
 	if !ok {
@@ -132,6 +137,7 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 	if now.UnixNano() < next || !uc.nextSweep.CompareAndSwap(next, now.Add(approvalSweepEvery).UnixNano()) {
 		return
 	}
+	uc.noteExpired(ctx, now)
 	keep := uc.Retention
 	if keep <= 0 {
 		keep = defaultApprovalRetention
@@ -141,6 +147,22 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 		at, done := a.FinishedAt(now)
 		return done && !now.Before(at.Add(keep))
 	})
+}
+
+// noteExpired stores the expiry of each approval that expired while pending
+// and tells OnExpired of it. The update is a compare-and-swap, so of the
+// replicas that find it one notes it; one that lost the race, or failed, is
+// left to them or to the next sweep (B455).
+func (uc *ApproveToolCalls) noteExpired(ctx context.Context, now time.Time) {
+	as, err := uc.query(ctx, domain.ApprovalQuery{Status: domain.ApprovalExpired, Now: now})
+	if err != nil {
+		return
+	}
+	for _, a := range as {
+		if a.Expire(now) && uc.Store.Update(ctx, a) == nil && uc.OnExpired != nil {
+			uc.OnExpired()
+		}
+	}
 }
 
 // CallHash identifies a call independent of map ordering. A call made in a

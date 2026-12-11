@@ -616,7 +616,9 @@ rewritten request carried it to the upstream (B466).
   session id are one session per agent, as their flow state is. With more
   than one replica and no session affinity a session counts at every
   replica it reaches, so approvals per session reads low; an approval that
-  expires undecided has no wait. The Grafana dashboard
+  expires undecided has no wait, and is counted once across replicas in
+  `cigua_approvals_expired_total` by the first approval sweep (at most one
+  a minute, on a request or listing) that finds it expired (B455). The Grafana dashboard
   (`deploy/grafana/cigua-dashboard.json`) charts all three. The `model`
   label of the token and cost metrics is cut to 128 bytes, and characters
   outside `A-Za-z0-9._-:/@+` are shown as `_`. After 256 distinct names in

@@ -284,3 +284,25 @@ so an operator could not tell why every agent was blocked.
 - The guard logs the hold's start (a warning) and its end, once each, and
   sets the gauge `cigua_quarantine_store_unread` to 1 while it lasts.
 - The console does not show it yet.
+
+## Amendment (2026-12-11): an approval that expires undecided is noted once (B455)
+
+`cigua_approval_wait_seconds` observes decided approvals only, so a slow
+approver pool showed as fewer observations rather than as calls left
+waiting. An expiry has no event of its own: `expired` is derived from the
+clock.
+
+- The approval sweep (at most once a minute per replica, on a request or a
+  listing, with a store that prunes: memory and Kubernetes) now finds the
+  approvals still pending past their expiry and stores the status
+  `expired` (`domain.Approval.Expire`), by the same compare-and-swap
+  update as a decision. The replica whose update wins counts it in
+  `cigua_approvals_expired_total`; the others get a conflict and count
+  nothing. An approved call that was never used is not counted: a human
+  decided it.
+- A stored `expired` reads as before (`StatusAt` already derived it), and
+  the `ToolApproval` CRD already allows the value. `List` by stored status
+  no longer returns such an approval as `pending`.
+- The sweep lists the expired approvals besides its prune: one more listing
+  from the watch cache a minute, and one write per approval that expires
+  undecided.

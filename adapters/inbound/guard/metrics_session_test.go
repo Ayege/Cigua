@@ -61,6 +61,7 @@ func TestApprovalAndFlowMetrics(t *testing.T) {
 	m.ApprovalsRequested.Inc()
 	m.ApprovalDecided(true, 90*time.Second)
 	m.ApprovalDecided(false, 10*time.Minute)
+	m.ApprovalsExpired.Inc()
 
 	for _, c := range []struct {
 		labels map[string]string
@@ -87,6 +88,9 @@ func TestApprovalAndFlowMetrics(t *testing.T) {
 	}
 	if n, sum := sample(t, reg, "cigua_approval_wait_seconds", map[string]string{"decision": "denied"}); n != 1 || sum != 600 {
 		t.Errorf("denied waits: %v observations, %vs, want 1 and 600s", n, sum)
+	}
+	if got, _ := sample(t, reg, "cigua_approvals_expired_total", nil); got != 1 {
+		t.Errorf("cigua_approvals_expired_total = %v, want 1 (B455)", got)
 	}
 	mfs, _ := reg.Gather()
 	for _, mf := range mfs {
