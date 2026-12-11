@@ -1041,7 +1041,8 @@ components:
             recorded in the agent's session for information-flow control.
             `session` counts only under the AgentPolicy's `sessionSource:
             client` (see Sessions above); the guard sets `session_source`
-            itself.
+            itself. At most 131072 bytes, names and values together (400
+            otherwise): every detector call carries them.
           type: object
           additionalProperties: {type: string}
         route:

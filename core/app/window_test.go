@@ -277,6 +277,42 @@ func TestGroundingIsCappedPerCall(t *testing.T) {
 	}
 }
 
+// B522: every detector call carries each attribute value as at most its
+// first AttributeBytes, cut on a UTF-8 boundary. A long value (a model name
+// a client chose) went whole with every window, so it multiplied with the
+// window count and alone could pass the plugins' gRPC receive limits,
+// failing every call under the route's failure mode. Short values go as
+// they are, and the caller's attributes are not changed.
+func TestAttributesAreCappedPerCall(t *testing.T) {
+	long := strings.Repeat("é", AttributeBytes) // 2-byte runes: twice the cap
+	for _, body := range []int{100, 3 * WindowBytes} {
+		t.Run(fmt.Sprintf("%d bytes", body), func(t *testing.T) {
+			var calls atomic.Int64
+			det := func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+				calls.Add(1)
+				if m := c.Attributes["model"]; len(m) > AttributeBytes || !utf8.ValidString(m) || !strings.HasPrefix(long, m) || len(m) < AttributeBytes-1 {
+					return ports.DetectResult{}, fmt.Errorf("model of %d bytes is not the head of the value, at most %d valid bytes", len(m), AttributeBytes)
+				}
+				if c.Attributes["route"] != "r" {
+					return ports.DetectResult{}, errors.New("a short value was changed")
+				}
+				return ports.DetectResult{}, nil
+			}
+			uc, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": det}},
+				&fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}})
+			attrs := map[string]string{"route": "r", "model": long}
+			v, err := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionPrompt,
+				Body: bytes.Repeat([]byte("a"), body), Attributes: attrs})
+			if err != nil || len(v.FailedDetectors) != 0 {
+				t.Fatalf("failed %v err %v reasons %v", v.FailedDetectors, err, v.Reasons)
+			}
+			if calls.Load() == 0 || attrs["model"] != long {
+				t.Fatalf("%d calls; the caller's attributes changed: %v", calls.Load(), attrs["model"] != long)
+			}
+		})
+	}
+}
+
 // B233: one detector deadline per window, up to maxDeadlineFactor. It was
 // one per four windows, and an 11-window document got three.
 func TestDeadlineFactor(t *testing.T) {

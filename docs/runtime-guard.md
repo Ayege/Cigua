@@ -250,6 +250,13 @@ call past it ([ADR-0015](adr/0015-inspect-by-default.md) amendment,
 2026-12-11). A caller's `grounding_truncated` attribute never reaches a
 detector.
 
+**Attributes.** A detector call carries each attribute value as at most its
+first 128 KiB (`AttributeBytes`, B522), cut on a UTF-8 boundary: a model or
+tool name a client padded past the plugins' receive limit made every
+detector call fail, and the content fell under the route's failure mode.
+The decision and its records keep the whole values. The Scan API refuses
+`attributes` over 128 KiB, names and values together, with 400.
+
 If a detector still fails on content larger than one window, the content is
 **blocked**, whatever the profile's failure mode. Padding a prompt past a
 detector's limit must not turn detection off (threat T129). Content up to one

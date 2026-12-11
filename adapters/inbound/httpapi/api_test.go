@@ -177,6 +177,28 @@ func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
 	}
 }
 
+// B522: the Scan API refuses attributes whose names and values together
+// pass app.AttributeBytes, the most a detector call carries of one value:
+// many of them went whole with every window of the content.
+func TestScanAPIRefusesOversizedAttributes(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	attrs := func(n int) string {
+		b, _ := json.Marshal(map[string]any{"content": "hi", "attributes": map[string]string{"a": strings.Repeat("x", n-1), "b": ""}})
+		return string(b)
+	}
+	for n, want := range map[int]int{app.AttributeBytes - 1: http.StatusOK, app.AttributeBytes: http.StatusBadRequest} {
+		resp, err := http.Post(srv.URL+"/v1/scan", "application/json", strings.NewReader(attrs(n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("attributes of %d bytes: %d, want %d", n+1, resp.StatusCode, want)
+		}
+	}
+}
+
 // A caller must not allowlist its own exfiltration host (CG-EXF-001).
 func TestScanAPIRenderAllowlistComesFromProfile(t *testing.T) {
 	var seen map[string]string

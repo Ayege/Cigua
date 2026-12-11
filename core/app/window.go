@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"sync"
 	"unicode/utf8"
@@ -44,6 +45,15 @@ const (
 	// call. The ml-detectors NLI pipeline reads less than this anyway: the
 	// head of the context that fits beside a response window in 512 tokens.
 	GroundingBytes = WindowBytes
+	// AttributeBytes is the longest attribute value sent with one detector
+	// call (B522): a longer one goes as its head (capAttributes). Every
+	// window carries the attributes, so a long value, such as a model or
+	// tool name a client chose, multiplied with the window count and alone
+	// could pass a plugin's gRPC receive limit, which failed every call.
+	// Two windows hold a profile's topic list at the CRD's limits (256
+	// topics of 256 bytes). The Scan API refuses attributes that together
+	// pass it.
+	AttributeBytes = 2 * WindowBytes
 )
 
 // AttrGroundingTruncated is set on a detector call whose grounding context
@@ -116,15 +126,43 @@ func capGrounding(c domain.Content) domain.Content {
 		}
 	}
 	if cut {
-		n := GroundingBytes
-		for n > 0 && !utf8.RuneStart(c.Grounding[n]) {
-			n--
-		}
 		attrs[AttrGroundingTruncated] = strconv.Itoa(len(c.Grounding))
-		c.Grounding = c.Grounding[:n]
+		c.Grounding = utf8Head(c.Grounding, GroundingBytes)
 	}
 	c.Attributes = attrs
 	return c
+}
+
+// capAttributes cuts each attribute value of c longer than AttributeBytes
+// to its head, on a UTF-8 boundary (B522). The attributes are copied before
+// a change: detectors share them. Only the detector calls get the cut
+// values: the decision and its records keep the whole attributes.
+func capAttributes(c domain.Content) domain.Content {
+	var attrs map[string]string
+	for k, v := range c.Attributes {
+		if len(v) <= AttributeBytes {
+			continue
+		}
+		if attrs == nil {
+			attrs = maps.Clone(c.Attributes)
+		}
+		attrs[k] = utf8Head(v, AttributeBytes)
+	}
+	if attrs != nil {
+		c.Attributes = attrs
+	}
+	return c
+}
+
+// utf8Head returns at most the first n bytes of s, cut on a UTF-8 boundary.
+func utf8Head[T ~string | ~[]byte](s T, n int) T {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // errWindowFailed marks a windowed answer in which a window failed. The
@@ -141,7 +179,7 @@ var errWindowFailed = errors.New("a window failed")
 // too: skipped ranges move to body offsets, and an id left unchecked in any
 // window is unchecked.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
-	c = capGrounding(c)
+	c = capAttributes(capGrounding(c))
 	bounds := windowBounds(c.Body)
 	if len(bounds) == 1 {
 		return detectNormalized(ctx, r, name, c, normalize)
