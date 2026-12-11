@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (scanner and intel wrappers, 2026-12-11)
+
+- Secrets in agent repositories (CG-SC-005): a Betterleaks 1.10.1 scanner
+  plugin (`plugins/upstream-scanners/Dockerfile.betterleaks`, upstream image
+  pinned by tag and digest, Dependabot entry). The target cannot configure
+  the scan: built-in rules only, allow comments ignored, no live validation.
+  Secrets are redacted and never reach findings; a target's root ignore file
+  and a partial scan are reported as high not-scanned findings. Gitleaks is
+  rejected in the plugin index: no release since 2026-03-21 and declared
+  feature complete (B267, T258).
+- Hugging Face provenance in `cigua inventory`, `posture` and `bom`
+  (`--hf-model hf://ORG/REPO[@REVISION][/PATH]`, `--hf-trusted-author`): the
+  author, gating, last change and pickle-file count come from the Hub's model
+  info, with no download. New posture rule CG-POS-029 flags a Hub model with
+  pickle files that is not gated and whose author is not trusted (B268,
+  T259).
+- The daily intel workflow compares the catalog's MITRE ATLAS mappings with
+  the latest ATLAS release (`hack/catalog-diff`): moved or removed mapped
+  techniques, renames, changed descriptions and new techniques go in the
+  intel issue. It only reports; OWASP and AVID publish no machine-readable
+  feed to compare (B277, T21).
+- `plugins/index.yaml` records the re-check of Cisco Skill Scanner and MCP
+  Scanner and why neither is wrapped yet (B266).
+
+### Fixed (scanner and intel wrappers, 2026-12-11)
+
+- The upstream-scanners wrapper and modelscan share one report runner, which
+  closes the report file and names the exit code when a tool writes no
+  report.
 ### Fixed (follow-ups 1, 2026-12-10)
 
 - A request up to the guard's 32 MiB limit reaches the guard through the
