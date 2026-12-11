@@ -174,7 +174,7 @@ func TestSessionParent(t *testing.T) {
 		"no policy":            func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{}, false },
 		"another key's policy": func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{SessionKeys: []string{"k2"}}, true },
 	} {
-		if _, err := ids.Resolve(signed, vectorAgent, SessionSources{Claim: cross}, policyOf); !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), "parent agent") {
+		if _, err := ids.Resolve(signed, vectorAgent, SessionSources{Claim: cross}, policyOf); !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), ": act: the AgentPolicy of "+other) {
 			t.Errorf("%s: a cross-agent parent must be refused, got %v", name, err)
 		}
 	}
@@ -239,9 +239,13 @@ func TestSessionClaimActChain(t *testing.T) {
 		in   SessionSources
 		want string
 	}{
-		"a chain past the bound":                       {claim("", append(long, [2]string{vectorAgent, "a5"})...), "act chain longer than 4"},
-		"an earlier actor of an agent without the key": {claim("", [2]string{vectorAgent, "p"}, [2]string{"spiffe://acme.dev/ns/x/sa/y", "q"}), "parent agent"},
-		"an earlier actor without a session":           {claim("", [2]string{vectorAgent, "p"}, [2]string{vectorAgent, ""}), "act session id"},
+		"a chain past the bound": {claim("", append(long, [2]string{vectorAgent, "a5"})...), "act chain longer than 4"},
+		// B474: an earlier actor is named by its place in the chain, not as
+		// the parent.
+		"an earlier actor of an agent without the key": {claim("", [2]string{vectorAgent, "p"}, [2]string{"spiffe://acme.dev/ns/x/sa/y", "q"}),
+			`: act.act: the AgentPolicy of spiffe://acme.dev/ns/x/sa/y does not name key "k1"`},
+		"an earlier actor without a session": {claim("", [2]string{vectorAgent, "p"}, [2]string{vectorAgent, ""}), ": act.act session id"},
+		"the third actor without an agent":   {claim("", [2]string{vectorAgent, "p"}, [2]string{vectorAgent, "q"}, [2]string{"", "r"}), ": act.act.act names no agent (sub)"},
 	} {
 		if _, err := ids.Resolve(signed, vectorAgent, tt.in, trusting); !errors.Is(err, ErrSessionClaim) || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: want ErrSessionClaim mentioning %q, got %v", name, tt.want, err)
@@ -282,9 +286,9 @@ func TestSessionClaimRefused(t *testing.T) {
 			signTestClaim(vectorKey, `{"alg":"HS256","kid":"k9","typ":"cigua-session+jwt"}`, testPayload(exp, "s", vectorAgent)), "not loaded"},
 		{"an oversized claim", signed, vectorAgent, strings.Repeat("a", 5000), "too long"},
 		{"an act without a parent agent", signed, vectorAgent,
-			signTestClaim(vectorKey, testHeader, `{"act":{"sid":"p"},"exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`), "parent agent"},
+			signTestClaim(vectorKey, testHeader, `{"act":{"sid":"p"},"exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`), ": act names no agent (sub)"},
 		{"an act without a parent session", signed, vectorAgent,
-			signTestClaim(vectorKey, testHeader, `{"act":{"sub":"`+vectorAgent+`"},"exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`), "act session id"},
+			signTestClaim(vectorKey, testHeader, `{"act":{"sub":"`+vectorAgent+`"},"exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`), ": act session id"},
 		{"an act that is not an object", signed, vectorAgent,
 			signTestClaim(vectorKey, testHeader, `{"act":"p","exp":`+strconv.FormatInt(exp, 10)+`,"sid":"s","sub":"`+vectorAgent+`"}`), "malformed"},
 		{"an empty txn", signed, vectorAgent,

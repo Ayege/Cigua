@@ -229,7 +229,11 @@ B303 asked whether to read every ancestor (bounded) or the root through
 - Each nested `act` (the parent's parent, and so on) is checked as the
   parent is: an agent and a valid session, and another identity only when
   that identity's AgentPolicy names the claim's key. Its flow state is
-  read for the call, after the parent's (`domain.Lineage.Ancestors`).
+  read for the call, after the parent's (`domain.Lineage.Ancestors`). A
+  refusal names the actor by its path in the claim (`act` for the parent,
+  `act.act` for the actor before it, and so on) and, for a missing key,
+  the actor's agent, so a refused earlier actor does not read as the
+  parent (B474).
 - RFC 8693 §4.1 calls earlier actors informational *for access control*.
   Flow control is not an access decision about the actor: it asks what
   content could have shaped the call, and every actor's session could

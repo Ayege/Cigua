@@ -319,23 +319,26 @@ func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token strin
 		if n++; n > maxClaimActors {
 			return claimPayload{}, claimError("act chain longer than %d actors", maxClaimActors)
 		}
-		if err := checkClaimParent(*a, agent, hdr.Kid, policyOf); err != nil {
+		if err := checkClaimActor(*a, n, agent, hdr.Kid, policyOf); err != nil {
 			return claimPayload{}, err
 		}
 	}
 	return p, nil
 }
 
-// checkClaimParent checks one act of a claim (the parent or an earlier
-// actor): an agent and a valid session. It may be another agent only when
-// that agent's AgentPolicy names the claim's key too, so the owners of both
-// agents trust the hook that signed it.
-func checkClaimParent(act claimActor, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
+// checkClaimActor checks the act at pos in a claim's chain (1 is the
+// parent, 2 the actor before it, and so on): an agent and a valid session.
+// It may be another agent only when that agent's AgentPolicy names the
+// claim's key too, so the owners of both agents trust the hook that signed
+// it. An error names the act by its path in the claim (act, act.act, ...),
+// so a refused earlier actor does not read as the parent (B474).
+func checkClaimActor(act claimActor, pos int, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
+	path := strings.TrimSuffix(strings.Repeat("act.", pos), ".")
 	if act.Sub == "" {
-		return claimError("act names no parent agent (sub)")
+		return claimError("%s names no agent (sub)", path)
 	}
 	if err := ValidSessionID(act.Sid); err != nil {
-		return claimError("act session id: %v", err)
+		return claimError("%s session id: %v", path, err)
 	}
 	if act.Sub == agent {
 		return nil
@@ -345,7 +348,7 @@ func checkClaimParent(act claimActor, agent, kid string, policyOf func(string) (
 			return nil
 		}
 	}
-	return claimError("the parent agent's AgentPolicy does not name key %q", kid)
+	return claimError("%s: the AgentPolicy of %s does not name key %q", path, act.Sub, kid)
 }
 
 func decodeClaimPart(enc *base64.Encoding, part string, v any) error {
