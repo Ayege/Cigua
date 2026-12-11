@@ -26,6 +26,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/cyclonedx"
+	"github.com/ayege/cigua/adapters/present/kubescape"
 	"github.com/ayege/cigua/adapters/present/policyreport"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/catalog"
@@ -222,6 +223,8 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	var g gate
 	g.register(fs, "a posture finding")
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
+	var kubescapeReports cli.StringList
+	fs.Var(&kubescapeReports, "kubescape", "Kubescape JSON report (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -231,6 +234,12 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	if err := g.parse(); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	// Read before discovery too: a report that cannot be read stops the run.
+	hardening, err := importReports(ctx, env, kubescape.Importer{}, kubescapeReports)
+	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
@@ -249,12 +258,18 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	onAssets, offInventory := app.FindingsOnAssets(hardening, rep.Assets)
+	findings = append(findings, onAssets...)
+	sort.SliceStable(findings, func(i, j int) bool { return findings[i].Severity > findings[j].Severity })
 	if err := cli.WriteFindings(env, *format, "", findings); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	// On stderr, so json, ocsf and sarif output stays pure (B461).
 	fmt.Fprintf(env.Err, "\n%d assets, %d posture findings\n", len(rep.Assets), len(findings))
+	if offInventory > 0 {
+		fmt.Fprintf(env.Err, "%d Kubescape findings are on objects the inventory does not hold and were left out (cigua import kubescape lists them)\n", offInventory)
+	}
 	if f.intelNote != "" {
 		fmt.Fprintln(env.Err, f.intelNote)
 	}

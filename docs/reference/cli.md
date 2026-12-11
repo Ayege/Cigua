@@ -45,6 +45,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua feedback review`](#cigua-feedback-review) | accept or reject a pending case after reading it: cigua feedback review ID --accept\|--reject --reason ... |
 | [`cigua findings`](#cigua-findings) | search stored findings (local store or a guard/worker API): cigua findings 'severity&gt;=high since:24h' |
 | [`cigua guard`](#cigua-guard) | local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream |
+| [`cigua import kubescape`](#cigua-import-kubescape) | read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073) |
 | [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps) |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
 | [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
@@ -625,6 +626,16 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | `-session-keys string` |  | directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
 | `-upstream string` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
 
+## cigua import kubescape
+
+read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073)
+
+| Flag | Default | Description |
+|---|---|---|
+| `-fail-on SEVERITY` |  | exit 1 when an imported finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
+| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
+| `-o string` |  | write findings to this file instead of stdout |
+
 ## cigua import sarif
 
 read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps)
@@ -781,6 +792,7 @@ evaluate AI posture rules over the inventory; PolicyReports
 | `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
 | `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
+| `-kubescape value` |  | Kubescape JSON report (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
 | `-path value` |  | source tree to inventory (repeatable) |
 | `-policy-namespaces string` | `"cigua-system"` | with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |

@@ -24,7 +24,8 @@ Three tiers, enforced by `hack/maturity-gate` in CI against
 - Approved Incubating (each needs its own ADR before first use): Cloud
   Custodian (multi-cloud AI-SPM), Backstage (console), KServe (self-hosted
   guard models), Keycloak (OAuth token exchange for agents), NATS
-  (alternative bus).
+  (alternative bus), Kubescape (Kubernetes hardening posture, its reports
+  read out of process; added 2026-12-11, ADR-0073).
 - **gRPC and protobuf** (`google.golang.org/grpc`, `google.golang.org/protobuf`):
   approved here as Incubating. They are unavoidable: the Envoy `ext_proc` API and
   the plugin contract are gRPC. Re-verify the level at cncf.io/projects.

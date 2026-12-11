@@ -101,6 +101,7 @@ flowchart TB
   rekor["Sigstore Rekor<br/>[transparency log]"]:::ext
   cloud["Cloud AI services<br/>[AWS, Azure, Google Cloud]"]:::ext
   aibomtools["AI-BOM tools<br/>[Cisco AI BOM, k8s-aibom]"]:::ext
+  kubescape["Kubescape<br/>[Kubernetes hardening scanner]"]:::ext
   bs["Backstage<br/>[developer portal]"]:::ext
 
   agent -->|"LLM, MCP and A2A calls, HTTPS"| gw
@@ -121,6 +122,7 @@ flowchart TB
   cigua -.->|"audit checkpoint anchors"| rekor
   cloud -.->|"Cloud Custodian output"| cigua
   aibomtools -.->|"CycloneDX AI-BOMs"| cigua
+  kubescape -.->|"JSON reports"| cigua
   cigua -.->|"red-team probes"| agent
   bs -->|"reads CRDs, console API, store"| cigua
   siem --> soc
@@ -150,6 +152,7 @@ flowchart TB
 | Sigstore Rekor | Optional anchor for audit-log checkpoints |
 | Cloud AI services | Inventoried through Cloud Custodian output (`deploy/custodian/`, `cigua posture --custodian`) |
 | AI-BOM tools | Cisco AI BOM and k8s-aibom, run by the user; `cigua inventory --aibom` reads the CycloneDX they wrote as untrusted input (B272, T257) |
+| Kubescape | Run by the user against the cluster; `cigua posture --kubescape` and `cigua import kubescape` read its JSON report as untrusted input (ADR-0073, T257) |
 | Backstage | Shows the console's tabs through its own plugin ([ADR-0008](adr/0008-backstage-console.md)) |
 
 ## Level 2: Containers
@@ -639,7 +642,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `PolicyDecider` | `InspectContent`, `DecideToolCall`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `EvaluatePosture`, `GateBench` | `opa.Decider` (OPA library, embedded bundle) | — |
 | `FindingPublisher` | `InspectContent`, `ScanArtifact`, `RunCampaign`, `EvaluatePosture` | `events.CloudEvents`; `findingstore.Store` | `K_SINK`; local disk |
 | `DecisionPublisher` | `DecisionLog` | `events.CloudEvents`; `findingstore.Store` | `K_SINK`; local disk |
-| `FindingImporter` | `ImportFindings` (`cigua import sarif`) | `sarif.Importer` (B282) | Other tools' SARIF 2.1.0 logs |
+| `FindingImporter` | `ImportFindings` (`cigua import sarif`, `cigua import kubescape`, `cigua posture --kubescape`) | `sarif.Importer` (B282), `kubescape.Importer` (B273, ADR-0073) | Other tools' SARIF 2.1.0 logs; Kubescape JSON reports |
 | `FindingStore`, `DecisionStore` (`RecordStore[T]`) | `Alerts`, query API | `findingstore.Collection[T]` | JSON Lines segments |
 | `SuppressionStore` | `Suppressions` | `store.Suppressions` | `suppressions.json` |
 | `AlertNotifier` | `Alerts` | `events.AlertChannels` | Alert channels |
@@ -1075,7 +1078,7 @@ group drives core use cases with local adapters.
 | Agents | `approvals`, `agent quarantine`, `release`, `grant`, `containment` | `ApproveToolCalls`, `Quarantines`, `GrantLedger` | `scanapi`, `containment` (Tetragon, Falco, NetworkPolicy rendering) |
 | Quality | `bench run`, `gate`, `import`, `list`, `scan`, `guard`, `check`; `coverage`; `feedback`; `mask` | `RunBench`, `GateBench`, `CheckBench`, `RunScanBench`, `RunGuardBench`, `ComputeCoverage`, `Feedback` | `pluginrt`, `store.Scorecards`, `feedbackfile`, `events` |
 | Red team | `redteam probes`, `profile`, `run`, `render` | `RunCampaign`, `ScoreRisk`, `Mutate` | `targets`, `pluginrt`, `opa` (`cigua.redteam`) |
-| Posture | `inventory`, `posture`, `bom` | `DiscoverAssets`, `EvaluatePosture` | `inventory` (Filesystem, Custodian, OTLP, AIBOM), `opa` (`cigua.posture`), CycloneDX, PolicyReport |
+| Posture | `inventory`, `posture`, `bom` | `DiscoverAssets`, `EvaluatePosture`, `ImportFindings` and `FindingsOnAssets` (`--kubescape`) | `inventory` (Filesystem, Custodian, OTLP, AIBOM), `opa` (`cigua.posture`), CycloneDX, Kubescape, PolicyReport |
 | Intel and skills | `intel sync`, `list`; `skill evaluate`, `revoke`, `list` | `SyncIntel`, `TrustSkill` | `intel`, `store.Advisories`, `store.FileTrust` |
 | Supply chain | `keygen`, `sign`, `verify`, `attest scan`, `admit`, `admission render` | `AdmitArtifact` | `attest`, `kyverno`, `opa` (`cigua.admission`) |
 | Governance | `compliance frameworks`, `report`, `verify`, `cards`; `audit append`, `checkpoint`, `verify` | `ReportCompliance`, `AuditTrail` | `evidence`, `oscal`, `systemcard`, `audit`, `attest` |

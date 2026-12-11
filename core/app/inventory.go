@@ -130,6 +130,40 @@ func AssetID(k domain.AssetKind, location string) string {
 	return fmt.Sprintf("%s-%s", k, hex.EncodeToString(h[:6]))
 }
 
+// AttrAssetID is the attribute a posture finding names its asset's id in.
+const AttrAssetID = "asset_id"
+
+// FindingsOnAssets keeps the findings about an inventoried asset, so that
+// another tool's report on Kubernetes objects (Kubescape, B273) joins
+// posture only for the AI workloads the inventory found: a finding whose
+// resource location is an asset's takes that asset's kind, name and
+// asset_id, as a posture finding has them, and the others are left out and
+// counted. Of several assets at one location the first is used. The
+// findings passed in are not changed.
+func FindingsOnAssets(fs []domain.Finding, assets []domain.Asset) (kept []domain.Finding, dropped int) {
+	at := make(map[string]domain.Asset, len(assets))
+	for _, a := range assets {
+		if _, ok := at[a.Location]; !ok {
+			at[a.Location] = a
+		}
+	}
+	for _, f := range fs {
+		a, ok := at[f.Resource.Location]
+		if !ok || f.Resource.Location == "" {
+			dropped++
+			continue
+		}
+		f.Resource.Kind, f.Resource.Name = string(a.Kind), a.Name
+		f.Attributes = maps.Clone(f.Attributes)
+		if f.Attributes == nil {
+			f.Attributes = map[string]string{}
+		}
+		f.Attributes[AttrAssetID] = a.ID
+		kept = append(kept, f)
+	}
+	return kept, dropped
+}
+
 // EvaluatePosture applies Rego posture rules to assets and returns findings.
 type EvaluatePosture struct {
 	Policy    ports.PolicyDecider
@@ -173,7 +207,7 @@ func (uc *EvaluatePosture) Evaluate(ctx context.Context, assets []domain.Asset) 
 			Severity: sev, Source: "posture",
 			Resource: domain.Resource{Kind: string(a.Kind), Name: a.Name, Location: a.Location, Digest: a.Digest},
 			Message:  str(v, "message"), Remediation: str(v, "remediation"), Action: domain.ActionFlag, Time: now,
-			Attributes: map[string]string{"asset_id": a.ID},
+			Attributes: map[string]string{AttrAssetID: a.ID},
 		})
 	}
 	sort.SliceStable(fs, func(i, j int) bool { return fs[i].Severity > fs[j].Severity })

@@ -45,3 +45,21 @@ func TestImportSARIF(t *testing.T) {
 		}
 	}
 }
+
+// B273: cigua import kubescape reads every failed control of a Kubescape
+// report as a finding, whatever the inventory holds.
+func TestImportKubescape(t *testing.T) {
+	report := filepath.Join("..", "..", "adapters", "present", "kubescape", "testdata", "report.json")
+	code, out := runCLI(t, "import", "kubescape", "--format", "json", report)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{`"CG-EXT-001"`, `"import/kubescape"`, `"C-0035 Cluster-admin binding"`, `"web/deployment/shop"`, `"rule_id":"C-0057"`, "7 findings imported"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if code, out := runCLI(t, "import", "kubescape", filepath.Join("..", "..", "adapters", "present", "sarif", "testdata", "third-party.sarif")); code != 2 || !strings.Contains(out, "no summaryDetails") {
+		t.Errorf("a SARIF log: exit %d, want 2:\n%s", code, out)
+	}
+}

@@ -121,3 +121,37 @@ func TestPostureReadsAIBOMs(t *testing.T) {
 		t.Errorf("exit %d:\n%s", code, out)
 	}
 }
+
+// B273: posture --kubescape adds a Kubescape report's failed controls on
+// the objects the inventory holds (here the workload a k8s-aibom BOM names)
+// to the posture findings, PolicyReports and gate, and says how many it
+// left out.
+func TestPostureReadsKubescape(t *testing.T) {
+	aibom := filepath.Join("..", "..", "adapters", "outbound", "inventory", "testdata", "aibom", "k8s-aibom-chat.cdx.json")
+	report := filepath.Join("..", "..", "adapters", "present", "kubescape", "testdata", "report.json")
+	reports := filepath.Join(t.TempDir(), "reports.yaml")
+	code, stdout, stderr := runCLISplit(t, "posture", "--aibom", aibom, "--kubescape", report, "--policyreport", reports, "--fail-on", "high")
+	if code != 1 {
+		t.Fatalf("exit %d, want 1 (C-0009 is high):\n%s\n%s", code, stdout, stderr)
+	}
+	for _, want := range []string{"control C-0009 failed on apps/v1/team-a/Deployment/chat", "control C-0013", "control C-0017", "CG-POS-005"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("output lacks %q:\n%s", want, stdout)
+		}
+	}
+	for _, unwanted := range []string{"C-0057", "C-0035", "web/deployment/shop"} {
+		if strings.Contains(stdout, unwanted) {
+			t.Errorf("output has %q, on an object the inventory does not hold:\n%s", unwanted, stdout)
+		}
+	}
+	if !strings.Contains(stderr, "4 Kubescape findings are on objects the inventory does not hold") {
+		t.Errorf("stderr: %s", stderr)
+	}
+	b, err := os.ReadFile(reports)
+	if err != nil || !strings.Contains(string(b), "namespace: team-a") || !strings.Contains(string(b), "rule: C-0009 Resource limits") {
+		t.Errorf("PolicyReports: %v\n%s", err, b)
+	}
+	if code, out := runCLI(t, "posture", "--kubescape", filepath.Join(t.TempDir(), "missing.json")); code != 2 {
+		t.Errorf("a missing report: exit %d, want 2:\n%s", code, out)
+	}
+}
