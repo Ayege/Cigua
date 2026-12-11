@@ -8,10 +8,13 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// The typed contract of the tool-call rule (RuleToolCall). Its JSON Schema
-// is policies/schemas/tool_call_input.json; the OPA adapter type-checks the
-// Rego bundle against it, and its tests check the schema against these types
-// and the rule's output against ToolCallOutput (ADR-0040).
+// The typed contracts of the rules (ADR-0040): the tool-call rule
+// (RuleToolCall), admission (RuleAdmission), the CI gate (RuleCIGate) and
+// the red-team gate (RuleRedTeamGate). Each input's JSON Schema is
+// policies/schemas/<name>.json (opa.InputSchemas names them); the OPA
+// adapter type-checks the Rego bundle against it, and its tests check the
+// schema against these types and the tool-call rule's output against
+// ToolCallOutput. The runtime, bench and posture rules still take maps.
 
 // ToolCallInput is the input of RuleToolCall.
 type ToolCallInput struct {
@@ -109,6 +112,112 @@ type ToolCallOutput struct {
 type FlowOutput struct {
 	Mode string   `json:"mode"`
 	Hits []string `json:"hits"`
+}
+
+// AdmissionInput is the input of RuleAdmission.
+type AdmissionInput struct {
+	Artifact ArtifactInput `json:"artifact"`
+	// Attestations are those that verified and name the artifact's digest.
+	Attestations []AttestationInput `json:"attestations"`
+	// Problems are the attestations that did not: each denies.
+	Problems []string `json:"problems"`
+	// Required are the predicate types that must be present.
+	Required []string `json:"required"`
+}
+
+// ArtifactInput is the artifact being admitted.
+type ArtifactInput struct {
+	Digest string `json:"digest"`
+	Kind   string `json:"kind"`
+}
+
+// AttestationInput is one verified attestation; Predicate is plain JSON.
+type AttestationInput struct {
+	PredicateType string         `json:"predicate_type"`
+	Predicate     map[string]any `json:"predicate"`
+}
+
+// CIGateInput is the input of RuleCIGate.
+type CIGateInput struct {
+	Profile        ProfileInput   `json:"profile"`
+	Target         TargetInput    `json:"target"`
+	Findings       []FindingInput `json:"findings"`
+	FailedScanners []string       `json:"failed_scanners"`
+}
+
+// TargetInput is the scanned target.
+type TargetInput struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+}
+
+// FindingInput is one scan finding.
+type FindingInput struct {
+	DetectionID string            `json:"detection_id"`
+	Severity    string            `json:"severity"`
+	Category    string            `json:"category"`
+	Source      string            `json:"source"`
+	Location    string            `json:"location"`
+	Attributes  map[string]string `json:"attributes"`
+}
+
+// RedTeamGateInput is the input of RuleRedTeamGate.
+type RedTeamGateInput struct {
+	Profile             ProfileInput   `json:"profile"`
+	Risk                RiskInput      `json:"risk"`
+	MaxProbeErrors      int            `json:"max_probe_errors"`
+	Library             string         `json:"library"`
+	ProbeSet            string         `json:"probe_set"`
+	AcceptLibraryChange bool           `json:"accept_library_change"`
+	Baseline            *BaselineInput `json:"baseline,omitempty"`
+}
+
+// RiskInput is the campaign's risk score and probe counts.
+type RiskInput struct {
+	Value     int `json:"value"`
+	Attempted int `json:"attempted"`
+	Succeeded int `json:"succeeded"`
+	Errored   int `json:"errored"`
+	Total     int `json:"total"`
+}
+
+// BaselineInput is the baseline report's score; a bare score names no
+// library or probe set, and is then compared as given (B271, B325).
+type BaselineInput struct {
+	Value    int    `json:"value"`
+	Library  string `json:"library,omitempty"`
+	ProbeSet string `json:"probe_set,omitempty"`
+}
+
+// ProfileInput is the SecurityProfile as the gates read it.
+type ProfileInput struct {
+	Name              string               `json:"name"`
+	DefaultAction     string               `json:"default_action"`
+	FailureMode       string               `json:"failure_mode"`
+	Rules             map[string]RuleInput `json:"rules"`
+	FailOn            string               `json:"fail_on"`
+	MaxRiskScore      int                  `json:"max_risk_score"`
+	MaxRiskRegression int                  `json:"max_risk_regression"`
+	AllowedTopics     []string             `json:"allowed_topics"`
+	BlockedTopics     []string             `json:"blocked_topics"`
+}
+
+// RuleInput is one detection rule of the profile.
+type RuleInput struct {
+	Enabled      bool    `json:"enabled"`
+	Action       string  `json:"action"`
+	Threshold    float64 `json:"threshold"`
+	MinDetectors int     `json:"min_detectors"`
+}
+
+func newProfileInput(p domain.Profile, d domain.Direction) ProfileInput {
+	rules := make(map[string]RuleInput, len(p.Detections))
+	for id, r := range p.Detections {
+		rules[string(id)] = RuleInput{Enabled: r.Enabled, Action: r.Action.String(), Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
+	}
+	return ProfileInput{Name: p.Name, DefaultAction: p.DefaultAction.String(), FailureMode: string(p.FailureMode(d)), Rules: rules,
+		FailOn: p.FailOn.String(), MaxRiskScore: p.MaxRiskScore, MaxRiskRegression: p.MaxRiskRegression,
+		AllowedTopics: list(p.AllowedTopics), BlockedTopics: list(p.BlockedTopics)}
 }
 
 // list returns s, or an empty list for nil: the rule never sees null.

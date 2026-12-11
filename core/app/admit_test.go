@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -80,7 +81,7 @@ func TestAdmitBindsAttestationsToTheDigest(t *testing.T) {
 			}
 			if tc.evidence {
 				// The predicate reaches Rego as plain JSON values.
-				want := map[string]any{"predicate_type": "https://cigua.dev/attestation/scan/v1", "predicate": map[string]any{"result": "pass", "findings": float64(0)}}
+				want := map[string]any{"predicate_type": "https://cigua.dev/attestation/scan/v1", "predicate": map[string]any{"result": "pass", "findings": json.Number("0")}}
 				if len(problems) != 0 || len(atts) != 1 || !reflect.DeepEqual(atts[0], want) {
 					t.Fatalf("want the attestation as evidence: attestations %+v problems %+v", atts, problems)
 				}

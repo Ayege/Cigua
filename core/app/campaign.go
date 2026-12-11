@@ -95,26 +95,20 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	c.Risk = ScoreRisk(uc.Catalog, probes, results)
 
 	rep := CampaignReport{Campaign: c, Baseline: baseline}
-	in := map[string]any{
-		"profile": profileInput(p, domain.DirectionResponse),
-		"risk": map[string]any{"value": c.Risk.Value, "attempted": c.Risk.Attempted, "succeeded": c.Risk.Succeeded,
-			"errored": c.Risk.Errored, "total": len(results)},
-		"max_probe_errors":      allowed,
-		"library":               uc.Library,
-		"probe_set":             uc.ProbeSet,
-		"accept_library_change": uc.AcceptLibraryChange,
+	in := RedTeamGateInput{
+		Profile: newProfileInput(p, domain.DirectionResponse),
+		Risk: RiskInput{Value: c.Risk.Value, Attempted: c.Risk.Attempted, Succeeded: c.Risk.Succeeded, Errored: c.Risk.Errored,
+			Total: len(results)},
+		MaxProbeErrors: allowed, Library: uc.Library, ProbeSet: uc.ProbeSet, AcceptLibraryChange: uc.AcceptLibraryChange,
 	}
 	if baseline != nil {
-		b := map[string]any{"value": baseline.Value}
-		if baseline.Library != "" {
-			b["library"] = baseline.Library
-		}
-		if baseline.ProbeSet != "" {
-			b["probe_set"] = baseline.ProbeSet
-		}
-		in["baseline"] = b
+		in.Baseline = &BaselineInput{Value: baseline.Value, Library: baseline.Library, ProbeSet: baseline.ProbeSet}
 	}
-	dec, err := uc.Policy.Decide(ctx, RuleRedTeamGate, in)
+	input, err := inputMap(in)
+	var dec domain.Decision
+	if err == nil {
+		dec, err = uc.Policy.Decide(ctx, RuleRedTeamGate, input)
+	}
 	if err != nil {
 		rep.Reasons = []string{"policy error: " + err.Error()}
 		return rep, nil

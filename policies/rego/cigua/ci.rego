@@ -1,4 +1,11 @@
-# CI / pre-commit gate over scan findings. Input contract: core/app/scan.go.
+# CI / pre-commit gate over scan findings. Input contract:
+# core/app.CIGateInput, type-checked against
+# policies/schemas/ci_gate_input.json (B140).
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.ci_gate_input
 package cigua.ci
 
 import rego.v1

@@ -101,23 +101,25 @@ func sortedKeys[V any](m map[string]V) []string {
 	return ks
 }
 
-// profileInput renders a profile for Rego.
+// profileInput is the runtime rule's profile, the typed ProfileInput as a
+// map: the runtime input is built on every inspection and is not typed yet
+// (B140). TestProfileInputMatchesItsType keeps the two the same.
 func profileInput(p domain.Profile, d domain.Direction) map[string]any {
-	rules := map[string]any{}
-	for id, r := range p.Detections {
-		rules[string(id)] = map[string]any{"enabled": r.Enabled, "action": r.Action.String(), "threshold": r.Threshold,
-			"min_detectors": max(r.MinDetectors, 1)}
+	in := newProfileInput(p, d)
+	rules := make(map[string]any, len(in.Rules))
+	for id, r := range in.Rules {
+		rules[id] = map[string]any{"enabled": r.Enabled, "action": r.Action, "threshold": r.Threshold, "min_detectors": r.MinDetectors}
 	}
 	return map[string]any{
-		"name":                p.Name,
-		"default_action":      p.DefaultAction.String(),
-		"failure_mode":        string(p.FailureMode(d)),
+		"name":                in.Name,
+		"default_action":      in.DefaultAction,
+		"failure_mode":        in.FailureMode,
 		"rules":               rules,
-		"fail_on":             p.FailOn.String(),
-		"max_risk_score":      p.MaxRiskScore,
-		"max_risk_regression": p.MaxRiskRegression,
-		"allowed_topics":      stringsToAny(p.AllowedTopics),
-		"blocked_topics":      stringsToAny(p.BlockedTopics),
+		"fail_on":             in.FailOn,
+		"max_risk_score":      in.MaxRiskScore,
+		"max_risk_regression": in.MaxRiskRegression,
+		"allowed_topics":      stringsToAny(in.AllowedTopics),
+		"blocked_topics":      stringsToAny(in.BlockedTopics),
 	}
 }
 

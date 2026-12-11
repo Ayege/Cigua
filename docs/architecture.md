@@ -149,7 +149,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   type-check every rule of `cigua.agent` against it at load, so a rule that
   reads a field the type lacks fails to load. A test decodes the rule's
   output with unknown fields refused. The bundle is compiled once, and the
-  use-case rules are prepared at load.
+  use-case rules are prepared at load. Admission (`app.AdmissionInput`),
+  the CI gate (`app.CIGateInput`) and the red-team gate
+  (`app.RedTeamGateInput`) have typed inputs and schemas the same way
+  (B140); the runtime, posture and bench rules still take maps.
 - **Flow state:** `app.ProvenanceTracker` hashes, extracts and matches
   values; the `ProvenanceStore` port only keeps keyed hashes with label bits
   per session and reports saturation; `PlanStore` keeps declared plans. The

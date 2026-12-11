@@ -36,15 +36,16 @@ func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelop
 	}
 	algo, hexd, _ := strings.Cut(digest, ":")
 	// Empty lists, never nil: a nil slice reaches Rego as null (B395).
-	atts, problems := []any{}, []any{}
+	in := AdmissionInput{Artifact: ArtifactInput{Digest: digest, Kind: kind}, Attestations: []AttestationInput{},
+		Problems: []string{}, Required: list(required)}
 	for i, env := range envelopes {
 		st, err := uc.Signer.Verify(ctx, env)
 		if err != nil {
-			problems = append(problems, "attestation "+strconv.Itoa(i)+": signature: "+err.Error())
+			in.Problems = append(in.Problems, "attestation "+strconv.Itoa(i)+": signature: "+err.Error())
 			continue
 		}
 		if !subjectMatches(st.Subjects, algo, hexd) {
-			problems = append(problems, "attestation "+strconv.Itoa(i)+": subject does not match "+digest)
+			in.Problems = append(in.Problems, "attestation "+strconv.Itoa(i)+": subject does not match "+digest)
 			continue
 		}
 		pred := map[string]any{}
@@ -53,14 +54,13 @@ func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelop
 			b, _ := json.Marshal(st.Predicate)
 			_ = json.Unmarshal(b, &pred)
 		}
-		atts = append(atts, map[string]any{"predicate_type": st.PredicateType, "predicate": pred})
+		in.Attestations = append(in.Attestations, AttestationInput{PredicateType: st.PredicateType, Predicate: pred})
 	}
-	return uc.Policy.Decide(ctx, RuleAdmission, map[string]any{
-		"artifact":     map[string]any{"digest": digest, "kind": kind},
-		"attestations": atts,
-		"problems":     problems,
-		"required":     stringsToAny(required),
-	})
+	input, err := inputMap(in)
+	if err != nil {
+		return domain.Decision{}, err
+	}
+	return uc.Policy.Decide(ctx, RuleAdmission, input)
 }
 
 func subjectMatches(subs []domain.Subject, algo, hexd string) bool {

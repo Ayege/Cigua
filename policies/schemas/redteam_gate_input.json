@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Generated from app.RedTeamGateInput by adapters/outbound/opa.GenerateSchema; do not edit.",
+  "properties": {
+    "accept_library_change": {
+      "type": "boolean"
+    },
+    "baseline": {
+      "additionalProperties": false,
+      "properties": {
+        "library": {
+          "type": "string"
+        },
+        "probe_set": {
+          "type": "string"
+        },
+        "value": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "library": {
+      "type": "string"
+    },
+    "max_probe_errors": {
+      "type": "integer"
+    },
+    "probe_set": {
+      "type": "string"
+    },
+    "profile": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "blocked_topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default_action": {
+          "type": "string"
+        },
+        "fail_on": {
+          "type": "string"
+        },
+        "failure_mode": {
+          "type": "string"
+        },
+        "max_risk_regression": {
+          "type": "integer"
+        },
+        "max_risk_score": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rules": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "min_detectors": {
+                "type": "integer"
+              },
+              "threshold": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "enabled",
+              "min_detectors",
+              "threshold"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "allowed_topics",
+        "blocked_topics",
+        "default_action",
+        "fail_on",
+        "failure_mode",
+        "max_risk_regression",
+        "max_risk_score",
+        "name",
+        "rules"
+      ],
+      "type": "object"
+    },
+    "risk": {
+      "additionalProperties": false,
+      "properties": {
+        "attempted": {
+          "type": "integer"
+        },
+        "errored": {
+          "type": "integer"
+        },
+        "succeeded": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attempted",
+        "errored",
+        "succeeded",
+        "total",
+        "value"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "accept_library_change",
+    "library",
+    "max_probe_errors",
+    "probe_set",
+    "profile",
+    "risk"
+  ],
+  "title": "redteam_gate_input",
+  "type": "object"
+}

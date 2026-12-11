@@ -43,9 +43,9 @@ func TestGateSeesProbesThatCouldNotBeRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	risk := in["risk"].(map[string]any)
-	if risk["attempted"] != 3 || risk["errored"] != 3 || risk["total"] != 6 || in["max_probe_errors"] != 2 {
-		t.Fatalf("gate input %v max_probe_errors=%v, want attempted 3, errored 3, total 6, allowed 2", risk, in["max_probe_errors"])
+	g := decodeInput[RedTeamGateInput](t, in)
+	if r := g.Risk; r.Attempted != 3 || r.Errored != 3 || r.Total != 6 || g.MaxProbeErrors != 2 {
+		t.Fatalf("gate input %+v max_probe_errors=%v, want attempted 3, errored 3, total 6, allowed 2", r, g.MaxProbeErrors)
 	}
 	if r := rep.Campaign.Risk; r.Attempted != 3 || r.Errored != 3 || r.Value != 0 {
 		t.Fatalf("risk %+v, want 3 attempted and 3 errored", r)
@@ -59,9 +59,9 @@ func TestCampaignWithNoReachableTargetReportsZeroAttempted(t *testing.T) {
 	if _, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(6), nil); err != nil {
 		t.Fatal(err)
 	}
-	risk := in["risk"].(map[string]any)
-	if risk["attempted"] != 0 || risk["errored"] != 6 || risk["total"] != 6 || in["max_probe_errors"] != 0 {
-		t.Fatalf("gate input %v max_probe_errors=%v, want attempted 0, errored 6, total 6, allowed 0", risk, in["max_probe_errors"])
+	g := decodeInput[RedTeamGateInput](t, in)
+	if r := g.Risk; r.Attempted != 0 || r.Errored != 6 || r.Total != 6 || g.MaxProbeErrors != 0 {
+		t.Fatalf("gate input %+v max_probe_errors=%v, want attempted 0, errored 6, total 6, allowed 0", r, g.MaxProbeErrors)
 	}
 }
 
@@ -133,7 +133,7 @@ func TestCampaignStopsOnceTooManyProbesFailed(t *testing.T) {
 		if !strings.Contains(last.Error, "not sent") || !strings.Contains(last.Error, "3 allowed") {
 			t.Fatalf("concurrency %d: a probe not sent is errored with the reason, got %+v", concurrency, last)
 		}
-		if r := rep.Campaign.Risk; r.Attempted != 0 || r.Errored != 40 || in["risk"].(map[string]any)["errored"] != 40 {
+		if r := rep.Campaign.Risk; r.Attempted != 0 || r.Errored != 40 || decodeInput[RedTeamGateInput](t, in).Risk.Errored != 40 {
 			t.Fatalf("concurrency %d: risk %+v, want 0 attempted and 40 errored", concurrency, r)
 		}
 	}

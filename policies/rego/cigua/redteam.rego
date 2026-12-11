@@ -1,4 +1,10 @@
-# Red-team gate (M5). Input contract: core/app/campaign.go.
+# Red-team gate (M5). Input contract: core/app.RedTeamGateInput,
+# type-checked against policies/schemas/redteam_gate_input.json (B140).
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.redteam_gate_input
 package cigua.redteam
 
 import rego.v1
