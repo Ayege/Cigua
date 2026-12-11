@@ -246,3 +246,24 @@ namespace did nothing.
 - Each replica records the end of a rendered entry (`spec.until`) as
   memory state does: once per replica, since the guard cannot mark a
   resource outside its namespace.
+
+## Amendment (2026-12-11): the deletion of a hand-made quarantine is recorded (B343)
+
+A hand-made `AgentQuarantine` that its owner deleted before its end left
+no release in the decision or audit log.
+
+- `Quarantines` keeps the hand-made entries (`source: crd`) that were live
+  at its last look, one set for the rendered config and one for the shared
+  store. One that is no longer listed while it has not ended was deleted
+  by its owner (or its `spec.agent` was changed): the guard records a
+  `released` decision, reason "quarantine deleted by its owner", and an
+  `agent.release` audit record with `cause: deleted` and the resource in
+  `by`. An entry that ended first is not a removal; its expiry was
+  recorded.
+- Nothing is left to mark once the resource is gone, so every guard
+  replica that applied it records it, in its own audit chain; the decision
+  log then holds one release per replica. A runtime entry (`source: api`)
+  that disappears is not recorded: the replica whose Scan API call lifted
+  it already did, and a delete with kubectl cannot be told apart from that.
+- A deletion while the guard is down, or before it read the entry once, is
+  not recorded, as an expiry before the guard started is not.
