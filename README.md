@@ -357,7 +357,7 @@ contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter), OCSF pro
 catalog/     detection taxonomy, control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks), LLM provider catalog
 core/        domain, use cases, ports: standard library only
 adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web console), outbound, presenters
-internal/    wiring shared by the binaries; small standard-library helpers
+internal/    wiring shared by the binaries; small helpers (standard library; gRPC shutdown drain)
 cmd/         cigua, cigua-guard, cigua-operator, cigua-worker, cigua-broker (wiring only)
 api/         CRD types (cigua.dev/v1beta1; v1alpha1 served, deprecated)
 policies/    Rego bundle; JSON Schemas of typed rule inputs (generated from Go types)

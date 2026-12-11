@@ -26,6 +26,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-broker-id ID` |  | SPIFFE ID the broker must present |
 | `-config DIR` |  | DIR of SecurityProfile/GatewayPolicy/AgentPolicy YAML |
 | `-credential-route ROUTE=AUDIENCE` |  | ROUTE=AUDIENCE: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable) |
+| `-drain-delay duration` | `5s` | how long calls are still answered after SIGTERM or SIGINT, with health already NOT\_SERVING |
 | `-extproc ADDR` | `":9002"` | Envoy ext\_proc gRPC listen ADDR (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
 | `-flow-max-sessions int` | `10000` | agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked |
 | `-flow-max-values int` | `50000` | values kept per agent session and label; past it every argument of a sensitive call counts as tainted |
@@ -37,6 +38,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-flow-store-replicas int` | `3` | JetStream replicas of each bucket (file storage, allow\_direct off) |
 | `-flow-store-url URL` |  | NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222) |
 | `-gateway-id ID` |  | SPIFFE ID the gateway's client certificate must carry (comma-separated; a trailing \* matches any suffix): ext\_proc is served with mTLS using -svid-cert/-svid-key, client certificates are verified against -svid-bundle, and only that peer's identity and x-cigua-\* headers are read (ADR-0042) |
+| `-grace duration` | `10s` | how long calls in flight may finish once new calls are refused |
 | `-http ADDR` | `":8080"` | Scan API listen ADDR |
 | `-identity-header HEADER` |  | HEADER with the caller identity when no XFCC (the gateway must overwrite it); read only from the authenticated gateway |
 | `-insecure-extproc-plaintext` |  | serve ext\_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists |

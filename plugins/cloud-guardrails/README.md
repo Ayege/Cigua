@@ -208,4 +208,5 @@ On SIGTERM or SIGINT the plugin:
 A second signal ends the process at once. Keep the pod's
 `terminationGracePeriodSeconds` above `-drain-delay` plus `-grace` (15s with
 the defaults; the Kubernetes default is 30s). `-drain-delay 0` refuses new
-calls at once, as before.
+calls at once, as before. The guard drains the same way (`internal/drain`,
+B352).

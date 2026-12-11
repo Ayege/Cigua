@@ -24,7 +24,7 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF (render, and read for `cigua import sarif`), CycloneDX (render, and read for `cigua inventory --aibom`), Kubescape JSON reports (read for `cigua import kubescape` and `cigua posture --kubescape`, ADR-0073), PolicyReport, CLI table/JSON | domain |
 | Shared composition | `internal/wiring` | Builds runtime components from configuration for more than one binary (guard config, policy, alerts, session keys) | everything except `cmd/` |
-| Shared helpers | `internal/commalist`, `internal/atomicfile`, `internal/keyfile` | Small standard-library helpers that two or more non-core packages need, kept once instead of copied: comma lists, the temporary-file-and-rename write every file store uses (B479), and the white space dropped around a key file (B512) | stdlib only |
+| Shared helpers | `internal/commalist`, `internal/atomicfile`, `internal/keyfile`, `internal/drain` | Small helpers that two or more non-core packages need, kept once instead of copied: comma lists, the temporary-file-and-rename write every file store uses (B479), the white space dropped around a key file (B512), and the gRPC and HTTP shutdown drain of `cigua-guard` and the cloud-guardrails plugin (B99, B352) | stdlib only; `drain` also gRPC |
 | Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker`, `cigua-broker` | everything (wiring only) |
 
 Enforcement:

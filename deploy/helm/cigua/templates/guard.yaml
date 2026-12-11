@@ -23,6 +23,10 @@
 {{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
 {{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
 {{- end }}
+{{- $drain := .Values.guard.drain }}
+{{- if or (lt (int $drain.delaySeconds) 0) (lt (int $drain.graceSeconds) 0) }}
+{{- fail "guard.drain.delaySeconds and guard.drain.graceSeconds must not be negative" }}
+{{- end }}
 {{- $audit := .Values.guard.auditLog }}
 {{- $auditOn := or $audit.location $audit.volume }}
 {{- if and $audit.location $audit.volume }}
@@ -104,6 +108,9 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: cigua-guard
+      # The drain, then queued playbook actions and quarantine releases (up
+      # to 10s each, B84) and closing the stores (guard.drain, B352).
+      terminationGracePeriodSeconds: {{ add (int $drain.delaySeconds) (int $drain.graceSeconds) 25 }}
       {{- if $audit.volume }}
       # The audit volume is written as the image's user.
       securityContext: {fsGroup: 65532}
@@ -135,6 +142,8 @@ spec:
             - -plan-max={{ int .Values.guard.plans.max }}
             - -plan-max-per-agent={{ int .Values.guard.plans.maxPerAgent }}
             - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
+            - -drain-delay={{ int $drain.delaySeconds }}s
+            - -grace={{ int $drain.graceSeconds }}s
             {{- if eq $fs.backend "jetstream" }}
             # Flow state and plans shared through NATS JetStream (ADR-0041).
             - -flow-store=jetstream

@@ -15,16 +15,15 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
+	"github.com/ayege/cigua/internal/drain"
 	"github.com/ayege/cigua/plugins/cloud-guardrails/guardrails"
 	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50071", "listen address")
-	delay := flag.Duration("drain-delay", 5*time.Second, "how long calls are still answered after SIGTERM or SIGINT, with health already NOT_SERVING")
-	grace := flag.Duration("grace", 10*time.Second, "how long calls in flight may finish once new calls are refused")
+	d := drain.Flags(flag.CommandLine)
 	flag.Parse()
 	backends, err := guardrails.FromEnv(os.Getenv)
 	if err != nil {
@@ -42,7 +41,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		<-ctx.Done()
-		log.Printf("cloud-guardrails shutting down: not serving; answering calls for %s, then draining for up to %s", *delay, *grace)
+		log.Printf("cloud-guardrails shutting down: not serving; answering calls for %s, then draining for up to %s", d.Delay, d.Grace)
 		stop() // a second signal ends the process at once
 	}()
 	opts, mode, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
@@ -50,7 +49,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("cloud-guardrails %s listening on %s (%s)", guardrails.Version, lis.Addr(), mode)
-	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, guardrails.Drain{Delay: *delay, Grace: *grace}, opts...); err != nil {
+	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *d, opts...); err != nil {
 		log.Fatal(err)
 	}
 }
