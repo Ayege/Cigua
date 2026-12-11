@@ -358,6 +358,40 @@ func wide(s string, width int, big, bom bool) string {
 	return string(b)
 }
 
+// wideEncoding is the one reading of the encoding for requests (wideText,
+// B361) and replies (claimsJSON, B144): json.detect_encoding's table, with
+// Jackson's reading of a body of two or three bytes.
+func TestWideEncoding(t *testing.T) {
+	for _, c := range []struct {
+		in        string
+		width     int
+		big       bool
+		skip      int
+		claimJSON bool
+	}{
+		{"\x00\x00\xFE\xFF\x00\x00\x00{", 4, true, 4, true},
+		{"\xFF\xFE\x00\x00{\x00\x00\x00", 4, false, 4, true},
+		{"\xFE\xFF\x00{", 2, true, 2, true},
+		{"\xFF\xFE{\x00", 2, false, 2, true},
+		{"\x00\x00\x00{", 4, true, 0, true},
+		{"\x00{\x00}", 2, true, 0, true},
+		{"{\x00\x00\x00", 4, false, 0, true},
+		{"{\x00}\x00", 2, false, 0, true},
+		{"{\x00", 2, false, 0, true},
+		{"\x00{", 2, true, 0, true},
+		{"1\x00\n", 2, false, 0, true}, // Jackson: UTF-16; Python: UTF-8
+		{"ab\x00\x00", 0, false, 0, false},
+		{"{\"a\":1}", 0, false, 0, true},
+		{"a", 0, false, 0, false},
+		{"", 0, false, 0, false},
+	} {
+		width, big, skip := wideEncoding([]byte(c.in))
+		if width != c.width || big != c.big || skip != c.skip || claimsJSON([]byte(c.in)) != c.claimJSON {
+			t.Errorf("%q: width %d big %v skip %d claims JSON %v", c.in, width, big, skip, claimsJSON([]byte(c.in)))
+		}
+	}
+}
+
 // B361: Python's json.loads (json.detect_encoding) and Jackson read a body
 // in UTF-16 or UTF-32, told by a byte order mark or by NUL bytes at the
 // start, as a JSON document. The guard does not read that structure, so

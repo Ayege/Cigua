@@ -67,9 +67,10 @@ func taskIDs(params map[string]any) (a2a, mcp bool) {
 // other, so only the route can say which the guard should read (B364).
 func ambiguousTask(doc any) bool {
 	for _, m := range rpcClaims(doc) {
-		method, _ := str(m["method"])
-		if a2a, mcp := taskIDs(obj(m["params"])); sharedTaskMethods[method] && a2a && mcp {
-			return true
+		if method, _ := str(m["method"]); sharedTaskMethods[method] {
+			if a2a, mcp := taskIDs(obj(m["params"])); a2a && mcp {
+				return true
+			}
 		}
 	}
 	return false

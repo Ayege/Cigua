@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"slices"
 	"strings"
@@ -50,23 +51,31 @@ func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) 
 
 // bodyDigests are the headers that carry a digest or checksum of the body:
 // Content-MD5 (RFC 1864), Digest (RFC 3230), Content-Digest and
-// Repr-Digest (RFC 9530), x-goog-hash (Cloud Storage) and
-// x-ms-content-crc64 (Azure Storage). S3's x-amz-checksum-* headers and
-// the x-amz-sdk-checksum-algorithm that announces one are matched by
-// prefix (BodyDigests).
-var bodyDigests = map[string]bool{"content-md5": true, "digest": true, "content-digest": true, "repr-digest": true,
-	"x-goog-hash": true, "x-ms-content-crc64": true, "x-amz-sdk-checksum-algorithm": true}
+// Repr-Digest (RFC 9530), x-goog-hash (Cloud Storage),
+// x-ms-content-crc64 (Azure Storage), and the
+// x-amz-sdk-checksum-algorithm that announces one of S3's
+// x-amz-checksum-* headers (amzChecksum, matched by prefix).
+var bodyDigests = []string{"content-md5", "digest", "content-digest", "repr-digest",
+	"x-goog-hash", "x-ms-content-crc64", "x-amz-sdk-checksum-algorithm"}
+
+const amzChecksum = "x-amz-checksum-"
 
 // BodyDigests returns, in lower case and once each, the names among a
 // request's header names that carry a digest or checksum of its body.
 // They describe the agent's bytes: when the guard forwards another body (a
 // redaction), Request removes them (Meta.BodyDigests), so the upstream
 // neither refuses the redacted body nor checks it against the agent's (B362).
-func BodyDigests(names []string) []string {
+// Names are matched in any case without copying them: only a match is
+// lowered.
+func BodyDigests(names iter.Seq[string]) []string {
 	var out []string
-	for _, n := range names {
-		n = strings.ToLower(n)
-		if (bodyDigests[n] || strings.HasPrefix(n, "x-amz-checksum-")) && !slices.Contains(out, n) {
+	for n := range names {
+		digest := len(n) >= len(amzChecksum) && strings.EqualFold(n[:len(amzChecksum)], amzChecksum) ||
+			slices.ContainsFunc(bodyDigests, func(d string) bool { return strings.EqualFold(n, d) })
+		if !digest {
+			continue
+		}
+		if n = strings.ToLower(n); !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
@@ -104,7 +113,7 @@ func SignsBody(path string, authorization []string) bool {
 // known. Other routes get a zero Outcome.
 func (e *Engine) CredentialHeaders(ctx context.Context, m Meta, bodyless bool) Outcome {
 	rt := e.Route(m.Route)
-	if _, ok := e.credentialRoute(rt); !ok {
+	if !e.injects(rt) {
 		return Outcome{}
 	}
 	p := &parsed{format: DetectFormat(m.Path, nil)}

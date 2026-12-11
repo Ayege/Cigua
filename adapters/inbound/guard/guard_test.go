@@ -145,6 +145,7 @@ func TestEachCallResolvesItsRouteOnce(t *testing.T) {
 		{"Response", func(e *Engine) {
 			e.Response(ctx, m, FormatMCP, contentTypeJSON, []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
 		}},
+		{"Reply", func(e *Engine) { e.Reply(ctx, m, contentTypeJSON, []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`)) }},
 		{"AuthorizeHeaders", func(e *Engine) { e.AuthorizeHeaders(m, "GET", "mcp.example", "") }},
 		{"CredentialHeaders", func(e *Engine) { e.CredentialHeaders(ctx, m, true) }},
 		{"a windowed stream", func(e *Engine) {

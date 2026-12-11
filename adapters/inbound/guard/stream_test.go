@@ -283,12 +283,12 @@ func TestStreamWindowedSelection(t *testing.T) {
 		{FormatBedrockConverse, "text/event-stream", "", false},
 		{FormatChatCompletions, "application/vnd.amazon.eventstream", "", false},
 	} {
-		if got := e.StreamWindowed("r", c.f, c.ct, c.enc); got != c.windowed {
+		if got := e.NewStream(Meta{Route: "r", ResponseEncoding: c.enc}, c.f, c.ct) != nil; got != c.windowed {
 			t.Errorf("%s %s %s: windowed = %v", c.f, c.ct, c.enc, got)
 		}
 	}
 	b, _ := newEngine(t)
-	if b.StreamWindowed("r", FormatChatCompletions, "text/event-stream", "") {
+	if b.NewStream(Meta{Route: "r"}, FormatChatCompletions, "text/event-stream") != nil {
 		t.Error("the default profile must stay buffered")
 	}
 }
@@ -441,6 +441,9 @@ func TestStreamWindowedOversizeIsRefused(t *testing.T) {
 // for every chunk.
 func BenchmarkStreamLargeEvent(b *testing.B) {
 	e, _ := newEngine(b)
+	p := domain.DefaultProfile()
+	p.Streaming.Mode = domain.StreamWindowed // the default window
+	e.Routes = profileRoutes(p)
 	event := []byte(chatDelta(strings.Repeat("a", 1<<20)))
 	b.ReportAllocs()
 	for b.Loop() {

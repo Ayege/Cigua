@@ -95,29 +95,25 @@ type Stream struct {
 	state    streamState
 }
 
-// StreamWindowed reports whether a response on route with this format,
-// content type and encoding is inspected in windows. Only token streams of
-// LLM APIs are windowed (streamFramer): MCP and A2A streams carry whole
-// JSON-RPC messages and keep buffered inspection, and an encoded body cannot
-// be decoded chunk by chunk.
-func (e *Engine) StreamWindowed(route string, f Format, contentType, encoding string) bool {
-	if !e.Route(route).Profile.Streaming.Windowed() {
-		return false
-	}
-	if enc := strings.TrimSpace(strings.ToLower(encoding)); enc != "" && enc != "identity" {
-		return false
-	}
-	return streamFramer(f, contentType) != nil
-}
-
-// NewStream starts windowed inspection of one streamed response, which
-// StreamWindowed accepted.
+// NewStream starts windowed inspection of one streamed response, or
+// returns nil when the response is inspected whole: the route's profile
+// does not ask for windows, the body is encoded (m.ResponseEncoding: it
+// cannot be decoded chunk by chunk), or it is not a token stream of an LLM
+// API (streamFramer: MCP and A2A streams carry whole JSON-RPC messages and
+// keep buffered inspection). The route is resolved here once, for every
+// window and the final pass (B366).
 func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
+	rt := e.Route(m.Route)
+	if !rt.Profile.Streaming.Windowed() {
+		return nil
+	}
+	if enc := strings.TrimSpace(strings.ToLower(m.ResponseEncoding)); enc != "" && enc != "identity" {
+		return nil
+	}
 	fr := streamFramer(f, contentType)
 	if fr == nil {
-		fr = &sseFramer{} // not asked of StreamWindowed: the framing of most streams
+		return nil
 	}
-	rt := e.Route(m.Route)
 	return &Stream{e: e, m: m, format: f, contentType: contentType, route: rt, window: rt.Profile.Streaming.Window(), frames: fr}
 }
 

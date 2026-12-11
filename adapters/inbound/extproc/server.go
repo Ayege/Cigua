@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"maps"
 	"math"
 	"slices"
@@ -173,9 +174,10 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			// The reply reports the request's action until its body is
 			// inspected; a reply with no body, or one not inspected, keeps it.
 			resp = responseHeaders(x.action.String())
-			if s.InspectResponses && s.Engine.StreamWindowed(x.meta.Route, x.format, x.contentType, x.meta.ResponseEncoding) {
-				x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType)
-				resp = streamedHeaders(guard.StreamedAction(x.action))
+			if s.InspectResponses {
+				if x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType); x.stream != nil {
+					resp = streamedHeaders(guard.StreamedAction(x.action))
+				}
 			}
 		case *extprocv3.ProcessingRequest_ResponseBody:
 			if !s.InspectResponses {
@@ -265,11 +267,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 	x.meta.RequestEncoding = headerList(hm, "content-encoding")
 	x.meta.ContentType = header(hm, "content-type")
 	x.meta.SignedBody = guard.SignsBody(x.meta.Path, headerLines(hm, "authorization"))
-	names := make([]string, 0, len(hm.GetHeaders()))
-	for _, h := range hm.GetHeaders() {
-		names = append(names, h.GetKey())
-	}
-	x.meta.BodyDigests = guard.BodyDigests(names)
+	x.meta.BodyDigests = guard.BodyDigests(headerNames(hm))
 
 	// Attributes are Envoy's own routing result. They select a profile
 	// and name a server, never an identity, so they are read from any
@@ -393,6 +391,17 @@ func headerLines(hm *corev3.HeaderMap, name string) []string {
 		}
 	}
 	return lines
+}
+
+// headerNames yields the name of each header line.
+func headerNames(hm *corev3.HeaderMap) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, h := range hm.GetHeaders() {
+			if !yield(h.GetKey()) {
+				return
+			}
+		}
+	}
 }
 
 func headerValue(h *corev3.HeaderValue) string {
