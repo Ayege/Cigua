@@ -20,7 +20,9 @@ var servers = []string{"cigua-guard", "cigua-operator", "cigua-worker", "cigua-b
 
 // helpEnv is the whole environment of every -h run. Defaults that come from
 // the machine (the user name, the cache directory) print as placeholders,
-// and no CIGUA_* variable of the generating shell leaks into the page.
+// and no CIGUA_* variable of the generating shell leaks into the page. The
+// runs happen in the directory that holds only the binaries, so no default
+// depends on the checkout refgen runs in (B453).
 var helpEnv = []string{"USER=$USER", "CIGUA_INTEL_DIR=<user cache dir>/cigua/intel", "HOME=/nonexistent"}
 
 type flagDoc struct {
@@ -50,14 +52,14 @@ func buildBinaries(root, dir string) error {
 	return nil
 }
 
-// runHelp runs bin with args in root under helpEnv and returns everything
-// it printed. Exit codes are ignored: flag.ContinueOnError commands return
-// 2 for -h, the servers' flag.ExitOnError exits 0.
-func runHelp(root, bin string, args ...string) (string, error) {
+// runHelp runs bin with args in its own directory under helpEnv and returns
+// everything it printed. Exit codes are ignored: flag.ContinueOnError
+// commands return 2 for -h, the servers' flag.ExitOnError exits 0.
+func runHelp(bin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- binaries this tool just built
-	cmd.Dir, cmd.Env = root, helpEnv
+	cmd.Dir, cmd.Env = filepath.Dir(bin), helpEnv
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("%s %s: %v", filepath.Base(bin), strings.Join(args, " "), ctx.Err())
@@ -128,8 +130,8 @@ func parseFlags(help string) (flags []flagDoc, synopsis []string, err error) {
 }
 
 // cliCommands runs `cigua help`, then `cigua <command> -h` for each command.
-func cliCommands(root, bin string) ([]command, error) {
-	help, err := runHelp(root, bin, "help")
+func cliCommands(bin string) ([]command, error) {
+	help, err := runHelp(bin, "help")
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +140,7 @@ func cliCommands(root, bin string) ([]command, error) {
 		return nil, err
 	}
 	for i, c := range cmds {
-		out, err := runHelp(root, bin, append(strings.Fields(c.Name), "-h")...)
+		out, err := runHelp(bin, append(strings.Fields(c.Name), "-h")...)
 		if err != nil {
 			return nil, err
 		}
@@ -161,11 +163,10 @@ func flagTable(b *strings.Builder, flags []flagDoc) {
 }
 
 const placeholders = "`$USER` stands for the value of `USER`, and `<user cache dir>` for the " +
-	"operating system's cache directory (`CIGUA_INTEL_DIR` overrides the intel directory). " +
-	"Defaults that look for a file in the working directory are shown as in the root of a Cigua clone."
+	"operating system's cache directory (`CIGUA_INTEL_DIR` overrides the intel directory)."
 
-func cliPage(root, bin string) ([]byte, error) {
-	cmds, err := cliCommands(root, bin)
+func cliPage(bin string) ([]byte, error) {
+	cmds, err := cliCommands(bin)
 	if err != nil {
 		return nil, err
 	}
@@ -191,12 +192,12 @@ func cliPage(root, bin string) ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-func serversPage(root, dir string) ([]byte, error) {
+func serversPage(dir string) ([]byte, error) {
 	b := page("Server flags", "the server binaries (`<server> -h`, built from "+link("cmd/")+")",
 		"The flags of each long-running Cigua binary. The Helm chart sets them from its values "+
 			"([Helm values](helm-values.md)); run a binary locally with the same flags. "+placeholders)
 	for _, name := range servers {
-		out, err := runHelp(root, filepath.Join(dir, name), "-h")
+		out, err := runHelp(filepath.Join(dir, name), "-h")
 		if err != nil {
 			return nil, err
 		}

@@ -136,3 +136,34 @@ func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
 	}
 	t.Fatalf("no CG-SQL-001 row:\n%s", out)
 }
+
+// B453: the help of the commands that look for the plugin index and the
+// Bench scorecards states the lookup as their default, whatever the working
+// directory holds, so the CLI reference does not depend on where it is
+// generated.
+func TestLookupDefaultsDoNotDependOnTheWorkingDirectory(t *testing.T) {
+	clone := t.TempDir()
+	for _, d := range []string{"plugins", filepath.Join("bench", "scorecards")} {
+		if err := os.MkdirAll(filepath.Join(clone, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(clone, "plugins", "index.yaml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CIGUA_SCORECARDS", "")
+	for _, cmd := range [][]string{{"coverage"}, {"ci"}, {"compliance", "report"}} {
+		help := func(dir string) string {
+			t.Chdir(dir)
+			_, out := runCLI(t, append(cmd, "-h")...)
+			return out
+		}
+		inClone, elsewhere := help(clone), help(t.TempDir())
+		if inClone != elsewhere {
+			t.Errorf("cigua %s -h differs in a clone:\n%s\nelsewhere:\n%s", strings.Join(cmd, " "), inClone, elsewhere)
+		}
+		if !strings.Contains(elsewhere, "(default plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml)") {
+			t.Errorf("cigua %s -h does not state the plugin index lookup:\n%s", strings.Join(cmd, " "), elsewhere)
+		}
+	}
+}

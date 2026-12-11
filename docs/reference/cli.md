@@ -2,7 +2,7 @@
 
 # CLI reference
 
-Every `cigua` command and its flags. A flag takes one dash or two (`-format` and `--format` are the same). `$USER` stands for the value of `USER`, and `<user cache dir>` for the operating system's cache directory (`CIGUA_INTEL_DIR` overrides the intel directory). Defaults that look for a file in the working directory are shown as in the root of a Cigua clone.
+Every `cigua` command and its flags. A flag takes one dash or two (`-format` and `--format` are the same). `$USER` stands for the value of `USER`, and `<user cache dir>` for the operating system's cache directory (`CIGUA_INTEL_DIR` overrides the intel directory).
 
 Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built from [`cmd/cigua`](../../cmd/cigua)) by [`hack/refgen`](../../hack/refgen/); do not edit it by hand (see [References](README.md)).
 
@@ -424,11 +424,11 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
-| `-bench string` | `"bench/scorecards"` | directory of Bench scorecards |
+| `-bench string` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | directory of Bench scorecards |
 | `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-kind string` | `"path"` | target kind: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-ocsf string` |  | also write OCSF JSON lines to this file |
-| `-plugin-index string` | `"plugins/index.yaml"` | plugin index with the ids each plugin covers |
+| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the ids each plugin covers |
 | `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
 | `-policy-key value` |  | public key PEM trusted to sign --policy-dir bundles (repeatable) |
@@ -450,7 +450,7 @@ write AI system cards (Markdown + JSON) from the register, AI-BOM, scorecards, r
 | `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence) |
 | `-no-builtin-scanners` |  | do not count the CLI's reference scanners as detection coverage |
 | `-o string` | `"system-cards"` | output directory |
-| `-plugin-index string` | `"plugins/index.yaml"` | plugin index with the detection ids of each plugin |
+| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the detection ids of each plugin |
 | `-plugins string` |  | plugins file of the deployment (detection evidence, resolved via --plugin-index) |
 | `-redteam value` |  | red-team report.json (file or directory, repeatable) |
 | `-register value` |  | AIAsset manifests with spec.register (file or directory, repeatable) |
@@ -482,7 +482,7 @@ map a framework's controls to evidence and gaps; OSCAL assessment-results, signe
 | `-key string` |  | sign the OSCAL file as an in-toto attestation with this private key |
 | `-no-builtin-scanners` |  | do not count the CLI's reference scanners as detection coverage |
 | `-o string` |  | output directory: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation |
-| `-plugin-index string` | `"plugins/index.yaml"` | plugin index with the detection ids of each plugin |
+| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the detection ids of each plugin |
 | `-plugins string` |  | plugins file of the deployment (detection evidence, resolved via --plugin-index) |
 | `-redteam value` |  | red-team report.json (file or directory, repeatable) |
 | `-register value` |  | AIAsset manifests with spec.register (file or directory, repeatable) |
@@ -505,10 +505,10 @@ show, per detection id, whether a deterministic control or a measured detector c
 
 | Flag | Default | Description |
 |---|---|---|
-| `-bench string` | `"bench/scorecards"` | directory of Bench scorecards |
+| `-bench string` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | directory of Bench scorecards |
 | `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-format string` | `"table"` | table\|json |
-| `-plugin-index string` | `"plugins/index.yaml"` | plugin index with the ids each plugin covers |
+| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the ids each plugin covers |
 | `-plugins string` |  | deployed plugins file (detectors, scanners, extractors) |
 | `-profile string` | `profile when empty` | SecurityProfile YAML or name in --config |
 | `-require string` |  | exit 1 when an id at or above this severity is not covered (critical\|high\|medium) |

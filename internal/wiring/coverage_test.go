@@ -147,7 +147,7 @@ func TestDefaultLookupsShareOneOrder(t *testing.T) {
 	if got, want := ScorecardDir(""), filepath.Join("bench", "scorecards"); got != want {
 		t.Errorf("working directory and image: scorecards from %q, want %q", got, want)
 	}
-	if got, want := PluginIndexPath(), filepath.Join("plugins", "index.yaml"); got != want {
+	if got, want := PluginIndexPath(""), filepath.Join("plugins", "index.yaml"); got != want {
 		t.Errorf("working directory and image: index from %q, want %q", got, want)
 	}
 	if got := ScorecardDir("missing"); got != "missing" {
@@ -162,7 +162,7 @@ func TestDefaultLookupsShareOneOrder(t *testing.T) {
 	if got := ScorecardDir(""); got != filepath.Join(image, "scorecards") {
 		t.Errorf("image only: scorecards from %q", got)
 	}
-	if got := PluginIndexPath(); got != filepath.Join(image, "plugins", "index.yaml") {
+	if got := PluginIndexPath(""); got != filepath.Join(image, "plugins", "index.yaml") {
 		t.Errorf("image only: index from %q", got)
 	}
 }

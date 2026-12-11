@@ -50,8 +50,8 @@ func main() {
 	flag.Var(&policyKeys, "policy-key", "public key PEM trusted to sign the policy bundle (repeatable)")
 	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "render a policy bundle without a verified signature (the guard needs the same flag and reports coverage gap CG-POS-027)")
 	plugins := flag.String("plugins", "", "the guards' plugins file: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins)")
-	pluginIndex := flag.String("plugin-index", wiring.PluginIndexPath(), "plugin index with the ids each plugin covers (default: plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml)")
-	scorecards := flag.String("scorecards", wiring.ScorecardDir(""), "directory of Bench scorecards the policy review rates detectors with (default: $CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards)")
+	pluginIndex := flag.String("plugin-index", "", "plugin index with the ids each plugin covers (default "+wiring.PluginIndexDefault+")")
+	scorecards := flag.String("scorecards", "", "directory of Bench scorecards the policy review rates detectors with (default "+wiring.ScorecardDirDefault+")")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -125,7 +125,7 @@ func main() {
 			Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 			// Coverage gaps and weak settings of the policy objects, rated
 			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
-			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: *pluginIndex, Scorecards: *scorecards}, PolicyNamespaces: nss,
+			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex), Scorecards: wiring.ScorecardDir(*scorecards)}, PolicyNamespaces: nss,
 			ReviewFailed: k8s.PolicyReviewFailed(ctrlmetrics.Registry)}))
 	}
 	for _, r := range extraReconcilers {
