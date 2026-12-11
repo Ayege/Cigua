@@ -230,6 +230,7 @@ export interface MessageRequest {
   /** The request path of the message, used to detect its format. */
   path?: string;
   peer?: string;
+  /** The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on its own too. */
   route?: string;
   /** Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above). */
   session?: string;

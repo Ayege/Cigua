@@ -331,3 +331,37 @@ func TestScanAPIRefusesAnUnknownProtocol(t *testing.T) {
 		}
 	}
 }
+
+// B365: a reply scanned without its request is read as the route's
+// JSON-RPC protocol when the route carries only one, as the guard reads a
+// request on it (B60): on an A2A route a JSON-RPC reply is A2A, not MCP.
+func TestScanMessageReplyTakesTheRouteProtocol(t *testing.T) {
+	reply := `{"jsonrpc":"2.0","id":1,"result":{"kind":"message","role":"agent","messageId":"m1","parts":[{"kind":"text","text":"an attack"}]}}`
+	for _, c := range []struct {
+		name   string
+		protos []domain.Protocol
+		want   guard.Format
+	}{
+		{"A2A route", []domain.Protocol{domain.ProtocolA2A}, guard.FormatA2A},
+		{"MCP route", []domain.Protocol{domain.ProtocolMCP}, guard.FormatMCP},
+		{"no protocol", nil, guard.FormatMCP}, // the body and path decide
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var seen map[string]string
+			eng := newScanEngine(&seen)
+			eng.Protocols = func(string) []domain.Protocol { return c.protos }
+			srv := serve(t, eng)
+			body, _ := json.Marshal(map[string]any{"path": "/rpc", "route": "agents", "direction": "response", "body": reply})
+			resp, err := http.Post(srv.URL+"/v1/scan/message", "application/json", bytes.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out map[string]any
+			_ = json.NewDecoder(resp.Body).Decode(&out)
+			_ = resp.Body.Close()
+			if out["format"] != string(c.want) || seen["format"] != string(c.want) {
+				t.Fatalf("reply read as %v (inspected as %q), want %s", out["format"], seen["format"], c.want)
+			}
+		})
+	}
+}
