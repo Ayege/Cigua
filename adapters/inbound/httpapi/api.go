@@ -259,6 +259,11 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "content must be the parts joined by two newlines"})
 		return
 	}
+	// Every detector call carries the attributes (B522).
+	if n := attributeBytes(in.Attributes); n > app.AttributeBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("attributes of %d bytes, names and values; at most %d", n, app.AttributeBytes)})
+		return
+	}
 	if in.Direction == "" {
 		in.Direction = string(domain.DirectionPrompt)
 	}
@@ -475,6 +480,15 @@ func (a *API) session(w http.ResponseWriter, r *http.Request, agent string, in a
 		return app.Session{}, false
 	}
 	return s, true
+}
+
+// attributeBytes is the size of attrs, names and values.
+func attributeBytes(attrs map[string]string) int {
+	n := 0
+	for k, v := range attrs {
+		n += len(k) + len(v)
+	}
+	return n
 }
 
 // setAttr sets an attribute, or removes it for an empty value.

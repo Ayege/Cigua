@@ -437,6 +437,33 @@ in Regions with 50 a 64 KiB head of ASCII still fails, as the whole
 context did. Tests: `TestGroundingIsCappedPerCall`,
 `test_receives_the_largest_request_the_guard_sends`.
 
+## Amendment (2026-12-11): attributes sent to detectors (B522)
+
+The attributes went whole with every window as the grounding did before
+B508, and nothing bounded a value a client chose: a model name in a
+request, a tool name, or any of the Scan API's `attributes`. A model name
+of 10 MiB could make every Python detector refuse every call on a
+one-window prompt (gRPC receive limit), so the prompt fell under the
+route's failure mode, open for chat, and passed with only a flag.
+
+Decision: a detector call carries each attribute value as at most its
+first `AttributeBytes` (128 KiB, two windows), cut on a UTF-8 boundary
+(`capAttributes` in `detectWindowed`, beside `capGrounding`). Only the
+detector calls get the cut values: the runtime decision, the findings and
+the decision record keep the whole attributes. The Scan API refuses
+`attributes` whose names and values pass 128 KiB together with 400, so a
+caller cannot pass the cap with many short values. Two windows hold a
+profile's topic list at the CRD's limits (256 topics of 256 bytes); only
+the render allowlist (256 hosts of 512 bytes) can pass it, and a cut
+allowlist trusts fewer hosts, so the exfiltration check flags more.
+Dropping a long value was rejected: dropping the profile's topics would
+turn its topic rails off. Refusing the content was rejected: a cut model
+name does not change what a detector finds in the content, which is still
+inspected. No `attributes_truncated` attribute is set: the detectors read
+short values (a role, a tool name, the topics, the report floor), which
+the cap leaves whole. Tests: `TestAttributesAreCappedPerCall`,
+`TestScanAPIRefusesOversizedAttributes`.
+
 ## Amendment (2026-12-11): UTF-16 and UTF-32 requests (B361)
 
 A request body in UTF-16 or UTF-32 that does not start with `{` or `[` in

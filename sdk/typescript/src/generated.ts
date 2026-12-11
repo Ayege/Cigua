@@ -315,7 +315,7 @@ export interface Removed {
 export interface ScanRequest {
   /** The text to inspect. */
   content: string;
-  /** Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. */
+  /** Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them. */
   attributes?: Record<string, string>;
   /** Default PROMPT. Any other value than the four is refused with 400. */
   direction?: Direction;
