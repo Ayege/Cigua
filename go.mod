@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/envoyproxy/go-control-plane/envoy v1.40.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
 	github.com/open-policy-agent/opa v1.23.0
