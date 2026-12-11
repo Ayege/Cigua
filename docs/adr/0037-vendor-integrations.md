@@ -248,3 +248,17 @@ parameter has no default.
   (`io.deis.oras.content.unpack`) are unpacked. zstd and encrypted layers
   are refused: the standard library has no zstd decoder, and a compressed
   layer stored as it is would pass a scan without being read.
+- **Docker credential helpers** are run as Docker runs them
+  (`docker-credential-NAME get`, server URL on stdin), without a shell and
+  with a timeout, from the docker config file Cigua already read
+  (`credHelpers`, then `credsStore`, then `auths`). A configured helper that
+  cannot answer is an error, as a missing auth file already was (T265).
+- **HTTPS proxies** are honoured (`HTTPS_PROXY`, `NO_PROXY`, parsed with
+  `golang.org/x/net/http/httpproxy`, the code net/http uses; `golang.org/x/`
+  is already Tier G, so the module moved from indirect to direct). The
+  dialer's address check cannot see the address the proxy connects to, so
+  each proxied request is checked first against the client's own DNS answer,
+  and the proxy's address is trusted like a host the operator typed. This
+  replaces the earlier "no proxy" rule, which made the fetcher unusable on
+  networks where only a proxy reaches the internet; the residual (the proxy
+  resolves again) is T265.

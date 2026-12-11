@@ -71,6 +71,11 @@ func registryConfig(getenv func(string) string) (registries.Config, error) {
 		}
 		cfg.Limits.TotalTimeout = d
 	}
+	proxy, err := registries.ProxyFromEnv(getenv)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Proxy = proxy
 	if v := getenv(envFetchPrivate); v != "" {
 		allow, err := strconv.ParseBool(v)
 		if err != nil {

@@ -285,10 +285,10 @@ func TestOCIStatusAuthAndCredentials(t *testing.T) {
 	// Environment credentials are for the registry the user typed, never for
 	// one that another registry's reply pointed to.
 	o := &OCI{UserEnv: "U", PasswordEnv: "P", Getenv: env("U", "u", "P", secretToken)}
-	if c, err := o.cred("evil.example", true); err != nil || c.user != "" {
+	if c, err := o.cred(context.Background(), "evil.example", true); err != nil || c.user != "" {
 		t.Errorf("environment credentials offered to an untrusted registry: %+v %v", c, err)
 	}
-	if c, _ := o.cred("registry.example", false); c.user != "u" {
+	if c, _ := o.cred(context.Background(), "registry.example", false); c.user != "u" {
 		t.Errorf("environment credentials not used for a typed reference: %+v", c)
 	}
 	// A configured auth file that is missing is an error, not anonymous access.
