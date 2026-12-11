@@ -195,6 +195,55 @@ spec:
                 spec:
                   query: "histogram_quantile(0.95, sum by (le, decision) (rate(cigua_approval_wait_seconds_bucket[1h])))"
                   seriesNameFormat: "p95 {{decision}}"
+    scoreMean:
+      kind: Panel
+      spec:
+        display:
+          name: Mean detector score by id and route (1h)
+        plugin:
+          kind: TimeSeriesChart
+          spec:
+            legend: {position: bottom, mode: list}
+            yAxis:
+              format: {unit: decimal}
+              min: 0
+              max: 1
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "sum by (detection_id, route) (rate(cigua_detection_score_sum[1h])) / sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))"
+                  seriesNameFormat: "{{detection_id}} {{route}}"
+    scoreQuantiles:
+      kind: Panel
+      spec:
+        display:
+          name: Detector score p50 / p90 by id (1h)
+        plugin:
+          kind: TimeSeriesChart
+          spec:
+            legend: {position: bottom, mode: list}
+            yAxis:
+              format: {unit: decimal}
+              min: 0
+              max: 1
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "histogram_quantile(0.5, sum by (le, detection_id) (rate(cigua_detection_score_bucket[1h])))"
+                  seriesNameFormat: "p50 {{detection_id}}"
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: "histogram_quantile(0.9, sum by (le, detection_id) (rate(cigua_detection_score_bucket[1h])))"
+                  seriesNameFormat: "p90 {{detection_id}}"
   layouts:
     - kind: Grid
       spec:
@@ -208,3 +257,5 @@ spec:
         - {x: 0, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/flowHitRate"}}
         - {x: 8, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/approvalsPerSession"}}
         - {x: 16, y: 24, width: 8, height: 8, content: {"$ref": "#/spec/panels/approvalWait"}}
+        - {x: 0, y: 32, width: 12, height: 8, content: {"$ref": "#/spec/panels/scoreMean"}}
+        - {x: 12, y: 32, width: 12, height: 8, content: {"$ref": "#/spec/panels/scoreQuantiles"}}

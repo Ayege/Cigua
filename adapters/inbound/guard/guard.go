@@ -661,6 +661,11 @@ func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction
 	for _, f := range v.Findings {
 		e.Metrics.Detections.WithLabelValues(string(f.DetectionID), string(d)).Inc()
 	}
+	var cat *domain.Catalog
+	if e.Inspect != nil {
+		cat = e.Inspect.Catalog
+	}
+	e.Metrics.observeScores(cat, route, v.Detections)
 	for _, n := range v.FailedDetectors {
 		e.Metrics.FailedCalls.WithLabelValues(n).Inc()
 	}

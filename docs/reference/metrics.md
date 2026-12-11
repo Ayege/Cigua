@@ -14,6 +14,7 @@ Generated from the metric definitions in the Go code (`prometheus.New*` calls un
 | `cigua_broker_mint_seconds` | histogram |  | Time to answer a credential request. | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |
 | `cigua_broker_mints_total` | counter | `result`, `audience` | Credential requests by result (issued, denied, rate\_limited, error). | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |
 | `cigua_decision_publish_errors_total` | counter |  | Decision events that could not be published (the decision stood; its record was lost). | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_detection_score` | histogram | `detection_id`, `route` | Scores detectors reported, fired or not, by catalog id and route (both bounded; the rest is other); a shift is score drift. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_detections_total` | counter | `detection_id`, `direction` | Fired detections by catalog id. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_detector_failures_total` | counter | `detector` | Detector failures and timeouts. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_flow_checks_total` | counter | `mode`, `outcome` | Tool calls decided, by flow mode and whether the flow rule hit (hit, clear); hits over all is the flow-control hit rate. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |

@@ -3,8 +3,9 @@
 `cigua-dashboard.yaml` is the Cigua guard dashboard as a
 [Perses](https://perses.dev) `Dashboard` resource: verdicts by action, fired
 detections by id, inspection latency p95, detector failures, LLM tokens per
-second, LLM cost per hour, the flow-control hit rate, approvals per session
-and how long approvals wait for a human.
+second, LLM cost per hour, the flow-control hit rate, approvals per session,
+how long approvals wait for a human, and the detector scores (mean per id
+and route, p50 and p90 per id) that show score drift.
 
 **This is an example, not a supported component.** Perses is a CNCF Sandbox
 project, and Cigua ships only Graduated or Incubating projects in its chart

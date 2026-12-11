@@ -524,8 +524,23 @@ broker:
 networkPolicies:
   enabled: true
 
+# PrometheusRule (Prometheus Operator CRD) with the guard's alerts:
+# block-rate spikes, detector failures, goal-hijack detections and score
+# drift.
 prometheusRule:
   enabled: false
+  # Score drift (B280): records the mean score detectors report per
+  # detection id and route over 1h (detection_id_route:cigua_detection_score:mean1h)
+  # and fires CiguaDetectionScoreDrift when it moves more than maxShift from
+  # its 7-day average, with at least minScores scores in the hour, for `for`.
+  # A model, plugin or traffic change moves recall and false positives
+  # before the verdict counts show it; re-run the Bench check and the
+  # threshold sweep (`cigua bench run --sweep`) when it fires.
+  scoreDrift:
+    enabled: true
+    maxShift: 0.1    # largest move of the 1h mean from the 7-day mean (scores are 0..1)
+    minScores: 50    # scores an id needs on a route in the hour before it can alert
+    for: 30m
 
 # Built-in web console (ADR-0025): coverage, approvals, agents, inventory,
 # red teaming, detectors. Read-only Kubernetes access; its only action is

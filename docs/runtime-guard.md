@@ -533,6 +533,19 @@ later in the stream ends it with an error event (B396).
   outside `A-Za-z0-9._-:/@+` are shown as `_`. After 256 distinct names in
   one process, further names are counted as `other`; a model priced in the
   GatewayPolicy keeps its name.
+- Score drift (B280): `cigua_detection_score{detection_id,route}` is a
+  histogram of every score a detector reports, fired or not (buckets 0.1
+  to 0.99). Most detectors report only above a floor (ml-detectors from
+  0.5, `CIGUA_REPORT_FLOOR`), so it shows the reported tail, and its rate is
+  the report rate. A model, plugin or traffic change moves it before the
+  verdict counts move. An id outside the catalog is `other`; the route is
+  capped like the verdict metric's and, after 32 distinct routes in one
+  process (`MaxScoreRoutes`), counted as `other`, because every value is a
+  histogram per id. Each streaming window pass counts, as it does for
+  `cigua_detections_total`. The chart's PrometheusRule alerts on a shift
+  (`CiguaDetectionScoreDrift`, [operations](operations.md#slos-and-alerts)),
+  and the Grafana dashboard charts the mean per id and route and the p50
+  and p90 per id.
 - Request values in records (B174): the model, agent, session, peer, route,
   request id, tool and server names a request carries, and the token issuer,
   key id, algorithm and audience in an MCP authorization refusal, are capped
