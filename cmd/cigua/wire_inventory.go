@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -137,12 +138,13 @@ func localDiscoverer(env *cli.Env, pol ports.PolicyDecider, paths []string, trus
 
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "inventory")
-	format := fs.String("format", "table", "output format: table|json|bom (CycloneDX 1.7 AI-BOM, as cigua bom)")
+	formats := []string{"table", "json", "bom"}
+	format := fs.String("format", "table", "output format: "+strings.Join(formats, "|")+" (CycloneDX 1.7 AI-BOM, as cigua bom)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	if !slices.Contains([]string{"table", "json", "bom"}, *format) {
-		fmt.Fprintf(env.Err, "unknown format %q (table|json|bom)\n", *format)
+	if !slices.Contains(formats, *format) {
+		fmt.Fprintf(env.Err, "unknown format %q (%s)\n", *format, strings.Join(formats, "|"))
 		return 2
 	}
 	return writeInventory(ctx, env, f, *format)
@@ -203,7 +205,7 @@ func keyProps(a domain.Asset) string {
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "posture")
 	format := fs.String("format", "table", "output format: table|json|ocsf|sarif")
-	failOn := fs.String("fail-on", "", "exit 1 when a posture finding is at or above this severity: info|low|medium|high|critical")
+	failOn := fs.String("fail-on", "", "exit 1 when a posture finding is at or above this `SEVERITY`: info|low|medium|high|critical")
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2

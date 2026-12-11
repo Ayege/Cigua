@@ -741,7 +741,7 @@ evaluate AI posture rules over the inventory; PolicyReports
 |---|---|---|
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
-| `-fail-on string` |  | exit 1 when a posture finding is at or above this severity: info\|low\|medium\|high\|critical |
+| `-fail-on SEVERITY` |  | exit 1 when a posture finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
 | `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
