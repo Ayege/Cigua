@@ -95,8 +95,8 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 	dets := g.Detectors.(*pluginrt.GRPCDetectors)
 	clock := &skewClock{}
 	dets.SetClock(clock)
-	for deadline := time.Now().Add(15 * time.Second); !dets.Ready() && time.Now().Before(deadline); {
-		time.Sleep(100 * time.Millisecond)
+	if err := g.WaitReady(context.Background(), 15*time.Second); err != nil {
+		t.Fatal(err)
 	}
 	prof := g.Engine.Profile("")
 	// Every failing inspection must end within this bound (the 200 ms
@@ -187,3 +187,35 @@ type skewClock struct{ skew atomic.Int64 }
 
 func (c *skewClock) Now() time.Time       { return time.Now().Add(time.Duration(c.skew.Load())) }
 func (c *skewClock) skip(d time.Duration) { c.skew.Add(int64(d)) }
+
+// B393: WaitReady waits for every detector plugin to describe itself, and
+// names the ones that did not within the time given. The guard's built-in
+// detectors are ready from the start and do not hold it up.
+func TestGuardWaitReadyNamesTheWaitingPlugins(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close() // nothing listens there
+	plugins := filepath.Join(t.TempDir(), "plugins.yaml")
+	_ = os.WriteFile(plugins, []byte("plugins:\n  - {name: absent, kind: Detector, endpoint: \""+addr+"\"}\n"), 0o600)
+	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: plugins})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	start := time.Now()
+	err = g.WaitReady(context.Background(), 200*time.Millisecond)
+	if err == nil || err.Error() != "detector plugins not ready after 200ms: absent" || time.Since(start) > 5*time.Second {
+		t.Fatalf("err = %v after %s", err, time.Since(start))
+	}
+	none, err := BuildGuard(context.Background(), GuardOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer none.Close()
+	if err := none.WaitReady(context.Background(), time.Millisecond); err != nil {
+		t.Fatalf("no plugins: %v", err)
+	}
+}

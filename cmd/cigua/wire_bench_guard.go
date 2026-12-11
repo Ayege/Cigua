@@ -61,7 +61,9 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	// Detector plugins describe themselves in the background; wait until
 	// every one is ready so the first samples are not scored against a guard
 	// with missing detectors.
-	waitReady(ctx, g)
+	if err := g.WaitReady(ctx, 10*time.Second); err != nil {
+		cli.Warn(env, err.Error()+": samples for their detections score as if they found nothing")
+	}
 	actions := make([]domain.Action, len(raw.Samples))
 	eval := func(ctx context.Context, i int) (domain.Action, error) {
 		a, err := replay(ctx, g.Engine, raw.Samples[i])
@@ -87,23 +89,6 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	return 0
-}
-
-// waitReady waits up to 10 s for every detector plugin to describe itself.
-func waitReady(ctx context.Context, g *wiring.Guard) {
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && ctx.Err() == nil {
-		ready := true
-		for _, ref := range g.Detectors.Detectors() {
-			if len(ref.Detections) == 0 {
-				ready = false
-			}
-		}
-		if ready {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 // replay sends one sample through the engine the way ext_proc does.
