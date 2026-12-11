@@ -19,6 +19,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   CSV/JSON downloads on every list; ADR-0025,
   ADR-0033).
 - `outbound/`: plugin runtime, opa, knative, otel, cosign, k8s, oci,
+  inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
+  Custodian output; and `AIAssets`, the `ports.AssetStore` the operator's
+  inventory loop keeps the AIAsset resources through, B214),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037),

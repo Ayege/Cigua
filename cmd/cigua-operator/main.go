@@ -120,8 +120,9 @@ func main() {
 		must(err)
 		cat := catalog.Default()
 		must(mgr.Add(&k8s.InventoryLoop{Client: mgr.GetClient(), Interval: *invEvery, Fallback: *ns, Unpublished: k8s.UnpublishedFindings(ctrlmetrics.Registry),
-			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}}},
-			Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
+			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}},
+				Store: &inventory.AIAssets{Client: mgr.GetClient(), Namespace: *ns}},
+			Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 			// Coverage gaps and weak settings of the policy objects, rated
 			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
 			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: *pluginIndex, Scorecards: *scorecards}, PolicyNamespaces: nss}))

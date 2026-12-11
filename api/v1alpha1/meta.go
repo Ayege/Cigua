@@ -6,3 +6,10 @@ import (
 )
 
 func metav1AddToGroupVersion(s *runtime.Scheme) { metav1.AddToGroupVersion(s, GroupVersion) }
+
+// ManagedByLabelKey marks the resources the operator writes (AIAssets and
+// the ConfigMaps it renders), with ManagedByValue.
+const (
+	ManagedByLabelKey = "app.kubernetes.io/managed-by"
+	ManagedByValue    = "cigua"
+)

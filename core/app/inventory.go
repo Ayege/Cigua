@@ -17,8 +17,10 @@ const RulePosture = "cigua/posture/decision"
 // DiscoverAssets runs inventory sources and stores the merged inventory.
 type DiscoverAssets struct {
 	Sources []ports.InventorySource
-	Store   ports.AssetStore
-	Clock   ports.Clock
+	// Store, when set, keeps the inventory, and the report lists the assets
+	// as stored (B214).
+	Store ports.AssetStore
+	Clock ports.Clock
 }
 
 // DiscoveryReport lists assets and per-source errors.
@@ -55,11 +57,14 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 		}
 	}
 	sort.Slice(rep.Assets, func(i, j int) bool { return rep.Assets[i].ID < rep.Assets[j].ID })
-	if uc.Store != nil {
-		if err := uc.Store.Put(ctx, rep.Assets...); err != nil {
-			return rep, err
-		}
+	if uc.Store == nil {
+		return rep, nil
 	}
+	stored, err := uc.Store.Replace(ctx, rep.Assets)
+	if err != nil {
+		return rep, err
+	}
+	rep.Assets = stored
 	return rep, nil
 }
 

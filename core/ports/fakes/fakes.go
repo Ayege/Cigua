@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,26 +106,35 @@ func (p *Publisher) Publish(_ context.Context, fs ...domain.Finding) error {
 	return nil
 }
 
-// Assets is an in-memory AssetStore.
+// Assets is an in-memory AssetStore. Replace returns Err, when set, and
+// stores nothing.
 type Assets struct {
+	Err  error
 	mu   sync.Mutex
 	byID map[string]domain.Asset
 }
 
-func (a *Assets) Put(_ context.Context, as ...domain.Asset) error {
+func (a *Assets) Replace(_ context.Context, as []domain.Asset) ([]domain.Asset, error) {
+	if a.Err != nil {
+		return nil, a.Err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.byID = make(map[string]domain.Asset, len(as))
 	for _, x := range as {
-		put(&a.byID, x.ID, x)
+		a.byID[x.ID] = x
 	}
-	return nil
+	return slices.Clone(as), nil
 }
 
+// List returns the stored assets, sorted by id.
 func (a *Assets) List(context.Context) ([]domain.Asset, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return sortedValues(a.byID, func(x domain.Asset) string { return x.ID }), nil
 }
+
+var _ ports.AssetStore = (*Assets)(nil)
 
 // put sets (*m)[k] = v, making the map on first use.
 func put[V any](m *map[string]V, k string, v V) {

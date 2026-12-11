@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/ayege/cigua/adapters/outbound/attest"
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -174,7 +175,7 @@ func TestPolicyBundleAllowUnsigned(t *testing.T) {
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "cigua-system", Name: "cigua-guard-policy"}, out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Data["bundle.rego"] != bundleRule("dev") || out.Labels[ManagedByLabelKey] != "cigua" {
+	if out.Data["bundle.rego"] != bundleRule("dev") || out.Labels[v1alpha1.ManagedByLabelKey] != "cigua" {
 		t.Fatalf("rendered %+v", out)
 	}
 	if e := ev.about("my-policy"); len(e) != 1 || !strings.Contains(e[0], "unsigned (no bundle.dsse; --allow-unsigned-policy)") {

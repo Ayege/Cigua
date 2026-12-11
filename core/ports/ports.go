@@ -103,10 +103,15 @@ type FindingPublisher interface {
 	Publish(ctx context.Context, findings ...domain.Finding) error
 }
 
-// AssetStore persists discovered assets.
+// AssetStore keeps the discovered inventory; in the cluster, the operator's
+// AIAsset resources (B214).
 type AssetStore interface {
-	Put(ctx context.Context, assets ...domain.Asset) error
-	List(ctx context.Context) ([]domain.Asset, error)
+	// Replace makes assets the stored inventory: it adds or updates each one
+	// and removes the stored assets that are not among them. It returns the
+	// assets as stored, in the same order, with what people record on a
+	// stored asset (its register) merged into the properties, so posture
+	// sees it (CG-POS-017).
+	Replace(ctx context.Context, assets []domain.Asset) ([]domain.Asset, error)
 }
 
 // InventorySource discovers assets (Kubernetes, cloud, filesystem, traffic).

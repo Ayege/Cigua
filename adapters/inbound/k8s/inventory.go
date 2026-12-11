@@ -2,21 +2,17 @@ package k8s
 
 import (
 	"context"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/ayege/cigua/adapters/present/policyreport"
-	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -33,14 +29,15 @@ import (
 // +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
 
 // InventoryLoop periodically discovers AI assets in the cluster, mirrors them
-// as AIAsset resources and publishes posture findings as PolicyReports, with
-// the coverage gaps and weak settings of the policy objects (Policies).
+// as AIAsset resources (through Discover's store, inventory.AIAssets) and
+// publishes posture findings as PolicyReports, with the coverage gaps and
+// weak settings of the policy objects (Policies).
 type InventoryLoop struct {
 	Client   client.Client
 	Discover *app.DiscoverAssets
 	Posture  *app.EvaluatePosture
 	Interval time.Duration
-	Fallback string // namespace for assets without one (cigua-system)
+	Fallback string // policy namespace when PolicyNamespaces is empty (cigua-system)
 	// Unpublished, when set, is the number of findings the last run could
 	// not publish because the API server serves no PolicyReport kind
 	// (UnpublishedFindings).
@@ -86,66 +83,13 @@ func (l *InventoryLoop) Start(ctx context.Context) error {
 // NeedLeaderElection implements manager.LeaderElectionRunnable.
 func (l *InventoryLoop) NeedLeaderElection() bool { return true }
 
-var nameRe = regexp.MustCompile(`[^a-z0-9-]+`)
-
-func assetName(a domain.Asset) string {
-	n := nameRe.ReplaceAllString(strings.ToLower(string(a.Kind)+"-"+a.Name), "-")
-	n = strings.Trim(n, "-")
-	if len(n) > 50 {
-		n = n[:50]
-	}
-	return strings.Trim(n, "-") + "-" + a.ID[len(a.ID)-6:]
-}
-
-// RunOnce performs one discovery + posture cycle.
+// RunOnce performs one discovery + posture cycle. Discover keeps the
+// inventory through its store (the AIAssets, B214) and returns the assets
+// with their register.
 func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	rep, err := l.Discover.Discover(ctx)
 	if err != nil {
 		return err
-	}
-	keep := map[string]bool{}
-	for i, a := range rep.Assets {
-		ns := a.Properties["namespace"]
-		if ns == "" {
-			ns = l.Fallback
-		}
-		obj := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: assetName(a), Namespace: ns,
-			Labels: map[string]string{ManagedByLabelKey: ManagedByValue, "cigua.dev/asset-kind": string(a.Kind)}},
-			Spec: v1alpha1.AIAssetSpec{Kind: string(a.Kind), Name: a.Name, Location: a.Location, Digest: a.Digest, Source: a.Source, Properties: a.Properties}}
-		keep[ns+"/"+obj.Name] = true
-		var cur v1alpha1.AIAsset
-		err := l.Client.Get(ctx, client.ObjectKeyFromObject(obj), &cur)
-		switch {
-		case apierrors.IsNotFound(err):
-			if err := l.Client.Create(ctx, obj); err != nil {
-				return err
-			}
-		case err != nil:
-			return err
-		default:
-			// The register (owner, risk tier, approval) is written by people,
-			// not discovered: keep it, and let posture (CG-POS-017) see it.
-			reg := cur.Spec.Register
-			cur.Spec, cur.Labels = obj.Spec, obj.Labels
-			cur.Spec.Register = reg
-			rep.Assets[i].Properties = v1alpha1.MergeRegister(a.Properties, reg)
-			if err := l.Client.Update(ctx, &cur); err != nil {
-				return err
-			}
-		}
-	}
-	// Remove assets that disappeared.
-	var all v1alpha1.AIAssetList
-	if err := l.Client.List(ctx, &all, client.MatchingLabels{ManagedByLabelKey: ManagedByValue}); err != nil {
-		return err
-	}
-	for i := range all.Items {
-		a := &all.Items[i]
-		if !keep[a.Namespace+"/"+a.Name] {
-			if err := l.Client.Delete(ctx, a); err != nil && !apierrors.IsNotFound(err) {
-				return err
-			}
-		}
 	}
 	fs, err := l.Posture.Evaluate(ctx, rep.Assets)
 	if err != nil {

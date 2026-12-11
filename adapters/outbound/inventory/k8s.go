@@ -1,6 +1,7 @@
 // Package inventory implements InventorySources for AI-SPM: Kubernetes,
 // filesystem, zero-code traffic (OTLP spans from OBI / OTel Collector) and
-// cloud resources (Cloud Custodian output).
+// cloud resources (Cloud Custodian output). AIAssets is the AssetStore that
+// keeps the inventory as AIAsset resources.
 package inventory
 
 import (
@@ -164,7 +165,7 @@ func (k *Kubernetes) inScope(ns string) bool {
 
 func classify(w workload, img string) (domain.AssetKind, string) {
 	for _, l := range []map[string]string{w.labels, w.podLabels} {
-		if v := l["cigua.dev/asset-kind"]; v != "" {
+		if v := l[labelAssetKind]; v != "" {
 			return domain.AssetKind(v), "labeled"
 		}
 		if l["cigua.dev/agent"] == "true" {
