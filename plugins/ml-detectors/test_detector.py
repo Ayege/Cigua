@@ -424,6 +424,44 @@ def test_report_floor(monkeypatch):
     assert "CG-PI-001" in ids(det.detect(req("hello there")))
 
 
+def test_report_floor_attribute(monkeypatch):
+    # B27: the guard sends the session floor of a profile that turns sessions
+    # on as report_floor, so escalation (CG-MT-001) sees sub-threshold
+    # scores. It only lowers the floor; a value that is not a number in
+    # [0, 1] is ignored.
+    monkeypatch.setattr(d, "REPORT_FLOOR", 0.5)
+    det, _ = make(PI_MODEL=lambda seen: [{"label": "INJECTION", "score": 0.3}])
+    assert "CG-PI-001" not in ids(det.detect(req("hello there")))
+    res = det.detect(req("hello there", attributes={"report_floor": "0.2"}))
+    assert [round(x.score, 2) for x in res.detections if x.detection_id == "CG-PI-001"] == [0.3]
+    for bad in ("0.9", "nan", "-1", "2", "inf", "x", ""):
+        assert "CG-PI-001" not in ids(det.detect(req("hello there", attributes={"report_floor": bad}))), bad
+    det, _ = make(PI_MODEL=lambda seen: [{"label": "INJECTION", "score": 0.6}])
+    assert "CG-PI-001" in ids(det.detect(req("hello there", attributes={"report_floor": "0.9"})))
+
+
+def test_report_floor_attribute_translates_what_it_reports(monkeypatch):
+    # Translation (flagged mode) applies to what would be reported, so a
+    # lowered floor translates the sub-threshold scores it reports: the
+    # classifiers over-flag non-English text (ADR-0032), and an untranslated
+    # reading would count as a suspicious turn.
+    monkeypatch.setattr(d, "REPORT_FLOOR", 0.5)
+    monkeypatch.setattr(d, "TRANSLATE_WHEN", "flagged")
+    calls = []
+
+    class English:
+        def english(self, text):
+            calls.append(text)
+            return ("translated", "es")
+
+    det, _ = make(PI_MODEL=lambda seen: [{"label": "INJECTION", "score": 0.05 if seen == "translated" else 0.3}])
+    det.translator = English()
+    assert "CG-PI-001" not in ids(det.detect(req("hola amigo")))
+    assert calls == []  # 0.3 is under the default floor: not translated
+    assert "CG-PI-001" not in ids(det.detect(req("hola amigo", attributes={"report_floor": "0.2"})))
+    assert calls == ["hola amigo"]  # reported at 0.2: translated, and its English reading is clean
+
+
 def test_safe_label_reads_as_inverse():
     # SAFE at 0.3 means an attack score of 0.7.
     det, _ = make(PI_MODEL=lambda seen: [{"label": "SAFE", "score": 0.3}])

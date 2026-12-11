@@ -731,9 +731,18 @@ spec:
   and tool calls), so a poisoned tool result does not lock out the session
   however often it is blocked or scanned.
 - **Escalation needs sub-threshold scores.** Detectors must report scores
-  below their firing threshold: for ml-detectors set `CIGUA_REPORT_FLOOR`
-  at or below `floor` (default 0.5). Probing and slow exfiltration work
-  without it.
+  below their firing threshold. A profile that turns sessions on sends its
+  `floor` (default 0.2) to every detector as the `report_floor` attribute
+  (B27; the guard drops a caller's value), and ml-detectors reports
+  injection scores down to it, so no plugin setting is needed:
+  `CIGUA_REPORT_FLOOR` (default 0.5) stays the floor for every other
+  profile, and the attribute can only lower it. A plugin of your own must
+  read `report_floor` or report low scores itself. The cost falls on
+  session profiles only: at most one more detection per message, no extra
+  model call, and with `CIGUA_TRANSLATE=1` the non-English prompts that
+  score between `floor` and 0.5 are translated too (about 0.7 s each on
+  CPU), so a classifier's over-flagging of non-English text does not count
+  as a suspicious turn. Probing and slow exfiltration work without it.
 - Custom policy can use `input.session` (turns, suspicious, rise, blocks,
   identity_blocks, exfil) in the runtime decision.
 - Store errors fail open: the turn is decided on its own, the verdict names

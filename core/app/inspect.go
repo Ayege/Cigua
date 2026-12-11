@@ -364,7 +364,7 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 // checks) and the exfiltration allowlist (always the profile's, so a caller
 // can never allowlist its own exfiltration host).
 func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string]string {
-	out := make(map[string]string, len(attrs)+3)
+	out := make(map[string]string, len(attrs)+4)
 	for k, v := range attrs {
 		out[k] = v
 	}
@@ -377,6 +377,10 @@ func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string
 	delete(out, AttrAllowedRenderDomains)
 	if len(p.AllowedRenderDomains) > 0 {
 		out[AttrAllowedRenderDomains] = strings.Join(p.AllowedRenderDomains, ",")
+	}
+	delete(out, AttrReportFloor)
+	if p.Session.Enabled {
+		out[AttrReportFloor] = strconv.FormatFloat(p.Session.WithDefaults().Floor, 'f', -1, 64)
 	}
 	return out
 }

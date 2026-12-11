@@ -375,3 +375,34 @@ func TestSessionProviderReplies(t *testing.T) {
 		t.Fatalf("store error: %q %v", got, err)
 	}
 }
+
+// B27: escalation needs scores below the firing threshold, and ml-detectors
+// reports only scores at or above its report floor (0.5 by default). A
+// profile that turns sessions on sends its session floor to every detector
+// as report_floor, so the plugin reports what CG-MT-001 counts; a profile
+// without sessions sends none, and a caller cannot set it.
+func TestSessionProfileSendsItsReportFloor(t *testing.T) {
+	var seen []string
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{
+		"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			v, ok := c.Attributes[AttrReportFloor]
+			seen = append(seen, fmt.Sprintf("%s/%v", v, ok))
+			return ports.DetectResult{}, nil
+		}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+	uc := &InspectContent{Detectors: det, Policy: pol, Catalog: testCatalog(t), Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	off := domain.DefaultProfile()
+	on := off
+	on.Session.Enabled = true
+	tuned := on
+	tuned.Session.Floor = 0.35
+	for _, p := range []domain.Profile{off, on, tuned} {
+		c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("hello"), Attributes: map[string]string{AttrReportFloor: "0"}}
+		if _, err := uc.Inspect(context.Background(), p, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(seen, " "); got != "/false 0.2/true 0.35/true" {
+		t.Fatalf("report_floor seen by the detector = %q, want none, the default session floor, the profile's", got)
+	}
+}
