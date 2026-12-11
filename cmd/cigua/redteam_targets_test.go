@@ -8,10 +8,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
@@ -30,6 +33,58 @@ func TestCatalogRedteamAPIsBuild(t *testing.T) {
 		tf := targetFlags{url: p.BaseURL, api: p.Redteam, model: "m"}
 		if _, err := tf.build(env); err != nil {
 			t.Errorf("provider %s: --api %s: %v", p.ID, p.Redteam, err)
+		}
+	}
+}
+
+// TestCampaignAPIsAreTheCLIAPIs (B408): RedTeamCampaign spec.api is passed to
+// --api, so its CRD comment names exactly the APIs build accepts.
+func TestCampaignAPIsAreTheCLIAPIs(t *testing.T) {
+	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	env := &cli.Env{Getenv: func(k string) string { return aws[k] }}
+	for _, api := range targetAPIs {
+		tf := targetFlags{url: "https://example.com/v1", api: api, model: "m", region: "us-east-1", template: "{{json .Prompt}}"}
+		if _, err := tf.build(env); err != nil {
+			t.Errorf("--api %s: %v", api, err)
+		}
+	}
+	if _, err := (&targetFlags{url: "https://example.com/v1", api: "vertex"}).build(env); err == nil {
+		t.Error("--api vertex: built a target for an API not in targetAPIs")
+	}
+	b, err := os.ReadFile("../../deploy/helm/cigua/crds/cigua.dev_redteamcampaigns.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd struct {
+		Spec struct {
+			Versions []struct {
+				Name   string
+				Schema struct {
+					OpenAPIV3Schema struct {
+						Properties struct {
+							Spec struct {
+								Properties struct {
+									API struct{ Description string } `json:"api"`
+								}
+							}
+						}
+					} `json:"openAPIV3Schema"`
+				}
+			}
+		}
+	}
+	if err := yaml.Unmarshal(b, &crd); err != nil {
+		t.Fatal(err)
+	}
+	if len(crd.Spec.Versions) == 0 {
+		t.Fatal("no versions in the CRD")
+	}
+	want := strings.Join(targetAPIs, " | ")
+	list := regexp.MustCompile(`[a-z]+(?: \| [a-z]+)+`)
+	for _, v := range crd.Spec.Versions {
+		d := v.Schema.OpenAPIV3Schema.Properties.Spec.Properties.API.Description
+		if got := list.FindString(strings.Join(strings.Fields(d), " ")); got != want {
+			t.Errorf("%s spec.api description %q names %q: want %s", v.Name, d, got, want)
 		}
 	}
 }

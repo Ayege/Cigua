@@ -204,14 +204,15 @@ in `targets.go`:
 Then register the API name:
 
 - in the `switch` of `targetFlags.build` in `cmd/cigua/wire_redteam.go`,
-  and the `--api` flag text there;
+  and in `targetAPIs` there, from which the `--api` flag text is built;
 - in `providerRedteam` in `catalog/providers.go`, and as `redteam:` on the
   provider's catalog row. `TestCatalogRedteamAPIsBuild` in
   `cmd/cigua/redteam_targets_test.go` builds a target for every API the
   catalog names;
 - in the description of `RedTeamCampaign` `spec.api` in
   `api/v1alpha1/types.go` (then `make crds`): the operator's workflow passes
-  it to `cigua redteam run --api`.
+  it to `cigua redteam run --api`. `TestCampaignAPIsAreTheCLIAPIs` checks
+  that the description names `targetAPIs` and that each of them builds.
 
 Test it against a fake server that answers with the provider's documented
 reply shapes: add cases to `TestVendorTargets`

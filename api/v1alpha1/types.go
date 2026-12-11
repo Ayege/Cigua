@@ -487,7 +487,9 @@ type AgentPolicyList struct {
 // RedTeamCampaignSpec schedules a campaign.
 // +kubebuilder:validation:XValidation:rule="!has(self.baselineLibrary) || has(self.baseline)",message="baselineLibrary names the attack library of baseline: set baseline too"
 type RedTeamCampaignSpec struct {
-	// Target is an OpenAI-compatible URL or the name of a TargetAdapter plugin.
+	// Target is the target's base URL, or its full URL with api http
+	// (cigua redteam run --target). A campaign cannot name a TargetAdapter
+	// plugin yet.
 	// +kubebuilder:validation:MaxLength=2048
 	Target string `json:"target"`
 	// +kubebuilder:validation:MaxLength=256
@@ -528,7 +530,10 @@ type RedTeamCampaignSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(s, !(s in [401, 404, 405, 407, 408, 410, 429]))",message="refusalStatuses cannot list 401, 404, 405, 407, 408, 410 or 429: they mean the target is unusable or busy"
 	// +listType=set
 	RefusalStatuses []int `json:"refusalStatuses,omitempty"`
-	// API of the target: openai | responses | anthropic | http.
+	// API of the target: openai | responses | anthropic | azure | bedrock |
+	// gemini | cohere | http (cigua redteam run --api, catalog/providers.yaml).
+	// A campaign does not yet pass the AWS credentials bedrock signs with or
+	// the body template http sends, so those two fail when the run starts.
 	// +kubebuilder:default=openai
 	// +kubebuilder:validation:MaxLength=32
 	API string `json:"api,omitempty"`
