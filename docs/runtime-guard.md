@@ -520,13 +520,16 @@ in for each, the part, its redacted text or a withheld notice, checked
 together; `[]` when no part can be singled out. At most 256 parts are
 singled out (ADR-0072, B118).
 
-The local guard reports its decision in the `X-Cigua-Action` reply header:
-the stricter of the request and response actions, so a request that was
-flagged (a detector that failed open, an unresolved part) still reads `flag`
-when the reply is clean, or when `--no-response-inspection` is set. A windowed
-stream sends its headers before the reply is inspected: they read
-`windowed`, or the request's action when it was not `allow`, and a block
-later in the stream ends it with an error event (B396).
+The guard reports its decision in the `X-Cigua-Action` reply header, in
+ext_proc and local mode alike: the stricter of the request and response
+actions, so a request that was flagged (a detector that failed open, an
+unresolved part) still reads `flag` when the reply is clean, has no body, or
+is not inspected (`--no-response-inspection`). A windowed stream sends its
+headers before the reply is inspected: they read `windowed`, or the
+request's action when it was not `allow`, and a block later in the stream
+ends it with an error event (B396). The header is set on replies only. Until
+2026-12-11 ext_proc set it only on a block or a rewritten body, and a
+rewritten request carried it to the upstream (B466).
 
 ## Limits and metrics
 
