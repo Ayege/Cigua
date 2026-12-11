@@ -4,6 +4,34 @@ Things found missing or deferred while building, with enough context to pick
 them up. Add an item when something is deferred; remove it, or move it to
 the roadmap, when it is done. Started 2026-12-03.
 
+Triage on 2026-12-11 (238 open rows, each checked against the code; none was
+stale or an exact duplicate). 110 can be done with code, tests and docs
+alone; the rest need a cluster or Docker (35), Bench runs or model weights
+(35), an account, an upstream change or a person's decision (34), a release
+(6) or the console (15). Work them in themed batches, security and runtime
+first, each prompt naming its rows, files and tests:
+
+1. Guard request and reply path: B552, B553, B554, B522, B438, B435, B440.
+2. Flow control and URL parsing: B469, B470, B473, B374, B375.
+3. Package-runner readers and scanners: B415, B416, B417, B418, B419, B414,
+   B516, B379, B377, B376.
+4. Operator, quarantine, approvals and stores: B537, B342, B343, B344,
+   B350, B455, B454, B534.
+5. Session, grants and shared state: B505, B478, B480, B500, B348, B25,
+   B511.
+6. Detector selection, coverage and profile review: B488, B489, B490, B448,
+   B452, B504, B496, B140.
+7. Feedback, playbooks and findings: B494, B495, B503, B28, B486, B533,
+   B540, B530.
+8. Registries, broker and worker: B519, B372, B526, B544, B545, B546, B543,
+   B464.
+9. cloud-guardrails and plugins: B351, B353, B354, B355, B356, B357, B555,
+   B346.
+10. Tooling and CI rules: B556, B481, B539, B517, B518, B389, B463, B404,
+    B126, B369.
+11. Docs and test brittleness: B538, B349, B368, B412, B528, B292, B294,
+    B521.
+
 Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B15 route on `/v1/scan`, B16 Presidio masking, B18 `bench check --store`; B12, B17 and B20 narrowed. B23: the lifecycle follow-ups were committed.
 
 Closed on 2026-12-04 (Phase 11 completion): B29 query-string credentials are refused on credential routes; B31 OpenAPI spec and generated Go, TypeScript and Python clients. B30 and B33 narrowed.
@@ -198,7 +226,7 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B438 | The Scan API's envelope room is a fixed 1 MiB | A message heavy with JSON escapes (up to 6x) can pass the guard's inline limit but exceed MaxRequest plus 1 MiB at the Scan API | Size the room from the escaped length, or document it |
 | B439 | Windowed vendor streams have no real-Envoy e2e | `hack/e2e/streaming.sh` covers Chat only; STREAMED mode with `application/vnd.amazon.eventstream` and with Gemini CRLF SSE is untested against Envoy | Add Bedrock and Gemini cases to the e2e |
 | B440 | NDJSON streams stay buffered under windowed profiles | Ollama and Cohere v1 NDJSON streams give no early tokens | An NDJSON framer (line ends) in `streamFramer`, if needed |
-| B441 | One json.Decoder per stream event remains | B66 residual: kept for `UseNumber`, it is the remaining per-event allocation cost; `StreamWindowed` and `NewStream` also both work out the framer | Revisit when encoding/json/v2 leaves GOEXPERIMENT, and fold the framer choice into one call |
+| B441 | One json.Decoder per stream event remains | B66 residual: kept for `UseNumber`, it is the remaining per-event allocation cost (the framer choice was folded into `NewStream` on 2026-12-11) | Revisit when encoding/json/v2 leaves GOEXPERIMENT |
 | B442 | `hack/e2e/crd-rules.sh` has not run against the failureModes rules | B426's CEL rules were compiled and checked in process only, not on an API server (no Docker when they were added) | Run `phase3-admission.sh` on kind |
 | B443 | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
 | B446 | Three guide screenshots are out of date | `docs/assets/guides/01-coverage.png` shows 18 covered and 6 below target, CG-SQL-001 FPR 0.333 and no CG-POS-028 table, while guide 01 says 6 deterministic, 19 covered, 5 below target and 12 not covered; `07-overview.png` and `07-detectors.png` show 64 ids and 36 not measured, where the console now shows 67 and 39 | Re-render them with the guides' scripts |
@@ -531,7 +559,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B389 | Coverage floors leave regressions unnoticed | The adapters floor is 75% against a measured 88.0%, and the core gate counts `core/ports/fakes`, which moves the figure | Raise `COVER_ADAPTERS` to 87 and measure core with `-coverpkg` over core/app, core/domain and core/ports only |
 | B391 | The TypeScript client is untested on Deno, Bun and browsers | docs/compatibility.md lists them as untested | Add Deno and Bun smoke jobs if those runtimes matter to users |
 | B392 | The perf gate has about 2x headroom for the guard | The guard ratio rises under host load (13x to 22x at load averages of 42 to 54 on 10 CPUs, against a limit of 25x) | Watch the CI figures; if one flakes, raise `-rounds` first, then gate the guard on p50 |
-| B539 | Dependabot does not cover uv, pip or Docker | `sdk/python`, the asr, doc and ocr extractor plugins and `hack/eval/agentdojo` (uv), the `hack/docs/site` requirements, and the base images of the root Dockerfile and `hack/mockllm` get no update pull requests | Add uv, pip and docker entries and extend `TestDependabotCoversGoModulesAndNpmLockfiles` to `uv.lock`, `requirements*.txt` and Dockerfiles |
+| B539 | Dependabot does not cover uv, some pip directories or the root images | Dependabot has gomod, github-actions, npm, pip (garak-scanner, modelscan, picklescan, ml-detectors) and docker (`plugins/upstream-scanners`) entries; `sdk/python`, the asr, doc and ocr extractor plugins and `hack/eval/agentdojo` (uv), the `hack/docs/site` requirements, and the root Dockerfile and `hack/mockllm` base images get no update pull requests | Add uv, pip and docker entries for those and extend `TestDependabotCoversGoModulesAndNpmLockfiles` to `uv.lock`, `requirements*.txt` and Dockerfiles |
 | B540 | SARIF rule security-severity follows the catalog default, not the finding | Each result's level uses the finding's severity, but GitHub ranks by the rule's security-severity, so imported findings with their own severity (CG-EXT-001 from Kubescape or SARIF imports) all show the catalog default | Write security-severity on each result as well (results take precedence), or split rules by severity |
 | B541 | `cigua plugin verify` lines end in padding when a check has no detail | The `%-40s %s` format in `runPluginVerify` pads the name even when the detail is empty, the class of B394 | Pad only when there is a detail, with a test like `TestPolicyTestLinesHaveNoTrailingSpace` |
 | B542 | The policy-bundle mismatch error lists files unquoted and without a bound | Since B399 `cigua verify` quotes the differing model files and names at most eight of each kind; `VerifyPolicyDir` shares the diff but still prints every name unquoted into Kubernetes conditions | Quote and bound the names there too, updating the condition-text tests |
