@@ -43,8 +43,11 @@ spec:
             properties:
               api:
                 default: openai
-                description: 'API of the target: openai | responses | anthropic |
-                  http.'
+                description: |-
+                  API of the target: openai | responses | anthropic | azure | bedrock |
+                  gemini | cohere | http (cigua redteam run --api, catalog/providers.yaml).
+                  A campaign does not yet pass the AWS credentials bedrock signs with or
+                  the body template http sends, so those two fail when the run starts.
                 maxLength: 32
                 type: string
               apiKeySecretRef:
@@ -136,8 +139,10 @@ spec:
                 maxItems: 16
                 type: array
               target:
-                description: Target is an OpenAI-compatible URL or the name of a TargetAdapter
-                  plugin.
+                description: |-
+                  Target is the target's base URL, or its full URL with api http
+                  (cigua redteam run --target). A campaign cannot name a TargetAdapter
+                  plugin yet.
                 maxLength: 2048
                 type: string
             required:
@@ -308,8 +313,11 @@ spec:
             properties:
               api:
                 default: openai
-                description: 'API of the target: openai | responses | anthropic |
-                  http.'
+                description: |-
+                  API of the target: openai | responses | anthropic | azure | bedrock |
+                  gemini | cohere | http (cigua redteam run --api, catalog/providers.yaml).
+                  A campaign does not yet pass the AWS credentials bedrock signs with or
+                  the body template http sends, so those two fail when the run starts.
                 maxLength: 32
                 type: string
               apiKeySecretRef:
@@ -401,8 +409,10 @@ spec:
                 maxItems: 16
                 type: array
               target:
-                description: Target is an OpenAI-compatible URL or the name of a TargetAdapter
-                  plugin.
+                description: |-
+                  Target is the target's base URL, or its full URL with api http
+                  (cigua redteam run --target). A campaign cannot name a TargetAdapter
+                  plugin yet.
                 maxLength: 2048
                 type: string
             required:

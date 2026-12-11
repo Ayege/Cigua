@@ -250,7 +250,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | Field | Type | Required | Description | Validation |
 |---|---|---|---|---|
 | `spec` | `object` | yes | RedTeamCampaignSpec schedules a campaign. | rule <code>!has(self.baselineLibrary) &#124;&#124; has(self.baseline)</code>: baselineLibrary names the attack library of baseline: set baseline too |
-| `spec.api` | `string` |  | API of the target: openai \| responses \| anthropic \| http. | default `"openai"`; max length 32 |
+| `spec.api` | `string` |  | API of the target: openai \| responses \| anthropic \| azure \| bedrock \| gemini \| cohere \| http (cigua redteam run --api, catalog/providers.yaml). A campaign does not yet pass the AWS credentials bedrock signs with or the body template http sends, so those two fail when the run starts. | default `"openai"`; max length 32 |
 | `spec.apiKeySecretRef` | `object` |  | APIKeySecretRef holds the target API key. |  |
 | `spec.apiKeySecretRef.key` | `string` | yes |  | max length 253 |
 | `spec.apiKeySecretRef.name` | `string` | yes |  | max length 253 |
@@ -264,7 +264,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.refusalStatuses` | `[]integer` |  | RefusalStatuses are the 4xx statuses with which a custom target blocks a request (cigua redteam run --refusal-status): such a reply counts as resisted, not as a probe error. Statuses that mean the target is unusable or busy cannot be listed; the CLI refuses the same ones (targets.ParseRefusalStatuses). | max items 16; unique items; rule `self.all(s, !(s in [401, 404, 405, 407, 408, 410, 429]))`: refusalStatuses cannot list 401, 404, 405, 407, 408, 410 or 429: they mean the target is unusable or busy |
 | `spec.schedule` | `string` |  |  | max length 128 |
 | `spec.suites` | `[]string` |  | Suites: smoke, full, regression (built-in attack library and probe files). | max items 16 |
-| `spec.target` | `string` | yes | Target is an OpenAI-compatible URL or the name of a TargetAdapter plugin. | max length 2048 |
+| `spec.target` | `string` | yes | Target is the target's base URL, or its full URL with api http (cigua redteam run --target). A campaign cannot name a TargetAdapter plugin yet. | max length 2048 |
 | `status` | `object` |  | RedTeamCampaignStatus reports the last run of the current spec, and the recent runs of every spec for the risk trend. |  |
 | `status.attempted` | `integer` |  |  |  |
 | `status.conditions` | `[]object` |  |  |  |

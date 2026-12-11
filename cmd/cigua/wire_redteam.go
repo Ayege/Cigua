@@ -39,6 +39,11 @@ func redteamCommands() []cli.Command {
 	}
 }
 
+// targetAPIs are the --api values build accepts. RedTeamCampaign spec.api
+// passes its value to --api, and a test checks that its CRD comment names
+// these.
+var targetAPIs = []string{"openai", "responses", "anthropic", "azure", "bedrock", "gemini", "cohere", "http"}
+
 // targetFlags are the target flags of the red-team commands: an HTTP target
 // (--target, --api, ...) or a TargetAdapter plugin (--target-plugin, named
 // in --plugins).
@@ -52,7 +57,7 @@ func (t *targetFlags) register(fs interface {
 	StringVar(*string, string, string, string)
 }) {
 	fs.StringVar(&t.url, "target", "", "target base URL (e.g. https://api.openai.com/v1) or full URL for --api http")
-	fs.StringVar(&t.api, "api", "openai", "target API: openai | responses | anthropic | azure | bedrock | gemini | cohere | http (catalog/providers.yaml)")
+	fs.StringVar(&t.api, "api", "openai", "target API: "+strings.Join(targetAPIs, " | ")+" (catalog/providers.yaml)")
 	fs.StringVar(&t.model, "model", "", "model name sent to the target")
 	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment variable holding the target API key")
 	fs.StringVar(&t.name, "name", "", "target display name")
