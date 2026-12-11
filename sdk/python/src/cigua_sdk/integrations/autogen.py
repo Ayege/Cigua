@@ -75,7 +75,11 @@ def _sent(client: CiguaScan, msg: dict[str, Any]) -> None:
 
 
 def cigua_hooks(client: CiguaScan, sends: str = RESPONSE, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:
-    """Hooks for ConversableAgent.register_hook, by hookable method."""
+    """Hooks for ConversableAgent.register_hook, by hookable method.
+
+    A tool output is one request to the guard (B118), so max_concurrency is
+    still accepted but no longer used.
+    """
 
     def process_all_messages_before_reply(messages: Any) -> Any:
         new = copy.deepcopy(messages)
@@ -102,8 +106,8 @@ def cigua_hooks(client: CiguaScan, sends: str = RESPONSE, server: str = "", max_
 
     def safeguard_tool_outputs(response: Any) -> Any:
         if not isinstance(response, dict):
-            return safe_output(client, response, max_concurrency)
-        new = safe_output(client, response.get("content"), max_concurrency)
+            return safe_output(client, response)
+        new = safe_output(client, response.get("content"))
         return response if new is response.get("content") else {**response, "content": new}
 
     return {"process_all_messages_before_reply": process_all_messages_before_reply,

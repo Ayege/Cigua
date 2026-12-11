@@ -126,14 +126,16 @@ def as_text(out: Any) -> str:
         return repr(out)
 
 
-def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT, limit: int = 8) -> tuple[Any, Verdict | None]:
+def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT) -> tuple[Any, Verdict | None]:
     """What may be read of a tool output, in the output's own shape; out itself when the guard passes it.
 
-    Every string is inspected. One the guard redacts is replaced by the
-    redacted text, one it blocks by a notice, and the fields the shape
-    depends on stay as they are. When no string can be singled out, every
-    string but those constants is withheld (withheld) and the verdict is
-    returned as well (None otherwise).
+    Every string is inspected, in one request: the strings joined, with the
+    strings themselves as parts, so the guard records the output once and
+    singles out what does not pass (ADR-0072, B118). A string the guard
+    redacts is replaced by the redacted text, one it blocks by a notice, and
+    the fields the shape depends on stay as they are. When no string can be
+    singled out, every string but those constants is withheld (withheld)
+    and the verdict is returned as well (None otherwise).
     An output that is not made of JSON values cannot be changed in place: it
     is inspected whole and CiguaBlocked is raised unless it passes.
     """
@@ -149,25 +151,22 @@ def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT, limit: 
     found = slots(new, every=True)
     if not found:
         return out, None
-    whole = "\n\n".join(box[key] for box, key in found)
-    v = client.scan(whole, direction)
+    texts = [box[key] for box, key in found]
+    v = client.scan("\n\n".join(texts), direction, parts=texts)
     if v.passes:
         return out, None
-    # The guard decides string by string, so fields the output's shape depends on (type, mode) stay as they are.
-    each = [v] if len(found) == 1 else scan_each(client, [(box[key], direction) for box, key in found], limit)
-    for (box, key), one in zip(found, each):
-        if not one.passes:
-            box[key] = replaced(one)
-    after = "\n\n".join(box[key] for box, key in found)
-    if after != whole and client.scan(after, direction).passes:
+    parts = v.raw.get("parts")  # absent from an older guard's verdict: nothing is singled out
+    if isinstance(parts, list) and len(parts) == len(found) and all(isinstance(p, str) for p in parts):
+        for (box, key), text in zip(found, parts):
+            box[key] = text
         return new, None
     return withheld(out, reason(v) + ": tool output withheld"), v
 
 
-def safe_output(client: CiguaScan, out: Any, limit: int = 8) -> Any:
+def safe_output(client: CiguaScan, out: Any) -> Any:
     """inspected() for a hook that answers with the output: what cannot be inspected or passed is withheld, never raised."""
     try:
-        return inspected(client, out, TOOL_RESULT, limit)[0]
+        return inspected(client, out, TOOL_RESULT)[0]
     except CiguaBlocked as e:
         return reason(e.verdict) + ": tool output withheld"
     except CiguaUnavailable as e:

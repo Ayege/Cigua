@@ -434,6 +434,8 @@ type ScanRequest struct {
 	Direction Direction `json:"direction,omitempty"`
 	// Source text a response is checked against.
 	GroundingContext string `json:"grounding_context,omitempty"`
+	// The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
+	Parts []string `json:"parts,omitempty"`
 	// LLM_CHAT (default), MCP or A2A.
 	Protocol string `json:"protocol,omitempty"`
 	// Generated when empty.
@@ -503,8 +505,10 @@ type Verdict struct {
 	// The detection ids that decided.
 	Fired     []string `json:"fired,omitempty"`
 	LatencyMS float64  `json:"latency_ms,omitempty"`
-	Profile   string   `json:"profile,omitempty"`
-	Reasons   []string `json:"reasons,omitempty"`
+	// Only for a scan with `parts` that does not pass: one text per part that may be forwarded in its place (the part, its redacted text, or a notice that it was withheld), checked together. Empty when no part can be singled out: forward none of the value.
+	Parts   []string `json:"parts,omitempty"`
+	Profile string   `json:"profile,omitempty"`
+	Reasons []string `json:"reasons,omitempty"`
 	// The text to use instead, on a redact verdict.
 	Redacted  string `json:"redacted,omitempty"`
 	RequestID string `json:"request_id,omitempty"`

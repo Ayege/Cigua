@@ -98,6 +98,11 @@ later.
   reaches the client; tool-call fragments are held until complete and
   authorized (ADR-0031).
 - A quarantined agent is blocked before any other decision.
+- The parts of a structured value (`/v1/scan` `parts`, ADR-0072) are
+  released only after the joined value was inspected and recorded, never
+  when its flow state could not be recorded, and only when what is left
+  passes together; the per-part passes record nothing and are bounded
+  (`core/app/parts.go`, `InspectParts`).
 - Encrypted reasoning items (B208, ADR-0049, `reasoning.go`,
   `core/app/reasoning.go`):
   - every item of a reply the guard reads is recorded as issued to the

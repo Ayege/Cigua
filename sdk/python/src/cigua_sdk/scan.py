@@ -298,7 +298,7 @@ class CiguaScan:
         raise CiguaUnavailable(str(e)) from None
 
     def scan(self, content: str, direction: str = PROMPT, grounding: str = "", attributes: dict[str, str] | None = None,
-             provenance: str = "") -> Verdict:
+             provenance: str = "", parts: Sequence[str] | None = None) -> Verdict:
         """Inspect one piece of text in a direction (PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT).
 
         Flow control (ADR-0016) needs agent and session set. The guard records
@@ -309,6 +309,11 @@ class CiguaScan:
         flow.match: explained; send the model's own messages with
         attributes={"role": "assistant"} so they explain nothing. A caller can
         only lower trust: "untrusted" is the one provenance it may set.
+
+        parts are the strings of one structured value (a tool output) when
+        content is them joined by two newlines: when the value does not pass,
+        the verdict's raw["parts"] holds a text to forward in place of each,
+        checked together, or [] when none can be singled out (ADR-0072).
         """
         if provenance not in ("", "untrusted"):
             raise ValueError('provenance must be "" or "untrusted"')
@@ -322,6 +327,8 @@ class CiguaScan:
         body: dict[str, Any] = {"content": content, "direction": direction, "attributes": attrs}
         if grounding:
             body["grounding_context"] = grounding
+        if parts is not None:
+            body["parts"] = list(parts)
         if self.route:
             body["route"] = self.route
         return self._post("/v1/scan", body)

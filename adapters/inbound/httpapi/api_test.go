@@ -5,9 +5,11 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,8 +31,11 @@ func newAPI(t *testing.T, seen *map[string]string) *httptest.Server {
 // gets the attributes of the last content inspected.
 func newScanEngine(seen *map[string]string) *guard.Engine {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	var mu sync.Mutex // detectors run at once (the normalized text, the parts of a value)
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		mu.Lock()
 		*seen = c.Attributes
+		mu.Unlock()
 		if bytes.Contains(c.Body, []byte("attack")) {
 			return ports.DetectResult{Detections: []domain.Detection{{ID: "CG-PI-001", Score: 0.9}}}, nil
 		}
@@ -177,6 +182,40 @@ func TestScanAPIRouteAttribute(t *testing.T) {
 	_ = resp.Body.Close()
 	if seen["route"] != "chat" {
 		t.Fatalf("route attribute = %q, want chat", seen["route"])
+	}
+}
+
+// The parts of a structured value come back with what may be forwarded for
+// each when the value does not pass, [] when none can be singled out, and
+// a content that is not the parts joined is refused (B118).
+func TestScanAPIParts(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	for _, tc := range []struct {
+		name   string
+		body   string
+		status int
+		parts  any
+	}{
+		{"passes", `{"content":"a\n\nb","parts":["a","b"]}`, http.StatusOK, nil},
+		{"one part blocked", `{"content":"a\n\nattack","parts":["a","attack"]}`, http.StatusOK,
+			[]any{"a", "Blocked by Cigua security policy (CG-PI-001): tool output withheld"}},
+		{"one part", `{"content":"an attack","parts":["an attack"]}`, http.StatusOK,
+			[]any{"Blocked by Cigua security policy (CG-PI-001): tool output withheld"}},
+		{"content is not the parts", `{"content":"a","parts":["a","attack"]}`, http.StatusBadRequest, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := http.Post(srv.URL+"/v1/scan", "application/json", bytes.NewReader([]byte(tc.body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var out map[string]any
+			_ = json.NewDecoder(resp.Body).Decode(&out)
+			if resp.StatusCode != tc.status || fmt.Sprint(out["parts"]) != fmt.Sprint(tc.parts) {
+				t.Fatalf("status %d, parts %#v; want %d, %#v", resp.StatusCode, out["parts"], tc.status, tc.parts)
+			}
+		})
 	}
 }
 

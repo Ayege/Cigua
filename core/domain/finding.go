@@ -120,6 +120,10 @@ type Verdict struct {
 	// ApprovalID is the human approval a tool call used (Action allow) or
 	// is waiting for (Action require_approval).
 	ApprovalID string
+	// Parts is what may be forwarded in place of each part of a structured
+	// value that does not pass whole (app.InspectParts); nil when nothing
+	// may be.
+	Parts []string
 }
 
 // DetectorQuality is a detector's measured result on its Bench suite.

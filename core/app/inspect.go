@@ -107,21 +107,36 @@ func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outco
 // content whose values could not be recorded is blocked (fail closed): a
 // later tool call could not be traced back to it.
 func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
+	return uc.inspectRecorded(ctx, p, c, nil)
+}
+
+// inspectRecorded is Inspect, with then (optional) applied to the verdict
+// before it is recorded, unless the values could not be recorded.
+func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile, c domain.Content, then func(domain.Verdict) domain.Verdict) (domain.Verdict, error) {
 	c = labelProvenance(c)
 	obsErr := uc.Flow.observe(ctx, c)
 	v, err := uc.inspect(ctx, p, c)
-	if err == nil {
-		e := inspectionEvent(c, v)
-		if obsErr != nil {
-			v = provenanceFailed(c, v, obsErr)
-			e = inspectionEvent(c, v)
-			e.ProvenanceError = "record"
-		}
-		uc.Decisions.Record(ctx, e)
-		uc.Playbooks.Observe(ctx, c, v)
-		uc.shadow(ctx, p, c, v)
+	if err != nil {
+		return v, err
 	}
-	return v, err
+	if obsErr != nil {
+		v = provenanceFailed(c, v, obsErr)
+	} else if then != nil {
+		v = then(v)
+	}
+	if uc.Publisher != nil && len(v.Findings) > 0 {
+		if err := uc.Publisher.Publish(ctx, v.Findings...); err != nil {
+			v.Reasons = append(v.Reasons, "publish failed: "+err.Error())
+		}
+	}
+	e := inspectionEvent(c, v)
+	if obsErr != nil {
+		e.ProvenanceError = "record"
+	}
+	uc.Decisions.Record(ctx, e)
+	uc.Playbooks.Observe(ctx, c, v)
+	uc.shadow(ctx, p, c, v)
+	return v, nil
 }
 
 // provenanceFailed applies the fail-closed rule for content whose values
@@ -230,11 +245,6 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	}
 	if err := uc.Sessions.Record(ctx, turn, c, dets, v); err != nil {
 		v.Reasons = append(v.Reasons, err.Error())
-	}
-	if uc.Publisher != nil && len(v.Findings) > 0 {
-		if err := uc.Publisher.Publish(ctx, v.Findings...); err != nil {
-			v.Reasons = append(v.Reasons, "publish failed: "+err.Error())
-		}
 	}
 	v.Latency = uc.Clock.Now().Sub(start)
 	return v, nil

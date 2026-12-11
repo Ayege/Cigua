@@ -42,7 +42,7 @@ func TestGuardPlaybookStopsAProbingAgent(t *testing.T) {
 		},
 		"scan api": func(e *Engine, session, text string) domain.Action {
 			v, err := e.Scan(context.Background(), "chat", prof, domain.Content{Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
-				Body: []byte(text), Attributes: map[string]string{app.AttrAgent: agent, app.AttrSession: session}})
+				Body: []byte(text), Attributes: map[string]string{app.AttrAgent: agent, app.AttrSession: session}}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

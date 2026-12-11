@@ -488,7 +488,7 @@ func protocolOf(f Format) domain.Protocol {
 	return domain.ProtocolLLMChat
 }
 
-const sep = "\n\n"
+const sep = app.PartSeparator
 
 // inspect runs InspectContent once per direction over the joined segments.
 func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *parsed, proto domain.Protocol, out *Outcome) {
@@ -674,8 +674,10 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 // Scan inspects content the Scan API was given (POST /v1/scan) and records
 // the verdict in the metrics as Request records the messages it inspects,
 // so API traffic counts in the verdict, detection and score metrics too.
-func (e *Engine) Scan(ctx context.Context, route string, prof domain.Profile, c domain.Content) (domain.Verdict, error) {
-	v, err := e.Inspect.Inspect(ctx, prof, c)
+// Parts, when the caller sent them, are the strings of one structured value
+// (ADR-0072): the scan is still one inspection, recorded and counted once.
+func (e *Engine) Scan(ctx context.Context, route string, prof domain.Profile, c domain.Content, parts []string) (domain.Verdict, error) {
+	v, err := e.Inspect.InspectParts(ctx, prof, c, parts)
 	if err == nil {
 		e.observe(route, c.Protocol, c.Direction, v)
 	}

@@ -112,7 +112,7 @@ def cigua_callbacks(client: CiguaScan, server: str = "", max_concurrency: int = 
         return {"error": why} if why else None
 
     async def after_tool_callback(tool: Any, args: dict[str, Any], tool_context: Any, tool_response: Any) -> Any:
-        new = await asyncio.to_thread(safe_output, client, tool_response, max_concurrency)
+        new = await asyncio.to_thread(safe_output, client, tool_response)
         return None if new is tool_response else new
 
     return {"before_model_callback": before_model_callback, "after_model_callback": after_model_callback,

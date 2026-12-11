@@ -56,3 +56,4 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0050](0050-pickle-scanner-licences.md) | Pickle scanner licences | Accepted |
 | [0051](0051-campaign-images-and-namespaces.md) | Campaign images and namespaces: listed images by digest, listed namespaces, no token | Accepted |
 | [0066](0066-v1-crds.md) | The `v1` CRDs keep the `v1beta1` schema (strategy None); the conversion webhook design for the first schema that differs | Accepted (plan; not built) |
+| [0072](0072-structured-values-in-one-scan.md) | The strings of a structured value in one scan (`/v1/scan` `parts`) | Accepted |

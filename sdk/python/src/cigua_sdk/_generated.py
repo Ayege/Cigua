@@ -379,6 +379,8 @@ class ScanRequest(_ScanRequestRequired, total=False):
     direction: Direction
     # Source text a response is checked against.
     grounding_context: str
+    # The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
+    parts: list[str]
     # LLM_CHAT (default), MCP or A2A.
     protocol: str
     # Generated when empty.
@@ -458,6 +460,8 @@ class Verdict(_VerdictRequired, total=False):
     # The detection ids that decided.
     fired: list[str]
     latency_ms: float
+    # Only for a scan with `parts` that does not pass: one text per part that may be forwarded in its place (the part, its redacted text, or a notice that it was withheld), checked together. Empty when no part can be singled out: forward none of the value.
+    parts: list[str]
     profile: str
     reasons: list[str]
     # The text to use instead, on a redact verdict.
