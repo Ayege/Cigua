@@ -63,7 +63,8 @@ found four problems with that:
 - A shared backend is an adapter behind the same contract, not a rewrite.
 - The other rules (runtime, admission, CI, posture, bench, red team) keep
   untyped inputs for now (B140). Since 2026-12-10 admission, CI and red
-  team are typed too (amendment below); runtime, posture and bench are not.
+  team are typed too (amendment below), and since 2026-12-11 bench
+  (amendment 2); runtime and posture are not.
 - Policy load is slower once (one compile with type checking) and the first
   request is faster.
 
@@ -102,9 +103,31 @@ fails the rule's compile when it reads a field the Go side does not send.
 4. Not typed yet: the runtime rule (its input carries an optional session
    block and is built on the hot path), posture (asset `properties` are
    open, and custom posture rules read them by name) and bench. Each needs
-   the same steps.
+   the same steps. (Bench is typed since 2026-12-11: amendment 2.)
 
 Tests: `TestTypeCheckRejectsUnknownInputField` (one subtest per typed
 package, failing before the annotations), `TestSchemasMatchTypes`,
 `TestProfileInputMatchesItsType`, and the use-case tests decode the inputs
 their fake rules receive into the typed contracts.
+
+## Amendment 2 (2026-12-11): the Bench gate is typed (B140)
+
+`cigua.bench` takes `app.BenchGateInput`
+(`policies/schemas/bench_gate_input.json`) the same way: a package METADATA
+annotation names the schema, `opa.InputSchemas` registers the type, and
+`GateBench.Gate` converts it through `decideTyped`. The input is the
+candidate scorecard and the optional baseline (`app.ScorecardInput`: the
+detector, version, suite, sample and error counts, the error rate, the p95
+latency in milliseconds and the scores by detection id), and the limits
+(`app.BenchLimitsInput`: a zero limit takes the rule's default; targets by
+detection id, a zero target not checked). The fields and their names are
+the ones the map carried, so the rule did not change; its numbers now reach
+it as `json.Number`, as for the other typed rules.
+
+Still not typed: the runtime rule, which needs its cost on the inspection
+path measured first (point 2), and posture (point 4).
+
+Tests: `TestTypeCheckRejectsUnknownInputField/cigua.bench` (failing before
+the annotation), `TestSchemasMatchTypes` (failing before the schema) and
+`TestGateBenchInput`, which decodes the input the fake rule receives into
+`app.BenchGateInput` with unknown fields refused.

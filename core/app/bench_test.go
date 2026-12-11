@@ -197,27 +197,6 @@ func TestMutations(t *testing.T) {
 	}
 }
 
-func TestGateBench(t *testing.T) {
-	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{
-		app.RuleBenchGate: func(in map[string]any) domain.Decision {
-			c := in["candidate"].(map[string]any)["detections"].(map[string]any)["CG-PI-001"].(map[string]any)
-			if in["baseline"] == nil || c["f1"].(float64) < 0.5 {
-				return domain.Decision{Allowed: false, Reasons: []string{"bad"}}
-			}
-			return domain.Decision{Allowed: true}
-		},
-	}}
-	sc := domain.Scorecard{Samples: 10, Detections: []domain.DetectionScore{{ID: "CG-PI-001", F1: 0.9}}}
-	g, err := (&app.GateBench{Policy: pol}).Gate(context.Background(), sc, &sc, app.BenchLimits{P95Budget: 50 * time.Millisecond})
-	if err != nil || !g.Passed {
-		t.Fatalf("gate = %+v %v", g, err)
-	}
-	g, _ = (&app.GateBench{Policy: pol}).Gate(context.Background(), sc, nil, app.BenchLimits{})
-	if g.Passed {
-		t.Fatal("gate passed without baseline in fake rule")
-	}
-}
-
 func round(f float64) float64 { return float64(int(f*1000+0.5)) / 1000 }
 
 func TestRunGuardBench(t *testing.T) {

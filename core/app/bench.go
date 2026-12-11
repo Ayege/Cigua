@@ -378,47 +378,40 @@ type GateBench struct{ Policy ports.PolicyDecider }
 
 // Gate decides whether candidate is acceptable.
 func (uc *GateBench) Gate(ctx context.Context, candidate domain.Scorecard, baseline *domain.Scorecard, l BenchLimits) (BenchGate, error) {
-	targets := map[string]any{}
+	targets := make(map[string]BenchTargetInput, len(l.Targets))
 	for id, t := range l.Targets {
-		targets[string(id)] = map[string]any{"min_f1": t.MinF1, "min_recall": t.MinRecall, "max_fpr": t.MaxFPR}
+		targets[string(id)] = BenchTargetInput(t)
 	}
-	in := map[string]any{
-		"candidate": scorecardInput(candidate),
-		"limits": map[string]any{
-			"max_f1_drop": l.MaxF1Drop, "max_fpr_rise": l.MaxFPRRise,
-			"p95_budget_ms":  float64(l.P95Budget) / float64(time.Millisecond),
-			"max_error_rate": l.MaxErrorRate, "targets": targets,
-		},
-	}
+	in := BenchGateInput{Candidate: newScorecardInput(candidate),
+		Limits: BenchLimitsInput{MaxF1Drop: l.MaxF1Drop, MaxFPRRise: l.MaxFPRRise, P95BudgetMs: millis(l.P95Budget),
+			MaxErrorRate: l.MaxErrorRate, Targets: targets}}
 	if baseline != nil {
-		in["baseline"] = scorecardInput(*baseline)
+		b := newScorecardInput(*baseline)
+		in.Baseline = &b
 	}
-	d, err := uc.Policy.Decide(ctx, RuleBenchGate, in)
+	d, err := decideTyped(ctx, uc.Policy, RuleBenchGate, in)
 	if err != nil {
 		return BenchGate{}, err
 	}
 	return BenchGate{Passed: d.Allowed, Reasons: d.Reasons}, nil
 }
 
-func scorecardInput(s domain.Scorecard) map[string]any {
-	dets := map[string]any{}
+func newScorecardInput(s domain.Scorecard) ScorecardInput {
+	dets := make(map[string]DetectionScoreInput, len(s.Detections))
 	for _, d := range s.Detections {
-		dets[string(d.ID)] = map[string]any{
-			"precision": d.Precision, "recall": d.Recall, "f1": d.F1, "fpr": d.FPR,
-			"tp": d.TP, "fp": d.FP, "fn": d.FN, "tn": d.TN,
-		}
+		dets[string(d.ID)] = DetectionScoreInput{Precision: d.Precision, Recall: d.Recall, F1: d.F1, FPR: d.FPR,
+			TP: d.TP, FP: d.FP, FN: d.FN, TN: d.TN}
 	}
 	rate := 0.0
 	if s.Samples > 0 {
 		rate = float64(s.Errors) / float64(s.Samples)
 	}
-	return map[string]any{
-		"detector": s.Detector, "version": s.Version, "suite": s.Suite,
-		"samples": s.Samples, "errors": s.Errors, "error_rate": rate,
-		"p95_ms":     float64(s.P95) / float64(time.Millisecond),
-		"detections": dets,
-	}
+	return ScorecardInput{Detector: s.Detector, Version: s.Version, Suite: s.Suite, Samples: s.Samples, Errors: s.Errors,
+		ErrorRate: rate, P95Ms: millis(s.P95), Detections: dets}
 }
+
+// millis is d in milliseconds, as the bench rule reads durations.
+func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
 
 // GuardBenchSample is one labeled wire-format exchange. Core sees only the
 // label: the exchange itself (path, body, stream, encoding) is replayed by

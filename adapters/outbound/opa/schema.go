@@ -25,6 +25,7 @@ var InputSchemas = map[string]reflect.Type{
 	"admission_input":    reflect.TypeFor[app.AdmissionInput](),
 	"ci_gate_input":      reflect.TypeFor[app.CIGateInput](),
 	"redteam_gate_input": reflect.TypeFor[app.RedTeamGateInput](),
+	"bench_gate_input":   reflect.TypeFor[app.BenchGateInput](),
 }
 
 // GenerateSchema returns the JSON Schema of a Go type: structs are closed

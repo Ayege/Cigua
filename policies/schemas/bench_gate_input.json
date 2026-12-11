@@ -1,0 +1,221 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Generated from app.BenchGateInput by adapters/outbound/opa.GenerateSchema; do not edit.",
+  "properties": {
+    "baseline": {
+      "additionalProperties": false,
+      "properties": {
+        "detections": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "f1": {
+                "type": "number"
+              },
+              "fn": {
+                "type": "integer"
+              },
+              "fp": {
+                "type": "integer"
+              },
+              "fpr": {
+                "type": "number"
+              },
+              "precision": {
+                "type": "number"
+              },
+              "recall": {
+                "type": "number"
+              },
+              "tn": {
+                "type": "integer"
+              },
+              "tp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "f1",
+              "fn",
+              "fp",
+              "fpr",
+              "precision",
+              "recall",
+              "tn",
+              "tp"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "detector": {
+          "type": "string"
+        },
+        "error_rate": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "integer"
+        },
+        "p95_ms": {
+          "type": "number"
+        },
+        "samples": {
+          "type": "integer"
+        },
+        "suite": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "detections",
+        "detector",
+        "error_rate",
+        "errors",
+        "p95_ms",
+        "samples",
+        "suite",
+        "version"
+      ],
+      "type": "object"
+    },
+    "candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "detections": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "f1": {
+                "type": "number"
+              },
+              "fn": {
+                "type": "integer"
+              },
+              "fp": {
+                "type": "integer"
+              },
+              "fpr": {
+                "type": "number"
+              },
+              "precision": {
+                "type": "number"
+              },
+              "recall": {
+                "type": "number"
+              },
+              "tn": {
+                "type": "integer"
+              },
+              "tp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "f1",
+              "fn",
+              "fp",
+              "fpr",
+              "precision",
+              "recall",
+              "tn",
+              "tp"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "detector": {
+          "type": "string"
+        },
+        "error_rate": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "integer"
+        },
+        "p95_ms": {
+          "type": "number"
+        },
+        "samples": {
+          "type": "integer"
+        },
+        "suite": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "detections",
+        "detector",
+        "error_rate",
+        "errors",
+        "p95_ms",
+        "samples",
+        "suite",
+        "version"
+      ],
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_error_rate": {
+          "type": "number"
+        },
+        "max_f1_drop": {
+          "type": "number"
+        },
+        "max_fpr_rise": {
+          "type": "number"
+        },
+        "p95_budget_ms": {
+          "type": "number"
+        },
+        "targets": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "max_fpr": {
+                "type": "number"
+              },
+              "min_f1": {
+                "type": "number"
+              },
+              "min_recall": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "max_fpr",
+              "min_f1",
+              "min_recall"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "max_error_rate",
+        "max_f1_drop",
+        "max_fpr_rise",
+        "p95_budget_ms",
+        "targets"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "candidate",
+    "limits"
+  ],
+  "title": "bench_gate_input",
+  "type": "object"
+}

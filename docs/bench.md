@@ -427,7 +427,11 @@ samples:
 ```
 
 The decision is the Rego rule `cigua/bench/decision`
-([bench.rego](../policies/rego/cigua/bench.rego)). It fails on:
+([bench.rego](../policies/rego/cigua/bench.rego)). Its input is
+`core/app.BenchGateInput`, and the rule is type-checked against
+`policies/schemas/bench_gate_input.json` at load, so a custom rule that
+reads a field the gate does not send fails to load (ADR-0040 amendment 2,
+B140). It fails on:
 
 - an F1 drop greater than 0.02 or an FPR rise greater than 0.005 vs. the baseline, per id;
 - an id the baseline covered that is missing from the candidate;
