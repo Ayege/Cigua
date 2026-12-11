@@ -23,6 +23,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
@@ -329,6 +331,18 @@ func mac(k []byte, parts ...string) []byte {
 // keyID is a key-value key part: the first 16 bytes of mac, in hex.
 func keyID(sum []byte) string { return hex.EncodeToString(sum[:16]) }
 
+// subkey is AES-256 under a key derived from the HMAC key k for one use
+// (purpose), so the HMAC key itself never encrypts. The stores encrypt with
+// it what they must read back: A2A binding owners (ownerAEAD) and session
+// turn hashes.
+func subkey(k []byte, purpose string) cipher.Block {
+	c, err := aes.NewCipher(mac(k, purpose))
+	if err != nil {
+		panic(err) // mac is 32 bytes, an AES-256 key: unreachable
+	}
+	return c
+}
+
 // leaseID is an index entry id: the first 8 bytes of mac.
 func leaseID(sum []byte) [8]byte {
 	var id [8]byte
@@ -360,43 +374,34 @@ func (b *bucketKV) seal(key string, val []byte) []byte {
 	return append(val[:len(val):len(val)], tag(b.keys.Current, key, val)...)
 }
 
-// open returns the value of a sealed record and the index, in keys.all(),
-// of the key that sealed it.
-func (b *bucketKV) open(key string, sealed []byte) ([]byte, int, error) {
+func (b *bucketKV) open(key string, sealed []byte) ([]byte, error) {
 	if len(sealed) < tagLen {
-		return nil, 0, fmt.Errorf("%w (key %s)", ErrTampered, key)
+		return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
 	}
 	val, t := sealed[:len(sealed)-tagLen], sealed[len(sealed)-tagLen:]
-	for i, k := range b.keys.all() {
+	for _, k := range b.keys.all() {
 		if hmac.Equal(t, tag(k, key, val)) {
-			return val, i, nil
+			return val, nil
 		}
 	}
-	return nil, 0, fmt.Errorf("%w (key %s)", ErrTampered, key)
+	return nil, fmt.Errorf("%w (key %s)", ErrTampered, key)
 }
 
 // maxRetries bounds compare-and-swap retries on one key.
 const maxRetries = 32
 
 // get returns key's value and revision; ok is false when the key is absent.
+// A record that verifies under no key returns ErrTampered with its revision.
 func (b *bucketKV) get(ctx context.Context, key string) (val []byte, rev uint64, ok bool, err error) {
-	val, _, rev, ok, err = b.read(ctx, key)
-	return val, rev, ok, err
-}
-
-// read is get that also returns the index, in keys.all(), of the key that
-// sealed the value. A record that verifies under no key returns ErrTampered
-// with its revision.
-func (b *bucketKV) read(ctx context.Context, key string) (val []byte, ki int, rev uint64, ok bool, err error) {
 	e, err := b.kv.Get(ctx, key)
 	if errors.Is(err, jetstream.ErrKeyNotFound) {
-		return nil, 0, 0, false, nil
+		return nil, 0, false, nil
 	}
 	if err != nil {
-		return nil, 0, 0, false, err
+		return nil, 0, false, err
 	}
-	val, ki, err = b.open(key, e.Value())
-	return val, ki, e.Revision(), err == nil, err
+	val, err = b.open(key, e.Value())
+	return val, e.Revision(), err == nil, err
 }
 
 type got struct {

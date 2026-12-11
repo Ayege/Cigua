@@ -127,7 +127,7 @@ The `SessionStore` port takes the time of the update from the core's clock
 `fn` more than once when another replica wrote first. A turn's hash is a
 16-byte array. With `-flow-store=jetstream` the features live in the flow
 store's `<bucket>-sessions` bucket, shared by every replica (ADR-0041
-amendment 2): a crescendo spread over replicas is assessed whole. Store
+amendment 5): a crescendo spread over replicas is assessed whole. Store
 errors still fail open; they are counted in
 `cigua_session_store_errors_total`.
 

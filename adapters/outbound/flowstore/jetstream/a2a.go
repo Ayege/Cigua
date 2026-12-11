@@ -2,7 +2,6 @@ package jetstream
 
 import (
 	"context"
-	"crypto/aes"
 	"crypto/cipher"
 	"encoding/json"
 	"fmt"
@@ -58,11 +57,7 @@ type a2aOwner struct {
 
 // ownerAEAD is AES-256-GCM with random nonces under a key derived from k.
 func ownerAEAD(k []byte) (cipher.AEAD, error) {
-	blk, err := aes.NewCipher(mac(k, "a2a-owner"))
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCMWithRandomNonce(blk)
+	return cipher.NewGCMWithRandomNonce(subkey(k, "a2a-owner"))
 }
 
 // sealOwner encrypts o under k, bound to the record's key name.

@@ -336,6 +336,13 @@ func newWitness(size int) *witness {
 	return &witness{memo[string, seen]{max: size, expires: func(s seen) int64 { return max(s.expires, s.lostUntil) }}}
 }
 
+// lost reports a read that lost acknowledged writes: the record is absent
+// (!ok) or holds fewer writes than s, what this replica knew of it, while s
+// is still live at now (ADR-0041 amendment 3).
+func (s seen) lost(ok bool, writes uint64, now int64) bool {
+	return s.expires > now && (!ok || writes < s.writes)
+}
+
 // before is what this replica knew of key before it reads it: a read is
 // compared with what had completed when it started, never with a write that
 // raced it.
@@ -359,7 +366,7 @@ func (w *witness) check(key string, snap seen, ok bool, writes uint64, expires, 
 		switch {
 		case s.lostUntil > now:
 			lost = true
-		case snap.expires > now && (!ok || writes < snap.writes):
+		case snap.lost(ok, writes, now):
 			s.lostUntil = max(s.expires, snap.expires)
 			lost = true
 		}

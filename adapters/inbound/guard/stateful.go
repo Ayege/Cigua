@@ -99,7 +99,5 @@ func (e *Engine) checkProviderHistory(ctx context.Context, m Meta, prof domain.P
 		return
 	}
 	reason := "the request continues a conversation the provider holds (" + handle + "); its earlier turns are not inspected with it"
-	c := domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
-	e.guardVerdict(ctx, m, c, domain.DetectionProviderHistory, reason, r.Action, true, out)
+	e.guardVerdict(ctx, m, promptContent(m, p), domain.DetectionProviderHistory, reason, r.Action, true, out)
 }

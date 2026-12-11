@@ -21,9 +21,8 @@ import (
 
 // GuardConfigReconciler renders SecurityProfiles, GatewayPolicies,
 // AgentPolicies, AgentQuarantines and ResponsePlaybooks into one ConfigMap
-// that every
-// cigua-guard mounts at --config and hot-reloads. One declaration drives the
-// whole fleet.
+// that every cigua-guard mounts at --config and hot-reloads. One declaration
+// drives the whole fleet.
 type GuardConfigReconciler struct {
 	Client    client.Client
 	Namespace string // where the ConfigMap lives (cigua-system)

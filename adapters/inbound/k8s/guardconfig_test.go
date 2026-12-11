@@ -230,7 +230,9 @@ func TestGuardConfigRendersPlaybooks(t *testing.T) {
 	}
 	ok := &v1alpha1.ResponsePlaybook{ObjectMeta: metav1.ObjectMeta{Name: "probe", Namespace: ns}, Spec: spec(3600)}
 	week := &v1alpha1.ResponsePlaybook{ObjectMeta: metav1.ObjectMeta{Name: "week", Namespace: ns}, Spec: spec(7 * 86400)}
-	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(ok, week).Build()
+	// Outside the policy namespaces a playbook counts for nothing (ADR-0047, T200).
+	tenant := &v1alpha1.ResponsePlaybook{ObjectMeta: metav1.ObjectMeta{Name: "tenant", Namespace: "team-a"}, Spec: spec(3600)}
+	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(ok, week, tenant).Build()
 	ev := &eventLog{}
 	r := &GuardConfigReconciler{Client: c, Namespace: ns, Name: "cfg", Checks: testChecks{}, Recorder: ev}
 	if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
@@ -242,6 +244,9 @@ func TestGuardConfigRendersPlaybooks(t *testing.T) {
 	}
 	if _, found := cm.Data["responseplaybook.cigua-system.week.yaml"]; found || len(ev.about("week")) != 1 {
 		t.Fatalf("a week-long quarantine was rendered (events %v)", ev.about("week"))
+	}
+	if _, found := cm.Data["responseplaybook.team-a.tenant.yaml"]; found {
+		t.Fatal("a playbook outside the policy namespaces was rendered")
 	}
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(cm.Data["responseplaybook.cigua-system.probe.yaml"]), 0o600); err != nil {

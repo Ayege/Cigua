@@ -9,17 +9,19 @@ import (
 )
 
 // DefaultPolicyNamespace is where SecurityProfiles, GatewayPolicies,
-// AgentPolicies and AgentQuarantines count when no policy namespaces are
-// configured: the namespace the chart installs into by default (ADR-0047).
+// AgentPolicies, AgentQuarantines and ResponsePlaybooks count when no policy
+// namespaces are configured: the namespace the chart installs into by
+// default (ADR-0047).
 const DefaultPolicyNamespace = "cigua-system"
 
 // PolicyNamespaces returns the namespaces whose SecurityProfiles,
-// GatewayPolicies, AgentPolicies and AgentQuarantines count (ADR-0047): the
-// names in configured, each a comma-separated list, trimmed, without empty
-// or repeated names; fallback when there are none. The operator, the console
-// and `cigua posture --cluster` read the four kinds only from these, so
-// posture never counts a policy the guard ignores (B217). The operator reads
-// its campaign namespaces (-campaign-namespaces, ADR-0051) the same way.
+// GatewayPolicies, AgentPolicies, AgentQuarantines and ResponsePlaybooks
+// count (ADR-0047, B28): the names in configured, each a comma-separated
+// list, trimmed, without empty or repeated names; fallback when there are
+// none. The operator, the console and `cigua posture --cluster` read the
+// policy kinds only from these, so posture never counts a policy the guard
+// ignores (B217). The operator reads its campaign namespaces
+// (-campaign-namespaces, ADR-0051) the same way.
 func PolicyNamespaces(fallback string, configured ...string) []string {
 	var out []string
 	seen := map[string]bool{}
