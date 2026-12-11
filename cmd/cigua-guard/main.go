@@ -83,9 +83,9 @@ func main() {
 	planMax := flag.Int("plan-max", app.DefaultMaxPlans, "live task plans the plan store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, a new plan is refused")
 	planMaxPerAgent := flag.Int("plan-max-per-agent", app.DefaultMaxPlansPerAgent, "live task plans of one agent identity; past it the agent's new plan is refused until one expires")
 	var fso flowStoreOptions
-	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state and task plans live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
+	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state, task plans and session features live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
 	flag.StringVar(&fso.URL, "flow-store-url", "", "NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222)")
-	flag.StringVar(&fso.Bucket, "flow-store-bucket", "cigua-flow", "key-value bucket for flow state; plans use BUCKET-plans")
+	flag.StringVar(&fso.Bucket, "flow-store-bucket", "cigua-flow", "key-value bucket for flow state; plans use BUCKET-plans and session features BUCKET-sessions")
 	flag.IntVar(&fso.Replicas, "flow-store-replicas", 3, "JetStream replicas of each bucket (file storage, allow_direct off)")
 	flag.StringVar(&fso.CredsDir, "flow-store-creds", "", "directory with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret)")
 	flag.StringVar(&fso.KeysDir, "flow-store-keys", "", "directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream)")

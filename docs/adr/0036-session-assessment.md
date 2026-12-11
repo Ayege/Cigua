@@ -93,9 +93,10 @@ exfiltration work with the default report floor.
 
 - A crescendo whose turns each pass every single-turn check is stopped by
   turn 4 (`TestSessionCrescendo`, `TestGuardSessionCrescendo`).
-- State is per replica. Without session affinity, a session spread over
-  replicas is assessed in parts. A shared backend follows the Phase 14
-  state decision (backlog).
+- State is per replica with the memory store. Without session affinity, a
+  session spread over replicas is assessed in parts; with
+  `-flow-store=jetstream` every replica shares it (amendment of
+  2026-12-10, ADR-0041 amendment 5).
 - Detection rests on detector scores and simple counts, not a learned
   model. Thresholds are per profile; start with `action: flag` and read the
   decision log before blocking.
@@ -112,3 +113,16 @@ exfiltration work with the default report floor.
 - **A learned sequence classifier.** No open, maintained model meets the
   Tier C bar today; detector scores already carry the signal.
 - **A Rego-only accumulator.** Rego cannot keep state between decisions.
+
+## Amendments
+
+### 2026-12-10: shared session features (B24)
+
+The `SessionStore` port takes the time of the update from the core's clock
+(`Update(ctx, key, now, ttl, fn)`), as the flow-state ports do, and may run
+`fn` more than once when another replica wrote first. A turn's hash is a
+16-byte array. With `-flow-store=jetstream` the features live in the flow
+store's `<bucket>-sessions` bucket, shared by every replica (ADR-0041
+amendment 2): a crescendo spread over replicas is assessed whole. Store
+errors still fail open; they are counted in
+`cigua_session_store_errors_total`.

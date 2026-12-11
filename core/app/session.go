@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -29,6 +28,17 @@ type AssessSession struct {
 	Store   ports.SessionStore
 	Catalog *domain.Catalog
 	Clock   ports.Clock
+	// OnError, if set, is told every session store failure (for metrics).
+	// The turn is then decided on its own (ADR-0036).
+	OnError func(error)
+}
+
+// storeErr reports a session store failure.
+func (s *AssessSession) storeErr(err error) error {
+	if s.OnError != nil {
+		s.OnError(err)
+	}
+	return fmt.Errorf("session store: %w", err)
 }
 
 // sessionTurn carries what Assess learned to Record.
@@ -80,8 +90,8 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 	t := &sessionTurn{pol: pol, key: key, idK: idK}
 	if key != "" {
 		h := sha256.Sum256(append([]byte(string(c.Direction)+"\x00"), c.Body...))
-		turn := domain.SessionTurn{At: now, Hash: hex.EncodeToString(h[:16]), Direction: c.Direction, Level: level}
-		st, err := s.Store.Update(ctx, key, pol.TTL, func(st *domain.SessionState) {
+		turn := domain.SessionTurn{At: now, Hash: [16]byte(h[:16]), Direction: c.Direction, Level: level}
+		st, err := s.Store.Update(ctx, key, now, pol.TTL, func(st *domain.SessionState) {
 			st.Last = now
 			if !hasTurn(st.Turns, turn.Hash) {
 				st.Turns = append(st.Turns, turn)
@@ -93,7 +103,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 			st.Exfil = since(st.Exfil, now.Add(-pol.TTL))
 		})
 		if err != nil {
-			return nil, nil, fmt.Errorf("session store: %w", err)
+			return nil, nil, s.storeErr(err)
 		}
 		t.facts.Turns = len(st.Turns)
 		t.facts.Suspicious, t.facts.Rise = escalation(st.Turns, c.Direction, pol)
@@ -104,12 +114,12 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		}
 	}
 	if idK != "" && c.Direction == domain.DirectionPrompt {
-		st, err := s.Store.Update(ctx, idK, pol.BlockWindow, func(st *domain.SessionState) {
+		st, err := s.Store.Update(ctx, idK, now, pol.BlockWindow, func(st *domain.SessionState) {
 			st.Last = now
 			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
 		})
 		if err != nil {
-			return nil, nil, fmt.Errorf("session store: %w", err)
+			return nil, nil, s.storeErr(err)
 		}
 		t.facts.IdentityBlocks = len(st.Blocks)
 	}
@@ -153,7 +163,7 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 	_, pii := s.levels(dets, t.pol.Floor)
 	leaked := pii && exfilDirection(c.Direction) && (v.Action == domain.ActionAllow || v.Action == domain.ActionFlag)
 	if t.key != "" && (blockedByOthers || leaked) {
-		if _, err := s.Store.Update(ctx, t.key, t.pol.TTL, func(st *domain.SessionState) {
+		if _, err := s.Store.Update(ctx, t.key, now, t.pol.TTL, func(st *domain.SessionState) {
 			if blockedByOthers {
 				st.Blocks = append(st.Blocks, now)
 			}
@@ -162,14 +172,14 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 			}
 			st.Blocks, st.Exfil = capTimes(st.Blocks), capTimes(st.Exfil)
 		}); err != nil {
-			return fmt.Errorf("session store: %w", err)
+			return s.storeErr(err)
 		}
 	}
 	if t.idK != "" && blockedByOthers {
-		if _, err := s.Store.Update(ctx, t.idK, t.pol.BlockWindow, func(st *domain.SessionState) {
+		if _, err := s.Store.Update(ctx, t.idK, now, t.pol.BlockWindow, func(st *domain.SessionState) {
 			st.Blocks = capTimes(append(st.Blocks, now))
 		}); err != nil {
-			return fmt.Errorf("session store: %w", err)
+			return s.storeErr(err)
 		}
 	}
 	return nil
@@ -236,7 +246,7 @@ func exfilDirection(d domain.Direction) bool {
 	return d == domain.DirectionResponse || d == domain.DirectionToolCall
 }
 
-func hasTurn(turns []domain.SessionTurn, hash string) bool {
+func hasTurn(turns []domain.SessionTurn, hash [16]byte) bool {
 	for _, t := range turns {
 		if t.Hash == hash {
 			return true

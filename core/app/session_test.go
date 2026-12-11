@@ -308,12 +308,17 @@ func TestSessionPartialAndKeyless(t *testing.T) {
 func TestSessionStoreErrorKeepsVerdict(t *testing.T) {
 	r := newSessionRig(t, scored("CG-PI-001"), nil)
 	r.store.Err = errors.New("down")
+	var told []error
+	r.uc.Sessions.OnError = func(err error) { told = append(told, err) }
 	v := r.turn(t, context.Background(), domain.DirectionPrompt, "x score=0.9", nil)
 	if v.Action != domain.ActionBlock {
 		t.Fatal("single-turn verdict lost on a store error")
 	}
 	if !strings.Contains(strings.Join(v.Reasons, ";"), "session store: down") {
 		t.Fatalf("store error not reported: %v", v.Reasons)
+	}
+	if len(told) != 1 || !errors.Is(told[0], r.store.Err) {
+		t.Fatalf("OnError told %v", told)
 	}
 }
 

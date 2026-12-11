@@ -127,11 +127,11 @@ type GuardOptions struct {
 	// with the same TTL and PlanMax (B79).
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
-	// FlowStores, when set, replaces process memory for flow state, plans
-	// and (when it has one) A2A bindings with stores every replica shares
-	// (cigua-guard -flow-store=jetstream, ADR-0041). Those stores key the
-	// value hashes with the deployment's key, so the core hashes without a
-	// key of its own.
+	// FlowStores, when set, replaces process memory for flow state, plans,
+	// session features and (when it has one) A2A bindings with stores every
+	// replica shares (cigua-guard -flow-store=jetstream, ADR-0041). Those
+	// stores key the value hashes with the deployment's key, so the core
+	// hashes without a key of its own.
 	FlowStores *FlowStores
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
@@ -146,11 +146,13 @@ type SharedState struct {
 	Grants      ports.GrantStore
 }
 
-// FlowStores are flow-state, plan and A2A binding stores shared across
-// replicas (ADR-0041). A nil A2A keeps A2A bindings in process memory.
+// FlowStores are flow-state, plan, session and A2A binding stores shared
+// across replicas (ADR-0041, ADR-0036). A nil Sessions or A2A keeps those in
+// process memory.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
 	Plans      ports.PlanStore
+	Sessions   ports.SessionStore
 	A2A        ports.A2ABindingStore
 }
 
@@ -376,10 +378,15 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if !o.NoBuiltinDetectors {
 		runner = app.NewMultiDetectors(dets, BuiltinDetectors(o.IntelDir))
 	}
+	// Session assessment (ADR-0036) runs only for profiles that set
+	// spec.session. Its state is in this replica's memory, or in the shared
+	// flow store (B24).
+	var sessionStore ports.SessionStore = &sessionstore.Memory{}
+	if o.FlowStores != nil && o.FlowStores.Sessions != nil {
+		sessionStore = o.FlowStores.Sessions
+	}
 	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{},
-		// Session assessment (ADR-0036) runs only for profiles that set
-		// spec.session. State is per replica, in memory.
-		Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: sys.Clock{}}}
+		Sessions: &app.AssessSession{Store: sessionStore, Catalog: cat, Clock: sys.Clock{}}}
 	var cards []domain.Scorecard
 	if dir := ScorecardDir(o.ScorecardDir); dir != "" {
 		cards, _ = (store.Scorecards{Dir: dir}).List(ctx) // unreadable: nothing is measured
@@ -494,6 +501,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		tools.OnDecided = metrics.ToolCallDecided
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
+		inspect.Sessions.OnError = func(error) { metrics.SessionStoreErrors.Inc() }
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
 		quarantines.OnError = func(op string) { metrics.QuarantineErrors.WithLabelValues(op).Inc() }
 		if a2a != nil {

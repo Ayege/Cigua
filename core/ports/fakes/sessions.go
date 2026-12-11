@@ -17,7 +17,7 @@ type Sessions struct {
 }
 
 // Update implements ports.SessionStore.
-func (s *Sessions) Update(_ context.Context, key string, _ time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+func (s *Sessions) Update(_ context.Context, key string, _ time.Time, _ time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
 	if s.Err != nil {
 		return domain.SessionState{}, s.Err
 	}

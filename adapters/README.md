@@ -43,19 +43,22 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   compliance reports, audit log, threat-intel cache, skill trust),
   scanapi (Scan API and store client), feedbackfile (reported misses and
   false positives awaiting review, JSON Lines, ADR-0035), sessionstore
-  (per-session features for session assessment, in memory, ADR-0036),
+  (per-session features for session assessment, in memory, with a
+  contract suite in `sessionstoretest`; ADR-0036),
   flowstore (flow provenance, declared plans, A2A id bindings and the
   hashes of issued encrypted reasoning items in memory, behind
   `ports.ProvenanceStore`, `ports.PlanStore`, `ports.A2ABindingStore` and
   `ports.ReasoningItemStore`, with a contract suite in `flowstoretest`;
   ADR-0040, ADR-0048, ADR-0049), flowstore/jetstream (flow provenance,
-  plans and A2A bindings in NATS JetStream key-value shared by every guard
-  replica, with compare-and-swap writes, deployment-keyed names and hashes,
-  the binding's owner encrypted, and fail closed on a lost or forged
-  record; ADR-0041, B227). `opa` type-checks the Rego bundle against
-  the JSON Schemas generated from the use cases' input types, and turns a
-  rule output without a known `action` into a block that names the rule
-  (B173). Its `Test` runs the Rego unit tests with coverage tracing and
+  plans, A2A bindings and session features in NATS JetStream key-value
+  shared by every guard replica, with compare-and-swap writes,
+  deployment-keyed names and hashes, the binding's owner encrypted, and
+  fail closed on a lost or forged flow, plan or binding record; a lost or
+  forged session record is reported once and replaced, as session
+  assessment fails open; ADR-0041, B227, B24). `opa` type-checks the Rego
+  bundle against the JSON Schemas generated from the use cases' input
+  types, and turns a rule output without a known `action` into a block that
+  names the rule (B173). Its `Test` runs the Rego unit tests with coverage tracing and
   reports the policy lines they evaluate, test files left out (`cigua
   policy test --threshold`, B295).
 - `present/`: OCSF, SARIF (render, and read other tools' logs as

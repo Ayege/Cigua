@@ -537,8 +537,10 @@ type ReasoningItemStore interface {
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {
-	// Update applies fn to the state under key atomically (a missing or
-	// expired key starts empty) and returns the state fn left. ttl is how
-	// long the state is kept after this update.
-	Update(ctx context.Context, key string, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error)
+	// Update applies fn to the state under key atomically (a key missing or
+	// expired at now starts empty) and returns the state fn left. The state
+	// is kept until now+ttl. A shared store may run fn more than once (a
+	// concurrent write from another replica); fn must then start from the
+	// state it is given each time.
+	Update(ctx context.Context, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error)
 }
