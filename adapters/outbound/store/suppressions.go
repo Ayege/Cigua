@@ -6,12 +6,12 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Suppressions is a SuppressionStore (ADR-0030). With Path set it keeps the
@@ -116,31 +116,5 @@ func (s *Suppressions) save() error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.Path, b)
-}
-
-// writeAtomic writes b to a temporary file beside path (mode 0600, synced)
-// and renames it over path, so a reader never sees a partial file. It
-// creates path's directory. Every file this package writes goes through it.
-func writeAtomic(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name()) //nolint:errcheck // gone after a successful rename
-	if _, err := f.Write(b); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return atomicfile.Write(s.Path, b)
 }

@@ -33,6 +33,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Defaults.
@@ -755,34 +756,28 @@ func (c *Collection[T]) rewrite(s *segment, b bitset, p plan) (int, error) {
 	if drop == 0 {
 		return 0, nil
 	}
-	tmp := s.path + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- store-owned file
+	out, err := atomicfile.Create(s.path)
 	if err != nil {
 		return 0, err
 	}
+	defer out.Cleanup()
 	w := bufio.NewWriter(out)
 	for _, rec := range keep {
 		bb, err := json.Marshal(rec)
 		if err != nil {
-			_ = out.Close()
 			return 0, err
 		}
 		_, _ = w.Write(append(bb, '\n'))
 	}
 	if err := w.Flush(); err != nil {
-		_ = out.Close()
 		return 0, err
 	}
-	if err := out.Sync(); err != nil {
-		_ = out.Close()
-		return 0, err
-	}
-	_ = out.Close()
-	// Rename over the old file: a crash leaves either the old or the new
-	// segment, never neither.
+	// Replace the old file: a crash leaves either the old or the new
+	// segment, never neither. The segment's handles close first; a failed
+	// replace leaves the old file, which is loaded back.
 	c.forget(s)
-	if err := os.Rename(tmp, s.path); err != nil {
-		return 0, err
+	if err := out.Replace(); err != nil {
+		return 0, errors.Join(err, c.load(s.start, s.path))
 	}
 	return drop, c.load(s.start, s.path)
 }

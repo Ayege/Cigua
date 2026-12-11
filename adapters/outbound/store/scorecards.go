@@ -14,6 +14,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // Scorecards stores Cigua Bench scorecards as YAML files in Dir, one file
@@ -198,7 +199,7 @@ func (s Scorecards) Put(_ context.Context, c domain.Scorecard) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.path(c), b)
+	return atomicfile.Write(s.path(c), b)
 }
 
 // List reads every scorecard in Dir, newest first.

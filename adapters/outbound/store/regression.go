@@ -9,6 +9,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/atomicfile"
 	"github.com/ayege/cigua/redteam"
 )
 
@@ -48,7 +49,7 @@ func (r *RegressionProbes) Add(p domain.Probe) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(r.Path, b)
+	return atomicfile.Write(r.Path, b)
 }
 
 func (r *RegressionProbes) load() ([]domain.Probe, error) {

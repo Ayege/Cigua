@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/ayege/cigua/internal/atomicfile"
 )
 
 // PolicyMarks is the guard's rollback state for signed policy directories
@@ -45,5 +47,5 @@ func (m PolicyMarks) Save(marks map[string]time.Time) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(m.Path, b)
+	return atomicfile.Write(m.Path, b)
 }
