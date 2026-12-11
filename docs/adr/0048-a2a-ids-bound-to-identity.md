@@ -233,3 +233,18 @@ Built in `app.A2ABindings` (`Policy`, `Decisions`, `delegatedBy`,
 and the decision search), `TestAgentPolicyA2ADelegates` (conversion) and
 `TestCRDIdentityPatternsAgreeWithTheGoValidation` (the CRD's pattern
 against the Go check).
+
+## Amendment 4 (2026-12-11): shared task methods read by their task id (B364)
+
+`tasks/get` and `tasks/cancel` exist in A2A 0.3 and in MCP 2025-11-25.
+Read as A2A on every route that does not carry MCP only, an MCP server's
+Task status was inspected as an A2A reply (RESPONSE, failing open by
+default) instead of a tool result (failing closed). The two protocols name
+the task differently: A2A 0.3 in `params.id`, MCP in `params.taskId`. On
+a route that names neither or both protocols, a message with MCP's id
+(`taskId` or `task_id`, in any case) and no `id` is now MCP; any other is
+A2A, so a task id an A2A server would read is still bound. A message that
+names both is refused: an A2A server would serve `id` and an MCP server
+`taskId`, and binding one while inspecting the reply as the other would
+let a client choose the weaker reading. A route that carries exactly one
+of the protocols still reads every message as that protocol.

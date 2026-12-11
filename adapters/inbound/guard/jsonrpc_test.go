@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -235,20 +236,23 @@ func TestMalformedJSONRequests(t *testing.T) {
 	})
 }
 
-// B60: MCP 2025-11-25 and A2A 0.3 share "tasks/" names. Only the methods
-// A2A 0.3 defines read as A2A by name (tasks/get and tasks/cancel are in
-// both); tasks/result and tasks/list are MCP's, so the result of a task
-// (a tool result) is inspected as one. A route configured for exactly one
-// of the two protocols reads every message as that protocol.
+// B60, B364: MCP 2025-11-25 and A2A 0.3 share "tasks/" names. Only the
+// methods A2A 0.3 defines read as A2A by name; tasks/result and tasks/list
+// are MCP's, so the result of a task (a tool result) is inspected as one.
+// tasks/get and tasks/cancel are in both: the task id tells them apart
+// (A2A 0.3 reads params.id, MCP params.taskId), and one that names both
+// is refused, since each server reads its own. A route configured for
+// exactly one of the two protocols reads every message as that protocol.
 func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
-	rpc := func(method string) string {
-		return `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"taskId":"t"}}`
+	rpcWith := func(method, params string) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":` + params + `}`
 	}
+	rpc := func(method string) string { return rpcWith(method, `{"taskId":"t"}`) }
 	for method, want := range map[string]Format{
 		"tasks/result":                       FormatMCP,
 		"tasks/list":                         FormatMCP,
-		"tasks/get":                          FormatA2A,
-		"tasks/cancel":                       FormatA2A,
+		"tasks/get":                          FormatMCP,
+		"tasks/cancel":                       FormatMCP,
 		"tasks/resubscribe":                  FormatA2A,
 		"tasks/pushNotificationConfig/list":  FormatA2A,
 		"agent/getAuthenticatedExtendedCard": FormatA2A,
@@ -258,27 +262,52 @@ func TestTaskMethodsFollowTheProtocolThatDefinesThem(t *testing.T) {
 			t.Errorf("%s: %s, want %s", method, got, want)
 		}
 	}
+	for params, want := range map[string]Format{
+		`{"id":"t","historyLength":2}`: FormatA2A,
+		`{"ID":"t"}`:                   FormatA2A, // Go's encoding/json matches field names in any case
+		`{"task_id":"t"}`:              FormatMCP, // the MCP Python SDK takes field names too
+		`{"TaskID":"t"}`:               FormatMCP,
+		`{}`:                           FormatA2A,
+		`null`:                         FormatA2A,
+	} {
+		if got := DetectFormat("/x", []byte(rpcWith("tasks/get", params))); got != want {
+			t.Errorf("tasks/get %s: %s, want %s", params, got, want)
+		}
+	}
+	both := rpcWith("tasks/cancel", `{"id":"a","taskId":"b"}`)
 	for _, c := range []struct {
-		route, path, method string
-		want                Format
+		route, path, body string
+		want              Format
+		refused           bool
 	}{
-		{"mcp", "/x", "tasks/get", FormatMCP},
-		{"mcp", "/a2a", "tasks/cancel", FormatMCP},
-		{"a2a", "/x", "tools/list", FormatA2A},
-		{"both", "/x", "tasks/get", FormatA2A},
-		{"both", "/x", "tasks/result", FormatMCP},
+		{"mcp", "/x", rpcWith("tasks/get", `{"id":"t"}`), FormatMCP, false},
+		{"mcp", "/a2a", rpc("tasks/cancel"), FormatMCP, false},
+		{"a2a", "/x", rpc("tools/list"), FormatA2A, false},
+		{"both", "/x", rpc("tasks/get"), FormatMCP, false},
+		{"both", "/x", rpcWith("tasks/get", `{"id":"t"}`), FormatA2A, false},
+		{"both", "/x", rpc("tasks/result"), FormatMCP, false},
+		{"", "/x", both, FormatA2A, true},
+		{"both", "/x", both, FormatA2A, true},
+		{"", "/x", `[` + rpc("tools/list") + `,` + both + `]`, FormatA2A, true},
+		{"mcp", "/x", both, FormatMCP, false},
+		{"a2a", "/x", both, FormatA2A, false},
 	} {
 		e, _ := newEngine(t)
 		e.Protocols = routeProtocols
-		if out := e.Request(context.Background(), Meta{Route: c.route, Path: c.path}, []byte(rpc(c.method))); out.Format != c.want {
-			t.Errorf("%s on route %s: %s, want %s (%v)", c.method, c.route, out.Format, c.want, out.Reasons)
+		out := e.Request(context.Background(), Meta{Route: c.route, Path: c.path}, []byte(c.body))
+		if out.Format != c.want || (out.Status == http.StatusBadRequest) != c.refused {
+			t.Errorf("%s on route %q: %s status %d, want %s refused %v (%v)", c.body, c.route, out.Format, out.Status, c.want, c.refused, out.Reasons)
 		}
 	}
-	// The result of an MCP task is a tool result.
-	e, rd := newEngine(t)
-	out := e.Request(context.Background(), Meta{Path: "/mcp"}, []byte(rpc("tasks/result")))
-	reply := `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"` + inj + `"}],"isError":false}}`
-	if r := e.Response(context.Background(), Meta{Path: "/mcp"}, out.Format, "application/json", []byte(reply)); r.Action != domain.ActionBlock || len(rd.seen[domain.DirectionToolResult]) == 0 {
-		t.Fatalf("action %v, tool results inspected %v", r.Action, rd.seen)
+	// The status and the result of an MCP task are the server's: tool results.
+	for method, reply := range map[string]string{
+		"tasks/get":    `{"jsonrpc":"2.0","id":1,"result":{"taskId":"t","status":"working","statusMessage":"` + inj + `"}}`,
+		"tasks/result": `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"` + inj + `"}],"isError":false}}`,
+	} {
+		e, rd := newEngine(t)
+		out := e.Request(context.Background(), Meta{Path: "/mcp"}, []byte(rpc(method)))
+		if r := e.Response(context.Background(), Meta{Path: "/mcp"}, out.Format, "application/json", []byte(reply)); r.Action != domain.ActionBlock || len(rd.seen[domain.DirectionToolResult]) == 0 {
+			t.Fatalf("%s: action %v, tool results inspected %v", method, r.Action, rd.seen)
+		}
 	}
 }

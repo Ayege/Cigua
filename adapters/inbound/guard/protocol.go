@@ -190,7 +190,7 @@ func formatOf(path string, body []byte, doc any) Format {
 			return FormatA2A
 		}
 		for _, m := range msgs {
-			if method, _ := str(m["method"]); isA2AMethod(method) {
+			if isA2AMessage(m) {
 				return FormatA2A
 			}
 		}
@@ -1271,6 +1271,9 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 	f := rpc.of(formatOf(path, body, doc))
 	if hasDuplicateKeys(body) {
 		return f, nil, errDuplicateKey
+	}
+	if rpc.format == "" && ambiguousTask(doc) {
+		return f, nil, errEnvelope
 	}
 	if rpc.on && unversionedCall(doc) {
 		// A server that does not require the member would run it, while

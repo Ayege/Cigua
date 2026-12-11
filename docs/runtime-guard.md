@@ -54,11 +54,14 @@ Rules that hold for every format:
   `tasks/resubscribe`, `tasks/pushNotificationConfig/*`,
   `agent/getAuthenticatedExtendedCard`). Any other method is MCP, so MCP
   2025-11-25's `tasks/result` and `tasks/list` are MCP and the result of a
-  task is a tool result. MCP also has `tasks/get` and `tasks/cancel`;
-  without a route configured for MCP only they read as A2A, so their task
-  id is bound to its identity (ADR-0048), and the Task status they return
-  is inspected as an A2A reply (untrusted, RESPONSE direction) rather than
-  a tool result.
+  task is a tool result. MCP also has `tasks/get` and `tasks/cancel`: on a
+  route that names neither or both protocols they are read by the task id
+  their params name (B364). With MCP's `taskId` (or `task_id`) and no
+  `id`, they are MCP, and the Task status they return is a tool result;
+  otherwise they are A2A, so their task id is bound to its identity
+  (ADR-0048) and the status is an A2A reply. One that names both is
+  refused (400): each server reads its own. Names match in any case, as
+  Go's `encoding/json` matches them.
 - **The JSON-RPC envelope is strict.** A request with a `jsonrpc` member
   (in any case) must be plain JSON-RPC 2.0: only the members `jsonrpc`,
   `id`, `method`, `params`, `result` and `error`, `"jsonrpc": "2.0"`, a
