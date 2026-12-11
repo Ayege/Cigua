@@ -6,6 +6,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -42,6 +43,12 @@ func (ConfigChecks) AgentPolicy(ap *v1alpha1.AgentPolicy) error {
 // AgentQuarantine checks the agent id and the until time.
 func (ConfigChecks) AgentQuarantine(q *v1alpha1.AgentQuarantine) error {
 	_, err := quarantineOf(q)
+	return err
+}
+
+// ResponsePlaybook checks a playbook as loadSnapshot converts it.
+func (ConfigChecks) ResponsePlaybook(p *v1alpha1.ResponsePlaybook) error {
+	_, err := playbookOf(p)
 	return err
 }
 
@@ -84,6 +91,23 @@ func mcpAuthOf(gp *v1alpha1.GatewayPolicy) (*guard.MCPAuthPolicy, error) {
 		return nil, fmt.Errorf("gatewaypolicy %s: %w", gp.Name, err)
 	}
 	return pol, nil
+}
+
+// playbookOf converts a ResponsePlaybook: valid and bounded
+// (domain.Playbook.Validate), and every detection it names is in the
+// catalog, since a playbook on an unknown id would never run.
+func playbookOf(p *v1alpha1.ResponsePlaybook) (domain.Playbook, error) {
+	dp, err := p.ToDomain()
+	if err != nil {
+		return dp, err
+	}
+	cat := catalog.Default()
+	for _, id := range dp.Detections {
+		if _, ok := cat.Lookup(id); !ok {
+			return dp, fmt.Errorf("responseplaybook %s: detection %s is not in the catalog", p.Name, id)
+		}
+	}
+	return dp, nil
 }
 
 // quarantineOf converts an AgentQuarantine: one valid SPIFFE id (B192) and

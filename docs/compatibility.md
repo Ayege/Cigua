@@ -64,6 +64,11 @@ AgentPolicies print one. Remove the field from your files
    `status.recentRuns` (added 2026-12-07), the run history behind the
    console's risk-over-time chart. Under older CRDs the API server drops a new
    field, so the chart is empty but nothing fails.
+   A new kind is the same: `ResponsePlaybook` (added 2026-12-10, Phase 18.6)
+   is not served until its CRD is applied; until then the operator renders
+   the other kinds into the guard config, logs that it does not watch
+   ResponsePlaybooks, and starts watching them at the first reconcile after
+   the CRD appears.
 3. Upgrade the release:
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait

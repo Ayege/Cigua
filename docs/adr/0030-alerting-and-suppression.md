@@ -159,3 +159,16 @@ disagreed whenever a cooldown was set.
   tickets filed before this change, when a label is the key. Jira keeps
   the key as a label (Jira labels are free strings, not repository
   objects) and ServiceNow as `correlation_id`.
+
+## Amendment (2026-12-10): playbook tickets
+
+Response playbooks (Phase 18.6, ADR-0036 amendment of 2026-12-10) open
+tickets through the same channels and the same `ports.AlertNotifier`. A
+guard reads them from `-playbook-channels`, a file in this format with
+channels only (`wiring.PlaybookChannels`; a file with rules is refused,
+since rules run in cigua-store). The ticket is an `Alert` whose rule is
+`playbook <name>`, with the agent in its query and a dedup key per agent
+and window, so channels that look tickets up open one per agent per
+window. In a cluster, a rule on the new `playbook-runs` view
+(`kind:playbook_run`) opens it from the store instead, so guard pods hold
+no channel secrets.

@@ -48,6 +48,9 @@ type InspectContent struct {
 	// information-flow control (ADR-0016). It must be the tracker that
 	// DecideToolCall assesses with. Optional.
 	Flow *ProvenanceTracker
+	// Playbooks run the response playbooks (Phase 18.6) that a verdict's
+	// findings trigger. Optional.
+	Playbooks *Playbooks
 
 	shadowWG sync.WaitGroup
 }
@@ -115,6 +118,7 @@ func (uc *InspectContent) Inspect(ctx context.Context, p domain.Profile, c domai
 			e.ProvenanceError = "record"
 		}
 		uc.Decisions.Record(ctx, e)
+		uc.Playbooks.Observe(ctx, c, v)
 		uc.shadow(ctx, p, c, v)
 	}
 	return v, err

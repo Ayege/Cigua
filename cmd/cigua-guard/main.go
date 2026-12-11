@@ -71,6 +71,7 @@ func main() {
 	auditDir := flag.String("audit-log", "", "tamper-evident audit log for approvals, grants and quarantines (Phase 20): a directory, or s3://BUCKET/PREFIX?region=R for S3 Object Lock (one chain per pod; AWS_* credentials)")
 	auditKey := flag.String("audit-key", "", "private key PEM: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries")
 	auditEvery := flag.Duration("audit-checkpoint-every", 5*time.Minute, "how often the audit log is checkpointed (with -audit-key)")
+	playbookChannels := flag.String("playbook-channels", "", "alert channels file (ADR-0030 format, channels only; secrets by env name) where ResponsePlaybooks open tickets; without it a ticket action fails and its run says so")
 	rekorURL := flag.String("rekor", "", "Rekor URL: anchor every audit checkpoint in the transparency log")
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config and policy directories are checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
@@ -141,6 +142,15 @@ func main() {
 		}
 		auditor = trail
 	}
+	var tickets ports.AlertNotifier
+	if *playbookChannels != "" {
+		chans, err := wiring.PlaybookChannels(*playbookChannels, os.Getenv)
+		if err != nil {
+			log.Error("playbook channels", "err", err)
+			os.Exit(1)
+		}
+		tickets = chans
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
 		StoreDir: *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
@@ -153,7 +163,7 @@ func main() {
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
 		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent,
-		FlowStores: flows, Audit: auditor, MaxRequestBytes: *maxRequest,
+		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

@@ -44,6 +44,7 @@ func addKnownTypes(s *runtime.Scheme) error {
 		&GatewayPolicy{}, &GatewayPolicyList{},
 		&AgentPolicy{}, &AgentPolicyList{},
 		&AgentQuarantine{}, &AgentQuarantineList{},
+		&ResponsePlaybook{}, &ResponsePlaybookList{},
 		&ToolApproval{}, &ToolApprovalList{},
 		&AgentGrant{}, &AgentGrantList{},
 		&GrantUsage{}, &GrantUsageList{},

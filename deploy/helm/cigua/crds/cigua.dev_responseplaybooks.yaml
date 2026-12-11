@@ -1,0 +1,255 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: responseplaybooks.cigua.dev
+spec:
+  conversion:
+    strategy: None
+  group: cigua.dev
+  names:
+    kind: ResponsePlaybook
+    listKind: ResponsePlaybookList
+    plural: responseplaybooks
+    singular: responseplaybook
+  scope: Namespaced
+  versions:
+  - name: v1beta1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          ResponsePlaybook quarantines an agent and opens a ticket when a guard
+          fires a detection for it (Phase 18.6).
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              ResponsePlaybookSpec says what every guard does when it fires one of
+              Detections for an agent identity that Agents match (Phase 18.6): it
+              quarantines the agent for a bounded time and opens a ticket. Without
+              enforce the playbook is a dry run: each run is recorded as a
+              playbook_dry_run decision and nothing changes.
+            properties:
+              actions:
+                description: PlaybookActions are what a run does; at least one is
+                  set.
+                properties:
+                  quarantine:
+                    description: |-
+                      PlaybookQuarantine quarantines the agent at every guard that shares the
+                      quarantine store (cigua-guard --state=kubernetes), or at the guard that
+                      ran the playbook. The quarantine always ends: a longer one is a person's
+                      decision (AgentQuarantine).
+                    properties:
+                      durationSeconds:
+                        maximum: 86400
+                        minimum: 60
+                        type: integer
+                    required:
+                    - durationSeconds
+                    type: object
+                  ticket:
+                    description: |-
+                      PlaybookTicket opens a ticket in an alert channel (ADR-0030) of the
+                      guard's -playbook-channels file: jira, github, servicenow, or any other
+                      channel type.
+                    properties:
+                      channel:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - channel
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: set quarantine, ticket or both
+                  rule: has(self.quarantine) || has(self.ticket)
+              agents:
+                description: |-
+                  Agents are the identities the playbook may act on: SPIFFE ids or
+                  patterns, as in AgentPolicy.spec.agents.
+                items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
+                  type: string
+                maxItems: 64
+                minItems: 1
+                type: array
+              detections:
+                description: |-
+                  Detections are the catalog ids that trigger the playbook when a guard
+                  fires one of them (for example CG-MT-002, probing after blocks).
+                items:
+                  maxLength: 64
+                  type: string
+                maxItems: 16
+                minItems: 1
+                type: array
+              enforce:
+                description: |-
+                  Enforce runs the actions. Off by default: a new playbook is a dry run
+                  until its decisions show it triggers only where it should.
+                type: boolean
+              rateLimit:
+                description: |-
+                  RateLimit bounds the runs on each guard replica (default 5 per hour).
+                  An agent is acted on at most once per window.
+                properties:
+                  maxRuns:
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  windowSeconds:
+                    maximum: 86400
+                    minimum: 60
+                    type: integer
+                type: object
+            required:
+            - actions
+            - agents
+            - detections
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+  - deprecated: true
+    deprecationWarning: cigua.dev/v1alpha1 is deprecated; use cigua.dev/v1beta1 (same
+      schema)
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          ResponsePlaybook quarantines an agent and opens a ticket when a guard
+          fires a detection for it (Phase 18.6).
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              ResponsePlaybookSpec says what every guard does when it fires one of
+              Detections for an agent identity that Agents match (Phase 18.6): it
+              quarantines the agent for a bounded time and opens a ticket. Without
+              enforce the playbook is a dry run: each run is recorded as a
+              playbook_dry_run decision and nothing changes.
+            properties:
+              actions:
+                description: PlaybookActions are what a run does; at least one is
+                  set.
+                properties:
+                  quarantine:
+                    description: |-
+                      PlaybookQuarantine quarantines the agent at every guard that shares the
+                      quarantine store (cigua-guard --state=kubernetes), or at the guard that
+                      ran the playbook. The quarantine always ends: a longer one is a person's
+                      decision (AgentQuarantine).
+                    properties:
+                      durationSeconds:
+                        maximum: 86400
+                        minimum: 60
+                        type: integer
+                    required:
+                    - durationSeconds
+                    type: object
+                  ticket:
+                    description: |-
+                      PlaybookTicket opens a ticket in an alert channel (ADR-0030) of the
+                      guard's -playbook-channels file: jira, github, servicenow, or any other
+                      channel type.
+                    properties:
+                      channel:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - channel
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: set quarantine, ticket or both
+                  rule: has(self.quarantine) || has(self.ticket)
+              agents:
+                description: |-
+                  Agents are the identities the playbook may act on: SPIFFE ids or
+                  patterns, as in AgentPolicy.spec.agents.
+                items:
+                  maxLength: 2048
+                  pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
+                  type: string
+                maxItems: 64
+                minItems: 1
+                type: array
+              detections:
+                description: |-
+                  Detections are the catalog ids that trigger the playbook when a guard
+                  fires one of them (for example CG-MT-002, probing after blocks).
+                items:
+                  maxLength: 64
+                  type: string
+                maxItems: 16
+                minItems: 1
+                type: array
+              enforce:
+                description: |-
+                  Enforce runs the actions. Off by default: a new playbook is a dry run
+                  until its decisions show it triggers only where it should.
+                type: boolean
+              rateLimit:
+                description: |-
+                  RateLimit bounds the runs on each guard replica (default 5 per hour).
+                  An agent is acted on at most once per window.
+                properties:
+                  maxRuns:
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  windowSeconds:
+                    maximum: 86400
+                    minimum: 60
+                    type: integer
+                type: object
+            required:
+            - actions
+            - agents
+            - detections
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: false

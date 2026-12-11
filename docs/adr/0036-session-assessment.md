@@ -3,9 +3,10 @@
 - Status: Accepted
 - Date: 2026-12-03
 - Deciders: Cigua maintainers
-- Related: expansion plan Phase 18 (WP 18.1–18.3), ADR-0016 (information-flow
-  control), ADR-0029 (decision log), ADR-0031 (windowed streaming), SEC-08,
-  threats T113, T114, T166
+- Related: expansion plan Phase 18 (WP 18.1–18.3; 18.6 in the amendment of
+  2026-12-10), ADR-0016 (information-flow control), ADR-0027 (shared guard
+  state), ADR-0029 (decision log), ADR-0030 (alerting), ADR-0031 (windowed
+  streaming), SEC-08, SEC-11, threats T113, T114, T166, T246, T247
 
 ## Context
 
@@ -177,3 +178,57 @@ turns was never seen joined. Decided on security grounds:
 Not covered: OpenAI Assistants threads, Bedrock agent sessions and other
 provider-held conversations still need a client session id.
 
+
+### 2026-12-10: response playbooks (B28, Phase 18.6)
+
+The session signals find an agent that keeps probing; the next step of
+Phase 18 is to act on it. A `ResponsePlaybook` (`cigua.dev/v1beta1`)
+lists detections, a scope of SPIFFE patterns and two actions: quarantine
+the agent for a bounded time, and open a ticket. The operator renders
+playbooks into the guard config with the policy kinds (same policy
+namespaces, same per-object checks, B194); `app.Playbooks` runs them.
+
+1. **In the guard, after the verdict.** The guard holds the verdict and
+   the kill switch (Phase 17.9), so a quarantine stops the agent from its
+   next request; the store would see the findings only after the bus, and
+   would need write access to quarantine state it does not have. A
+   playbook never changes the verdict of the request that triggered it,
+   and its actions run off the request path (`Playbooks.Wait` at
+   shutdown, before the quarantine drain). Only inspection verdicts
+   trigger playbooks; findings the guard reports itself (A2A binding,
+   reasoning binding, `CG-MT-003`) do not yet.
+2. **Dry run by default.** Without `spec.enforce` a trigger is recorded as
+   a `playbook_dry_run` decision saying what it would have done. The
+   `playbook-runs` saved view shows runs, dry runs and limited triggers,
+   so a playbook is enforced once it triggers only where it should.
+3. **Bounded against T113.** An attacker who can make an agent trip a
+   detection, for example through injected content, can trigger its
+   playbook. So the scope is required (no pattern matches nothing), the
+   detections must be in the catalog, a playbook acts at most
+   `rateLimit.maxRuns` times per window (default 5 per hour, at most 100)
+   and once per agent per window on each replica, a trigger past the limit
+   is recorded once as `playbook_limited`, the quarantine lasts 1 minute
+   to 24 hours and always ends (SEC-11: reversible; a person lifts it at
+   once with `DELETE /v1/quarantine`), and a playbook never replaces a
+   quarantine in force, so a person's indefinite quarantine is never
+   shortened. A longer or broader action stays a person's decision.
+4. **Audited before it acts.** Each action is written to the audit log
+   first (`agent.quarantine` and `playbook.ticket`, actor
+   `playbook <name>`), as the Scan API does for a manual quarantine; an
+   action the log refuses is not taken, and a failed one is recorded with
+   `.failed`. Each run is a `playbook_run` decision naming the detection,
+   session and request, and `cigua_playbook_runs_total{playbook,outcome}`
+   counts runs, dry runs, limited and failed triggers.
+5. **Tickets through the alert channels (ADR-0030).** A guard reads them
+   with `-playbook-channels` (the alerts file format, channels only; a
+   file with rules is refused). The chart does not mount channel secrets
+   into guard pods: in a cluster, leave `actions.ticket` out and let a
+   cigua-store alert rule on the `playbook-runs` view with
+   `kind:playbook_run` open the ticket, so the data plane keeps no
+   ticketing credentials and no internet egress.
+
+Limits: the rate limit is per replica (N replicas allow N times the runs);
+without `--state=kubernetes` the quarantine holds on the replica that ran
+the playbook only, as a Scan API quarantine does; the Rego trigger and the
+other actions of the expansion plan (revoke a skill, block a session,
+red-team replay, secret rotation with approval) are not built.

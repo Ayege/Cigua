@@ -111,6 +111,22 @@ func LoadAlerts(path string, getenv func(string) string) ([]domain.AlertRule, *e
 	return rules, chans, nil
 }
 
+// PlaybookChannels reads the ticket channels of ResponsePlaybooks for a
+// guard (cigua-guard -playbook-channels): an alert rules file (ADR-0030)
+// with channels only. Alert rules are evaluated by cigua-store, so a file
+// with rules is refused rather than half read.
+func PlaybookChannels(path string, getenv func(string) string) (*events.AlertChannels, error) {
+	rules, chans, err := LoadAlerts(path, getenv)
+	if err != nil {
+		return nil, err
+	}
+	if len(rules) > 0 {
+		return nil, fmt.Errorf("playbook channels %s: holds alert rules; a guard takes channels only (rules run in cigua-store)", path)
+	}
+	chans.Source = "cigua/guard"
+	return chans, nil
+}
+
 func parseDur(s string) (time.Duration, error) {
 	if s == "" {
 		return 0, nil

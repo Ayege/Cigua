@@ -11,11 +11,13 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 )
@@ -42,6 +44,11 @@ func (testChecks) AgentQuarantine(q *v1alpha1.AgentQuarantine) error {
 		return nil
 	}
 	_, err := time.Parse(time.RFC3339, q.Spec.Until)
+	return err
+}
+
+func (testChecks) ResponsePlaybook(p *v1alpha1.ResponsePlaybook) error {
+	_, err := p.ToDomain()
 	return err
 }
 
@@ -209,6 +216,70 @@ func TestGuardConfigSkipsInvalidObjects(t *testing.T) {
 		if _, err := ap.ToDomain(); err != nil {
 			t.Errorf("rendered AgentPolicy %s does not load: %v", ap.Name, err)
 		}
+	}
+}
+
+// Phase 18.6: ResponsePlaybooks reach every guard through the rendered
+// config, and one that would act without bounds is left out with an event.
+func TestGuardConfigRendersPlaybooks(t *testing.T) {
+	ctx := context.Background()
+	const ns = "cigua-system"
+	spec := func(seconds int) v1alpha1.ResponsePlaybookSpec {
+		return v1alpha1.ResponsePlaybookSpec{Detections: []string{"CG-MT-002"}, Agents: []string{"spiffe://acme.dev/ns/support/*"},
+			Actions: v1alpha1.PlaybookActions{Quarantine: &v1alpha1.PlaybookQuarantine{DurationSeconds: seconds}}}
+	}
+	ok := &v1alpha1.ResponsePlaybook{ObjectMeta: metav1.ObjectMeta{Name: "probe", Namespace: ns}, Spec: spec(3600)}
+	week := &v1alpha1.ResponsePlaybook{ObjectMeta: metav1.ObjectMeta{Name: "week", Namespace: ns}, Spec: spec(7 * 86400)}
+	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(ok, week).Build()
+	ev := &eventLog{}
+	r := &GuardConfigReconciler{Client: c, Namespace: ns, Name: "cfg", Checks: testChecks{}, Recorder: ev}
+	if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	var cm corev1.ConfigMap
+	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: "cfg"}, &cm); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := cm.Data["responseplaybook.cigua-system.week.yaml"]; found || len(ev.about("week")) != 1 {
+		t.Fatalf("a week-long quarantine was rendered (events %v)", ev.about("week"))
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(cm.Data["responseplaybook.cigua-system.probe.yaml"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := v1alpha1.LoadDir(dir)
+	if err != nil || len(b.Playbooks) != 1 {
+		t.Fatalf("the rendered playbook does not load: %v, %d", err, len(b.Playbooks))
+	}
+	if p, err := b.Playbooks[0].ToDomain(); err != nil || p.Quarantine != time.Hour || p.Enforce || p.MaxRuns != 5 {
+		t.Fatalf("rendered playbook = %+v, %v; want a one-hour dry run with the default rate limit", p, err)
+	}
+}
+
+// An API server whose CRDs predate ResponsePlaybook (the CRDs were not
+// applied before the upgrade) holds no playbooks: the other kinds still
+// render, rather than every guard's config freezing.
+func TestGuardConfigRendersWithoutThePlaybookCRD(t *testing.T) {
+	ctx := context.Background()
+	const ns = "cigua-system"
+	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: ns}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
+	c := fake.NewClientBuilder().WithScheme(podScheme(t)).WithObjects(prof).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*v1alpha1.ResponsePlaybookList); ok {
+				return &meta.NoKindMatchError{GroupKind: v1alpha1.GroupVersion.WithKind("ResponsePlaybook").GroupKind(), SearchedVersions: []string{"v1beta1"}}
+			}
+			return cl.List(ctx, list, opts...)
+		}}).Build()
+	r := &GuardConfigReconciler{Client: c, Namespace: ns, Name: "cfg", Checks: testChecks{}}
+	if _, err := r.Reconcile(ctx, ctrl.Request{}); err != nil {
+		t.Fatalf("reconcile without the playbook CRD: %v", err)
+	}
+	var cm corev1.ConfigMap
+	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: "cfg"}, &cm); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cm.Data["securityprofile.cigua-system.default.yaml"]; !ok || len(cm.Data) != 1 {
+		t.Fatalf("data = %v, want the profile", cm.Data)
 	}
 }
 

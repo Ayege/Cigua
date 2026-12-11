@@ -92,7 +92,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		func(d domain.DecisionEvent) string { return d.ID },
 		func(d domain.DecisionEvent) time.Time { return d.Time },
 		func(d domain.DecisionEvent) []string { return d.Reasons },
-		F{Name: "kind", Desc: "inspection, tool_call, approval_requested, approval_decided, approval_used, grant_created, grant_used, plan_submitted, quarantined, released, suppression_created, suppression_removed, alert_fired, alert_delivered, alert_delivery_failed, shadow_disagreement, bench_regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Kind) })},
+		F{Name: "kind", Desc: "inspection, tool_call, approval_requested, approval_decided, approval_used, grant_created, grant_used, plan_submitted, quarantined, released, playbook_run, playbook_dry_run, playbook_limited, suppression_created, suppression_removed, alert_fired, alert_delivered, alert_delivery_failed, shadow_disagreement, bench_regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.Kind) })},
 		F{Name: "action", Desc: "allow, flag, redact, require_approval, block (ordered)", Kind: FieldAction, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Action.String() })},
 		F{Name: "control", Desc: "flow, policy, approval, detector", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Control })},
 		F{Name: "agent", Desc: "workload identity (SPIFFE id)", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Agent })},

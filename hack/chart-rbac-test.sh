@@ -40,7 +40,7 @@ strip() { echo "${1#*:}"; }
 op=$(strip "$(rbac ClusterRole cigua-operator)")
 check "operator ClusterRole has no configmaps" '! has configmaps "$op"'
 check "operator ClusterRole has no leases" '! has leases "$op"'
-for k in securityprofiles gatewaypolicies agentpolicies agentquarantines; do
+for k in securityprofiles gatewaypolicies agentpolicies agentquarantines responseplaybooks; do
   check "operator ClusterRole has no $k" "! has $k \"\$op\""
 done
 check "operator ClusterRole keeps pods (quarantine labels in any namespace, ADR-0047)" 'has pods "$op"'
@@ -78,12 +78,12 @@ role=$(rbac Role cigua-operator)
 check "operator Role in the release namespace: configmaps and leases" '[[ $role == cigua-system:* ]] && has configmaps "$(strip "$role")" && has leases "$(strip "$role")"'
 
 pol=$(rbac Role cigua-operator-policies)
-check "operator reads the policy kinds in the release namespace by default" '[ "$pol" = "cigua-system:agentpolicies,agentquarantines,gatewaypolicies,securityprofiles" ]'
+check "operator reads the policy kinds in the release namespace by default" '[ "$pol" = "cigua-system:agentpolicies,agentquarantines,gatewaypolicies,responseplaybooks,securityprofiles" ]'
 pol=$(rbac Role cigua-operator-policies --set 'operator.policyNamespaces={policies,platform}')
 check "one operator policy Role per policy namespace" '[ "$(echo "$pol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
 
 con=$(strip "$(rbac ClusterRole cigua-console)")
-for k in securityprofiles gatewaypolicies agentpolicies agentquarantines; do
+for k in securityprofiles gatewaypolicies agentpolicies agentquarantines responseplaybooks; do
   check "console ClusterRole has no $k" "! has $k \"\$con\""
 done
 cpol=$(rbac Role cigua-console-policies --set 'operator.policyNamespaces={policies,platform}')

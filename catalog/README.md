@@ -39,7 +39,7 @@ continues a conversation the provider holds) is reported by the guard
 
 `views.yaml` holds the saved views every surface renders (ADR-0028),
 including `shadow-disagreements` and `bench-regressions` for the detector
-lifecycle (ADR-0035).
+lifecycle (ADR-0035) and `playbook-runs` for response playbooks (Phase 18.6).
 
 `providers.yaml` lists the LLM providers Cigua knows (ADR-0037): each one's
 guard wire format, the path patterns that select it (first match wins), its

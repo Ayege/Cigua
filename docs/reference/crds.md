@@ -16,6 +16,7 @@ Generated from the CRDs in [`deploy/helm/cigua/crds`](../../deploy/helm/cigua/cr
 | [GatewayPolicy](#gatewaypolicy) | `gatewaypolicies` |  | Namespaced |
 | [GrantUsage](#grantusage) | `grantusages` |  | Namespaced |
 | [RedTeamCampaign](#redteamcampaign) | `redteamcampaigns` |  | Namespaced |
+| [ResponsePlaybook](#responseplaybook) | `responseplaybooks` |  | Namespaced |
 | [ScanPolicy](#scanpolicy) | `scanpolicies` |  | Cluster |
 | [SecurityProfile](#securityprofile) | `securityprofiles` | `tprofile` | Namespaced |
 | [SkillTrust](#skilltrust) | `skilltrusts` |  | Namespaced |
@@ -290,6 +291,27 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `status.recentRuns[].succeeded` | `integer` |  |  |  |
 | `status.riskScore` | `integer` |  |  |  |
 | `status.succeeded` | `integer` |  |  |  |
+
+## ResponsePlaybook
+
+ResponsePlaybook quarantines an agent and opens a ticket when a guard fires a detection for it (Phase 18.6).
+
+Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
+
+| Field | Type | Required | Description | Validation |
+|---|---|---|---|---|
+| `spec` | `object` | yes | ResponsePlaybookSpec says what every guard does when it fires one of Detections for an agent identity that Agents match (Phase 18.6): it quarantines the agent for a bounded time and opens a ticket. Without enforce the playbook is a dry run: each run is recorded as a playbook\_dry\_run decision and nothing changes. |  |
+| `spec.actions` | `object` | yes | PlaybookActions are what a run does; at least one is set. | rule <code>has(self.quarantine) &#124;&#124; has(self.ticket)</code>: set quarantine, ticket or both |
+| `spec.actions.quarantine` | `object` |  | PlaybookQuarantine quarantines the agent at every guard that shares the quarantine store (cigua-guard --state=kubernetes), or at the guard that ran the playbook. The quarantine always ends: a longer one is a person's decision (AgentQuarantine). |  |
+| `spec.actions.quarantine.durationSeconds` | `integer` | yes |  | minimum 60; maximum 86400 |
+| `spec.actions.ticket` | `object` |  | PlaybookTicket opens a ticket in an alert channel (ADR-0030) of the guard's -playbook-channels file: jira, github, servicenow, or any other channel type. |  |
+| `spec.actions.ticket.channel` | `string` | yes |  | min length 1; max length 128 |
+| `spec.agents` | `[]string` | yes | Agents are the identities the playbook may act on: SPIFFE ids or patterns, as in AgentPolicy.spec.agents. | min items 1; max items 64 |
+| `spec.detections` | `[]string` | yes | Detections are the catalog ids that trigger the playbook when a guard fires one of them (for example CG-MT-002, probing after blocks). | min items 1; max items 16 |
+| `spec.enforce` | `boolean` |  | Enforce runs the actions. Off by default: a new playbook is a dry run until its decisions show it triggers only where it should. |  |
+| `spec.rateLimit` | `object` |  | RateLimit bounds the runs on each guard replica (default 5 per hour). An agent is acted on at most once per window. |  |
+| `spec.rateLimit.maxRuns` | `integer` |  |  | minimum 1; maximum 100 |
+| `spec.rateLimit.windowSeconds` | `integer` |  |  | minimum 60; maximum 86400 |
 
 ## ScanPolicy
 

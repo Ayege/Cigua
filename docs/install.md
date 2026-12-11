@@ -77,7 +77,7 @@ namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
 `--set-json 'guard.networkPolicy.extprocFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-gateway-ns"}}}]'`.
 
-Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine)
+Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine, ResponsePlaybook)
 count only in the release namespace, unless you list other namespaces in
 `operator.policyNamespaces`, for example
 `--set 'operator.policyNamespaces={cigua-system,platform-policies}'`

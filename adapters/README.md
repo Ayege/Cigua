@@ -14,7 +14,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   Gemini part `thoughtSignature` values and Bedrock Converse
   `reasoningContent` signatures and redacted content (B243),
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
-  k8s reconcilers, and the
+  k8s reconcilers (the guard config holds SecurityProfiles, GatewayPolicies,
+  AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the
   web console (`console/`: server-rendered pages, no JavaScript, filters and
   CSV/JSON downloads on every list; ADR-0025,
   ADR-0033).
