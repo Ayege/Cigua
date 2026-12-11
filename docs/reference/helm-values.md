@@ -257,7 +257,7 @@ Credential broker (Phase 17): mints short-lived, audience-bound upstream credent
 
 ## prometheusRule
 
-PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spikes, detector failures, goal-hijack detections and score drift, and the operator's alert on posture findings it could not publish (B450). Needs the guards' and the operator's metrics scraped.
+PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spikes, detector failures, goal-hijack detections and score drift, and the operator's alerts on posture findings it could not publish (B450) and on a policy review that keeps failing (B510). Needs the guards' and the operator's metrics scraped.
 
 | Key | Default | Description |
 |---|---|---|

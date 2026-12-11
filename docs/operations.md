@@ -104,8 +104,9 @@ The shipped `PrometheusRule` (`prometheusRule.enabled`) alerts on
 block-rate spikes (`CiguaBlockedRateHigh`), detector failures
 (`CiguaDetectorFailures`), goal-hijack detections
 (`CiguaGoalHijackDetected`), posture findings the operator could not
-publish for 15 minutes (`CiguaPostureFindingsUnpublished`, B450) and score
-drift (`CiguaDetectionScoreDrift`, B280). For score drift it records the
+publish for 15 minutes (`CiguaPostureFindingsUnpublished`, B450), a policy
+review that has failed for 15 minutes (`CiguaPolicyReviewFailing`, B510) and
+score drift (`CiguaDetectionScoreDrift`, B280). For score drift it records the
 mean score detectors report per detection id and route over an hour
 (`detection_id_route:cigua_detection_score:mean1h`) and alerts when that
 mean moves more than `prometheusRule.scoreDrift.maxShift` (0.1) from its
@@ -399,6 +400,22 @@ B450), and the operator logs once "posture findings not published" (B383).
    gauge to 0.
 2. Until then, `cigua posture` and `cigua coverage` show the same findings
    from a laptop or CI.
+
+### The policy review fails
+The operator's metric `cigua_policy_review_failed` is 1, or the shipped
+`PrometheusRule` fires `CiguaPolicyReviewFailing` (after 15 minutes, B510):
+the inventory run could not rate the policy objects, and the operator logs
+"inventory run failed" with "policy review: ...". The run still publishes
+the posture findings, but the coverage findings (`CG-POS-020`, `CG-POS-021`,
+`CG-POS-028`) are those of the last review that ran, so a weakness added
+since does not show yet (B456).
+1. Read the error in the log. The review reads the guards' plugins file
+   (`--plugins`, chart `cigua-guard-plugins`), the plugin index
+   (`--plugin-index`), the Bench scorecards (`--scorecards`) and the
+   policy objects in `operator.policyNamespaces`.
+2. Fix the file or the object it names (`cigua coverage` with the same
+   files shows the error from a laptop). The next inventory run sets the
+   gauge to 0 and publishes the new review's findings.
 
 ### Approvals pile up
 `cigua ui` or `cigua approvals list` shows pending approvals. A guard

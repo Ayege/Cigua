@@ -125,7 +125,8 @@ func main() {
 			Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 			// Coverage gaps and weak settings of the policy objects, rated
 			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
-			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: *pluginIndex, Scorecards: *scorecards}, PolicyNamespaces: nss}))
+			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: *pluginIndex, Scorecards: *scorecards}, PolicyNamespaces: nss,
+			ReviewFailed: k8s.PolicyReviewFailed(ctrlmetrics.Registry)}))
 	}
 	for _, r := range extraReconcilers {
 		must(r(mgr))

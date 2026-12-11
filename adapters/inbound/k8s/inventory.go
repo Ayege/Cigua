@@ -51,6 +51,9 @@ type InventoryLoop struct {
 	// reports are written with the last review's findings (B456).
 	Policies         PolicyReviewer
 	PolicyNamespaces []string
+	// ReviewFailed, when set, is 1 while the last policy review failed and
+	// 0 once one ran (PolicyReviewFailed, B510).
+	ReviewFailed prometheus.Gauge
 
 	unpublished bool             // the last run skipped a report, and that was logged
 	review      []domain.Finding // the findings of the last policy review that ran
@@ -62,6 +65,15 @@ type InventoryLoop struct {
 func UnpublishedFindings(reg prometheus.Registerer) prometheus.Gauge {
 	g := prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_posture_findings_unpublished",
 		Help: "Posture findings the last inventory run could not publish: the API server serves no PolicyReport kind (its CRD, which Kyverno installs, is missing)."})
+	reg.MustRegister(g)
+	return g
+}
+
+// PolicyReviewFailed returns the gauge for InventoryLoop.ReviewFailed,
+// registered on reg.
+func PolicyReviewFailed(reg prometheus.Registerer) prometheus.Gauge {
+	g := prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_policy_review_failed",
+		Help: "1 when the last policy review of the inventory run failed (the PolicyReports keep the last review's findings), 0 when it ran."})
 	reg.MustRegister(g)
 	return g
 }
@@ -110,10 +122,14 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		// run publishes them with the last review's findings, so no
 		// weakness drops out of a report because the review could not
 		// run, and returns the error for the log.
+		failed := 0.0
 		if pf, err := l.reviewPolicies(ctx); err != nil {
-			reviewErr = fmt.Errorf("policy review: %w", err)
+			reviewErr, failed = fmt.Errorf("policy review: %w", err), 1
 		} else {
 			l.review, l.reviewed = pf, true
+		}
+		if l.ReviewFailed != nil {
+			l.ReviewFailed.Set(failed)
 		}
 		fs = append(fs, l.review...)
 	}

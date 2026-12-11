@@ -102,7 +102,10 @@ posture findings in the same PolicyReports (`cigua-ai-posture`):
   read of the policy objects) does not stop the run (B456). The run still
   publishes the posture findings, with the findings of the last review
   that ran in place of the failed one, and the operator logs the error
-  ("inventory run failed", "policy review: ..."). Decision: keep the last
+  ("inventory run failed", "policy review: ...") and sets the gauge
+  `cigua_policy_review_failed` to 1 until a review runs again; the chart's
+  `CiguaPolicyReviewFailing` alert fires after 15 minutes of failed
+  reviews (B510). Decision: keep the last
   review's findings rather than drop them, so a weakness never leaves a
   report because the review could not run; it may show a little longer
   after it is fixed, never shorter. After an operator restart, a review
