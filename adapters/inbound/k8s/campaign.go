@@ -187,7 +187,7 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 		}
 	case err != nil:
 		return ctrl.Result{}, err
-	case !isOwnedBy(existing, c):
+	case !metav1.IsControlledBy(existing, c):
 		// Someone else's object has the name: never update or delete it.
 		return ctrl.Result{}, &blocked{reasonNameConflict, fmt.Sprintf("%s %s/%s exists and is not controlled by this campaign",
 			gvk.Kind, c.Namespace, existing.GetName())}
@@ -450,19 +450,10 @@ func (r *RedTeamCampaignReconciler) deleteOwned(ctx context.Context, c *v1alpha1
 		}
 		return err
 	}
-	if !isOwnedBy(obj, c) || !obj.GetDeletionTimestamp().IsZero() {
+	if !metav1.IsControlledBy(obj, c) || !obj.GetDeletionTimestamp().IsZero() {
 		return nil
 	}
 	return client.IgnoreNotFound(r.Client.Delete(ctx, obj, client.PropagationPolicy(metav1.DeletePropagationBackground)))
-}
-
-func isOwnedBy(obj *unstructured.Unstructured, c *v1alpha1.RedTeamCampaign) bool {
-	for _, o := range obj.GetOwnerReferences() {
-		if o.UID == c.UID && o.Controller != nil && *o.Controller {
-			return true
-		}
-	}
-	return false
 }
 
 // sameJSON compares two values the way the API server stores them.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -114,6 +115,7 @@ func TestScanPolicyReadyFollowsKyverno(t *testing.T) {
 				ivp := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{}, "status": tc.status}}
 				ivp.SetGroupVersionKind(ClusterPolicyGVK)
 				ivp.SetName("cigua-models")
+				ivp.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(sp, v1alpha1.GroupVersion.WithKind("ScanPolicy"))})
 				b.WithObjects(ivp)
 			}
 			c := b.Build()
@@ -137,6 +139,65 @@ func TestScanPolicyReadyFollowsKyverno(t *testing.T) {
 			}
 			if cur.Status.GeneratedPolicy != "cigua-models" {
 				t.Errorf("the policy exists either way: generatedPolicy %q", cur.Status.GeneratedPolicy)
+			}
+		})
+	}
+}
+
+// B537: an ImageValidatingPolicy with the generated name that the ScanPolicy
+// does not control is someone else's: the reconciler never rewrites it or
+// makes itself its controller (which would let a ScanPolicy author replace
+// a Kyverno policy they cannot write, and delete it with the ScanPolicy).
+func TestScanPolicyLeavesAForeignPolicyAlone(t *testing.T) {
+	for name, owners := range map[string][]metav1.OwnerReference{
+		"no owner":              nil,
+		"an earlier ScanPolicy": {{APIVersion: v1alpha1.GroupVersion.String(), Kind: "ScanPolicy", Name: "models", UID: "old", Controller: ptr(true)}},
+		"not the controller":    {{APIVersion: v1alpha1.GroupVersion.String(), Kind: "ScanPolicy", Name: "models", UID: "u1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sp := &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "models", UID: "u1"}, Spec: signedModels()}
+			theirs := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"validationActions": []any{"Deny"}}}}
+			theirs.SetGroupVersionKind(ClusterPolicyGVK)
+			theirs.SetName("cigua-models")
+			theirs.SetOwnerReferences(owners)
+			c := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(sp, theirs).WithStatusSubresource(sp).Build()
+			r := &ScanPolicyReconciler{Client: c}
+			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "models"}}
+			res, err := r.Reconcile(context.Background(), req)
+			if err != nil {
+				t.Fatalf("a name conflict is a state to report, not an error to retry: %v", err)
+			}
+			if res.RequeueAfter != time.Minute {
+				t.Errorf("requeue after %s, want a minute: the name may be freed", res.RequeueAfter)
+			}
+			got := &unstructured.Unstructured{}
+			got.SetGroupVersionKind(ClusterPolicyGVK)
+			if err := c.Get(context.Background(), client.ObjectKey{Name: "cigua-models"}, got); err != nil {
+				t.Fatal(err)
+			}
+			if !equality.Semantic.DeepEqual(got.Object["spec"], theirs.Object["spec"]) || !equality.Semantic.DeepEqual(got.GetOwnerReferences(), owners) {
+				t.Fatalf("a policy the ScanPolicy does not control was taken over: spec %v, owners %v", got.Object["spec"], got.GetOwnerReferences())
+			}
+			var cur v1alpha1.ScanPolicy
+			if err := c.Get(context.Background(), req.NamespacedName, &cur); err != nil {
+				t.Fatal(err)
+			}
+			if ready := meta.FindStatusCondition(cur.Status.Conditions, "Ready"); ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != "NameConflict" {
+				t.Fatalf("want Ready=False/NameConflict, got %+v", ready)
+			}
+			if cur.Status.GeneratedPolicy != "" {
+				t.Errorf("status names policy %q, which the ScanPolicy did not generate", cur.Status.GeneratedPolicy)
+			}
+
+			// The name is free again: the ScanPolicy renders its own.
+			if err := c.Delete(context.Background(), got); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Reconcile(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Get(context.Background(), client.ObjectKey{Name: "cigua-models"}, got); err != nil || !metav1.IsControlledBy(got, sp) {
+				t.Fatalf("policy not created once the name was free: %v, owners %v", err, got.GetOwnerReferences())
 			}
 		})
 	}
