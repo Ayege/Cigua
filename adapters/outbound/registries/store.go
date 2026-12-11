@@ -110,11 +110,12 @@ func safeRelPath(name string) (string, error) {
 // through an os.Root, so a name cannot leave the directory even through a
 // symbolic link.
 type dest struct {
-	dir   string
-	root  *os.Root
-	lim   Limits
-	total int64
-	sums  map[string]string // file name -> sha256 hex
+	dir     string
+	root    *os.Root
+	lim     Limits
+	total   int64
+	entries int               // archive entries read (ocilayer.go), bounded by MaxFiles
+	sums    map[string]string // file name -> sha256 hex
 }
 
 func newDest(lim Limits, tmpDir string) (*dest, error) {
@@ -205,6 +206,27 @@ func (d *dest) write(name string, r io.Reader, declared int64, wantSHA256 string
 	}
 	d.total += n
 	d.sums[name] = sum
+	return nil
+}
+
+// mkdir creates a directory (mode 0700) for an already validated name.
+func (d *dest) mkdir(name string) error {
+	if err := d.root.MkdirAll(name, 0o700); err != nil {
+		return fmt.Errorf("%w: cannot create directory %q", ErrUnsafePath, name)
+	}
+	return nil
+}
+
+// drop removes a file written earlier, so that a later layer's file of the
+// same name replaces it. The bytes it took still count toward MaxTotalBytes.
+func (d *dest) drop(name string) error {
+	if _, ok := d.sums[name]; !ok {
+		return nil
+	}
+	if err := d.root.Remove(name); err != nil {
+		return fmt.Errorf("%w: cannot replace %q", ErrUnsafePath, name)
+	}
+	delete(d.sums, name)
 	return nil
 }
 

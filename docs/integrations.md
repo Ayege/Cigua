@@ -324,7 +324,16 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   `aws ecr get-login-password`; Artifact Registry uses `oauth2accesstoken`
   and `gcloud auth print-access-token`; ACR a service principal or
   repository token; Harbor a robot account. Credential helpers are not read.
-- OCI layers are stored as files and are not unpacked.
+- OCI layers: a tar layer (a container image such as a KServe modelcar, a
+  KitOps ModelKit, a ModelPack artifact; uncompressed or gzip) is unpacked
+  into one tree, so the scanners see the files it holds. A raw KitOps or
+  ModelPack layer is written under its `org.cncf.model.filepath`, an ORAS
+  file under its title, and any other layer as `blobs/sha256/HEX`. Each
+  archive entry counts toward `CIGUA_FETCH_MAX_FILES`, so an image on a large
+  base needs a higher limit. Links, devices and whiteouts are never created
+  (a link's target in the image is scanned under its own name, and a file a
+  later layer deletes is still scanned); a later layer's file replaces an
+  earlier one, as in the image. zstd and encrypted layers are refused.
 - Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
   (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
 - Only https. Credentials are dropped when a redirect changes host. A
