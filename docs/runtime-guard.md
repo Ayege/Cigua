@@ -972,6 +972,13 @@ first of these that applies:
   (flow `strict`) as `unknown_session`. The session becomes known through
   its own traffic, for example the user's prompt scanned in it. A parent
   session does not make it known.
+- A2A contexts and tasks belong to the identity that first used them, from
+  any of its sessions. AgentPolicy `spec.a2aBinding: session` binds them
+  to that identity's session: another session is blocked as `CG-AG-005`,
+  and an exchange that names an A2A id needs a verified session (claim,
+  gateway or key; B236, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md#amendment-2-2026-12-10-binding-per-verified-session-b236)).
+- The gateway's downstream connection as a session source is designed and
+  not built ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
 - A sub-agent's parent session counts when the claim signs it (`act`, with
   the root session in `txn`), under `sessionSource: client`, or in a
   gateway or key session when the caller's identity was already recorded

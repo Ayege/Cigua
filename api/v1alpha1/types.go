@@ -466,6 +466,15 @@ type AgentPolicySpec struct {
 	// +kubebuilder:validation:items:MaxLength=253
 	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9][-._A-Za-z0-9]*$`
 	SessionKeys []string `json:"sessionKeys,omitempty"`
+	// A2ABinding says whom an A2A context or task these agents create
+	// belongs to (ADR-0048). identity (the default): the agent identity
+	// that first used it, from any of its sessions. session: that identity
+	// in the session that first used it; another session of the same
+	// identity is refused, and an exchange that names a context or task
+	// needs a verified session (a signed claim, the gateway or the Scan API
+	// key's task), so it fits agents that serve several users or tasks.
+	// +kubebuilder:validation:Enum=identity;session
+	A2ABinding string `json:"a2aBinding,omitempty"`
 	// Containment is rendered into node-level controls (Phase 17.7).
 	Containment *Containment `json:"containment,omitempty"`
 }

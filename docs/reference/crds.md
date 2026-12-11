@@ -56,6 +56,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | Field | Type | Required | Description | Validation |
 |---|---|---|---|---|
 | `spec` | `object` | yes | AgentPolicySpec is zero-trust tool-call policy for agent identities. |  |
+| `spec.a2aBinding` | `string` |  | A2ABinding says whom an A2A context or task these agents create belongs to (ADR-0048). identity (the default): the agent identity that first used it, from any of its sessions. session: that identity in the session that first used it; another session of the same identity is refused, and an exchange that names a context or task needs a verified session (a signed claim, the gateway or the Scan API key's task), so it fits agents that serve several users or tasks. | one of `"identity"`, `"session"` |
 | `spec.agents` | `[]string` | yes | Agents are SPIFFE ids or patterns: "\*", "spiffe://\*", or a SPIFFE id followed by "\*" or "/\*" (a glob only at the end; B192). | min items 1; max items 256 |
 | `spec.allow` | `[]object` |  |  | max items 512 |
 | `spec.allow[].args` | `map[string]object` |  |  | max properties 64 |

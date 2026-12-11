@@ -19,9 +19,19 @@ type A2ARef struct {
 	ID   string
 }
 
+// A2A binding scopes (AgentPolicy.A2ABinding, B236).
+const (
+	// A2ABindIdentity, the default: an id belongs to the identity that
+	// first used it, from any of its sessions (ADR-0048).
+	A2ABindIdentity = "identity"
+	// A2ABindSession: an id belongs to the identity and the verified
+	// session (SessionOrigin.Verified) that first used it, and an exchange
+	// that names an id needs a verified session.
+	A2ABindSession = "session"
+)
+
 // A2ABinding records which agent identity owns an A2A context or task. The
-// session is recorded, not enforced: the session id is the client's
-// (ADR-0044).
+// session is recorded, and enforced only under A2ABindSession (B236).
 type A2ABinding struct {
 	Ref       A2ARef
 	Agent     string

@@ -254,3 +254,40 @@ and `txn` defaults to the last ancestor.
 Tests: `TestSessionClaimActChain` (with a third openssl vector that the
 Python SDK's `test_ancestor_claim_matches_the_openssl_vector` produces too),
 `TestFlowClaimAncestors`, `TestScanAPIParentSession` (the decision fields).
+
+## Amendment 3 (2026-12-10): the downstream connection, designed (B236)
+
+Decision 1 names the gateway's downstream connection as a session source.
+It is designed here and not built, because what Envoy sends can only be
+checked against a live Envoy.
+
+- **Attribute.** The ext_proc filter adds `connection.id` ("Downstream
+  connection ID", a uint) to `request_attributes`, beside `source.address`
+  and `source.port` (envoyproxy.io, attributes, read 2026-12-10). The guard
+  reads them only from the authenticated gateway (ADR-0042), as it reads
+  `xds.route_name`.
+- **The id.** `connection.id` is unique within one Envoy process only: it
+  starts again after a restart and repeats across gateway replicas. The
+  session id is therefore `conn:` and the hex of an HMAC under a key the
+  guard holds over the gateway's ext_proc peer id, `xds.node` (which
+  identifies the Envoy instance), `connection.id`, `source.address` and
+  `source.port`. Two connections collide only when all of them match.
+- **Opt in and order.** `cigua-guard -session-from-connection` turns it on.
+  It ranks after the gateway header and before the key's task binding,
+  records `session_source: connection`, and counts under
+  `sessionSource: verified` as a verified origin.
+- **What it means.** One session per downstream connection. A pool or an
+  HTTP/2 connection that several tasks share merges them, which taints more
+  and holds more; one task spread over several connections splits, and its
+  new sessions meet `unknown_session` after untrusted content. Neither lets
+  an agent name another session. A proxy that pools connections in front of
+  the gateway merges the tasks of each agent behind it; identities stay
+  apart. It fits agents that hold one connection per task, such as a
+  WebSocket or a streaming A2A client.
+- **Before building.** Check on Envoy 1.40 and Envoy Gateway (in
+  `hack/e2e/gateway-inputs.sh`) that `connection.id` and `xds.node` reach
+  ext_proc and in what form, and whether Envoy Gateway's
+  EnvoyExtensionPolicy can ask for them.
+
+Under AgentPolicy `a2aBinding: session` (ADR-0048 amendment 2) A2A ids use
+the verified session too.

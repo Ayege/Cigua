@@ -46,7 +46,8 @@ another path was read as MCP, so its peer was not checked either.
    request binds none of its ids.
 3. **Identity, not session.** The session id (`X-Cigua-Session`) is the
    client's (ADR-0044), so the binding records it and does not enforce it.
-   The same identity may use its ids from any session.
+   The same identity may use its ids from any session. (An AgentPolicy may
+   bind them per verified session since 2026-12-10, amendment 2.)
 4. **Anonymous callers.** A caller without an identity binds nothing and
    cannot use a bound id.
 5. **One namespace per guard.** The key is the kind and the id. It does not
@@ -160,3 +161,28 @@ Reasoning items (ADR-0049) are not in the shared store yet: their port
 bounds live hashes store-wide, which needs a counted index per shard rather
 than the per-key leases A2A bindings use, and their key is drawn per
 replica at start. That is a follow-up row.
+
+## Amendment 2 (2026-12-10): binding per verified session (B236)
+
+Decision 3 records the session and does not enforce it, because before
+ADR-0044 the session was the client's choice. A session from a signed
+claim, the gateway or the Scan API key's task is not, so an AgentPolicy may
+now opt in to `spec.a2aBinding: session` (default `identity`, unchanged):
+
+- An id belongs to the identity and the session that first used it. The
+  same identity in another session is blocked as `CG-AG-005`, with the
+  reason "belongs to another agent identity or session".
+- An exchange that names an A2A id needs a verified session
+  (`domain.SessionOrigin.Verified`: `claim`, `gateway` or `key`). A
+  client-chosen session (`sessionSource: client`), an unsigned request or
+  none at all is blocked and binds nothing.
+- Listed ids (amendment 1) are checked the same way.
+
+It fits an agent that serves several users or tasks under one SPIFFE id,
+where one user's task must not be reachable from another user's session.
+An agent that resumes a task in a new session must keep the session id, or
+stay on `identity`. The policy is read when the exchange is checked, so a
+binding made under `identity` holds the session it recorded. Built in
+`app.A2ACaller` and `guard.Engine.a2aCaller`; tests
+`TestA2ABindingsPerSession`, `TestA2ABindingPerSession` and
+`TestAgentPolicyA2ABinding`.
