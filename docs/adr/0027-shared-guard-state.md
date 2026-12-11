@@ -151,8 +151,10 @@ the chart).
   SHA-256 of the agent identity, which is not a valid label value). One
   agent's approvals are listed by it, so the per-agent count and a bound
   key's listing no longer load every approval. A resource written before
-  the label existed gets it at its next update; until then only the
-  other queries (by call hash, all approvals) find it.
+  the label existed gets it when a guard starts (`LabelApprovals`, an
+  update at the version listed; B350, 2026-12-11), so the per-agent cap
+  counts it from then on. Before, it got the label only at its next
+  update and was left out of the cap for up to one TTL.
 - Approvals are removed by the approval use case's sweep, as in memory:
   a denied, used or expired approval is deleted once it has been finished
   for `-approval-retention` (default 24 h). The retention is never shorter

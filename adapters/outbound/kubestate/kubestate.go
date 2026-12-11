@@ -21,6 +21,8 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -290,8 +292,8 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 
 // Select implements ports.ApprovalSelector: one agent's approvals are
 // listed by its label, so a per-agent count never loads every ToolApproval
-// (B86). A ToolApproval written before the label existed is found by the
-// other queries only, until its next update adds the label.
+// (B86). A ToolApproval written before the label existed gets it when the
+// guard starts (LabelApprovals, B350).
 func (s *Store) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
 	return s.selectFrom(ctx, s.Client, q)
 }
@@ -303,6 +305,36 @@ func (s *Store) selectFrom(ctx context.Context, r client.Reader, q domain.Approv
 		by = append(by, client.MatchingLabels{labelAgent: hashLabel(q.Agent)})
 	}
 	return s.approvals(ctx, r, q.Matches, by...)
+}
+
+// LabelApprovals adds the agent label to the ToolApprovals written before it
+// existed, so one agent's listing, and with it the per-agent cap, counts
+// them (B350). The guard calls it once at start. Each update is at the
+// version listed: one that conflicts or finds nothing was updated (which
+// labels it) or deleted meanwhile. It returns how many it labelled.
+func (s *Store) LabelApprovals(ctx context.Context) (int, error) {
+	unlabelled, err := labels.NewRequirement(labelAgent, selection.DoesNotExist, nil)
+	if err != nil {
+		return 0, err
+	}
+	var l v1alpha1.ToolApprovalList
+	if err := s.direct().List(ctx, &l, client.InNamespace(s.Namespace),
+		client.MatchingLabelsSelector{Selector: labels.NewSelector().Add(*unlabelled)}); err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range l.Items {
+		t := &l.Items[i]
+		metav1.SetMetaDataLabel(&t.ObjectMeta, labelAgent, hashLabel(t.Spec.Agent))
+		if err := s.Client.Update(ctx, t); err != nil {
+			if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
+				continue
+			}
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // Prune implements ports.ApprovalPruner (B86). A finished approval never

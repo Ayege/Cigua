@@ -869,3 +869,48 @@ func TestApprovalCapHoldsAcrossReplicas(t *testing.T) {
 		t.Fatalf("racing replicas left %d pending approvals, over the cap of %d", len(l), limit)
 	}
 }
+
+// B350: a ToolApproval written before the agent label existed counts toward
+// its agent's cap once the guard has labelled it at start; one updated
+// meanwhile is left to the write that won.
+func TestApprovalsWithoutTheAgentLabelAreLabelledAtStart(t *testing.T) {
+	ctx := context.Background()
+	raced := true
+	st := storeWith(t, interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.UpdateOption) error {
+			if o.GetName() == "approval-raced" && raced {
+				raced = false
+				return apierrors.NewConflict(schema.GroupResource{Resource: "toolapprovals"}, o.GetName(), errors.New("updated meanwhile"))
+			}
+			return c.Update(ctx, o, opts...)
+		}})
+	old := pendingApproval("approval-old", "h-old", now)
+	t1, err := fromApproval(old, st.Namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(t1.Labels, labelAgent) // as an older guard wrote it
+	other, racedOne := t1.DeepCopy(), t1.DeepCopy()
+	other.Name, other.Spec.Agent = "approval-other", "spiffe://x/other"
+	racedOne.Name, racedOne.Spec.Agent = "approval-raced", "spiffe://x/raced"
+	for _, o := range []client.Object{t1, other, racedOne} {
+		if err := st.Client.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uc := &app.ApproveToolCalls{Store: st, Clock: fakes.Clock{T: now}, IDs: &fakes.IDGen{}, MaxPending: 1}
+	call := domain.ToolCall{Agent: old.Agent, Server: "billing", Tool: "refund", Arguments: map[string]any{"order": "o2"}}
+	n, err := st.LabelApprovals(ctx)
+	if err != nil || n != 2 {
+		t.Fatalf("labelled %d, %v; want both approvals without the label", n, err)
+	}
+	if _, err := uc.Request(ctx, call, "refund needs approval"); !errors.Is(err, app.ErrApprovalLimit) {
+		t.Fatalf("an approval from before the label must count toward the cap: %v", err)
+	}
+	if got, err := st.Select(ctx, domain.ApprovalQuery{Agent: "spiffe://x/other"}); err != nil || len(got) != 1 || got[0].ID != other.Name {
+		t.Fatalf("each approval is labelled with its own agent: %+v %v", got, err)
+	}
+	if n, err := st.LabelApprovals(ctx); err != nil || n != 1 {
+		t.Fatalf("a second start labelled %d, %v; want only the one a conflict skipped", n, err)
+	}
+}

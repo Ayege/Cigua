@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -53,6 +54,14 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 		return nil, nil, errors.New("shared state: cache did not sync")
 	}
 	st := &kubestate.Store{Client: cl.GetClient(), Direct: cl.GetAPIReader(), Namespace: namespace}
+	// Approvals an older guard wrote get the agent label, so the per-agent
+	// cap counts them (B350). A failure leaves them uncounted until they
+	// expire; it does not stop the guard.
+	if n, err := st.LabelApprovals(sctx); err != nil {
+		slog.Warn("ToolApprovals written before the agent label could not be labelled; they do not count toward the per-agent cap until they expire", "err", err)
+	} else if n > 0 {
+		slog.Info("labelled the ToolApprovals written before the agent label", "count", n)
+	}
 	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore(), Namespace: namespace}, st, nil
 }
 
