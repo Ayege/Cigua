@@ -1,6 +1,12 @@
-# Cigua Bench gate (Phase 9). Input contract: core/app/bench.go (GateBench).
+# Cigua Bench gate (Phase 9). Input contract: core/app.BenchGateInput,
+# type-checked against policies/schemas/bench_gate_input.json (B140).
 # Blocks a detector (or a plugin upgrade) whose scorecard misses an absolute
 # target, regresses against the baseline, exceeds the latency budget, or errors.
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.bench_gate_input
 package cigua.bench
 
 import rego.v1

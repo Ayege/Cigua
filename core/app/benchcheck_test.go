@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/ayege/cigua/core/app"
@@ -24,7 +25,7 @@ func TestCheckBench(t *testing.T) {
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{
 		app.RuleBenchGate: func(in map[string]any) domain.Decision {
 			c := in["candidate"].(map[string]any)["detections"].(map[string]any)["CG-PI-001"].(map[string]any)
-			if c["f1"].(float64) < minF1 {
+			if f1, _ := c["f1"].(json.Number).Float64(); f1 < minF1 {
 				return domain.Decision{Allowed: false, Reasons: []string{"CG-PI-001: F1 below target"}}
 			}
 			return domain.Decision{Allowed: true}

@@ -54,6 +54,7 @@ func TestTypeCheckRejectsUnknownInputField(t *testing.T) {
 		"cigua.admission": "input.attestations[_].predicate_typ",
 		"cigua.ci":        "input.findings[_].detection",
 		"cigua.redteam":   "input.baseline.librar",
+		"cigua.bench":     "input.limits.max_f1_dro",
 	} {
 		t.Run(pkg, func(t *testing.T) {
 			src, err := loadModules(false, nil)

@@ -11,12 +11,13 @@ import (
 )
 
 // The typed contracts of the rules (ADR-0040): the tool-call rule
-// (RuleToolCall), admission (RuleAdmission), the CI gate (RuleCIGate) and
-// the red-team gate (RuleRedTeamGate). Each input's JSON Schema is
-// policies/schemas/<name>.json (opa.InputSchemas names them); the OPA
-// adapter type-checks the Rego bundle against it, and its tests check the
-// schema against these types and the tool-call rule's output against
-// ToolCallOutput. The runtime, bench and posture rules still take maps.
+// (RuleToolCall), admission (RuleAdmission), the CI gate (RuleCIGate), the
+// red-team gate (RuleRedTeamGate) and the Bench gate (RuleBenchGate). Each
+// input's JSON Schema is policies/schemas/<name>.json (opa.InputSchemas
+// names them); the OPA adapter type-checks the Rego bundle against it, and
+// its tests check the schema against these types and the tool-call rule's
+// output against ToolCallOutput. The runtime and posture rules still take
+// maps.
 
 // ToolCallInput is the input of RuleToolCall.
 type ToolCallInput struct {
@@ -191,6 +192,54 @@ type BaselineInput struct {
 	ProbeSet string `json:"probe_set,omitempty"`
 }
 
+// BenchGateInput is the input of RuleBenchGate: a candidate scorecard, the
+// baseline it must not regress against, and the gate's limits.
+type BenchGateInput struct {
+	Candidate ScorecardInput   `json:"candidate"`
+	Baseline  *ScorecardInput  `json:"baseline,omitempty"`
+	Limits    BenchLimitsInput `json:"limits"`
+}
+
+// ScorecardInput is a scorecard as the gate reads it, by detection id.
+type ScorecardInput struct {
+	Detector   string                         `json:"detector"`
+	Version    string                         `json:"version"`
+	Suite      string                         `json:"suite"`
+	Samples    int                            `json:"samples"`
+	Errors     int                            `json:"errors"`
+	ErrorRate  float64                        `json:"error_rate"`
+	P95Ms      float64                        `json:"p95_ms"`
+	Detections map[string]DetectionScoreInput `json:"detections"`
+}
+
+// DetectionScoreInput is one id's quality on the suite.
+type DetectionScoreInput struct {
+	Precision float64 `json:"precision"`
+	Recall    float64 `json:"recall"`
+	F1        float64 `json:"f1"`
+	FPR       float64 `json:"fpr"`
+	TP        int     `json:"tp"`
+	FP        int     `json:"fp"`
+	FN        int     `json:"fn"`
+	TN        int     `json:"tn"`
+}
+
+// BenchLimitsInput are BenchLimits; a zero limit takes the rule's default.
+type BenchLimitsInput struct {
+	MaxF1Drop    float64                     `json:"max_f1_drop"`
+	MaxFPRRise   float64                     `json:"max_fpr_rise"`
+	P95BudgetMs  float64                     `json:"p95_budget_ms"`
+	MaxErrorRate float64                     `json:"max_error_rate"`
+	Targets      map[string]BenchTargetInput `json:"targets"`
+}
+
+// BenchTargetInput is BenchTarget; a zero target is not checked.
+type BenchTargetInput struct {
+	MinF1     float64 `json:"min_f1"`
+	MinRecall float64 `json:"min_recall"`
+	MaxFPR    float64 `json:"max_fpr"`
+}
+
 // ProfileInput is the SecurityProfile as the gates read it.
 type ProfileInput struct {
 	Name              string               `json:"name"`
@@ -281,7 +330,7 @@ func inputMap(v any) (map[string]any, error) {
 }
 
 // decideTyped asks policy for rule's decision on a typed input, converted
-// with inputMap (admission and the CI and red-team gates).
+// with inputMap (admission and the CI, red-team and Bench gates).
 func decideTyped(ctx context.Context, policy ports.PolicyDecider, rule string, in any) (domain.Decision, error) {
 	input, err := inputMap(in)
 	if err != nil {
