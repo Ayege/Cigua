@@ -45,7 +45,9 @@ Rules that hold for every format:
   of the two (`MCP` or `A2A` in `spec.protocols`; `spec.mcpAuth` counts as
   `MCP`) reads every JSON-RPC message as that protocol, whatever its method
   or path: the configuration names the upstream's protocol, which a method
-  name both define cannot (B60). Elsewhere a message is A2A on a path that
+  name both define cannot (B60). A reply sent to `POST /v1/scan/message`
+  without its request is read the same way, by the `route` it names
+  (B365). Elsewhere a message is A2A on a path that
   contains `a2a` or when a method in it is an A2A method: the A2A 1.0.0
   names (`SendMessage`, `GetTask`, ...) and the A2A 0.3.0 ones
   (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`,

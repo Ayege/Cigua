@@ -345,8 +345,9 @@ type MessageRequest struct {
 	// The request's model, for a response scanned on its own: its encrypted reasoning items are bound to this model (CG-AG-009). Default: the model the response names.
 	Model string `json:"model,omitempty"`
 	// The request path of the message, used to detect its format.
-	Path  string `json:"path,omitempty"`
-	Peer  string `json:"peer,omitempty"`
+	Path string `json:"path,omitempty"`
+	Peer string `json:"peer,omitempty"`
+	// The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on its own too.
 	Route string `json:"route,omitempty"`
 	// Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
 	Session string `json:"session,omitempty"`

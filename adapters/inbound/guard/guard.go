@@ -365,6 +365,14 @@ func (rpc jsonRPC) of(f Format) Format {
 	return f
 }
 
+// Format returns the format of a message on route as Request reads it: what
+// its path and body say (DetectFormat), with a JSON-RPC message read as the
+// route's protocol when the route carries only one (B60). The Scan API reads
+// a reply given without its request in this format (B365).
+func (e *Engine) Format(route, path string, body []byte) Format {
+	return e.jsonRPC(route).of(DetectFormat(path, body))
+}
+
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionResponse); ok {

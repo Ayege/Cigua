@@ -1069,7 +1069,12 @@ components:
         content_type:
           description: The Content-Type of a response.
           type: string
-        route: {type: string}
+        route:
+          description: >-
+            The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only
+            MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on
+            its own too.
+          type: string
         agent:
           description: >-
             The agent the message is for. A key bound to agents may only name
