@@ -1,11 +1,15 @@
 package main
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 func TestParseGoMod(t *testing.T) {
@@ -139,5 +143,55 @@ func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// B390: every Go module and npm lockfile in the tree has a Dependabot entry
+// for its directory, so a new one gets dependency update pull requests too.
+// The uv projects, pip requirements and Dockerfiles are not all covered yet
+// and are not checked here.
+func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
+	root := filepath.Join("..", "..")
+	b, err := os.ReadFile(filepath.Join(root, ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Updates []struct {
+			Ecosystem string `json:"package-ecosystem"`
+			Directory string `json:"directory"`
+		} `json:"updates"`
+	}
+	if err := yaml.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	covered := map[string]bool{}
+	for _, u := range cfg.Updates {
+		covered[u.Ecosystem+" "+u.Directory] = true
+	}
+	ecosystems := map[string]string{"go.mod": "gomod", "package-lock.json": "npm"}
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); p != root && (strings.HasPrefix(n, ".") || n == "node_modules" || n == "testdata" || n == "vendor") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		eco, ok := ecosystems[d.Name()]
+		if !ok {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, filepath.Dir(p))
+		dir := path.Clean("/" + filepath.ToSlash(rel))
+		if !covered[eco+" "+dir] {
+			t.Errorf("%s has no Dependabot %s entry for %s", filepath.ToSlash(filepath.Join(rel, d.Name())), eco, dir)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
