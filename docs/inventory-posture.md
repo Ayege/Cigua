@@ -8,7 +8,7 @@
 | Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328), Agent Skills (trust state), AGENTS.md, prompts | `cigua inventory --path DIR` |
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
 | Hugging Face Hub | One model per reference with its provenance (B268): `author`, `author_trusted` (on `--hf-trusted-author`, compared without case), `gated` (`false`, `auto`, `manual`, or `unknown` when the reply does not say), `last_modified`, `pickle_files` (files a pickle loader reads: `.pkl`, `.pickle`, `.joblib`, `.dill`, `.npy`, `.pt`, `.pth`, `.ckpt`, `.bin`, under the reference's path), `revision` (the commit). Reads the Hub's model-info reply with the fetcher's client, limits and network rules (`HF_ENDPOINT`, `HF_TOKEN`); downloads no file. The asset's location is the reference as given, so its id stays the same from commit to commit | `cigua inventory --hf-model hf://ORG/REPO[@REVISION][/PATH] [--hf-trusted-author NAME]` (also `cigua posture`, `cigua bom`) |
-| Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
+| Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data, IAM roles AI services assume with broad policies), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning, service principals with broad roles) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
 | AI-BOM files | What [Cisco AI BOM](https://github.com/cisco-ai-defense/aibom) (`cisco-aibom`: models, agents, MCP servers, datasets and skills in code, containers and IaC; the secrets it reports) and [k8s-aibom](https://github.com/GoogleCloudPlatform/k8s-aibom) (the models each Kubernetes workload serves) wrote as CycloneDX. Neither tool is run or bundled (B272) | `cigua inventory --aibom PATH` (a BOM file, or a directory of `.json` BOMs; repeatable) |
 
 The filesystem source reads every JSON, JSONC, TOML and YAML file up to
@@ -80,14 +80,38 @@ The same five facts are read for all three clouds:
 | `CG-POS-025` | medium | It has no audit or invocation logging |
 | `CG-POS-026` | medium | A service or agent has no guardrail |
 
-Service accounts that hold owner, editor or admin roles are reported as
-`CG-POS-006`. Azure OpenAI with public network access is reported as 022 and
+Identities an AI workload can run as that hold broad roles are reported as
+`CG-POS-006`, with a remediation for their cloud (B33):
+
+- Google Cloud: service accounts with owner, editor or admin roles
+  (`gcp-ai-inventory.yaml`).
+- AWS: IAM roles whose trust policy lets SageMaker, Bedrock or Bedrock
+  AgentCore assume them and that hold `AdministratorAccess`,
+  `PowerUserAccess`, `IAMFullAccess` or the SageMaker or Bedrock full-access
+  policy, or whose policies allow IAM writes (attaching or putting role
+  policies, new policy versions, trust-policy changes, new users or access
+  keys) (`aws-ai-iam.yaml`). The roles listed are the matched policy names
+  and IAM actions. A role trusted by no AI service is not reported.
+- Azure: service principals and managed identities with Owner, Contributor,
+  User Access Administrator, Role Based Access Control Administrator, Azure
+  AI Administrator or Cognitive Services Contributor at subscription or
+  management-group scope (`azure-ai-iam.yaml`). Azure gives no link from an
+  assignment to the AI resource that uses the identity, so, as on Google
+  Cloud, every service principal with such a role is reported; one asset per
+  principal and subscription lists all its broad roles.
+
+Azure OpenAI with public network access is reported as 022 and
 023, no longer as `CG-POS-001`: it is authenticated, so "public, no auth"
 was wrong.
 
-The Azure and Google Cloud policies were checked against the Custodian
+The Azure and Google Cloud policies, and the AWS and Azure IAM policies
+(`aws-ai-iam.yaml`, `azure-ai-iam.yaml`), were checked against the Custodian
 0.9.53.0 source, not run: run `custodian validate` on them before first
-use. Not covered, because Custodian has no resource type: Vertex AI Agent
+use. A Go test parses every file in `deploy/custodian/` and checks that each
+resource type and fact it uses is one Cigua reads. Run the IAM file with the
+inventory file for the same cloud into one output directory:
+`custodian run -s out deploy/custodian/aws-ai-inventory.yaml deploy/custodian/aws-ai-iam.yaml`.
+Not covered, because Custodian has no resource type: Vertex AI Agent
 Engine and Vector Search index endpoints. Databricks and Snowflake Cortex are
 not covered either: no mature open-source collector reads them (Custodian
 and Prowler have no Databricks or Snowflake provider, Databricks' Security

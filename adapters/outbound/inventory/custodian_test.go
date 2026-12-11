@@ -325,6 +325,8 @@ func FuzzCustodianIngest(f *testing.F) {
 	f.Add("gcp.vertex-ai-endpoint", `{}`, []byte(`[{"name":"projects/p/locations/l/endpoints/1","displayName":"e","encryptionSpec":{"kmsKeyName":"k"}}]`))
 	f.Add("gcp.project", `{"excessive_permissions":"true"}`, []byte(`[{"projectId":"p","c7n:matched-iam-bindings":[{"role":"roles/owner","member":"serviceAccount:a@b"}]}]`))
 	f.Add("aws.account", `{"guardrails":"none"}`, []byte(`[{"account_id":"123456789012"}]`))
+	f.Add("aws.iam-role", `{"excessive_permissions":"true"}`, []byte(`[{"RoleName":"r","Arn":"arn:aws:iam::1:role/r","c7n:MatchedPolicies":[{"PolicyName":"AdministratorAccess"},7],"c7n:perm-matches":[{"EvalActionName":"iam:PutRolePolicy"}]}]`))
+	f.Add("azure.roleassignment", `{"excessive_permissions":"true"}`, []byte(`[{"properties":{"principalId":"p","principalType":"ServicePrincipal","scope":"/subscriptions/s","roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"}},{"properties":{"principalId":"a/b"}}]`))
 	f.Add("gcp.notebook-v2", `null`, []byte(`[{"name":"projects/p/locations/l/instances/i","gceSetup":{"disablePublicIp":"no","bootDisk":[]}}]`))
 	f.Add("azure.search", `{"logging":7}`, []byte(`[null,1,{"name":{"a":[]}},{"name":"s","properties":{"networkRuleSet":{"ipRules":"x"}}}]`))
 	types := make([]string, 0, len(custodianKinds))

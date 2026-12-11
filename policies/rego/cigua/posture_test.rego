@@ -149,7 +149,37 @@ test_cloud_identity_with_broad_roles if {
 	some v in vs
 	v.detection_id == "CG-POS-006"
 	v.message == "serviceAccount 1-compute@developer.gserviceaccount.com holds broad roles in gcp acme-ml: roles/aiplatform.admin,roles/editor"
+	contains(v.remediation, "roles/aiplatform.user")
 	count(vs) == 1
+}
+
+# AWS roles and Azure role assignments (B33) are the same rule, with the
+# provider's own remediation.
+broad_identity(provider, identity_type, roles) := v if {
+	vs := posture.violations with input as {"assets": [{"id": "i", "kind": "agent", "name": "ml-exec", "properties": {"provider": provider, "account": "acct", "identity_type": identity_type, "roles": roles, "excessive_permissions": "true"}}]}
+	count(vs) == 1
+	some v in vs
+	v.detection_id == "CG-POS-006"
+}
+
+test_cloud_identity_with_broad_roles_aws if {
+	v := broad_identity("aws", "role", "AmazonSageMakerFullAccess,iam:PutRolePolicy")
+	v.message == "role ml-exec holds broad roles in aws acct: AmazonSageMakerFullAccess,iam:PutRolePolicy"
+	contains(v.remediation, "AdministratorAccess")
+	not contains(v.remediation, "Vertex")
+}
+
+test_cloud_identity_with_broad_roles_azure if {
+	v := broad_identity("azure", "ServicePrincipal", "Contributor")
+	v.message == "ServicePrincipal ml-exec holds broad roles in azure acct: Contributor"
+	contains(v.remediation, "managed identit")
+	not contains(v.remediation, "Vertex")
+}
+
+test_cloud_identity_unknown_provider_has_generic_remediation if {
+	v := broad_identity("other", "", "admin")
+	v.message == "identity ml-exec holds broad roles in other acct: admin"
+	v.remediation != ""
 }
 
 # CG-POS-029 (B268): a Hugging Face model that loads through pickle, is not

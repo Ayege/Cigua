@@ -78,12 +78,20 @@ violations contains v if {
 	v := {"asset_id": a.id, "detection_id": "CG-POS-006", "message": sprintf("%s %s has cluster-admin-level permissions", [a.kind, a.name]), "remediation": "Bind a least-privilege Role instead."}
 }
 
-# Cloud identities (Cloud Custodian iam-policy matches, ADR-0007): a service
-# account an AI workload can run as holds a broad role.
+# Cloud identities (Cloud Custodian matches, ADR-0007): an identity an AI
+# workload runs as holds a broad role (a Google Cloud service account, an AWS
+# role SageMaker or Bedrock assumes, an Azure service principal or managed
+# identity).
+broad_identity_remediation := {
+	"gcp": "Give AI workloads a dedicated service account with only the roles they use (for Vertex AI: roles/aiplatform.user and narrower), and remove owner, editor and admin bindings.",
+	"aws": "Give each SageMaker, Bedrock or AgentCore role a policy for the resources it uses: detach AdministratorAccess, PowerUserAccess, IAMFullAccess and the SageMaker and Bedrock full-access policies, and remove IAM write actions from its policies.",
+	"azure": "Assign managed identities and service principals a role on the resources they use (for Azure OpenAI: Cognitive Services OpenAI User), not Owner, Contributor, an access administrator or an AI administrator role on the subscription or management group.",
+}
+
 violations contains v if {
 	some a in input.assets
 	prop(a, "excessive_permissions") == "true"
-	v := {"asset_id": a.id, "detection_id": "CG-POS-006", "message": sprintf("%s %s holds broad roles in %s %s: %s", [object.get({"": "identity"}, prop(a, "identity_type"), prop(a, "identity_type")), a.name, prop(a, "provider"), prop(a, "account"), prop(a, "roles")]), "remediation": "Give AI workloads a dedicated service account with only the roles they use (for Vertex AI: roles/aiplatform.user and narrower), and remove owner, editor and admin bindings."}
+	v := {"asset_id": a.id, "detection_id": "CG-POS-006", "message": sprintf("%s %s holds broad roles in %s %s: %s", [object.get({"": "identity"}, prop(a, "identity_type"), prop(a, "identity_type")), a.name, prop(a, "provider"), prop(a, "account"), prop(a, "roles")]), "remediation": object.get(broad_identity_remediation, prop(a, "provider"), "Give the identity only the permissions the AI workload uses, and remove owner and administrator roles.")}
 }
 
 violations contains v if {

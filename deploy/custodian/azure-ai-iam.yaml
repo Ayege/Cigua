@@ -1,0 +1,49 @@
+# Cloud Custodian (CNCF Incubating, ADR-0007) policy that finds service
+# principals, managed identities included, with a broad role on a whole
+# subscription or management group. Needs the c7n-azure plugin. Run it with
+# the inventory policies, then ingest:
+#   custodian run -s out deploy/custodian/azure-ai-inventory.yaml deploy/custodian/azure-ai-iam.yaml
+#   cigua posture --custodian out --policyreport cloud-posture.yaml
+#
+# Azure OpenAI, AI Foundry, Machine Learning and AI Search reach other
+# resources as their managed identity, so a broad role on the identity is
+# what a prompt-injected or compromised AI workload inherits. As the Google
+# Cloud policy does for service accounts, this one reports every service
+# principal with such a role, since an assignment does not say which
+# resource the identity belongs to. The policy declares excessive_permissions
+# under metadata.cigua; Cigua reports one identity per principal and
+# subscription (or management group) with the roles it holds (CG-POS-006,
+# adapters/outbound/inventory/custodian_iam.go).
+#
+# The roles are matched by built-in role definition id (the last segment of
+# properties.roleDefinitionId), not by name, so no role-definition lookup is
+# needed and a custom role named "Owner" does not hide one: Owner,
+# Contributor, User Access Administrator, Role Based Access Control
+# Administrator, Azure AI Administrator, Cognitive Services Contributor.
+#
+# Resource type and filters were checked against the c7n-azure source at
+# release 0.9.53.0 (tools/c7n_azure/c7n_azure/resources/access_control.py:
+# azure.roleassignment and its scope filter; c7n/filters/core.py: regex is
+# case-insensitive). properties.principalType comes from Azure Resource
+# Manager, so the filter does not depend on Custodian's Microsoft Graph
+# lookup of principal names (which needs read access to the directory; the
+# names are used when present). NOT validated with `custodian validate` and
+# not run against a subscription.
+policies:
+  - name: azure-service-principals-with-broad-roles
+    resource: azure.roleassignment
+    metadata:
+      cigua: {excessive_permissions: "true"}
+    filters:
+      - type: value
+        key: properties.principalType
+        value: ServicePrincipal
+      - or:
+          - type: scope
+            value: subscription
+          - type: scope
+            value: management-group
+      - type: value
+        key: properties.roleDefinitionId
+        op: regex
+        value: ".*/(8e3af657-a8ff-443c-a75c-2fe8c4bcb635|b24988ac-6180-42a0-ab88-20f7382dd24c|18d7d88d-d35e-4fb5-a5c3-7773c20a72d9|f58310d9-a9f6-439a-9e8d-f62e7b41a168|b78c5d69-af96-48a3-bf8d-a8b4d589de94|25fbc0a9-bd7c-42a3-aa1a-3b75d497ee68)$"
