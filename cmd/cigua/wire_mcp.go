@@ -103,13 +103,17 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "cigua_inspect_text",
 		Description: "Inspect text with Cigua detectors (prompt injection, DLP, toxicity, malicious code/URLs...) and return the policy action."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in inspectIn) (*mcp.CallToolResult, inspectOut, error) {
+			dir := domain.DirectionPrompt
+			if in.Direction != "" {
+				d, err := domain.ParseDirection(strings.ToUpper(in.Direction))
+				if err != nil {
+					return nil, inspectOut{}, err
+				}
+				dir = d
+			}
 			g, err := getGuard(ctx)
 			if err != nil {
 				return nil, inspectOut{}, err
-			}
-			dir := domain.Direction(strings.ToUpper(in.Direction))
-			if dir == "" {
-				dir = domain.DirectionPrompt
 			}
 			prof := g.Engine.Profile("")
 			v, err := g.Inspect.Inspect(ctx, prof, domain.Content{Direction: dir, Protocol: domain.ProtocolMCP, Body: []byte(in.Text)})

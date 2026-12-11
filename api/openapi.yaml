@@ -1010,7 +1010,7 @@ components:
           description: The text to inspect.
           type: string
         direction:
-          description: Default PROMPT.
+          description: Default PROMPT. Any other value than the four is refused with 400.
           $ref: "#/components/schemas/Direction"
         protocol:
           description: LLM_CHAT (default), MCP or A2A.
@@ -1050,7 +1050,7 @@ components:
         body:
           description: The message, as JSON or as a JSON string that holds the raw body.
         direction:
-          description: Default request.
+          description: Default request. Any other value is refused with 400.
           type: string
           enum: [request, response]
         content_type:

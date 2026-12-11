@@ -200,3 +200,40 @@ func TestScanMessageFormRequest(t *testing.T) {
 		}
 	}
 }
+
+// B444: /v1/scan takes the four directions as the contract spells them and
+// refuses any other with the list; /v1/scan/message takes request or
+// response. An unknown direction used to be inspected as given, so a
+// lower-case tool_call missed the rules and failure modes of TOOL_CALL.
+func TestScanAPIRefusesAnUnknownDirection(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	for _, c := range []struct {
+		path, body string
+		code       int
+		want       string
+	}{
+		{"/v1/scan", `{"content":"hi"}`, http.StatusOK, ""},
+		{"/v1/scan", `{"content":"hi","direction":"TOOL_CALL"}`, http.StatusOK, ""},
+		{"/v1/scan", `{"content":"hi","direction":"tool_call"}`, http.StatusBadRequest, "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT"},
+		{"/v1/scan", `{"content":"hi","direction":"sideways"}`, http.StatusBadRequest, `unknown direction "sideways"`},
+		{"/v1/scan/message", `{"body":"{}","direction":"response"}`, http.StatusOK, ""},
+		{"/v1/scan/message", `{"body":"{}"}`, http.StatusOK, ""},
+		{"/v1/scan/message", `{"body":"{}","direction":"responses"}`, http.StatusBadRequest, "request or response"},
+	} {
+		resp, err := http.Post(srv.URL+c.path, "application/json", bytes.NewReader([]byte(c.body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		_ = resp.Body.Close()
+		if resp.StatusCode != c.code {
+			t.Errorf("%s %s: %d %v, want %d", c.path, c.body, resp.StatusCode, out, c.code)
+			continue
+		}
+		if msg, _ := out["error"].(string); c.want != "" && !strings.Contains(msg, c.want) {
+			t.Errorf("%s %s: error %q, want it to name %q", c.path, c.body, msg, c.want)
+		}
+	}
+}

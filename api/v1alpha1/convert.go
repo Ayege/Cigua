@@ -118,10 +118,11 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 	// default while the profile reads as set (B426). Sorted, so the error
 	// names the same key every time.
 	for _, dir := range slices.Sorted(maps.Keys(s.FailureModes)) {
-		d, m := domain.Direction(dir), s.FailureModes[dir]
-		if !d.Valid() {
-			return out, fmt.Errorf("failureModes: unknown direction %q: the keys are %s, in upper case", dir, directionList())
+		d, err := domain.ParseDirection(dir)
+		if err != nil {
+			return out, fmt.Errorf("failureModes: %w, in upper case", err)
 		}
+		m := s.FailureModes[dir]
 		if m != string(domain.FailOpen) && m != string(domain.FailClosed) {
 			return out, fmt.Errorf("failureModes.%s: %q must be open or closed", dir, m)
 		}
@@ -178,16 +179,6 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		out.Session = sp
 	}
 	return out, nil
-}
-
-// directionList names the four directions for an error message.
-func directionList() string {
-	ds := domain.Directions()
-	names := make([]string, len(ds))
-	for i, d := range ds {
-		names[i] = string(d)
-	}
-	return strings.Join(names, ", ")
 }
 
 func (ss *SessionSpec) toDomain() (domain.SessionPolicy, error) {

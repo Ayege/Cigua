@@ -339,7 +339,7 @@ type MessageRequest struct {
 	Agent string `json:"agent,omitempty"`
 	// The Content-Type of a response.
 	ContentType string `json:"content_type,omitempty"`
-	// Default request.
+	// Default request. Any other value is refused with 400.
 	Direction string `json:"direction,omitempty"`
 	// The request's model, for a response scanned on its own: its encrypted reasoning items are bound to this model (CG-AG-009). Default: the model the response names.
 	Model string `json:"model,omitempty"`
@@ -428,7 +428,7 @@ type ScanRequest struct {
 	Content string `json:"content"`
 	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself.
 	Attributes map[string]string `json:"attributes,omitempty"`
-	// Default PROMPT.
+	// Default PROMPT. Any other value than the four is refused with 400.
 	Direction Direction `json:"direction,omitempty"`
 	// Source text a response is checked against.
 	GroundingContext string `json:"grounding_context,omitempty"`

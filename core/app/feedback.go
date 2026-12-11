@@ -84,8 +84,8 @@ func (uc *Feedback) Validate(c domain.FeedbackCase) (domain.FeedbackCase, error)
 	if c.Direction == "" {
 		c.Direction = domain.DirectionPrompt
 	}
-	if !c.Direction.Valid() {
-		return c, domain.Refusal(domain.ErrInvalid, "unknown direction %q", c.Direction)
+	if _, err := domain.ParseDirection(string(c.Direction)); err != nil {
+		return c, err
 	}
 	if strings.TrimSpace(c.Content) == "" {
 		return c, domain.Refusal(domain.ErrInvalid, "content is empty")

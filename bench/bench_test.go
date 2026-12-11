@@ -152,3 +152,16 @@ func TestBuiltinsSuiteLoads(t *testing.T) {
 		t.Fatalf("builtins suite: %d samples, %v", len(s.Samples), err)
 	}
 }
+
+// B444: a suite sample and an import name one of the four directions.
+func TestSuiteDirectionIsChecked(t *testing.T) {
+	if _, err := LoadSuite([]byte("suite: x\nlicense: MIT\nsamples:\n- {detection: CG-PI-001, direction: prompt, content: hi}\n"), catalog.Default()); err == nil ||
+		!strings.Contains(err.Error(), `unknown direction "prompt"`) {
+		t.Fatalf("a lower-case direction in a suite: %v", err)
+	}
+	_, _, err := ImportJSONL(strings.NewReader(`{"text": "hi", "label": 1}`), Import{Suite: "x", License: "MIT", Detection: "CG-PI-001",
+		Direction: "TOOLCALL", TextField: "text", LabelField: "label"})
+	if err == nil || !strings.Contains(err.Error(), "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT") {
+		t.Fatalf("an unknown import direction: %v", err)
+	}
+}

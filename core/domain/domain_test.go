@@ -1,6 +1,10 @@
 package domain
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 func TestActions(t *testing.T) {
 	for _, n := range []string{"allow", "FLAG", "redact", "require_approval", "Block"} {
@@ -137,6 +141,22 @@ func TestGatewayRouteCarries(t *testing.T) {
 	} {
 		if got := c.r.Carries(c.p); got != c.want {
 			t.Errorf("%+v carries %s: %v, want %v", c.r, c.p, got, c.want)
+		}
+	}
+}
+
+// B444: an input that names a direction is refused unless it is one of the
+// four, with an invalid-request error that lists them.
+func TestParseDirection(t *testing.T) {
+	for _, d := range Directions() {
+		if got, err := ParseDirection(string(d)); err != nil || got != d {
+			t.Errorf("ParseDirection(%s) = %q, %v", d, got, err)
+		}
+	}
+	for _, s := range []string{"", "prompt", "TOOLCALL", "sideways"} {
+		_, err := ParseDirection(s)
+		if err == nil || !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT") {
+			t.Errorf("ParseDirection(%q): %v, want an invalid-request error naming the four", s, err)
 		}
 	}
 }
