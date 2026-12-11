@@ -49,18 +49,21 @@ script when you upgrade Envoy (B300).
 ### Flow state across replicas (NATS JetStream)
 
 With `guard.flowStore.backend: jetstream`, every guard replica keeps flow
-state, plans, A2A bindings and session features in four NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
+state, plans, A2A bindings, encrypted reasoning items and session features
+in five NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
 
 1. Run NATS server 2.14 or later with JetStream on three servers (file
    storage). Give the guard a NATS user with JetStream API access to the
    streams `KV_cigua-flow`, `KV_cigua-flow-plans`, `KV_cigua-flow-a2a`
-   (since 2026-12-10, B227; not created with `-a2a-bind=false`) and
-   `KV_cigua-flow-sessions` (since 2026-12-10, B24). The guard creates them
-   with three replicas, allow_direct off and a TTL just past the label TTL
-   (30 min), the plan TTL (8 h by default, `guard.plans.ttl`) and the A2A
-   binding TTL (24 h, `-a2a-binding-ttl`); session records carry their own
-   TTL (per-message TTLs, a profile's `session.ttlSeconds`). It refuses an
-   older server.
+   (since 2026-12-10, B227; not created with `-a2a-bind=false`),
+   `KV_cigua-flow-reasoning` (since 2026-12-11, B227; not created with
+   `-reasoning-bind=false`) and `KV_cigua-flow-sessions` (since 2026-12-10,
+   B24). The guard creates them with three replicas, allow_direct off and a
+   TTL just past the label TTL (30 min), the plan TTL (8 h by default,
+   `guard.plans.ttl`), the A2A binding TTL (24 h, `-a2a-binding-ttl`) and
+   the reasoning item TTL (24 h, `-reasoning-ttl`); session records carry
+   their own TTL (per-message TTLs, a profile's `session.ttlSeconds`). It
+   refuses an older server.
 2. Create the HMAC key Secret: `kubectl create secret generic
    cigua-flow-keys --from-literal=current="$(openssl rand -base64 32)"`.
    If NATS needs credentials, put `nats.creds` (and `ca.crt` for a private
@@ -69,14 +72,17 @@ state, plans, A2A bindings and session features in four NATS JetStream key-value
    `guard.flowStore.hmacKeySecret` and `guard.flowStore.credentialsSecret`.
    The NetworkPolicy opens TCP 4222 (`guard.flowStore.egressTo` narrows it).
    Every replica must use the same `-flow-max-sessions`, `-plan-max`,
-   `-plan-ttl`, `-a2a-max-bindings` and `-a2a-binding-ttl` (the chart
-   passes the same values to every replica).
+   `-plan-ttl`, `-a2a-max-bindings`, `-a2a-binding-ttl`,
+   `-reasoning-max-items` and `-reasoning-ttl` (the chart passes the same
+   values to every replica).
 4. Keep the guards' and NATS servers' clocks in sync (NTP). The buckets
    allow ttl/40 of skew (45 s for flow state).
 
 Failure modes are all fail closed. If NATS is down or slow (over 1 s per
 operation), untrusted content of an agent session is blocked and sensitive
-calls are held (`cigua_flow_store_errors_total{op}`). A record that NATS
+calls are held (`cigua_flow_store_errors_total{op}`); an A2A exchange is
+blocked, and a request that carries encrypted reasoning items gets the
+profile's `CG-AG-009` action. A record that NATS
 lost while it should be live fails closed on every replica that wrote or read
 it, until the state would have expired (amendment 3). So does a record that
 was not written with the deployment's key. Session features are the

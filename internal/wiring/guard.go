@@ -109,10 +109,11 @@ type GuardOptions struct {
 	SessionKeysDir string
 	// NoReasoningBinding turns off the binding of encrypted reasoning items
 	// to the agent, session and model whose reply carried them (B208,
-	// ADR-0049; on by default). ReasoningMaxItems bounds the replica's live
-	// item hashes (default 200000; past it new items are not recorded, so a
+	// ADR-0049; on by default). ReasoningMaxItems bounds the live item
+	// hashes (default 200000; past it new items are not recorded, so a
 	// request that carries them is flagged); ReasoningTTL is how long an item
-	// is known after its last use (default 24h).
+	// is known after its last use (default 24h). A shared reasoning store
+	// must be opened with the same TTL and bound (B227).
 	NoReasoningBinding bool
 	ReasoningMaxItems  int
 	ReasoningTTL       time.Duration
@@ -133,10 +134,11 @@ type GuardOptions struct {
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
 	// FlowStores, when set, replaces process memory for flow state, plans,
-	// session features and (when it has one) A2A bindings with stores every
-	// replica shares (cigua-guard -flow-store=jetstream, ADR-0041). Those
-	// stores key the value hashes with the deployment's key, so the core
-	// hashes without a key of its own.
+	// session features and (when it has them) A2A bindings and reasoning
+	// items with stores every replica shares (cigua-guard
+	// -flow-store=jetstream, ADR-0041). Those stores key the value hashes
+	// with the deployment's key, so the core hashes without a key of its
+	// own.
 	FlowStores *FlowStores
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
@@ -151,14 +153,15 @@ type SharedState struct {
 	Grants      ports.GrantStore
 }
 
-// FlowStores are flow-state, plan, session and A2A binding stores shared
-// across replicas (ADR-0041, ADR-0036). A nil Sessions or A2A keeps those in
-// process memory.
+// FlowStores are flow-state, plan, session, A2A binding and reasoning item
+// stores shared across replicas (ADR-0041, ADR-0036). A nil Sessions, A2A or
+// Reasoning keeps those in process memory.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
 	Plans      ports.PlanStore
 	Sessions   ports.SessionStore
 	A2A        ports.A2ABindingStore
+	Reasoning  ports.ReasoningItemStore
 }
 
 // FlowTTL is how long a provenance label lives after its last content; a
@@ -497,19 +500,23 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		if fs := o.FlowStores; fs != nil && fs.A2A != nil {
 			bindings = fs.A2A
 		}
-		a2a = &app.A2ABindings{Store: bindings, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
+		a2a = &app.A2ABindings{Store: bindings, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings, Decisions: decisions}
 	}
 	// Encrypted reasoning items are bound to the agent, session and model
-	// whose reply carried them, in this replica's memory and under a key of
-	// their own drawn at start (B208, ADR-0049).
+	// whose reply carried them (B208, ADR-0049): in this replica's memory
+	// under a key drawn at start, or in the shared store, which keys the
+	// hashes with the deployment's key (B227).
 	var reasoning *app.ReasoningBindings
 	if !o.NoReasoningBinding {
-		key, err := sys.RandomKey(32)
-		if err != nil {
+		var items ports.ReasoningItemStore = &flowstore.ReasoningItems{}
+		var key []byte
+		if fs := o.FlowStores; fs != nil && fs.Reasoning != nil {
+			items = fs.Reasoning
+		} else if key, err = sys.RandomKey(32); err != nil {
 			closeAll()
 			return nil, err
 		}
-		reasoning = &app.ReasoningBindings{Store: &flowstore.ReasoningItems{}, Clock: sys.Clock{}, Key: key,
+		reasoning = &app.ReasoningBindings{Store: items, Clock: sys.Clock{}, Key: key,
 			TTL: o.ReasoningTTL, MaxItems: o.ReasoningMaxItems}
 	}
 	var metrics *guard.Metrics
@@ -535,6 +542,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
 		selectDetectors: selectDetectors}
 	g.snap.Store(sn)
+	if a2a != nil {
+		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
+		a2a.Policy = g.agentPolicy
+	}
 	// Policy bundles: a refused reload counts, and every load reports its
 	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).
 	pol.onLoad = func(bs []opa.Bundle) {
@@ -583,16 +594,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			}
 			return cur.def
 		},
-		// An identity that is not a valid SPIFFE id takes no policy (B192);
-		// every loaded policy names at least one agent.
-		AgentPolicy: func(agent string) (domain.AgentPolicy, bool) {
-			for _, p := range g.snap.Load().policies {
-				if domain.AgentMatchesAny(p.Agents, agent) {
-					return p, true
-				}
-			}
-			return domain.AgentPolicy{}, false
-		},
+		AgentPolicy: g.agentPolicy,
 	}
 	if o.RegressionFile != "" {
 		rp := &store.RegressionProbes{Path: o.RegressionFile}
@@ -607,6 +609,18 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 
 // Current returns the currently active configuration bundle.
 func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
+
+// agentPolicy returns the loaded AgentPolicy that covers agent: the first
+// whose agents match it. An identity that is not a valid SPIFFE id takes no
+// policy (B192); every loaded policy names at least one agent.
+func (g *Guard) agentPolicy(agent string) (domain.AgentPolicy, bool) {
+	for _, p := range g.snap.Load().policies {
+		if domain.AgentMatchesAny(p.Agents, agent) {
+			return p, true
+		}
+	}
+	return domain.AgentPolicy{}, false
+}
 
 // PolicyGrants returns the AgentPolicy grants in effect, by id, with the
 // session each names (empty: every session of the agent). The shared

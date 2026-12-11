@@ -626,12 +626,18 @@ rewritten request carried it to the upstream (B466).
   a context or task id belongs to the identity that first used it, and
   another identity's use is blocked as `CG-AG-005`, as is a `ListTasks`
   reply that lists another identity's task or context (listing binds
-  nothing; B227). `-a2a-bind` (default on), `-a2a-max-bindings` (default
+  nothing; B227). The owner's AgentPolicy may list identities that use
+  its ids as delegates, `spec.a2a.delegates`; their exchanges are recorded
+  as `a2a_delegated` decisions (B227, [ADR-0048 amendment 3](adr/0048-a2a-ids-bound-to-identity.md#amendment-3-2026-12-11-declared-delegation-built-b227)).
+  `-a2a-bind` (default on), `-a2a-max-bindings` (default
   100,000 live bindings; a full store blocks an exchange that names a new
   id, no live binding is evicted) and `-a2a-binding-ttl` (default 24h
   after the owner's last use). Bindings are per replica, or shared with
   `-flow-store=jetstream` in the `<bucket>-a2a` bucket; then every replica
-  must use the same `-a2a-max-bindings` and `-a2a-binding-ttl`. Store
+  must use the same `-a2a-max-bindings` and `-a2a-binding-ttl`. The guard
+  refuses a zero or negative value of either, and of `-reasoning-max-items`
+  and `-reasoning-ttl`, since 2026-12-11: a zero TTL used to keep the
+  bindings out of the shared store without a word (B227). Store
   errors count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: the session id names the task, from a signed
   claim, the gateway or `X-Cigua-Session` under `sessionSource: client`
@@ -640,7 +646,7 @@ rewritten request carried it to the upstream (B466).
   `sessionSource: client`, or in a gateway session when the same identity
   was already recorded in it (`X-Cigua-Parent-Session`). `-session-keys`
   and `-session-header` configure the verified sources.
-- Encrypted reasoning items per replica (B208,
+- Encrypted reasoning items (B208,
   [ADR-0049](adr/0049-reasoning-items-bound-to-session.md)). The guard
   reads OpenAI Responses `reasoning` items (`encrypted_content`),
   Anthropic `thinking` (`signature`) and `redacted_thinking` (`data`)
@@ -664,9 +670,13 @@ rewritten request carried it to the upstream (B466).
   evicted) and `-reasoning-ttl` (default 24h after the item's last use).
   Store errors count in
   `cigua_flow_store_errors_total{op="reasoning_record"|"reasoning_known"}`.
-  A restart or another replica does not know earlier items, which is why
-  the default is `flag`. The shared store of ADR-0041 does not hold these
-  items yet (B227). On the
+  With the memory store the items are per replica: a restart or another
+  replica does not know earlier items, which is why the default is `flag`.
+  `-flow-store=jetstream` shares them in the `<bucket>-reasoning` bucket,
+  keyed with the deployment's key, so another replica and a restarted one
+  know them (B227, ADR-0049 amendment 2); then every replica must use the
+  same `-reasoning-max-items` and `-reasoning-ttl`, and a record NATS lost
+  makes the check fail, so the profile's action applies. On the
   Scan API, `POST /v1/scan/message` takes `model` for a response scanned on
   its own; the items bind to it (default: the model the response names).
 - Sessions for flow control: `X-Cigua-Session` names the task;
@@ -1071,6 +1081,8 @@ first of these that applies:
   to that identity's session: another session is blocked as `CG-AG-005`,
   and an exchange that names an A2A id needs a verified session (claim,
   gateway or key; B236, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md#amendment-2-2026-12-10-binding-per-verified-session-b236)).
+  A delegate the owner's policy lists (`spec.a2a.delegates`) uses them
+  from any of its own sessions.
 - The gateway's downstream connection as a session source is designed and
   not built ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
 - A sub-agent's parent session counts when the claim signs it (`act`, with

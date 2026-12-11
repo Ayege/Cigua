@@ -163,8 +163,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   full of live ones and never evicts; the contract suite
   (`flowstoretest`) is what a shared backend must pass. The JetStream
   adapter (`adapters/outbound/flowstore/jetstream`, `-flow-store=jetstream`,
-  ADR-0041) passes it for flow state, plans and A2A bindings and shares
-  them across replicas. It writes with
+  ADR-0041) passes it for flow state, plans, A2A bindings and reasoning
+  items and shares them across replicas; it bounds reasoning items
+  store-wide with a counted index, one entry per agent, session and model
+  (ADR-0049 amendment 2). It writes with
   compare-and-swap, keys names and hashes with the deployment's HMAC key,
   and returns an error for a lost or forged record. Every store error fails
   closed in the core.

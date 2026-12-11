@@ -131,7 +131,7 @@ func (f Finding) Capped() Finding {
 func (e DecisionEvent) Capped() DecisionEvent {
 	for _, p := range []*string{&e.RequestID, &e.Session, &e.Agent, &e.Route, &e.Profile, &e.DecisionID, &e.Server, &e.Tool,
 		&e.Actor, &e.Detector, &e.GrantID, &e.ApprovalID, &e.Control, &e.FlowMode, &e.FlowMatch, &e.Provenance,
-		&e.ProvenanceError, &e.CoverageStatus, &e.ArgsDigest, &e.ParentAgent, &e.ParentSession, &e.RootSession} {
+		&e.ProvenanceError, &e.CoverageStatus, &e.ArgsDigest, &e.ParentAgent, &e.ParentSession, &e.RootSession, &e.A2ADelegatedBy} {
 		*p = CapField(*p)
 	}
 	e.TaintedArgs, e.UnexplainedArgs = capAll(e.TaintedArgs, MaxFieldBytes), capAll(e.UnexplainedArgs, MaxFieldBytes)

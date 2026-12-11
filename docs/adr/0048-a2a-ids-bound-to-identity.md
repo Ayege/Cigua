@@ -71,7 +71,8 @@ another path was read as MCP, so its peer was not checked either.
 - A deployment where one agent hands a task id to another identity on
   purpose (a supervisor and a worker with different SPIFFE ids) is refused.
   It needs `-a2a-bind=false` until delegation can be declared (designed in
-  the 2026-12-10 amendment, not built).
+  the 2026-12-10 amendment, not built). (Since 2026-12-11 the owner's
+  AgentPolicy declares it, `spec.a2a.delegates`: amendment 3.)
 - Bindings are per replica. Behind more than one replica, an exchange that
   reaches another replica is not checked against the first replica's
   bindings: the same session-affine routing as flow state applies.
@@ -156,11 +157,13 @@ that protocol (B60, [ADR-0015 amendment](0015-inspect-by-default.md#amendment-20
    namespaces (ADR-0047) while anything the owner sends at run time could
    come from an injected prompt. It needs a CRD field, the loader check,
    the operator check and the use case; the residual stays in T201.
+   (Built on 2026-12-11: amendment 3.)
 
 Reasoning items (ADR-0049) are not in the shared store yet: their port
 bounds live hashes store-wide, which needs a counted index per shard rather
 than the per-key leases A2A bindings use, and their key is drawn per
-replica at start. That is a follow-up row.
+replica at start. That is a follow-up row. (Built on 2026-12-11,
+[ADR-0049 amendment 2](0049-reasoning-items-bound-to-session.md#amendment-2-2026-12-11-items-in-the-shared-store-b227).)
 
 ## Amendment 2 (2026-12-10): binding per verified session (B236)
 
@@ -186,3 +189,47 @@ binding made under `identity` holds the session it recorded. Built in
 `app.A2ACaller` and `guard.Engine.a2aCaller`; tests
 `TestA2ABindingsPerSession`, `TestA2ABindingPerSession` and
 `TestAgentPolicyA2ABinding`.
+
+## Amendment 3 (2026-12-11): declared delegation built (B227)
+
+Amendment 1, point 3, is built as designed, with these specifics:
+
+1. **The field.** AgentPolicy `spec.a2a.delegates` lists up to 256
+   identities that may use the A2A contexts and tasks the policy's agents
+   own: SPIFFE ids, or patterns as in `allowedPeers`, confined to one trust
+   domain. `*`, `spiffe://*` and a trust-domain glob (`spiffe://acme*`) are
+   refused, by the CRD's pattern and by `ToDomain`
+   (`domain.ValidateTrustDomainPattern`), so the guard's loader and the
+   operator refuse the policy. A delegate in another trust domain is named
+   exactly.
+2. **The policy that counts.** When an exchange names an id bound to
+   identity A, from identity B, the guard reads the AgentPolicy in effect
+   for A (the first loaded policy whose `agents` match A, as for every
+   other AgentPolicy rule) when it checks the exchange. When that policy
+   lists B, the id passes: the binding keeps A as its owner, B's use
+   neither takes nor renews it, and a free id in the same exchange binds to
+   B as usual. Only A's policy counts, so B's own delegates get nothing
+   (one hop), and A in another session under `a2aBinding: session` is not
+   its own delegate. B's own policy still applies to B: with
+   `a2aBinding: session` it needs a verified session.
+3. **Listed ids.** A `ListTasks` reply to B that lists A's tasks passes
+   and records nothing: listing is not use.
+4. **The record.** Each exchange in which B uses A's ids records one
+   `a2a_delegated` decision per owner policy: action `allow`, control
+   `policy`, `a2a_delegated_by` set to the policy name, the exchange's
+   agent, session, route, server, direction and untrusted inputs, and
+   reasons that name the ids, never their owner. Search
+   `kind:a2a_delegated a2a_delegated_by:NAME`. An exchange that is refused
+   for another id records only its `CG-AG-005` finding.
+5. **Not built.** Run-time delegation by the owner (refused by design, see
+   amendment 1), delegation of one task rather than all of A's ids, and a
+   chain of delegates. A listed delegate, or whoever controls it, acts on
+   every id A owns while the policy lists it (T263).
+
+Built in `app.A2ABindings` (`Policy`, `Decisions`, `delegatedBy`,
+`recordDelegated`), `guard.Engine.a2aCaller` (the exchange it records) and
+`wiring.Guard.agentPolicy`. Tests: `TestA2ADelegation` (use case),
+`TestA2ADelegates` (guard), `TestA2ADelegatesEndToEnd` (a loaded policy
+and the decision search), `TestAgentPolicyA2ADelegates` (conversion) and
+`TestCRDIdentityPatternsAgreeWithTheGoValidation` (the CRD's pattern
+against the Go check).

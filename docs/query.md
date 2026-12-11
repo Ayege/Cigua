@@ -59,7 +59,7 @@ from disk. Indexed fields are answered from in-memory postings.
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
   `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
   `provenance`, `provenance_error`, `session_source`, `parent_source`,
-  `parent_agent`, `parent_session`, `root_session`.
+  `parent_agent`, `parent_session`, `root_session`, `a2a_delegated_by`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
   `tainted_arg`, `unexplained_arg`, `destination`, `off_allowlist`,
   `flow_hit`, `flow_saturated`, `no_session`, `unknown_session`, `grant`,
@@ -95,7 +95,10 @@ from disk. Indexed fields are answered from in-memory postings.
 - `suppression_created`, `suppression_removed`, `alert_fired`,
   `alert_delivered` (a channel took an alert on a retry),
   `alert_delivery_failed` (one failed attempt: retried later, or the
-  channel is given up) (ADR-0030).
+  channel is given up) (ADR-0030);
+- `a2a_delegated` (an identity used another identity's A2A contexts or
+  tasks as a delegate its AgentPolicy lists; `a2a_delegated_by` names the
+  policy, ADR-0048 amendment 3).
 
 A `tool_call` event records the final outcome of the call: `allow` with the
 `approval` id when a human approval let it through, `require_approval` with

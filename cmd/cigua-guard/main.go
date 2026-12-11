@@ -84,9 +84,9 @@ func main() {
 	planMax := flag.Int("plan-max", app.DefaultMaxPlans, "live task plans the plan store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, a new plan is refused")
 	planMaxPerAgent := flag.Int("plan-max-per-agent", app.DefaultMaxPlansPerAgent, "live task plans of one agent identity; past it the agent's new plan is refused until one expires")
 	var fso flowStoreOptions
-	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state, task plans, A2A bindings and session features live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
+	flag.StringVar(&fso.Backend, "flow-store", "memory", "where information-flow state, task plans, A2A bindings, encrypted reasoning items and session features live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041)")
 	flag.StringVar(&fso.URL, "flow-store-url", "", "NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222)")
-	flag.StringVar(&fso.Bucket, "flow-store-bucket", "cigua-flow", "key-value bucket for flow state; plans use BUCKET-plans, A2A bindings BUCKET-a2a and session features BUCKET-sessions")
+	flag.StringVar(&fso.Bucket, "flow-store-bucket", "cigua-flow", "key-value bucket for flow state; plans use BUCKET-plans, A2A bindings BUCKET-a2a, reasoning items BUCKET-reasoning and session features BUCKET-sessions")
 	flag.IntVar(&fso.Replicas, "flow-store-replicas", 3, "JetStream replicas of each bucket (file storage, allow_direct off)")
 	flag.StringVar(&fso.CredsDir, "flow-store-creds", "", "directory with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret)")
 	flag.StringVar(&fso.KeysDir, "flow-store-keys", "", "directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream)")
@@ -95,8 +95,8 @@ func main() {
 	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings the binding store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, an exchange that names a new id is blocked")
 	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
 	reasoningBind := flag.Bool("reasoning-bind", true, "bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it)")
-	reasoningMaxItems := flag.Int("reasoning-max-items", 200000, "encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged")
-	reasoningTTL := flag.Duration("reasoning-ttl", 24*time.Hour, "how long an encrypted reasoning item is known after its last use")
+	reasoningMaxItems := flag.Int("reasoning-max-items", app.DefaultReasoningMaxItems, "encrypted reasoning items the reasoning store keeps (every replica must use the same value with -flow-store=jetstream); past it new items are not recorded, so a request that carries them is flagged")
+	reasoningTTL := flag.Duration("reasoning-ttl", app.DefaultReasoningTTL, "how long an encrypted reasoning item is known after its last use (with -flow-store=jetstream every replica must use the same value)")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large)")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
@@ -106,6 +106,12 @@ func main() {
 	slog.SetDefault(log) // adapters that log without a logger field write JSON too
 	if *planTTL <= 0 || *planMax <= 0 || *planMaxPerAgent <= 0 || *maxRequest <= 0 {
 		log.Error("-plan-ttl, -plan-max, -plan-max-per-agent and -max-request-bytes must be positive")
+		os.Exit(1)
+	}
+	// A shared store sizes its buckets by these: zero would keep the
+	// bindings out of it, in this replica's memory (B227).
+	if *a2aBindingTTL <= 0 || *a2aMaxBindings <= 0 || *reasoningTTL <= 0 || *reasoningMaxItems <= 0 {
+		log.Error("-a2a-binding-ttl, -a2a-max-bindings, -reasoning-ttl and -reasoning-max-items must be positive")
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -122,6 +128,9 @@ func main() {
 	if *a2aBind {
 		fso.A2ATTL, fso.MaxA2ABindings = *a2aBindingTTL, *a2aMaxBindings
 	}
+	if *reasoningBind {
+		fso.ReasoningTTL, fso.MaxReasoningItems = *reasoningTTL, *reasoningMaxItems
+	}
 	flows, closeFlows, err := flowStores(ctx, fso)
 	if err != nil {
 		log.Error("flow store", "err", err)
@@ -129,7 +138,8 @@ func main() {
 	}
 	defer closeFlows()
 	if flows != nil {
-		log.Info("flow state, plans and A2A bindings are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas, "a2a", flows.A2A != nil)
+		log.Info("flow state, plans, A2A bindings and reasoning items are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas,
+			"a2a", flows.A2A != nil, "reasoning", flows.Reasoning != nil)
 	}
 	// The audit log takes the Scan API's changes and the guard's own
 	// quarantine releases by expiry (B82).

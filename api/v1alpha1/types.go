@@ -485,8 +485,27 @@ type AgentPolicySpec struct {
 	// key's task), so it fits agents that serve several users or tasks.
 	// +kubebuilder:validation:Enum=identity;session
 	A2ABinding string `json:"a2aBinding,omitempty"`
+	// A2A says which other identities may use the A2A contexts and tasks
+	// these agents own (ADR-0048 amendment 3).
+	A2A *A2APolicy `json:"a2a,omitempty"`
 	// Containment is rendered into node-level controls (Phase 17.7).
 	Containment *Containment `json:"containment,omitempty"`
+}
+
+// A2APolicy declares the use of A2A contexts and tasks by identities other
+// than their owner (ADR-0048 amendment 3).
+type A2APolicy struct {
+	// Delegates are agent identities that may use the A2A contexts and
+	// tasks these agents own, such as the workers a supervisor hands tasks
+	// to: SPIFFE ids, or patterns within one trust domain
+	// ("spiffe://acme.dev/ns/workers/*"; not "*", "spiffe://*" or
+	// "spiffe://acme*"). One hop: a delegate cannot pass them on, and its
+	// use neither takes nor renews them. Each exchange a delegate makes is
+	// recorded as an a2a_delegated decision naming this policy.
+	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:items:MaxLength=2048
+	// +kubebuilder:validation:items:Pattern=`^spiffe://[a-z0-9._-]{1,255}((/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/\*)?|(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))+\*)$`
+	Delegates []string `json:"delegates,omitempty"`
 }
 
 // AgentPolicy authorizes agent tool calls and A2A peers.

@@ -310,6 +310,14 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	default:
 		return out, fmt.Errorf("spec.a2aBinding: %q is not identity or session", p.Spec.A2ABinding)
 	}
+	if a := p.Spec.A2A; a != nil {
+		for i, d := range a.Delegates {
+			if err := domain.ValidateTrustDomainPattern(d); err != nil {
+				return out, fmt.Errorf("spec.a2a.delegates[%d]: %w", i, err)
+			}
+		}
+		out.A2ADelegates = a.Delegates
+	}
 	if c := p.Spec.Containment; c != nil {
 		out.Containment = &domain.Containment{Enforce: c.Enforce}
 	}

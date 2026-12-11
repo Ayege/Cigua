@@ -144,22 +144,25 @@ func a2aListedRefs(m map[string]any) []domain.A2ARef {
 
 // a2aCaller is whom an exchange's A2A ids are bound to: the caller's
 // identity, and its session too under AgentPolicy a2aBinding: session
-// (B236).
-func (e *Engine) a2aCaller(m Meta) app.A2ACaller {
+// (B236), in the exchange m names in direction d.
+func (e *Engine) a2aCaller(m Meta, d domain.Direction) app.A2ACaller {
 	pol, ok := e.agentPolicy(m.Agent)
-	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession}
+	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession,
+		Exchange: domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
+			Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}}
 }
 
 // bindA2A claims the A2A ids an exchange names for its caller and blocks
 // it when one of them, or of the ids it lists (checked, not bound), belongs
-// to another identity (or, bound per session, another session), when a
-// per-session caller has no verified session, or when the check cannot be
-// made (fail closed, ADR-0040).
+// to another identity (or, bound per session, another session) whose
+// AgentPolicy does not list the caller as a delegate, when a per-session
+// caller has no verified session, or when the check cannot be made (fail
+// closed, ADR-0040).
 func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2ARef, d domain.Direction, out *Outcome) {
 	if e.A2A == nil || len(refs)+len(listed) == 0 {
 		return
 	}
-	c := e.a2aCaller(m)
+	c := e.a2aCaller(m, d)
 	unverified := c.PerSession && !m.SessionSource.Verified()
 	var others []domain.A2ABinding
 	var err error
@@ -184,7 +187,5 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2AR
 	default:
 		return
 	}
-	content := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
-	e.guardVerdict(ctx, m, content, IDA2ABinding, reason, domain.ActionBlock, err == nil, out)
+	e.guardVerdict(ctx, m, c.Exchange, IDA2ABinding, reason, domain.ActionBlock, err == nil, out)
 }

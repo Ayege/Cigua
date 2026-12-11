@@ -269,9 +269,9 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 func TestSharedFlowStores(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "plugins.yaml")
 	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
-	prov, plans, a2a, sessions := &fakes.Provenance{}, &flowstore.Plans{}, &flowstore.A2ABindings{}, &fakes.Sessions{}
+	prov, plans, a2a, sessions, items := &fakes.Provenance{}, &flowstore.Plans{}, &flowstore.A2ABindings{}, &fakes.Sessions{}, &flowstore.ReasoningItems{}
 	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
-		FlowStores: &FlowStores{Provenance: prov, Plans: plans, A2A: a2a, Sessions: sessions}})
+		FlowStores: &FlowStores{Provenance: prov, Plans: plans, A2A: a2a, Sessions: sessions, Reasoning: items}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,10 +283,14 @@ func TestSharedFlowStores(t *testing.T) {
 	if g.Engine.A2A.Store != a2a {
 		t.Fatal("the shared A2A binding store is not wired (B227)")
 	}
+	if r := g.Engine.Reasoning; r.Store != items || r.Key != nil {
+		t.Fatalf("the shared reasoning store is not wired, or the core keeps a key of its own (B227): %T %d", r.Store, len(r.Key))
+	}
 	if g.Inspect.Sessions.Store != sessions {
 		t.Fatalf("shared session store not wired: %T", g.Inspect.Sessions.Store)
 	}
-	// A shared store without A2A bindings keeps them in memory.
+	// A shared store without A2A bindings or reasoning items keeps them in
+	// memory.
 	noA2A, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true,
 		FlowStores: &FlowStores{Provenance: prov, Plans: plans}})
 	if err != nil {
@@ -295,6 +299,9 @@ func TestSharedFlowStores(t *testing.T) {
 	defer noA2A.Close()
 	if st, ok := noA2A.Engine.A2A.Store.(*flowstore.A2ABindings); !ok || st == a2a {
 		t.Fatal("without a shared A2A store the bindings stay in memory")
+	}
+	if r := noA2A.Engine.Reasoning; r.Store == items || len(r.Key) != 32 {
+		t.Fatal("without a shared reasoning store the items stay in memory under a per-process key")
 	}
 	mem, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: empty, NoBuiltinDetectors: true})
 	if err != nil {

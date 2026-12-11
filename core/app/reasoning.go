@@ -23,20 +23,32 @@ import (
 type ReasoningBindings struct {
 	Store ports.ReasoningItemStore
 	Clock ports.Clock
-	// Key keys the item hashes (HMAC-SHA256), drawn when the guard starts,
-	// so the hashes mean nothing outside the process; a shared store needs
-	// a per-deployment key (ADR-0041). Empty uses a fixed prefix.
+	// Key keys the item hashes (HMAC-SHA256). The memory store's is drawn
+	// when the guard starts, so the hashes mean nothing outside the process.
+	// A shared store keys every hash with the deployment's key itself
+	// (ADR-0041), so the core then hashes with none: empty uses a fixed
+	// prefix.
 	Key []byte
 	// TTL is how long an issued item is known after its last use (default
-	// 24h).
+	// DefaultReasoningTTL).
 	TTL time.Duration
-	// MaxItems bounds the store (default 200000 item hashes); MaxPerKey one
-	// (agent, session, model) (default 4096). A full store records no new
-	// item and never evicts a live one.
+	// MaxItems bounds the store (default DefaultReasoningMaxItems item
+	// hashes); MaxPerKey one (agent, session, model) (default
+	// DefaultReasoningMaxPerKey). A full store records no new item and never
+	// evicts a live one.
 	MaxItems, MaxPerKey int
 	// OnError is called with "record" or "known" when the store fails.
 	OnError func(op string)
 }
+
+// Reasoning binding defaults (cigua-guard -reasoning-ttl and
+// -reasoning-max-items; the per-key bound has no flag). A shared store sizes
+// its bucket and its counted index by them.
+const (
+	DefaultReasoningTTL       = 24 * time.Hour
+	DefaultReasoningMaxItems  = 200000
+	DefaultReasoningMaxPerKey = 4096
+)
 
 // Reasoning binding errors.
 var (
@@ -50,10 +62,10 @@ func (uc *ReasoningBindings) failed(op string, err error) error {
 }
 
 func (uc *ReasoningBindings) limits() ports.ReasoningItemLimits {
-	return ports.ReasoningItemLimits{Max: positive(uc.MaxItems, 200000), PerKey: positive(uc.MaxPerKey, 4096)}
+	return ports.ReasoningItemLimits{Max: positive(uc.MaxItems, DefaultReasoningMaxItems), PerKey: positive(uc.MaxPerKey, DefaultReasoningMaxPerKey)}
 }
 
-func (uc *ReasoningBindings) ttl() time.Duration { return positive(uc.TTL, 24*time.Hour) }
+func (uc *ReasoningBindings) ttl() time.Duration { return positive(uc.TTL, DefaultReasoningTTL) }
 
 // hash is the keyed hash of one item: its kind and its exact value.
 func (uc *ReasoningBindings) hash(it domain.ReasoningItem) domain.ValueHash {

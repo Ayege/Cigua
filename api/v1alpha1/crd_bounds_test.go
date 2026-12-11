@@ -60,8 +60,9 @@ func items(s map[string]any) map[string]any {
 }
 
 // TestCRDIdentityPatternsAgreeWithTheGoValidation checks the API server's
-// patterns for agents, allowedPeers and AgentQuarantine.spec.agent against
-// hand-built expectations, and that the guard's own validation agrees.
+// patterns for agents, allowedPeers, a2a.delegates and
+// AgentQuarantine.spec.agent against hand-built expectations, and that the
+// guard's own validation agrees.
 func TestCRDIdentityPatternsAgreeWithTheGoValidation(t *testing.T) {
 	ap := crdSpec(t, "cigua.dev_agentpolicies.yaml")
 	agents, _ := items(child(ap, "agents"))["pattern"].(string)
@@ -69,6 +70,14 @@ func TestCRDIdentityPatternsAgreeWithTheGoValidation(t *testing.T) {
 	if agents == "" || agents != peers {
 		t.Fatalf("agents pattern %q, allowedPeers pattern %q: want one non-empty pattern", agents, peers)
 	}
+	delegates := child(child(ap, "a2a"), "delegates")
+	delegate, _ := items(delegates)["pattern"].(string)
+	if n, _ := delegates["maxItems"].(float64); delegate == "" || n != 256 {
+		t.Fatalf("a2a.delegates: pattern %q, maxItems %v (ADR-0048 amendment 3)", delegate, delegates["maxItems"])
+	}
+	delegateRE := regexp.MustCompile(delegate)
+	// A delegate pattern stays within one trust domain (ADR-0048 amendment 3).
+	crossDomain := map[string]bool{"*": true, "spiffe://*": true, "spiffe://acme.dev*": true}
 	if n, _ := child(ap, "agents")["minItems"].(float64); n != 1 {
 		t.Fatalf("agents minItems = %v, want 1", child(ap, "agents")["minItems"])
 	}
@@ -129,6 +138,13 @@ func TestCRDIdentityPatternsAgreeWithTheGoValidation(t *testing.T) {
 		}
 		if got := domain.ValidSPIFFEID(c.in); got != c.id {
 			t.Errorf("domain.ValidSPIFFEID(%q) = %v, want %v", c.in, got, c.id)
+		}
+		want := c.pattern && !crossDomain[c.in]
+		if got := delegateRE.MatchString(c.in); got != want {
+			t.Errorf("CRD a2a.delegates pattern on %q = %v, want %v", c.in, got, want)
+		}
+		if got := domain.ValidateTrustDomainPattern(c.in) == nil; got != want {
+			t.Errorf("domain.ValidateTrustDomainPattern(%q) ok = %v, want %v", c.in, got, want)
 		}
 	}
 }

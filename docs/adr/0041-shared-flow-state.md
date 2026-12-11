@@ -104,8 +104,10 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
 A2A bindings joined the store on 2026-12-10 in a third bucket,
 `<bucket>-a2a` ([ADR-0048 amendment](0048-a2a-ids-bound-to-identity.md#amendment-2026-12-10-scoped-listtasks-a-shared-store-declared-delegation-b227),
 B227), and session features the same day in a fourth, `<bucket>-sessions`
-(amendment 5 below, B24). Not built: reasoning items stay per replica
-(B227). A two-replica e2e test against a NATS cluster is B301.
+(amendment 5 below, B24). Encrypted reasoning items joined on 2026-12-11 in
+a fifth, `<bucket>-reasoning`, with a counted index for their store-wide
+bound ([ADR-0049 amendment 2](0049-reasoning-items-bound-to-session.md#amendment-2-2026-12-11-items-in-the-shared-store-b227),
+B227). A two-replica e2e test against a NATS cluster is B301.
 
 ## Amendment 5 (2026-12-10): session features (B24)
 
