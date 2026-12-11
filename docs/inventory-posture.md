@@ -105,7 +105,10 @@ cigua intel list --malicious       # what the cache knows
   each on the object it is about; the built-in profile's go to the
   ClusterPolicyReport ([ADR-0018](adr/0018-coverage-honesty.md) amendment,
   B308). A review that fails is logged, and the run still publishes the
-  posture findings with the last review's findings (B456). The PolicyReport CRDs ship with Kyverno. Without them the loop still
+  posture findings with the last review's findings (B456). A report whose
+  namespace has no finding left is emptied, so a fixed weakness stops
+  showing as fail; until a review has run since the operator started, no
+  report is emptied (B449). The PolicyReport CRDs ship with Kyverno. Without them the loop still
   writes the AIAssets, counts the findings it could not publish in
   `cigua_posture_findings_unpublished` and logs that once
   ([operations](operations.md#posture-policyreports-are-missing), B383).

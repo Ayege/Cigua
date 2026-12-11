@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/ayege/cigua/adapters/present/policyreport"
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -53,6 +54,7 @@ type InventoryLoop struct {
 
 	unpublished bool             // the last run skipped a report, and that was logged
 	review      []domain.Finding // the findings of the last policy review that ran
+	reviewed    bool             // a policy review has run since the operator started
 }
 
 // UnpublishedFindings returns the gauge for InventoryLoop.Unpublished,
@@ -103,19 +105,23 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		return err
 	}
 	var reviewErr error
+	clear := true
 	if l.Policies != nil {
 		// A failed review does not stop the posture reports (B456): the
 		// run publishes them with the last review's findings, so no
 		// weakness drops out of a report because the review could not
 		// run, and returns the error for the log.
+		// A run without any review since the operator started cannot tell
+		// which reports hold review findings, so it clears none (B449).
 		if pf, err := l.reviewPolicies(ctx); err != nil {
 			reviewErr = fmt.Errorf("policy review: %w", err)
+			clear = l.reviewed
 		} else {
-			l.review = pf
+			l.review, l.reviewed = pf, true
 		}
 		fs = append(fs, l.review...)
 	}
-	return errors.Join(l.writeReports(ctx, fs), reviewErr)
+	return errors.Join(l.writeReports(ctx, fs, clear), reviewErr)
 }
 
 var (
@@ -127,9 +133,11 @@ var (
 // and a ClusterPolicyReport for the rest. A report whose kind the API server
 // does not serve is skipped, so the run still succeeds: the PolicyReport CRD
 // ships with Kyverno, which is optional (B383). Its findings are counted in
-// Unpublished.
-func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) error {
+// Unpublished. With clear, Cigua's reports this run wrote nothing to are
+// emptied (clearReports).
+func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, clear bool) error {
 	unpublished := 0
+	written := map[string]bool{} // namespaces written to; "" is the ClusterPolicyReport
 	for _, r := range policyreport.Render(fs, time.Now()) {
 		u := &unstructured.Unstructured{Object: r}
 		gvk := prGVK
@@ -137,6 +145,7 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) e
 			gvk = cprGVK
 		}
 		u.SetGroupVersionKind(gvk)
+		written[u.GetNamespace()] = true
 		err := l.writeReport(ctx, u)
 		if meta.IsNoMatchError(err) {
 			results, _ := r["results"].([]any) // as policyreport.Render built it
@@ -147,7 +156,45 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding) e
 			return err
 		}
 	}
+	if clear {
+		if err := l.clearReports(ctx, written); err != nil {
+			return err
+		}
+	}
 	l.noteUnpublished(ctx, unpublished)
+	return nil
+}
+
+// clearReports empties Cigua's reports in the namespaces not in written:
+// they have no finding left, so a fixed weakness stops showing as fail
+// (B449). A report is emptied rather than deleted: the operator needs no
+// delete right on reports, and the namespace still shows as checked. A
+// kind the API server does not serve has no report to clear.
+func (l *InventoryLoop) clearReports(ctx context.Context, written map[string]bool) error {
+	for _, gvk := range []schema.GroupVersionKind{prGVK, cprGVK} {
+		list := &unstructured.UnstructuredList{}
+		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
+		err := l.Client.List(ctx, list, client.MatchingLabels{v1alpha1.ManagedByLabelKey: v1alpha1.ManagedByValue})
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for i := range list.Items {
+			r := &list.Items[i]
+			if r.GetName() != policyreport.ReportName || written[r.GetNamespace()] {
+				continue
+			}
+			if results, _, _ := unstructured.NestedSlice(r.Object, "results"); len(results) == 0 {
+				continue
+			}
+			r.Object["results"], r.Object["summary"] = []any{}, policyreport.Summary(0)
+			if err := l.Client.Update(ctx, r); err != nil && !apierrors.IsNotFound(err) {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
