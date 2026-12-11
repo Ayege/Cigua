@@ -89,3 +89,25 @@ func TestScanRefusesAnUnknownFormatFirst(t *testing.T) {
 		t.Fatalf("exit %d, want 2 before the scan:\n%s", code, out)
 	}
 }
+
+// B268: --hf-model lists a Hub model with its provenance, and posture flags
+// an ungated pickle model unless its author is on --hf-trusted-author.
+func TestPostureReadsHuggingFaceProvenance(t *testing.T) {
+	t.Setenv(envHFEndpoint, fakeHub(t, "abc").URL)
+	code, out := runCLI(t, "inventory", "--hf-model", "hf://acme/model", "--format", "json")
+	if code != 0 || !strings.Contains(out, `"author": "acme"`) || !strings.Contains(out, `"pickle_files": "1"`) {
+		t.Fatalf("inventory --hf-model: exit %d:\n%s", code, out)
+	}
+	if strings.Contains(out, `"source": "filesystem"`) {
+		t.Errorf("--hf-model alone also inventoried the working directory:\n%s", out)
+	}
+	if code, out := runCLI(t, "posture", "--hf-model", "hf://acme/model", "--format", "json"); code != 0 || !strings.Contains(out, "CG-POS-029") {
+		t.Errorf("posture without a trusted author: exit %d, want CG-POS-029:\n%s", code, out)
+	}
+	if code, out := runCLI(t, "posture", "--hf-model", "hf://acme/model", "--hf-trusted-author", "acme", "--format", "json"); code != 0 || strings.Contains(out, "CG-POS-029") {
+		t.Errorf("posture with acme trusted: exit %d, want no CG-POS-029:\n%s", code, out)
+	}
+	if code, out := runCLI(t, "inventory", "--hf-model", "hf://acme/gone"); code != 0 || !strings.Contains(out, "warning: source huggingface") || !strings.Contains(out, "404") {
+		t.Errorf("a model the Hub does not know: exit %d, want a source warning:\n%s", code, out)
+	}
+}

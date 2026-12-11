@@ -2,6 +2,7 @@ package registries
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -118,10 +119,13 @@ func isAlnum(c byte) bool {
 }
 
 // hfModelInfo is the part of GET /api/models/{id}/revision/{rev}?blobs=true
-// that the fetcher reads.
+// that the fetcher and HFProvenance read.
 type hfModelInfo struct {
-	SHA      string      `json:"sha"`
-	Siblings []hfSibling `json:"siblings"`
+	SHA          string          `json:"sha"`
+	Siblings     []hfSibling     `json:"siblings"`
+	Author       string          `json:"author"`
+	Gated        json.RawMessage `json:"gated"` // false, "auto" or "manual"
+	LastModified string          `json:"lastModified"`
 }
 
 type hfSibling struct {
@@ -140,20 +144,29 @@ type hfFile struct {
 	SHA256 string // "" = not an LFS file
 }
 
+// hfRepo is a validated model-info reply. The provenance fields are as the
+// Hub sent them; HFProvenance reads them.
+type hfRepo struct {
+	Commit string
+	Files  []hfFile
+	info   hfModelInfo
+}
+
 // decodeHFModelInfo validates a model-info reply: a 40-hex commit, safe file
 // names, well-formed LFS digests, no negative size.
-func decodeHFModelInfo(b []byte) (commit string, files []hfFile, err error) {
+func decodeHFModelInfo(b []byte) (hfRepo, error) {
 	var info hfModelInfo
 	if err := decodeJSON(b, &info, "Hugging Face model info"); err != nil {
-		return "", nil, err
+		return hfRepo{}, err
 	}
 	if !isHex(info.SHA, 40) {
-		return "", nil, fmt.Errorf("%w: Hugging Face model info has no commit sha", ErrBadResponse)
+		return hfRepo{}, fmt.Errorf("%w: Hugging Face model info has no commit sha", ErrBadResponse)
 	}
+	var files []hfFile
 	for _, s := range info.Siblings {
 		name, err := safeRelPath(s.RFilename)
 		if err != nil {
-			return "", nil, err
+			return hfRepo{}, err
 		}
 		f := hfFile{Name: name, Size: -1}
 		if s.Size != nil {
@@ -161,16 +174,16 @@ func decodeHFModelInfo(b []byte) (commit string, files []hfFile, err error) {
 		}
 		if s.LFS != nil {
 			if !isHex(s.LFS.SHA256, 64) {
-				return "", nil, fmt.Errorf("%w: LFS file %q has no sha256", ErrBadResponse, name)
+				return hfRepo{}, fmt.Errorf("%w: LFS file %q has no sha256", ErrBadResponse, name)
 			}
 			f.SHA256, f.Size = strings.ToLower(s.LFS.SHA256), s.LFS.Size
 		}
 		if f.Size < -1 || (s.Size != nil && *s.Size < 0) {
-			return "", nil, fmt.Errorf("%w: file %q has a negative size", ErrBadResponse, name)
+			return hfRepo{}, fmt.Errorf("%w: file %q has a negative size", ErrBadResponse, name)
 		}
 		files = append(files, f)
 	}
-	return strings.ToLower(info.SHA), files, nil
+	return hfRepo{Commit: strings.ToLower(info.SHA), Files: files, info: info}, nil
 }
 
 // selectHFFiles keeps the files under path ("" = all).
@@ -194,44 +207,73 @@ func (h *HuggingFace) Fetch(ctx context.Context, ref string) (ports.Artifact, er
 	return h.fetch(ctx, ref, false)
 }
 
-func (h *HuggingFace) fetch(ctx context.Context, ref string, _ bool) (art ports.Artifact, err error) {
-	r, err := ParseHFRef(ref)
-	if err != nil {
-		return art, err
-	}
+// hfSession is a client for the configured Hub with the token, if any.
+type hfSession struct {
+	c    *client
+	base *url.URL
+	auth string
+}
+
+func (h *HuggingFace) open() (*hfSession, error) {
 	endpoint := h.Endpoint
 	if endpoint == "" {
 		endpoint = DefaultHFEndpoint
 	}
 	base, err := parseBaseURL(endpoint, "Hugging Face endpoint")
 	if err != nil {
-		return art, err
+		return nil, err
 	}
-	auth := ""
+	s := &hfSession{c: newClient(h.Options, base), base: base}
 	if h.TokenEnv != "" && h.Getenv != nil {
-		auth = bearerAuth(h.Getenv(h.TokenEnv))
+		s.auth = bearerAuth(h.Getenv(h.TokenEnv))
 	}
-	c := newClient(h.Options, base)
-	defer c.close()
+	return s, nil
+}
 
-	repo := "/" + url.PathEscape(r.Org) + "/" + url.PathEscape(r.Repo)
-	infoURL, err := join(base, "/api/models"+repo+"/revision/"+url.PathEscape(r.Revision), url.Values{"blobs": {"true"}})
+func (s *hfSession) close() { s.c.close() }
+
+// repo reads GET /api/models/ORG/REPO/revision/REV?blobs=true for r and
+// checks that a pinned commit is the one the Hub answered with.
+func (s *hfSession) repo(ctx context.Context, r HFRef) (hfRepo, error) {
+	infoURL, err := join(s.base, "/api/models"+r.repoPath()+"/revision/"+url.PathEscape(r.Revision), url.Values{"blobs": {"true"}})
+	if err != nil {
+		return hfRepo{}, err
+	}
+	body, _, err := s.c.getBody(ctx, infoURL, s.auth, nil)
+	if err != nil {
+		return hfRepo{}, fmt.Errorf("hugging face %s/%s: %w", r.Org, r.Repo, err)
+	}
+	repo, err := decodeHFModelInfo(body)
+	if err != nil {
+		return hfRepo{}, err
+	}
+	if isHex(r.Revision, 40) && !strings.EqualFold(r.Revision, repo.Commit) {
+		return hfRepo{}, fmt.Errorf("%w: asked for commit %s, the Hub answered with %s", ErrDigestMismatch, strings.ToLower(r.Revision), repo.Commit)
+	}
+	return repo, nil
+}
+
+// repoPath is /ORG/REPO, escaped.
+func (r HFRef) repoPath() string { return "/" + url.PathEscape(r.Org) + "/" + url.PathEscape(r.Repo) }
+
+func (h *HuggingFace) fetch(ctx context.Context, ref string, _ bool) (art ports.Artifact, err error) {
+	r, err := ParseHFRef(ref)
 	if err != nil {
 		return art, err
 	}
-	body, _, err := c.getBody(ctx, infoURL, auth, nil)
-	if err != nil {
-		return art, fmt.Errorf("hugging face %s/%s: %w", r.Org, r.Repo, err)
-	}
-	commit, files, err := decodeHFModelInfo(body)
+	s, err := h.open()
 	if err != nil {
 		return art, err
 	}
-	if isHex(r.Revision, 40) && !strings.EqualFold(r.Revision, commit) {
-		return art, fmt.Errorf("%w: asked for commit %s, the Hub answered with %s", ErrDigestMismatch, strings.ToLower(r.Revision), commit)
+	defer s.close()
+	c := s.c
+	hr, err := s.repo(ctx, r)
+	if err != nil {
+		return art, err
 	}
+	commit := hr.Commit
 	h.logf("hf://%s/%s revision %q pinned to commit %s", r.Org, r.Repo, r.Revision, commit)
-	files = selectHFFiles(files, r.Path)
+	files := selectHFFiles(hr.Files, r.Path)
 	if len(files) == 0 {
 		return art, fmt.Errorf("%w: no file matches the reference in %s/%s@%s", ErrNotFound, r.Org, r.Repo, commit)
 	}
@@ -259,11 +301,11 @@ func (h *HuggingFace) fetch(ctx context.Context, ref string, _ bool) (art ports.
 	for _, f := range files {
 		// The commit, not the branch, is in the URL: every file is from the
 		// same snapshot.
-		u, jerr := join(base, repo+"/resolve/"+commit+"/"+escapePath(f.Name), nil)
+		u, jerr := join(s.base, r.repoPath()+"/resolve/"+commit+"/"+escapePath(f.Name), nil)
 		if jerr != nil {
 			return art, jerr
 		}
-		if err = download(ctx, c, u, auth, dst, f.Name, f.Size, f.SHA256); err != nil {
+		if err = download(ctx, c, u, s.auth, dst, f.Name, f.Size, f.SHA256); err != nil {
 			return art, err
 		}
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/consoledata"
 	"github.com/ayege/cigua/adapters/outbound/inventory"
 	"github.com/ayege/cigua/adapters/outbound/opa"
+	"github.com/ayege/cigua/adapters/outbound/registries"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/cyclonedx"
@@ -45,6 +46,7 @@ func inventoryCommands() []cli.Command {
 
 type invFlags struct {
 	paths, otlp, gateways         cli.StringList
+	hfModels, hfTrusted           cli.StringList // Hugging Face provenance (B268)
 	cluster                       bool
 	custodian, trustDomain, trust string
 	policyNamespaces              string // --cluster: where AgentPolicies count (B217)
@@ -62,6 +64,8 @@ func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	fs.Var(&f.otlp, "otlp", "OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable)")
 	fs.Var(&f.gateways, "gateway-host", "host of the Cigua gateway; LLM calls through it are governed (repeatable)")
 	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output directory (deploy/custodian policies)")
+	fs.Var(&f.hfModels, "hf-model", "Hugging Face model `hf://ORG/REPO[@REVISION]` to list with its author, gating, last change and pickle files (repeatable; HF_ENDPOINT and HF_TOKEN apply)")
+	fs.Var(&f.hfTrusted, "hf-trusted-author", "Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029)")
 	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
 	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
 	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store")
@@ -94,6 +98,13 @@ func (f *invFlags) sources() ([]ports.InventorySource, error) {
 	}
 	if f.custodian != "" {
 		src = append(src, &inventory.Custodian{OutputDir: f.custodian})
+	}
+	if len(f.hfModels) > 0 {
+		cfg, err := registryConfig(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		src = append(src, registries.NewHFProvenance(cfg, f.hfModels, f.hfTrusted))
 	}
 	if len(src) == 0 {
 		src = append(src, &inventory.Filesystem{Root: ".", TrustStore: &store.FileTrust{Path: f.trust}, Watch: catalog.AIPackages()})
@@ -192,7 +203,7 @@ func writeInventory(ctx context.Context, env *cli.Env, f *invFlags, format strin
 
 func keyProps(a domain.Asset) string {
 	var out []string
-	for _, k := range []string{"engine", "exposure", "auth", "signed", "trust", "privileged", "secrets_in_config", "agent_policy", "transport", "models", "via_gateway"} {
+	for _, k := range []string{"engine", "exposure", "auth", "signed", "trust", "privileged", "secrets_in_config", "agent_policy", "transport", "models", "via_gateway", "author", "gated", "pickle_files"} {
 		if v := a.Properties[k]; v != "" && v != "false" {
 			out = append(out, k+"="+v)
 		}

@@ -151,3 +151,34 @@ test_cloud_identity_with_broad_roles if {
 	v.message == "serviceAccount 1-compute@developer.gserviceaccount.com holds broad roles in gcp acme-ml: roles/aiplatform.admin,roles/editor"
 	count(vs) == 1
 }
+
+# CG-POS-029 (B268): a Hugging Face model that loads through pickle, is not
+# gated and comes from an author not on the trusted list.
+hub_ids(props) := {v.detection_id |
+	some v in posture.violations with input as {"assets": [{"id": "h", "kind": "model", "name": "someone/model", "source": "huggingface", "properties": object.union({"hub": "huggingface", "signed": "true"}, props)}]}
+}
+
+test_pos029_risky_hub_model if {
+	vs := posture.violations with input as {"assets": [{"id": "h", "kind": "model", "name": "someone/model", "properties": {"hub": "huggingface", "signed": "true", "author": "someone", "author_trusted": "false", "gated": "false", "pickle_files": "2", "last_modified": "2026-11-02T10:00:00Z"}}]}
+	some v in vs
+	v.detection_id == "CG-POS-029"
+	v.message == "Hugging Face model someone/model has 2 pickle file(s), is not gated and its author \"someone\" is not on the trusted list (last modified 2026-11-02T10:00:00Z)"
+	count(vs) == 1
+}
+
+test_pos029_unknown_gating_and_missing_author_count_as_risky if {
+	hub_ids({"gated": "unknown", "pickle_files": "1"}) == {"CG-POS-029"}
+}
+
+test_pos029_each_condition_clears_it if {
+	risky := {"author": "someone", "author_trusted": "false", "gated": "false", "pickle_files": "1"}
+	hub_ids(object.union(risky, {"pickle_files": "0"})) == set()
+	hub_ids(object.union(risky, {"gated": "manual"})) == set()
+	hub_ids(object.union(risky, {"gated": "auto"})) == set()
+	hub_ids(object.union(risky, {"author_trusted": "true"})) == set()
+}
+
+test_pos029_only_hub_models if {
+	vs := posture.violations with input as {"assets": [{"id": "m", "kind": "model", "name": "m.pkl", "properties": {"signed": "true", "gated": "false", "pickle_files": "1"}}]}
+	count(vs) == 0
+}

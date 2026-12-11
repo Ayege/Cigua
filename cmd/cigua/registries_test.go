@@ -18,14 +18,15 @@ import (
 
 const testHFCommit = "0123456789abcdef0123456789abcdef01234567"
 
-// fakeHub serves one repository, acme/model, with one LFS file.
+// fakeHub serves one repository, acme/model, by author acme, not gated, with
+// one LFS file (model.bin, which a pickle loader reads).
 func fakeHub(t *testing.T, body string) *httptest.Server {
 	t.Helper()
 	sum := sha256.Sum256([]byte(body))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/api/models/acme/model/revision/"):
-			_, _ = w.Write([]byte(`{"sha":"` + testHFCommit + `","siblings":[{"rfilename":"model.bin","size":` +
+			_, _ = w.Write([]byte(`{"sha":"` + testHFCommit + `","author":"acme","gated":false,"siblings":[{"rfilename":"model.bin","size":` +
 				`3,"lfs":{"sha256":"` + hex.EncodeToString(sum[:]) + `","size":3}}]}`))
 		case r.URL.Path == "/acme/model/resolve/"+testHFCommit+"/model.bin":
 			_, _ = w.Write([]byte(body))

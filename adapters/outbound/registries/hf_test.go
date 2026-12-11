@@ -24,6 +24,7 @@ type hfFake struct {
 	mu       sync.Mutex
 	sawAuth  []string
 	revs     []string
+	paths    []string // every request path
 }
 
 func (f *hfFake) server(t *testing.T) *httptest.Server {
@@ -31,6 +32,7 @@ func (f *hfFake) server(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.sawAuth = append(f.sawAuth, r.Header.Get(hdrAuth))
+		f.paths = append(f.paths, r.URL.Path)
 		f.mu.Unlock()
 		time.Sleep(f.delay)
 		const api, resolve = "/api/models/acme/model/revision/", "/acme/model/resolve/"

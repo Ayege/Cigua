@@ -55,6 +55,22 @@ violations contains v if {
 	v := {"asset_id": a.id, "detection_id": "CG-POS-005", "message": sprintf("model %s has no verified signature", [a.name]), "remediation": "Sign with OpenSSF model-signing (cigua sign) and enforce admission."}
 }
 
+# CG-POS-029 (B268): a model on the Hugging Face Hub that loads through
+# pickle, that anyone can download (not gated; gating the Hub reply did not
+# show counts as not gated) and whose author is not on the trusted list
+# (`cigua inventory --hf-trusted-author`). Properties from
+# registries.HFProvenance.
+violations contains v if {
+	some a in input.assets
+	a.kind == "model"
+	prop(a, "hub") == "huggingface"
+	not prop(a, "pickle_files") in {"", "0"}
+	not prop(a, "gated") in {"auto", "manual"}
+	prop(a, "author_trusted") != "true"
+	modified := object.get({"": "unknown"}, prop(a, "last_modified"), prop(a, "last_modified"))
+	v := {"asset_id": a.id, "detection_id": "CG-POS-029", "message": sprintf("Hugging Face model %s has %s pickle file(s), is not gated and its author %q is not on the trusted list (last modified %s)", [a.name, prop(a, "pickle_files"), prop(a, "author"), modified]), "remediation": "Use a safetensors revision or a model from a trusted author; otherwise scan it (cigua scan hf://ORG/REPO@COMMIT) and load it by commit. Add the author with --hf-trusted-author only after review."}
+}
+
 violations contains v if {
 	some a in input.assets
 	a.kind in {"agent", "mcp_server", "endpoint"}

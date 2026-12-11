@@ -79,10 +79,11 @@ func FuzzDecodeReplies(f *testing.F) {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
-		if commit, files, err := decodeHFModelInfo(b); err == nil {
-			if !isHex(commit, 40) {
-				t.Fatalf("accepted commit %q", commit)
+		if repo, err := decodeHFModelInfo(b); err == nil {
+			if !isHex(repo.Commit, 40) {
+				t.Fatalf("accepted commit %q", repo.Commit)
 			}
+			files := repo.Files
 			for _, file := range files {
 				if !filepath.IsLocal(filepath.FromSlash(file.Name)) || file.Size < -1 || (file.SHA256 != "" && !isHex(file.SHA256, 64)) {
 					t.Fatalf("accepted an unsafe file: %+v", file)

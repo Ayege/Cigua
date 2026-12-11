@@ -1,7 +1,8 @@
 // Package registries implements ports.ArtifactFetcher for model registries:
 // Hugging Face Hub (hf://), MLflow Model Registry (mlflow://, models:/),
 // Kubeflow Model Registry (kfmr://), OCI registries (oci://) and plain HTTPS
-// files (https://).
+// files (https://). HFProvenance is a ports.InventorySource over the same
+// Hub client.
 //
 // Everything a registry returns is treated as hostile input. See http.go for
 // the network rules and store.go for the limits and the file-name rules.
@@ -92,18 +93,27 @@ type Dispatcher struct {
 
 var _ ports.ArtifactFetcher = (*Dispatcher)(nil)
 
+func (cfg Config) getenv() func(string) string {
+	if cfg.Getenv == nil {
+		return os.Getenv
+	}
+	return cfg.Getenv
+}
+
+// huggingFace is the Hub client cfg configures (fetcher and HFProvenance).
+func (cfg Config) huggingFace() *HuggingFace {
+	return &HuggingFace{Endpoint: cfg.HFEndpoint, TokenEnv: cfg.HFTokenEnv, Getenv: cfg.getenv(), Options: cfg.Options}
+}
+
 // New wires every fetcher. A registry without configuration still parses its
 // references and then fails with ErrNotConfigured.
 func New(cfg Config) *Dispatcher {
-	getenv := cfg.Getenv
-	if getenv == nil {
-		getenv = os.Getenv
-	}
+	getenv := cfg.getenv()
 	d := &Dispatcher{opts: cfg.Options, dirs: map[string]bool{}}
 	mlflow := &MLflow{BaseURL: cfg.MLflowURL, TokenEnv: cfg.MLflowTokenEnv, UserEnv: cfg.MLflowUserEnv,
 		PasswordEnv: cfg.MLflowPasswordEnv, Getenv: getenv, Options: cfg.Options}
 	d.fetchers = map[string]fetcher{
-		SchemeHF:     &HuggingFace{Endpoint: cfg.HFEndpoint, TokenEnv: cfg.HFTokenEnv, Getenv: getenv, Options: cfg.Options},
+		SchemeHF:     cfg.huggingFace(),
 		SchemeMLflow: mlflow,
 		SchemeModels: mlflow,
 		SchemeOCI: &OCI{AuthFile: cfg.OCIAuthFile, UserEnv: cfg.OCIUserEnv, PasswordEnv: cfg.OCIPasswordEnv,
