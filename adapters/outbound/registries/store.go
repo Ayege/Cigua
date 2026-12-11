@@ -230,6 +230,39 @@ func (d *dest) drop(name string) error {
 	return nil
 }
 
+// whiteout removes what an OCI whiteout hides (B544): the file or directory
+// target, or with opaque the children of directory target ("" for the
+// root). Files in keep, which the whiteout's own layer wrote, stay. A
+// directory goes with what is left in it, so a later layer can write a file
+// of its name. It returns the files removed; the bytes they took still count
+// toward MaxTotalBytes.
+func (d *dest) whiteout(target string, opaque bool, keep map[string]bool) ([]string, error) {
+	var removed []string
+	kept := false
+	for name := range d.sums {
+		hides := target == "" || strings.HasPrefix(name, target+"/") || !opaque && name == target
+		if !hides {
+			continue
+		}
+		if keep[name] {
+			kept = true
+			continue
+		}
+		removed = append(removed, name)
+	}
+	for _, name := range removed {
+		if err := d.drop(name); err != nil {
+			return nil, err
+		}
+	}
+	if !opaque && !kept {
+		if err := d.root.RemoveAll(target); err != nil {
+			return nil, fmt.Errorf("%w: cannot remove %q", ErrUnsafePath, target)
+		}
+	}
+	return removed, nil
+}
+
 // digest is the artifact digest. One file: the SHA-256 of the file. Several
 // files: the SHA-256 over "name NUL sha256hex LF" for each file in name
 // order, which is the subject digest `cigua sign` computes for a directory.
