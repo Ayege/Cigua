@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ayege/cigua/adapters/present/cyclonedx"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -175,7 +176,7 @@ func ciscoAssets(bom cyclonedx.BOM) []domain.Asset {
 		setIf(props, "transport", c.Property("cisco-aibom:transport"))
 		setIf(props, "storage_uri", c.Property("cisco-aibom:storage_uri"))
 		if kind == domain.AssetSkill {
-			props["trust"] = "unknown" // as the filesystem source, until cigua skill trust
+			props["trust"] = valUnknown // as the filesystem source, until cigua skill trust
 		}
 		if secrets[c.BOMRef] {
 			props["secrets_in_config"] = valTrue
@@ -204,7 +205,7 @@ func k8sAIBOMAssets(bom cyclonedx.BOM) ([]domain.Asset, error) {
 		return nil, fmt.Errorf("metadata.component bom-ref %q is not workload:<namespace>/<Kind>/<name>", clean(wl.BOMRef))
 	}
 	ns, wkind, name := parts[0], parts[1], parts[2]
-	loc := ns + "/" + strings.ToLower(wkind) + "/" + name
+	loc := app.ObjectLocation(ns, wkind, name)
 	var out []domain.Asset
 	var models []string
 	for _, c := range bom.Components {
@@ -217,7 +218,7 @@ func k8sAIBOMAssets(bom cyclonedx.BOM) ([]domain.Asset, error) {
 		setIf(props, "confidence", c.Property("k8s-aibom:confidence"))
 		setIf(props, "identity_confidence", c.Property("k8s-aibom:identity:confidence"))
 		setIf(props, "evidence", strings.TrimSpace(c.Property("k8s-aibom:evidence:source")+" "+c.Property("k8s-aibom:evidence:locator")))
-		out = append(out, domain.Asset{Kind: domain.AssetModel, Name: mname, Location: ns + "/model/" + mname, Source: producerK8s, Properties: props})
+		out = append(out, domain.Asset{Kind: domain.AssetModel, Name: mname, Location: app.ObjectLocation(ns, "model", mname), Source: producerK8s, Properties: props})
 	}
 	category := clean(wl.Property("k8s-aibom:workload:category"))
 	if kind := k8sCategories[category]; kind != "" {

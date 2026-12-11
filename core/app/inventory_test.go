@@ -204,3 +204,17 @@ func TestFindingsOnAssets(t *testing.T) {
 		t.Errorf("no assets: %+v %d", got, dropped)
 	}
 }
+
+// B272, B273: the location every source and report gives a Kubernetes
+// object, so their assets merge and findings join them.
+func TestObjectLocation(t *testing.T) {
+	for _, tc := range []struct{ ns, kind, name, want string }{
+		{"team-a", "Deployment", "chat", "team-a/deployment/chat"},
+		{"team-a", "model", "ghcr.io/acme/llama:1", "team-a/model/ghcr.io/acme/llama:1"},
+		{"", "ClusterRoleBinding", "ml-admins", "clusterrolebinding/ml-admins"},
+	} {
+		if got := ObjectLocation(tc.ns, tc.kind, tc.name); got != tc.want {
+			t.Errorf("ObjectLocation(%q, %q, %q) = %q, want %q", tc.ns, tc.kind, tc.name, got, tc.want)
+		}
+	}
+}

@@ -69,10 +69,10 @@ func ParseImages(list string) (Images, error) {
 // (name[:tag]@sha256:<64 hex>) and an entry names its repository or the
 // same repository and digest.
 func (l Images) Check(image string) error {
-	name, digest, ok := strings.Cut(image, "@")
-	if !ok || name == "" || !domain.ValidDigest(digest) || strings.ContainsAny(image, " \t\n") {
+	if !domain.PinnedByDigest(image) {
 		return fmt.Errorf("image %q is not pinned by digest (want name@sha256:<64 hex>)", image)
 	}
+	name, digest, _ := strings.Cut(image, "@")
 	repo := repository(name)
 	for _, e := range l {
 		en, ed, pinned := strings.Cut(e, "@")

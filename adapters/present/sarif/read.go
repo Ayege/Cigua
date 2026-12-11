@@ -15,12 +15,12 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Limits on one log, which is untrusted input (T248). GitHub code scanning
-// takes at most 20 runs of 25,000 results each; a log over either limit is
-// refused rather than read in part. Variables so tests can lower them.
+// Limits on one log, which is untrusted input (T248): those of every
+// importer. GitHub code scanning takes at most 20 runs of 25,000 results
+// each. Variables so tests can lower them.
 var (
-	maxLogBytes int64 = 128 << 20
-	maxResults        = 100_000
+	maxLogBytes int64 = ports.MaxImportBytes
+	maxResults        = ports.MaxImportFindings
 )
 
 // Importer reads SARIF 2.1.0 logs other tools wrote (ports.FindingImporter,

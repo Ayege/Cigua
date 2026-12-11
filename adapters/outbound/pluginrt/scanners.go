@@ -66,10 +66,7 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	if !ok {
 		return nil, fmt.Errorf("unknown scanner %q", name)
 	}
-	timeout := time.Duration(s.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 5 * time.Minute
-	}
+	timeout := scanTimeout(s)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -177,6 +174,15 @@ func readFindings(out []byte, scanner string, skip func([]byte) bool, resource f
 
 // maxScannerOutput bounds what one scanner run may write (16 MiB).
 const maxScannerOutput = 16 << 20
+
+// scanTimeout is how long scanner s may run: its timeoutSeconds, or five
+// minutes.
+func scanTimeout(s PluginSpec) time.Duration {
+	if s.TimeoutSeconds > 0 {
+		return time.Duration(s.TimeoutSeconds) * time.Second
+	}
+	return 5 * time.Minute
+}
 
 func lastLine(s string) string {
 	s = strings.TrimSpace(s)

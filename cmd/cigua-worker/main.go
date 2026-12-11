@@ -1,9 +1,10 @@
 // Command cigua-worker processes CloudEvents from the bus (Knative Trigger
 // subscriber, scaled by KEDA): scan requests for artifacts, run through the
 // Scanner plugins in process or, with -scanner-namespace, as sandboxed
-// Jobs (B274), and raw scanner output, publishing OCSF findings to K_SINK. With -store-dir it also stores
-// the findings and decisions guards publish, and serves search over them
-// (GET /v1/findings, /v1/decisions, ...; ADR-0028, ADR-0029).
+// Jobs (B274), and raw scanner output, publishing OCSF findings to K_SINK.
+// With -store-dir it also stores the findings and decisions guards publish,
+// and serves search over them (GET /v1/findings, /v1/decisions, ...;
+// ADR-0028, ADR-0029).
 package main
 
 import (

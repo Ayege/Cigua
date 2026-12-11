@@ -279,6 +279,11 @@ arguments.
 {{- end -}}
 {{- end -}}
 
+{{/* The namespace the worker runs scanner Jobs in (B274): worker.scannerJobs.namespace, else the release namespace. */}}
+{{- define "cigua.scannerNamespace" -}}
+{{- .Values.worker.scannerJobs.namespace | default .Release.Namespace -}}
+{{- end }}
+
 {{/* The shared threat-intel volume (worker writes, guard reads). */}}
 {{- define "cigua.intelVolume" -}}
 - name: intel

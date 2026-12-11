@@ -1,6 +1,6 @@
 {{- if .Values.worker.enabled }}
 {{- $sj := .Values.worker.scannerJobs }}
-{{- $sns := $sj.namespace | default .Release.Namespace }}
+{{- $sns := include "cigua.scannerNamespace" . }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -69,9 +70,6 @@ type workload struct {
 	pod            corev1.PodSpec
 	podLabels      map[string]string
 }
-
-// unknown is the value of a property whose input list failed (B485).
-const unknown = "unknown"
 
 // Discover implements ports.InventorySource. A list that fails does not stop
 // the others: Discover returns what they found with the errors, so
@@ -132,14 +130,14 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 		}
 		props := map[string]string{
 			"image": img, "workload": w.kind, propNamespace: w.ns, "serviceaccount": sa,
-			"engine": tag, "exposure": unknown, "privileged": fmt.Sprint(privileged(w.pod)),
-			"secrets_in_config": fmt.Sprint(literalSecrets(w.pod)), "cluster_admin": unknown,
+			"engine": tag, propExposure: valUnknown, "privileged": fmt.Sprint(privileged(w.pod)),
+			"secrets_in_config": fmt.Sprint(literalSecrets(w.pod)), "cluster_admin": valUnknown,
 			"spiffe_id": fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", td, w.ns, sa),
 			// Phase 17.8: sandboxing of agents that execute code.
 			"runtime_class": runtimeClass(w.pod), "executes_code": fmt.Sprint(executesCode(w.annos, img)),
 		}
 		if svcsKnown && ingsKnown {
-			props["exposure"] = exposure(w, svcs.Items, ings.Items)
+			props[propExposure] = exposure(w, svcs.Items, ings.Items)
 		}
 		if crbsKnown {
 			props["cluster_admin"] = fmt.Sprint(clusterAdmin(w.ns, sa, crbs.Items))
@@ -152,7 +150,7 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 		if kind == domain.AssetAgent {
 			switch {
 			case !apsKnown:
-				props["agent_policy"] = unknown
+				props["agent_policy"] = valUnknown
 			case agentPolicyCovers(aps, props["spiffe_id"]):
 				props["agent_policy"] = "present"
 			default:
@@ -164,7 +162,7 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 				props["url"], props["transport"] = u, "http"
 			}
 		}
-		out = append(out, domain.Asset{Kind: kind, Name: w.name, Location: w.ns + "/" + strings.ToLower(w.kind) + "/" + w.name, Properties: props})
+		out = append(out, domain.Asset{Kind: kind, Name: w.name, Location: app.ObjectLocation(w.ns, w.kind, w.name), Properties: props})
 		// Model shipped as a modelcar / OCI image referenced by annotation.
 		if m := w.annos["cigua.dev/model-image"]; m != "" {
 			out = append(out, modelAsset(m, w.ns, sps.Items))
@@ -289,7 +287,7 @@ func agentPolicyCovers(aps []v1alpha1.AgentPolicy, id string) bool {
 }
 
 func modelAsset(image, ns string, sps []v1alpha1.ScanPolicy) domain.Asset {
-	signed := "unknown"
+	signed := valUnknown
 	for _, sp := range sps {
 		if !sp.Spec.RequireSignature {
 			continue
@@ -300,7 +298,7 @@ func modelAsset(image, ns string, sps []v1alpha1.ScanPolicy) domain.Asset {
 			}
 		}
 	}
-	return domain.Asset{Kind: domain.AssetModel, Name: image, Location: ns + "/model/" + image,
+	return domain.Asset{Kind: domain.AssetModel, Name: image, Location: app.ObjectLocation(ns, "model", image),
 		Properties: map[string]string{"image": image, "signed": signed, propNamespace: ns}}
 }
 
@@ -322,7 +320,7 @@ func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) ([]d
 			continue
 		}
 		uri, _, _ := unstructured.NestedString(is.Object, "spec", "predictor", "model", "storageUri")
-		out = append(out, domain.Asset{Kind: domain.AssetEndpoint, Name: is.GetName(), Location: is.GetNamespace() + "/inferenceservice/" + is.GetName(),
+		out = append(out, domain.Asset{Kind: domain.AssetEndpoint, Name: is.GetName(), Location: app.ObjectLocation(is.GetNamespace(), "InferenceService", is.GetName()),
 			Properties: map[string]string{"engine": "kserve", propNamespace: is.GetNamespace(), "storage_uri": uri, "exposure": "cluster", "auth": "none"}})
 		if strings.HasPrefix(uri, "oci://") {
 			out = append(out, modelAsset(strings.TrimPrefix(uri, "oci://"), is.GetNamespace(), sps))
