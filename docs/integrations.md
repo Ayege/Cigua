@@ -378,6 +378,27 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   proxy resolves the name again, so give it its own egress rules; where only
   the proxy can resolve names, a redirect to a CDN fails unless
   `CIGUA_FETCH_ALLOW_PRIVATE=true`, which leaves the check to the proxy.
+- Proxy egress rules (B546): the proxy, not Cigua, connects to the address
+  its own DNS gives, so it must refuse what the fetcher refuses. Deny
+  CONNECT to any port but 443, and to private, loopback, link-local and
+  metadata addresses after the proxy's own resolution: `0.0.0.0/8`,
+  `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`,
+  `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `fc00::/7`, `fe80::/10` and
+  `fd00:ec2::/32` (the full list is `blockedIP` in
+  `adapters/outbound/registries/http.go`). Where you can, also allow only
+  the registries and their blob CDNs by name. In Squid:
+
+  ```
+  acl SSL_ports port 443
+  acl internal dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 ::1 fc00::/7 fe80::/10 fd00:ec2::/32
+  http_access deny CONNECT !SSL_ports
+  http_access deny CONNECT internal
+  ```
+
+  Cigua sends `CONNECT host:443`, not the address it checked: Go's
+  transport names the host in CONNECT and checks the registry's
+  certificate against it, so a CONNECT by address needs its own CONNECT and
+  TLS code, and it would defeat a proxy that allows destinations by name.
 - Verified by digest: OCI manifests and blobs, Hugging Face LFS files. Not
   verified, because no sha256 is advertised: Hugging Face non-LFS files and
   MLflow artifacts.

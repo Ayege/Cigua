@@ -323,3 +323,15 @@ parameter has no default.
   Basic challenge gets no identity token. A refreshed token in the reply is
   not kept. Before, such helpers were an error and those registries needed
   `CIGUA_REGISTRY_*` credentials. Test: `TestOCIIdentityTokens`.
+- **The proxy's second resolution stays the proxy's to check (B546).**
+  Through `HTTPS_PROXY` the fetcher checks a name against its own DNS
+  answer, and the proxy then resolves it again. Sending `CONNECT` to the
+  checked address instead was considered and not built: Go's transport
+  names the URL's host in `CONNECT` and verifies the certificate against
+  it, so it would take a hand-written CONNECT and TLS dialer (proxy
+  authentication, https proxies, HTTP/2 negotiation), and it would break
+  proxies whose egress allowlist names domains, the common case. The
+  integrations guide gives the proxy-side rules instead: deny CONNECT to
+  ports other than 443 and to the ranges the fetcher refuses, after the
+  proxy's own resolution, with a Squid example. `TestProxy` checks that the
+  CONNECT names the host.
