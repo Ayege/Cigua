@@ -398,7 +398,7 @@ write a CycloneDX 1.7 AI-BOM (same inputs as inventory)
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
-| `-hf-model hf://ORG/REPO[@REVISION]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\] to list with its author, gating, last change and pickle files (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
+| `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
 | `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
@@ -673,7 +673,7 @@ discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
 | `-format string` | `"table"` | output format: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
-| `-hf-model hf://ORG/REPO[@REVISION]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\] to list with its author, gating, last change and pickle files (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
+| `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
 | `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
@@ -775,7 +775,7 @@ evaluate AI posture rules over the inventory; PolicyReports
 | `-fail-on SEVERITY` |  | exit 1 when a posture finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
 | `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
-| `-hf-model hf://ORG/REPO[@REVISION]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\] to list with its author, gating, last change and pickle files (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
+| `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
 | `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
 | `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |

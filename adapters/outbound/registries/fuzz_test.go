@@ -83,13 +83,12 @@ func FuzzDecodeReplies(f *testing.F) {
 			if !isHex(repo.Commit, 40) {
 				t.Fatalf("accepted commit %q", repo.Commit)
 			}
-			files := repo.Files
-			for _, file := range files {
+			for _, file := range repo.Files {
 				if !filepath.IsLocal(filepath.FromSlash(file.Name)) || file.Size < -1 || (file.SHA256 != "" && !isHex(file.SHA256, 64)) {
 					t.Fatalf("accepted an unsafe file: %+v", file)
 				}
 			}
-			_ = selectHFFiles(files, "a")
+			_ = selectHFFiles(repo.Files, "a")
 		}
 		_, _ = decodeMLflowVersion(b)
 		if uri, err := decodeMLflowDownloadURI(b); err == nil {

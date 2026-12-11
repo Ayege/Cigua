@@ -8,10 +8,7 @@ import (
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
-	"github.com/ayege/cigua/core/ports"
 )
-
-var _ ports.InventorySource = (*HFProvenance)(nil)
 
 // hfProvInfo is a model-info reply with the provenance fields, shaped after
 // GET /api/models/{id}/revision/{rev} as huggingface_hub's ModelInfo reads
@@ -71,7 +68,7 @@ func TestHFProvenance(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fake := &hfFake{info: c.info}
 			srv := fake.server(t)
-			p := &HFProvenance{HuggingFace: HuggingFace{Endpoint: srv.URL, Options: testOpts(t)}, Models: []string{c.ref}, TrustedAuthors: c.trusted}
+			p := &HFProvenance{Hub: HuggingFace{Endpoint: srv.URL, Options: testOpts(t)}, Models: []string{c.ref}, TrustedAuthors: c.trusted}
 			assets, err := p.Discover(context.Background())
 			if err != nil || len(assets) != 1 {
 				t.Fatalf("Discover = %v, %v", assets, err)
@@ -96,8 +93,8 @@ func TestHFProvenanceDiscover(t *testing.T) {
 	fake := &hfFake{info: hfProvInfo("acme", "false", "2026-12-01T00:00:00Z")}
 	srv := fake.server(t)
 	p := &HFProvenance{
-		HuggingFace: HuggingFace{Endpoint: srv.URL, TokenEnv: "HF_TOKEN", Getenv: env("HF_TOKEN", secretToken), Options: testOpts(t)},
-		Models:      []string{"hf://acme/model", "hf://acme/gone", "not-a-reference", "hf://acme/model@" + strings.Repeat("f", 40)},
+		Hub:    HuggingFace{Endpoint: srv.URL, TokenEnv: "HF_TOKEN", Getenv: env("HF_TOKEN", secretToken), Options: testOpts(t)},
+		Models: []string{"hf://acme/model", "hf://acme/gone", "not-a-reference", "hf://acme/model@" + strings.Repeat("f", 40)},
 	}
 	assets, err := p.Discover(context.Background())
 	if len(assets) != 1 || assets[0].Location != "hf://acme/model@main" {
@@ -126,7 +123,7 @@ func TestHFProvenanceDiscover(t *testing.T) {
 
 func TestNewHFProvenanceUsesTheRegistryConfig(t *testing.T) {
 	p := NewHFProvenance(Config{HFEndpoint: "https://hub.example", HFTokenEnv: "HF_TOKEN"}, []string{"hf://a/b"}, []string{"a"})
-	if p.Endpoint != "https://hub.example" || p.TokenEnv != "HF_TOKEN" || p.Getenv == nil || p.Name() != "huggingface" {
+	if p.Hub.Endpoint != "https://hub.example" || p.Hub.TokenEnv != "HF_TOKEN" || p.Hub.Getenv == nil || p.Name() != "huggingface" {
 		t.Errorf("HFProvenance = %+v", p)
 	}
 }

@@ -44,17 +44,27 @@ def not_scanned(location: str, reason: str, upstream: str, detection: str = "CG-
             "attributes": {"upstream": upstream, "not_scanned": reason}}
 
 
+def run_report(args: list[str], out: str, **kw) -> tuple[subprocess.CompletedProcess, object] | None:
+    """Runs an upstream tool that writes its JSON report to out and returns
+    the process and the report; None, after saying why on stderr, when the
+    tool wrote no report."""
+    proc = subprocess.run(args, capture_output=True, text=True, check=False, **kw)
+    if not os.path.exists(out):
+        print(f"{args[0]} produced no report (exit {proc.returncode}): {proc.stderr.strip()[-300:]}", file=sys.stderr)
+        return None
+    with open(out) as f:
+        return proc, json.load(f)
+
+
 def modelscan(target: str) -> int:
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "report.json")
         # modelscan exits 1 when issues are found; that is not a failure here.
         # Without --show-skipped the JSON report drops the skipped-file list.
-        proc = subprocess.run(["modelscan", "--path", target, "--show-skipped", "-r", "json", "-o", out],
-                              capture_output=True, text=True, check=False)
-        if not os.path.exists(out):
-            print(f"modelscan produced no report: {proc.stderr.strip()[-300:]}", file=sys.stderr)
-            return 1
-        report = json.load(open(out))
+        ran = run_report(["modelscan", "--path", target, "--show-skipped", "-r", "json", "-o", out], out)
+    if ran is None:
+        return 1
+    proc, report = ran
     base = target if os.path.isdir(target) else os.path.dirname(target)
 
     def where(src: str) -> str:
@@ -251,20 +261,20 @@ def betterleaks(target: str) -> int:
     which is also its ignore path. Live validation stays off (no --validation),
     and --redact=100 keeps every secret out of the report; findings carry the
     rule, file and line, never Secret, Match or captures."""
+    # Betterleaks runs in that directory, so a relative target (a command
+    # plugin's CIGUA_TARGET) is made absolute first.
+    target = os.path.abspath(target)
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "report.json")
         # --exit-code 0: a finding is not a failure, so exit 1 means the scan
         # had errors (cmd/root.go findingSummaryAndExit writes the report first).
-        proc = subprocess.run(["betterleaks", "dir", target, "--report-path", out, "--report-format", "json",
-                               "--redact=100", "--exit-code", "0", "--ignore-gitleaks-allow",
-                               "--gitleaks-ignore-path", d, "--no-banner", "--no-color", "--log-level", "error"],
-                              capture_output=True, text=True, check=False, cwd=d)
-        if not os.path.exists(out):
-            print(f"betterleaks produced no report (exit {proc.returncode}): {proc.stderr.strip()[-300:]}",
-                  file=sys.stderr)
-            return 1
-        with open(out) as f:
-            report = json.load(f)
+        ran = run_report(["betterleaks", "dir", target, "--report-path", out, "--report-format", "json",
+                          "--redact=100", "--exit-code", "0", "--ignore-gitleaks-allow",
+                          "--gitleaks-ignore-path", d, "--no-banner", "--no-color", "--log-level", "error"],
+                         out, cwd=d)
+    if ran is None:
+        return 1
+    proc, report = ran
     if not isinstance(report, list) or not all(isinstance(e, dict) and all(k in e for k in FINDING_FIELDS)
                                                for e in report):
         print("betterleaks report is not the 1.x array of findings this wrapper reads", file=sys.stderr)

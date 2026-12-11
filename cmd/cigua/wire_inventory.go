@@ -64,7 +64,7 @@ func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	fs.Var(&f.otlp, "otlp", "OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable)")
 	fs.Var(&f.gateways, "gateway-host", "host of the Cigua gateway; LLM calls through it are governed (repeatable)")
 	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output directory (deploy/custodian policies)")
-	fs.Var(&f.hfModels, "hf-model", "Hugging Face model `hf://ORG/REPO[@REVISION]` to list with its author, gating, last change and pickle files (repeatable; HF_ENDPOINT and HF_TOKEN apply)")
+	fs.Var(&f.hfModels, "hf-model", "Hugging Face model `hf://ORG/REPO[@REVISION][/PATH]` to list with its author, gating, last change and pickle files under PATH (repeatable; HF_ENDPOINT and HF_TOKEN apply)")
 	fs.Var(&f.hfTrusted, "hf-trusted-author", "Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029)")
 	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
 	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
