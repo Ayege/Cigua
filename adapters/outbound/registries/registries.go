@@ -23,7 +23,7 @@ import (
 const (
 	SchemeHF       = "hf"
 	SchemeMLflow   = "mlflow"
-	SchemeModels   = "models" // MLflow's own "models:/NAME/VERSION" form
+	SchemeModels   = "models" // MLflow's own "models:/NAME/VERSION" and "models:/NAME@ALIAS" forms
 	SchemeKubeflow = "kfmr"
 	SchemeOCI      = "oci"
 	SchemeHTTPS    = schemeHTTPS
