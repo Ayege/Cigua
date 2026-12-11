@@ -114,8 +114,9 @@ cigua intel list --malicious       # what the cache knows
   ([operations](operations.md#posture-policyreports-are-missing), B383).
 - CycloneDX 1.7 AI-BOM (`cigua bom`, or `cigua inventory --format bom`),
   validated against the official schema.
-- `cigua posture` prints the findings (`--format table|json|ocsf|sarif`),
-  writes them as PolicyReports with `--policyreport FILE`, and exits 1 at
+- `cigua posture` prints the findings (`--format table|json|ocsf|sarif`)
+  on stdout and its "N assets, M posture findings" line on stderr, so
+  json, ocsf and sarif output is pure (B461), writes them as PolicyReports with `--policyreport FILE`, and exits 1 at
   or above `--fail-on SEVERITY`. Every flag is listed by `-h` and in the
   [CLI reference](reference/cli.md#cigua-posture) (B409).
 - Falco runtime rules for AI workloads (`deploy/falco/cigua-ai-rules.yaml`):

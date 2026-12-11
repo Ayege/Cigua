@@ -238,7 +238,8 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	fmt.Fprintf(env.Out, "\n%d assets, %d posture findings\n", len(rep.Assets), len(findings))
+	// On stderr, so json, ocsf and sarif output stays pure (B461).
+	fmt.Fprintf(env.Err, "\n%d assets, %d posture findings\n", len(rep.Assets), len(findings))
 	if f.intelNote != "" {
 		fmt.Fprintln(env.Err, f.intelNote)
 	}
