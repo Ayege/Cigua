@@ -407,12 +407,17 @@ func headerOptions(h map[string]string) []*corev3.HeaderValueOption {
 	sort.Strings(keys)
 	out := make([]*corev3.HeaderValueOption, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, &corev3.HeaderValueOption{
-			Header:       &corev3.HeaderValue{Key: k, RawValue: []byte(h[k])},
-			AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
-		})
+		out = append(out, headerOption(k, h[k]))
 	}
 	return out
+}
+
+// headerOption sets header k to v, overwriting any value it has.
+func headerOption(k, v string) *corev3.HeaderValueOption {
+	return &corev3.HeaderValueOption{
+		Header:       &corev3.HeaderValue{Key: k, RawValue: []byte(v)},
+		AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+	}
 }
 
 // immediate builds a reply Envoy sends without contacting the upstream.
@@ -432,26 +437,24 @@ var actionHeader = strings.ToLower(guard.ActionHeader)
 // until the body is answered.
 func responseHeaders(action string) *extprocv3.ProcessingResponse {
 	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{
-		Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{SetHeaders: headerOptions(map[string]string{actionHeader: action})}},
+		Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{
+			SetHeaders: []*corev3.HeaderValueOption{headerOption(actionHeader, action)}}},
 	}}}
 }
 
-// streamedHeaders switches this response's body to STREAMED mode and drops
-// content-length, since released windows change the body's size. The
-// headers go out before the reply is inspected: they report action
-// (guard.StreamedAction).
+// streamedHeaders is responseHeaders that also switches this response's
+// body to STREAMED mode and drops content-length, since released windows
+// change the body's size. The headers go out before the reply is
+// inspected: they report action (guard.StreamedAction).
 func streamedHeaders(action string) *extprocv3.ProcessingResponse {
-	return &extprocv3.ProcessingResponse{
-		Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{
-			Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{
-				RemoveHeaders: []string{"content-length"}, SetHeaders: headerOptions(map[string]string{actionHeader: action})}},
-		}},
-		ModeOverride: &filterv3.ProcessingMode{
-			ResponseHeaderMode:  filterv3.ProcessingMode_SEND,
-			ResponseBodyMode:    filterv3.ProcessingMode_STREAMED,
-			ResponseTrailerMode: filterv3.ProcessingMode_SKIP,
-		},
+	r := responseHeaders(action)
+	r.GetResponseHeaders().GetResponse().GetHeaderMutation().RemoveHeaders = []string{"content-length"}
+	r.ModeOverride = &filterv3.ProcessingMode{
+		ResponseHeaderMode:  filterv3.ProcessingMode_SEND,
+		ResponseBodyMode:    filterv3.ProcessingMode_STREAMED,
+		ResponseTrailerMode: filterv3.ProcessingMode_SKIP,
 	}
+	return r
 }
 
 // chunkResponse replaces one streamed chunk with what the guard releases.
@@ -484,7 +487,7 @@ func responseBodyResponse(out guard.Outcome, request domain.Action) *extprocv3.P
 		return r
 	}
 	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseBody{ResponseBody: &extprocv3.BodyResponse{
-		Response: bodyMutation(out, map[string]string{actionHeader: domain.Stricter(request, out.Action).String()})}}}
+		Response: bodyMutation(out, map[string]string{actionHeader: guard.ReplyAction(request, out.Action)})}}}
 }
 
 // refusal is the immediate reply to a block or a held call; nil otherwise.

@@ -304,7 +304,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		}
 		var protocols []domain.Protocol
 		route := gp.ToDomain()
-		for _, p := range []domain.Protocol{domain.ProtocolLLMChat, domain.ProtocolMCP, domain.ProtocolA2A} {
+		for _, p := range domain.Protocols() {
 			if route.Carries(p) {
 				protocols = append(protocols, p)
 			}

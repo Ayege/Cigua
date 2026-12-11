@@ -166,7 +166,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if out.DropContentEncoding() {
 		resp.Header.Del("Content-Encoding")
 	}
-	resp.Header.Set(guard.ActionHeader, domain.Stricter(st.action, out.Action).String())
+	resp.Header.Set(guard.ActionHeader, guard.ReplyAction(st.action, out.Action))
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
 	resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
