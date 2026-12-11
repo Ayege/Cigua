@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -101,6 +102,25 @@ type PolicyDecider interface {
 // FindingPublisher emits findings (CloudEvents/OCSF on the bus, stdout, SARIF...).
 type FindingPublisher interface {
 	Publish(ctx context.Context, findings ...domain.Finding) error
+}
+
+// ImportedFinding is a finding another tool wrote, as a FindingImporter read
+// it, before app.ImportFindings maps it to the catalog. Finding carries what
+// the tool said (title, message, severity, location); its DetectionID and
+// Source are set by the use case.
+type ImportedFinding struct {
+	Finding domain.Finding
+	Tool    string   // the tool that wrote it
+	RuleID  string   // the tool's rule id
+	Tags    []string // the tags the tool gives the rule and the result
+}
+
+// FindingImporter reads the findings another tool wrote in one format
+// (Phase 13, B282: SARIF 2.1.0 first). The input is untrusted: an importer
+// bounds what it reads and refuses a document it cannot read whole.
+type FindingImporter interface {
+	Format() string // "sarif"
+	Import(ctx context.Context, r io.Reader) ([]ImportedFinding, error)
 }
 
 // AssetStore keeps the discovered inventory; in the cluster, the operator's

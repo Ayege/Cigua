@@ -18,7 +18,7 @@ docs read versions from there.
 | OCSF 1.8 | Finding/verdict schema on the bus and to SIEMs |
 | CloudEvents 1.0 | Envelope for every bus message |
 | CycloneDX 1.7 ML-BOM (ECMA-424) | AI-BOM and inventory output |
-| SARIF 2.1.0 | CI output only (code scanning) |
+| SARIF 2.1.0 | CI output (code scanning); other tools' logs read in (amendment below) |
 | OpenSSF model signing (OMS) | Model signatures |
 | in-toto attestations / SLSA provenance | Scan, red-team and build attestations |
 | OTLP | Telemetry export |
@@ -40,3 +40,25 @@ in `adapters/present/ocsf`, so a standard bump touches one adapter.
 
 - **A custom finding schema on the wire**: every SIEM would need a custom parser.
 - **SARIF everywhere**: designed for static analysis, poor fit for runtime verdicts.
+
+## Amendment (2026-12-10): SARIF is also read (B282)
+
+[ADR-0020](0020-standards-posture.md) decision 4 prefers SARIF import for
+third-party scanners. `cigua import sarif` reads SARIF 2.1.0 logs that other
+tools wrote (and Cigua's own) into `domain.Finding`, behind the
+`ports.FindingImporter` port, the first Phase 13 importer:
+
+- The reader is `adapters/present/sarif` (`Importer`, beside `Render`), so
+  the level and `security-severity` mapping is read where it is written. It
+  reads only 2.1.0, at most 128 MiB and 100,000 results a log, and refuses a
+  log it cannot read whole rather than reading part of it (T248).
+- `app.ImportFindings` maps a result to the first catalog id its rule id or
+  tags name, else to `CG-EXT-001` (Finding imported from another tool), with
+  the tool's rule id in the `rule_id` attribute. The source is always
+  `import/sarif/<tool>`, so an imported finding is never taken for one of
+  Cigua's own detectors.
+- A result that reports no problem is left out: `kind` pass,
+  notApplicable or informational, every suppression accepted (one without a
+  status is accepted), or `baselineState` absent.
+
+SARIF stays a CI format: the runtime path neither reads nor writes it.

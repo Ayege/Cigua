@@ -126,7 +126,7 @@ flowchart LR
 | [**Governance & compliance**](docs/compliance.md) | OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act and SOC 2 mappings; signed OSCAL evidence; AI system register; system cards; tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
 | [**Search & alerts**](docs/query.md) | Query language over findings and decisions, facets, saved views (shipped and your own), OCSF/SARIF/CSV export, activity timelines, alert rules (Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow, webhook, CloudEvents) with tracked delivery, expiring suppressions | ✅ |
 | [**Console**](docs/console.md) | Built-in web console (`cigua ui`, Helm) and a Backstage plugin: approvals, findings, coverage, agents and their protection risks, routes, supply chain, red teaming with risk trends, compliance, audit log; every decision explained in plain words | ✅ |
-| [**Integrations**](docs/integrations.md) | SIEM pipelines (Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake), OCSF CloudEvents, Prometheus and Grafana, SARIF, PolicyReports | ✅ |
+| [**Integrations**](docs/integrations.md) | SIEM pipelines (Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake), OCSF CloudEvents, Prometheus and Grafana, SARIF (out, and other scanners' logs in with `cigua import sarif`), PolicyReports | ✅ |
 | [**Developer surface**](docs/guides/README.md) | CLI, pre-commit hooks, GitHub Actions and templates for GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton, Python Scan API client with agent-framework hooks, local guard for AI coding assistants, Cigua MCP server | ✅ |
 
 ✅ built and tested end to end · ◐ built, with parts open or not yet run
@@ -414,8 +414,8 @@ every change.
 |---|---|
 | **Done** | 0–8: engine, shift-left, admission, runtime guard, agent security, red teaming, posture, console and shipping · 9: Bench, for the reference plugins · 20: compliance evidence |
 | **Mostly done** | 11: vendor integrations, built and tested against fakes; nothing has run against a live vendor account yet (B30, B32, B33) · 15: multimodal; open: the VLM captioner and C2PA · 17: agent credentials and containment; open: the kind e2e with SPIRE, Tetragon and the broker, and shared flow state on a NATS cluster (B301) |
-| **Started** | 10: detector completion · 12: continuous learning · 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy, upgrade and rollback e2e, component version matrix, chaos test, FIPS builds) · 18: detection and response (session assessment) |
-| **Planned** | 13: ecosystem adapters · 16, 19, 21, 22: RAG and data security, workforce AI, privacy, fleet ([expansion plan](docs/expansion-plan.md)) |
+| **Started** | 10: detector completion · 12: continuous learning · 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy, upgrade and rollback e2e, component version matrix, chaos test, FIPS builds) · 13: ecosystem adapters (the SARIF importer, `cigua import sarif`) · 18: detection and response (session assessment) |
+| **Planned** | 16, 19, 21, 22: RAG and data security, workforce AI, privacy, fleet ([expansion plan](docs/expansion-plan.md)) |
 
 Two reviews shaped the current code. A black-box test on 2026-12-02 found
 about 70 inspection bypasses; all are closed and kept as regression tests

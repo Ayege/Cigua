@@ -1,0 +1,47 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// B282: cigua import sarif reads another tool's SARIF into Cigua findings,
+// renders them in the finding formats and gates on --fail-on.
+func TestImportSARIF(t *testing.T) {
+	log := filepath.Join("..", "..", "adapters", "present", "sarif", "testdata", "third-party.sarif")
+	code, out := runCLI(t, "import", "sarif", log)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"CG-SC-001", "CG-CODE-001", "CG-EXT-001", "import/sarif/Bandit", "src/load.py:12", "import/sarif/CodeQL", "5 findings imported"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if code, out := runCLI(t, "import", "sarif", "--fail-on", "high", "--format", "json", log); code != 1 || !strings.Contains(out, `"CG-SC-001"`) {
+		t.Errorf("--fail-on high with a high finding: exit %d, want 1:\n%s", code, out)
+	}
+	dir := t.TempDir()
+	clean, bad := filepath.Join(dir, "clean.sarif"), filepath.Join(dir, "bad.sarif")
+	for name, doc := range map[string]string{clean: `{"version":"2.1.0","runs":[]}`, bad: `{"version":"2.0.0"}`} {
+		if err := os.WriteFile(name, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, out := runCLI(t, "import", "sarif", "--fail-on", "info", clean); code != 0 || !strings.Contains(out, "No findings.") {
+		t.Errorf("--fail-on info with no finding: exit %d, want 0:\n%s", code, out)
+	}
+	for name, args := range map[string][]string{
+		"no file":         {"import", "sarif"},
+		"bad format":      {"import", "sarif", "--format", "bogus", log},
+		"bad severity":    {"import", "sarif", "--fail-on", "bogus", log},
+		"missing file":    {"import", "sarif", filepath.Join(dir, "missing.sarif")},
+		"not SARIF 2.1.0": {"import", "sarif", bad},
+	} {
+		if code, out := runCLI(t, args...); code != 2 {
+			t.Errorf("%s: exit %d, want 2:\n%s", name, code, out)
+		}
+	}
+}

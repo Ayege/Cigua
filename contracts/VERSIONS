@@ -3,7 +3,7 @@
 OCSF=1.8.0
 CLOUDEVENTS=1.0
 CYCLONEDX=1.7          # ML-BOM, ECMA-424
-SARIF=2.1.0            # CI output only
+SARIF=2.1.0            # CI output; other tools' logs read by cigua import sarif (ADR-0002 amendment)
 OMS_MODEL_SIGNING=1.0  # OpenSSF model signing spec
 IN_TOTO_ATTESTATION=1.0
 SLSA_PROVENANCE=1.0

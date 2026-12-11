@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -26,6 +27,14 @@ func TestDefault(t *testing.T) {
 		if !strings.HasPrefix(string(e.ID), "CG-") {
 			t.Errorf("%s: ids must start with CG-", e.ID)
 		}
+	}
+}
+
+// B282: the id an imported finding takes when its tool names no detection
+// is in the catalog.
+func TestImportedDetectionIsInTheCatalog(t *testing.T) {
+	if e, ok := Default().Lookup(app.DetectionImported); !ok || e.Category != domain.CategorySupplyChain {
+		t.Fatalf("%s: %+v, %v", app.DetectionImported, e, ok)
 	}
 }
 
