@@ -137,6 +137,20 @@ claim for each request (default `ttl` 300 s), and is passed as
 A vector built with openssl checks that the SDK and the guard agree, in
 `sessionid_test.go` and in `sdk/python/tests/test_session.py`.
 
+Since 2026-12-10 the Go and TypeScript SDKs sign claims too (B234):
+`scanapi.SessionSigner` with `scanapi.WithSession` or `Session.Headers`, and
+`SessionSigner` with the client option `session` or `sessionHeaders` in
+`@cigua/scan-api`, both with the parent arguments of B235. All three SDKs
+write the JSON compact, with sorted keys and every character outside
+printable ASCII escaped (Python's `json.dumps` default), so they sign the
+same bytes. The openssl vectors live in `sdk/testdata/session-claims.json`
+(a session, a sub-agent's session, and a session with quotes, non-ASCII
+and a character outside the BMP); each SDK's tests sign them, and the Go
+SDK's tests also verify them with the guard's `SessionIdentity` and check
+that its limits are the guard's. The TypeScript signer uses Web Crypto
+(`globalThis.crypto`, or `node:crypto`'s `webcrypto` on Node 18), so
+`claim` returns a promise.
+
 **`unknown_session`.** `ProvenanceView.AgentLive` holds the labels that are
 live in any of the agent's sessions. It is kept by the flowstore and by the
 fake behind the same contract test, and a refused record never counts. The

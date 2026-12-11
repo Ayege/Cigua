@@ -8,6 +8,8 @@
 // turns an outage of a verdict operation into an allow verdict; it never
 // turns a refusal into one, so a misconfigured client does not run unguarded.
 
+import { type SessionBinding, checkSessionBinding, sessionHeaders } from "./session.js";
+
 export interface ClientOptions {
   /** Sent as the bearer token. */
   apiKey?: string;
@@ -25,6 +27,13 @@ export interface ClientOptions {
   allowInsecureHttp?: boolean;
   /** The fetch to use. Default: the global one. */
   fetch?: typeof fetch;
+  /**
+   * Binds every request to an agent's session (ADR-0044): with a signer,
+   * each request carries a claim signed for it, which the guard verifies
+   * with the key the agent's AgentPolicy names in sessionKeys. The
+   * constructor refuses a session the guard would refuse.
+   */
+  session?: SessionBinding;
 }
 
 /** An outage: the guard gave no usable reply. */
@@ -84,6 +93,7 @@ export class Transport {
   readonly #failOpen: boolean;
   readonly #timeoutMs: number;
   readonly #fetch: typeof fetch;
+  readonly #session: SessionBinding | undefined;
 
   /** The header that names the approver; the generated client sets it from the spec. */
   protected approverHeader = "";
@@ -113,6 +123,13 @@ export class Transport {
     this.#failOpen = options.failOpen ?? false;
     this.#timeoutMs = options.timeoutMs ?? 5000;
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    if (options.session !== undefined) {
+      if (options.session.signer !== undefined && options.session.id === "") {
+        throw new TypeError("cigua: a session signer needs the session id");
+      }
+      checkSessionBinding(options.session);
+    }
+    this.#session = options.session;
   }
 
   protected async request<T>(call: Call): Promise<T> {
@@ -127,6 +144,7 @@ export class Transport {
     if (call.body !== undefined) headers["Content-Type"] = "application/json";
     if (this.#apiKey !== "") headers["Authorization"] = "Bearer " + this.#apiKey;
     if (this.#approver !== "" && this.approverHeader !== "") headers[this.approverHeader] = this.#approver;
+    if (this.#session !== undefined) Object.assign(headers, await sessionHeaders(this.#session));
 
     let status: number;
     let text: string;

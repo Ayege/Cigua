@@ -1,13 +1,17 @@
 """Session claims (ADR-0044): the session id the guard verifies.
 
-The expected claim was built with openssl, not with this SDK (header and
-payload are compact JSON with sorted keys, base64url without padding, HMAC-
-SHA256 over "header.payload"); core/app/sessionid_test.go verifies the same
-string in the guard.
+The expected claims are in sdk/testdata/session-claims.json, built with
+openssl, not with this SDK (header and payload are compact JSON with sorted
+keys, base64url without padding, HMAC-SHA256 over "header.payload"). The Go
+and TypeScript SDKs sign the same vectors, sdk/go/scanapi checks that the
+guard verifies them, and core/app/sessionid_test.go verifies the first two in
+the guard.
 """
 
+import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -15,21 +19,14 @@ from cigua_sdk.agent import CiguaAgent
 from cigua_sdk.scan import CiguaScan
 from cigua_sdk.session import CLAIM_HEADER, PARENT_HEADER, SessionSigner
 
-KEY = "0123456789abcdef0123456789abcdef"
-AGENT = "spiffe://acme.dev/ns/support/sa/bot"
-ISSUED = 1796731200  # 2026-12-08T12:00:00Z
-VECTOR = (
-    "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ."
-    "eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0."
-    "veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
-)
-# A sub-agent's claim, also built with openssl (B235): the payload adds
+VECTORS = json.loads((Path(__file__).resolve().parents[2] / "testdata" / "session-claims.json").read_text())
+KEY = VECTORS["key"]
+AGENT = VECTORS["agent"]
+ISSUED = VECTORS["iat"]  # 2026-12-08T12:00:00Z
+VECTOR = VECTORS["vectors"][0]["claim"]
+# A sub-agent's claim (B235): the payload adds
 # {"act":{"sid":"task-41","sub":AGENT}} and {"txn":"task-41"}.
-PARENT_VECTOR = (
-    "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ."
-    "eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0."
-    "YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
-)
+PARENT_VECTOR = VECTORS["vectors"][1]["claim"]
 # A grandchild's claim, built with openssl (B303): the parent's act nests
 # {"act":{"sid":"task-40","sub":PLANNER}}, and txn is the root, "task-40".
 PLANNER = "spiffe://acme.dev/ns/support/sa/planner"
@@ -38,6 +35,12 @@ ANCESTOR_VECTOR = (
     "eyJhY3QiOnsiYWN0Ijp7InNpZCI6InRhc2stNDAiLCJzdWIiOiJzcGlmZmU6Ly9hY21lLmRldi9ucy9zdXBwb3J0L3NhL3BsYW5uZXIifSwic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQwIn0."
     "lNnknHl_8KmweLo7V2ZmNseW1DLAH_V7teDqGLynThE"
 )
+
+
+@pytest.mark.parametrize("v", VECTORS["vectors"], ids=lambda v: v["name"])
+def test_claims_match_the_shared_vectors(v):
+    s = SessionSigner(KEY, VECTORS["key_id"], ttl=VECTORS["ttl"])
+    assert s.claim(AGENT, v["session"], now=ISSUED, parent_session=v.get("parent_session", "")) == v["claim"]
 
 
 def test_claim_matches_the_openssl_vector():

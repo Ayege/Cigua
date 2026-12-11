@@ -4,6 +4,14 @@
   standard library only. `zz_generated.go` (types, one method per operation)
   is generated from [`api/openapi.yaml`](../../api/openapi.yaml) by `make sdk`;
   `client.go` is the transport.
+- `scanapi/session.go`: session claims (ADR-0044, B234).
+  `SessionSignerFromEnv(os.Getenv, 0)` reads `CIGUA_SESSION_KEY` and
+  `CIGUA_SESSION_KEY_ID`; `WithSession(scanapi.Session{Agent, ID,
+  ParentSession, ParentAgent, Signer})` sends a fresh claim with every
+  request, and `Session.Headers()` gives the headers for the agent's
+  requests through the gateway. The claims are the Python SDK's, byte for
+  byte (`../testdata/session-claims.json`), and the tests check them with
+  the guard's verifier.
 - Go plugins use the generated gRPC stubs in `contracts/gen/go` (see
   `plugins/toy-detector`) and `pluginserve/` for TLS from files (ADR-0046
   decision 1): `pluginserve.Options(os.Getenv)` returns the server options

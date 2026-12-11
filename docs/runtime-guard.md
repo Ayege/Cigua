@@ -946,7 +946,7 @@ first of these that applies:
 
 | Source | Where | Configure |
 |---|---|---|
-| Session claim | `X-Cigua-Session-Claim`, signed by the framework hook (`cigua_sdk.session.SessionSigner`) | AgentPolicy `spec.sessionKeys: [KEY_ID]`; the key file `KEY_ID` in `-session-keys DIR` (Helm `guard.sessionKeysSecret`) |
+| Session claim | `X-Cigua-Session-Claim`, signed by the framework hook (`SessionSigner` in the Python, Go and TypeScript SDKs) | AgentPolicy `spec.sessionKeys: [KEY_ID]`; the key file `KEY_ID` in `-session-keys DIR` (Helm `guard.sessionKeysSecret`) |
 | Gateway | the header `-session-header NAME` names (Helm `guard.sessionHeader`); ext_proc only | the gateway copies a verified JWT `sid` into it |
 | Key | the Scan API key's task binding (`name=token@spiffe://...#task`) | `CIGUA_API_KEYS` |
 | Client | `X-Cigua-Session`, the `session` field or attribute | AgentPolicy `spec.sessionSource: client` |
