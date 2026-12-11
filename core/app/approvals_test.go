@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -689,6 +690,56 @@ func TestApprovalSweepKeepsDenialsForTheirTTL(t *testing.T) {
 				t.Fatal("no sweep a minute later")
 			}
 		})
+	}
+}
+
+// B455: an approval that expires without a decision is counted once, by the
+// sweep of whichever replica finds it first, and listed as expired; one that
+// was approved and not used, or decided, is not counted.
+func TestApprovalsThatExpireUndecidedAreCountedOnce(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	st := &fakes.PrunedApprovals{}
+	var expired atomic.Int32
+	ids := &fakes.IDGen{}
+	replica := func() *ApproveToolCalls {
+		return &ApproveToolCalls{Store: st, Clock: clock, IDs: ids, TTL: time.Hour, OnExpired: func() { expired.Add(1) }}
+	}
+	a, b := replica(), replica()
+	request := func(uc *ApproveToolCalls, order string) domain.Approval {
+		t.Helper()
+		got, err := uc.Request(ctx, domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund", Arguments: map[string]any{"order": order}}, "needs approval")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	waiting, approved, denied := request(a, "o1"), request(a, "o2"), request(b, "o3")
+	if _, err := a.Decide(ctx, approved.ID, true, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Decide(ctx, denied.ID, false, "alice", "no"); err != nil {
+		t.Fatal(err)
+	}
+	if expired.Load() != 0 {
+		t.Fatal("counted before anything expired")
+	}
+	for i := range 3 {
+		clock.T = t0.Add(2*time.Hour + time.Duration(i)*time.Minute)
+		for _, uc := range []*ApproveToolCalls{a, b} {
+			if _, err := uc.List(ctx, "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n := expired.Load(); n != 1 {
+		t.Fatalf("%d approvals counted as expired undecided, want 1 (%s)", n, waiting.ID)
+	}
+	if got, err := b.Get(ctx, "", waiting.ID); err != nil || got.Status != domain.ApprovalExpired {
+		t.Fatalf("the expired approval: %+v %v", got, err)
+	}
+	if _, err := b.Decide(ctx, waiting.ID, true, "alice", ""); !errors.Is(err, ErrApprovalExpired) {
+		t.Fatalf("deciding the counted approval = %v, want ErrApprovalExpired", err)
 	}
 }
 

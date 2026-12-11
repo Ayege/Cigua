@@ -9,7 +9,8 @@ Generated from the metric definitions in the Go code (`prometheus.New*` calls un
 | Name | Type | Labels | Description | Defined in |
 |---|---|---|---|---|
 | `cigua_approval_store_errors_total` | counter | `op` | Approval store failures on the tool-call path; the call stays held. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
-| `cigua_approval_wait_seconds` | histogram | `decision` | Time an approval waited for a human decision (approved, denied); expired approvals are not in it. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_approval_wait_seconds` | histogram | `decision` | Time an approval waited for a human decision (approved, denied); expired approvals are in cigua\_approvals\_expired\_total. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
+| `cigua_approvals_expired_total` | counter |  | Approvals that expired without a human decision, each counted once across replicas, within a minute of the next approval request or listing. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_approvals_requested_total` | counter |  | Approvals requested for tool calls; over cigua\_tool\_call\_sessions\_total, approvals per session. | [`adapters/inbound/guard/metrics.go`](../../adapters/inbound/guard/metrics.go) |
 | `cigua_broker_mint_seconds` | histogram |  | Time to answer a credential request. | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |
 | `cigua_broker_mints_total` | counter | `result`, `audience` | Credential requests by result (issued, denied, rate\_limited, error). | [`cmd/cigua-broker/server.go`](../../cmd/cigua-broker/server.go) |

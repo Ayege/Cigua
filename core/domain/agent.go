@@ -249,8 +249,9 @@ const (
 	ApprovalApproved ApprovalStatus = "approved"
 	ApprovalDenied   ApprovalStatus = "denied"
 	ApprovalUsed     ApprovalStatus = "used" // an approval authorizes exactly one call
-	// ApprovalExpired is derived, never stored: a pending or approved
-	// approval whose ExpiresAt has passed (see StatusAt).
+	// ApprovalExpired is derived: a pending or approved approval whose
+	// ExpiresAt has passed (see StatusAt). It is stored only for a pending
+	// one, once, to note that it expired without a decision (Expire).
 	ApprovalExpired ApprovalStatus = "expired"
 )
 
@@ -303,6 +304,18 @@ func (a Approval) StatusAt(now time.Time) ApprovalStatus {
 		return ApprovalExpired
 	}
 	return st
+}
+
+// Expire stores the expiry of an approval that was still pending when it
+// expired at now, and reports whether it did: one store update per such
+// approval notes that no one decided it (B455). Any other approval is left
+// as it is.
+func (a *Approval) Expire(now time.Time) bool {
+	if (a.Status != ApprovalPending && a.Status != "") || a.StatusAt(now) != ApprovalExpired {
+		return false
+	}
+	a.Status = ApprovalExpired
+	return true
 }
 
 // FinishedAt is when the approval stopped being usable: its decision for a

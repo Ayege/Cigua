@@ -88,8 +88,11 @@ type Metrics struct {
 	ApprovalsRequested prometheus.Counter
 	ToolCallSessions   prometheus.Counter
 	// ApprovalWait is how long an approval waited for a human (decision:
-	// approved or denied). One that expired undecided is not in it.
-	ApprovalWait *prometheus.HistogramVec
+	// approved or denied). One that expired undecided is not in it but in
+	// ApprovalsExpired, counted once across replicas by the sweep that
+	// finds it (B455).
+	ApprovalWait     *prometheus.HistogramVec
+	ApprovalsExpired prometheus.Counter
 	// Scores is the distribution of the scores detectors report, fired or
 	// not, by catalog id and route (B280): a shift is score drift, which
 	// moves recall and false positives before any verdict count does.
@@ -258,8 +261,10 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		ToolCallSessions: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_tool_call_sessions_total",
 			Help: "Sessions this replica decided tool calls in, each counted once (by agent and session id, neither a label)."}),
 		ApprovalWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_approval_wait_seconds",
-			Help:    "Time an approval waited for a human decision (approved, denied); expired approvals are not in it.",
+			Help:    "Time an approval waited for a human decision (approved, denied); expired approvals are in cigua_approvals_expired_total.",
 			Buckets: []float64{5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200}}, []string{"decision"}),
+		ApprovalsExpired: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_approvals_expired_total",
+			Help: "Approvals that expired without a human decision, each counted once across replicas, within a minute of the next approval request or listing."}),
 		Scores: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_detection_score",
 			Help:    "Scores detectors reported, fired or not, by catalog id and route (both bounded; the rest is other); a shift is score drift.",
 			Buckets: scoreBuckets}, []string{"detection_id", "route"}),
@@ -270,7 +275,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
 			m.DecisionPublishErrors, m.FlowStoreErrors, m.SessionStoreErrors, m.QuarantineErrors, m.QuarantineHold, m.PlaybookRuns, m.PolicyRejected, m.PolicyUnsigned,
-			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.Scores)
+			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.ApprovalsExpired, m.Scores)
 	}
 	return m
 }

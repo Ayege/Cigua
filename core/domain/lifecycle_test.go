@@ -110,6 +110,37 @@ func TestApprovalStatusAt(t *testing.T) {
 	}
 }
 
+// B455: only an approval still pending at its expiry is stored as expired,
+// once; it then stays expired and finished at its expiry.
+func TestApprovalExpire(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	live, past := now.Add(time.Hour), now.Add(-time.Hour)
+	for name, tc := range map[string]struct {
+		a  Approval
+		ok bool
+	}{
+		"expired pending":  {Approval{Status: ApprovalPending, ExpiresAt: past}, true},
+		"expired unset":    {Approval{ExpiresAt: past}, true},
+		"live pending":     {Approval{Status: ApprovalPending, ExpiresAt: live}, false},
+		"expired approved": {Approval{Status: ApprovalApproved, ExpiresAt: past}, false},
+		"denied":           {Approval{Status: ApprovalDenied, ExpiresAt: past}, false},
+		"already noted":    {Approval{Status: ApprovalExpired, ExpiresAt: past}, false},
+	} {
+		before := tc.a.Status
+		if ok := tc.a.Expire(now); ok != tc.ok {
+			t.Errorf("%s: Expire = %v, want %v", name, ok, tc.ok)
+		}
+		if !tc.ok && tc.a.Status != before {
+			t.Errorf("%s: Expire changed the status to %s", name, tc.a.Status)
+		}
+		if tc.ok {
+			if at, done := tc.a.FinishedAt(now); tc.a.Status != ApprovalExpired || tc.a.StatusAt(now) != ApprovalExpired || !done || !at.Equal(past) {
+				t.Errorf("%s: noted as %s, finished %v at %v", name, tc.a.Status, done, at)
+			}
+		}
+	}
+}
+
 func TestFeedbackTransitions(t *testing.T) {
 	for _, tc := range []struct {
 		from, to FeedbackStatus
