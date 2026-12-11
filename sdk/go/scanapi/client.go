@@ -43,6 +43,7 @@ type Client struct {
 	approver string
 	failOpen bool
 	insecure bool
+	session  Session
 	hc       *http.Client
 }
 
@@ -73,6 +74,13 @@ func WithHTTPClient(hc *http.Client) Option {
 	}
 }
 
+// WithSession sends the session headers of s (Session.Headers) on every
+// request: with s.Signer, a claim for s.Agent and s.ID signed for that
+// request, which the guard verifies with the key the agent's AgentPolicy
+// names in sessionKeys (ADR-0044). New refuses a session the guard would
+// refuse.
+func WithSession(s Session) Option { return func(c *Client) { c.session = s } }
+
 // WithInsecureHTTP allows http to a host that is not loopback. The API key
 // and the content then cross the network in clear text: use it only where
 // the network encrypts for you (a service mesh with mTLS).
@@ -100,6 +108,12 @@ func New(baseURL string, opts ...Option) (*Client, error) {
 		return nil, fmt.Errorf("scanapi: http is only allowed to loopback, use https for %s", u.Host)
 	default:
 		return nil, errors.New("scanapi: the base URL must be https (or http to loopback)")
+	}
+	if c.session.Signer != nil && c.session.ID == "" {
+		return nil, errors.New("scanapi: a session signer needs the session id")
+	}
+	if _, err := c.session.Headers(); err != nil {
+		return nil, err
 	}
 	c.base = strings.TrimRight(u.String(), "/")
 	c.hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -182,6 +196,13 @@ func (c *Client) do(ctx context.Context, in call, out any) error {
 	}
 	if c.approver != "" {
 		req.Header.Set(approverHeader, c.approver)
+	}
+	sh, err := c.session.Headers()
+	if err != nil {
+		return err // New checked the same session
+	}
+	for k, v := range sh {
+		req.Header[k] = v
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {

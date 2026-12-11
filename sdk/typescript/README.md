@@ -6,7 +6,16 @@ has no runtime dependency (Node 18+, Deno, Bun, browsers).
 - `src/generated.ts`: types and one method per operation, generated from
   [`api/openapi.yaml`](../../api/openapi.yaml) by `make sdk`. Do not edit.
 - `src/runtime.ts`: the transport. `src/index.ts`: the exports.
-- `test/client.test.mjs`: the client against a fake guard (`node:test`).
+- `src/session.ts`: session claims (ADR-0044, B234). `SessionSigner`
+  signs the claims the Python and Go SDKs sign, byte for byte, with Web
+  Crypto (`globalThis.crypto`, or `node:crypto`'s on Node 18), so `claim`
+  returns a promise. The client option `session: {agent, id,
+  parentSession, parentAgent, signer}` sends a fresh claim with every
+  request; `sessionHeaders` gives the headers for the agent's requests
+  through the gateway.
+- `test/client.test.mjs`: the client against a fake guard (`node:test`);
+  `test/session.test.mjs`: the signer against
+  `../testdata/session-claims.json`.
 
 ```ts
 import { CiguaClient, CiguaRefusedError, CiguaUnavailableError } from "@cigua/scan-api";

@@ -4,3 +4,17 @@
 // from api/openapi.yaml; runtime.ts is the transport.
 export * from "./generated.js";
 export { CiguaRefusedError, CiguaUnavailableError, type ClientOptions } from "./runtime.js";
+export {
+  checkSessionId,
+  type ClaimParent,
+  MAX_SESSION_CLAIM_TTL,
+  MAX_SESSION_ID_LEN,
+  MIN_SESSION_KEY_LEN,
+  PARENT_SESSION_HEADER,
+  SESSION_CLAIM_HEADER,
+  SESSION_CLAIM_TYPE,
+  SESSION_HEADER,
+  type SessionBinding,
+  sessionHeaders,
+  SessionSigner,
+} from "./session.js";

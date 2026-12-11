@@ -1,0 +1,26 @@
+{
+  "about": "Session claim vectors (ADR-0044) every SDK signer must produce. Each claim was built with openssl (header and payload are compact JSON with sorted keys and non-ASCII escaped as in Python's json.dumps, base64url without padding, HMAC-SHA256 over header.payload with key), not with an SDK. sdk/go/scanapi checks that the guard verifies every one.",
+  "key": "0123456789abcdef0123456789abcdef",
+  "key_id": "k1",
+  "ttl": 300,
+  "iat": 1796731200,
+  "agent": "spiffe://acme.dev/ns/support/sa/bot",
+  "vectors": [
+    {
+      "name": "a session",
+      "session": "task-42",
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidGFzay00MiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0.veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
+    },
+    {
+      "name": "a sub-agent's session (act and txn, B235)",
+      "session": "task-42",
+      "parent_session": "task-41",
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0.YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
+    },
+    {
+      "name": "a session with quotes, non-ASCII and a character outside the BMP",
+      "session": "t\u00e2che \"42\" & <\ud83d\ude00>",
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJleHAiOjE3OTY3MzE1MDAsImlhdCI6MTc5NjczMTIwMCwic2lkIjoidFx1MDBlMmNoZSBcIjQyXCIgJiA8XHVkODNkXHVkZTAwPiIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0.56BdkJmynVo_cjze5qzaZzT2U5hKTOKdMyhVFAm5lf8"
+    }
+  ]
+}
