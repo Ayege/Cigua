@@ -206,3 +206,43 @@ func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
 		t.Fatalf("a failed review keeps the last review's findings: %v, want %v", got, reviewed)
 	}
 }
+
+// B449: a report whose namespace has no finding left is emptied, so a fixed
+// weakness stops showing as fail. While the review has never succeeded, the
+// run cannot tell what is fixed, and clears nothing.
+func TestReportsWithoutFindingsAreCleared(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reviewErr error
+		want      int // results left in ai once the asset is gone
+	}{
+		{"no finding left", nil, 0},
+		{"the review never succeeded", errors.New("plugins file: unreadable"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assets := []domain.Asset{vllm}
+			l, c := postureLoop(t, &assets, nil)
+			if tc.reviewErr != nil {
+				l.Policies = &reviewer{err: tc.reviewErr}
+			}
+			ctx := context.Background()
+			_ = l.RunOnce(ctx)
+			if res := reportResults(t, c, "ai"); len(res) != 1 {
+				t.Fatalf("first run: %v", res)
+			}
+			assets = nil
+			_ = l.RunOnce(ctx)
+			if res := reportResults(t, c, "ai"); len(res) != tc.want {
+				t.Fatalf("results left: %v, want %d", res, tc.want)
+			}
+			if tc.want == 0 {
+				pr := &unstructured.Unstructured{}
+				pr.SetGroupVersionKind(prGVK)
+				_ = c.Get(ctx, types.NamespacedName{Namespace: "ai", Name: "cigua-ai-posture"}, pr)
+				if fail, _, _ := unstructured.NestedInt64(pr.Object, "summary", "fail"); fail != 0 {
+					t.Errorf("summary still counts %d failures", fail)
+				}
+			}
+		})
+	}
+}

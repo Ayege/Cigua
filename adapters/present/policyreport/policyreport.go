@@ -88,9 +88,14 @@ func Render(fs []domain.Finding, now time.Time) []map[string]any {
 		}
 		out = append(out, map[string]any{
 			"apiVersion": "wgpolicyk8s.io/v1alpha2", "kind": kind, "metadata": meta,
-			"summary": map[string]any{"pass": int64(0), "fail": int64(counts[ns]), "warn": int64(0), "error": int64(0), "skip": int64(0)},
-			"results": byNS[ns],
+			"summary": Summary(counts[ns]), "results": byNS[ns],
 		})
 	}
 	return out
+}
+
+// Summary is the summary of a report with fail results, every one a
+// failure (Render writes no other result).
+func Summary(fail int) map[string]any {
+	return map[string]any{"pass": int64(0), "fail": int64(fail), "warn": int64(0), "error": int64(0), "skip": int64(0)}
 }

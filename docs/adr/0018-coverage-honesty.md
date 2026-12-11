@@ -108,6 +108,13 @@ posture findings in the same PolicyReports (`cigua-ai-posture`):
   after it is fixed, never shorter. After an operator restart, a review
   that has not run yet contributes nothing. Test:
   `TestFailedPolicyReviewStillPublishesPosture`.
+- A report whose namespace has no finding left is emptied (no results, a
+  zero summary) at the end of the run, so a fixed weakness stops showing as
+  fail (B449). Emptied rather than deleted: the operator keeps no delete
+  right on reports, and the namespace still shows as checked. Until a
+  review has run since the operator started, a run cannot tell which
+  reports hold review findings and clears none. Test:
+  `TestReportsWithoutFindingsAreCleared`.
 
 Residual: the operator rates the plugins the guards are configured with,
 not the plugins that answer; a plugin that is down still counts until its
