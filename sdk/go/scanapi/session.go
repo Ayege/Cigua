@@ -54,7 +54,12 @@ const (
 	MaxSessionClaimActors = 4
 )
 
-var sessionKeyName = regexp.MustCompile(`^[A-Za-z0-9][-._A-Za-z0-9]*$`)
+// SessionKeyNamePattern is the form of a session key id: a file name in the
+// guard's -session-keys directory that is not a dot file, as the guard and
+// the AgentPolicy CRD take it, with at most 253 characters.
+const SessionKeyNamePattern = `^[A-Za-z0-9][-._A-Za-z0-9]*$`
+
+var sessionKeyName = regexp.MustCompile(SessionKeyNamePattern)
 
 // sessionKeySpace is the white space dropped around a key: ASCII only, as
 // the guard drops it from a key file and the Python and TypeScript SDKs from

@@ -129,11 +129,12 @@ func ancestors(keys []domain.ProvenanceKey) []scanapi.ClaimActor {
 }
 
 // TestSessionSignerLimitsAreTheGuards: the signer refuses what the guard
-// refuses, with the guard's own limits.
+// refuses, with the guard's own limits and key name pattern (B484).
 func TestSessionSignerLimitsAreTheGuards(t *testing.T) {
 	if scanapi.SessionClaimType != app.SessionClaimType || scanapi.MinSessionKeyLen != app.MinSessionKeyLen ||
 		scanapi.MaxSessionIDLen != domain.MaxSessionIDLen || scanapi.SessionClaimHeader != guard.SessionClaimHeader ||
-		scanapi.SessionHeader != guard.ClientSessionHeader || scanapi.ParentSessionHeader != guard.ClientParentHeader {
+		scanapi.SessionHeader != guard.ClientSessionHeader || scanapi.ParentSessionHeader != guard.ClientParentHeader ||
+		scanapi.SessionKeyNamePattern != domain.SessionKeyNamePattern {
 		t.Fatal("the SDK's claim constants differ from the guard's")
 	}
 	key := []byte("0123456789abcdef0123456789abcdef")
