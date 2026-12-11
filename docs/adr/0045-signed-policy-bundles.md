@@ -276,3 +276,40 @@ Considered: keeping the mark in the shared state backends (Kubernetes or
 JetStream, ADR-0027 and ADR-0041). It would cover a new pod too, but the
 guard can run with neither, and the operator already holds a mark for the
 chart's only bundle source. Not built; the file is the guard's own state.
+
+## Amendment 3 (2026-12-10): keyless plan, not built (B231)
+
+Checked again on 2026-12-10: policy bundles stay key-only, as decided on
+2026-12-07 (D6). Building keyless now would mean either sigstore-go v1.4.1,
+whose `go.mod` says `go 1.27.0` while Cigua's says `go 1.26.0` (raising it
+drops Go 1.26 builds, a compatibility decision under ADR-0038), or v1.3.0,
+an older release, and in both cases the 32 modules measured on 2026-12-07,
+which the maturity gate does not review, linked into the guard on the
+request path. Neither needs a
+live Fulcio or Rekor to test: sigstore-go's `pkg/testing/ca`
+`VirtualSigstore` is an in-memory Fulcio, Rekor and timestamp authority
+(read in the v1.3.0 module source, 2026-12-10). The plan, in order:
+
+1. The maturity gate reviews the guard binary's transitive modules
+   (`go list -deps ./cmd/cigua-guard`), not only direct requires, so the
+   modules sigstore-go brings are reviewed before it lands.
+2. Raise the go line to 1.27 under ADR-0038 and require the sigstore-go
+   release current then.
+3. `adapters/outbound/attest/sigstore`: an `attest.EnvelopeVerifier` that
+   verifies a Sigstore bundle (`bundle.sigstore.json` beside
+   `bundle.dsse`) against a pinned `trusted_root.json` and an exact
+   identity (`verify.WithCertificateIdentity`, issuer and subject, no
+   regular expression), requires a transparency-log entry, and returns the
+   same in-toto statement with signer `keyless <issuer> <subject>`.
+   `signed_at` stays the rollback time and must not be after the log's
+   integrated time.
+4. The trusted root is configuration, as in Flux: `guard.policyBundle.keyless`
+   names a ConfigMap with `trusted_root.json` and the identities. The guard
+   and the operator read it at start and on change; nothing fetches TUF
+   metadata, so no pod needs egress to the Sigstore CDN, and refreshing the
+   file when Sigstore rotates its keys is an operator task in the runbook.
+5. Tests: a VirtualSigstore fixture signs a bundle; a wrong identity, a
+   certificate from another CA, a missing log entry, a `signed_at` after
+   the integrated time and a tampered statement are refused; key-only
+   bundles still load.
+
