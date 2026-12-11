@@ -181,3 +181,20 @@ func TestParseProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedByDigest(t *testing.T) {
+	hex := strings.Repeat("a", 64)
+	for ref, want := range map[string]bool{
+		"ghcr.io/ayege/cigua@sha256:" + hex:        true,
+		"localhost:5000/cigua:1@sha256:" + hex:     true,
+		"ghcr.io/ayege/cigua:1":                    false,
+		"@sha256:" + hex:                           false,
+		"ghcr.io/ayege/cigua@sha256:abcd":          false,
+		"ghcr.io/ayege/cigua@sha256:" + hex + "\n": false,
+		"ghcr.io/ayege/cigua@sha512:" + hex:        false,
+	} {
+		if got := PinnedByDigest(ref); got != want {
+			t.Errorf("PinnedByDigest(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}

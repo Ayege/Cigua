@@ -18,3 +18,11 @@ func ValidDigest(d string) bool {
 	}
 	return true
 }
+
+// PinnedByDigest reports whether ref names an image or artifact by digest,
+// name@sha256:<64 lowercase hex> (a tag may precede the @), with no
+// whitespace.
+func PinnedByDigest(ref string) bool {
+	name, digest, ok := strings.Cut(ref, "@")
+	return ok && name != "" && ValidDigest(digest) && !strings.ContainsAny(ref, " \t\n")
+}

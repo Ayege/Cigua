@@ -89,7 +89,7 @@ const PropSources = "sources"
 var riskFlags = map[string]bool{
 	"secrets_in_config": true, "privileged": true, "executes_code": true,
 	"cluster_admin": true, "excessive_permissions": true, "public": true,
-	"malicious": true,
+	PropMalicious: true,
 }
 
 // mergeAsset folds src, a later report of dst's asset, into dst: a property
@@ -128,6 +128,20 @@ func mergeAsset(dst, src domain.Asset) domain.Asset {
 func AssetID(k domain.AssetKind, location string) string {
 	h := sha256.Sum256([]byte(string(k) + "|" + location))
 	return fmt.Sprintf("%s-%s", k, hex.EncodeToString(h[:6]))
+}
+
+// ObjectLocation is the location of a Kubernetes object in the inventory:
+// namespace/kind/name with the kind in lower case, or kind/name for a
+// cluster-scoped object; a model image a workload runs is an object of kind
+// model. The Kubernetes source, k8s-aibom BOMs and Kubescape reports all
+// locate an object so, which is what lets DiscoverAssets merge their assets
+// and FindingsOnAssets join findings to them (B272, B273).
+func ObjectLocation(namespace, kind, name string) string {
+	loc := strings.ToLower(kind) + "/" + name
+	if namespace != "" {
+		loc = namespace + "/" + loc
+	}
+	return loc
 }
 
 // AttrAssetID is the attribute a posture finding names its asset's id in.

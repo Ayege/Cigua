@@ -79,7 +79,7 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 			out = append(out, domain.Asset{Kind: domain.AssetDataset, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}})
 		case base == "skill.md":
 			dir := filepath.Dir(rel)
-			a := domain.Asset{Kind: domain.AssetSkill, Name: filepath.Base(dir), Location: dir, Properties: map[string]string{"trust": "unknown"}}
+			a := domain.Asset{Kind: domain.AssetSkill, Name: filepath.Base(dir), Location: dir, Properties: map[string]string{"trust": valUnknown}}
 			out = append(out, a)
 		case base == "agents.md" || base == "claude.md" || base == "gemini.md":
 			out = append(out, domain.Asset{Kind: domain.AssetAgentsMD, Name: d.Name(), Location: rel, Digest: fileSHA(p)})

@@ -14,17 +14,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Limits on one report, which is untrusted input (T257): the size of a
-// SARIF log cigua import sarif takes, and its number of results. A report
-// over either is refused rather than read in part. Variables so tests can
-// lower them.
+// Limits on one report, which is untrusted input (T257): those of every
+// importer, as for a SARIF log. Variables so tests can lower them.
 var (
-	maxReportBytes int64 = 128 << 20
-	maxFindings          = 100_000
+	maxReportBytes int64 = ports.MaxImportBytes
+	maxFindings          = ports.MaxImportFindings
 )
 
 // maxPaths bounds the paths and fixes one finding's message names.
@@ -177,9 +176,8 @@ func (c control) message(resourceID string) string {
 // resource reads a Kubescape resource id, <group>/<version>/<namespace>/
 // <kind>/<name> (no group for the core API, no namespace for a
 // cluster-scoped object; a scan of files puts more in front), into the
-// location Cigua's inventory gives the object: namespace/kind/name, the
-// kind in lower case, or kind/name for a cluster-scoped object. An id of
-// another shape is kept as the location.
+// location Cigua's inventory gives the object (app.ObjectLocation). An id
+// of another shape is kept as the location.
 func resource(id string) domain.Resource {
 	parts := strings.Split(id, "/")
 	n := len(parts)
@@ -187,9 +185,5 @@ func resource(id string) domain.Resource {
 		return domain.Resource{Location: id}
 	}
 	ns, kind, name := parts[n-3], parts[n-2], parts[n-1]
-	loc := strings.ToLower(kind) + "/" + name
-	if ns != "" {
-		loc = ns + "/" + loc
-	}
-	return domain.Resource{Kind: kind, Name: name, Location: loc}
+	return domain.Resource{Kind: kind, Name: name, Location: app.ObjectLocation(ns, kind, name)}
 }

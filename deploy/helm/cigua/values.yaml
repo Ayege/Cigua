@@ -302,8 +302,8 @@ worker:
     maxReplicas: 10
   # Scanner Jobs (B274, ADR-0046 amendment): with scannerJobs.enabled the
   # worker runs each scan request through worker.scanners, each scanner as a
-  # sandboxed Job in scannerJobs.namespace (empty: the release namespace,
-  # which must exist): non-root, read-only root filesystem, no capabilities,
+  # sandboxed Job in scannerJobs.namespace (an existing namespace; empty: the
+  # release namespace): non-root, read-only root filesystem, no capabilities,
   # no service account token (account cigua-scanner), the scanner's sandbox
   # limits, and its timeoutSeconds as the deadline. A target is an OCI
   # artifact pinned by digest (oci://name@sha256:..., mounted read-only as an

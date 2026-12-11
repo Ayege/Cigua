@@ -43,6 +43,9 @@ const DefaultScannerServiceAccount = "cigua-scanner"
 // targetMount is where a scanner Job sees an OCI artifact it scans.
 const targetMount = "/target"
 
+// scannerContainer names the scanner's container in a Job's pod.
+const scannerContainer = "scanner"
+
 // PodLogs reads a container's log: in a cluster, stdout and stderr as one
 // stream. It returns at most limit bytes.
 type PodLogs interface {
@@ -109,7 +112,7 @@ func NewJobScanners(c client.Client, logs PodLogs, namespace string, maxJobs int
 		switch {
 		case len(s.Command) > 0:
 			return nil, fmt.Errorf("scanner %s: a command cannot run as a Job; name an image", s.Name)
-		case !pinned(s.Image):
+		case !domain.PinnedByDigest(s.Image):
 			return nil, fmt.Errorf("scanner %s: image %q is not pinned by digest (want name@sha256:<64 hex>)", s.Name, s.Image)
 		case !jobName.MatchString(s.Name):
 			return nil, fmt.Errorf("scanner %s: the name names its Jobs: lowercase letters, digits and '-', at most 40 characters", s.Name)
@@ -127,12 +130,6 @@ func NewJobScanners(c client.Client, logs PodLogs, namespace string, maxJobs int
 // valid Job name and label value.
 var jobName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
-// pinned reports an image or artifact reference pinned by digest.
-func pinned(ref string) bool {
-	name, digest, ok := strings.Cut(ref, "@")
-	return ok && name != "" && domain.ValidDigest(digest) && !strings.ContainsAny(ref, " \t\n")
-}
-
 // Scanners implements ports.ScannerRunner.
 func (j *JobScanners) Scanners() []ports.ScannerRef { return j.refs }
 
@@ -148,13 +145,10 @@ func (j *JobScanners) Scan(ctx context.Context, name string, t ports.ScanTarget)
 	switch {
 	case endpoint && !strings.HasPrefix(t.Ref, "http://") && !strings.HasPrefix(t.Ref, "https://"):
 		return nil, fmt.Errorf("scanner %s: a scanner Job reads an oci:// artifact by digest or calls an http(s) endpoint, not %q", name, t.Ref)
-	case !endpoint && !pinned(artifact):
+	case !endpoint && !domain.PinnedByDigest(artifact):
 		return nil, fmt.Errorf("scanner %s: %q is not pinned by digest (want oci://name@sha256:<64 hex>)", name, t.Ref)
 	}
-	timeout := time.Duration(s.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 5 * time.Minute
-	}
+	timeout := scanTimeout(s)
 	select {
 	case j.slots <- struct{}{}:
 		defer func() { <-j.slots }()
@@ -257,7 +251,7 @@ func (j *JobScanners) job(s PluginSpec, t ports.ScanTarget, artifact string, end
 					SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: &yes, RunAsUser: &uid, RunAsGroup: &gid,
 						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}},
 					Containers: []corev1.Container{{
-						Name: "scanner", Image: s.Image, ImagePullPolicy: corev1.PullIfNotPresent, Env: env, VolumeMounts: mounts,
+						Name: scannerContainer, Image: s.Image, ImagePullPolicy: corev1.PullIfNotPresent, Env: env, VolumeMounts: mounts,
 						Resources: corev1.ResourceRequirements{Limits: limits},
 						SecurityContext: &corev1.SecurityContext{RunAsNonRoot: &yes, Privileged: &no, AllowPrivilegeEscalation: &no,
 							ReadOnlyRootFilesystem: &yes, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}},
@@ -311,7 +305,7 @@ func (j *JobScanners) output(ctx context.Context, job *batchv1.Job) ([]byte, err
 	if len(pods.Items) != 1 {
 		return nil, fmt.Errorf("job %s has %d pods, want 1", job.Name, len(pods.Items))
 	}
-	out, err := j.Logs.Logs(ctx, job.Namespace, pods.Items[0].Name, "scanner", maxScannerOutput+1)
+	out, err := j.Logs.Logs(ctx, job.Namespace, pods.Items[0].Name, scannerContainer, maxScannerOutput+1)
 	if err != nil {
 		return nil, fmt.Errorf("read log: %w", err)
 	}

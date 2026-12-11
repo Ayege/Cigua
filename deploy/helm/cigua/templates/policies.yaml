@@ -131,8 +131,9 @@ spec:
 ---
 # Worker: receives CloudEvents (Knative Trigger delivery) on 8080 and publishes
 # OCSF findings to K_SINK. Egress: DNS, HTTPS (registry name lists for
-# CG-CODE-004, artifacts to scan), scanner plugins and an in-namespace sink,
-# and the Knative broker. It never needs the guard, the store or the console.
+# CG-CODE-004, artifacts to scan), the Kubernetes API with scannerJobs,
+# scanner plugins and an in-namespace sink, and the Knative broker. It never
+# needs the guard, the store or the console.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -161,7 +162,7 @@ spec:
     {{- end }}
 {{- if .Values.worker.scannerJobs.enabled }}
 {{- $sj := .Values.worker.scannerJobs }}
-{{- $sns := $sj.namespace | default .Release.Namespace }}
+{{- $sns := include "cigua.scannerNamespace" . }}
 ---
 # Scanner pods parse hostile artifacts (SEC-02, B274): no ingress, no egress.
 apiVersion: networking.k8s.io/v1
