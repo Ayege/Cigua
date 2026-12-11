@@ -53,7 +53,7 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 		return nil, nil, errors.New("shared state: cache did not sync")
 	}
 	st := &kubestate.Store{Client: cl.GetClient(), Direct: cl.GetAPIReader(), Namespace: namespace}
-	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore()}, st, nil
+	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore(), Namespace: namespace}, st, nil
 }
 
 // collect removes grant objects that can never matter again every 10
