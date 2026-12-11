@@ -332,6 +332,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(body, &s) == nil { // body given as a JSON string
 		body = []byte(s)
 	}
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B460)
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
@@ -653,6 +654,7 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B460)
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
