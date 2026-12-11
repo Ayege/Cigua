@@ -3,8 +3,10 @@ package attest
 import (
 	"context"
 	"crypto/ecdsa"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
@@ -83,6 +85,64 @@ func TestModelSigning(t *testing.T) {
 	write("weights/model.safetensors", "backdoored")
 	if err := VerifyModel(dir, st); err == nil {
 		t.Fatal("modified weights verified")
+	}
+}
+
+// B399: a model that does not match its signature fails with the files that
+// differ from the signed resources, named and quoted: modified, added and
+// removed, at most maxNamed of each.
+func TestVerifyModelNamesTheFilesThatDiffer(t *testing.T) {
+	dir := t.TempDir()
+	write := func(n, c string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, n)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("config.json", `{"a":1}`)
+	write("weights/model.safetensors", "weights")
+	write("tokenizer.json", "{}")
+	st, err := ModelStatement(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("weights/model.safetensors", "backdoored")
+	write("extra\x1b[2J.py", "import os")
+	if err := os.Remove(filepath.Join(dir, "tokenizer.json")); err != nil {
+		t.Fatal(err)
+	}
+	err = VerifyModel(dir, st)
+	want := `model contents do not match the signature: modified "weights/model.safetensors"; added "extra\x1b[2J.py"; removed "tokenizer.json"`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v\nwant %s", err, want)
+	}
+
+	// Many changes: the first maxNamed of a kind, then how many more.
+	for i := range maxNamed + 2 {
+		write(fmt.Sprintf("shard-%02d.bin", i), "x")
+	}
+	if err := VerifyModel(dir, st); err == nil || !strings.Contains(err.Error(), `added "extra\x1b[2J.py", "shard-00.bin", `) ||
+		!strings.Contains(err.Error(), ` and 3 more;`) || strings.Contains(err.Error(), "shard-09") {
+		t.Fatalf("err = %v", err)
+	}
+
+	// The manifest digest decides: files that match the signed resources
+	// still fail against another digest, and a statement without resources
+	// in this form fails without names.
+	fresh, err := ModelStatement(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.Subjects[0].Digest = map[string]string{algSHA256: "00"}
+	if err := VerifyModel(dir, fresh); err == nil || !strings.HasSuffix(err.Error(), "every file matches its signed digest, but not the signed manifest digest") {
+		t.Fatalf("other manifest digest: %v", err)
+	}
+	delete(fresh.Predicate, "resources")
+	if err := VerifyModel(dir, fresh); err == nil || err.Error() != "model contents do not match the signature (files added, removed or modified)" {
+		t.Fatalf("no resources: %v", err)
 	}
 }
 

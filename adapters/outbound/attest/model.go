@@ -3,12 +3,14 @@ package attest
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -78,7 +80,9 @@ func ModelStatement(path string, ignore []string) (domain.Statement, error) {
 	}, nil
 }
 
-// VerifyModel recomputes the manifest of path and compares it with a verified statement.
+// VerifyModel recomputes the manifest of path and compares it with a
+// verified statement. The manifest digest decides; on a mismatch the error
+// names the files that differ from the statement's signed resources (B399).
 func VerifyModel(path string, st domain.Statement) error {
 	if st.PredicateType != domain.PredicateModelSigning {
 		return fmt.Errorf("statement is %s, not a model signature", st.PredicateType)
@@ -98,9 +102,79 @@ func VerifyModel(path string, st domain.Statement) error {
 		return err
 	}
 	if len(st.Subjects) == 0 || cur.Subjects[0].Digest[algSHA256] != st.Subjects[0].Digest[algSHA256] {
-		return fmt.Errorf("model contents do not match the signature (files added, removed or modified)")
+		return mismatch(resourceDigests(st.Predicate), resourceDigests(cur.Predicate))
 	}
 	return nil
+}
+
+// maxNamed bounds the files of each kind a mismatch names.
+const maxNamed = 8
+
+// resourceDigests maps each resource of a model-signing predicate to its
+// SHA-256, or returns nil when the predicate has no resource list or a
+// resource is not a name with a SHA-256 digest.
+func resourceDigests(pred map[string]any) map[string]string {
+	rs, ok := pred["resources"].([]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]string, len(rs))
+	for _, r := range rs {
+		m, _ := r.(map[string]any)
+		name, _ := m["name"].(string)
+		d, _ := m["digest"].(string)
+		if name == "" || d == "" || m["algorithm"] != algSHA256 {
+			return nil
+		}
+		out[name] = d
+	}
+	return out
+}
+
+// mismatch is the error for a model whose files (disk) do not match the
+// signed resources: the files modified, added and removed, sorted and
+// quoted, so a name cannot pass a control character to the terminal.
+func mismatch(signed, disk map[string]string) error {
+	const msg = "model contents do not match the signature"
+	if signed == nil {
+		return errors.New(msg + " (files added, removed or modified)")
+	}
+	var modified, added, removed []string
+	for name, d := range disk {
+		if s, ok := signed[name]; !ok {
+			added = append(added, name)
+		} else if s != d {
+			modified = append(modified, name)
+		}
+	}
+	for name := range signed {
+		if _, ok := disk[name]; !ok {
+			removed = append(removed, name)
+		}
+	}
+	var parts []string
+	for _, k := range []struct {
+		verb  string
+		names []string
+	}{{"modified", modified}, {"added", added}, {"removed", removed}} {
+		if len(k.names) == 0 {
+			continue
+		}
+		sort.Strings(k.names)
+		quoted := make([]string, 0, maxNamed)
+		for _, n := range k.names[:min(len(k.names), maxNamed)] {
+			quoted = append(quoted, strconv.Quote(n))
+		}
+		part := k.verb + " " + strings.Join(quoted, ", ")
+		if more := len(k.names) - maxNamed; more > 0 {
+			part += fmt.Sprintf(" and %d more", more)
+		}
+		parts = append(parts, part)
+	}
+	if len(parts) == 0 {
+		return errors.New(msg + ": every file matches its signed digest, but not the signed manifest digest")
+	}
+	return errors.New(msg + ": " + strings.Join(parts, "; "))
 }
 
 func fileDigest(p string) (string, error) {

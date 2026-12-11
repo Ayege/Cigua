@@ -170,11 +170,12 @@ sed -i.bak 's/"num_labels": 2/"num_labels": 3/' $M/model/config.json && rm $M/mo
 You should see:
 
 ```text
-FAIL /tmp/cigua-model/model: model contents do not match the signature (files added, removed or modified) (CG-SC-003)
+FAIL /tmp/cigua-model/model: model contents do not match the signature: modified "config.json" (CG-SC-003)
 exit 1
 ```
 
-Put the original back, and the model verifies again:
+The message names each file that differs from the signed resources, quoted,
+up to eight of each kind. Put the original back, and the model verifies again:
 
 ```sh
 cp $M/config.json.orig $M/model/config.json
@@ -197,7 +198,7 @@ rm $M/model/extra.pkl
 ```
 
 ```text
-FAIL /tmp/cigua-model/model: model contents do not match the signature (files added, removed or modified) (CG-SC-003)
+FAIL /tmp/cigua-model/model: model contents do not match the signature: added "extra.pkl" (CG-SC-003)
 ```
 
 Now move a file out of the directory, check, and move it back:
@@ -209,12 +210,13 @@ mv $M/tokenizer.json $M/model/tokenizer.json
 ```
 
 ```text
-FAIL /tmp/cigua-model/model: model contents do not match the signature (files added, removed or modified) (CG-SC-003)
+FAIL /tmp/cigua-model/model: model contents do not match the signature: removed "tokenizer.json" (CG-SC-003)
 ```
 
-The message does not name the file. To find it, sign the model you have
-into a scratch file and compare its decoded resources with the trusted
-signature's, as in step 4.
+The names come from the signature's resources, which the signature covers,
+so they are read only after the signature verified. The manifest digest
+still decides: a file list that matches but a digest that does not fails
+too.
 
 ## 8. Re-sign with another key
 
@@ -392,7 +394,7 @@ rm -rf /tmp/cigua-model
 | Symptom | Fix |
 |---|---|
 | `no signature verified against a trusted key` | The signature was made with a key you did not pass, or the payload was edited. Check that `--key` names the public half of the key that signed |
-| `model contents do not match the signature` | A file was changed, added or removed since signing. Compare the decoded resources (step 4) with a fresh manifest of what is on disk |
+| `model contents do not match the signature: modified ...` (or `added`, `removed`) | The files named were changed, added or removed since signing. Restore them, or re-sign if the change is yours |
 | `symlink ... is not allowed in a signed model` | Replace the link with the file it points to, or move it out of the model directory |
 | `open .../model.sig.json: no such file or directory` | The signature is not next to the model. Pass it with `--signature FILE` |
 | `--signature is required for a registry reference` | A registry model has no local signature path. Give the signature file explicitly |
