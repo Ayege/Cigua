@@ -253,6 +253,32 @@ func TestPlaybookKeepsAQuarantineInForce(t *testing.T) {
 	}
 }
 
+// staleList is a shared quarantine store whose list has not caught up yet
+// (a cache-backed client): an entry stored a moment ago is not listed.
+type staleList struct{ *sharedQuarantines }
+
+func (staleList) List(context.Context) ([]domain.Quarantine, error) { return nil, nil }
+
+// B501: a quarantine a person set after the playbook's check, which the
+// playbook cannot see yet, is never replaced: the playbook's write is
+// create-only, and the run says the agent was already quarantined.
+func TestPlaybookNeverReplacesAQuarantineSetMeanwhile(t *testing.T) {
+	r := newPlaybookRig(probing(true))
+	st := &sharedQuarantines{}
+	r.q.Store = staleList{st}
+	if err := st.Put(context.Background(), domain.Quarantine{Agent: pbAgent, By: "alice", Reason: "hijacked", Source: "api"}); err != nil {
+		t.Fatal(err)
+	}
+	r.observe(pbAgent, domain.DetectionProbing)
+	if q := st.entries[pbAgent]; q.By != "alice" || q.Reason != "hijacked" || !q.Until.IsZero() {
+		t.Fatalf("stored quarantine = %+v, want alice's, with no end", q)
+	}
+	e := r.event(domain.KindPlaybookRun)
+	if !strings.Contains(strings.Join(e.Reasons, " "), "already quarantined") || r.runs["failed"] != 1 {
+		t.Fatalf("playbook_run = %+v, outcomes %v", e, r.runs)
+	}
+}
+
 // No unaudited automatic change: when the audit log refuses the record,
 // the playbook neither quarantines nor opens a ticket, and says so.
 func TestPlaybookUnauditedActionIsNotTaken(t *testing.T) {

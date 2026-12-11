@@ -344,6 +344,20 @@ func (s *Store) approvals(ctx context.Context, r client.Reader, keep func(domain
 // with kubectl and lifted by deleting it. Put is an upsert: an entry that
 // exists (live or expired) takes the new reason, actor, time and expiry.
 func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
+	return s.putQuarantine(ctx, q, func(*v1alpha1.AgentQuarantine) bool { return true })
+}
+
+// CreateQuarantine is ports.QuarantineStore.Create (via QuarantineStore()):
+// Put, unless the entry Put wrote for the agent is live at q.Since, which
+// stays as it is (ports.ErrExists, B501). An expired one is replaced at the
+// resourceVersion read, so an entry renewed meanwhile is never overwritten.
+func (s *Store) CreateQuarantine(ctx context.Context, q domain.Quarantine) error {
+	return s.putQuarantine(ctx, q, func(cur *v1alpha1.AgentQuarantine) bool { return expired(cur, q.Since) })
+}
+
+// putQuarantine creates the entry of q.Agent, or updates the one that
+// exists when replace allows it: ports.ErrExists when it does not.
+func (s *Store) putQuarantine(ctx context.Context, q domain.Quarantine, replace func(*v1alpha1.AgentQuarantine) bool) error {
 	key := client.ObjectKey{Namespace: s.Namespace, Name: name("q", q.Agent)}
 	spec := v1alpha1.AgentQuarantineSpec{Agent: q.Agent, Reason: q.Reason}
 	if !q.Until.IsZero() {
@@ -366,6 +380,9 @@ func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
 				continue // lifted meanwhile: create it again
 			}
 			return err
+		}
+		if !replace(&cur) {
+			return fmt.Errorf("%w: quarantine %s", ports.ErrExists, key.Name)
 		}
 		cur.Spec = spec
 		if cur.Annotations == nil {
@@ -509,13 +526,16 @@ func (s *Store) ListQuarantines(ctx context.Context) ([]domain.Quarantine, error
 	return out, nil
 }
 
-// QuarantineStore adapts Store to ports.QuarantineStore (its List name
-// collides with the approval List).
+// QuarantineStore adapts Store to ports.QuarantineStore (its List and
+// Create names collide with the approval ones).
 func (s *Store) QuarantineStore() ports.QuarantineStore { return quarantines{s} }
 
 type quarantines struct{ s *Store }
 
 func (q quarantines) Put(ctx context.Context, e domain.Quarantine) error { return q.s.Put(ctx, e) }
+func (q quarantines) Create(ctx context.Context, e domain.Quarantine) error {
+	return q.s.CreateQuarantine(ctx, e)
+}
 func (q quarantines) Delete(ctx context.Context, agent string) (bool, error) {
 	return q.s.Delete(ctx, agent)
 }

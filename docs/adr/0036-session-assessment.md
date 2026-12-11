@@ -213,6 +213,14 @@ namespaces, same per-object checks, B194); `app.Playbooks` runs them.
    once with `DELETE /v1/quarantine`), and a playbook never replaces a
    quarantine in force, so a person's indefinite quarantine is never
    shortened. A longer or broader action stays a person's decision.
+   Since 2026-12-11 (B501) the write is create-only too
+   (`Quarantines.AddNew`, `QuarantineStore.Create`): a quarantine a
+   person set after the playbook's check, which a cache-backed list may
+   not show yet, is kept as it is and the run fails with "already
+   quarantined"; only an expired entry is replaced, at the
+   resourceVersion read. Tests: `TestPlaybookNeverReplacesAQuarantineSetMeanwhile`,
+   `TestAddNewNeverReplacesALiveQuarantine`,
+   `TestQuarantineCreateKeepsALiveEntry`.
 4. **Audited before it acts.** Each action is written to the audit log
    first (`agent.quarantine` and `playbook.ticket`, actor
    `playbook <name>`), as the Scan API does for a manual quarantine; an

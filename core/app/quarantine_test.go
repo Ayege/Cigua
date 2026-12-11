@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
@@ -105,11 +106,26 @@ type sharedQuarantines struct {
 func (s *sharedQuarantines) Put(_ context.Context, q domain.Quarantine) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.keep(q)
+	return nil
+}
+
+func (s *sharedQuarantines) Create(_ context.Context, q domain.Quarantine) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, ok := s.entries[q.Agent]; ok && live(cur, q.Since) {
+		return ports.ErrExists
+	}
+	s.keep(q)
+	return nil
+}
+
+// keep stores q; the caller holds s.mu.
+func (s *sharedQuarantines) keep(q domain.Quarantine) {
 	if s.entries == nil {
 		s.entries = map[string]domain.Quarantine{}
 	}
 	s.entries[q.Agent] = q
-	return nil
 }
 
 func (s *sharedQuarantines) Delete(_ context.Context, agent string) (bool, error) {
@@ -602,5 +618,33 @@ func TestStoredQuarantineLift(t *testing.T) {
 	}
 	if n := releases(sink.events, agent); n != 1 {
 		t.Fatalf("want one release, got %d: %+v", n, sink.events)
+	}
+}
+
+// B501: AddNew never replaces a live runtime quarantine, in memory or in a
+// shared store; an expired one is replaced.
+func TestAddNewNeverReplacesALiveQuarantine(t *testing.T) {
+	for name, store := range map[string]ports.QuarantineStore{"memory": nil, "shared store": &sharedQuarantines{}} {
+		t.Run(name, func(t *testing.T) {
+			clk := &fakes.Clock{T: t0}
+			q := &Quarantines{Clock: clk, Store: store}
+			agent := "spiffe://a/b"
+			if _, err := q.Add(domain.Quarantine{Agent: agent, By: "alice", Reason: "hijacked", Until: t0.Add(time.Minute)}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := q.AddNew(domain.Quarantine{Agent: agent, By: "playbook p", Reason: "fired"}); !errors.Is(err, ErrAlreadyQuarantined) {
+				t.Fatalf("AddNew over a live quarantine: %v", err)
+			}
+			if got, _ := q.Get(agent); got.By != "alice" {
+				t.Fatalf("quarantine = %+v, want alice's", got)
+			}
+			clk.T = t0.Add(2 * time.Minute)
+			if _, err := q.AddNew(domain.Quarantine{Agent: agent, By: "playbook p", Reason: "fired"}); err != nil {
+				t.Fatalf("AddNew after expiry: %v", err)
+			}
+			if got, ok := q.Get(agent); !ok || got.By != "playbook p" {
+				t.Fatalf("quarantine = %+v %v, want the playbook's", got, ok)
+			}
+		})
 	}
 }

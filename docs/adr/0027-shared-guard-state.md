@@ -92,6 +92,10 @@ take a minute or more. That misses the 5-second target.
 
 - Quarantining an agent again replaces its stored `AgentQuarantine`
   (`Put` is an upsert), so the Role needs `update` on quarantines too.
+  A response playbook writes with `Create` instead (2026-12-11, B501):
+  it creates the object, or replaces it only when it has expired, at the
+  `resourceVersion` read, and leaves a live one as it is
+  (`ports.ErrExists`), so it never replaces a quarantine a person set.
 - An expired runtime quarantine is removed by `QuarantineStore.Expire`, a
   delete with a `resourceVersion` precondition: one replica wins, a renewed
   quarantine is not lifted, and the release is recorded once. A background

@@ -374,7 +374,14 @@ var ErrConflict = domain.Refusal(domain.ErrConflict, "conflict: the record chang
 // QuarantineStore shares runtime quarantines (kill switch) across guard
 // replicas.
 type QuarantineStore interface {
+	// Put stores the runtime quarantine of q.Agent, replacing one that
+	// exists, live or expired.
 	Put(ctx context.Context, q domain.Quarantine) error
+	// Create is Put, but leaves a runtime quarantine that is live at
+	// q.Since as it is and returns ErrExists; an expired one is replaced.
+	// An automatic action uses it, so it never replaces a quarantine a
+	// person set meanwhile (B501).
+	Create(ctx context.Context, q domain.Quarantine) error
 	// Delete lifts a runtime quarantine; false when there was none.
 	Delete(ctx context.Context, agent string) (bool, error)
 	// Expire ends the quarantines of agent that are expired at now: the
