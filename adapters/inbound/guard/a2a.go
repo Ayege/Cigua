@@ -18,8 +18,7 @@ const IDA2ABinding = "CG-AG-005"
 // read 2026-12-07) and 0.3.0 (§7, read 2026-12-08), whose
 // "tasks/pushNotificationConfig/" methods a2aPushConfig names. MCP
 // 2025-11-25 also defines tasks/get and tasks/cancel (with tasks/result and
-// tasks/list, which A2A 0.3 does not), so those two read as A2A unless the
-// route is configured for MCP only (B60).
+// tasks/list, which A2A 0.3 does not): isA2AMessage tells those two apart.
 var a2aMethods = map[string]bool{
 	"SendMessage": true, "SendStreamingMessage": true, "GetTask": true, "ListTasks": true, "CancelTask": true,
 	"SubscribeToTask": true, "CreateTaskPushNotificationConfig": true, "GetTaskPushNotificationConfig": true,
@@ -34,6 +33,46 @@ const a2aPushConfig = "tasks/pushNotificationConfig/"
 // isA2AMethod reports a method of A2A 0.3 or 1.0.
 func isA2AMethod(method string) bool {
 	return a2aMethods[method] || strings.HasPrefix(method, a2aPushConfig)
+}
+
+// sharedTaskMethods are the A2A 0.3 methods MCP 2025-11-25 defines too.
+var sharedTaskMethods = map[string]bool{"tasks/get": true, "tasks/cancel": true}
+
+// isA2AMessage reports a JSON-RPC message of A2A by its method. tasks/get
+// and tasks/cancel are told apart by the task id their params name: A2A
+// 0.3 reads id, MCP taskId (B364). One that names only MCP's is MCP's;
+// any other is A2A's, and readRequest refuses one that names both where
+// the route does not say which protocol it carries.
+func isA2AMessage(m map[string]any) bool {
+	method, _ := str(m["method"])
+	switch {
+	case !isA2AMethod(method):
+		return false
+	case !sharedTaskMethods[method]:
+		return true
+	}
+	a2a, mcp := taskIDs(obj(m["params"]))
+	return a2a || !mcp
+}
+
+// taskIDs reports whether params name A2A 0.3's task id (id) and MCP's
+// (taskId, or task_id, which the MCP Python SDK takes too), in any case,
+// as Go's encoding/json matches member names (hasMember).
+func taskIDs(params map[string]any) (a2a, mcp bool) {
+	return hasMember(params, "id"), hasMember(params, "taskId") || hasMember(params, "task_id")
+}
+
+// ambiguousTask reports a tasks/get or tasks/cancel message in doc that
+// names both task ids: an MCP server reads one and an A2A server the
+// other, so only the route can say which the guard should read (B364).
+func ambiguousTask(doc any) bool {
+	for _, m := range rpcClaims(doc) {
+		method, _ := str(m["method"])
+		if a2a, mcp := taskIDs(obj(m["params"])); sharedTaskMethods[method] && a2a && mcp {
+			return true
+		}
+	}
+	return false
 }
 
 // a2aTaskIDMethods take the task id as params.id: GetTask, CancelTask and
