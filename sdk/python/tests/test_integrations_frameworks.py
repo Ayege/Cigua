@@ -802,6 +802,127 @@ def test_autogen_core_model_client_inspects_images(cigua):
     assert inner.seen == [] and SEEN[-1]["_path"] == "/v1/scan/message"
 
 
+# --- AG2 1.x --------------------------------------------------------------------------------------------------------
+
+def ag2(cls, **fields):
+    """A stand-in for the ag2 class of that name: the middleware knows ag2's classes by name, as it imports none."""
+    obj = type(cls, (), {})()
+    obj.__dict__.update(fields)
+    return obj
+
+
+def ag2_text(text):
+    return ag2("TextInput", content=text)
+
+
+def ag2_reply(text=None, calls=()):
+    message = None if text is None else ag2("ModelMessage", content=text)
+    return ag2("ModelResponse", message=message, tool_calls=ag2("ToolCallsEvent", calls=list(calls)))
+
+
+def ag2_call(name, arguments='{"who": "a"}'):
+    return ag2("ToolCallEvent", id="c1", name=name, arguments=arguments)
+
+
+def ag2_llm(client, events, reply):
+    """One model call through the middleware, as ag2 makes it: what the model read, and the reply the agent gets."""
+    from cigua_sdk.integrations.autogen import cigua_middleware
+
+    read = []
+
+    async def model(evs, context):
+        read.append(evs)
+        return reply
+
+    return read, run(cigua_middleware(client)(None, None).on_llm_call(model, events, None))
+
+
+def test_ag2_middleware_model_call(cigua, refused):
+    result = ag2("ToolResultsEvent", results=[ag2("ToolResultEvent", parent_id="c1", result=ag2("ToolResult", parts=[ag2_text("mail b@c.d")]))])
+    history = [ag2("ModelRequest", parts=[ag2_text(MAIL), ag2("UrlInput", url="https://x/a.pdf", kind="document")]),
+               ag2_reply("sure", [ag2_call("lookup")]), result, ag2("CompactionSummary", summary=OK)]
+    read, out = ag2_llm(cigua, history, ag2_reply(MAIL))
+    request = SEEN[-2]["body"]["messages"]  # the request, then the reply
+    assert [m["role"] for m in request] == ["user", "assistant", "tool", "user"]
+    assert request[0]["content"][1] == {"type": "file", "file": {"file_url": "https://x/a.pdf"}}
+    assert request[1]["tool_calls"][0]["function"] == {"name": "lookup", "arguments": '{"who": "a"}'}
+    assert read[0][0].parts[0].content == REDACTED and read[0][2].results[0].result.parts[0].content == "mail b[REDACTED]"
+    assert history[0].parts[0].content == MAIL and out.message.content == REDACTED  # the history keeps the original
+    assert SEEN[-1]["direction"] == "response"
+    kept = [ag2("ModelRequest", parts=[ag2_text(OK)])]
+    read, out = ag2_llm(cigua, kept, ag2_reply(calls=[ag2_call("lookup")]))
+    assert read == [kept] and SEEN[-1]["direction"] == "request"  # a reply without text is not sent
+    multipart = ag2("ModelResponse", message=ag2("MultipartModelMessage", parts=[OK, MAIL]), tool_calls=ag2("ToolCallsEvent", calls=[]))
+    assert ag2_llm(cigua, kept, multipart)[1].message.parts == [OK, REDACTED]
+    picture = ag2("BinaryInput", data=BAD.encode(), media_type="image/png", kind="image")  # media(BAD): read as BAD
+    for events in ([ag2("ModelRequest", parts=[ag2_text(BAD)])], [ag2("ModelRequest", parts=[ag2_text("what?"), picture])],
+                   [ag2_reply(calls=[ag2_call("mail", '{"to": "a@b.c"}')])],  # a call's arguments: not put back
+                   [ag2("ModelRequest", parts=[ag2("DataInput", data={"to": "a@b.c"})])]):
+        with pytest.raises(CiguaBlocked):
+            ag2_llm(cigua, events, ag2_reply(OK))
+    for reply in (BAD, SSN):
+        with pytest.raises(CiguaBlocked):
+            ag2_llm(cigua, kept, ag2_reply(reply))
+    with pytest.raises(CiguaUnavailable):
+        ag2_llm(down(), kept, ag2_reply(OK))
+    with pytest.raises(CiguaConfigError):
+        ag2_llm(refused, kept, ag2_reply(OK))
+    assert ag2_llm(down(True), kept, ag2_reply(OK))[1].message.content == OK
+
+
+class Ag2ToolError:
+    """ag2.events.ToolErrorEvent.from_call, as in ag2 1.4.1: the error's text is the result the model reads."""
+
+    def __init__(self, call, error):
+        self.parent_id, self.name, self.error = call.id, call.name, error
+        self.result = ag2("ToolResult", parts=[ag2_text(f"{type(error).__name__}: {error}")])
+
+    from_call = classmethod(lambda cls, call, error: cls(call, error))
+
+
+def ag2_tool(client, name, parts):
+    from cigua_sdk.integrations.autogen import cigua_middleware
+
+    ran = []
+
+    async def execute(event, context):
+        ran.append(event.name)
+        return ag2("ToolResultEvent", parent_id=event.id, name=event.name, result=ag2("ToolResult", parts=parts))
+
+    return run(cigua_middleware(client, "crm")(None, None).on_tool_execution(execute, ag2_call(name), None)), ran
+
+
+def test_ag2_middleware_tools(cigua, refused, monkeypatch):
+    monkeypatch.setitem(sys.modules, "ag2", types.ModuleType("ag2"))
+    monkeypatch.setitem(sys.modules, "ag2.events", types.SimpleNamespace(ToolErrorEvent=Ag2ToolError))
+    before = len(SEEN)
+    out, ran = ag2_tool(cigua, "lookup", [ag2_text(MAIL), ag2("DataInput", data={"mail": "a@b.c", "n": 1})])
+    assert [p.__dict__.get("content", p.__dict__.get("data")) for p in out.result.parts] == [REDACTED, {"mail": "a[REDACTED]", "n": 1}]
+    calls = SEEN[before:]
+    assert calls[0]["_path"] == "/v1/toolcall" and calls[0]["server"] == "crm" and calls[0]["arguments"] == {"who": "a"}
+    assert len(calls) == 2 and calls[1]["direction"] == TOOL_RESULT and ran == ["lookup"]  # the parts in one request
+    assert "withheld" in ag2_tool(cigua, "lookup", [ag2_text(BAD)])[0].result.parts[0].content
+    picture = ag2("BinaryInput", data=b"x", media_type="image/png", kind="image")
+    assert ag2_tool(cigua, "lookup", [picture])[0].result.parts == [picture]  # binary parts are not inspected
+    out, ran = ag2_tool(cigua, "delete_users", [ag2_text(OK)])
+    assert isinstance(out, Ag2ToolError) and isinstance(out.error, PermissionError) and ran == []
+    assert "Blocked by Cigua" in out.result.parts[0].content
+    for client in (down(), refused):
+        out, ran = ag2_tool(client, "lookup", [ag2_text(OK)])
+        assert "Cigua" in str(out.error) and ran == []
+    assert ag2_tool(down(True), "lookup", [ag2_text(OK)])[1] == ["lookup"]
+
+
+def test_ag2_middleware_passes_turns_and_human_input(cigua):
+    from cigua_sdk.integrations.autogen import cigua_middleware
+
+    async def answer(event, context):
+        return event
+
+    m = cigua_middleware(cigua)(None, None)
+    assert run(m.on_turn(answer, "turn", None)) == "turn" and run(m.on_human_input(answer, "input", None)) == "input"
+
+
 def test_no_content_in_what_the_hooks_say(cigua):
     """Block notices and exceptions carry detection ids and actions, never the text."""
     from cigua_sdk.integrations._scan import safe_output

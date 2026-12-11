@@ -12,7 +12,9 @@
 #   - LangChain, LlamaIndex, autogen-core, Google ADK, CrewAI and Semantic
 #     Kernel: their own message classes converted to provider requests, media
 #     and all, a LlamaIndex block given by its local path, a Semantic Kernel
-#     rendered chat prompt (B116).
+#     rendered chat prompt (B116);
+#   - ag2 (AG2 1.x): a real Agent with the middleware, a scripted model and
+#     real tools (B33).
 #
 # Nothing leaves the machine but the package downloads; the guard is the
 # tests' fake guard. Needs uv.
@@ -40,6 +42,7 @@ run litellm test_litellm.py --with litellm==1.112.3
 run langchain test_frameworks.py --with langchain-core==1.9.2
 run llamaindex test_frameworks.py --with llama-index-core==0.14.26
 run autogen test_frameworks.py --with autogen-core==0.7.5 --with pillow==12.0.0
+run ag2 test_frameworks.py --with ag2==1.4.1
 run google_adk test_frameworks.py --with google-adk==2.16.0
 run crewai test_frameworks.py --with crewai==1.15.49
 run semantic_kernel test_frameworks.py --prerelease=allow --with semantic-kernel==1.47.0
