@@ -204,7 +204,8 @@ func keyProps(a domain.Asset) string {
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "posture")
 	format := fs.String("format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
-	failOn := fs.String("fail-on", "", "exit 1 when a posture finding is at or above this `SEVERITY`: info|low|medium|high|critical")
+	var g gate
+	g.register(fs, "a posture finding")
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
@@ -214,13 +215,9 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	var failAt domain.Severity
-	if *failOn != "" {
-		var err error
-		if failAt, err = domain.ParseSeverity(*failOn); err != nil {
-			fmt.Fprintln(env.Err, err)
-			return 2
-		}
+	if err := g.parse(); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
 	}
 	rep, err := discover(ctx, f)
 	if err != nil {
@@ -260,7 +257,7 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		fmt.Fprintln(env.Out, "PolicyReports written to", *reportOut)
 	}
-	if *failOn != "" && domain.MaxSeverity(findings) >= failAt {
+	if g.fails(findings) {
 		return 1
 	}
 	return 0

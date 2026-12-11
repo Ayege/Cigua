@@ -361,6 +361,39 @@ no Python and no pickle scanner). Its `image` parameter has no default: give
 the worker release image by digest
 ([actions](https://github.com/Ayege/Cigua/tree/main/actions#other-ci-systems-adr-0037)).
 
+## Other scanners' findings (SARIF import)
+
+`cigua import sarif` reads the SARIF 2.1.0 logs other tools write (code,
+secret, dependency and IaC scanners, or Cigua itself) into Cigua findings,
+so they can be gated, shown as a table or sent on as OCSF beside Cigua's own
+(Phase 13, ADR-0002 amendment, B282):
+
+```sh
+cigua import sarif semgrep.sarif bandit.sarif                # table
+cigua import sarif --format ocsf -o findings.jsonl tool.sarif
+cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or above
+```
+
+- **Detection id**: the first catalog id among the rule id and the tags
+  of the rule and the result (a rule tagged `CG-SC-001`, or Cigua's own
+  SARIF, keeps its id). Any other result is `CG-EXT-001` (Finding imported
+  from another tool), with the tool's rule id in the `rule_id` attribute.
+- **Source**: always `import/sarif/<tool>` (the tool is the run's driver
+  name), whatever the log says, so an imported finding is never taken for
+  one of Cigua's detectors.
+- **Severity**: Cigua's own `severity` property, else GitHub's
+  `security-severity` (critical from 9.0, high from 7.0, medium from 4.0,
+  low above 0), else the level: `error` high, `warning` (the default)
+  medium, `note` low, `none` info.
+- **Left out**: results that report no problem: `kind` pass,
+  notApplicable or informational; every suppression accepted (one without
+  a status counts as accepted); `baselineState` absent.
+- **Limits**: SARIF 2.1.0 only, at most 128 MiB and 100,000 results a log.
+  A larger log, another version or data after the document is refused, not
+  read in part (T248). Texts are capped as every record is.
+
+The import writes findings out only; it does not store or publish them.
+
 ## Cloud guardrail APIs (optional, Tier D)
 
 `plugins/cloud-guardrails` asks AWS Bedrock Guardrails, Azure AI Content

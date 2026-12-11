@@ -44,6 +44,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua feedback review`](#cigua-feedback-review) | accept or reject a pending case after reading it: cigua feedback review ID --accept\|--reject --reason ... |
 | [`cigua findings`](#cigua-findings) | search stored findings (local store or a guard/worker API): cigua findings 'severity&gt;=high since:24h' |
 | [`cigua guard`](#cigua-guard) | local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream |
+| [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps) |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
 | [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
 | [`cigua inventory`](#cigua-inventory) | discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM |
@@ -604,6 +605,16 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | `-retain-blocked-prompts string` |  | append blocked prompts to this red-team regression probe file (opt-in) |
 | `-session-keys string` |  | directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
 | `-upstream string` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
+
+## cigua import sarif
+
+read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps)
+
+| Flag | Default | Description |
+|---|---|---|
+| `-fail-on SEVERITY` |  | exit 1 when an imported finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
+| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
+| `-o string` |  | write findings to this file instead of stdout |
 
 ## cigua intel list
 

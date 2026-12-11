@@ -87,3 +87,8 @@ detections:
   - {id: CG-MT-001, title: "Multi-turn escalation (suspicious turns with rising scores)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], atlas: [AML.T0054], directions: [PROMPT, RESPONSE]}
   - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
   - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136], directions: [RESPONSE, TOOL_CALL]}
+  # --- Imported findings (Phase 13, B282) -----------------------------------
+  # A finding another tool wrote (`cigua import sarif`) whose rule id and tags
+  # name no detection above (app.DetectionImported); the tool's rule id is in
+  # its rule_id attribute and its source is import/<format>/<tool>.
+  - {id: CG-EXT-001, title: Finding imported from another tool, category: supply_chain, severity: medium, ocsf_class: 2002}

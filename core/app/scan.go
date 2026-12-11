@@ -51,7 +51,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 			continue
 		}
 		for _, f := range fs {
-			rep.Findings = append(rep.Findings, uc.enrich(relocate(f, t), s.Name, now))
+			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), s.Name, now))
 		}
 	}
 	if ran == 0 {
@@ -118,9 +118,11 @@ func relocate(f domain.Finding, t ports.ScanTarget) domain.Finding {
 	return f
 }
 
-// enrich fills catalog data the scanner did not set.
-func (uc *ScanArtifact) enrich(f domain.Finding, scanner string, now time.Time) domain.Finding {
-	if e, ok := uc.Catalog.Lookup(f.DetectionID); ok {
+// enrichFinding fills what the tool that wrote f left unset: the title,
+// category and severity from the catalog (medium when the id is not in it),
+// the source, an id and the time.
+func enrichFinding(cat *domain.Catalog, ids ports.IDGen, f domain.Finding, source string, now time.Time) domain.Finding {
+	if e, ok := cat.Lookup(f.DetectionID); ok {
 		if f.Title == "" {
 			f.Title = e.Title
 		}
@@ -135,10 +137,10 @@ func (uc *ScanArtifact) enrich(f domain.Finding, scanner string, now time.Time) 
 		f.Severity = domain.SeverityMedium
 	}
 	if f.Source == "" {
-		f.Source = scanner
+		f.Source = source
 	}
 	if f.ID == "" {
-		f.ID = uc.IDs.NewID()
+		f.ID = ids.NewID()
 	}
 	if f.Time.IsZero() {
 		f.Time = now

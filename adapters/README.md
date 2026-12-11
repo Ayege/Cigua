@@ -58,7 +58,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   (B173). Its `Test` runs the Rego unit tests with coverage tracing and
   reports the policy lines they evaluate, test files left out (`cigua
   policy test --threshold`, B295).
-- `present/`: OCSF, SARIF, CycloneDX, PolicyReport, OSCAL (render and read),
-  CLI table/JSON.
+- `present/`: OCSF, SARIF (render, and read other tools' logs as
+  `ports.FindingImporter` for `cigua import sarif`, B282), CycloneDX,
+  PolicyReport, OSCAL (render and read), CLI table/JSON.
 
 Starts in Phase 1 (presenters, plugin runtime).

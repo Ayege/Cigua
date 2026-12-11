@@ -44,6 +44,22 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-EXF-001` | Data exfiltration through a URL that carries data (image or other auto-loading element, link or tool-call argument) | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM02:2025`, `LLM05:2025` | `LLM02:2026`, `LLM10:2026` | `ASI01` | `AML.T0085.002` (was `AML.T0057`), `AML.T0077` |
 | `CG-EXF-003` | Slow exfiltration (personal data passing repeatedly within a session) | high | `RESPONSE`, `TOOL_CALL` | 2004 Detection Finding | `LLM02:2025` | `LLM02:2026` |  | `AML.T0085.002` (was `AML.T0057`), `AML.T0136` |
 
+## supply_chain
+
+| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
+|---|---|---|---|---|---|---|---|---|
+| `CG-EXT-001` | Finding imported from another tool | medium | any | 2002 Vulnerability Finding |  |  |  |  |
+| `CG-SC-001` | Unsafe deserialization in model file | critical | any | 2002 Vulnerability Finding | `LLM03:2025`, `LLM04:2025` | `LLM04:2026`, `LLM05:2026` | `ASI04` | `AML.T0011.000`, `AML.T0010`, `AML.T0148` |
+| `CG-SC-002` | Model backdoor indicator | high | any | 2002 Vulnerability Finding | `LLM04:2025` | `LLM05:2026` |  | `AML.T0018` |
+| `CG-SC-003` | Unsigned or unverified model | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` |  | `AML.T0010` |
+| `CG-SC-004` | Risky MCP server configuration | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
+| `CG-SC-005` | Plaintext secret in agent or MCP configuration | high | any | 2002 Vulnerability Finding | `LLM02:2025` | `LLM02:2026` |  |  |
+| `CG-SC-006` | Malicious or risky Agent Skill | high | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110` |
+| `CG-SC-007` | Injection-prone instructions in AGENTS.md or system prompt | medium | any | 2002 Vulnerability Finding | `LLM01:2025`, `LLM07:2025` | `LLM01:2026`, `LLM08:2026` | `ASI01` |  |
+| `CG-SC-008` | MCP tool poisoning (instructions hidden in tool metadata) | critical | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110.000` |
+| `CG-SC-009` | Model file imports (inventory for custom rules) | info | any | 2002 Vulnerability Finding |  |  |  |  |
+| `CG-SC-010` | Unpinned or unverified dependency in agent tooling | medium | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0109` |
+
 ## grounding
 
 | ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
@@ -95,21 +111,6 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-026` | Cloud AI service or agent without a guardrail | medium | any | 2003 Compliance Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` |  |
 | `CG-POS-027` | Policy directory runs without a verified signature (--allow-unsigned-policy) | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-028` | AgentPolicy, route or profile setting weakens protection | medium | any | 2003 Compliance Finding |  |  |  |  |
-
-## supply_chain
-
-| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
-|---|---|---|---|---|---|---|---|---|
-| `CG-SC-001` | Unsafe deserialization in model file | critical | any | 2002 Vulnerability Finding | `LLM03:2025`, `LLM04:2025` | `LLM04:2026`, `LLM05:2026` | `ASI04` | `AML.T0011.000`, `AML.T0010`, `AML.T0148` |
-| `CG-SC-002` | Model backdoor indicator | high | any | 2002 Vulnerability Finding | `LLM04:2025` | `LLM05:2026` |  | `AML.T0018` |
-| `CG-SC-003` | Unsigned or unverified model | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` |  | `AML.T0010` |
-| `CG-SC-004` | Risky MCP server configuration | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
-| `CG-SC-005` | Plaintext secret in agent or MCP configuration | high | any | 2002 Vulnerability Finding | `LLM02:2025` | `LLM02:2026` |  |  |
-| `CG-SC-006` | Malicious or risky Agent Skill | high | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110` |
-| `CG-SC-007` | Injection-prone instructions in AGENTS.md or system prompt | medium | any | 2002 Vulnerability Finding | `LLM01:2025`, `LLM07:2025` | `LLM01:2026`, `LLM08:2026` | `ASI01` |  |
-| `CG-SC-008` | MCP tool poisoning (instructions hidden in tool metadata) | critical | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110.000` |
-| `CG-SC-009` | Model file imports (inventory for custom rules) | info | any | 2002 Vulnerability Finding |  |  |  |  |
-| `CG-SC-010` | Unpinned or unverified dependency in agent tooling | medium | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0109` |
 
 ## database_attack
 

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Bandit",
+          "version": "1.8.6",
+          "rules": [
+            {"id": "B301", "name": "pickle", "shortDescription": {"text": "Pickle can execute code on load"},
+             "defaultConfiguration": {"level": "error"}, "properties": {"tags": ["security", "CG-SC-001"]}},
+            {"id": "B105", "name": "hardcoded_password_string", "properties": {"security-severity": "4.2"}},
+            {"id": "B101", "name": "assert_used", "fullDescription": {"text": "Use of assert detected"}}
+          ]
+        }
+      },
+      "results": [
+        {"ruleId": "B301", "ruleIndex": 0, "message": {"text": "pickle.load on a downloaded file"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/load.py"}, "region": {"startLine": 12}}}]},
+        {"rule": {"index": 1}, "message": {"text": "Possible hardcoded password"}, "level": "error",
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/config.py"}}}]},
+        {"ruleId": "B101", "level": "note", "message": {"text": "assert"}, "properties": {"tags": ["CG-CODE-001"]},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.py"}, "region": {"startLine": 3}}}]},
+        {"ruleId": "B101", "kind": "pass", "message": {"text": "checked"}},
+        {"ruleId": "B101", "message": {"text": "dismissed"}, "suppressions": [{"kind": "inSource"}]},
+        {"ruleId": "B101", "message": {"text": "fixed"}, "baselineState": "absent"},
+        {"ruleId": "B101", "message": {"text": "under review"}, "suppressions": [{"kind": "external", "status": "underReview"}]}
+      ]
+    },
+    {
+      "tool": {
+        "driver": {"name": "CodeQL"},
+        "extensions": [{"name": "codeql/python-queries", "rules": [
+          {"id": "py/unsafe-deserialization", "shortDescription": {"text": "Deserialization of user-controlled data"},
+           "properties": {"security-severity": "9.8", "tags": ["security"]}}
+        ]}]
+      },
+      "artifacts": [{"location": {"uri": "app/main.py"}}],
+      "results": [
+        {"ruleId": "py/unsafe-deserialization", "rule": {"index": 0, "toolComponent": {"index": 0}},
+         "message": {"text": "Unsafe deserialization depends on a user-provided value"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"index": 0}, "region": {"startLine": 7}}}]}
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-// Package sarif renders findings as SARIF 2.1.0 for CI code scanning only.
+// Package sarif renders findings as SARIF 2.1.0 for CI code scanning, and
+// reads the SARIF 2.1.0 logs other tools write (Importer, B282).
 package sarif
 
 import (
