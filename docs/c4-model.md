@@ -796,7 +796,7 @@ flowchart TB
 | `GET /healthz` | none | — |
 | `POST /v1/scan` | application | `Engine.Scan` on raw text: `InspectContent.Inspect`, counted in the guard's metrics as gateway traffic is (the direction is one of the four, else 400; B444) |
 | `POST /v1/scan/message` | application | `Engine.Request` or `Engine.Response` on a wire-format body (`request` or `response`, else 400; B444) |
-| `POST /v1/toolcall` | application | `DecideToolCall.Decide` |
+| `POST /v1/toolcall` | application | `Engine.ScanToolCall`: `DecideToolCall.Decide`, counted in `cigua_verdicts_total` as the gateway's tool calls are (B493) |
 | `POST /v1/plans` | any but query (replacing a plan needs an approver) | `PlanRegistry.Submit` (429 over the agent's limit) |
 | `POST /v1/grants` | approver | `GrantLedger.Validate`, audit, then `Create` |
 | `GET`, `POST`, `DELETE /v1/quarantine` | any but query (writes need an approver) | `Quarantines.ListWithin` (the key's agents), `Validate` or `Liftable`, audit, then `Add` or `Lift` |

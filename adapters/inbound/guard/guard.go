@@ -701,6 +701,17 @@ func (e *Engine) Scan(ctx context.Context, route string, prof domain.Profile, c 
 	return v, err
 }
 
+// ScanToolCall decides a tool call the Scan API was given (POST
+// /v1/toolcall) and records the verdict in the metrics as authorizeCalls
+// records the calls it finds in traffic (B493).
+func (e *Engine) ScanToolCall(ctx context.Context, route string, prof domain.Profile, pol domain.AgentPolicy, call domain.ToolCall) (domain.Verdict, error) {
+	v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
+	if err == nil {
+		e.observe(route, call.Protocol, domain.DirectionToolCall, v)
+	}
+	return v, err
+}
+
 func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction, v domain.Verdict) {
 	if e.Metrics == nil {
 		return

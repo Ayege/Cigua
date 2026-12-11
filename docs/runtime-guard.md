@@ -587,7 +587,8 @@ rewritten request carried it to the upstream (B466).
   `cigua_detections_total`. Scan API verdicts (`/v1/scan`,
   `/v1/scan/message`) count in it, in `cigua_verdicts_total` and in
   `cigua_detections_total` as the gateway's do, by the route the call
-  names. The chart's PrometheusRule alerts on a shift
+  names; `/v1/toolcall` verdicts count in `cigua_verdicts_total` as
+  `TOOL_CALL` (B493). The chart's PrometheusRule alerts on a shift
   (`CiguaDetectionScoreDrift`, [operations](operations.md#slos-and-alerts)),
   and the Grafana dashboard charts the mean per id and route and the p50
   and p90 per id.

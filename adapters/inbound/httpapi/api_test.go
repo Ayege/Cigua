@@ -76,6 +76,22 @@ func TestScanAPIRecordsMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
+	got := metricLabels(t, reg)
+	for name, want := range map[string]string{
+		"cigua_verdicts_total":   "action=block,direction=PROMPT,protocol=LLM_CHAT,route=chat",
+		"cigua_detections_total": "detection_id=CG-PI-001,direction=PROMPT",
+		"cigua_detection_score":  "detection_id=CG-PI-001,route=chat",
+	} {
+		if got[name] != want {
+			t.Errorf("%s = {%s}, want {%s}", name, got[name], want)
+		}
+	}
+}
+
+// metricLabels gathers reg: the labels of each metric's last series, by
+// metric name.
+func metricLabels(t *testing.T, reg *prometheus.Registry) map[string]string {
+	t.Helper()
 	mfs, err := reg.Gather()
 	if err != nil {
 		t.Fatal(err)
@@ -90,14 +106,21 @@ func TestScanAPIRecordsMetrics(t *testing.T) {
 			got[mf.GetName()] = strings.Join(labels, ",")
 		}
 	}
-	for name, want := range map[string]string{
-		"cigua_verdicts_total":   "action=block,direction=PROMPT,protocol=LLM_CHAT,route=chat",
-		"cigua_detections_total": "detection_id=CG-PI-001,direction=PROMPT",
-		"cigua_detection_score":  "detection_id=CG-PI-001,route=chat",
-	} {
-		if got[name] != want {
-			t.Errorf("%s = {%s}, want {%s}", name, got[name], want)
-		}
+	return got
+}
+
+// B493: a verdict of POST /v1/toolcall counts in cigua_verdicts_total as a
+// tool call the guard decides in traffic does, by the route the call names.
+func TestToolCallAPIRecordsMetrics(t *testing.T) {
+	a := &API{}
+	srv, _ := approvalAPI(t, a)
+	reg := prometheus.NewRegistry()
+	a.Engine.Metrics = guard.NewMetrics(reg)
+	if code, out := do(t, srv, "POST", "/v1/toolcall", "", `{"agent":"spiffe://acme/bot","server":"payments","tool":"refund","route":"pay"}`); code != http.StatusOK || out["action"] != "require_approval" {
+		t.Fatalf("%d %v", code, out)
+	}
+	if got, want := metricLabels(t, reg)["cigua_verdicts_total"], "action=require_approval,direction=TOOL_CALL,protocol=MCP,route=pay"; got != want {
+		t.Fatalf("cigua_verdicts_total = {%s}, want {%s}", got, want)
 	}
 }
 
