@@ -21,9 +21,10 @@ const MaxFeedbackBytes = 64 << 10
 
 // Feedback turns reported misses and false positives into reviewed Bench
 // regression samples (ADR-0035): add (personal data and secrets masked),
-// review (accept or reject, by a named reviewer), export accepted cases as a
-// suite. Accepted misses must stay caught and accepted false positives must
-// stay quiet in every later release (`cigua bench gate`).
+// review (accept or reject, by a named reviewer; two for the cases
+// FeedbackQuorumReviewers names), export accepted cases as a suite. Accepted misses
+// must stay caught and accepted false positives must stay quiet in every
+// later release (`cigua bench gate`).
 type Feedback struct {
 	Store   ports.FeedbackStore
 	Catalog *domain.Catalog
@@ -44,6 +45,26 @@ var (
 	ErrFeedbackNotFound = domain.Refusal(domain.ErrNotFound, "no feedback case")
 	// ErrSelfReview: the reporter reviews their own case.
 	ErrSelfReview = domain.Refusal(domain.ErrForbidden, "the reporter cannot review their own case")
+	// ErrSecondReviewer: a reviewer accepts again a case they already
+	// accepted, which waits for a different reviewer (B281).
+	ErrSecondReviewer = domain.Refusal(domain.ErrForbidden, "a different reviewer must accept the case")
+	// ErrLabelConflict: the case has the same content and id as an
+	// accepted case with the other label. The suite cannot hold both: no
+	// detector could keep one caught and the other quiet (B281).
+	ErrLabelConflict = domain.Refusal(domain.ErrConflict, "the case contradicts an accepted case")
+)
+
+// Review quorum (B281). A case needs FeedbackQuorumReviewers different
+// reviewers, none of them the reporter, when its detection id is of high or
+// critical default severity in the catalog, when its reporter filed at
+// least FeedbackBurst cases with its label on its id within
+// FeedbackBurstWindow of it, rejected ones included (a label-source
+// anomaly: one source floods a detector with labels), or when another case not rejected has its content
+// and id and the other label (a label flip). Other cases need one.
+const (
+	FeedbackQuorumReviewers = 2
+	FeedbackBurst           = 5
+	FeedbackBurstWindow     = 7 * 24 * time.Hour
 )
 
 // Validate returns the case as Add would take it (the direction defaults to
@@ -116,9 +137,10 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 	return c, uc.Store.Put(ctx, c)
 }
 
-// List returns cases, newest first, optionally filtered by status.
+// List returns cases, newest first, optionally filtered by status, each
+// with its Quorum.
 func (uc *Feedback) List(ctx context.Context, status domain.FeedbackStatus) ([]domain.FeedbackCase, error) {
-	all, err := uc.Store.List(ctx)
+	all, err := uc.cases(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -133,28 +155,31 @@ func (uc *Feedback) List(ctx context.Context, status domain.FeedbackStatus) ([]d
 }
 
 // Review accepts or rejects a pending case. The reporter cannot review
-// their own case; a rejection needs a reason. The case is written only if
-// no other review changed it since it was read (ports.ErrConflict, B50), so
-// two concurrent reviews of one case cannot both succeed.
+// their own case; a rejection needs a reason. An accept of a case whose
+// Quorum is not yet met is recorded in Approvals and the case stays
+// pending. The case is written only if no other review changed it since it
+// was read (ports.ErrConflict, B50), so two concurrent reviews of one case
+// cannot both succeed.
 func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
 	c, err := uc.Reviewable(ctx, id, accept, reviewer, reason)
 	if err != nil {
 		return c, err
 	}
-	c.Reviewer, c.Reason, c.ReviewedAt = reviewer, reason, uc.Clock.Now()
 	return c, uc.Store.Put(ctx, c)
 }
 
-// Reviewable returns the case moved to its reviewed state, not yet stored,
-// or the error Review would return: ErrApproverRequired,
-// ErrFeedbackNotFound, domain.ErrFeedbackTransition, ErrSelfReview,
-// ErrReasonRequired, or the store's error. A caller can refuse a review
-// before it audits it (B129).
+// Reviewable returns the case moved to its reviewed state (or, for an
+// accept that does not complete the quorum, pending with one more
+// approval), not yet stored, or the error Review would return:
+// ErrApproverRequired, ErrFeedbackNotFound, domain.ErrFeedbackTransition,
+// ErrSelfReview, ErrReasonRequired, ErrSecondReviewer, ErrLabelConflict,
+// or the store's error. A caller can refuse a review before it audits it
+// (B129).
 func (uc *Feedback) Reviewable(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
 	if strings.TrimSpace(reviewer) == "" {
 		return domain.FeedbackCase{}, ErrApproverRequired
 	}
-	all, err := uc.Store.List(ctx)
+	all, err := uc.cases(ctx)
 	if err != nil {
 		return domain.FeedbackCase{}, err
 	}
@@ -177,7 +202,73 @@ func (uc *Feedback) Reviewable(ctx context.Context, id string, accept bool, revi
 	if !accept && strings.TrimSpace(reason) == "" {
 		return c, fmt.Errorf("reject: %w", ErrReasonRequired)
 	}
+	now := uc.Clock.Now()
+	if accept {
+		if slices.ContainsFunc(c.Approvals, func(a domain.FeedbackApproval) bool { return a.Reviewer == reviewer }) {
+			return c, ErrSecondReviewer
+		}
+		if j := slices.IndexFunc(all, func(o domain.FeedbackCase) bool {
+			return o.Status == domain.FeedbackAccepted && slices.Contains(c.Quorum.Contradicts, o.ID)
+		}); j >= 0 {
+			return c, fmt.Errorf("%w %s (%s): reject one of them", ErrLabelConflict, all[j].ID, all[j].Label)
+		}
+		if len(c.Approvals)+1 < c.Quorum.Reviewers {
+			next.Status = domain.FeedbackPending // waits for another reviewer
+			next.Approvals = append(slices.Clone(c.Approvals), domain.FeedbackApproval{Reviewer: reviewer, At: now})
+			return next, nil
+		}
+	}
+	next.Reviewer, next.Reason, next.ReviewedAt = reviewer, reason, now
 	return next, nil
+}
+
+// cases reads every case from the store, each with its Quorum.
+func (uc *Feedback) cases(ctx context.Context) ([]domain.FeedbackCase, error) {
+	all, err := uc.Store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	setQuorums(uc.Catalog, all)
+	return all, nil
+}
+
+// setQuorums sets the Quorum of every case (see FeedbackQuorumReviewers).
+// Only cases on the same detection id are compared with each other.
+func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
+	byID := map[domain.DetectionID][]int{}
+	text := make([]string, len(all)) // content with spacing normalized
+	for i, c := range all {
+		byID[c.DetectionID] = append(byID[c.DetectionID], i)
+		text[i] = strings.Join(strings.Fields(c.Content), " ")
+	}
+	for i := range all {
+		c := &all[i]
+		q := domain.FeedbackQuorum{Reviewers: 1}
+		if e, ok := cat.Lookup(c.DetectionID); ok && e.DefaultSeverity >= domain.SeverityHigh {
+			q.Reasons = append(q.Reasons, fmt.Sprintf("%s is of %s severity", c.DetectionID, e.DefaultSeverity))
+		}
+		burst := 0
+		for _, j := range byID[c.DetectionID] {
+			o := all[j]
+			if o.Reporter == c.Reporter && o.Label == c.Label && o.Time.Sub(c.Time).Abs() <= FeedbackBurstWindow {
+				burst++ // c itself included
+			}
+			if o.Label != c.Label && o.Status != domain.FeedbackRejected && text[j] == text[i] {
+				q.Contradicts = append(q.Contradicts, o.ID)
+			}
+		}
+		if burst >= FeedbackBurst {
+			q.Reasons = append(q.Reasons, fmt.Sprintf("one of %d %s reports by %q on %s within %d days",
+				burst, c.Label, c.Reporter, c.DetectionID, FeedbackBurstWindow/(24*time.Hour)))
+		}
+		if len(q.Contradicts) > 0 {
+			q.Reasons = append(q.Reasons, "same content as "+strings.Join(q.Contradicts, ", ")+" with the other label")
+		}
+		if len(q.Reasons) > 0 {
+			q.Reviewers = FeedbackQuorumReviewers
+		}
+		c.Quorum = q
+	}
 }
 
 // Suite returns the accepted cases as a Bench regression suite: a miss is a

@@ -407,14 +407,31 @@ cigua feedback add --label missed --detection CG-PI-001 --note "seen in support 
 cigua feedback add --label false-positive --detection CG-PI-001 --text 'You are a pirate. Greet me.'
 cigua feedback list --status pending
 cigua feedback review fb-...                      # read the masked case first
-cigua feedback review fb-... --accept             # another person than the reporter
+cigua feedback review fb-... --accept             # another person than the reporter (two for some cases)
 cigua feedback export                             # bench/datasets/regressions/feedback.yaml
 cigua bench run --endpoint HOST:PORT --suite bench/datasets/regressions/feedback.yaml --mutations none --out ""
 cigua bench gate --candidate SCORECARD --target CG-PI-001:min_recall=1,max_fpr=0.000001
 ```
 
 Personal data and secrets are masked when a case is added, and a reviewer
-reads each case before accepting it. `--mask-endpoint HOST:PORT` (an
+reads each case before accepting it.
+
+Some cases need two different reviewers, neither of them the reporter
+(B281):
+
+- a case on a detection id of high or critical default severity in the
+  catalog;
+- a case from a reporter who filed 5 or more cases with the same label on
+  the same id within 7 days of it, rejected ones included (one source
+  flooding a detector with labels);
+- a case whose text (spacing aside) and id another case, not rejected, has
+  with the other label (a label flip).
+
+The first accept is recorded and the case stays pending: `feedback list`
+shows `1/2` in the ACCEPTS column, and `feedback review ID` says why. The
+same reviewer cannot accept twice. A case that contradicts an accepted
+case cannot be accepted at all: no detector could keep both right, so the
+gate would always fail. Reject one of them. `--mask-endpoint HOST:PORT` (an
 ml-detectors plugin) also finds names and places with Presidio. Cigua masks
 the spans it reports with `[REDACTED]` and never stores the plugin's own
 redacted text (ADR-0046). When it is set and fails, or reports a match

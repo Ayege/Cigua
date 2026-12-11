@@ -122,6 +122,11 @@ class Facets(TypedDict):
     facets: dict[str, list[FacetCount]]
 
 
+class FeedbackApproval(TypedDict):
+    reviewer: str
+    at: str
+
+
 class _FeedbackCaseRequired(TypedDict):
     id: str
     time: str
@@ -139,11 +144,14 @@ class _FeedbackCaseRequired(TypedDict):
 class FeedbackCase(_FeedbackCaseRequired, total=False):
     """The field names are those of the feedback file."""
 
+    # Accepts given while the case waits for more reviewers. The accept that completes the quorum is the reviewer.
+    approvals: list[FeedbackApproval]
     # The masked content; only in listings, for an approver.
     content: str
     decision: str
     language: str
     note: str
+    quorum: FeedbackQuorum
     reason: str
     reviewedAt: str
     reviewer: str
@@ -153,6 +161,19 @@ class FeedbackList(TypedDict):
     cases: list[FeedbackCase]
     # Whether the cases carry their content (the caller is an approver).
     content: bool
+
+
+class _FeedbackQuorumRequired(TypedDict):
+    reviewers: int
+
+
+class FeedbackQuorum(_FeedbackQuorumRequired, total=False):
+    """How many different approvers, none of them the reporter, must accept the case. Two for a detection id of high or critical severity, for one of a burst of reports by one reporter with one label on one id, and for a case another case contradicts. In listings and review replies, not in the reply to a new report."""
+
+    # Cases, not rejected, with the same content and id and the other label.
+    contradicts: list[str]
+    # Why more than one.
+    reasons: list[str]
 
 
 class _FeedbackRequestRequired(TypedDict):
@@ -548,7 +569,7 @@ class Client(Transport):
         return self._request("POST", "/v1/feedback", body=body)
 
     def review_feedback(self, id: str, body: FeedbackReview) -> FeedbackCase:
-        """Accept or reject a case. Never the reporter's own case.
+        """Accept or reject a case. Never the reporter's own case. A case whose quorum asks for two approvers stays pending after the first accept.
 
         POST /v1/feedback/{id}/review
         """

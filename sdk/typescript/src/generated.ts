@@ -96,6 +96,11 @@ export interface Facets {
   facets: Record<string, FacetCount[]>;
 }
 
+export interface FeedbackApproval {
+  reviewer: string;
+  at: string;
+}
+
 /** The field names are those of the feedback file. */
 export interface FeedbackCase {
   id: string;
@@ -109,11 +114,14 @@ export interface FeedbackCase {
   masked: number;
   /** Size of the stored content. */
   bytes: number;
+  /** Accepts given while the case waits for more reviewers. The accept that completes the quorum is the reviewer. */
+  approvals?: FeedbackApproval[];
   /** The masked content; only in listings, for an approver. */
   content?: string;
   decision?: string;
   language?: string;
   note?: string;
+  quorum?: FeedbackQuorum;
   reason?: string;
   reviewedAt?: string;
   reviewer?: string;
@@ -126,6 +134,15 @@ export interface FeedbackList {
   cases: FeedbackCase[];
   /** Whether the cases carry their content (the caller is an approver). */
   content: boolean;
+}
+
+/** How many different approvers, none of them the reporter, must accept the case. Two for a detection id of high or critical severity, for one of a burst of reports by one reporter with one label on one id, and for a case another case contradicts. In listings and review replies, not in the reply to a new report. */
+export interface FeedbackQuorum {
+  reviewers: number;
+  /** Cases, not rejected, with the same content and id and the other label. */
+  contradicts?: string[];
+  /** Why more than one. */
+  reasons?: string[];
 }
 
 export interface FeedbackRequest {
@@ -466,7 +483,7 @@ export class CiguaClient extends Transport {
     return this.request<FeedbackCase>(call);
   }
 
-  /** Accept or reject a case. Never the reporter's own case. `POST /v1/feedback/{id}/review` */
+  /** Accept or reject a case. Never the reporter's own case. A case whose quorum asks for two approvers stays pending after the first accept. `POST /v1/feedback/{id}/review` */
   reviewFeedback(id: string, body: FeedbackReview): Promise<FeedbackCase> {
     const call: Call = { method: "POST", path: `/v1/feedback/${segment(id)}/review`, body };
     return this.request<FeedbackCase>(call);

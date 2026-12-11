@@ -37,33 +37,48 @@ type Store struct {
 var _ ports.FeedbackStore = (*Store)(nil)
 
 type record struct {
-	ID          string    `json:"id"`
-	Time        time.Time `json:"time"`
-	Label       string    `json:"label"`
-	Detection   string    `json:"detection"`
-	Direction   string    `json:"direction"`
-	Content     string    `json:"content"`
-	Language    string    `json:"language,omitempty"`
-	Note        string    `json:"note,omitempty"`
-	DecisionRef string    `json:"decision,omitempty"`
-	Reporter    string    `json:"reporter,omitempty"`
-	Masked      int       `json:"masked,omitempty"`
-	Status      string    `json:"status"`
-	Reviewer    string    `json:"reviewer,omitempty"`
-	ReviewedAt  time.Time `json:"reviewedAt,omitzero"`
-	Reason      string    `json:"reason,omitempty"`
+	ID          string     `json:"id"`
+	Time        time.Time  `json:"time"`
+	Label       string     `json:"label"`
+	Detection   string     `json:"detection"`
+	Direction   string     `json:"direction"`
+	Content     string     `json:"content"`
+	Language    string     `json:"language,omitempty"`
+	Note        string     `json:"note,omitempty"`
+	DecisionRef string     `json:"decision,omitempty"`
+	Reporter    string     `json:"reporter,omitempty"`
+	Masked      int        `json:"masked,omitempty"`
+	Status      string     `json:"status"`
+	Reviewer    string     `json:"reviewer,omitempty"`
+	ReviewedAt  time.Time  `json:"reviewedAt,omitzero"`
+	Reason      string     `json:"reason,omitempty"`
+	Approvals   []approval `json:"approvals,omitempty"`
+}
+
+// approval is one accept of a case that waits for more reviewers (B281).
+type approval struct {
+	Reviewer string    `json:"reviewer"`
+	At       time.Time `json:"at"`
 }
 
 func toRecord(c domain.FeedbackCase) record {
-	return record{ID: c.ID, Time: c.Time, Label: string(c.Label), Detection: string(c.DetectionID), Direction: string(c.Direction),
+	r := record{ID: c.ID, Time: c.Time, Label: string(c.Label), Detection: string(c.DetectionID), Direction: string(c.Direction),
 		Content: c.Content, Language: c.Language, Note: c.Note, DecisionRef: c.DecisionRef, Reporter: c.Reporter, Masked: c.Masked,
 		Status: string(c.Status), Reviewer: c.Reviewer, ReviewedAt: c.ReviewedAt, Reason: c.Reason}
+	for _, a := range c.Approvals {
+		r.Approvals = append(r.Approvals, approval(a))
+	}
+	return r
 }
 
 func (r record) toCase() domain.FeedbackCase {
-	return domain.FeedbackCase{ID: r.ID, Time: r.Time, Label: domain.FeedbackLabel(r.Label), DetectionID: domain.DetectionID(r.Detection),
+	c := domain.FeedbackCase{ID: r.ID, Time: r.Time, Label: domain.FeedbackLabel(r.Label), DetectionID: domain.DetectionID(r.Detection),
 		Direction: domain.Direction(r.Direction), Content: r.Content, Language: r.Language, Note: r.Note, DecisionRef: r.DecisionRef,
 		Reporter: r.Reporter, Masked: r.Masked, Status: domain.FeedbackStatus(r.Status), Reviewer: r.Reviewer, ReviewedAt: r.ReviewedAt, Reason: r.Reason}
+	for _, a := range r.Approvals {
+		c.Approvals = append(c.Approvals, domain.FeedbackApproval(a))
+	}
+	return c
 }
 
 // List reads every case. A missing file is an empty store.
