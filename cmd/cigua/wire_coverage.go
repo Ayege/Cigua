@@ -38,8 +38,8 @@ func (o *coverageOpts) register(fs stringVarer) {
 // registerShared registers the flags that do not clash with scan flags.
 func (o *coverageOpts) registerShared(fs stringVarer) {
 	fs.StringVar(&o.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls)")
-	fs.StringVar(&o.index, "plugin-index", wiring.PluginIndexPath(), "plugin index with the ids each plugin covers")
-	fs.StringVar(&o.bench, "bench", wiring.ScorecardDir(""), "directory of Bench scorecards")
+	fs.StringVar(&o.index, "plugin-index", "", "plugin index with the ids each plugin covers (default "+wiring.PluginIndexDefault+")")
+	fs.StringVar(&o.bench, "bench", "", "directory of Bench scorecards (default "+wiring.ScorecardDirDefault+")")
 }
 
 func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
@@ -183,7 +183,7 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 			return app.CoverageReport{}, err
 		}
 	}
-	in, protection, err := wiring.CoverageFiles{Plugins: o.plugins, Index: o.index, Scorecards: o.bench}.Inputs(ctx, bundle)
+	in, protection, err := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}.Inputs(ctx, bundle)
 	if err != nil {
 		return app.CoverageReport{}, err
 	}

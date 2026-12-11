@@ -71,11 +71,11 @@ func generate(root string) (map[string][]byte, error) {
 	if err := buildBinaries(root, dir); err != nil {
 		return nil, err
 	}
-	cli, err := cliPage(root, filepath.Join(dir, "cigua"))
+	cli, err := cliPage(filepath.Join(dir, "cigua"))
 	if err != nil {
 		return nil, fmt.Errorf("cli.md: %w", err)
 	}
-	srv, err := serversPage(root, dir)
+	srv, err := serversPage(dir)
 	if err != nil {
 		return nil, fmt.Errorf("servers.md: %w", err)
 	}

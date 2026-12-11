@@ -140,15 +140,28 @@ func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
 	return src
 }
 
-// imageDir is where the Cigua image keeps its copies of the plugin index
-// and the Bench scorecards (Dockerfile); a variable so tests can move it.
-var imageDir = "/usr/share/cigua"
+// imageRoot is where the Cigua image keeps its copies of the plugin index
+// and the Bench scorecards (Dockerfile); imageDir is it, a variable so tests
+// can move it.
+const imageRoot = "/usr/share/cigua"
 
-// PluginIndexPath returns the plugin index to read by default: the
-// repository's plugins/index.yaml in the working directory, else the copy in
-// the Cigua image, else "" (none).
-func PluginIndexPath() string {
-	return lookup("", false, filepath.Join("plugins", "index.yaml"), filepath.Join(imageDir, "plugins", "index.yaml"))
+var imageDir = imageRoot
+
+// PluginIndexDefault and ScorecardDirDefault state the lookups of
+// PluginIndexPath and ScorecardDir for flag help. A flag with such a default
+// is left empty and resolved when it is used, so its help, and the
+// reference generated from it, do not depend on the working directory
+// (B453).
+const (
+	PluginIndexDefault  = "plugins/index.yaml in the working directory, else the image's " + imageRoot + "/plugins/index.yaml"
+	ScorecardDirDefault = "$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's " + imageRoot + "/scorecards"
+)
+
+// PluginIndexPath returns explicit, as given, else the plugin index to read
+// by default: the repository's plugins/index.yaml in the working directory,
+// else the copy in the Cigua image, else "" (none).
+func PluginIndexPath(explicit string) string {
+	return lookup(explicit, false, filepath.Join("plugins", "index.yaml"), filepath.Join(imageDir, "plugins", "index.yaml"))
 }
 
 // ScorecardDir returns explicit, as given, else the first Bench scorecards

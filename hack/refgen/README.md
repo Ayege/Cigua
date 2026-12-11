@@ -33,9 +33,12 @@ silent gap:
   would share an anchor.
 
 The `-h` runs use a fixed environment (`helpEnv`), so defaults that come
-from the machine print as `$USER` and `<user cache dir>`. They run from the
-repository root, so defaults that look for `bench/scorecards` or
-`plugins/index.yaml` are shown as in a clone.
+from the machine print as `$USER` and `<user cache dir>`. They run in the
+temporary directory that holds only the binaries, so no default depends on
+the checkout refgen runs in. A flag whose default is a lookup, such as
+`-plugin-index` or `-scorecards`, has an empty default and states the
+lookup in its help, `(default ...)`, which the page shows as its default
+(B453).
 
 Every page renders on GitHub and on the site (Python-Markdown). The two
 disagree on a pipe in a code span inside a table, so `md.go` writes such a

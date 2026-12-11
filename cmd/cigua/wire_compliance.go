@@ -85,7 +85,7 @@ func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	s := &sources{}
 	fs.StringVar(&s.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence)")
 	fs.StringVar(&s.plugins, "plugins", "", "plugins file of the deployment (detection evidence, resolved via --plugin-index)")
-	fs.StringVar(&s.index, "plugin-index", wiring.PluginIndexPath(), "plugin index with the detection ids of each plugin")
+	fs.StringVar(&s.index, "plugin-index", "", "plugin index with the detection ids of each plugin (default "+wiring.PluginIndexDefault+")")
 	fs.BoolVar(&s.noBuiltinScanners, "no-builtin-scanners", false, "do not count the CLI's reference scanners as detection coverage")
 	fs.Var(&s.register, "register", "AIAsset manifests with spec.register (file or directory, repeatable)")
 	fs.Var(&s.bench, "bench", "Cigua Bench scorecards (file or directory, repeatable)")
@@ -136,7 +136,7 @@ func (s *sources) collect(ctx context.Context, env *cli.Env, now time.Time) (*co
 		builtin = append(builtin, agent...)
 	}
 	builtin = append(builtin, "CG-SC-003") // cigua verify / admit (signature and attestation checks)
-	det, err := evidence.Detection(now, s.index, s.plugins, !s.noBuiltinScanners, builtin, disabled)
+	det, err := evidence.Detection(now, wiring.PluginIndexPath(s.index), s.plugins, !s.noBuiltinScanners, builtin, disabled)
 	if err != nil {
 		return nil, err
 	}
