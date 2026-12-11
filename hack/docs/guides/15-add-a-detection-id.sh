@@ -43,6 +43,6 @@ go build -overlay "$OVERLAY" -o "$WORK/cigua" ./cmd/cigua
 run_expect 0 bash -c "'$WORK/cigua' catalog | grep CG-DLP-004"
 contains "CG-DLP-004  high      sensitive_data   Payment card number detected  [LLM02:2025 LLM02:2026 AML.T0085.002 AML.T0057]"
 run_expect 0 bash -c "'$WORK/cigua' coverage | grep -E '^ID|CG-DLP-004'"
-contains "CG-DLP-004   high      not-covered    -                          -              -       -      no detector or scanner for this id"
+contains "CG-DLP-004   high      not-covered    -                              -              -       -      no detector or scanner for this id"
 
 pass

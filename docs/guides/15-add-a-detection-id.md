@@ -177,8 +177,8 @@ You should see:
 
 ```text
 CG-DLP-004  high      sensitive_data   Payment card number detected  [LLM02:2025 LLM02:2026 AML.T0085.002 AML.T0057]
-ID           SEVERITY  STATUS         CONTROL / DETECTOR         SUITE          RECALL  FPR    NOTE
-CG-DLP-004   high      not-covered    -                          -              -       -      no detector or scanner for this id
+ID           SEVERITY  STATUS         CONTROL / DETECTOR             SUITE          RECALL  FPR    NOTE
+CG-DLP-004   high      not-covered    -                              -              -       -      no detector or scanner for this id
 ```
 
 Two things to notice:
