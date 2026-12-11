@@ -28,8 +28,10 @@ Run the commands from the repository root.
 ## How a Go plugin fits in
 
 The contract is the gRPC service `cigua.plugin.v1.Detector` in
-[`contracts/proto/cigua/plugin/v1/plugin.proto`](../../contracts/proto/cigua/plugin/v1/plugin.proto).
-It has two calls:
+[`contracts/proto/cigua/plugin/v1/plugin.proto`](../../contracts/proto/cigua/plugin/v1/plugin.proto)
+(every message and field, with its comment, is in the generated
+[plugin contract reference](../reference/plugin-contract.md)). It has two
+calls:
 
 - `Describe` returns a `PluginDescriptor`: name, version, kind and the
   catalog ids the plugin may report.

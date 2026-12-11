@@ -5,7 +5,7 @@
 | [install.md](install.md) | Install Cigua: from source, with `go install`, on Kubernetes |
 | [faq.md](faq.md) | Frequently asked questions: what Cigua needs, what it sends, how good detection is, how it compares to other tools |
 | [guides/](guides/) | **Start here if you use Cigua.** Step-by-step guides for users and developer how-tos, each run end to end by `make docs-test` |
-| [reference/](reference/) | Generated references, drift-checked in `make ci`: CLI commands and flags, server flags, CRD fields, the detection catalog, Helm values, metrics |
+| [reference/](reference/) | Generated references, drift-checked in `make ci`: CLI commands and flags, server flags, CRD fields, the detection catalog, Helm values, metrics, the plugin contract |
 | [architecture.md](architecture.md) | Layers, dependency rule, single sources of truth, contracts, repo layout |
 | [c4-model.md](c4-model.md) | C4 model checked against the code: system context, containers (ports, protocols, keys, events), components of the engine and each binary, the decision path in code, dynamic views, deployment, trust boundaries |
 | [feature-map.md](feature-map.md) | Parity checklist: every feature mapped to a module, core component and plugin |

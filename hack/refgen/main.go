@@ -7,6 +7,7 @@
 //   - detections.md: catalog/detections.yaml
 //   - helm-values.md: deploy/helm/cigua/values.yaml and its comments
 //   - metrics.md: the prometheus.New* calls in the Go code
+//   - plugin-contract.md: the plugin contract's descriptor set (make proto)
 //
 // The CLI and server pages build the binaries (go build) and run them, so
 // they show the flags the code really parses.
@@ -14,8 +15,8 @@
 //	go run ./hack/refgen          # make reference: write the pages
 //	go run ./hack/refgen -check   # make reference-check: fail when a page is stale
 //
-// Standard library, sigs.k8s.io/yaml, the apiextensions CRD types and the
-// repository's own packages.
+// Standard library, sigs.k8s.io/yaml, the apiextensions CRD types,
+// google.golang.org/protobuf and the repository's own packages.
 package main
 
 import (
@@ -35,10 +36,11 @@ const refDir = "docs/reference"
 
 // sourcePages are the pages generated from files, without building anything.
 var sourcePages = map[string]func(root string) ([]byte, error){
-	"crds.md":        crdPage,
-	"detections.md":  detectionsPage,
-	"helm-values.md": valuesPage,
-	"metrics.md":     metricsPage,
+	"crds.md":            crdPage,
+	"detections.md":      detectionsPage,
+	"helm-values.md":     valuesPage,
+	"metrics.md":         metricsPage,
+	"plugin-contract.md": contractPage,
 }
 
 // generateSources returns the pages generated from files, by path.

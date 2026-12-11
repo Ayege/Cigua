@@ -144,6 +144,7 @@ nav:
           - Detection catalog: reference/detections.md
           - Helm values: reference/helm-values.md
           - Metrics: reference/metrics.md
+          - Plugin contract: reference/plugin-contract.md
   - Design:
       - Architecture: architecture.md
       - C4 model: c4-model.md
