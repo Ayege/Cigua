@@ -86,6 +86,8 @@ Closed on 2026-12-10 (agent identity and bindings): B232 a restarted guard refus
 
 Closed on 2026-12-10 (engine features): B214 asset persistence goes through `ports.AssetStore` (`inventory.AIAssets`, called by `app.DiscoverAssets`); B260 `detector: auto` resolved by `app.SelectDetectors` when the guard loads its profiles. Narrowed: B282, the `FindingImporter` port and the SARIF 2.1.0 importer (`cigua import sarif`) are built. New: B485 to B492.
 
+Closed on 2026-12-10 (calibration and feedback): B280 a detector score histogram per id and route, with a chart drift alert and dashboard panels. Narrowed: B281 two-reviewer quorum for high-severity ids, reporter bursts and label flips, and no accepting a contradiction of an accepted case; B279 `cigua bench calibrate` turns sweeps into a SecurityProfile threshold change to review. New: B493 to B499.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -222,6 +224,13 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B490 | Coverage for `detector: auto` ignores direction | Coverage rates the id on the chosen detector even for directions it does not handle, where the guard counts every detector | Rate per direction, or note the fallback in the coverage row |
 | B491 | SARIF output writes info findings as low | The presenter writes info as `security-severity` 1.0, which GitHub and the importer read as low | Leave `security-severity` out for info, or map it as GitHub documents |
 | B492 | The design rules do not list `FindingImporter` | `thureon.skill` section 3.1 lists the ports without it, while docs/strategy.md and core/ports have it | Add the port to the skill's port list (the project owner's file) |
+| B493 | `POST /v1/toolcall` verdicts are not counted | The handler calls `ToolCalls.Decide` directly, so its verdicts never reach `cigua_verdicts_total` (flow and approval metrics do record) | Route it through the guard's observation as `/v1/scan` now is, with a test |
+| B494 | A feedback flood over several reporter keys escapes the burst check | The burst counts one reporter, so N keys each under 5 cases in 7 days pass with one reviewer (B281 residual) | Add a per-id volume check across reporters as a further quorum reason |
+| B495 | A wrongly accepted feedback case can only be removed by hand | Accepted is final, so a poisoned or contradicted case stays a regression test until someone edits `feedback.jsonl` | Add an audited `cigua feedback revoke ID --reason` that needs two approvers |
+| B496 | Score drift sees only the reported tail | Detectors report only above a floor (ml-detectors 0.5), so scores falling below it show as a lower rate, not a lower mean | Add a drift rule on the report rate per id and route, or let plugins report every score when asked |
+| B497 | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
+| B498 | Quorum rules cannot be calibrated | `bench calibrate` leaves rules with `minDetectors` above 1 alone, since one detector's sweep cannot show what the quorum does | Add a sweep mode to `cigua bench guard`, which replays through the whole guard |
+| B499 | `DetectionRule.String` writes the rule's fields by hand | A new field is caught by a field-count test, but the line still duplicates the json tags | Write the line from the json tags, if the CLI output can change |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -459,9 +468,8 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | # | Item | Gap | Next step |
 |---|---|---|---|
 | B277 | No ATLAS, OWASP or AVID intel | The intel adapter reads OSV and package names only | A scheduled catalog diff that opens pull requests |
-| B279 | No calibration loop | Only offline `bench run --sweep`; shadow promotion is manual; no Phase 12 exit e2e | Turn sweep results into a SecurityProfile diff, and add the exit e2e |
-| B280 | No score-drift signal | No detector score histograms or shift alert | A score histogram per route plus an alert rule |
-| B281 | Feedback poisoning is only partly defended | Two-person review exists (ADR-0035); no label-flip quorum or label-source anomaly check | Require two reviewers for high-severity ids; an e2e with mass false-positive labels. Next step in [backlog-prompts](backlog-prompts.md#not-covered-by-a-prompt): a label audit in a frozen embedding space, judged by retraining. |
+| B279 | The calibration loop has no Phase 12 exit e2e | Since 2026-12-10 `cigua bench calibrate` turns sweep results into a SecurityProfile threshold change; the Phase 12 exit criterion (a labelled false positive produces a calibrated profile change and a regression case) has not run end to end on a cluster | Add the exit e2e on kind |
+| B281 | Feedback labels have no audit against a trained-in poisoning pattern | Since 2026-12-10 a quorum of two reviewers guards high-severity ids, reporter bursts and label flips (ADR-0035 amendment); a label audit that would catch subtler poisoning needs model work | Next step in [backlog-prompts](backlog-prompts.md#not-covered-by-a-prompt): a label audit in a frozen embedding space, judged by retraining |
 
 ### Ecosystem, release and GA (Phases 13 and 14)
 

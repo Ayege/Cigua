@@ -5,6 +5,47 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (calibration and feedback, 2026-12-10)
+
+- Feedback review quorum against label poisoning: two different approvers,
+  neither the reporter, must accept a case whose id is high or critical
+  severity, a case in a burst of 5 or more reports by one reporter with one
+  label on one id within 7 days, or a label flip. The first accept is kept
+  in `approvals` and the case stays pending, and a case that contradicts an
+  accepted one cannot be accepted. **Upgrade note:** cases on high- or
+  critical-severity ids (such as CG-PI-001) can no longer be accepted by one
+  approver; `cigua feedback list` has an ACCEPTS column; the worker API adds
+  `approvals` and `quorum`, a first accept can reply `status: pending`, a
+  repeat accept by the same approver is 403 and accepting a contradiction is
+  409; the feedback file gains `approvals`, which an older binary drops when
+  it rewrites the file (B281, ADR-0035 amendment, T162).
+
+### Added (calibration and feedback, 2026-12-10)
+
+- Score drift: the guard histogram
+  `cigua_detection_score{detection_id,route}` (catalog ids only, at most 32
+  routes per process), a 1-hour mean recording rule and the alert
+  `CiguaDetectionScoreDrift` under `prometheusRule.scoreDrift` (more than 0.1
+  from the 7-day average, at least 50 scores, for 30 minutes), Grafana and
+  Perses panels, and `hack/chart-prometheus-rule-test.sh`. **Upgrade note:**
+  with `prometheusRule.enabled` the alert is on by default
+  (`prometheusRule.scoreDrift.enabled: false` turns it off), and the guard
+  exports up to (catalog ids + 1) x 33 routes x 14 new series (B280,
+  ADR-0035 amendment, T250).
+- `cigua bench calibrate --profile FILE --scorecard FILE... [-o FILE]` turns
+  one detector's `bench run --sweep` scorecards into a SecurityProfile
+  threshold change to review: threshold, recall, FPR and samples per id, then
+  the rule lines before and after. Disabled rules, quorum rules, ids with too
+  few samples and ids no threshold fits keep their threshold; `-o` writes the
+  profile without its comments (B279, ADR-0035 amendment, T251).
+
+### Fixed (calibration and feedback, 2026-12-10)
+
+- `POST /v1/scan` records guard metrics (`cigua_verdicts_total`,
+  `cigua_detections_total`, `cigua_detection_score`) under the route the
+  caller names, so SDK traffic reaches the block-rate and drift alerts.
+  **Upgrade note:** dashboards now count Scan API verdicts too.
+
 ### Added (engine features, 2026-12-10)
 
 - `cigua import sarif FILE...` reads other tools' SARIF 2.1.0 logs into
