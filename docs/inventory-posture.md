@@ -95,7 +95,10 @@ cigua intel list --malicious       # what the cache knows
   The loop keeps the AIAssets through `app.DiscoverAssets` and its
   `ports.AssetStore` (`inventory.AIAssets`): each run creates and updates
   them, keeps the `register` people wrote and hands it to posture, and
-  removes the operator's AIAssets that were not found again (B214).
+  removes the operator's AIAssets that were not found again (B214). A run
+  in which a source failed (listing deployments was refused, say) removes
+  none: what that source would have found is unknown, not gone, and the
+  operator logs the source's error.
   The same reports carry the coverage gaps of each SecurityProfile in the
   policy namespaces (`CG-POS-020`, `CG-POS-021`) and the settings that
   weaken protection (`CG-POS-028`), rated as `cigua coverage` rates them,

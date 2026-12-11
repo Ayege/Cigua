@@ -29,7 +29,7 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 		return
 	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	refs := slices.DeleteFunc(selectDetectors(uc.Detectors.Detectors(), p, c, true, nil), func(r ports.DetectorRef) bool {
+	refs := slices.DeleteFunc(detectorsFor(uc.Detectors.Detectors(), p, c, true, nil), func(r ports.DetectorRef) bool {
 		return r.ShadowPercent > 0 && r.ShadowPercent < 100 && uc.roll() >= r.ShadowPercent
 	})
 	if len(refs) == 0 {

@@ -29,7 +29,9 @@ type DiscoveryReport struct {
 	SourceErrors map[string]string
 }
 
-// Discover runs all sources; a failing source does not stop the others.
+// Discover runs all sources; a failing source does not stop the others. A
+// run in which a source failed removes no stored asset: what that source
+// would have found is unknown, not gone.
 func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error) {
 	rep := DiscoveryReport{SourceErrors: map[string]string{}}
 	seen := map[string]bool{}
@@ -60,7 +62,7 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 	if uc.Store == nil {
 		return rep, nil
 	}
-	stored, err := uc.Store.Replace(ctx, rep.Assets)
+	stored, err := uc.Store.Replace(ctx, rep.Assets, len(rep.SourceErrors) == 0)
 	if err != nil {
 		return rep, err
 	}

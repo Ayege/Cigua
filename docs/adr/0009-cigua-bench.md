@@ -65,7 +65,9 @@ built. A SecurityProfile detection rule may set `detector: auto`:
   detection.
 - The guard resolves profiles when it loads them, at start and on each
   reload, from the detectors that run and the scorecards it read at start
-  (a new scorecard takes effect at restart, as for the quality index). At
+  (a new scorecard takes effect at restart, as for the quality index). A
+  plugin that answers Describe only after the start (it was down) is a
+  candidate from the next reload of the profiles, not before. At
   inspection only the pinned detector's detections of the id count, and a
   detector whose enabled ids are all pinned to others does not run. A pin
   holds only for the directions the pinned detector handles; for any other

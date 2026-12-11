@@ -139,9 +139,12 @@ func provenanceFailed(c domain.Content, v domain.Verdict, err error) domain.Verd
 func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
 	start := uc.Clock.Now()
 	c.Attributes = withProfileAttributes(p, c.Attributes)
+	// Pins are checked against the refs of this inspection, not when the
+	// profile resolved: a plugin's ids and directions arrive with its
+	// Describe, which can answer after the guard started.
 	refs := uc.Detectors.Detectors()
 	pins := pinned(p, refs, c.Direction)
-	outcomes := uc.runSelected(ctx, p, c, selectDetectors(refs, p, c, false, pins))
+	outcomes := uc.runSelected(ctx, p, c, detectorsFor(refs, p, c, false, pins))
 
 	dets, failed, gaps := collectOutcomes(p, pins, outcomes)
 
@@ -244,10 +247,10 @@ func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets
 	}
 }
 
-// selectDetectors returns the live (shadow false) or shadow detectors of
+// detectorsFor returns the live (shadow false) or shadow detectors of
 // refs that apply to c under p: those with an enabled id that is not pinned
 // to another detector (pins, B260).
-func selectDetectors(refs []ports.DetectorRef, p domain.Profile, c domain.Content, shadow bool, pins map[domain.DetectionID]string) []ports.DetectorRef {
+func detectorsFor(refs []ports.DetectorRef, p domain.Profile, c domain.Content, shadow bool, pins map[domain.DetectionID]string) []ports.DetectorRef {
 	var selected []ports.DetectorRef
 	for _, ref := range refs {
 		if ref.Shadow != shadow || !directionsInclude(ref.Directions, c.Direction) || !serves(p, pins, ref) {

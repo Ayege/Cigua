@@ -11,8 +11,8 @@ import (
 
 // SelectDetectors resolves `detector: auto` (B260): each rule of in.Profile
 // that asks for it is pinned to the source with the best Bench evidence for
-// its id (better, as coverage ranks them) among those that implement the id
-// and have a scorecard for it whose p95 latency fits the profile's
+// its id (bestEvidence, as coverage ranks them) among those that implement
+// the id and have a scorecard for it whose p95 latency fits the profile's
 // per-detector timeout. Unmeasured sources do not qualify: their latency is
 // unknown. When none qualifies the rule stays auto, and every detector that
 // reports the id counts, as without the field. The profile passed in is not
@@ -21,8 +21,7 @@ func SelectDetectors(in CoverageInput) domain.Profile {
 	p := in.Profile
 	budget := detectorTimeout(p)
 	resolved := false
-	for _, id := range slices.Sorted(maps.Keys(p.Detections)) {
-		rule := p.Detections[id]
+	for id, rule := range in.Profile.Detections {
 		if rule.Detector != domain.DetectorAuto {
 			continue
 		}
@@ -30,22 +29,12 @@ func SelectDetectors(in CoverageInput) domain.Profile {
 		if !ok {
 			continue
 		}
-		var best *CoverageRow
-		for _, src := range in.Sources {
-			if !hasID(src.IDs, id) {
-				continue
-			}
-			row, sc := evidence(in, e, src)
-			if sc == nil || sc.P95 > budget || best != nil && !better(row, *best) {
-				continue
-			}
-			best = &row
-		}
-		if best == nil {
+		best, ok := bestEvidence(in, e, func(sc *domain.Scorecard) bool { return sc != nil && sc.P95 <= budget })
+		if !ok {
 			continue
 		}
 		if !resolved {
-			p.Detections, resolved = maps.Clone(p.Detections), true
+			p.Detections, resolved = maps.Clone(in.Profile.Detections), true
 		}
 		rule.Detector = best.Detector
 		p.Detections[id] = rule
