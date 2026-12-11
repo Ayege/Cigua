@@ -38,13 +38,18 @@ def modelscan_report(issues=(), errors=(), skipped=(), show_skipped=True):
 
 class WrapTest(unittest.TestCase):
     def run_tool(self, tool, returncode=0, report=None, stdout=""):
+        """Runs a wrapper with subprocess.run faked. The fake writes report
+        where the command line names its report file (-o or --report-path);
+        self.run_kwargs keeps the keyword arguments of the last call."""
         calls = []
 
         def fake_run(args, **kw):
             calls.append(args)
-            if report is not None and "-o" in args:
-                with open(args[args.index("-o") + 1], "w") as f:
-                    json.dump(report, f)
+            self.run_kwargs = kw
+            for flag in ("-o", "--report-path"):
+                if report is not None and flag in args:
+                    with open(args[args.index(flag) + 1], "w") as f:
+                        json.dump(report, f)
             return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="boom")
 
         out, err = io.StringIO(), io.StringIO()
@@ -186,6 +191,92 @@ class PicklescanTest(WrapTest):
         _, findings, _ = self.run_tool("picklescan", stdout=stdout)
         self.assertEqual([f["location"] for f in self.not_scanned(findings)], [hexint])
         self.assertEqual([f["attributes"]["count"] for f in findings if f["severity"] == "info"], ["1"])
+
+
+def betterleaks_report():
+    """A Betterleaks 1.10.1 JSON report of a `dir` scan run with --redact=100.
+    The format is not documented apart from the code: the report is
+    report.Finding (report/finding.go at tag v1.10.1) marshalled by
+    report/json.go as one indented array, the shape Gitleaks 8 writes. The
+    paths are those the container sees (/target)."""
+    with open(os.path.join(os.path.dirname(__file__), "testdata", "betterleaks-1.10.1.json")) as f:
+        return json.load(f)
+
+
+class BetterleaksTest(WrapTest):
+    def write(self, name, text):
+        p = os.path.join(TARGET, name)
+        with open(p, "w") as f:
+            f.write(text)
+        self.addCleanup(os.remove, p)
+
+    def test_findings_are_cg_sc_005(self):
+        rc, findings, _ = self.run_tool("betterleaks", report=betterleaks_report())
+        self.assertEqual(rc, 0)
+        self.assertEqual([(f["detection_id"], f["severity"], f["location"], f["line"], f["attributes"]["rule"])
+                          for f in findings],
+                         [("CG-SC-005", "high", "/target/.mcp.json", 6, "github-pat"),
+                          ("CG-SC-005", "high", "/target/skills/deploy/.env", 3, "generic-api-key")])
+        self.assertIn("GitHub Personal Access Token", findings[0]["message"])
+
+    def test_secret_never_leaves_the_wrapper(self):
+        # --redact=100 keeps it out of the report; the wrapper does not copy
+        # Secret, Match or captures even when a report holds them.
+        report = betterleaks_report()
+        raw = "cigua-raw-value-1234567890"
+        report[0].update(Secret=raw, Match="token=" + raw, CaptureGroups={"t": raw}, MatchContext=raw)
+        _, findings, calls = self.run_tool("betterleaks", report=report)
+        self.assertIn("--redact=100", calls[0])
+        self.assertNotIn(raw, json.dumps(findings))
+
+    def test_target_cannot_configure_the_scan(self):
+        # The target is untrusted: no config from it (--unsafe-auto-load-config
+        # stays off), no inline allow comments, no ignore file from the working
+        # directory, which is the wrapper's own, and no live validation.
+        _, _, calls = self.run_tool("betterleaks", report=[])
+        args = calls[0]
+        self.assertEqual(args[:3], ["betterleaks", "dir", TARGET])
+        self.assertIn("--ignore-gitleaks-allow", args)
+        self.assertNotIn("--unsafe-auto-load-config", args)
+        self.assertFalse(any(a.startswith("--validation") for a in args))
+        ignore = args[args.index("--gitleaks-ignore-path") + 1]
+        self.assertEqual(self.run_kwargs.get("cwd"), ignore)
+        self.assertFalse(os.path.realpath(ignore).startswith(os.path.realpath(TARGET)))
+
+    def test_ignore_file_in_the_target_is_reported(self):
+        # Betterleaks always loads the first of these in the target root and
+        # drops the fingerprints it lists; the wrapper cannot turn that off,
+        # so it reports the suppression instead of passing it as clean.
+        self.write(".betterleaksignore", "# reviewed\n\n/target/a.env:generic-api-key:3\n/target/b.env:aws:1\n")
+        self.write(".gitleaksignore", "/target/c.env:aws:2\n")  # not loaded: the first one wins
+        _, findings, _ = self.run_tool("betterleaks", report=[])
+        got = self.not_scanned(findings)
+        self.assertEqual([(f["location"], f["attributes"]["count"]) for f in got],
+                         [(os.path.join(TARGET, ".betterleaksignore"), "2")])
+        self.assertEqual(got[0]["detection_id"], "CG-SC-005")
+
+    def test_empty_report_is_clean(self):
+        rc, findings, _ = self.run_tool("betterleaks", report=[])
+        self.assertEqual((rc, findings), (0, []))
+
+    def test_partial_scan_fails_closed(self):
+        # With --exit-code 0, Betterleaks exits 1 only when the scan had errors
+        # (cmd/root.go findingSummaryAndExit); it still writes what it found.
+        rc, findings, _ = self.run_tool("betterleaks", returncode=1, report=betterleaks_report())
+        self.assertEqual(rc, 0)
+        self.assertEqual(len([f for f in findings if f["attributes"].get("rule")]), 2)
+        self.assertEqual([f["location"] for f in self.not_scanned(findings)], [TARGET])
+
+    def test_no_report_is_a_scanner_failure(self):
+        rc, findings, _ = self.run_tool("betterleaks", returncode=1, report=None)
+        self.assertEqual((rc, findings), (1, []))
+
+    def test_unknown_report_shape_is_a_scanner_failure(self):
+        # Betterleaks 2 writes an object with schema_version and findings
+        # (docs/v2_migration.md); the wrapper reads the 1.x array only.
+        for report in ({"schema_version": "1", "findings": [], "scan": {}}, [{"rule_id": "x"}], ["x"]):
+            rc, findings, _ = self.run_tool("betterleaks", report=report)
+            self.assertEqual((rc, findings), (1, []), report)
 
 
 def bad_header_zip() -> bytes:

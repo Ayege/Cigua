@@ -221,11 +221,12 @@ docs-test: build
 	cd plugins/coraza-detector && $(GO) build -o ../../bin/coraza-detector .
 	hack/docs/guides/run-all.sh
 
-# Builds the upstream scanner plugin images (modelscan, picklescan) for this
-# machine's platform, tagged cigua-<name>:dev. The modelscan image installs
-# TensorFlow (B211) and is over 1 GB. Publishing, signing and digest pins
-# are the release workflow's job (plugins/index.yaml marks both unpublished).
-PLUGIN_IMAGES ?= modelscan picklescan
+# Builds the upstream scanner plugin images (modelscan, picklescan,
+# betterleaks) for this machine's platform, tagged cigua-<name>:dev. The
+# modelscan image installs TensorFlow (B211) and is over 1 GB. Publishing,
+# signing and digest pins are the release workflow's job (plugins/index.yaml
+# marks all three unpublished).
+PLUGIN_IMAGES ?= modelscan picklescan betterleaks
 plugin-images:
 	for n in $(PLUGIN_IMAGES); do \
 		docker build -f plugins/upstream-scanners/Dockerfile.$$n -t cigua-$$n:dev plugins/upstream-scanners || exit 1; \

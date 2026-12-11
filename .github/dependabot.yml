@@ -35,6 +35,16 @@ updates:
     schedule:
       interval: weekly
     labels: [detector-update]
+  # Betterleaks (secrets, CG-SC-005): a Go binary, pinned by the tag and
+  # digest of its upstream image in Dockerfile.betterleaks. Only that image:
+  # the Python base images there are held for modelscan (Python 3.12).
+  - package-ecosystem: docker
+    directory: /plugins/upstream-scanners
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+    allow:
+      - dependency-name: ghcr.io/betterleaks/betterleaks
   # ML detectors (Presidio, transformers, ...).
   - package-ecosystem: pip
     directory: /plugins/ml-detectors

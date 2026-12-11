@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Wrap upstream model scanners as Cigua Scanner plugins (stdlib only).
+"""Wrap upstream scanners as Cigua Scanner plugins (stdlib only).
 
-    wrap.py modelscan   -> runs `modelscan --path T --show-skipped -r json` (protectai/modelscan)
-    wrap.py picklescan  -> runs `picklescan --strict --path T`           (mmaitre314/picklescan)
+    wrap.py modelscan    -> runs `modelscan --path T --show-skipped -r json` (protectai/modelscan)
+    wrap.py picklescan   -> runs `picklescan --strict --path T`           (mmaitre314/picklescan)
+    wrap.py betterleaks  -> runs `betterleaks dir T --report-format json`  (betterleaks/betterleaks)
 
 Output formats and exit codes were verified against the pinned modelscan 0.8.8
-and picklescan 1.0.5 (Dec 2026). The upstream tool must be installed in the
-plugin image (see Dockerfile.*).
+and picklescan 1.0.5 (Dec 2026), and read from the Betterleaks 1.10.1 source.
+The upstream tool must be installed in the plugin image (see Dockerfile.*).
 
 What the tool did not scan is reported, never read as clean: modelscan's
 skipped files and errors, and an exit code other than 0, 1 or 3, become
-CG-SC-001 high findings with attributes.not_scanned (as in the pickle scanner).
+CG-SC-001 high findings with attributes.not_scanned (as in the pickle scanner);
+so do a partial Betterleaks scan and the fingerprints a target's own ignore
+file hides from it (CG-SC-005).
 """
 
 from __future__ import annotations
@@ -34,9 +37,9 @@ def emit(f: dict) -> None:
     sys.stdout.write(json.dumps(f) + "\n")
 
 
-def not_scanned(location: str, reason: str, upstream: str) -> dict:
+def not_scanned(location: str, reason: str, upstream: str, detection: str = "CG-SC-001") -> dict:
     """High severity, so the default gate fails closed on what was not scanned."""
-    return {"detection_id": "CG-SC-001", "severity": "high", "location": location,
+    return {"detection_id": detection, "severity": "high", "location": location,
             "message": f"not scanned by {upstream}: {reason}",
             "attributes": {"upstream": upstream, "not_scanned": reason}}
 
@@ -217,8 +220,80 @@ def picklescan(target: str) -> int:
     return 0
 
 
+# Betterleaks 1.10.1 cmd/root.go findIgnoreFile: in the root of the scanned
+# directory it loads the first of these that exists and drops every finding
+# whose fingerprint the file lists. No flag turns that off.
+IGNORE_FILES = (".betterleaksignore", ".gitleaksignore")
+# Fields of a 1.x report entry (report/finding.go) the mapping reads.
+FINDING_FIELDS = ("RuleID", "File", "StartLine")
+
+
+def ignore_file(target: str) -> tuple[str, list[str]] | None:
+    """The ignore file Betterleaks loads from the target, and its fingerprints
+    (detect.go AddGitleaksIgnore skips blank lines and # comments)."""
+    if not os.path.isdir(target):
+        return None
+    for name in IGNORE_FILES:
+        path = os.path.join(target, name)
+        if os.path.isfile(path):
+            with open(path, errors="replace") as f:
+                lines = [line.strip() for line in f]
+            return path, [line for line in lines if line and not line.startswith("#")]
+    return None
+
+
+def betterleaks(target: str) -> int:
+    """Secrets in agent repositories (CG-SC-005, B267). The target is
+    untrusted, so it cannot configure the scan: Betterleaks uses its built-in
+    rules (it loads .betterleaks.toml or .gitleaks.toml from a target only
+    with --unsafe-auto-load-config), honors no betterleaks:allow or
+    gitleaks:allow comment, and runs in an empty directory of the wrapper's,
+    which is also its ignore path. Live validation stays off (no --validation),
+    and --redact=100 keeps every secret out of the report; findings carry the
+    rule, file and line, never Secret, Match or captures."""
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "report.json")
+        # --exit-code 0: a finding is not a failure, so exit 1 means the scan
+        # had errors (cmd/root.go findingSummaryAndExit writes the report first).
+        proc = subprocess.run(["betterleaks", "dir", target, "--report-path", out, "--report-format", "json",
+                               "--redact=100", "--exit-code", "0", "--ignore-gitleaks-allow",
+                               "--gitleaks-ignore-path", d, "--no-banner", "--no-color", "--log-level", "error"],
+                              capture_output=True, text=True, check=False, cwd=d)
+        if not os.path.exists(out):
+            print(f"betterleaks produced no report (exit {proc.returncode}): {proc.stderr.strip()[-300:]}",
+                  file=sys.stderr)
+            return 1
+        with open(out) as f:
+            report = json.load(f)
+    if not isinstance(report, list) or not all(isinstance(e, dict) and all(k in e for k in FINDING_FIELDS)
+                                               for e in report):
+        print("betterleaks report is not the 1.x array of findings this wrapper reads", file=sys.stderr)
+        return 1
+    for e in report:
+        emit({
+            "detection_id": "CG-SC-005",
+            "severity": "high",
+            "location": str(e["File"]),
+            "line": e["StartLine"] if isinstance(e["StartLine"], int) else 0,
+            "message": f"betterleaks {e['RuleID']}: {e.get('Description') or 'possible secret'}",
+            "attributes": {"upstream": "betterleaks", "rule": str(e["RuleID"])},
+        })
+    ignored = ignore_file(target)
+    if ignored and ignored[1]:
+        path, fingerprints = ignored
+        f = not_scanned(path, f"the target's {os.path.basename(path)} hides {len(fingerprints)} fingerprint(s) from "
+                              f"betterleaks (such as {', '.join(fp[:120] for fp in fingerprints[:3])}); "
+                              "a target's own suppressions are not taken as reviewed", "betterleaks", "CG-SC-005")
+        f["attributes"]["count"] = str(len(fingerprints))
+        emit(f)
+    if proc.returncode != 0:
+        emit(not_scanned(target, f"partial scan, betterleaks exited with code {proc.returncode}: "
+                                 f"{proc.stderr.strip()[-200:]}", "betterleaks", "CG-SC-005"))
+    return 0
+
+
 def main() -> int:
-    tools = {"modelscan": modelscan, "picklescan": picklescan}
+    tools = {"modelscan": modelscan, "picklescan": picklescan, "betterleaks": betterleaks}
     if len(sys.argv) < 2 or sys.argv[1] not in tools:
         print(f"usage: wrap.py {{{','.join(tools)}}} [target]", file=sys.stderr)
         return 2

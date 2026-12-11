@@ -120,7 +120,7 @@ flowchart LR
 | [**Cloud guardrails**](docs/integrations.md) (optional) | Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation behind the detector contract. Off by default, because it sends content out of the cluster | ◐ tested against fakes |
 | [**Multimodal**](docs/multimodal.md) | Images (OCR), audio (speech-to-text) and PDF and Office documents, hidden text included, turned into text by sandboxed extractors so every detector covers them | ◐ mostly done |
 | [**Agent Security**](docs/agent-security.md) | SPIFFE identities, `AgentPolicy` allowlists and argument rules, information-flow control, task grants, plan conformance, single-use human approvals, credential broker, containment, kill switch, MCP and A2A inspection | ◐ mostly done |
-| [**AI Supply Chain**](docs/guides/02-scan-in-ci.md) | Scanning of pickles and model files, MCP configs and tools, Agent Skills and AGENTS.md; model signing (OpenSSF); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
+| [**AI Supply Chain**](docs/guides/02-scan-in-ci.md) | Scanning of pickles and model files, MCP configs and tools, Agent Skills and AGENTS.md, and secrets in agent repositories (Betterleaks); model signing (OpenSSF); in-toto attestations; generated Kyverno admission policies; skill trust lifecycle | ✅ |
 | [**Red Teaming**](docs/red-teaming.md) | Multi-turn, encoded, multilingual and agentic attack library, per-run canaries, custom and cloud targets, 0–100 risk score, PR gate on regression, nightly Argo campaigns, garak | ✅ |
 | [**AI-SPM**](docs/inventory-posture.md) | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and AWS, Azure and Google Cloud AI services; model registries; posture rules fed by OSV advisories; AI-BOM; PolicyReports; Falco rules | ✅ |
 | [**Governance & compliance**](docs/compliance.md) | OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act and SOC 2 mappings; signed OSCAL evidence; AI system register; system cards; tamper-evident audit log. Evidence and named gaps, never a conformity claim | ✅ |
@@ -312,7 +312,7 @@ flowchart LR
   subgraph plugins["Plugins (out of process, sandboxed)"]
     D1["Detectors: Coraza + CRS · Presidio + HF"]
     D2["Extractors: Tika · Tesseract · faster-whisper"]
-    D3["Scanners: garak · ModelScan · pickle · agent-config"]
+    D3["Scanners: garak · ModelScan · pickle · agent-config · Betterleaks"]
   end
 
   OUT["SIEM / OTel · Prometheus · PolicyReports<br/>SARIF · CycloneDX AI-BOM · OSCAL"]
