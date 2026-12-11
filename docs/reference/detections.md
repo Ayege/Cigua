@@ -112,6 +112,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-026` | Cloud AI service or agent without a guardrail | medium | any | 2003 Compliance Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` |  |
 | `CG-POS-027` | Policy directory runs without a verified signature (--allow-unsigned-policy) | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-028` | AgentPolicy, route or profile setting weakens protection | medium | any | 2003 Compliance Finding |  |  |  |  |
+| `CG-POS-029` | Hub model with risky provenance (pickle files, not gated, author not trusted) | medium | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
 
 ## database_attack
 

@@ -327,6 +327,11 @@ cigua scan oci://harbor.example.com/models/fraud:v1
 - Verified by digest: OCI manifests and blobs, Hugging Face LFS files. Not
   verified, because no sha256 is advertised: Hugging Face non-LFS files and
   MLflow artifacts.
+- `cigua inventory --hf-model hf://ORG/REPO` reads a Hub model's provenance
+  (author, gating, last change, pickle files) with the same client and
+  rules, without downloading it; posture flags an ungated pickle model from
+  an author not on `--hf-trusted-author` (`CG-POS-029`,
+  [inventory and posture](inventory-posture.md)).
 
 Every registry was tested against fakes; none was contacted.
 
