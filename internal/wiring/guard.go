@@ -151,6 +151,11 @@ type SharedState struct {
 	Approvals   ports.ApprovalStore
 	Quarantines ports.QuarantineStore
 	Grants      ports.GrantStore
+	// Namespace is the one the stores read and write (--state-namespace).
+	// Quarantines reads its AgentQuarantines live, so the rendered copies
+	// from it are not merged; those from the other policy namespaces come
+	// from the rendered config (B342).
+	Namespace string
 }
 
 // FlowStores are flow-state, plan, session, A2A binding and reasoning item
@@ -315,6 +320,9 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		e, err := quarantineOf(q)
 		if err != nil {
 			return nil, err
+		}
+		if sh := o.Shared; sh != nil && sh.Quarantines != nil && q.Namespace == sh.Namespace {
+			continue // read live from the shared store (B342)
 		}
 		sn.quarantines = append(sn.quarantines, e)
 	}
@@ -595,13 +603,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		pol.onReject = func(reason string) { metrics.PolicyRejected.WithLabelValues(reason).Inc() }
 	}
 	pol.onLoad(pol.cur.Load().Bundles())
-	if quarantines.Store == nil {
-		// Without a shared store, AgentQuarantine resources arrive through the
-		// rendered config. With one, the store reads them live from the API
-		// (watch cache): the rendered copy lags and would keep a lifted
-		// quarantine alive, so it is not merged.
-		quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
-	}
+	// AgentQuarantine resources arrive through the rendered config. With a
+	// shared store, those of its namespace are read live from the API (watch
+	// cache) instead: their rendered copy lags and would keep a lifted
+	// quarantine alive, so loadSnapshot leaves it out (B342).
+	quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
 	playbooks.Source = func() []domain.Playbook { return g.snap.Load().playbooks }
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,

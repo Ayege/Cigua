@@ -71,10 +71,11 @@ take a minute or more. That misses the 5-second target.
     call reads it again since ADR-0044 counts per grant and agent (B237);
     the counters of a policy grant the replica has not loaded are kept;
   - deletes are idempotent, so every replica can collect.
-- With shared state, hand-made `AgentQuarantine` resources must be in the
-  guard's namespace. The store reads them live; the operator-rendered copy
-  is no longer merged, because it lags and would keep a lifted quarantine
-  alive.
+- With shared state, hand-made `AgentQuarantine` resources in the guard's
+  namespace are read live by the store; the operator-rendered copy of that
+  namespace is not merged, because it lags and would keep a lifted
+  quarantine alive. Those of the other policy namespaces come from the
+  rendered config (amendment of 2026-12-11, B342).
 - Token budgets remain per replica. Use Envoy Gateway global rate limiting
   for a fleet-wide token ceiling (documented in `docs/operations.md`).
 
@@ -225,3 +226,23 @@ uniqueness:
 - A request that returned an identical request's approval may find it
   withdrawn when that request was refused at the cap; the call stays held
   and a retry asks again.
+
+## Amendment (2026-12-11): quarantines from every policy namespace (B342)
+
+The operator renders the `AgentQuarantine` resources of every policy
+namespace into the guard config ([ADR-0047](0047-policy-namespaces.md)).
+With `--state=kubernetes` the guard read only its store, which watches the
+guard's own namespace, so a hand-made quarantine in any other policy
+namespace did nothing.
+
+- The guard now merges the rendered entries of every namespace except the
+  store's (`--state-namespace`, `SharedState.Namespace`), which it still
+  reads live. The guard gets no new RBAC: the operator already reads the
+  policy namespaces.
+- A rendered entry applies, and is lifted, when the guard reloads the
+  config (every 2 s, after the operator re-renders and the kubelet updates
+  the mounted ConfigMap), as with memory state. A runtime quarantine
+  through the Scan API stays the fast path.
+- Each replica records the end of a rendered entry (`spec.until`) as
+  memory state does: once per replica, since the guard cannot mark a
+  resource outside its namespace.
