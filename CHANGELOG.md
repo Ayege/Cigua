@@ -5,6 +5,39 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (inventory and posture sources, 2026-12-11)
+
+- Scanner plugins can run in the cluster as sandboxed Jobs launched by the
+  worker (`worker.scannerJobs.enabled` with `worker.scanners`, or
+  `-scanner-namespace`). Jobs meet SEC-02 (non-root, read-only root, no
+  capabilities, no service account token, sandbox limits, a deadline and a
+  TTL), take digest-pinned images and `oci://` image-volume or http(s)
+  targets, read the pod log as untrusted output, and run under deny-all
+  NetworkPolicies. Off by default; image volumes need Kubernetes 1.35 or
+  later (ADR-0046 amendment, T256, B274).
+- `cigua inventory|posture|bom --aibom PATH` reads Cisco AI BOM and
+  k8s-aibom CycloneDX as untrusted input; their assets merge with Cigua's
+  own by location (T257, B272).
+- `cigua import kubescape` and `cigua posture --kubescape`: Kubescape JSON
+  reports as a Kubernetes hardening source; posture keeps the findings on
+  inventoried AI workloads and attaches them to their PolicyReports. Off by
+  default; Kubescape (CNCF Incubating) is approved by ADR-0073 (B273).
+
+### Changed (inventory and posture sources, 2026-12-11)
+
+- **Upgrade note:** inventory merges every report of one asset id instead
+  of keeping the first. Properties add up, the first source wins a conflict,
+  a risk flag's `true` wins whatever the order, and the new `sources`
+  property lists the sources. Posture findings can change where a later
+  source saw a risk (B272).
+
+### Fixed (inventory and posture sources, 2026-12-11)
+
+- **Upgrade note:** the Kubernetes inventory source reports every failed
+  list (StatefulSets, KServe and the others) with the partial result, so the
+  operator prunes no AIAssets in that run and logs the error. Properties
+  read from a failed list are `unknown`, and no posture rule fires on them
+  (B485).
 ### Fixed (guides, 2026-12-11)
 
 - Guides 01, 07 and 15 match the current output again: the catalog has 67
