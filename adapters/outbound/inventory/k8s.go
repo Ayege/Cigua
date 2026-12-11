@@ -6,6 +6,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -68,36 +70,51 @@ type workload struct {
 	podLabels      map[string]string
 }
 
-// Discover implements ports.InventorySource.
+// unknown is the value of a property whose input list failed (B485).
+const unknown = "unknown"
+
+// Discover implements ports.InventorySource. A list that fails does not stop
+// the others: Discover returns what they found with the errors, so
+// app.DiscoverAssets keeps the assets of a failed list instead of removing
+// them, and a property read from a failed list is "unknown" (B485).
 func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 	td := k.TrustDomain
 	if td == "" {
 		td = "cluster.local"
 	}
+	var errs []error
+	list := func(what string, l client.ObjectList) bool {
+		if err := k.Client.List(ctx, l); err != nil {
+			errs = append(errs, fmt.Errorf("list %s: %w", what, err))
+			return false
+		}
+		return true
+	}
 	var wls []workload
 	var deps appsv1.DeploymentList
-	if err := k.Client.List(ctx, &deps); err != nil {
-		return nil, fmt.Errorf("list deployments: %w", err)
-	}
-	for _, d := range deps.Items {
-		wls = append(wls, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Annotations, d.Spec.Template.Spec, d.Spec.Template.Labels})
+	if list("deployments", &deps) {
+		for _, d := range deps.Items {
+			wls = append(wls, workload{"Deployment", d.Namespace, d.Name, d.Labels, d.Annotations, d.Spec.Template.Spec, d.Spec.Template.Labels})
+		}
 	}
 	var sts appsv1.StatefulSetList
-	if err := k.Client.List(ctx, &sts); err == nil {
+	if list("statefulsets", &sts) {
 		for _, s := range sts.Items {
 			wls = append(wls, workload{"StatefulSet", s.Namespace, s.Name, s.Labels, s.Annotations, s.Spec.Template.Spec, s.Spec.Template.Labels})
 		}
 	}
 	var svcs corev1.ServiceList
-	_ = k.Client.List(ctx, &svcs)
 	var ings networkingv1.IngressList
-	_ = k.Client.List(ctx, &ings)
 	var crbs rbacv1.ClusterRoleBindingList
-	_ = k.Client.List(ctx, &crbs)
-	aps, _ := v1alpha1.ListInNamespaces(ctx, k.Client, v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, k.PolicyNamespaces...),
+	svcsKnown, ingsKnown, crbsKnown := list("services", &svcs), list("ingresses", &ings), list("clusterrolebindings", &crbs)
+	aps, err := v1alpha1.ListInNamespaces(ctx, k.Client, v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, k.PolicyNamespaces...),
 		func(l *v1alpha1.AgentPolicyList) []v1alpha1.AgentPolicy { return l.Items })
+	if err != nil {
+		errs = append(errs, fmt.Errorf("list agentpolicies: %w", err))
+	}
+	apsKnown := err == nil
 	var sps v1alpha1.ScanPolicyList
-	_ = k.Client.List(ctx, &sps)
+	list("scanpolicies", &sps) // a model's "signed" stays "unknown" without them
 
 	var out []domain.Asset
 	for _, w := range wls {
@@ -115,12 +132,17 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 		}
 		props := map[string]string{
 			"image": img, "workload": w.kind, "namespace": w.ns, "serviceaccount": sa,
-			"engine": tag, "exposure": exposure(w, svcs.Items, ings.Items),
-			"privileged": fmt.Sprint(privileged(w.pod)), "secrets_in_config": fmt.Sprint(literalSecrets(w.pod)),
-			"cluster_admin": fmt.Sprint(clusterAdmin(w.ns, sa, crbs.Items)),
-			"spiffe_id":     fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", td, w.ns, sa),
+			"engine": tag, "exposure": unknown, "privileged": fmt.Sprint(privileged(w.pod)),
+			"secrets_in_config": fmt.Sprint(literalSecrets(w.pod)), "cluster_admin": unknown,
+			"spiffe_id": fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", td, w.ns, sa),
 			// Phase 17.8: sandboxing of agents that execute code.
 			"runtime_class": runtimeClass(w.pod), "executes_code": fmt.Sprint(executesCode(w.annos, img)),
+		}
+		if svcsKnown && ingsKnown {
+			props["exposure"] = exposure(w, svcs.Items, ings.Items)
+		}
+		if crbsKnown {
+			props["cluster_admin"] = fmt.Sprint(clusterAdmin(w.ns, sa, crbs.Items))
 		}
 		if a := w.annos["cigua.dev/auth"]; a != "" {
 			props["auth"] = a
@@ -128,9 +150,13 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			props["auth"] = "none"
 		}
 		if kind == domain.AssetAgent {
-			props["agent_policy"] = "none"
-			if agentPolicyCovers(aps, props["spiffe_id"]) {
+			switch {
+			case !apsKnown:
+				props["agent_policy"] = unknown
+			case agentPolicyCovers(aps, props["spiffe_id"]):
 				props["agent_policy"] = "present"
+			default:
+				props["agent_policy"] = "none"
 			}
 		}
 		if kind == domain.AssetMCPServer {
@@ -144,8 +170,11 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			out = append(out, modelAsset(m, w.ns, sps.Items))
 		}
 	}
-	out = append(out, k.kserve(ctx, sps.Items)...)
-	return out, nil
+	isvcs, err := k.kserve(ctx, sps.Items)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	return append(out, isvcs...), errors.Join(errs...)
 }
 
 func (k *Kubernetes) inScope(ns string) bool {
@@ -277,12 +306,15 @@ func modelAsset(image, ns string, sps []v1alpha1.ScanPolicy) domain.Asset {
 
 var isvcGVK = schema.GroupVersionKind{Group: "serving.kserve.io", Version: "v1beta1", Kind: "InferenceServiceList"}
 
-// kserve discovers KServe InferenceServices when the CRD is installed.
-func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) []domain.Asset {
+// kserve discovers KServe InferenceServices. KServe that is not installed
+// (no match for the kind) is not an error.
+func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) ([]domain.Asset, error) {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(isvcGVK)
-	if err := k.Client.List(ctx, list); err != nil {
-		return nil // KServe not installed (no match) or unreadable: best effort, as the lists in Discover
+	if err := k.Client.List(ctx, list); meta.IsNoMatchError(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("list kserve inferenceservices: %w", err)
 	}
 	var out []domain.Asset
 	for _, is := range list.Items {
@@ -296,7 +328,7 @@ func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) []do
 			out = append(out, modelAsset(strings.TrimPrefix(uri, "oci://"), is.GetNamespace(), sps))
 		}
 	}
-	return out
+	return out, nil
 }
 
 func runtimeClass(p corev1.PodSpec) string {

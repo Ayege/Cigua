@@ -2,15 +2,25 @@ package inventory
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
@@ -133,5 +143,95 @@ func TestCustodianIngest(t *testing.T) {
 		if a.Name == "acme-openai" && a.Properties["exposure"] != "public" {
 			t.Errorf("Azure OpenAI with public network access must be public: %+v", a.Properties)
 		}
+	}
+}
+
+// B485: a list that fails is an error, so app.DiscoverAssets treats the run
+// as incomplete and removes no AIAsset; the assets the other lists found are
+// still returned, and a property read from the failed list is "unknown".
+// KServe that is not installed (no match for its kind) is not an error.
+func TestKubernetesListErrors(t *testing.T) {
+	s := runtime.NewScheme()
+	_ = clientgoscheme.AddToScheme(s)
+	_ = v1alpha1.AddToScheme(s)
+	agent := deploy("ai", "planner", "ghcr.io/acme/planner:1", map[string]string{"app": "planner", "cigua.dev/agent": "true"}, nil)
+	mcp := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "mcp", Namespace: "ai"},
+		Spec: appsv1.StatefulSetSpec{Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "mcp"}},
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "ghcr.io/acme/mcp-server:1"}}}}}}
+	forbidden := apierrors.NewForbidden(schema.GroupResource{}, "", errors.New("RBAC"))
+	for _, c := range []struct {
+		name     string
+		fail     func(client.ObjectList) bool
+		err      string // "" when Discover must succeed
+		assets   []string
+		prop     string // property of planner checked, when set
+		propWant string
+	}{
+		{"every list answers", func(client.ObjectList) bool { return false }, "", []string{"mcp", "planner"}, "agent_policy", "none"},
+		{"statefulsets", isList[*appsv1.StatefulSetList], "list statefulsets", []string{"planner"}, "", ""},
+		{"deployments", isList[*appsv1.DeploymentList], "list deployments", []string{"mcp"}, "", ""},
+		{"inferenceservices", isKServe, "list kserve inferenceservices", []string{"mcp", "planner"}, "", ""},
+		{"services", isList[*corev1.ServiceList], "list services", []string{"mcp", "planner"}, "exposure", "unknown"},
+		{"ingresses", isList[*networkingv1.IngressList], "list ingresses", []string{"mcp", "planner"}, "exposure", "unknown"},
+		{"clusterrolebindings", isList[*rbacv1.ClusterRoleBindingList], "list clusterrolebindings", []string{"mcp", "planner"}, "cluster_admin", "unknown"},
+		{"agentpolicies", isList[*v1alpha1.AgentPolicyList], "list agentpolicies", []string{"mcp", "planner"}, "agent_policy", "unknown"},
+		{"scanpolicies", isList[*v1alpha1.ScanPolicyList], "list scanpolicies", []string{"mcp", "planner"}, "", ""},
+	} {
+		cl := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(agent, mcp).
+			WithInterceptorFuncs(interceptor.Funcs{List: func(ctx context.Context, cl client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+				if c.fail(l) {
+					return forbidden
+				}
+				return cl.List(ctx, l, opts...)
+			}}).Build()
+		as, err := (&Kubernetes{Client: cl}).Discover(context.Background())
+		switch {
+		case c.err == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+			t.Errorf("%s: error %v, want %q", c.name, err, c.err)
+		}
+		var names []string
+		for _, a := range as {
+			names = append(names, a.Name)
+			if a.Name == "planner" && c.prop != "" && a.Properties[c.prop] != c.propWant {
+				t.Errorf("%s: %s %q, want %q", c.name, c.prop, a.Properties[c.prop], c.propWant)
+			}
+		}
+		sort.Strings(names)
+		if !slices.Equal(names, c.assets) {
+			t.Errorf("%s: assets %v, want %v (the partial list)", c.name, names, c.assets)
+		}
+	}
+}
+
+func isList[L client.ObjectList](l client.ObjectList) bool { _, ok := l.(L); return ok }
+
+func isKServe(l client.ObjectList) bool {
+	u, ok := l.(*unstructured.UnstructuredList)
+	return ok && u.GroupVersionKind() == isvcGVK
+}
+
+// B485: KServe InferenceServices are listed when the CRD is installed.
+func TestKubernetesKServe(t *testing.T) {
+	s := runtime.NewScheme()
+	_ = clientgoscheme.AddToScheme(s)
+	_ = v1alpha1.AddToScheme(s)
+	item := isvcGVK
+	item.Kind = "InferenceService"
+	s.AddKnownTypeWithName(item, &unstructured.Unstructured{})
+	s.AddKnownTypeWithName(isvcGVK, &unstructured.UnstructuredList{})
+	is := &unstructured.Unstructured{}
+	is.SetGroupVersionKind(item)
+	is.SetNamespace("ai")
+	is.SetName("llama")
+	_ = unstructured.SetNestedField(is.Object, "oci://ghcr.io/acme/llama:1", "spec", "predictor", "model", "storageUri")
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(is).Build()
+	as, err := (&Kubernetes{Client: cl}).Discover(context.Background())
+	if err != nil || len(as) != 2 {
+		t.Fatalf("%v %+v", err, as)
+	}
+	if as[0].Name != "llama" || as[0].Properties["engine"] != "kserve" || as[1].Kind != domain.AssetModel || as[1].Name != "ghcr.io/acme/llama:1" {
+		t.Errorf("%+v", as)
 	}
 }
