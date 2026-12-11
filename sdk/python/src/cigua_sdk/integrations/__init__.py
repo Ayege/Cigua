@@ -17,8 +17,9 @@ your framework. Importing this package imports no framework.
 - semantic_kernel: prompt rendering, function invocation and auto function
   invocation filters.
 - crewai: execution hooks, a task guardrail and a tool wrapper.
-- autogen: ConversableAgent hooks and a reply function (AG2, pyautogen), and
-  tool and model client wrappers for autogen-core.
+- autogen: ConversableAgent hooks and a reply function (AG2, pyautogen),
+  tool and model client wrappers for autogen-core, and middleware for AG2 1.x
+  (Agent).
 
 goose needs no code: see examples/goose.
 """

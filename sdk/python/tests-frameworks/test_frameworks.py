@@ -110,6 +110,52 @@ def test_autogen_core(cigua):
     assert part["type"] == "image_url" and part["image_url"]["url"].startswith("data:image/png;base64,")
 
 
+def test_ag2(cigua):
+    # AG2 1.x: a real Agent with the middleware, a scripted model (ag2.testing) and real tools.
+    pytest.importorskip("ag2")
+    from ag2 import Agent, ImageInput, TextInput
+    from ag2.events import ToolCallEvent, ToolErrorEvent
+    from ag2.testing import TestConfig, TrackingConfig
+
+    from cigua_sdk.integrations.autogen import cigua_middleware
+
+    ran = []
+
+    def lookup(who: str) -> str:
+        ran.append(who)
+        return f"mail {who}@b.c"
+
+    def delete_users(everyone: bool) -> str:
+        ran.append("deleted")
+        return "done"
+
+    def agent(*script):
+        config = TrackingConfig(TestConfig(*script, raise_tool_errors=False))
+        return Agent("bot", config=config, tools=[lookup, delete_users], middleware=[cigua_middleware(cigua, "crm")]), config
+
+    bot, config = agent(ToolCallEvent("lookup", arguments='{"who": "a"}'), "mail x@y.z")
+    before = len(SEEN)
+    reply = asyncio.run(bot.ask("mail me@b.c"))
+    assert reply.body == "mail x[REDACTED]" and ran == ["a"]  # the reply is redacted before the agent returns it
+    request, result = config.calls[0].messages[0], config.calls[1].messages[-1]
+    assert request.parts[0].content == "mail me[REDACTED]"  # the model read the redacted copy
+    assert result.results[0].result.parts[0].content == "mail a[REDACTED]"  # and the redacted tool result
+    call = next(s for s in SEEN[before:] if s["_path"] == "/v1/toolcall")
+    assert call["tool"] == "lookup" and call["server"] == "crm" and call["arguments"] == {"who": "a"}
+
+    bot, config = agent(ToolCallEvent("delete_users", arguments='{"everyone": true}'), "fine")
+    assert asyncio.run(bot.ask("hello")).body == "fine" and ran == ["a"]  # the denied tool did not run
+    denial = config.calls[1].messages[-1].results[0]
+    assert isinstance(denial, ToolErrorEvent) and "Blocked by Cigua" in denial.result.parts[0].content
+
+    with pytest.raises(CiguaBlocked):
+        asyncio.run(agent("unused")[0].ask(BAD))
+    with pytest.raises(CiguaBlocked):  # the picture is read, not only the text
+        asyncio.run(agent("unused")[0].ask(TextInput("what?"), ImageInput(data=PICTURE, media_type="image/png")))
+    part = SEEN[-1]["body"]["messages"][0]["content"][1]
+    assert part["type"] == "image_url" and part["image_url"]["url"].startswith("data:image/png;base64,")
+
+
 def test_google_adk(cigua):
     pytest.importorskip("google.adk")
     from google.adk.models import LlmRequest, LlmResponse

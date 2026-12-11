@@ -236,7 +236,7 @@ parameter has no default.
   The collector side is still configuration: kustomize ships with kubectl,
   and no dependency was added. `hack/e2e/siem-k8s.sh` runs the manifest on kind.
 
-## Amendment (2026-12-11): registry gaps without a cloud account (B33)
+## Amendment (2026-12-11): registry and framework gaps without a cloud account (B33)
 
 - **OCI layers are unpacked** with `archive/tar` and `compress/gzip` from the
   standard library, so no dependency was added. A tar layer (container
@@ -270,3 +270,15 @@ parameter has no default.
   them would mean a cloud SDK or a hand-written signer per store, and the
   `--serve-artifacts` proxy already serves them under the server's access
   control.
+- **AG2 1.x** (the `ag2` package) replaced `ConversableAgent` hooks with
+  middleware: `on_llm_call` around each model call and `on_tool_execution`
+  around each tool. `cigua_middleware` uses both, without importing `ag2`
+  (classes are recognised by name; a denied call uses ag2's
+  `ToolErrorEvent`). The events a model call reads are laid out as AG2's own
+  OpenAI mapper lays them out, and the model reads a redacted copy, so the
+  agent's history keeps what the user and tools sent, as the classic hooks
+  do. A provider client publishes streamed chunks, and the reply's text, to
+  the agent's stream during the call, before middleware sees the reply;
+  holding them back would mean replacing the context ag2 passes, so stream
+  observers stay a documented gap and the gateway covers them. Tested with a
+  real `Agent` in `hack/e2e/sdk-frameworks.sh`.

@@ -4,6 +4,8 @@
 # https://github.com/ag2ai/ag2/blob/v0.14.0/autogen/agentchat/conversable_agent.py (hook_lists, register_hook)
 # https://microsoft.github.io/autogen/stable/user-guide/core-user-guide/components/tools.html
 # https://microsoft.github.io/autogen/stable/user-guide/core-user-guide/components/model-clients.html
+# AG2 1.x: written against ag2 1.4.1 (the `ag2` package): ag2/middleware/base.py (BaseMiddleware, Middleware),
+# ag2/agent.py (_wrap_in_middleware), ag2/tools/final/function_tool.py (on_tool_execution), ag2/events.
 """AutoGen / AG2: hooks and a reply function for ConversableAgent, and wrappers for tools and model clients.
 
 Classic API (ag2 0.x and pyautogen 0.2: ConversableAgent):
@@ -46,21 +48,44 @@ autogen-agentchat / autogen-core (0.4 and later):
   decides before it runs (CiguaBlocked); the result is inspected as
   TOOL_RESULT and replaced in its own shape.
 
-AG2 1.x (the `ag2` package, Agent and Middleware) is a different API and has
-no hook here; guard_tool covers its tool functions. Neither framework is
-imported.
+AG2 1.x (the `ag2` package: Agent and middleware):
+
+    agent = Agent("bot", config=config, middleware=[cigua_middleware(cigua)])
+
+- on_llm_call: the events the model is about to read (requests with their
+  text, images, documents, audio and URLs, earlier replies, tool results)
+  are sent to the guard whole, as a chat completions request, and the model
+  reads a copy with redacted text in place; the agent's history keeps the
+  original. A redaction in a tool call's arguments or in data parts cannot
+  be put back: it blocks. The reply's text is inspected and redacted before
+  the agent keeps or returns it. CiguaBlocked stops the turn.
+- on_tool_execution: the agent's AgentPolicy decides before a tool runs; a
+  denial, or no verdict, becomes the tool's error (a ToolErrorEvent), which
+  the model reads, and the tool does not run. The text and data parts of the
+  result, an error's text included, are inspected as TOOL_RESULT in one
+  request and replaced in their own shape. Binary parts of a result are not
+  inspected.
+- A provider client that streams publishes its chunks, and the reply's
+  text, to the agent's stream before the middleware has the reply: an
+  observer of the stream reads them uninspected. Use the gateway for what
+  observers show.
+
+Neither framework is imported; a denied AG2 1.x tool call uses its
+ToolErrorEvent.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import functools
 import inspect
 from typing import Any, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import CHAT, Attr, arguments, converted, document, message, no_verdict, reason, redact, safe_output, slot, subclassed
+from ._scan import (CHAT, Attr, arguments, as_text, converted, denied, document, message, no_verdict, reason, redact,
+                    safe_output, slot, subclassed)
 
 
 def _request(client: CiguaScan, messages: list[Any]) -> None:
@@ -233,3 +258,121 @@ def guard_model_client(client: CiguaScan, model_client: Any, max_concurrency: in
             yield await asyncio.to_thread(reply, last)
 
     return subclassed(model_client, create=create, create_stream=create_stream)
+
+
+# --- AG2 1.x (the ag2 package: Agent, Middleware) ---------------------------------------------------------------------
+
+def _is(obj: Any, name: str) -> bool:
+    """obj is an instance of the ag2 class name (or of a subclass), without importing ag2."""
+    return any(c.__name__ == name for c in type(obj).__mro__)
+
+
+def _kind(part: Any) -> str:
+    kind = getattr(part, "kind", "")
+    return str(getattr(kind, "value", kind))
+
+
+def _ag2_parts(parts: list[Any]) -> list[Any]:
+    """ag2 Inputs as chat content parts: text as slots, binary data as data URIs, URLs and file ids as references."""
+    out: list[Any] = []
+    for p in parts:
+        if _is(p, "TextInput"):
+            out.append({"type": "text", "text": slot(Attr(p), "content")})
+        elif _is(p, "BinaryInput"):
+            uri = f"data:{p.media_type};base64,{base64.b64encode(p.data).decode()}"
+            out.append({"type": "image_url", "image_url": {"url": uri}} if _kind(p) == "image"
+                       else {"type": "file", "file": {"file_data": uri}})
+        elif _is(p, "UrlInput"):  # a reference the guard never fetches
+            out.append({"type": "image_url", "image_url": {"url": p.url}} if _kind(p) == "image"
+                       else {"type": "file", "file": {"file_url": p.url}})
+        elif _is(p, "FileIdInput"):
+            out.append({"type": "file", "file": {"file_id": p.file_id}})
+        else:  # DataInput, or an input of a later release: its values as the JSON text a provider is sent
+            out.append({"type": "text", "text": as_text(getattr(p, "data", document(p)))})
+    return out
+
+
+def _ag2_reply(response: Any) -> dict[str, Any]:
+    """A ModelResponse's text as an assistant message; each string is a slot of the response."""
+    msg = getattr(response, "message", None)
+    parts = getattr(msg, "parts", None)
+    if isinstance(parts, list):  # MultipartModelMessage
+        return {"role": "assistant", "content": [{"type": "text", "text": slot(parts, i)} for i in range(len(parts))]}
+    return {"role": "assistant", "content": None if msg is None else slot(Attr(msg), "content")}
+
+
+def _ag2_messages(events: list[Any]) -> dict[str, Any]:
+    """The events an ag2 model call reads as a chat completions request, as ag2's own OpenAI mapper lays them out."""
+    out: list[dict[str, Any]] = []
+    for e in events:
+        if _is(e, "ModelRequest"):
+            out.append({"role": "user", "content": _ag2_parts(e.parts)})
+        elif _is(e, "ModelResponse"):
+            m = _ag2_reply(e)
+            calls = getattr(e.tool_calls, "calls", None) or []
+            if calls:  # arguments as sent, not slots: a redaction there blocks
+                m["tool_calls"] = [{"id": str(c.id), "type": "function",
+                                    "function": {"name": str(c.name), "arguments": str(c.arguments)}} for c in calls]
+            out.append(m)
+        elif _is(e, "ToolResultsEvent"):
+            out += [{"role": "tool", "tool_call_id": str(r.parent_id), "content": _ag2_parts(r.result.parts)}
+                    for r in e.results]
+        elif _is(e, "CompactionSummary"):
+            out.append({"role": "user", "content": slot(Attr(e), "summary")})
+    return {"messages": out}
+
+
+def _ag2_output(client: CiguaScan, result: Any) -> None:
+    """A tool's result (ToolResultEvent, ToolErrorEvent) inspected as TOOL_RESULT; text and data parts replaced in place."""
+    parts = getattr(getattr(result, "result", None), "parts", None)
+    found = [(p, "content" if _is(p, "TextInput") else "data") for p in parts or []
+             if _is(p, "TextInput") or _is(p, "DataInput")]
+    if not found:
+        return
+    values = [getattr(p, key) for p, key in found]
+    new = safe_output(client, values)
+    if new is values:
+        return
+    for i, (p, key) in enumerate(found):  # a notice in place of the whole output goes into every part
+        setattr(p, key, new[i] if isinstance(new, list) else new)
+
+
+class _Ag2Guard:
+    """One turn's middleware: ag2 BaseMiddleware's four hooks, made per turn by cigua_middleware."""
+
+    def __init__(self, client: CiguaScan, server: str):
+        self.client, self.server = client, server
+
+    async def on_turn(self, call_next: Any, event: Any, context: Any) -> Any:
+        return await call_next(event, context)
+
+    async def on_human_input(self, call_next: Any, event: Any, context: Any) -> Any:
+        return await call_next(event, context)
+
+    async def on_llm_call(self, call_next: Any, events: Any, context: Any) -> Any:
+        new = copy.deepcopy(list(events))  # the history keeps the original; the model reads the redacted copy
+        v = await asyncio.to_thread(converted, self.client, _ag2_messages(new), "request", CHAT)
+        response = await call_next(events if v.passes else new, context)
+        if getattr(response, "message", None) is not None:
+            doc = {"choices": [{"index": 0, "message": _ag2_reply(response)}]}
+            await asyncio.to_thread(converted, self.client, doc, "response", CHAT)
+        return response
+
+    async def on_tool_execution(self, call_next: Any, event: Any, context: Any) -> Any:
+        why = await asyncio.to_thread(denied, self.client, str(event.name), event.arguments, self.server)
+        if why:
+            from ag2.events import ToolErrorEvent
+
+            return ToolErrorEvent.from_call(event, PermissionError(why))
+        result = await call_next(event, context)
+        await asyncio.to_thread(_ag2_output, self.client, result)
+        return result
+
+
+def cigua_middleware(client: CiguaScan, server: str = "") -> Callable[[Any, Any], _Ag2Guard]:
+    """An ag2 middleware factory, for Agent(middleware=[...]): ag2 calls it with the turn's event and context."""
+
+    def factory(event: Any, context: Any) -> _Ag2Guard:
+        return _Ag2Guard(client, server)
+
+    return factory

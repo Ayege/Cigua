@@ -218,13 +218,14 @@ result sent as a plain PROMPT is not recorded.
 | Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; a model request is sent whole as a Gemini request (inline images, audio and files too); redacts in place and answers in place of what it blocks |
 | Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts (a chat prompt whole, with its roles and images), function results, model-chosen function calls; streamed results are not inspected |
 | CrewAI | `register(cigua)`, `cigua_guardrail(cigua)`, `guard_tool(cigua, tool)` (`crewai`) | every LLM call (sent whole, with its images, audio and files), tool call and result, and task output. The hooks answer and never raise, because CrewAI discards what a hook raises and carries on |
-| AutoGen / AG2 (classic `ConversableAgent`) | `register(agent, cigua)`, `cigua_reply(cigua)` (`autogen`) | messages before a reply (sent whole, with their images, audio and files) and when sent; tool calls and results on the synchronous path only, so guard the tool functions too. AG2 1.x has a different API and is not covered |
+| AutoGen / AG2 (classic `ConversableAgent`) | `register(agent, cigua)`, `cigua_reply(cigua)` (`autogen`) | messages before a reply (sent whole, with their images, audio and files) and when sent; tool calls and results on the synchronous path only, so guard the tool functions too |
+| AG2 1.x (`ag2`: `Agent`, middleware) | `Agent(..., middleware=[cigua_middleware(cigua)])` (`autogen`) | each model call's events sent whole (images, documents, audio, URLs, earlier replies and tool results; the model reads a redacted copy, the history keeps the original) and its reply redacted before the agent keeps it; the AgentPolicy decides each tool call before it runs (a denial is the tool's error) and the result's text and data parts are inspected as TOOL_RESULT. A streaming provider publishes chunks to the agent's stream before the middleware has the reply, so stream observers read them uninspected (B33) |
 | autogen-agentchat / autogen-core | `guard_model_client(cigua, client)`, `guard_tool(cigua, tool)` (`autogen`) | model messages (sent whole, images too) and replies (a stream is held until inspected), tool calls and results |
 | goose (AAIF) | configuration, no code: [`examples/goose`](https://github.com/Ayege/Cigua/tree/main/examples/goose) | LLM and remote MCP traffic through `cigua guard --local`; `cigua mcp` tools are advisory. Not run against goose |
 
 The model calls of LangChain, the LlamaIndex callback handler, Google ADK
-(`before_model_callback`), CrewAI (`before_llm_call`), AG2 / pyautogen and
-autogen-core (`guard_model_client`) are sent whole too, converted to a chat
+(`before_model_callback`), CrewAI (`before_llm_call`), AG2 / pyautogen, the
+AG2 1.x middleware and autogen-core (`guard_model_client`) are sent whole too, converted to a chat
 completions or Gemini request, so the images, audio and files of their
 messages are inspected and tool messages count as tool results; redacted
 strings go back in place where the hook can rewrite. Their replies are
@@ -250,8 +251,11 @@ output replaces the original in the transcript, `continue_: False` stops the run
 a denied call does not run and a blocked prompt never reaches the model; LiteLLM
 1.112.3's own `CustomGuardrail`, responses and streams; and the message classes
 of langchain-core 1.9.2, llama-index-core 0.14.26, autogen-core 0.7.5, google-adk
-2.16.0 and crewai 1.15.49, media included. Semantic Kernel, the OpenAI Agents SDK
-and AG2 are covered by the stand-ins only, and no hook is run against a live model.
+2.16.0 and crewai 1.15.49, media included; and a real AG2 1.4.1 `Agent` with the
+middleware, a scripted model (`ag2.testing`) and real tools: the model reads the
+redacted request and tool result, a denied tool does not run, and the reply is
+redacted. The OpenAI Agents SDK and classic AG2 are covered by the stand-ins
+only, and no hook is run against a live model.
 
 The agent-config scanner reads MCP server configuration for Claude Code
 (`.mcp.json`, `managed-mcp.json`, plugin manifests, and the per-project

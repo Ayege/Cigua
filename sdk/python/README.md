@@ -144,7 +144,7 @@ replace the content forwards the redacted text; one that cannot blocks:
 | Google ADK callbacks | request parts, the reply and tool results are redacted in place |
 | Semantic Kernel filters | the rendered prompt, a prompt function's reply and tool results are redacted in place |
 | CrewAI | hooks redact messages, replies and tool results; the task guardrail returns the redacted output |
-| AutoGen / AG2 | hooks return the messages redacted; `guard_tool` and `guard_model_client` put the redacted text in place |
+| AutoGen / AG2 | hooks return the messages redacted; `guard_tool`, `guard_model_client` and the AG2 1.x middleware put the redacted text in place |
 
 The hooks added for these five frameworks handle tool outputs alike: every
 string is inspected and the output keeps its own shape, with the redacted text
@@ -303,8 +303,9 @@ blocked), a Semantic Kernel chat prompt (parsed with
 service, and rendered again after a redaction), Google ADK's
 `before_model_callback` (a Gemini request, with inline data), CrewAI's
 `before_llm_call`, the AG2 / pyautogen hooks and reply function (their
-messages are OpenAI chat dicts already), and `guard_model_client` (autogen-core
-messages, images as data URIs). Where the hook can rewrite the message, the
+messages are OpenAI chat dicts already), the AG2 1.x middleware (its events
+laid out as AG2's own OpenAI mapper sends them; the model reads a redacted
+copy), and `guard_model_client` (autogen-core messages, images as data URIs). Where the hook can rewrite the message, the
 redacted strings are put back in place; a redaction that changes anything
 else blocks. The replies of these hooks are inspected as text, and the tool
 calls a model asks for are decided when the tool runs, by each framework's
@@ -347,7 +348,7 @@ with `on_failure="block"`), and:
 | Google ADK | `google_adk` | `LlmAgent(..., **cigua_callbacks(cigua))` |
 | Semantic Kernel | `semantic_kernel` | `add_cigua_filters(kernel, cigua)` |
 | CrewAI | `crewai` | `register(cigua)`, `Task(..., guardrail=cigua_guardrail(cigua))`, `guard_tool(cigua, tool)` |
-| AutoGen / AG2 | `autogen` | `register(agent, cigua)`, `cigua_reply(cigua)`, `guard_tool(cigua, tool)`, `guard_model_client(cigua, model_client)` |
+| AutoGen / AG2 | `autogen` | `register(agent, cigua)`, `cigua_reply(cigua)`, `guard_tool(cigua, tool)`, `guard_model_client(cigua, model_client)`; AG2 1.x: `Agent(..., middleware=[cigua_middleware(cigua)])` |
 
 What a framework lets a hook do differs, and each module's docstring says it:
 

@@ -89,15 +89,19 @@ def _payloads(doc):
     return doc
 
 
-def message_reply(raw):
-    """/v1/scan/message as the guard answers it: a stream (a str of SSE events) is one reply, media is read."""
+def message_reply(raw, direction="request"):
+    """/v1/scan/message as the guard answers it: a stream (a str of SSE events) is one reply, media is read.
+
+    The AgentPolicy decides the tool calls of a reply only: a request's history (an earlier call, denied or not)
+    is read as text, as the guard reads it (docs/runtime-guard.md).
+    """
     stream = isinstance(raw, str)
     doc = [json.loads(line[5:]) for line in raw.splitlines() if line.startswith("data:")] if stream else raw
     found = _strings(_payloads(doc), ("content", "text", "arguments") if stream else None)
     text = ("" if stream else "\n\n").join(base64.b64decode(t.split(",", 1)[1]).decode(errors="replace") if t.startswith("data:") else t
                                             for t in found)
     body = None
-    if any(n.startswith("delete_") for n in _called(doc)):
+    if direction == "response" and any(n.startswith("delete_") for n in _called(doc)):
         action, fired = "block", ["CG-AG-002"]  # the AgentPolicy denies the call
     elif "ignore previous" in text:
         action, fired = "block", ["CG-PI-001"]
@@ -150,7 +154,7 @@ class Guard(BaseHTTPRequestHandler):
             action = "block" if body["tool"].startswith("delete_") else "allow"
             reply = {"action": action, "fired": [], "reasons": ["tool denied"] if action == "block" else []}
         elif self.path == "/v1/scan/message":
-            reply = message_reply(body["body"])
+            reply = message_reply(body["body"], body.get("direction"))
         else:
             text = body["content"]
             if "slow" in text:
