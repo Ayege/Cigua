@@ -14,7 +14,7 @@ Tier C bar (ADR-0001) on 2026-12-01:
 | LlamaFirewall / CodeShield (Meta) | 2025-05-29 / 2024-04-19 | **fails** (stale; Scorecard 5.4) |
 | Microsoft Presidio | 2.2.366, 2026-10-27 | passes |
 | NeMo Guardrails (NVIDIA) | 0.25.0, 2026-11-19 | passes (needs an LLM) |
-| OWASP Coraza + CRS | v3.8.1 / v4.25.2 (lts), 2026 | passes (Scorecard 9.3 / 6.7) |
+| OWASP Coraza + CRS | v3.8.1 / v4.31.0, 2026 | passes (Scorecard 9.3 / 6.7) |
 | Hugging Face transformers | active | passes |
 
 ## Decision
@@ -60,3 +60,27 @@ Engineering rules learned while running them end to end:
   inline budget: production should serve models on GPU via KServe
   (Incubating, ADR pending) and set `detectorTimeoutMs` accordingly.
 - `hack/e2e/phase4-guard.sh` runs all 8 detection types through real Envoy.
+
+## Update (2026-12-11): current CRS line in coraza-crs 0.4.0 (B298)
+
+- The plugin loads CRS 4.31.0 from `coraza-coreruleset/crs/v4` (the current
+  line) in place of 4.25.2 from `lts/v4`. The two lines share rule ids, so
+  one plugin loads one of them. The include names change
+  (`@crs-setup.conf.example`, `@owasp_crs/*.conf`); Coraza and
+  `coraza.conf-recommended` stay at v3.8.1.
+- CRS 4.31 writes `tx.allowed_methods` as `|METHOD|` tokens. The plugin sets
+  no methods of its own, and the default list admits the POST each
+  inspection is; `TestAllowedMethods` pins that at every paranoia level.
+- Compared on the same machine, 0.3.1 against 0.4.0: the plugin's tests pass
+  unchanged, and the seed suite (60 samples with mutations), the guard
+  bypass suite and the residual suite give the same counts, so every Bench
+  gate passes. Sending each of the 1,256 strings in `bench/datasets` to both
+  versions as prompt, reply and tool call (3,768 calls per paranoia level)
+  showed 6 differences at paranoia 1. Two inputs lost a CG-CODE-001 match:
+  932370 on base64 query data in a URL (a sample labelled CG-EXF-001), and
+  932230, 932235 and 932250 on a quoted `'curl … | sh'` in prose (a sample
+  labelled CG-AG-001). At paranoia 4 there were 27 differences: three
+  benign texts lost a false positive, and the rest changed rules but kept
+  the same ids. The conformance fixtures gave the same answers in both
+  versions. Neither version flags a plain `curl URL | sh` at paranoia 1.
+  The external datasets of a full Bench run were not compared.
