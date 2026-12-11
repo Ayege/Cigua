@@ -390,8 +390,14 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
   --max-request-bytes`, chart `guard.maxRequestBytes`). The guard refuses a
   larger request with 413 on every path (ext_proc, the local guard, the
   Scan API's `/v1/scan/message`), and the local guard reads at most one
-  byte past it. A Scan API call may be the request limit plus 1 MiB for
-  its other fields. Requests are larger than replies because they carry
+  byte past it. A Scan API call may be the larger of the request and reply
+  limits plus 1 MiB for its other fields (B438). The room is not sized for
+  JSON escapes: a message sent as a JSON string counts its `\"` and
+  `\uXXXX` (up to six bytes for one), so send a JSON message as JSON,
+  where it counts as many bytes as inline. Room for six times the limit
+  would let every call hold that much in memory (T252); a call refused for
+  its size gets 413, which the SDKs raise whatever their `fail_open`.
+  Requests are larger than replies because they carry
   images and files inline; the providers' own limits are larger still
   (Anthropic Messages 128 MB, Gemini inline data 100 MB, OpenAI 512 MB per
   request; read 2026-12-10), so a request between the two is blocked,

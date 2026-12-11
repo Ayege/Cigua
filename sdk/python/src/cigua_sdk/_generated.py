@@ -261,7 +261,7 @@ class MessageOutcome(_MessageOutcomeRequired, total=False):
 
 
 class _MessageRequestRequired(TypedDict):
-    # The message, as JSON or as a JSON string that holds the raw body.
+    # The message, as JSON or as a JSON string that holds the raw body. The call may be as large as the guard's larger body limit plus 1 MiB (413 otherwise): a JSON string counts its escapes, so send a JSON message as JSON.
     body: Any
 
 

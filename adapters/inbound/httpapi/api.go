@@ -39,7 +39,7 @@ type API struct {
 	// is never reachable from the network by default.
 	Locked bool
 	// MaxBody bounds a call's body (maxBody). Zero: room for a message at
-	// the guard's request limit.
+	// the larger of the guard's request and reply limits.
 	MaxBody int64
 	// Audit records grants, quarantines and approvals (Phase 20 audit log).
 	// When set, a change that cannot be audited is refused.
@@ -178,6 +178,11 @@ func (a *API) agentAuth(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // envelopeBytes is the room a call's body has besides the message it scans.
+// It is not sized for escapes: a message sent as a JSON string counts them
+// (up to 6 bytes for one, \u0000), and room for that would let every call
+// hold six times the guard's limit in memory (T252). A JSON message sent as
+// JSON counts as many bytes as inline, and one refused for its size is a
+// 413, which the SDKs raise whatever their fail_open (B438).
 const envelopeBytes = 1 << 20
 
 // noEngineMaxBody bounds a call to an API with no engine (the worker's
@@ -185,16 +190,16 @@ const envelopeBytes = 1 << 20
 // not apply to it.
 const noEngineMaxBody = 8 << 20
 
-// maxBody is the largest body a call may send: MaxBody, or the guard's
-// request limit plus room for the call's other fields, so a message the
-// guard would inspect inline can be scanned here too (B317), or
-// noEngineMaxBody.
+// maxBody is the largest body a call may send: MaxBody, or the larger of
+// the guard's request and reply limits plus room for the call's other
+// fields, so a message the guard would inspect inline can be scanned here
+// too (B317, B438), or noEngineMaxBody.
 func (a *API) maxBody() int64 {
 	switch {
 	case a.MaxBody > 0:
 		return a.MaxBody
 	case a.Engine != nil:
-		return a.Engine.MaxRequest() + envelopeBytes
+		return max(a.Engine.MaxRequest(), a.Engine.MaxReply()) + envelopeBytes
 	}
 	return noEngineMaxBody
 }

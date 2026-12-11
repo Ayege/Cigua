@@ -334,7 +334,7 @@ func (v *MessageOutcome) failOpen(reason string) {
 }
 
 type MessageRequest struct {
-	// The message, as JSON or as a JSON string that holds the raw body.
+	// The message, as JSON or as a JSON string that holds the raw body. The call may be as large as the guard's larger body limit plus 1 MiB (413 otherwise): a JSON string counts its escapes, so send a JSON message as JSON.
 	Body any `json:"body"`
 	// The agent the message is for. A key bound to agents may only name an agent it may act for (403 otherwise); when this is empty, a key bound to one literal identity acts as it, as `/v1/scan` does, and a key bound to a pattern is refused.
 	Agent string `json:"agent,omitempty"`
