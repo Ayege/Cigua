@@ -395,6 +395,7 @@ write a CycloneDX 1.7 AI-BOM (same inputs as inventory)
 
 | Flag | Default | Description |
 |---|---|---|
+| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
 | `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
@@ -669,6 +670,7 @@ discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM
 
 | Flag | Default | Description |
 |---|---|---|
+| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
 | `-format string` | `"table"` | output format: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
@@ -770,6 +772,7 @@ evaluate AI posture rules over the inventory; PolicyReports
 
 | Flag | Default | Description |
 |---|---|---|
+| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
 | `-fail-on SEVERITY` |  | exit 1 when a posture finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |

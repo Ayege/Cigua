@@ -131,7 +131,7 @@ func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 			sa = "default"
 		}
 		props := map[string]string{
-			"image": img, "workload": w.kind, "namespace": w.ns, "serviceaccount": sa,
+			"image": img, "workload": w.kind, propNamespace: w.ns, "serviceaccount": sa,
 			"engine": tag, "exposure": unknown, "privileged": fmt.Sprint(privileged(w.pod)),
 			"secrets_in_config": fmt.Sprint(literalSecrets(w.pod)), "cluster_admin": unknown,
 			"spiffe_id": fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", td, w.ns, sa),
@@ -301,7 +301,7 @@ func modelAsset(image, ns string, sps []v1alpha1.ScanPolicy) domain.Asset {
 		}
 	}
 	return domain.Asset{Kind: domain.AssetModel, Name: image, Location: ns + "/model/" + image,
-		Properties: map[string]string{"image": image, "signed": signed, "namespace": ns}}
+		Properties: map[string]string{"image": image, "signed": signed, propNamespace: ns}}
 }
 
 var isvcGVK = schema.GroupVersionKind{Group: "serving.kserve.io", Version: "v1beta1", Kind: "InferenceServiceList"}
@@ -323,7 +323,7 @@ func (k *Kubernetes) kserve(ctx context.Context, sps []v1alpha1.ScanPolicy) ([]d
 		}
 		uri, _, _ := unstructured.NestedString(is.Object, "spec", "predictor", "model", "storageUri")
 		out = append(out, domain.Asset{Kind: domain.AssetEndpoint, Name: is.GetName(), Location: is.GetNamespace() + "/inferenceservice/" + is.GetName(),
-			Properties: map[string]string{"engine": "kserve", "namespace": is.GetNamespace(), "storage_uri": uri, "exposure": "cluster", "auth": "none"}})
+			Properties: map[string]string{"engine": "kserve", propNamespace: is.GetNamespace(), "storage_uri": uri, "exposure": "cluster", "auth": "none"}})
 		if strings.HasPrefix(uri, "oci://") {
 			out = append(out, modelAsset(strings.TrimPrefix(uri, "oci://"), is.GetNamespace(), sps))
 		}

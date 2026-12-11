@@ -36,7 +36,7 @@ func (s *AIAssets) Replace(ctx context.Context, assets []domain.Asset, complete 
 	out := make([]domain.Asset, len(assets))
 	keep := map[client.ObjectKey]bool{}
 	for i, a := range assets {
-		ns := a.Properties["namespace"]
+		ns := a.Properties[propNamespace]
 		if ns == "" {
 			ns = s.Namespace
 		}

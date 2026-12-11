@@ -100,6 +100,7 @@ flowchart TB
   notify["Alert channels<br/>[Slack, Teams, PagerDuty, Opsgenie,<br/>Jira, GitHub, ServiceNow, webhook]"]:::ext
   rekor["Sigstore Rekor<br/>[transparency log]"]:::ext
   cloud["Cloud AI services<br/>[AWS, Azure, Google Cloud]"]:::ext
+  aibomtools["AI-BOM tools<br/>[Cisco AI BOM, k8s-aibom]"]:::ext
   bs["Backstage<br/>[developer portal]"]:::ext
 
   agent -->|"LLM, MCP and A2A calls, HTTPS"| gw
@@ -119,6 +120,7 @@ flowchart TB
   cigua -->|"alerts"| notify
   cigua -.->|"audit checkpoint anchors"| rekor
   cloud -.->|"Cloud Custodian output"| cigua
+  aibomtools -.->|"CycloneDX AI-BOMs"| cigua
   cigua -.->|"red-team probes"| agent
   bs -->|"reads CRDs, console API, store"| cigua
   siem --> soc
@@ -147,6 +149,7 @@ flowchart TB
 | SIEM, alert channels | Receive OCSF CloudEvents through OTel Collector pipelines, and alerts from the store |
 | Sigstore Rekor | Optional anchor for audit-log checkpoints |
 | Cloud AI services | Inventoried through Cloud Custodian output (`deploy/custodian/`, `cigua posture --custodian`) |
+| AI-BOM tools | Cisco AI BOM and k8s-aibom, run by the user; `cigua inventory --aibom` reads the CycloneDX they wrote as untrusted input (B272, T257) |
 | Backstage | Shows the console's tabs through its own plugin ([ADR-0008](adr/0008-backstage-console.md)) |
 
 ## Level 2: Containers
@@ -652,7 +655,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `CheckpointAnchor` | `AuditTrail` | `attest.Rekor` | Sigstore Rekor |
 | `AttestationSigner` | `AdmitArtifact`, `AuditTrail` checkpoints, `cigua sign`, `cigua attest` | `attest.Signer` | — |
 | `ArtifactFetcher` | `cigua scan` of remote models | `registries` | OCI, Hugging Face, MLflow, Kubeflow, https |
-| `InventorySource` | `DiscoverAssets` | `inventory.Kubernetes` (operator); `inventory.Filesystem`, `inventory.Custodian`, `inventory.OTLP` (CLI) | Kubernetes API; source trees; Custodian output; OBI spans |
+| `InventorySource` | `DiscoverAssets` (merges the reports of one asset id, B272) | `inventory.Kubernetes` (operator); `inventory.Filesystem`, `inventory.Custodian`, `inventory.OTLP`, `inventory.AIBOM` (CLI) | Kubernetes API; source trees; Custodian output; OBI spans; Cisco AI BOM and k8s-aibom CycloneDX files |
 | `AssetStore` | `DiscoverAssets` | `inventory.AIAssets` (operator; removes no AIAsset in a run in which a source failed, B214) | `AIAsset` CRs |
 | `TrustStore` | `TrustSkill` | `store.FileTrust` | Local file |
 | `ScorecardStore` | `RunBench`, `QualityIndex`, console | `store.Scorecards` | Scorecard files |
@@ -1072,7 +1075,7 @@ group drives core use cases with local adapters.
 | Agents | `approvals`, `agent quarantine`, `release`, `grant`, `containment` | `ApproveToolCalls`, `Quarantines`, `GrantLedger` | `scanapi`, `containment` (Tetragon, Falco, NetworkPolicy rendering) |
 | Quality | `bench run`, `gate`, `import`, `list`, `scan`, `guard`, `check`; `coverage`; `feedback`; `mask` | `RunBench`, `GateBench`, `CheckBench`, `RunScanBench`, `RunGuardBench`, `ComputeCoverage`, `Feedback` | `pluginrt`, `store.Scorecards`, `feedbackfile`, `events` |
 | Red team | `redteam probes`, `profile`, `run`, `render` | `RunCampaign`, `ScoreRisk`, `Mutate` | `targets`, `pluginrt`, `opa` (`cigua.redteam`) |
-| Posture | `inventory`, `posture`, `bom` | `DiscoverAssets`, `EvaluatePosture` | `inventory` (Filesystem, Custodian, OTLP), `opa` (`cigua.posture`), CycloneDX, PolicyReport |
+| Posture | `inventory`, `posture`, `bom` | `DiscoverAssets`, `EvaluatePosture` | `inventory` (Filesystem, Custodian, OTLP, AIBOM), `opa` (`cigua.posture`), CycloneDX, PolicyReport |
 | Intel and skills | `intel sync`, `list`; `skill evaluate`, `revoke`, `list` | `SyncIntel`, `TrustSkill` | `intel`, `store.Advisories`, `store.FileTrust` |
 | Supply chain | `keygen`, `sign`, `verify`, `attest scan`, `admit`, `admission render` | `AdmitArtifact` | `attest`, `kyverno`, `opa` (`cigua.admission`) |
 | Governance | `compliance frameworks`, `report`, `verify`, `cards`; `audit append`, `checkpoint`, `verify` | `ReportCompliance`, `AuditTrail` | `evidence`, `oscal`, `systemcard`, `audit`, `attest` |

@@ -1,0 +1,33 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T10:00:00+00:00",
+    "tools": {"components": [{"type": "application", "group": "Cisco", "name": "cisco-aibom", "version": "1.10.1"}]}
+  },
+  "components": [
+    {"bom-ref": "gpt-4o_app/agent.py_12", "type": "machine-learning-model", "name": "gpt-4o",
+     "properties": [{"name": "cisco-aibom:framework", "value": "openai"}, {"name": "cisco-aibom:file", "value": "app/agent.py"}, {"name": "cisco-aibom:line", "value": "12"}]},
+    {"bom-ref": "llama-3.1-8b_serve/load.py_5", "type": "machine-learning-model", "name": "llama-3.1-8b",
+     "properties": [{"name": "cisco-aibom:framework", "value": "transformers"}, {"name": "cisco-aibom:storage_uri", "value": "hf://meta-llama/Llama-3.1-8B"}, {"name": "cisco-aibom:file", "value": "serve/load.py"}, {"name": "cisco-aibom:line", "value": "5"}]},
+    {"bom-ref": "support_agent_app/agent.py_20", "type": "application", "name": "support_agent",
+     "properties": [{"name": "cisco-aibom:type", "value": "agent"}, {"name": "cisco-aibom:framework", "value": "langgraph"}, {"name": "cisco-aibom:file", "value": "./app/agent.py"}, {"name": "cisco-aibom:line", "value": "20"}]},
+    {"bom-ref": "github_.mcp.json_1", "type": "application", "name": "github",
+     "properties": [{"name": "cisco-aibom:type", "value": "mcp_server"}, {"name": "cisco-aibom:transport", "value": "stdio"}, {"name": "cisco-aibom:config_source", "value": "claude-code"}, {"name": "cisco-aibom:file", "value": ".mcp.json"}, {"name": "cisco-aibom:line", "value": "1"}]},
+    {"bom-ref": "training-data_pipelines/train.py_8", "type": "data", "name": "s3://acme-train/support",
+     "properties": [{"name": "cisco-aibom:dataset_source", "value": "s3"}, {"name": "cisco-aibom:file", "value": "pipelines/train.py"}, {"name": "cisco-aibom:line", "value": "8"}]},
+    {"bom-ref": "pdf-tools_skills/pdf-tools/SKILL.md_1", "type": "file", "name": "pdf-tools",
+     "properties": [{"name": "cisco-aibom:skill_format", "value": "agent-skills"}, {"name": "cisco-aibom:file", "value": "skills/pdf-tools/SKILL.md"}]},
+    {"bom-ref": "langchain_requirements.txt_3", "type": "library", "name": "langchain", "version": "0.3.27",
+     "properties": [{"name": "cisco-aibom:file", "value": "requirements.txt"}]},
+    {"bom-ref": "mlflow_app/train.py_2", "type": "application", "name": "mlflow",
+     "properties": [{"name": "cisco-aibom:type", "value": "experiment_tracker"}, {"name": "cisco-aibom:file", "value": "app/train.py"}]}
+  ],
+  "vulnerabilities": [
+    {"id": "aibom-secret-github_.mcp.json_1", "source": {"name": "cisco-aibom"}, "description": "GitHub token in the MCP server's environment",
+     "affects": [{"ref": "github_.mcp.json_1"}]}
+  ]
+}

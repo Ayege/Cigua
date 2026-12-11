@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -74,5 +76,99 @@ func TestDiscoverAssetsStoresTheInventory(t *testing.T) {
 		Sources: []ports.InventorySource{fakes.Source{N: "files", Assets: []domain.Asset{vllm}}}}).Discover(ctx)
 	if err == nil {
 		t.Fatal("a store failure is the run's error")
+	}
+}
+
+// B272: assets that several sources report under one id are merged into
+// one: the properties add up, the source listed first wins a conflict
+// except that a risk flag's "true" wins, the asset keeps its first source
+// and lists every source in "sources", and the digest and earliest
+// discovery are kept. What the sources returned is not changed.
+func TestDiscoverAssetsMergesBySourceOrder(t *testing.T) {
+	wl := func(src string, props map[string]string) domain.Asset {
+		return domain.Asset{Kind: domain.AssetEndpoint, Name: "chat", Location: "team-a/deployment/chat", Source: src, Properties: props}
+	}
+	id := AssetID(domain.AssetEndpoint, "team-a/deployment/chat")
+	model := domain.Asset{Kind: domain.AssetModel, Name: "gemma", Location: "team-a/model/gemma", Source: "k8s-aibom"}
+	for _, tc := range []struct {
+		name    string
+		sources [][]domain.Asset
+		want    domain.Asset // the merged asset with id
+		n       int          // assets in the report
+	}{
+		{"one source", [][]domain.Asset{{wl("", map[string]string{"engine": "vllm"})}},
+			domain.Asset{Source: "s0", Properties: map[string]string{"engine": "vllm"}}, 1},
+		{"two sources: union, first wins, both listed",
+			[][]domain.Asset{
+				{wl("", map[string]string{"engine": "vllm", "exposure": "public"})},
+				{wl("k8s-aibom", map[string]string{"engine": "llama.cpp", "models": "gemma"}), model},
+			},
+			domain.Asset{Source: "s0", Properties: map[string]string{"engine": "vllm", "exposure": "public", "models": "gemma", "sources": "k8s-aibom,s0"}}, 2},
+		{"the order of sources decides a conflict",
+			[][]domain.Asset{
+				{wl("k8s-aibom", map[string]string{"engine": "llama.cpp"})},
+				{wl("", map[string]string{"engine": "vllm"})},
+			},
+			domain.Asset{Source: "k8s-aibom", Properties: map[string]string{"engine": "llama.cpp", "sources": "k8s-aibom,s1"}}, 1},
+		{"a risk flag's true wins whatever the order",
+			[][]domain.Asset{
+				{wl("", map[string]string{"secrets_in_config": "false", "privileged": "true", "cluster_admin": "unknown"})},
+				{wl("cisco-aibom", map[string]string{"secrets_in_config": "true", "privileged": "false", "cluster_admin": "true"})},
+			},
+			domain.Asset{Source: "s0", Properties: map[string]string{"secrets_in_config": "true", "privileged": "true", "cluster_admin": "true", "sources": "cisco-aibom,s0"}}, 1},
+		{"a later true that would hide a finding does not win",
+			[][]domain.Asset{
+				{wl("", map[string]string{"signed": "false", "via_gateway": "false", "cmk": "false", "registered": "false"})},
+				{wl("cisco-aibom", map[string]string{"signed": "true", "via_gateway": "true", "cmk": "true", "registered": "true"})},
+			},
+			domain.Asset{Source: "s0", Properties: map[string]string{"signed": "false", "via_gateway": "false", "cmk": "false", "registered": "false", "sources": "cisco-aibom,s0"}}, 1},
+		{"one source twice: merged, one source listed",
+			[][]domain.Asset{{wl("", map[string]string{"a": "1"}), wl("", map[string]string{"b": "2"})}},
+			domain.Asset{Source: "s0", Properties: map[string]string{"a": "1", "b": "2"}}, 1},
+		{"no properties on the first",
+			[][]domain.Asset{{wl("", nil)}, {wl("", map[string]string{"b": "2"})}},
+			domain.Asset{Source: "s0", Properties: map[string]string{"b": "2", "sources": "s0,s1"}}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var srcs []ports.InventorySource
+			var before []map[string]string
+			for i, as := range tc.sources {
+				srcs = append(srcs, fakes.Source{N: "s" + string(rune('0'+i)), Assets: as})
+				for _, a := range as {
+					before = append(before, maps.Clone(a.Properties))
+				}
+			}
+			rep, err := (&DiscoverAssets{Clock: fakes.Clock{T: t0}, Sources: srcs}).Discover(context.Background())
+			if err != nil || len(rep.Assets) != tc.n {
+				t.Fatalf("%v %+v", err, rep.Assets)
+			}
+			i := slices.IndexFunc(rep.Assets, func(a domain.Asset) bool { return a.ID == id })
+			got := rep.Assets[i]
+			if got.Source != tc.want.Source || !maps.Equal(got.Properties, tc.want.Properties) {
+				t.Errorf("merged %+v, want source %s properties %v", got, tc.want.Source, tc.want.Properties)
+			}
+			k := 0
+			for _, as := range tc.sources {
+				for _, a := range as {
+					if !maps.Equal(a.Properties, before[k]) {
+						t.Errorf("source asset changed: %v, was %v", a.Properties, before[k])
+					}
+					k++
+				}
+			}
+		})
+	}
+}
+
+// B272: a later source fills a digest the first left empty, and the
+// earliest discovery time is kept.
+func TestDiscoverAssetsMergeKeepsDigestAndFirstSeen(t *testing.T) {
+	a := domain.Asset{Kind: domain.AssetModel, Name: "m", Location: "ns/model/m", Discovered: t0.Add(time.Hour)}
+	b := a
+	b.Digest, b.Discovered = "sha256:ab", t0
+	rep, err := (&DiscoverAssets{Clock: fakes.Clock{T: t0}, Sources: []ports.InventorySource{
+		fakes.Source{N: "files", Assets: []domain.Asset{a}}, fakes.Source{N: "aibom", Assets: []domain.Asset{b}}}}).Discover(context.Background())
+	if err != nil || len(rep.Assets) != 1 || rep.Assets[0].Digest != "sha256:ab" || !rep.Assets[0].Discovered.Equal(t0) {
+		t.Fatalf("%v %+v", err, rep.Assets)
 	}
 }
