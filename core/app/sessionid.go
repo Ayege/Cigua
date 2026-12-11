@@ -41,9 +41,14 @@ import (
 // the agent (sub), the session (sid) and an expiry (exp). A sub-agent's
 // claim also names its parent (B235): act, the RFC 8693 (§4.1) actor
 // claim, holds the parent's agent (sub) and session (sid), and txn, the
-// transaction id of OAuth Transaction Tokens, the root session. Only the
-// outermost act counts; a nested act names an earlier actor and, as RFC
-// 8693 says, is informational, like txn.
+// transaction id of OAuth Transaction Tokens, the root session. A nested
+// act names an earlier actor (the parent's parent, and so on). RFC 8693
+// calls earlier actors informational for access control; for flow control
+// they count (B303): untrusted content the root read must hold a
+// grandchild's call as it holds the child's. Each actor is checked as the
+// parent is, and a chain of more than maxClaimActors is refused, so no
+// actor is silently left out. txn is recorded, not read: it names no
+// agent, and flow state is kept per (agent, session).
 //
 // A parent the client names (X-Cigua-Parent-Session, parent_session)
 // counts under sessionSource client; in a gateway or key session, only if
@@ -74,12 +79,12 @@ type SessionSources struct {
 type Session struct {
 	ID     string
 	Origin domain.SessionOrigin
-	// ParentAgent and Parent are the parent session whose flow state counts
-	// (set only when it counts, or may count: domain.ParentIfSeen);
-	// ParentOrigin says where it came from, or why a parent the client
-	// named was ignored. Empty when no parent was named.
-	ParentAgent, Parent string
-	ParentOrigin        domain.SessionOrigin
+	// Lineage is the parent session whose flow state counts (set only when
+	// it counts, or may count: domain.ParentIfSeen), with a signed claim's
+	// earlier actors and root; ParentSource says where the parent came
+	// from, or why a parent the client named was ignored. Empty when no
+	// parent was named.
+	domain.Lineage
 }
 
 // SessionIdentity resolves a request's session id.
@@ -109,6 +114,9 @@ const (
 	SessionClaimType = "cigua-session+jwt"
 	maxClaimLen      = 4096
 	claimLeeway      = time.Minute // clock skew allowed past exp
+	// maxClaimActors bounds a claim's act chain: the parent and three
+	// earlier actors. Each one is a flow-state lookup on every tool call.
+	maxClaimActors = 4
 	// MinSessionKeyLen is the shortest session key accepted: the length of
 	// the hash output (RFC 2104 §3).
 	MinSessionKeyLen = 32
@@ -131,8 +139,14 @@ func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in Sessi
 			return Session{}, err
 		}
 		out := Session{ID: c.Sid, Origin: domain.SessionFromClaim}
+		if c.Txn != nil {
+			out.Root = *c.Txn
+		}
 		if c.Act != nil {
-			out.ParentAgent, out.Parent, out.ParentOrigin = c.Act.Sub, c.Act.Sid, domain.SessionFromClaim
+			out.ParentAgent, out.ParentSession, out.ParentSource = c.Act.Sub, c.Act.Sid, domain.SessionFromClaim
+			for a := c.Act.Act; a != nil; a = a.Act {
+				out.Ancestors = append(out.Ancestors, domain.ProvenanceKey{Agent: a.Sub, Session: a.Sid})
+			}
 			return out, nil
 		}
 		return clientParent(out, pol, agent, in)
@@ -185,21 +199,21 @@ func clientParent(out Session, pol domain.AgentPolicy, agent string, in SessionS
 		origin = domain.SessionFromClient
 	case out.Origin == domain.SessionFromGateway || out.Origin == domain.SessionFromKey:
 		if parentAgent != agent {
-			out.ParentOrigin = domain.ParentUnseen
+			out.ParentSource = domain.ParentUnseen
 			return out, nil
 		}
 		origin = domain.ParentIfSeen
 	case len(pol.SessionKeys) > 0:
 		origin = domain.SessionUnsigned
 	}
-	out.ParentOrigin = origin
+	out.ParentSource = origin
 	if origin != domain.SessionFromClient && origin != domain.ParentIfSeen {
 		return out, nil
 	}
 	if err := ValidSessionID(in.ParentClient); err != nil {
 		return Session{}, fmt.Errorf("%w (parent): %v", ErrSessionID, err)
 	}
-	out.ParentAgent, out.Parent = parentAgent, in.ParentClient
+	out.ParentAgent, out.ParentSession = parentAgent, in.ParentClient
 	return out, nil
 }
 
@@ -216,16 +230,18 @@ type claimPayload struct {
 	Sid string `json:"sid"`
 	Exp *int64 `json:"exp"`
 	// Txn is the root session (Transaction Tokens' txn); Act the parent
-	// (RFC 8693 act). Both are optional.
+	// (RFC 8693 act), whose own act is the earlier actor. Both are
+	// optional.
 	Txn *string     `json:"txn"`
 	Act *claimActor `json:"act"`
 }
 
-// claimActor is the outermost act: the parent's agent and session. A
-// nested act (an earlier actor) is not read.
+// claimActor is one act: an actor's agent and session, and the actor
+// before it (a nested act).
 type claimActor struct {
-	Sub string `json:"sub"`
-	Sid string `json:"sid"`
+	Sub string      `json:"sub"`
+	Sid string      `json:"sid"`
+	Act *claimActor `json:"act"`
 }
 
 func claimError(format string, a ...any) error {
@@ -298,18 +314,22 @@ func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token strin
 			return claimPayload{}, claimError("txn: %v", err)
 		}
 	}
-	if p.Act != nil {
-		if err := checkClaimParent(*p.Act, agent, hdr.Kid, policyOf); err != nil {
+	n := 0
+	for a := p.Act; a != nil; a = a.Act {
+		if n++; n > maxClaimActors {
+			return claimPayload{}, claimError("act chain longer than %d actors", maxClaimActors)
+		}
+		if err := checkClaimParent(*a, agent, hdr.Kid, policyOf); err != nil {
 			return claimPayload{}, err
 		}
 	}
 	return p, nil
 }
 
-// checkClaimParent checks a claim's act: a parent agent and a valid parent
-// session. The parent may be another agent only when that agent's
-// AgentPolicy names the claim's key too, so the owners of both agents trust
-// the hook that signed it.
+// checkClaimParent checks one act of a claim (the parent or an earlier
+// actor): an agent and a valid session. It may be another agent only when
+// that agent's AgentPolicy names the claim's key too, so the owners of both
+// agents trust the hook that signed it.
 func checkClaimParent(act claimActor, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
 	if act.Sub == "" {
 		return claimError("act names no parent agent (sub)")

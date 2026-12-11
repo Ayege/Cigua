@@ -242,12 +242,13 @@ type FlowFacts struct {
 }
 
 // parentKeys returns the provenance keys a call's flow state is read from:
-// its own session, then its parent's when the parent counts or may count.
-// A domain.ParentIfSeen parent may count only for the caller's own
-// identity: its view counts when that identity was recorded in it, and a
-// view that is not live adds nothing, so reading it is the check. The
-// origin returned is the one to record, ParentIfSeen taken as unseen until
-// the parent's view is live (see parentSeen).
+// its own session, then its parent's when the parent counts or may count,
+// then the earlier actors of a signed claim (B303). A domain.ParentIfSeen
+// parent may count only for the caller's own identity: its view counts
+// when that identity was recorded in it, and a view that is not live adds
+// nothing, so reading it is the check. The origin returned is the one to
+// record, ParentIfSeen taken as unseen until the parent's view is live
+// (see parentSeen).
 func parentKeys(call domain.ToolCall) ([]domain.ProvenanceKey, domain.SessionOrigin) {
 	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
 	src := call.ParentSource
@@ -259,6 +260,9 @@ func parentKeys(call domain.ToolCall) ([]domain.ProvenanceKey, domain.SessionOri
 	}
 	if call.ParentAgent != "" || call.ParentSession != "" {
 		keys = append(keys, domain.ProvenanceKey{Agent: call.ParentAgent, Session: call.ParentSession})
+	}
+	if src == domain.SessionFromClaim {
+		keys = append(keys, call.Ancestors...)
 	}
 	return keys, src
 }

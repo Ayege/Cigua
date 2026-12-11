@@ -59,6 +59,11 @@ type DecisionEvent struct {
 	// why it was ignored (B235): claim, client, seen; unsigned,
 	// client_ignored, unseen. Empty when no parent was named.
 	ParentSource SessionOrigin
+	// ParentAgent and ParentSession are the parent a tool call named, when
+	// it counts or may count; RootSession is the root session a signed
+	// claim names (txn). They are search keys for a sub-agent's decisions
+	// (B303).
+	ParentAgent, ParentSession, RootSession string
 	// UntrustedInputs are request headers the guard did not read because
 	// no authenticated gateway set them, as "name=value" (ADR-0042,
 	// ADR-0043): a client's x-cigua-route or x-cigua-peer, or identity

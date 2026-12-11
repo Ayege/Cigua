@@ -45,8 +45,7 @@ func (e *Engine) Session(agent string, in app.SessionSources) (app.Session, erro
 
 // SetSession records a resolved session (Engine.Session) in m.
 func (m *Meta) SetSession(s app.Session) {
-	m.Session, m.SessionSource = s.ID, s.Origin
-	m.ParentAgent, m.ParentSession, m.ParentSource = s.ParentAgent, s.Parent, s.ParentOrigin
+	m.Session, m.SessionSource, m.Lineage = s.ID, s.Origin, s.Lineage
 }
 
 // RefuseSession is the outcome for a request whose session claim or id

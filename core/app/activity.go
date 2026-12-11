@@ -106,6 +106,7 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	e.Destinations, e.OffAllowlist, e.FlowHits = cf.flow.Destinations, cf.flow.OffAllowlist, cf.hits
 	e.FlowMatch, e.UnexplainedArgs, e.FlowSaturated, e.NoSession = cf.flow.Match, cf.flow.UnexplainedArgs, cf.flow.Saturated, cf.flow.NoSession
 	e.UnknownSession, e.SessionSource, e.ParentSource = cf.flow.UnknownSession, call.SessionSource, cf.flow.ParentSource
+	e.ParentAgent, e.ParentSession, e.RootSession = call.ParentAgent, call.ParentSession, call.Root
 	if cf.flow.StoreError {
 		e.ProvenanceError = "lookup"
 	}

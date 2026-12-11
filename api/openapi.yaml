@@ -58,7 +58,10 @@ info:
     its session the same way. A sub-agent's parent session counts when the
     claim signs it (`act`), under `sessionSource: client`, or, with a task
     binding, when the agent was already recorded in it; decisions record
-    `parent_source` (B235).
+    `parent_source` (B235). The earlier actors a claim nests in `act` count
+    too, at most four actors in all (a longer chain is refused with 403);
+    decisions record `parent_agent`, `parent_session` and the claim's `txn`
+    as `root_session` (B303).
 
     Refusals. A change the guard refuses answers by the kind of refusal,
     the same on every route (B314): 400 the request is invalid or

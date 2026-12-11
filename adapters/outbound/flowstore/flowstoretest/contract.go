@@ -111,7 +111,7 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		rec(t, s, a, domain.LabelExplains, t0, h(1))
 		tr := &app.ProvenanceTracker{Store: s, Clock: fakes.Clock{T: t0}, TTL: ttl}
 		call := func(agent, parent string) domain.ToolCall {
-			return domain.ToolCall{Agent: agent, Session: "child", Tool: "x", ParentAgent: agent, ParentSession: parent, ParentSource: domain.ParentIfSeen}
+			return domain.ToolCall{Agent: agent, Session: "child", Tool: "x", Lineage: domain.Lineage{ParentAgent: agent, ParentSession: parent, ParentSource: domain.ParentIfSeen}}
 		}
 		for _, tt := range []struct {
 			name string

@@ -215,7 +215,10 @@ A sub-agent names the task that started it with `parent_session=` (and
 `parent_agent=` for another identity) on `CiguaScan`, or
 `session_headers(task_id, parent_session=parent_id)`. With a signer the
 claim carries the parent as `act` (RFC 8693) and the root session as `txn`.
-The guard counts a parent only when it is signed, under `sessionSource:
+A grandchild passes the earlier tasks too, `ancestors=[(agent, session),
+...]` (the parent's parent first, at most three): the claim nests them in
+`act`, their flow state counts as well, and `txn` defaults to the last one
+(B303). The guard counts a parent only when it is signed, under `sessionSource:
 client`, or with a task-bound key when the agent was already recorded in
 it (B235). Another identity's parent also needs that identity's AgentPolicy
 to list the key. `submit_plan` sends the claim too: the guard takes the

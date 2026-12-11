@@ -156,6 +156,14 @@ func TestScanAPIParentSession(t *testing.T) {
 			t.Errorf("%s: parent_source %q, want %q", tt.name, e.ParentSource, tt.want)
 		}
 	}
+	// B303: the decision records the signed parent and the claim's root
+	// session (txn), for search.
+	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call(""), "X-Cigua-Session-Claim", vectorParentClaim); code != http.StatusOK {
+		t.Fatalf("a signed parent: %d", code)
+	}
+	if e := seen.last(domain.KindToolCall); e.ParentAgent != vectorAgent || e.ParentSession != "task-41" || e.RootSession != "task-41" {
+		t.Errorf("a signed parent: parent %q/%q, root %q", e.ParentAgent, e.ParentSession, e.RootSession)
+	}
 	pol.SessionSource = domain.SessionSourceClient
 	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call("elsewhere")); code != http.StatusOK {
 		t.Fatalf("under sessionSource client: %d", code)

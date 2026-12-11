@@ -91,13 +91,12 @@ type Meta struct {
 	Session   string // task or session id, as Engine.Session resolved it (ADR-0044)
 	// SessionSource says where Session came from; decisions record it.
 	SessionSource domain.SessionOrigin
-	// ParentAgent and ParentSession are the task that started this one, as
-	// Engine.Session resolved them (a signed claim's act, or the client's
+	// Lineage is the task that started this one, as Engine.Session
+	// resolved it (a signed claim's act chain, or the client's
 	// x-cigua-parent-session where it counts): its flow state counts for
 	// this session's tool calls (ADR-0016). ParentSource says where the
-	// parent came from, or why the client's was ignored (B235).
-	ParentAgent, ParentSession string
-	ParentSource               domain.SessionOrigin
+	// parent came from, or why the client's was ignored (B235, B303).
+	domain.Lineage
 	// Conversation is the fingerprint of a chat conversation without a
 	// session id (Outcome.Conversation of the request), for session
 	// assessment of the response (ADR-0036).
@@ -628,8 +627,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		}
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
-			SessionSource: m.SessionSource,
-			ParentAgent:   m.ParentAgent, ParentSession: m.ParentSession, ParentSource: m.ParentSource,
+			SessionSource: m.SessionSource, Lineage: m.Lineage,
 			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
