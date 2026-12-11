@@ -30,6 +30,11 @@ type ScanArtifact struct {
 	Scanners  ports.ScannerRunner
 	Policy    ports.PolicyDecider
 	Publisher ports.FindingPublisher // optional
+	// Decisions, when set, records a scan_failed decision for a scan in
+	// which a scanner failed or none ran (B519): the worker's scans have no
+	// one watching their report, and without the record an artifact that
+	// was never scanned looks clean in search and alerts.
+	Decisions ports.DecisionPublisher
 	Catalog   *domain.Catalog
 	Clock     ports.Clock
 	IDs       ports.IDGen
@@ -79,7 +84,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	if err != nil {
 		rep.Passed = false
 		rep.Reasons = []string{"policy error: " + err.Error()}
-		return rep, nil
+		return rep, uc.recordFailure(ctx, p, rep, now)
 	}
 	rep.Passed, rep.Reasons = dec.Allowed, dec.Reasons
 	if uc.Publisher != nil && len(rep.Findings) > 0 {
@@ -87,7 +92,31 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 			return rep, err
 		}
 	}
-	return rep, nil
+	return rep, uc.recordFailure(ctx, p, rep, now)
+}
+
+// recordFailure records a scan_failed decision when a scanner failed or
+// none ran (B519). Its reasons are the gate's, which name the scanners; the
+// scanners' errors stay in the report, since a scanner's last stderr line
+// may quote the artifact and decision events hold no content. Unlike a
+// guard's decisions, the record is the only sign the artifact was not
+// scanned, so an error is returned: the worker answers 5xx and the scan is
+// retried.
+func (uc *ScanArtifact) recordFailure(ctx context.Context, p domain.Profile, rep ScanReport, now time.Time) error {
+	if uc.Decisions == nil || len(rep.FailedScanners) == 0 {
+		return nil
+	}
+	target := rep.Target.Ref
+	if rep.Target.Origin != "" {
+		target = rep.Target.Origin
+	}
+	action := domain.ActionBlock
+	if rep.Passed {
+		action = domain.ActionAllow
+	}
+	e := domain.DecisionEvent{ID: uc.IDs.NewID(), Time: now, Kind: domain.KindScanFailed, Action: action, Control: domain.ControlPolicy,
+		Profile: p.Name, Reasons: append([]string{"scan of " + rep.Target.Kind + " " + target + " did not complete"}, rep.Reasons...)}
+	return uc.Decisions.PublishDecisions(ctx, e.Capped())
 }
 
 func handles(s ports.ScannerRef, kind string) bool {

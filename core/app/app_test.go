@@ -306,23 +306,29 @@ func TestScanArtifact(t *testing.T) {
 		kind     string
 		wantPass bool
 		wantN    int
+		// wantFailed: a scan_failed decision is recorded (B519).
+		wantFailed bool
 	}{
-		{"clean", map[string][]domain.Finding{"pickle": nil}, nil, "model", true, 0},
-		{"malicious pickle fails", map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001", Resource: domain.Resource{Location: "m.pkl"}}}}, nil, "model", false, 1},
-		{"scanner crash fails", nil, map[string]error{"pickle": errors.New("crash")}, "model", false, 0},
-		{"no scanner for kind fails closed", map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001"}}}, nil, "mcp_config", false, 0},
+		{"clean", map[string][]domain.Finding{"pickle": nil}, nil, "model", true, 0, false},
+		{"malicious pickle fails", map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001", Resource: domain.Resource{Location: "m.pkl"}}}}, nil, "model", false, 1, false},
+		{"scanner crash fails", nil, map[string]error{"pickle": errors.New("crash")}, "model", false, 0, true},
+		{"no scanner for kind fails closed", map[string][]domain.Finding{"pickle": {{DetectionID: "CG-SC-001"}}}, nil, "mcp_config", false, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sc := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle", Kinds: []string{"model"}}}, Results: tt.results, Errs: tt.errs}
+			decisions := &decisionSink{}
 			uc := &ScanArtifact{Scanners: sc, Policy: &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleCIGate: gatePolicy}},
-				Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+				Decisions: decisions, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
 			rep, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: tt.kind, Ref: "x"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if rep.Passed != tt.wantPass || len(rep.Findings) != tt.wantN {
 				t.Fatalf("passed=%v findings=%d, want %v/%d", rep.Passed, len(rep.Findings), tt.wantPass, tt.wantN)
+			}
+			if failed := len(decisions.events) == 1 && decisions.events[0].Kind == domain.KindScanFailed; failed != tt.wantFailed || len(decisions.events) > 1 {
+				t.Errorf("decisions %+v, want scan_failed: %v", decisions.events, tt.wantFailed)
 			}
 			for _, f := range rep.Findings {
 				if f.Severity != domain.SeverityCritical || f.Title == "" || f.ID == "" {

@@ -387,7 +387,7 @@ flowchart LR
   kn -.->|"Trigger: scan.requested.v1,<br/>scanner.output.v1"| worker
   otel --> siem
   worker -->|"exec, or Jobs<br/>(worker.scannerJobs)"| scn
-  worker -.->|"finding.v1 to K_SINK"| kn
+  worker -.->|"finding.v1, decision.v1<br/>(scan_failed) to K_SINK"| kn
   worker -->|"HTTPS"| osv
   worker -->|"writes"| intelpvc
   intelpvc -.->|"read-only"| guard
@@ -539,7 +539,7 @@ All events are CloudEvents 1.0 with an OCSF payload, mapped once in
 | Type | Producer | Consumer |
 |---|---|---|
 | `dev.cigua.finding.v1` | guard (`InspectContent`, `DecideToolCall` denials), worker (`ScanArtifact`) | store, SIEM |
-| `dev.cigua.decision.v1` | guard (`DecisionLog`, one per verdict), bench (`bench_regression`) | store, SIEM |
+| `dev.cigua.decision.v1` | guard (`DecisionLog`, one per verdict), bench (`bench_regression`), worker (`scan_failed`, B519) | store, SIEM |
 | `dev.cigua.alert.fired.v1` | store, through its `cloudevents` alert channel | external receiver |
 | `dev.cigua.scan.requested.v1` | any producer (a registry webhook, a pipeline) | worker |
 | `dev.cigua.scanner.output.v1` | scanner plugins in the cluster (source `cigua/scanner/<name>`) | worker |
@@ -996,7 +996,7 @@ flowchart LR
   kn -->|"scan.requested.v1,<br/>scanner.output.v1"| rcv --> sa
   sa --> ps --> scn
   sa --> opa
-  sa --> ce -->|"finding.v1"| sink
+  sa --> ce -->|"finding.v1, decision.v1"| sink
   si --> osv --> ext
   si --> adv --> vol
   ns --> ext

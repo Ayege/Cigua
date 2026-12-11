@@ -363,3 +363,39 @@ Consequences:
   `TestJobScannersEndpointAndSandbox`, `TestJobScannersRefuse`,
   `TestJobScannersFailures`, `TestJobScannersCapJobs`, `TestScannerRunner`,
   `hack/chart-scanner-jobs-test.sh`.
+
+## Amendment (2026-12-11): a requested scan that fails is recorded (B519)
+
+The worker answered a `scan.requested` event 202 whatever the scan's
+report said, and logged nothing: a scanner whose binary was not on the
+path, or whose Job failed, left an artifact that was never scanned looking
+clean in search and alerts. Of the three ways to make the failure seen
+(log it, record it, answer 5xx so the broker retries), the worker now does
+the first two:
+
+1. **Recorded.** `app.ScanArtifact` has an optional `Decisions` publisher
+   and records a `scan_failed` decision event when a scanner failed or none
+   handles the target's kind: action `block` (the gate's outcome; the
+   shipped gate always fails a scan with a failed scanner), control
+   `policy`, the profile, and reasons that name the target and repeat the
+   gate's, which name the scanners. The scanners' errors are not in it: the
+   last line a scanner writes may quote the artifact (decision 5 of the
+   amendment above), and decision events hold no content. The worker sends
+   it to the store and `K_SINK`; the shipped `scan-failures` view is there
+   for alert rules. The CLI and CI print the report and set no publisher.
+2. **Logged.** The receiver logs the event id, target, profile and each
+   failed scanner with its error.
+3. **Not retried.** The event is answered 202. A retry runs every scanner
+   again: a missing binary, an unpinned image or an unhandled kind fails
+   the same way each time, the scanners that succeeded publish their
+   findings again under new ids, and each retry can start more Jobs (T256).
+   Without a dead-letter sink the broker drops the event after its last
+   retry, which keeps less than the record does. The record is the only
+   sign the artifact was not scanned, so unlike a guard's decisions,
+   which are best effort, a failure to publish it fails the request (5xx),
+   as a failure to publish a finding does, and the broker retries.
+
+A transient failure (no Job slot before the event's context ends, an API
+server error) is recorded rather than retried; whoever reads the alert
+sends the event again. Tests: `TestScanFailureIsRecorded`,
+`TestScanArtifact` (T273).

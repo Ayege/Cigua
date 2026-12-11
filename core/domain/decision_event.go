@@ -138,4 +138,8 @@ const (
 	// KindA2ADelegated: an exchange used A2A ids of another identity whose
 	// AgentPolicy lists the caller as a delegate (ADR-0048 amendment 3).
 	KindA2ADelegated DecisionKind = "a2a_delegated"
+	// KindScanFailed: a requested scan of an artifact did not complete,
+	// because a scanner failed or none handles the artifact's kind, so the
+	// artifact is not known to be clean (B519).
+	KindScanFailed DecisionKind = "scan_failed"
 )

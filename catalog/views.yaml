@@ -48,3 +48,8 @@ views:
     query: "kind:bench_regression since:30d"
     columns: [detector, detection, actor]
     description: Scheduled Bench runs that failed their gate against the baseline scorecard (ADR-0035)
+  - name: scan-failures
+    collection: decisions
+    query: "kind:scan_failed since:7d"
+    columns: [action, profile]
+    description: Scans the worker was asked for that did not complete, because a scanner failed or none handles the artifact; the artifact is not known to be clean (B519)

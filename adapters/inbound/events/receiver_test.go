@@ -3,11 +3,17 @@ package events
 import (
 	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -68,5 +74,70 @@ func TestMalformedEventsAreNotRetried(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", c.name, rec.Code)
 		}
+	}
+}
+
+type decisionSink struct {
+	events []domain.DecisionEvent
+	err    error
+}
+
+func (s *decisionSink) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {
+	s.events = append(s.events, es...)
+	return s.err
+}
+
+// A requested scan in which a scanner cannot start is not a clean scan
+// (B519): the worker logs the scanner and its error and records a
+// scan_failed decision for search and alert rules, and answers 202, since
+// a retry would fail the same way and publish the other scanners' findings
+// again. A decision that cannot be recorded is retried (500).
+func TestScanFailureIsRecorded(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "no-such-scanner")
+	scanners, err := pluginrt.NewProcessScanners([]pluginrt.PluginSpec{{Name: "broken", Kind: "Scanner", Command: []string{missing}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, _ := domain.NewCatalog(nil)
+	gate := func(in map[string]any) domain.Decision {
+		var reasons []string
+		for _, s := range in["failed_scanners"].([]any) {
+			reasons = append(reasons, "scanner "+s.(string)+" failed")
+		}
+		return domain.Decision{Allowed: len(reasons) == 0, Reasons: reasons}
+	}
+	for _, c := range []struct {
+		name     string
+		storeErr error
+		want     int
+	}{
+		{"recorded", nil, http.StatusAccepted},
+		{"not recorded", errors.New("store down"), http.StatusInternalServerError},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			decisions := &decisionSink{err: c.storeErr}
+			var logs bytes.Buffer
+			sa := &app.ScanArtifact{Scanners: scanners, Decisions: decisions, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{},
+				Policy: &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleCIGate: gate}}}
+			rc := &Receiver{Scan: sa, Catalog: cat, IDs: &fakes.IDGen{}, Log: slog.New(slog.NewJSONHandler(&logs, nil))}
+			req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{"kind":"model","ref":"oci://reg/m@sha256:aa","profile":"strict"}`))
+			req.Header.Set("Ce-Type", TypeScanRequested)
+			rec := httptest.NewRecorder()
+			rc.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Errorf("status %d, want %d", rec.Code, c.want)
+			}
+			if len(decisions.events) != 1 {
+				t.Fatalf("decisions %+v, want one scan_failed", decisions.events)
+			}
+			d := decisions.events[0]
+			if d.Kind != domain.KindScanFailed || d.Action != domain.ActionBlock || d.ID == "" || d.Time.IsZero() ||
+				!slices.Equal(d.Reasons, []string{"scan of model oci://reg/m@sha256:aa did not complete", "scanner broken failed"}) {
+				t.Errorf("decision %+v", d)
+			}
+			if !strings.Contains(logs.String(), `"broken":"scanner broken: `) || !strings.Contains(logs.String(), missing) {
+				t.Errorf("log does not name the failed scanner and its error: %s", logs.String())
+			}
+		})
 	}
 }
