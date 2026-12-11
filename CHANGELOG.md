@@ -5,6 +5,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (priority correctness fixes, 2026-12-10)
+
+- SecurityProfile `failureModes` refuses a key other than `PROMPT`,
+  `RESPONSE`, `TOOL_CALL`, `TOOL_RESULT` and a value other than `open` or
+  `closed`, in the CRD (CEL rules, `maxProperties: 4`) and in every loader,
+  so the CLI, the guard's config bundle and the operator agree. A profile
+  with `prompt: closed` used to load and leave prompts failing open.
+  **Upgrade note:** the CLI and the guard refuse such a file; a stored object
+  keeps its bad key until it is edited, and the operator reports
+  `InvalidSpec` for it (B426, T239).
+
+### Fixed (priority correctness fixes, 2026-12-10)
+
+- `cigua admit` admits an artifact whose required attestations verify. It
+  denied every artifact with no reason, because a nil problem list reached
+  Rego as null (B395).
+- `admission.rego` reads a missing or null `required` or `problems` as empty
+  and denies a value that is not a list. A null requirement used to skip the
+  requirement check (B395).
+- Under `GODEBUG=fips140=only` an AWS secret under 10 characters is an error,
+  not a panic: the S3 audit log, Bedrock red-team targets and the
+  cloud-guardrails Bedrock backend refuse it at start, and the guard blocks
+  the request with a reason. **Go API change:** `credentials.SigV4.Sign`
+  returns an error (B427).
+
 ### Security (guard streams and limits, 2026-12-10)
 
 - Bytes are read as text the way lenient UTF-8 readers read them, so a body
