@@ -5,6 +5,47 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (follow-ups 4, 2026-12-11)
+
+- **Upgrade note:** SARIF output leaves `security-severity` out of info
+  rules, so GitHub shows them as notes, not as low; low, medium, high and
+  critical are scored 3.0, 5.5, 8.0 and 9.5 (B491).
+- `cigua verify` names the model files that differ from the signature
+  (modified, added, removed; quoted; up to eight of each) (B399).
+- `cigua policy test` no longer ends passing lines with a space (B394).
+- Coverage gives unversioned scorecards one place in the order, so the pick
+  no longer depends on file order (B457, T142).
+- **Upgrade note:** one scorecard lookup for the CLI, the console
+  (`cigua ui`), the guard and the operator: an explicit directory, then
+  `$CIGUA_SCORECARDS`, then `bench/scorecards`, then
+  `/usr/share/cigua/scorecards`. The guard and operator used to prefer the
+  image copy, the console looked only in `bench/scorecards`, and an explicit
+  directory that does not exist is no longer swapped for another (B458).
+- **Upgrade note:** `--plugin-index`, `--bench`, `cigua ui --scorecards` and
+  the operator's `-plugin-index` and `-scorecards` default to empty and state
+  their lookup in the help; `--plugin-index ""` no longer means "none"; the
+  generated reference no longer depends on the checkout (B453).
+- `cigua bench guard` warns when a detector plugin did not become ready
+  (B393).
+
+### Changed (follow-ups 4, 2026-12-11)
+
+- **Upgrade note for scripts that parse `-h`:** every CLI and server flag
+  names its argument (`-format FORMAT`, `-kubeconfig FILE`, ...) instead of
+  `string` or `value`, and `make reference` fails on a generic placeholder
+  (B459).
+- arch-lint and depguard forbid production code from importing test helpers
+  (credtest, flowstoretest, sessionstoretest, core/ports/fakes), and a test
+  keeps the two lists equal; ADR-0003 is amended (B432).
+- Dependabot covers npm (`sdk/typescript`, `console/backstage-plugin-cigua`),
+  and a maturity-gate test fails on an uncovered Go module or npm lockfile
+  (B390).
+- unicodegen uses `hack/internal/genfile`, which writes atomically through
+  `internal/atomicfile` (B425).
+- Red-team targets come from one builder table keyed by `--api` (B467);
+  `DetectionRule.String` is written from the rule's JSON form, guarded by a
+  read-back test (B499); detector plugin readiness has one wait,
+  `wiring.Guard.WaitReady` (B393).
 ### Documentation (threat-model notes, 2026-12-11)
 
 - The threat model no longer ends with the Phase 11 pre-production review's
