@@ -24,8 +24,8 @@ func TestInventoryCommandsNameTheirFlagSet(t *testing.T) {
 // the CLI reference list them and they work in any position and form.
 func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
 	for cmd, flags := range map[string][]string{
-		"inventory": {"-format string"},
-		"posture":   {"-format string", "-fail-on SEVERITY", "-policyreport FILE"},
+		"inventory": {"-format FORMAT"},
+		"posture":   {"-format FORMAT", "-fail-on SEVERITY", "-policyreport FILE"},
 	} {
 		_, out := runCLI(t, cmd, "-h")
 		for _, f := range flags {

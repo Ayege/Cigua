@@ -102,12 +102,12 @@ func loadBenchChecks(path string) ([]benchCheckSpec, error) {
 
 func runBenchCheck(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench check")
-	config := fs.String("config", "", "checks file (required)")
-	out := fs.String("out", "", "directory to store the new scorecards in (\"\" = do not store)")
-	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink for bench_regression decision events (default $K_SINK; headers from $CIGUA_SINK_HEADERS_ENV, private CA from $CIGUA_SINK_CA_FILE)")
-	storeDir := fs.String("store", env.Getenv("CIGUA_STORE_DIR"), "local store directory to record bench_regression events in (search it with cigua decisions --store)")
-	intelDir := fs.String("intel-dir", "", "threat-intel cache for built-in package checks")
-	only := fs.String("only", "", "comma list of check names to run (default all)")
+	config := fs.String("config", "", "checks `FILE` (required)")
+	out := fs.String("out", "", "`DIR` to store the new scorecards in (\"\" = do not store)")
+	sink := fs.String("sink", env.Getenv("K_SINK"), "CloudEvents sink `URL` for bench_regression decision events (default $K_SINK; headers from $CIGUA_SINK_HEADERS_ENV, private CA from $CIGUA_SINK_CA_FILE)")
+	storeDir := fs.String("store", env.Getenv("CIGUA_STORE_DIR"), "local store `DIR` to record bench_regression events in (search it with cigua decisions --store)")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache `DIR` for built-in package checks")
+	only := fs.String("only", "", "comma list of check `NAMES` to run (default all)")
 	if fs.Parse(args) != nil || *config == "" {
 		fmt.Fprintln(env.Err, "usage: cigua bench check --config FILE [--out DIR] [--sink URL] [--store DIR]")
 		return 2

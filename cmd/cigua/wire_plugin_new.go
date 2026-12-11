@@ -40,10 +40,10 @@ type pluginScaffold struct {
 
 func runPluginNew(_ context.Context, env *cli.Env, args []string) int {
 	fset := cli.Flags(env, "plugin new")
-	id := fset.String("detection", "", "catalog detection id the plugin reports, e.g. CG-DLP-002 (see cigua catalog)")
-	dir := fset.String("dir", "", "directory to create (default: ./NAME)")
-	sdk := fset.String("sdk", "", "path to a Cigua checkout's sdk/python (default: found from the current directory, else the GitHub repository)")
-	listen := fset.String("listen", "127.0.0.1:50061", "address the generated plugin serves on")
+	id := fset.String("detection", "", "catalog detection `ID` the plugin reports, e.g. CG-DLP-002 (see cigua catalog)")
+	dir := fset.String("dir", "", "`DIR` to create (default: ./NAME)")
+	sdk := fset.String("sdk", "", "`PATH` to a Cigua checkout's sdk/python (default: found from the current directory, else the GitHub repository)")
+	listen := fset.String("listen", "127.0.0.1:50061", "`ADDR` the generated plugin serves on")
 	name, rest := splitName(args)
 	if fset.Parse(rest) != nil || name == "" || *id == "" {
 		fmt.Fprintln(env.Err, "usage: cigua plugin new NAME --detection ID [--dir DIR] [--sdk PATH]")

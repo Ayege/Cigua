@@ -31,11 +31,11 @@ func runSuppressions(op string) func(context.Context, *cli.Env, []string) int {
 			name = "alerts"
 		}
 		fs := cli.Flags(env, name)
-		api := fs.String("api", env.Getenv("CIGUA_QUERY_API"), "store-mode worker URL")
-		collection := fs.String("collection", collFindings, "findings|decisions")
-		reason := fs.String("reason", "", "why (required to add)")
-		ttl := fs.String("ttl", "24h", "how long the suppression lasts (at most 720h)")
-		approver := fs.String("as", os.Getenv("USER"), "approver identity on a keyless local API")
+		api := fs.String("api", env.Getenv("CIGUA_QUERY_API"), "store-mode worker `URL`")
+		collection := fs.String("collection", collFindings, "`COLLECTION`: findings|decisions")
+		reason := fs.String("reason", "", "`REASON`: why (required to add)")
+		ttl := fs.String("ttl", "24h", "how long the suppression lasts, a `DURATION` (at most 720h)")
+		approver := fs.String("as", os.Getenv("USER"), "approver `NAME` on a keyless local API")
 		pos, err := cli.Parse(fs, args)
 		bad := *api == "" || err != nil || (op == "remove" && len(pos) != 1) || (op == "add" && len(pos) == 0)
 		if bad {

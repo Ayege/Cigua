@@ -25,9 +25,9 @@ func approvalCommands() []cli.Command {
 func runApprovals(op string) func(context.Context, *cli.Env, []string) int {
 	return func(ctx context.Context, env *cli.Env, args []string) int {
 		fs := cli.Flags(env, "approvals "+op)
-		api := fs.String("api", "http://127.0.0.1:8080", "cigua-guard Scan API URL")
-		reason := fs.String("reason", "", "reason")
-		approver := fs.String("as", os.Getenv("USER"), "approver identity")
+		api := fs.String("api", "http://127.0.0.1:8080", "cigua-guard Scan API `URL`")
+		reason := fs.String("reason", "", "`REASON` for the decision")
+		approver := fs.String("as", os.Getenv("USER"), "approver `NAME`")
 		pos, err := cli.Parse(fs, args)
 		if err != nil || (op != "list" && len(pos) != 1) {
 			fmt.Fprintln(env.Err, "usage: cigua approvals list | approve ID | deny ID [--api URL] [--reason ...]")

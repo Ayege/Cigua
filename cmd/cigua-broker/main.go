@@ -32,14 +32,14 @@ import (
 var version = "0.0.0-dev"
 
 func main() {
-	listen := flag.String("listen", ":8443", "mTLS listen address for POST /v1/mint")
-	metricsAddr := flag.String("metrics", ":9090", "Prometheus metrics and health listen address (plain HTTP)")
-	config := flag.String("config", "/etc/cigua/broker/broker.yaml", "broker configuration (sources, grants)")
-	cert := flag.String("tls-cert", "/var/run/spiffe/svid.pem", "X.509-SVID certificate")
-	key := flag.String("tls-key", "/var/run/spiffe/svid_key.pem", "X.509-SVID key")
-	bundle := flag.String("tls-bundle", "/var/run/spiffe/bundle.pem", "SPIFFE trust bundle")
-	callers := flag.String("allowed-callers", "", "comma-separated SPIFFE ids (trailing * allowed) that may request credentials, e.g. the guard")
-	audit := flag.String("audit-log", "-", "append-only mint audit log (JSON lines); - for stdout")
+	listen := flag.String("listen", ":8443", "mTLS listen `ADDR` for POST /v1/mint")
+	metricsAddr := flag.String("metrics", ":9090", "Prometheus metrics and health listen `ADDR` (plain HTTP)")
+	config := flag.String("config", "/etc/cigua/broker/broker.yaml", "broker configuration `FILE` (sources, grants)")
+	cert := flag.String("tls-cert", "/var/run/spiffe/svid.pem", "X.509-SVID certificate `FILE`")
+	key := flag.String("tls-key", "/var/run/spiffe/svid_key.pem", "X.509-SVID key `FILE`")
+	bundle := flag.String("tls-bundle", "/var/run/spiffe/bundle.pem", "SPIFFE trust bundle `FILE`")
+	callers := flag.String("allowed-callers", "", "comma-separated SPIFFE `IDS` (trailing * allowed) that may request credentials, e.g. the guard")
+	audit := flag.String("audit-log", "-", "append-only mint audit log `FILE` (JSON lines); - for stdout")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil)).With("component", "cigua-broker", "version", version)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

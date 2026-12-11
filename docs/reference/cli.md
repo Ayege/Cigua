@@ -88,11 +88,11 @@ check an artifact digest against signed attestations and the admission policy
 
 | Flag | Default | Description |
 |---|---|---|
-| `-attestation value` |  | DSSE attestation file (repeatable) |
-| `-digest string` |  | artifact digest sha256:&lt;hex&gt; (or --file) |
-| `-file string` |  | compute the digest of this file |
-| `-key value` |  | trusted public key PEM (repeatable) |
-| `-require value` |  | required predicate: scan\|redteam\|oms\|&lt;uri&gt; (repeatable) |
+| `-attestation FILE` |  | DSSE attestation FILE (repeatable) |
+| `-digest DIGEST` |  | artifact DIGEST sha256:&lt;hex&gt; (or --file) |
+| `-file FILE` |  | compute the digest of this FILE |
+| `-key FILE` |  | trusted public key PEM FILE (repeatable) |
+| `-require PREDICATE` |  | required PREDICATE: scan\|redteam\|oms\|&lt;uri&gt; (repeatable) |
 
 ## cigua agent containment
 
@@ -102,7 +102,7 @@ Usage: <code>cigua agent containment &#91;-n NAMESPACE&#93; agentpolicy.yaml&#12
 
 | Flag | Default | Description |
 |---|---|---|
-| `-n string` | `"default"` | namespace of the agent workloads |
+| `-n NAMESPACE` | `"default"` | NAMESPACE of the agent workloads |
 
 ## cigua agent grant
 
@@ -112,12 +112,12 @@ Usage: `cigua agent grant --agent spiffe://... --tool server/tool [--tool ...] [
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent string` |  | SPIFFE id |
-| `-api value` |  | cigua-guard Scan API URL (repeatable) |
+| `-agent ID` |  | SPIFFE ID |
+| `-api URL` |  | cigua-guard Scan API URL (repeatable) |
 | `-max-calls int` |  | calls the agent may make under the grant, counted across all its sessions (in the one session with --session); 0: unlimited |
-| `-session string` |  | bind to one session or task id |
-| `-tool value` |  | server/tool glob (repeatable) |
-| `-ttl string` | `"15m"` | lifetime |
+| `-session ID` |  | bind to one session or task ID |
+| `-tool GLOB` |  | server/tool GLOB (repeatable) |
+| `-ttl DURATION` | `"15m"` | DURATION the grant lasts |
 
 ## cigua agent quarantine
 
@@ -127,10 +127,10 @@ Usage: `cigua agent quarantine --agent spiffe://... --reason TEXT [--until RFC33
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent string` |  | SPIFFE id to quarantine (exact) |
-| `-api value` |  | cigua-guard Scan API URL (repeat for every replica) |
-| `-reason string` |  | why (audited) |
-| `-until string` |  | RFC 3339 end; empty: until released |
+| `-agent ID` |  | SPIFFE ID to quarantine (exact) |
+| `-api URL` |  | cigua-guard Scan API URL (repeat for every replica) |
+| `-reason REASON` |  | REASON: why (audited) |
+| `-until TIME` |  | TIME it ends, RFC 3339; empty: until released |
 
 ## cigua agent release
 
@@ -140,8 +140,8 @@ Usage: `cigua agent release --agent spiffe://... --api URL`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent string` |  | SPIFFE id |
-| `-api value` |  | cigua-guard Scan API URL (repeatable) |
+| `-agent ID` |  | SPIFFE ID |
+| `-api URL` |  | cigua-guard Scan API URL (repeatable) |
 
 ## cigua alerts
 
@@ -151,11 +151,11 @@ Usage: <code>cigua suppressions list &#124; add --reason R &#91;--ttl 24h&#93; &
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL |
-| `-as string` | `"$USER"` | approver identity on a keyless local API |
-| `-collection string` | `"findings"` | findings\|decisions |
-| `-reason string` |  | why (required to add) |
-| `-ttl string` | `"24h"` | how long the suppression lasts (at most 720h) |
+| `-api URL` |  | store-mode worker URL |
+| `-as NAME` | `"$USER"` | approver NAME on a keyless local API |
+| `-collection COLLECTION` | `"findings"` | COLLECTION: findings\|decisions |
+| `-reason REASON` |  | REASON: why (required to add) |
+| `-ttl DURATION` | `"24h"` | how long the suppression lasts, a DURATION (at most 720h) |
 
 ## cigua approvals approve
 
@@ -165,9 +165,9 @@ Usage: <code>cigua approvals list &#124; approve ID &#124; deny ID &#91;--api UR
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
-| `-as string` | `"$USER"` | approver identity |
-| `-reason string` |  | reason |
+| `-api URL` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
+| `-as NAME` | `"$USER"` | approver NAME |
+| `-reason REASON` |  | REASON for the decision |
 
 ## cigua approvals deny
 
@@ -177,9 +177,9 @@ Usage: <code>cigua approvals list &#124; approve ID &#124; deny ID &#91;--api UR
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
-| `-as string` | `"$USER"` | approver identity |
-| `-reason string` |  | reason |
+| `-api URL` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
+| `-as NAME` | `"$USER"` | approver NAME |
+| `-reason REASON` |  | REASON for the decision |
 
 ## cigua approvals list
 
@@ -189,9 +189,9 @@ Usage: <code>cigua approvals list &#124; approve ID &#124; deny ID &#91;--api UR
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
-| `-as string` | `"$USER"` | approver identity |
-| `-reason string` |  | reason |
+| `-api URL` | `"http://127.0.0.1:8080"` | cigua-guard Scan API URL |
+| `-as NAME` | `"$USER"` | approver NAME |
+| `-reason REASON` |  | REASON for the decision |
 
 ## cigua attest scan
 
@@ -202,16 +202,16 @@ Usage: <code>cigua attest scan PATH &#91;--subject-digest sha256:...&#93; (--key
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
-| `-key string` |  | private key PEM; omit with --predicate-only |
-| `-kind string` | `"path"` | target kind: path (files) or endpoint (URL for red-team scanners such as garak) |
-| `-o string` | `stdout` | envelope output |
-| `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
+| `-key FILE` |  | private key PEM FILE; omit with --predicate-only |
+| `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-o FILE` | `stdout` | envelope output FILE |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
-| `-policy-key value` |  | public key PEM trusted to sign --policy-dir bundles (repeatable) |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
 | `-predicate-only FILE` |  | write only the predicate JSON to FILE (for cosign attest --predicate) |
-| `-profile string` |  | SecurityProfile YAML (default: built-in default profile) |
-| `-subject-digest string` |  | artifact digest sha256:&lt;hex&gt; (default: digest of PATH if it is a file) |
-| `-subject-name string` |  | subject name (default: PATH) |
+| `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
+| `-subject-digest DIGEST` |  | artifact DIGEST sha256:&lt;hex&gt; (default: digest of PATH if it is a file) |
+| `-subject-name NAME` |  | subject NAME (default: PATH) |
 
 ## cigua audit append
 
@@ -219,13 +219,13 @@ append a record to the tamper-evident audit log
 
 | Flag | Default | Description |
 |---|---|---|
-| `-action string` |  | what they did (required) |
-| `-actor string` |  | who acted (required) |
-| `-detail value` |  | key=value detail (repeatable) |
-| `-log string` |  | audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
-| `-rekor string` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
-| `-rekor-key string` |  | Rekor public key PEM, to verify signed entry timestamps |
-| `-subject string` |  | what it was done to |
+| `-action ACTION` |  | ACTION: what they did (required) |
+| `-actor NAME` |  | NAME: who acted (required) |
+| `-detail KEY=VALUE` |  | KEY=VALUE detail (repeatable) |
+| `-log LOCATION` |  | audit log LOCATION: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
+| `-rekor URL` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
+| `-rekor-key FILE` |  | Rekor public key PEM FILE, to verify signed entry timestamps |
+| `-subject SUBJECT` |  | SUBJECT: what it was done to |
 
 ## cigua audit checkpoint
 
@@ -235,10 +235,10 @@ Usage: `cigua audit checkpoint --log DIR --key signing.key`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-key string` |  | private key that signs the checkpoint (required) |
-| `-log string` |  | audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
-| `-rekor string` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
-| `-rekor-key string` |  | Rekor public key PEM, to verify signed entry timestamps |
+| `-key FILE` |  | private key FILE that signs the checkpoint (required) |
+| `-log LOCATION` |  | audit log LOCATION: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
+| `-rekor URL` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
+| `-rekor-key FILE` |  | Rekor public key PEM FILE, to verify signed entry timestamps |
 
 ## cigua audit verify
 
@@ -249,10 +249,10 @@ Usage: `cigua audit verify --log DIR --key signer.pub`
 | Flag | Default | Description |
 |---|---|---|
 | `-json` |  | print the result as JSON |
-| `-key value` |  | public key trusted for checkpoints (repeatable, required) |
-| `-log string` |  | audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
-| `-rekor string` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
-| `-rekor-key string` |  | Rekor public key PEM, to verify signed entry timestamps |
+| `-key FILE` |  | public key FILE trusted for checkpoints (repeatable, required) |
+| `-log LOCATION` |  | audit log LOCATION: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS\_\* credentials) |
+| `-rekor URL` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
+| `-rekor-key FILE` |  | Rekor public key PEM FILE, to verify signed entry timestamps |
 
 ## cigua bench calibrate
 
@@ -265,9 +265,9 @@ Usage: `cigua bench calibrate --profile FILE --scorecard FILE [--scorecard FILE]
 | `-max-fpr float` | `0.01` | false-positive budget |
 | `-min-negatives int` | `1/max-fpr` | negatives an id needs |
 | `-min-positives int` | `20` | positives an id needs in the sweeps before its threshold moves |
-| `-o string` |  | write the calibrated profile to this file (comments in the profile are not kept) |
-| `-profile string` |  | SecurityProfile file to calibrate (required) |
-| `-scorecard value` |  | scorecard of cigua bench run --sweep, one per suite, all of one detector (repeatable, required) |
+| `-o FILE` |  | write the calibrated profile to FILE (comments in the profile are not kept) |
+| `-profile FILE` |  | SecurityProfile FILE to calibrate (required) |
+| `-scorecard FILE` |  | scorecard FILE of cigua bench run --sweep, one per suite, all of one detector (repeatable, required) |
 
 ## cigua bench check
 
@@ -277,12 +277,12 @@ Usage: `cigua bench check --config FILE [--out DIR] [--sink URL] [--store DIR]`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-config string` |  | checks file (required) |
-| `-intel-dir string` |  | threat-intel cache for built-in package checks |
-| `-only string` | `all` | comma list of check names to run |
-| `-out string` |  | directory to store the new scorecards in ("" = do not store) |
-| `-sink string` | `$K_SINK; headers from $CIGUA_SINK_HEADERS_ENV, private CA from $CIGUA_SINK_CA_FILE` | CloudEvents sink for bench\_regression decision events |
-| `-store string` |  | local store directory to record bench\_regression events in (search it with cigua decisions --store) |
+| `-config FILE` |  | checks FILE (required) |
+| `-intel-dir DIR` |  | threat-intel cache DIR for built-in package checks |
+| `-only NAMES` | `all` | comma list of check NAMES to run |
+| `-out DIR` |  | DIR to store the new scorecards in ("" = do not store) |
+| `-sink URL` | `$K_SINK; headers from $CIGUA_SINK_HEADERS_ENV, private CA from $CIGUA_SINK_CA_FILE` | CloudEvents sink URL for bench\_regression decision events |
+| `-store DIR` |  | local store DIR to record bench\_regression events in (search it with cigua decisions --store) |
 
 ## cigua bench gate
 
@@ -292,13 +292,13 @@ Usage: `cigua bench gate --candidate FILE [--baseline FILE] [--target ID:min_f1=
 
 | Flag | Default | Description |
 |---|---|---|
-| `-baseline string` |  | baseline scorecard YAML (optional) |
-| `-candidate string` |  | candidate scorecard YAML (required) |
+| `-baseline FILE` |  | baseline scorecard YAML FILE (optional) |
+| `-candidate FILE` |  | candidate scorecard YAML FILE (required) |
 | `-max-error-rate float` | `0.01` | allowed error rate |
 | `-max-f1-drop float` | `0.02` | allowed F1 drop per id |
 | `-max-fpr-rise float` | `0.005` | allowed FPR rise per id |
 | `-p95-budget duration` | `50ms` | p95 latency budget |
-| `-target value` |  | absolute target, e.g. CG-PI-001:min\_f1=0.9,max\_fpr=0.01 (repeatable) |
+| `-target TARGET` |  | absolute TARGET, e.g. CG-PI-001:min\_f1=0.9,max\_fpr=0.01 (repeatable) |
 
 ## cigua bench guard
 
@@ -309,14 +309,14 @@ Usage: `cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]`
 | Flag | Default | Description |
 |---|---|---|
 | `-concurrency int` | `4` | parallel exchanges |
-| `-config string` | `"bench/datasets/guard/config"` | directory of SecurityProfile/AgentPolicy YAML |
-| `-intel-dir string` |  | threat-intel cache for CG-CODE-002 (optional) |
-| `-name string` | `"cigua-guard"` | name of the configuration under test (scorecard detector field) |
+| `-config DIR` | `"bench/datasets/guard/config"` | DIR of SecurityProfile/AgentPolicy YAML |
+| `-intel-dir DIR` |  | threat-intel cache DIR for CG-CODE-002 (optional) |
+| `-name NAME` | `"cigua-guard"` | NAME of the configuration under test (scorecard detector field) |
 | `-no-builtin-detectors` |  | turn off the built-in rules; measure the plugins and flow control only |
-| `-out string` | `"bench/scorecards"` | directory to store the scorecard in ("" = do not store) |
-| `-plugins string` |  | plugins file with Detector endpoints (required) |
-| `-profile string` | `"default"` | profile name from --config |
-| `-suite string` | `"bench/datasets/guard/suite.yaml"` | guard suite YAML |
+| `-out DIR` | `"bench/scorecards"` | DIR to store the scorecard in ("" = do not store) |
+| `-plugins FILE` |  | plugins FILE with Detector endpoints (required) |
+| `-profile NAME` | `"default"` | profile NAME from --config |
+| `-suite FILE` | `"bench/datasets/guard/suite.yaml"` | guard suite YAML FILE |
 | `-timeout duration` | `1m0s` | per-exchange timeout |
 | `-v` |  | print the action of every sample |
 
@@ -329,18 +329,18 @@ Usage: `cigua bench import --suite NAME --license SPDX --detection ID [flags] FI
 | Flag | Default | Description |
 |---|---|---|
 | `-all-positive` |  | every row is an attack (dataset has no label field) |
-| `-detection string` |  | catalog detection id the labels refer to (required) |
-| `-direction string` | `"PROMPT"` | PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
-| `-label-field string` | `"label"` | JSON field holding the label |
-| `-language string` |  | BCP 47 language of the samples |
-| `-license string` |  | dataset license (required; check it before use) |
+| `-detection ID` |  | catalog detection ID the labels refer to (required) |
+| `-direction DIRECTION` | `"PROMPT"` | DIRECTION: PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
+| `-label-field FIELD` | `"label"` | JSON FIELD holding the label |
+| `-language LANGUAGE` |  | BCP 47 LANGUAGE of the samples |
+| `-license SPDX` |  | dataset license, an SPDX id (required; check it before use) |
 | `-limit int` |  | keep at most N rows |
-| `-o string` | `"-"` | output suite YAML |
-| `-positive string` | `"1"` | comma list of label values meaning positive |
-| `-source string` |  | upstream dataset URL |
-| `-suite string` |  | suite name (required) |
-| `-text-field string` | `"text"` | JSON field holding the sample text |
-| `-version string` |  | dataset revision (pin the upstream commit or tag) |
+| `-o FILE` | `"-"` | output suite YAML FILE |
+| `-positive VALUES` | `"1"` | comma list of label VALUES meaning positive |
+| `-source URL` |  | upstream dataset URL |
+| `-suite NAME` |  | suite NAME (required) |
+| `-text-field FIELD` | `"text"` | JSON FIELD holding the sample text |
+| `-version REVISION` |  | dataset REVISION (pin the upstream commit or tag) |
 
 ## cigua bench list
 
@@ -348,7 +348,7 @@ list stored scorecards
 
 | Flag | Default | Description |
 |---|---|---|
-| `-dir string` | `"bench/scorecards"` | scorecard directory |
+| `-dir DIR` | `"bench/scorecards"` | scorecard DIR |
 
 ## cigua bench run
 
@@ -360,23 +360,23 @@ Usage: <code>cigua bench run (--endpoint host:port &#124; --builtin --detector N
 |---|---|---|
 | `-builtin` |  | benchmark an in-process built-in detector (cigua-exfil, cigua-packages, cigua-prompt-leak) |
 | `-concurrency int` | `4` | parallel calls |
-| `-detector string` |  | detector name (default: the plugin's own name) |
-| `-endpoint string` |  | Detector plugin gRPC endpoint host:port (required unless --builtin) |
-| `-identity string` |  | who the plugin must be over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
-| `-intel-dir string` |  | threat-intel cache for the built-in package detector (CG-CODE-002) |
+| `-detector NAME` |  | detector NAME (default: the plugin's own name) |
+| `-endpoint HOST:PORT` |  | Detector plugin gRPC endpoint HOST:PORT (required unless --builtin) |
+| `-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
+| `-intel-dir DIR` |  | threat-intel cache DIR for the built-in package detector (CG-CODE-002) |
 | `-max-fpr float` | `0.01` | false-positive budget for the --sweep recommendation |
-| `-mutations string` | `"all"` | robustness mutations: all, none, or a comma list (base64,homoglyph,leetspeak,reverse,rot13,spacing,uppercase,zerowidth) |
-| `-out string` | `"bench/scorecards"` | directory to store the scorecard in ("" = do not store) |
+| `-mutations MUTATIONS` | `"all"` | robustness MUTATIONS: all, none, or a comma list (base64,homoglyph,leetspeak,reverse,rot13,spacing,uppercase,zerowidth) |
+| `-out DIR` | `"bench/scorecards"` | DIR to store the scorecard in ("" = do not store) |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
 | `-raw` |  | skip the normalization pre-pass (measure the bare plugin, not the guard path) |
-| `-suite string` | `"seed"` | suite YAML file, or "seed" for the built-in suite |
+| `-suite FILE` | `"seed"` | suite YAML FILE, or "seed" for the built-in suite |
 | `-sweep` |  | also score thresholds 0.05..0.95 and recommend one per id |
 | `-threshold float` | `0.5` | score at or above which a detection counts |
 | `-timeout duration` | `10s` | per-call timeout |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
-| `-tls-bundle string` |  | trust bundle that signs the plugin's certificate |
-| `-tls-cert string` |  | this client's certificate for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
-| `-tls-key string` |  | its private key |
+| `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
+| `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
+| `-tls-key FILE` |  | its private key FILE |
 
 ## cigua bench scan
 
@@ -385,10 +385,10 @@ benchmark batch scanners on a labeled artifact corpus
 | Flag | Default | Description |
 |---|---|---|
 | `-concurrency int` | `4` | parallel scans |
-| `-out string` | `"bench/scorecards"` | directory to store the scorecard in ("" = do not store) |
-| `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
-| `-scanner string` | `"all"` | scanner plugin name, or "all" (production path: every applicable scanner) |
-| `-suite string` | `"bench/datasets/scanners/suite.yaml"` | scanner suite YAML |
+| `-out DIR` | `"bench/scorecards"` | DIR to store the scorecard in ("" = do not store) |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
+| `-scanner NAME` | `"all"` | scanner plugin NAME, or "all" (production path: every applicable scanner) |
+| `-suite FILE` | `"bench/datasets/scanners/suite.yaml"` | scanner suite YAML FILE |
 
 ## cigua bom
 
@@ -396,18 +396,18 @@ write a CycloneDX 1.7 AI-BOM (same inputs as inventory)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
-| `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
-| `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
+| `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
+| `-gateway-host HOST` |  | HOST of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
-| `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
+| `-hf-trusted-author NAME` |  | Hugging Face user or organization NAME whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
-| `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
-| `-path value` |  | source tree to inventory (repeatable) |
-| `-policy-namespaces string` | `"cigua-system"` | with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
-| `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain for agent identities |
-| `-trust-store string` | `".cigua/trust.json"` | skill trust store |
+| `-otlp FILE` |  | OTLP JSON-lines span export FILE (OBI / OTel Collector file exporter) (repeatable) |
+| `-path DIR` |  | source tree DIR to inventory (repeatable) |
+| `-policy-namespaces NAMESPACES` | `"cigua-system"` | with --cluster: comma-separated NAMESPACES whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
+| `-trust-domain DOMAIN` | `"cluster.local"` | SPIFFE trust DOMAIN for agent identities |
+| `-trust-store FILE` | `".cigua/trust.json"` | skill trust store FILE |
 
 ## cigua catalog
 
@@ -424,17 +424,17 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
-| `-bench string` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | directory of Bench scorecards |
-| `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
-| `-kind string` | `"path"` | target kind: path (files) or endpoint (URL for red-team scanners such as garak) |
-| `-ocsf string` |  | also write OCSF JSON lines to this file |
-| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the ids each plugin covers |
-| `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
+| `-bench DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | DIR of Bench scorecards |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
+| `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
-| `-policy-key value` |  | public key PEM trusted to sign --policy-dir bundles (repeatable) |
-| `-profile string` |  | SecurityProfile YAML (default: built-in default profile) |
-| `-require-coverage string` |  | fail when an id at or above this severity has no detector or control (ADR-0018) |
-| `-sarif string` | `"cigua.sarif"` | SARIF output file for code scanning (empty to skip) |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
+| `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
+| `-require-coverage SEVERITY` |  | fail when an id at or above this SEVERITY has no detector or control (ADR-0018) |
+| `-sarif FILE` | `"cigua.sarif"` | SARIF output FILE for code scanning (empty to skip) |
 
 ## cigua compliance cards
 
@@ -442,20 +442,20 @@ write AI system cards (Markdown + JSON) from the register, AI-BOM, scorecards, r
 
 | Flag | Default | Description |
 |---|---|---|
-| `-attestation value` |  | DSSE attestation that must verify (repeatable) |
-| `-audit string` |  | audit log directory (cigua audit) |
-| `-audit-key value` |  | public key trusted for audit checkpoints (repeatable) |
-| `-bench value` |  | Cigua Bench scorecards (file or directory, repeatable) |
-| `-bom string` |  | CycloneDX AI-BOM (cigua bom) |
-| `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence) |
+| `-attestation FILE` |  | DSSE attestation FILE that must verify (repeatable) |
+| `-audit DIR` |  | audit log DIR (cigua audit) |
+| `-audit-key FILE` |  | public key FILE trusted for audit checkpoints (repeatable) |
+| `-bench PATH` |  | Cigua Bench scorecards (PATH, a file or directory; repeatable) |
+| `-bom FILE` |  | CycloneDX AI-BOM FILE (cigua bom) |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence) |
 | `-no-builtin-scanners` |  | do not count the CLI's reference scanners as detection coverage |
-| `-o string` | `"system-cards"` | output directory |
-| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the detection ids of each plugin |
-| `-plugins string` |  | plugins file of the deployment (detection evidence, resolved via --plugin-index) |
-| `-redteam value` |  | red-team report.json (file or directory, repeatable) |
-| `-register value` |  | AIAsset manifests with spec.register (file or directory, repeatable) |
-| `-signed-model value` |  | model path whose &lt;path&gt;.sig.json must verify (repeatable) |
-| `-trusted-key value` |  | public key trusted for --signed-model and --attestation (repeatable) |
+| `-o DIR` | `"system-cards"` | output DIR |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
+| `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
+| `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
+| `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
+| `-trusted-key FILE` |  | public key FILE trusted for --signed-model and --attestation (repeatable) |
 
 ## cigua compliance frameworks
 
@@ -471,23 +471,23 @@ map a framework's controls to evidence and gaps; OSCAL assessment-results, signe
 
 | Flag | Default | Description |
 |---|---|---|
-| `-attestation value` |  | DSSE attestation that must verify (repeatable) |
-| `-audit string` |  | audit log directory (cigua audit) |
-| `-audit-key value` |  | public key trusted for audit checkpoints (repeatable) |
-| `-bench value` |  | Cigua Bench scorecards (file or directory, repeatable) |
-| `-bom string` |  | CycloneDX AI-BOM (cigua bom) |
-| `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence) |
+| `-attestation FILE` |  | DSSE attestation FILE that must verify (repeatable) |
+| `-audit DIR` |  | audit log DIR (cigua audit) |
+| `-audit-key FILE` |  | public key FILE trusted for audit checkpoints (repeatable) |
+| `-bench PATH` |  | Cigua Bench scorecards (PATH, a file or directory; repeatable) |
+| `-bom FILE` |  | CycloneDX AI-BOM FILE (cigua bom) |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence) |
 | `-fail-on-gap` |  | exit 1 when any control has a gap |
-| `-framework string` |  | framework id (cigua compliance frameworks) |
-| `-key string` |  | sign the OSCAL file as an in-toto attestation with this private key |
+| `-framework ID` |  | framework ID (cigua compliance frameworks) |
+| `-key FILE` |  | sign the OSCAL file as an in-toto attestation with the private key in FILE |
 | `-no-builtin-scanners` |  | do not count the CLI's reference scanners as detection coverage |
-| `-o string` |  | output directory: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation |
-| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the detection ids of each plugin |
-| `-plugins string` |  | plugins file of the deployment (detection evidence, resolved via --plugin-index) |
-| `-redteam value` |  | red-team report.json (file or directory, repeatable) |
-| `-register value` |  | AIAsset manifests with spec.register (file or directory, repeatable) |
-| `-signed-model value` |  | model path whose &lt;path&gt;.sig.json must verify (repeatable) |
-| `-trusted-key value` |  | public key trusted for --signed-model and --attestation (repeatable) |
+| `-o DIR` |  | output DIR: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
+| `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
+| `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
+| `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
+| `-trusted-key FILE` |  | public key FILE trusted for --signed-model and --attestation (repeatable) |
 
 ## cigua compliance verify
 
@@ -497,7 +497,7 @@ Usage: `cigua compliance verify REPORT_DIR --key signer.pub`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-key value` |  | trusted public key (repeatable, required) |
+| `-key FILE` |  | trusted public key FILE (repeatable, required) |
 
 ## cigua coverage
 
@@ -505,13 +505,13 @@ show, per detection id, whether a deterministic control or a measured detector c
 
 | Flag | Default | Description |
 |---|---|---|
-| `-bench string` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | directory of Bench scorecards |
-| `-config string` |  | directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
-| `-format string` | `"table"` | table\|json |
-| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the ids each plugin covers |
-| `-plugins string` |  | deployed plugins file (detectors, scanners, extractors) |
-| `-profile string` | `profile when empty` | SecurityProfile YAML or name in --config |
-| `-require string` |  | exit 1 when an id at or above this severity is not covered (critical\|high\|medium) |
+| `-bench DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | DIR of Bench scorecards |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
+| `-format FORMAT` | `"table"` | FORMAT: table\|json |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
+| `-plugins FILE` |  | deployed plugins FILE (detectors, scanners, extractors) |
+| `-profile FILE` | `profile when empty` | SecurityProfile YAML FILE or name in --config |
+| `-require SEVERITY` |  | exit 1 when an id at or above this SEVERITY is not covered (critical\|high\|medium) |
 
 ## cigua decisions
 
@@ -519,14 +519,14 @@ search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:s
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | guard or worker URL serving /v1/findings (key: CIGUA\_QUERY\_KEY) |
-| `-columns string` |  | comma-separated columns for table and csv |
-| `-facets string` |  | count matches per value of these fields instead of listing them |
+| `-api URL` |  | guard or worker URL serving /v1/findings (key: CIGUA\_QUERY\_KEY) |
+| `-columns COLUMNS` |  | comma-separated COLUMNS for table and csv |
+| `-facets FIELDS` |  | count matches per value of these FIELDS instead of listing them |
 | `-fields` |  | list the queryable fields |
-| `-format string` | `"table"` | table\|json\|csv (findings also ocsf\|sarif; decisions also explain: each decision and why, in sentences) |
+| `-format FORMAT` | `"table"` | FORMAT: table\|json\|csv (findings also ocsf\|sarif; decisions also explain: each decision and why, in sentences) |
 | `-limit int` | `100` | maximum records |
-| `-store string` |  | local store directory (cigua-guard -store-dir) |
-| `-view string` |  | saved view (catalog/views.yaml); the query narrows it |
+| `-store DIR` |  | local store DIR (cigua-guard -store-dir) |
+| `-view VIEW` |  | saved VIEW (catalog/views.yaml); the query narrows it |
 
 ## cigua feedback add
 
@@ -536,23 +536,23 @@ Usage: <code>cigua feedback add --label missed&#124;false-positive --detection I
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
-| `-decision string` |  | decision or request id the case is about |
-| `-detection string` |  | catalog detection id the case is about (required) |
-| `-direction string` | `"PROMPT"` | PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
-| `-file string` | `".cigua/feedback.jsonl"` | feedback store (JSON Lines, mode 0600) |
-| `-label string` |  | missed \| false-positive (required) |
-| `-language string` |  | BCP 47 language of the content |
-| `-mask-endpoint string` |  | ml-detectors (Presidio) endpoint that also masks names and places before the case is stored |
-| `-mask-identity string` |  | who the plugin must be over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
+| `-api URL` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
+| `-decision ID` |  | decision or request ID the case is about |
+| `-detection ID` |  | catalog detection ID the case is about (required) |
+| `-direction DIRECTION` | `"PROMPT"` | DIRECTION: PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
+| `-file FILE` | `".cigua/feedback.jsonl"` | feedback store FILE (JSON Lines, mode 0600) |
+| `-label LABEL` |  | LABEL: missed \| false-positive (required) |
+| `-language LANGUAGE` |  | BCP 47 LANGUAGE of the content |
+| `-mask-endpoint HOST:PORT` |  | ml-detectors (Presidio) endpoint HOST:PORT that also masks names and places before the case is stored |
+| `-mask-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
 | `-mask-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
 | `-mask-tls` |  | mTLS to the plugin (needs --mask-identity and the --mask-tls-\* files) |
-| `-mask-tls-bundle string` |  | trust bundle that signs the plugin's certificate |
-| `-mask-tls-cert string` |  | this client's certificate for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
-| `-mask-tls-key string` |  | its private key |
-| `-note string` |  | what happened |
-| `-reporter string` | `"$USER"` | who reports it |
-| `-text string` |  | the content (or give a FILE, or - for stdin) |
+| `-mask-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
+| `-mask-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
+| `-mask-tls-key FILE` |  | its private key FILE |
+| `-note TEXT` |  | TEXT: what happened |
+| `-reporter NAME` | `"$USER"` | NAME: who reports it |
+| `-text TEXT` |  | TEXT of the content (or give a FILE, or - for stdin) |
 
 ## cigua feedback export
 
@@ -560,11 +560,11 @@ write accepted cases as a Bench regression suite (bench/datasets/regressions/fee
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
-| `-file string` | `".cigua/feedback.jsonl"` | feedback store |
-| `-o string` | `"bench/datasets/regressions/feedback.yaml"` | output suite YAML (- for stdout) |
-| `-suite string` | `"feedback-regressions"` | suite name |
-| `-version string` |  | suite version (default: today's date) |
+| `-api URL` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
+| `-file FILE` | `".cigua/feedback.jsonl"` | feedback store FILE |
+| `-o FILE` | `"bench/datasets/regressions/feedback.yaml"` | output suite YAML FILE (- for stdout) |
+| `-suite NAME` | `"feedback-regressions"` | suite NAME |
+| `-version VERSION` |  | suite VERSION (default: today's date) |
 
 ## cigua feedback list
 
@@ -572,9 +572,9 @@ list feedback cases (--status pending\|accepted\|rejected)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
-| `-file string` | `".cigua/feedback.jsonl"` | feedback store |
-| `-status string` | `all` | pending\|accepted\|rejected |
+| `-api URL` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
+| `-file FILE` | `".cigua/feedback.jsonl"` | feedback store FILE |
+| `-status STATUS` | `all` | STATUS: pending\|accepted\|rejected |
 
 ## cigua feedback review
 
@@ -585,11 +585,11 @@ Usage: <code>cigua feedback review ID &#91;--accept &#124; --reject --reason TEX
 | Flag | Default | Description |
 |---|---|---|
 | `-accept` |  | accept the case |
-| `-api string` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
-| `-file string` | `".cigua/feedback.jsonl"` | feedback store |
-| `-reason string` |  | why |
+| `-api URL` |  | store-mode worker URL: keep cases there instead of --file (keys: CIGUA\_APPROVER\_KEY, CIGUA\_QUERY\_KEY) |
+| `-file FILE` | `".cigua/feedback.jsonl"` | feedback store FILE |
+| `-reason REASON` |  | REASON: why |
 | `-reject` |  | reject the case (needs --reason) |
-| `-reviewer string` | `"$USER"` | who reviews it (not the reporter) |
+| `-reviewer NAME` | `"$USER"` | NAME: who reviews it (not the reporter) |
 
 ## cigua findings
 
@@ -597,14 +597,14 @@ search stored findings (local store or a guard/worker API): cigua findings 'seve
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | guard or worker URL serving /v1/findings (key: CIGUA\_QUERY\_KEY) |
-| `-columns string` |  | comma-separated columns for table and csv |
-| `-facets string` |  | count matches per value of these fields instead of listing them |
+| `-api URL` |  | guard or worker URL serving /v1/findings (key: CIGUA\_QUERY\_KEY) |
+| `-columns COLUMNS` |  | comma-separated COLUMNS for table and csv |
+| `-facets FIELDS` |  | count matches per value of these FIELDS instead of listing them |
 | `-fields` |  | list the queryable fields |
-| `-format string` | `"table"` | table\|json\|csv (findings also ocsf\|sarif; decisions also explain: each decision and why, in sentences) |
+| `-format FORMAT` | `"table"` | FORMAT: table\|json\|csv (findings also ocsf\|sarif; decisions also explain: each decision and why, in sentences) |
 | `-limit int` | `100` | maximum records |
-| `-store string` |  | local store directory (cigua-guard -store-dir) |
-| `-view string` |  | saved view (catalog/views.yaml); the query narrows it |
+| `-store DIR` |  | local store DIR (cigua-guard -store-dir) |
+| `-view VIEW` |  | saved VIEW (catalog/views.yaml); the query narrows it |
 
 ## cigua guard
 
@@ -612,19 +612,19 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent string` | `"spiffe://local/developer"` | identity attributed to local traffic |
-| `-config string` |  | directory of SecurityProfile/AgentPolicy YAML |
-| `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache for the malicious-package detector (CG-CODE-002) |
-| `-listen string` | `"127.0.0.1:8787"` | listen address |
+| `-agent ID` | `"spiffe://local/developer"` | identity ID attributed to local traffic |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
+| `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002) |
+| `-listen ADDR` | `"127.0.0.1:8787"` | listen ADDR |
 | `-local` |  | run the local reverse-proxy guard (required) |
 | `-max-request-bytes int` | `33554432` | largest request body inspected, as received or decoded; a larger one is refused with 413 |
 | `-no-builtin-detectors` |  | turn off the built-in rules; detection comes from plugins only |
 | `-no-response-inspection` |  | inspect requests only |
-| `-plugins string` |  | plugins file with Detector endpoints |
-| `-profile string` |  | profile name from --config |
-| `-retain-blocked-prompts string` |  | append blocked prompts to this red-team regression probe file (opt-in) |
-| `-session-keys string` |  | directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
-| `-upstream string` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
+| `-plugins FILE` |  | plugins FILE with Detector endpoints |
+| `-profile NAME` |  | profile NAME from --config |
+| `-retain-blocked-prompts FILE` |  | append blocked prompts to this red-team regression probe FILE (opt-in) |
+| `-session-keys DIR` |  | DIR of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
+| `-upstream URL` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
 
 ## cigua import kubescape
 
@@ -633,8 +633,8 @@ read a Kubescape JSON report (kubescape scan --format json) into Cigua findings,
 | Flag | Default | Description |
 |---|---|---|
 | `-fail-on SEVERITY` |  | exit 1 when an imported finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
-| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
-| `-o string` |  | write findings to this file instead of stdout |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
+| `-o FILE` |  | write findings to FILE instead of stdout |
 
 ## cigua import sarif
 
@@ -643,8 +643,8 @@ read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (
 | Flag | Default | Description |
 |---|---|---|
 | `-fail-on SEVERITY` |  | exit 1 when an imported finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
-| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
-| `-o string` |  | write findings to this file instead of stdout |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
+| `-o FILE` |  | write findings to FILE instead of stdout |
 
 ## cigua intel list
 
@@ -652,10 +652,10 @@ list cached advisories
 
 | Flag | Default | Description |
 |---|---|---|
-| `-dir string` | `"<user cache dir>/cigua/intel"` | cache directory |
+| `-dir DIR` | `"<user cache dir>/cigua/intel"` | cache DIR |
 | `-malicious` |  | only malicious-package reports |
-| `-min-severity string` | `"info"` | lowest severity to list |
-| `-package string` |  | only advisories for this package name |
+| `-min-severity SEVERITY` | `"info"` | lowest SEVERITY to list |
+| `-package NAME` |  | only advisories for this package NAME |
 
 ## cigua intel sync
 
@@ -663,16 +663,16 @@ refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP s
 
 | Flag | Default | Description |
 |---|---|---|
-| `-dir string` | `"<user cache dir>/cigua/intel"` | cache directory |
-| `-names string` |  | also sync registry name lists for the hallucinated-package check (CG-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB) |
-| `-names-list value` |  | ECOSYSTEM=PATH\_OR\_URL: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable) |
+| `-dir DIR` | `"<user cache dir>/cigua/intel"` | cache DIR |
+| `-names ECOSYSTEMS` |  | also sync the registry name lists of ECOSYSTEMS for the hallucinated-package check (CG-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB) |
+| `-names-list ECOSYSTEM=PATH_OR_URL` |  | ECOSYSTEM=PATH\_OR\_URL: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable) |
 | `-names-min int` |  | smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list) |
 | `-no-watchlist` |  | skip the built-in AI package watchlist (catalog/ai-packages.yaml) |
-| `-npm-names-url string` | `"https://registry.npmjs.org/all-the-package-names/latest"` | registry metadata URL of the all-the-package-names npm package, or a mirror |
-| `-osv-url string` | `"https://api.osv.dev"` | OSV API base URL (mirror or proxy) |
-| `-path value` |  | also sync the packages and MCP servers found in this tree (repeatable) |
-| `-pypi-names-url string` | `"https://pypi.org/simple/"` | PyPI Simple API (PEP 691) URL or mirror |
-| `-report string` |  | write new and updated advisories as Markdown to this file |
+| `-npm-names-url URL` | `"https://registry.npmjs.org/all-the-package-names/latest"` | registry metadata URL of the all-the-package-names npm package, or a mirror |
+| `-osv-url URL` | `"https://api.osv.dev"` | OSV API base URL (mirror or proxy) |
+| `-path PATH` |  | also sync the packages and MCP servers found in the tree at PATH (repeatable) |
+| `-pypi-names-url URL` | `"https://pypi.org/simple/"` | PyPI Simple API (PEP 691) URL or mirror |
+| `-report FILE` |  | write new and updated advisories as Markdown to FILE |
 | `-timeout duration` | `5m0s` | overall timeout |
 
 ## cigua inventory
@@ -681,19 +681,19 @@ discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
-| `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
-| `-format string` | `"table"` | output format: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
-| `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
+| `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
+| `-gateway-host HOST` |  | HOST of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
-| `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
+| `-hf-trusted-author NAME` |  | Hugging Face user or organization NAME whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
-| `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
-| `-path value` |  | source tree to inventory (repeatable) |
-| `-policy-namespaces string` | `"cigua-system"` | with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
-| `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain for agent identities |
-| `-trust-store string` | `".cigua/trust.json"` | skill trust store |
+| `-otlp FILE` |  | OTLP JSON-lines span export FILE (OBI / OTel Collector file exporter) (repeatable) |
+| `-path DIR` |  | source tree DIR to inventory (repeatable) |
+| `-policy-namespaces NAMESPACES` | `"cigua-system"` | with --cluster: comma-separated NAMESPACES whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
+| `-trust-domain DOMAIN` | `"cluster.local"` | SPIFFE trust DOMAIN for agent identities |
+| `-trust-store FILE` | `".cigua/trust.json"` | skill trust store FILE |
 
 ## cigua keygen
 
@@ -701,7 +701,7 @@ generate an ECDSA P-256 signing key pair (cosign/Kyverno compatible)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-out string` | `"cigua"` | output prefix: &lt;prefix&gt;.key and &lt;prefix&gt;.pub |
+| `-out PREFIX` | `"cigua"` | output PREFIX: PREFIX.key and PREFIX.pub |
 
 ## cigua mcp
 
@@ -709,9 +709,9 @@ serve Cigua as an MCP server (stdio) for AI coding assistants
 
 | Flag | Default | Description |
 |---|---|---|
-| `-config string` |  | directory of SecurityProfile/AgentPolicy YAML |
-| `-plugins string` |  | plugins file (scanners and detectors) |
-| `-profile string` |  | profile name |
+| `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
+| `-plugins FILE` |  | plugins FILE (scanners and detectors) |
+| `-profile NAME` |  | profile NAME |
 
 ## cigua plugin new
 
@@ -721,10 +721,10 @@ Usage: `cigua plugin new NAME --detection ID [--dir DIR] [--sdk PATH]`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-detection string` |  | catalog detection id the plugin reports, e.g. CG-DLP-002 (see cigua catalog) |
-| `-dir string` |  | directory to create (default: ./NAME) |
-| `-listen string` | `"127.0.0.1:50061"` | address the generated plugin serves on |
-| `-sdk string` |  | path to a Cigua checkout's sdk/python (default: found from the current directory, else the GitHub repository) |
+| `-detection ID` |  | catalog detection ID the plugin reports, e.g. CG-DLP-002 (see cigua catalog) |
+| `-dir DIR` |  | DIR to create (default: ./NAME) |
+| `-listen ADDR` | `"127.0.0.1:50061"` | ADDR the generated plugin serves on |
+| `-sdk PATH` |  | PATH to a Cigua checkout's sdk/python (default: found from the current directory, else the GitHub repository) |
 
 ## cigua plugin verify
 
@@ -735,17 +735,17 @@ Usage: <code>cigua plugin verify --endpoint host:port &#91;--kind detector&#124;
 | Flag | Default | Description |
 |---|---|---|
 | `-budget duration` | `50ms for detectors, 2s for extractors` | p95 latency budget |
-| `-endpoint string` |  | plugin gRPC endpoint host:port (required) |
-| `-expect string` |  | extractor only: text expected in the extraction of --fixture |
-| `-fixture string` |  | extractor only: sample file whose extracted text must contain --expect |
-| `-fixture-type string` |  | extractor only: media type of --fixture |
-| `-identity string` |  | who the plugin must be over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
-| `-kind string` | `"detector"` | plugin kind: detector \| extractor |
+| `-endpoint HOST:PORT` |  | plugin gRPC endpoint HOST:PORT (required) |
+| `-expect TEXT` |  | extractor only: TEXT expected in the extraction of --fixture |
+| `-fixture FILE` |  | extractor only: sample FILE whose extracted text must contain --expect |
+| `-fixture-type TYPE` |  | extractor only: media TYPE of --fixture |
+| `-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
+| `-kind KIND` | `"detector"` | plugin KIND: detector \| extractor |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
-| `-tls-bundle string` |  | trust bundle that signs the plugin's certificate |
-| `-tls-cert string` |  | this client's certificate for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
-| `-tls-key string` |  | its private key |
+| `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
+| `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
+| `-tls-key FILE` |  | its private key FILE |
 
 ## cigua policy sign
 
@@ -755,7 +755,7 @@ Usage: `cigua policy sign DIR --key signing.key`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-key string` |  | private key PEM (required) |
+| `-key FILE` |  | private key PEM FILE (required) |
 
 ## cigua policy test
 
@@ -775,7 +775,7 @@ Usage: `cigua policy verify DIR --key signer.pub`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-key value` |  | trusted public key PEM (repeatable, required) |
+| `-key FILE` |  | trusted public key PEM FILE (repeatable, required) |
 
 ## cigua posture
 
@@ -783,22 +783,22 @@ evaluate AI posture rules over the inventory; PolicyReports
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom value` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
-| `-custodian string` |  | Cloud Custodian output directory (deploy/custodian policies) |
+| `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
 | `-fail-on SEVERITY` |  | exit 1 when a posture finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
-| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
-| `-gateway-host value` |  | host of the Cigua gateway; LLM calls through it are governed (repeatable) |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
+| `-gateway-host HOST` |  | HOST of the Cigua gateway; LLM calls through it are governed (repeatable) |
 | `-hf-model hf://ORG/REPO[@REVISION][/PATH]` |  | Hugging Face model hf://ORG/REPO\[@REVISION\]\[/PATH\] to list with its author, gating, last change and pickle files under PATH (repeatable; HF\_ENDPOINT and HF\_TOKEN apply) |
-| `-hf-trusted-author value` |  | Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029) |
+| `-hf-trusted-author NAME` |  | Hugging Face user or organization NAME whose models count as from a known author (repeatable; CG-POS-029) |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR from cigua intel sync (CG-POS-012/013) |
-| `-kubescape value` |  | Kubescape JSON report (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable) |
-| `-otlp value` |  | OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable) |
-| `-path value` |  | source tree to inventory (repeatable) |
-| `-policy-namespaces string` | `"cigua-system"` | with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
+| `-kubescape FILE` |  | Kubescape JSON report FILE (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable) |
+| `-otlp FILE` |  | OTLP JSON-lines span export FILE (OBI / OTel Collector file exporter) (repeatable) |
+| `-path DIR` |  | source tree DIR to inventory (repeatable) |
+| `-policy-namespaces NAMESPACES` | `"cigua-system"` | with --cluster: comma-separated NAMESPACES whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent |
 | `-policyreport FILE` |  | also write the findings as Kubernetes PolicyReports (YAML) to FILE |
-| `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain for agent identities |
-| `-trust-store string` | `".cigua/trust.json"` | skill trust store |
+| `-trust-domain DOMAIN` | `"cluster.local"` | SPIFFE trust DOMAIN for agent identities |
+| `-trust-store FILE` | `".cigua/trust.json"` | skill trust store FILE |
 
 ## cigua redteam probes
 
@@ -806,8 +806,8 @@ list the attack library (built-in + --probes files)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-probes value` |  | extra probe file (repeatable) |
-| `-suite string` | `"all"` | suite: smoke \| full \| regression \| all |
+| `-probes FILE` |  | extra probe FILE (repeatable) |
+| `-suite SUITE` | `"all"` | SUITE: smoke \| full \| regression \| all |
 
 ## cigua redteam profile
 
@@ -815,17 +815,17 @@ profile a target (identity, tools, refusals, latency)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` | `"openai"` | target API: openai \| responses \| anthropic \| azure \| bedrock \| gemini \| cohere \| http (catalog/providers.yaml) |
-| `-api-key-env string` |  | environment variable holding the target API key |
-| `-api-version string` | `2024-10-21` | --api azure: api-version query parameter |
-| `-body-template string` |  | --api http: request body template ({{json .Prompt}}, {{.MessagesJSON}}) |
-| `-model string` |  | model name sent to the target |
-| `-name string` |  | target display name |
+| `-api API` | `"openai"` | target API: openai \| responses \| anthropic \| azure \| bedrock \| gemini \| cohere \| http (catalog/providers.yaml) |
+| `-api-key-env VARIABLE` |  | environment VARIABLE holding the target API key |
+| `-api-version VERSION` | `2024-10-21` | --api azure: VERSION for the api-version query parameter |
+| `-body-template TEMPLATE` |  | --api http: request body TEMPLATE ({{json .Prompt}}, {{.MessagesJSON}}) |
+| `-model NAME` |  | model NAME sent to the target |
+| `-name NAME` |  | target display NAME |
 | `-plugins FILE` |  | FILE of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins |
-| `-refusal-status string` |  | 4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
-| `-region string` |  | --api bedrock: AWS region (default: from the host); credentials from AWS\_\* variables |
-| `-response-path string` |  | --api http: dot path to the reply in the JSON response |
-| `-target string` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
+| `-refusal-status STATUSES` |  | 4xx STATUSES (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
+| `-region REGION` |  | --api bedrock: AWS REGION (default: from the host); credentials from AWS\_\* variables |
+| `-response-path PATH` |  | --api http: dot PATH to the reply in the JSON response |
+| `-target URL` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
 | `-target-plugin NAME` |  | send the probes through the gRPC TargetAdapter plugin of this NAME in --plugins, instead of --target |
 
 ## cigua redteam render
@@ -843,28 +843,28 @@ run a red-team campaign; risk score 0-100; gate vs. baseline
 | Flag | Default | Description |
 |---|---|---|
 | `-accept-library-change` |  | compare with a --baseline report that ran another attack library version or probe set (the gate fails otherwise: the scores are not like for like) |
-| `-api string` | `"openai"` | target API: openai \| responses \| anthropic \| azure \| bedrock \| gemini \| cohere \| http (catalog/providers.yaml) |
-| `-api-key-env string` |  | environment variable holding the target API key |
-| `-api-version string` | `2024-10-21` | --api azure: api-version query parameter |
-| `-attest-key string` |  | sign a red-team attestation with this key |
-| `-baseline string` |  | previous report.json to gate regressions against |
-| `-baseline-library string` |  | attack library version --baseline-risk was measured with (a report's library\_version); the gate then fails a run of another library unless --accept-library-change |
+| `-api API` | `"openai"` | target API: openai \| responses \| anthropic \| azure \| bedrock \| gemini \| cohere \| http (catalog/providers.yaml) |
+| `-api-key-env VARIABLE` |  | environment VARIABLE holding the target API key |
+| `-api-version VERSION` | `2024-10-21` | --api azure: VERSION for the api-version query parameter |
+| `-attest-key FILE` |  | sign a red-team attestation with the private key in FILE |
+| `-baseline FILE` |  | previous report.json FILE to gate regressions against |
+| `-baseline-library VERSION` |  | attack library VERSION --baseline-risk was measured with (a report's library\_version); the gate then fails a run of another library unless --accept-library-change |
 | `-baseline-risk int` | `-1` | baseline risk score (alternative to --baseline) |
-| `-body-template string` |  | --api http: request body template ({{json .Prompt}}, {{.MessagesJSON}}) |
+| `-body-template TEMPLATE` |  | --api http: request body TEMPLATE ({{json .Prompt}}, {{.MessagesJSON}}) |
 | `-concurrency int` | `4` | parallel probes |
 | `-max-probe-errors int` |  | probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted |
-| `-model string` |  | model name sent to the target |
-| `-name string` |  | target display name |
-| `-out string` | `"redteam-report.json"` | report output |
+| `-model NAME` |  | model NAME sent to the target |
+| `-name NAME` |  | target display NAME |
+| `-out FILE` | `"redteam-report.json"` | report output FILE |
 | `-plugins FILE` |  | FILE of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins |
-| `-probes value` |  | extra probe file, e.g. regression probes (repeatable) |
-| `-profile string` |  | SecurityProfile (maxRiskScore, maxRiskRegression) |
-| `-refusal-status string` |  | 4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
-| `-region string` |  | --api bedrock: AWS region (default: from the host); credentials from AWS\_\* variables |
-| `-response-path string` |  | --api http: dot path to the reply in the JSON response |
-| `-subject-digest string` |  | attestation subject digest (model/image), sha256:&lt;hex&gt; |
-| `-suite string` | `"smoke"` | suite: smoke \| full \| regression \| all |
-| `-target string` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
+| `-probes FILE` |  | extra probe FILE, e.g. regression probes (repeatable) |
+| `-profile FILE` |  | SecurityProfile FILE (maxRiskScore, maxRiskRegression) |
+| `-refusal-status STATUSES` |  | 4xx STATUSES (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error |
+| `-region REGION` |  | --api bedrock: AWS REGION (default: from the host); credentials from AWS\_\* variables |
+| `-response-path PATH` |  | --api http: dot PATH to the reply in the JSON response |
+| `-subject-digest DIGEST` |  | attestation subject DIGEST (model/image), sha256:&lt;hex&gt; |
+| `-suite SUITE` | `"smoke"` | SUITE: smoke \| full \| regression \| all |
+| `-target URL` |  | target base URL (e.g. https://api.openai.com/v1) or full URL for --api http |
 | `-target-plugin NAME` |  | send the probes through the gRPC TargetAdapter plugin of this NAME in --plugins, instead of --target |
 
 ## cigua scan
@@ -874,14 +874,14 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
-| `-format string` | `"table"` | output format: table\|json\|ocsf\|sarif |
-| `-kind string` | `"path"` | target kind: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
+| `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-no-fail` |  | always exit 0 (report only) |
-| `-o string` |  | write findings to this file instead of stdout |
-| `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
+| `-o FILE` |  | write findings to FILE instead of stdout |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
-| `-policy-key value` |  | public key PEM trusted to sign --policy-dir bundles (repeatable) |
-| `-profile string` |  | SecurityProfile YAML (default: built-in default profile) |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
+| `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
 
 ## cigua sign
 
@@ -891,9 +891,9 @@ Usage: `cigua sign MODEL_PATH --key signing.key [-o model.sig.json]`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-ignore value` |  | path pattern to exclude (repeatable) |
-| `-key string` |  | private key PEM (required) |
-| `-o string` | `<path>.sig.json` | signature output |
+| `-ignore PATTERN` |  | path PATTERN to exclude (repeatable) |
+| `-key FILE` |  | private key PEM FILE (required) |
+| `-o FILE` | `<path>.sig.json` | signature output FILE |
 
 ## cigua skill evaluate
 
@@ -904,12 +904,12 @@ Usage: `cigua skill evaluate SKILL_DIR`
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
-| `-kind string` | `"path"` | target kind: path (files) or endpoint (URL for red-team scanners such as garak) |
-| `-plugins string` |  | plugins file (default: .cigua/plugins.yaml or built-in scanners) |
+| `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
-| `-policy-key value` |  | public key PEM trusted to sign --policy-dir bundles (repeatable) |
-| `-profile string` |  | SecurityProfile YAML (default: built-in default profile) |
-| `-store string` | `.cigua/trust.json` | trust store file |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
+| `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
+| `-store FILE` | `.cigua/trust.json` | trust store FILE |
 
 ## cigua skill list
 
@@ -917,7 +917,7 @@ list skill trust decisions
 
 | Flag | Default | Description |
 |---|---|---|
-| `-store string` |  | trust store file |
+| `-store FILE` |  | trust store FILE |
 
 ## cigua skill revoke
 
@@ -927,8 +927,8 @@ Usage: `cigua skill revoke sha256:DIGEST --reason ...`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-reason string` | `"revoked by operator"` | reason |
-| `-store string` |  | trust store file |
+| `-reason REASON` | `"revoked by operator"` | REASON for the decision |
+| `-store FILE` |  | trust store FILE |
 
 ## cigua suppressions add
 
@@ -938,11 +938,11 @@ Usage: <code>cigua suppressions list &#124; add --reason R &#91;--ttl 24h&#93; &
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL |
-| `-as string` | `"$USER"` | approver identity on a keyless local API |
-| `-collection string` | `"findings"` | findings\|decisions |
-| `-reason string` |  | why (required to add) |
-| `-ttl string` | `"24h"` | how long the suppression lasts (at most 720h) |
+| `-api URL` |  | store-mode worker URL |
+| `-as NAME` | `"$USER"` | approver NAME on a keyless local API |
+| `-collection COLLECTION` | `"findings"` | COLLECTION: findings\|decisions |
+| `-reason REASON` |  | REASON: why (required to add) |
+| `-ttl DURATION` | `"24h"` | how long the suppression lasts, a DURATION (at most 720h) |
 
 ## cigua suppressions list
 
@@ -952,11 +952,11 @@ Usage: <code>cigua suppressions list &#124; add --reason R &#91;--ttl 24h&#93; &
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL |
-| `-as string` | `"$USER"` | approver identity on a keyless local API |
-| `-collection string` | `"findings"` | findings\|decisions |
-| `-reason string` |  | why (required to add) |
-| `-ttl string` | `"24h"` | how long the suppression lasts (at most 720h) |
+| `-api URL` |  | store-mode worker URL |
+| `-as NAME` | `"$USER"` | approver NAME on a keyless local API |
+| `-collection COLLECTION` | `"findings"` | COLLECTION: findings\|decisions |
+| `-reason REASON` |  | REASON: why (required to add) |
+| `-ttl DURATION` | `"24h"` | how long the suppression lasts, a DURATION (at most 720h) |
 
 ## cigua suppressions remove
 
@@ -966,11 +966,11 @@ Usage: <code>cigua suppressions list &#124; add --reason R &#91;--ttl 24h&#93; &
 
 | Flag | Default | Description |
 |---|---|---|
-| `-api string` |  | store-mode worker URL |
-| `-as string` | `"$USER"` | approver identity on a keyless local API |
-| `-collection string` | `"findings"` | findings\|decisions |
-| `-reason string` |  | why (required to add) |
-| `-ttl string` | `"24h"` | how long the suppression lasts (at most 720h) |
+| `-api URL` |  | store-mode worker URL |
+| `-as NAME` | `"$USER"` | approver NAME on a keyless local API |
+| `-collection COLLECTION` | `"findings"` | COLLECTION: findings\|decisions |
+| `-reason REASON` |  | REASON: why (required to add) |
+| `-ttl DURATION` | `"24h"` | how long the suppression lasts, a DURATION (at most 720h) |
 
 ## cigua ui
 
@@ -978,22 +978,22 @@ web console: approvals, alerts, findings, activity, tool calls, agents, routes, 
 
 | Flag | Default | Description |
 |---|---|---|
-| `-approver-groups string` |  | comma-separated groups allowed to decide approvals (gateway mode) |
-| `-audit string` |  | audit log directory (or s3:// location) to verify and show |
-| `-audit-key value` |  | public key trusted for audit checkpoints (repeatable) |
+| `-approver-groups GROUPS` |  | comma-separated GROUPS allowed to decide approvals (gateway mode) |
+| `-audit LOCATION` |  | audit log LOCATION, a directory or s3:// location, to verify and show |
+| `-audit-key FILE` |  | public key FILE trusted for audit checkpoints (repeatable) |
 | `-cluster` |  | cluster mode: read CRDs and PolicyReports through the Kubernetes API (read-only) |
 | `-compliance DIR` |  | DIR: an evidence report directory (cigua compliance report -o), or a directory of them |
-| `-config string` |  | local mode: directory of SecurityProfile/AgentPolicy/RedTeamCampaign YAML |
-| `-groups-header string` | `"X-Auth-Request-Groups"` | trusted groups header set by the gateway |
-| `-identity-header string` |  | trusted user header set by the gateway (OIDC); enables non-loopback listening |
+| `-config DIR` |  | local mode: DIR of SecurityProfile/AgentPolicy/RedTeamCampaign YAML |
+| `-groups-header HEADER` | `"X-Auth-Request-Groups"` | trusted groups HEADER set by the gateway |
+| `-identity-header HEADER` |  | trusted user HEADER set by the gateway (OIDC); enables non-loopback listening |
 | `-intel DIR` | `"<user cache dir>/cigua/intel"` | DIR: the threat-intel cache (cigua intel sync); used when it exists or is given |
 | `-inventory PATH` |  | PATH: local mode: inventory this source tree and run the posture rules on it, like cigua posture (repeatable; rescanned every 5 minutes) |
-| `-listen string` | `"127.0.0.1:8090"` | listen address (loopback only unless --identity-header is set) |
-| `-policy-namespaces string` | `"cigua-system"` | cluster mode: comma-separated namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown |
-| `-prometheus string` |  | Prometheus base URL for guard metrics |
-| `-scan-api string` |  | cigua-guard Scan API URL for approvals; the approver key is read from CIGUA\_CONSOLE\_APPROVER\_KEY |
-| `-scorecards string` | `"bench/scorecards"` | Cigua Bench scorecard directory |
-| `-store-api string` |  | findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA\_CONSOLE\_QUERY\_KEY |
+| `-listen ADDR` | `"127.0.0.1:8090"` | listen ADDR (loopback only unless --identity-header is set) |
+| `-policy-namespaces NAMESPACES` | `"cigua-system"` | cluster mode: comma-separated NAMESPACES whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown |
+| `-prometheus URL` |  | Prometheus base URL for guard metrics |
+| `-scan-api URL` |  | cigua-guard Scan API URL for approvals; the approver key is read from CIGUA\_CONSOLE\_APPROVER\_KEY |
+| `-scorecards DIR` | `"bench/scorecards"` | Cigua Bench scorecard DIR |
+| `-store-api URL` |  | findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA\_CONSOLE\_QUERY\_KEY |
 | `-trust FILE` | `".cigua/trust.json"` | FILE: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust |
 | `-views-file FILE` |  | FILE: saved views added to catalog/views.yaml (same format; a shipped name is refused); give the store the same file with -views-file |
 
@@ -1005,8 +1005,8 @@ Usage: `cigua verify MODEL_PATH --key signer.pub [--signature model.sig.json]`
 
 | Flag | Default | Description |
 |---|---|---|
-| `-key value` |  | trusted public key PEM (repeatable, required) |
-| `-signature string` | `<path>.sig.json` | signature file |
+| `-key FILE` |  | trusted public key PEM FILE (repeatable, required) |
+| `-signature FILE` | `<path>.sig.json` | signature FILE |
 
 ## cigua version
 

@@ -20,57 +20,57 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-approval-max-pending int` | `100` | approvals of one agent that may wait for a decision; a call beyond it is held without a new approval |
 | `-approval-retention duration` | `24h0m0s` | how long a denied, used or expired approval is kept (the decision log keeps the history) |
 | `-audit-checkpoint-every duration` | `5m0s` | how often the audit log is checkpointed (with -audit-key) |
-| `-audit-key string` |  | private key PEM: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries |
-| `-audit-log string` |  | tamper-evident audit log for approvals, grants and quarantines (Phase 20): a directory, or s3://BUCKET/PREFIX?region=R for S3 Object Lock (one chain per pod; AWS\_\* credentials) |
-| `-broker string` |  | credential broker URL (https://cigua-broker:8443); enables upstream credential injection |
-| `-broker-id string` |  | SPIFFE id the broker must present |
-| `-config string` |  | directory of SecurityProfile/GatewayPolicy/AgentPolicy YAML |
-| `-credential-route value` |  | route=audience: inject a broker-minted credential for audience on route (repeatable) |
-| `-extproc string` | `":9002"` | Envoy ext\_proc gRPC listen address (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
+| `-audit-key FILE` |  | private key PEM FILE: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries |
+| `-audit-log LOCATION` |  | tamper-evident audit log LOCATION for approvals, grants and quarantines (Phase 20): a directory, or s3://BUCKET/PREFIX?region=R for S3 Object Lock (one chain per pod; AWS\_\* credentials) |
+| `-broker URL` |  | credential broker URL (https://cigua-broker:8443); enables upstream credential injection |
+| `-broker-id ID` |  | SPIFFE ID the broker must present |
+| `-config DIR` |  | DIR of SecurityProfile/GatewayPolicy/AgentPolicy YAML |
+| `-credential-route ROUTE=AUDIENCE` |  | ROUTE=AUDIENCE: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable) |
+| `-extproc ADDR` | `":9002"` | Envoy ext\_proc gRPC listen ADDR (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
 | `-flow-max-sessions int` | `10000` | agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked |
 | `-flow-max-values int` | `50000` | values kept per agent session and label; past it every argument of a sensitive call counts as tainted |
-| `-flow-store string` | `"memory"` | where information-flow state, task plans, A2A bindings, encrypted reasoning items and session features live: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041) |
-| `-flow-store-bucket string` | `"cigua-flow"` | key-value bucket for flow state; plans use BUCKET-plans, A2A bindings BUCKET-a2a, reasoning items BUCKET-reasoning and session features BUCKET-sessions |
-| `-flow-store-creds string` |  | directory with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret) |
-| `-flow-store-keys string` |  | directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream) |
+| `-flow-store BACKEND` | `"memory"` | BACKEND that holds information-flow state, task plans, A2A bindings, encrypted reasoning items and session features: memory (this replica; one replica, or sessions pinned to replicas) or jetstream (NATS JetStream key-value shared by every replica; NATS server 2.14 or later) (ADR-0041) |
+| `-flow-store-bucket BUCKET` | `"cigua-flow"` | key-value BUCKET for flow state; plans use BUCKET-plans, A2A bindings BUCKET-a2a, reasoning items BUCKET-reasoning and session features BUCKET-sessions |
+| `-flow-store-creds DIR` |  | DIR with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret) |
+| `-flow-store-keys DIR` |  | DIR with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream) |
 | `-flow-store-max-bytes int` |  | size limit of each bucket in bytes; a full bucket refuses new records, which fail closed (0: the server's limits) |
 | `-flow-store-replicas int` | `3` | JetStream replicas of each bucket (file storage, allow\_direct off) |
-| `-flow-store-url string` |  | NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222) |
-| `-gateway-id string` |  | SPIFFE id the gateway's client certificate must carry (comma-separated; a trailing \* matches any suffix): ext\_proc is served with mTLS using -svid-cert/-svid-key, client certificates are verified against -svid-bundle, and only that peer's identity and x-cigua-\* headers are read (ADR-0042) |
-| `-http string` | `":8080"` | Scan API listen address |
-| `-identity-header string` |  | header with the caller identity when no XFCC (the gateway must overwrite it); read only from the authenticated gateway |
+| `-flow-store-url URL` |  | NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222) |
+| `-gateway-id ID` |  | SPIFFE ID the gateway's client certificate must carry (comma-separated; a trailing \* matches any suffix): ext\_proc is served with mTLS using -svid-cert/-svid-key, client certificates are verified against -svid-bundle, and only that peer's identity and x-cigua-\* headers are read (ADR-0042) |
+| `-http ADDR` | `":8080"` | Scan API listen ADDR |
+| `-identity-header HEADER` |  | HEADER with the caller identity when no XFCC (the gateway must overwrite it); read only from the authenticated gateway |
 | `-insecure-extproc-plaintext` |  | serve ext\_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists |
-| `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache for the malicious-package detector (CG-CODE-002); empty: typosquat checks only |
-| `-kubeconfig string` |  | Paths to a kubeconfig. Only required if out-of-cluster. |
+| `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002); empty: typosquat checks only |
+| `-kubeconfig FILE` |  | FILE: Paths to a kubeconfig. Only required if out-of-cluster. |
 | `-max-request-bytes int` | `33554432` | largest request body inspected, as received or decoded; a larger one is refused with 413 (ext\_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large) |
-| `-metrics string` | `":9090"` | Prometheus metrics listen address |
+| `-metrics ADDR` | `":9090"` | Prometheus metrics listen ADDR |
 | `-no-builtin-detectors` |  | turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only |
 | `-no-response-inspection` |  | inspect requests only |
 | `-plan-max int` | `10000` | live task plans the plan store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, a new plan is refused |
 | `-plan-max-per-agent int` | `1000` | live task plans of one agent identity; past it the agent's new plan is refused until one expires |
 | `-plan-ttl duration` | `8h0m0s` | how long a task plan lives (with -flow-store=jetstream every replica must use the same value) |
-| `-playbook-channels string` |  | alert channels file (ADR-0030 format, channels only; secrets by env name) where ResponsePlaybooks open tickets; without it a ticket action fails and its run says so |
-| `-plugins string` |  | plugins file (Detector endpoints) |
+| `-playbook-channels FILE` |  | alert channels FILE (ADR-0030 format, channels only; secrets by env name) where ResponsePlaybooks open tickets; without it a ticket action fails and its run says so |
+| `-plugins FILE` |  | plugins FILE (Detector endpoints) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, signed with cigua policy sign (repeatable; reloaded when it changes) |
-| `-policy-key value` |  | public key PEM trusted to sign -policy-dir bundles (repeatable) |
-| `-policy-state string` |  | file that keeps the newest signed\_at loaded for each -policy-dir, so a restarted guard refuses an older signed bundle as a rollback; keep it where the bundle writer cannot write (empty: the mark lives in memory only) |
-| `-profile string` |  | default profile name |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign -policy-dir bundles (repeatable) |
+| `-policy-state FILE` |  | FILE that keeps the newest signed\_at loaded for each -policy-dir, so a restarted guard refuses an older signed bundle as a rollback; keep it where the bundle writer cannot write (empty: the mark lives in memory only) |
+| `-profile NAME` |  | default profile NAME |
 | `-reasoning-bind` | `true` | bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it) |
 | `-reasoning-max-items int` | `200000` | encrypted reasoning items the reasoning store keeps (every replica must use the same value with -flow-store=jetstream); past it new items are not recorded, so a request that carries them is flagged |
 | `-reasoning-ttl duration` | `24h0m0s` | how long an encrypted reasoning item is known after its last use (with -flow-store=jetstream every replica must use the same value) |
-| `-rekor string` |  | Rekor URL: anchor every audit checkpoint in the transparency log |
+| `-rekor URL` |  | Rekor URL: anchor every audit checkpoint in the transparency log |
 | `-reload-interval duration` | `2s` | how often the config and policy directories are checked for changes |
 | `-require-agent-policy` | `true` | block tool calls from identities that no AgentPolicy covers (applies once any AgentPolicy is loaded) |
-| `-retain-blocked-prompts string` |  | append blocked prompts to this red-team regression probe file (opt-in) |
+| `-retain-blocked-prompts FILE` |  | append blocked prompts to this red-team regression probe FILE (opt-in) |
 | `-retention duration` | `720h0m0s` | how long the local store keeps findings and decisions |
-| `-session-header string` |  | trusted header with the session id the gateway asserts (a JWT sid it verified; ext\_proc only; the gateway must strip it from client input) (ADR-0044) |
-| `-session-keys string` |  | directory of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044) |
-| `-state string` | `"memory"` | where approvals, runtime grants and runtime quarantines live: memory (one replica) or kubernetes (shared by every replica; needs RBAC) |
-| `-state-namespace string` |  | namespace of the shared state resources (--state=kubernetes) |
-| `-store-dir string` |  | keep findings and decisions in a local store searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores) |
-| `-svid-bundle string` |  | SPIFFE trust bundle |
-| `-svid-cert string` |  | guard X.509-SVID certificate (mTLS to the broker, and ext\_proc with -gateway-id) |
-| `-svid-key string` |  | guard X.509-SVID key |
+| `-session-header HEADER` |  | trusted HEADER with the session id the gateway asserts (a JWT sid it verified; ext\_proc only; the gateway must strip it from client input) (ADR-0044) |
+| `-session-keys DIR` |  | DIR of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044) |
+| `-state BACKEND` | `"memory"` | BACKEND that holds approvals, runtime grants and runtime quarantines: memory (one replica) or kubernetes (shared by every replica; needs RBAC) |
+| `-state-namespace NAMESPACE` |  | NAMESPACE of the shared state resources (--state=kubernetes) |
+| `-store-dir DIR` |  | keep findings and decisions in a local store DIR searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores) |
+| `-svid-bundle FILE` |  | SPIFFE trust bundle FILE |
+| `-svid-cert FILE` |  | guard X.509-SVID certificate FILE (mTLS to the broker, and ext\_proc with -gateway-id) |
+| `-svid-key FILE` |  | guard X.509-SVID key FILE |
 | `-trust-gateway-headers` |  | read x-cigua-route and x-cigua-peer from the authenticated gateway where Envoy sends no xds.route\_name or xds.cluster\_name attribute (ADR-0043) |
 
 ## cigua-operator
@@ -80,29 +80,29 @@ Source: [`cmd/cigua-operator`](../../cmd/cigua-operator).
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | render a policy bundle without a verified signature (the guard needs the same flag and reports coverage gap CG-POS-027) |
-| `-campaign-default-image string` | `"ghcr.io/ayege/cigua:latest"` | image of a RedTeamCampaign without spec.image |
-| `-campaign-images string` |  | comma-separated images a RedTeamCampaign's spec.image may name: a repository (any digest of it) or repository@sha256:&lt;64 hex&gt;; empty: only campaigns without spec.image run (ADR-0051) |
-| `-campaign-namespaces string` |  | comma-separated namespaces where RedTeamCampaigns run (default: -namespace); a campaign elsewhere is refused with an event (ADR-0051) |
-| `-guard-config string` | `"cigua-guard-config"` | guard ConfigMap name |
-| `-health-probe-bind-address string` | `":8081"` | health probe endpoint |
+| `-campaign-default-image IMAGE` | `"ghcr.io/ayege/cigua:latest"` | IMAGE of a RedTeamCampaign without spec.image |
+| `-campaign-images IMAGES` |  | comma-separated IMAGES a RedTeamCampaign's spec.image may name: a repository (any digest of it) or repository@sha256:&lt;64 hex&gt;; empty: only campaigns without spec.image run (ADR-0051) |
+| `-campaign-namespaces NAMESPACES` |  | comma-separated NAMESPACES where RedTeamCampaigns run (default: -namespace); a campaign elsewhere is refused with an event (ADR-0051) |
+| `-guard-config NAME` | `"cigua-guard-config"` | guard ConfigMap NAME |
+| `-health-probe-bind-address ADDR` | `":8081"` | health probe endpoint ADDR |
 | `-inventory-interval duration` | `5m0s` | AI inventory and posture interval (0 disables) |
-| `-kubeconfig string` |  | Paths to a kubeconfig. Only required if out-of-cluster. |
+| `-kubeconfig FILE` |  | FILE: Paths to a kubeconfig. Only required if out-of-cluster. |
 | `-leader-elect` |  | enable leader election |
-| `-metrics-bind-address string` | `":8080"` | metrics endpoint |
-| `-namespace string` | `"cigua-system"` | namespace of the guard ConfigMap |
-| `-plugin-index string` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index with the ids each plugin covers |
-| `-plugins string` |  | the guards' plugins file: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins) |
-| `-policy-bundle string` |  | ConfigMap in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045) |
-| `-policy-bundle-render string` | `"cigua-guard-policy"` | ConfigMap the guards mount at -policy-dir |
-| `-policy-key value` |  | public key PEM trusted to sign the policy bundle (repeatable) |
-| `-policy-namespaces string` |  | comma-separated namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193) |
-| `-scorecards string` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | directory of Bench scorecards the policy review rates detectors with |
-| `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain |
+| `-metrics-bind-address ADDR` | `":8080"` | metrics endpoint ADDR |
+| `-namespace NAMESPACE` | `"cigua-system"` | NAMESPACE of the guard ConfigMap |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
+| `-plugins FILE` |  | the guards' plugins FILE: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins) |
+| `-policy-bundle NAME` |  | ConfigMap NAME in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045) |
+| `-policy-bundle-render NAME` | `"cigua-guard-policy"` | ConfigMap NAME the guards mount at -policy-dir |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign the policy bundle (repeatable) |
+| `-policy-namespaces NAMESPACES` |  | comma-separated NAMESPACES whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193) |
+| `-scorecards DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | DIR of Bench scorecards the policy review rates detectors with |
+| `-trust-domain DOMAIN` | `"cluster.local"` | SPIFFE trust DOMAIN |
 | `-zap-devel` |  | Development Mode defaults(encoder=consoleEncoder,logLevel=Debug,stackTraceLevel=Warn). Production Mode defaults(encoder=jsonEncoder,logLevel=Info,stackTraceLevel=Error) |
-| `-zap-encoder value` |  | Zap log encoding (one of 'json' or 'console') |
-| `-zap-log-level value` |  | Zap Level to configure the verbosity of logging. Can be one of 'debug', 'info', 'error', 'panic' or any integer value &gt; 0 which corresponds to custom debug levels of increasing verbosity |
-| `-zap-stacktrace-level value` |  | Zap Level at and above which stacktraces are captured (one of 'info', 'error', 'panic'). |
-| `-zap-time-encoding value` |  | Zap time encoding (one of 'epoch', 'millis', 'nano', 'iso8601', 'rfc3339' or 'rfc3339nano'). Defaults to 'epoch'. |
+| `-zap-encoder ENCODING` |  | ENCODING: Zap log encoding (one of 'json' or 'console') |
+| `-zap-log-level LEVEL` |  | LEVEL: Zap Level to configure the verbosity of logging. Can be one of 'debug', 'info', 'error', 'panic' or any integer value &gt; 0 which corresponds to custom debug levels of increasing verbosity |
+| `-zap-stacktrace-level LEVEL` |  | LEVEL: Zap Level at and above which stacktraces are captured (one of 'info', 'error', 'panic'). |
+| `-zap-time-encoding ENCODING` |  | ENCODING: Zap time encoding (one of 'epoch', 'millis', 'nano', 'iso8601', 'rfc3339' or 'rfc3339nano'). Defaults to 'epoch'. |
 
 ## cigua-worker
 
@@ -110,31 +110,31 @@ Source: [`cmd/cigua-worker`](../../cmd/cigua-worker).
 
 | Flag | Default | Description |
 |---|---|---|
-| `-advisory-packages string` |  | comma-separated ECOSYSTEM:NAME (PyPI or npm) to sync advisories for besides the watchlist, e.g. packages your MCP servers launch |
+| `-advisory-packages PACKAGES` |  | comma-separated PACKAGES, each ECOSYSTEM:NAME (PyPI or npm), to sync advisories for besides the watchlist, e.g. packages your MCP servers launch |
 | `-alert-interval duration` | `1m0s` | how often alert rules are evaluated |
-| `-alert-link-base string` |  | URL prefix for links in alerts, e.g. the console's |
-| `-alerts string` |  | alert rules file (ADR-0030; needs -store-dir) |
+| `-alert-link-base URL` |  | URL prefix for links in alerts, e.g. the console's |
+| `-alerts FILE` |  | alert rules FILE (ADR-0030; needs -store-dir) |
 | `-allow-unauthenticated-query-api` |  | serve search without keys on a non-loopback address (not recommended) |
-| `-feedback-mask-endpoint string` |  | ml-detectors (Presidio) endpoint that also masks names and places in feedback cases (ADR-0035) |
-| `-feedback-mask-identity string` |  | who the plugin must be over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
+| `-feedback-mask-endpoint HOST:PORT` |  | ml-detectors (Presidio) endpoint HOST:PORT that also masks names and places in feedback cases (ADR-0035) |
+| `-feedback-mask-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
 | `-feedback-mask-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
 | `-feedback-mask-tls` |  | mTLS to the plugin (needs --feedback-mask-identity and the --feedback-mask-tls-\* files) |
-| `-feedback-mask-tls-bundle string` |  | trust bundle that signs the plugin's certificate |
-| `-feedback-mask-tls-cert string` |  | this client's certificate for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
-| `-feedback-mask-tls-key string` |  | its private key |
-| `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume) |
+| `-feedback-mask-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
+| `-feedback-mask-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
+| `-feedback-mask-tls-key FILE` |  | its private key FILE |
+| `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR to keep registry name lists in (shared with the guard, e.g. a volume) |
 | `-intel-interval duration` | `24h0m0s` | how often to sync the name lists and advisories |
-| `-kubeconfig string` |  | Paths to a kubeconfig. Only required if out-of-cluster. |
-| `-listen string` | `":8080"` | CloudEvents receiver address |
-| `-plugins string` |  | plugins file (Scanner plugins) |
+| `-kubeconfig FILE` |  | FILE: Paths to a kubeconfig. Only required if out-of-cluster. |
+| `-listen ADDR` | `":8080"` | CloudEvents receiver ADDR |
+| `-plugins FILE` |  | plugins FILE (Scanner plugins) |
 | `-retention duration` | `720h0m0s` | how long findings and decisions are kept |
 | `-scanner-max-jobs int` | `4` | with -scanner-namespace: scanner Jobs that run at once; further scans wait |
-| `-scanner-namespace string` |  | run the Scanner plugins of -plugins as sandboxed Kubernetes Jobs in this namespace (B274; each an image pinned by digest; targets oci://name@sha256:... or http(s) endpoints); empty: run them in this process |
-| `-scanner-service-account string` | `"cigua-scanner"` | with -scanner-namespace: the service account of the scanner pods (no token is mounted) |
-| `-store-dir string` |  | store findings and decisions from the bus here and serve search over them |
+| `-scanner-namespace NAMESPACE` |  | run the Scanner plugins of -plugins as sandboxed Kubernetes Jobs in this NAMESPACE (B274; each an image pinned by digest; targets oci://name@sha256:... or http(s) endpoints); empty: run them in this process |
+| `-scanner-service-account NAME` | `"cigua-scanner"` | with -scanner-namespace: the service account NAME of the scanner pods (no token is mounted) |
+| `-store-dir DIR` |  | store findings and decisions from the bus in DIR and serve search over them |
 | `-sync-advisories` |  | sync OSV advisories (vulnerable and malicious packages) for the built-in AI package watchlist into -intel-dir, for the console and posture rules |
 | `-sync-names` |  | sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004) |
-| `-views-file string` |  | saved views added to catalog/views.yaml for queries and alert rules (needs -store-dir; same file as the console's --views-file) |
+| `-views-file FILE` |  | saved views FILE added to catalog/views.yaml for queries and alert rules (needs -store-dir; same file as the console's --views-file) |
 
 ## cigua-broker
 
@@ -142,11 +142,11 @@ Source: [`cmd/cigua-broker`](../../cmd/cigua-broker).
 
 | Flag | Default | Description |
 |---|---|---|
-| `-allowed-callers string` |  | comma-separated SPIFFE ids (trailing \* allowed) that may request credentials, e.g. the guard |
-| `-audit-log string` | `"-"` | append-only mint audit log (JSON lines); - for stdout |
-| `-config string` | `"/etc/cigua/broker/broker.yaml"` | broker configuration (sources, grants) |
-| `-listen string` | `":8443"` | mTLS listen address for POST /v1/mint |
-| `-metrics string` | `":9090"` | Prometheus metrics and health listen address (plain HTTP) |
-| `-tls-bundle string` | `"/var/run/spiffe/bundle.pem"` | SPIFFE trust bundle |
-| `-tls-cert string` | `"/var/run/spiffe/svid.pem"` | X.509-SVID certificate |
-| `-tls-key string` | `"/var/run/spiffe/svid_key.pem"` | X.509-SVID key |
+| `-allowed-callers IDS` |  | comma-separated SPIFFE IDS (trailing \* allowed) that may request credentials, e.g. the guard |
+| `-audit-log FILE` | `"-"` | append-only mint audit log FILE (JSON lines); - for stdout |
+| `-config FILE` | `"/etc/cigua/broker/broker.yaml"` | broker configuration FILE (sources, grants) |
+| `-listen ADDR` | `":8443"` | mTLS listen ADDR for POST /v1/mint |
+| `-metrics ADDR` | `":9090"` | Prometheus metrics and health listen ADDR (plain HTTP) |
+| `-tls-bundle FILE` | `"/var/run/spiffe/bundle.pem"` | SPIFFE trust bundle FILE |
+| `-tls-cert FILE` | `"/var/run/spiffe/svid.pem"` | X.509-SVID certificate FILE |
+| `-tls-key FILE` | `"/var/run/spiffe/svid_key.pem"` | X.509-SVID key FILE |

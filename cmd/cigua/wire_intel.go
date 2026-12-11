@@ -44,17 +44,17 @@ func defaultIntelDir(env *cli.Env) string {
 func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "intel sync")
 	var paths cli.StringList
-	fs.Var(&paths, "path", "also sync the packages and MCP servers found in this tree (repeatable)")
-	dir := fs.String("dir", defaultIntelDir(env), "cache directory")
-	osvURL := fs.String("osv-url", intel.DefaultOSVURL, "OSV API base URL (mirror or proxy)")
+	fs.Var(&paths, "path", "also sync the packages and MCP servers found in the tree at `PATH` (repeatable)")
+	dir := fs.String("dir", defaultIntelDir(env), "cache `DIR`")
+	osvURL := fs.String("osv-url", intel.DefaultOSVURL, "OSV API base `URL` (mirror or proxy)")
 	noWatch := fs.Bool("no-watchlist", false, "skip the built-in AI package watchlist (catalog/ai-packages.yaml)")
-	report := fs.String("report", "", "write new and updated advisories as Markdown to this file")
+	report := fs.String("report", "", "write new and updated advisories as Markdown to `FILE`")
 	timeout := fs.Duration("timeout", 5*time.Minute, "overall timeout")
-	names := fs.String("names", "", "also sync registry name lists for the hallucinated-package check (CG-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB)")
-	pypiNames := fs.String("pypi-names-url", intel.DefaultPyPINamesURL, "PyPI Simple API (PEP 691) URL or mirror")
-	npmNames := fs.String("npm-names-url", intel.DefaultNPMNamesURL, "registry metadata URL of the all-the-package-names npm package, or a mirror")
+	names := fs.String("names", "", "also sync the registry name lists of `ECOSYSTEMS` for the hallucinated-package check (CG-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB)")
+	pypiNames := fs.String("pypi-names-url", intel.DefaultPyPINamesURL, "PyPI Simple API (PEP 691) `URL` or mirror")
+	npmNames := fs.String("npm-names-url", intel.DefaultNPMNamesURL, "registry metadata `URL` of the all-the-package-names npm package, or a mirror")
 	var nameLists cli.StringList
-	fs.Var(&nameLists, "names-list", "ECOSYSTEM=PATH_OR_URL: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable)")
+	fs.Var(&nameLists, "names-list", "`ECOSYSTEM=PATH_OR_URL`: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable)")
 	namesMin := fs.Int("names-min", 0, "smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
@@ -152,9 +152,9 @@ func nameSources(names, pypiURL, npmURL string, lists []string, minNames int) ([
 
 func runIntelList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "intel list")
-	dir := fs.String("dir", defaultIntelDir(env), "cache directory")
-	pkg := fs.String("package", "", "only advisories for this package name")
-	minSev := fs.String("min-severity", "info", "lowest severity to list")
+	dir := fs.String("dir", defaultIntelDir(env), "cache `DIR`")
+	pkg := fs.String("package", "", "only advisories for this package `NAME`")
+	minSev := fs.String("min-severity", "info", "lowest `SEVERITY` to list")
 	malicious := fs.Bool("malicious", false, "only malicious-package reports")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2

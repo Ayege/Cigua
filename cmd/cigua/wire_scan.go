@@ -35,10 +35,10 @@ type scanFlags struct {
 }
 
 func (s *scanFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML (default: built-in default profile)")
-	fs.StringVar(&s.plugins, "plugins", "", "plugins file (default: .cigua/plugins.yaml or built-in scanners)")
+	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML `FILE` (default: built-in default profile)")
+	fs.StringVar(&s.plugins, "plugins", "", "plugins `FILE` (default: .cigua/plugins.yaml or built-in scanners)")
 	s.policy.register(fs)
-	fs.StringVar(&s.kind, "kind", "path", "target kind: path (files) or endpoint (URL for red-team scanners such as garak)")
+	fs.StringVar(&s.kind, "kind", "path", "target `KIND`: path (files) or endpoint (URL for red-team scanners such as garak)")
 }
 
 // policyFlags are the policy directories and how they are trusted
@@ -51,7 +51,7 @@ type policyFlags struct {
 
 func (p *policyFlags) register(fs *flag.FlagSet) {
 	fs.Var(&p.dirs, "policy-dir", "extra Rego directory `DIR`, e.g. custom rules, signed with cigua policy sign (repeatable)")
-	fs.Var(&p.keys, "policy-key", "public key PEM trusted to sign --policy-dir bundles (repeatable)")
+	fs.Var(&p.keys, "policy-key", "public key PEM `FILE` trusted to sign --policy-dir bundles (repeatable)")
 	fs.BoolVar(&p.allowUnsigned, "allow-unsigned-policy", false, "load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027)")
 }
 
@@ -144,8 +144,8 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "scan")
 	var sf scanFlags
 	sf.register(fs)
-	fs.StringVar(&sf.format, "format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
-	fs.StringVar(&sf.output, "o", "", "write findings to this file instead of stdout")
+	fs.StringVar(&sf.format, "format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
+	fs.StringVar(&sf.output, "o", "", "write findings to `FILE` instead of stdout")
 	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil {
@@ -194,11 +194,11 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "ci")
 	var sf scanFlags
 	sf.register(fs)
-	sarifPath := fs.String("sarif", "cigua.sarif", "SARIF output file for code scanning (empty to skip)")
-	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to this file")
+	sarifPath := fs.String("sarif", "cigua.sarif", "SARIF output `FILE` for code scanning (empty to skip)")
+	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to `FILE`")
 	var cov coverageOpts
 	cov.registerShared(fs)
-	fs.StringVar(&cov.require, "require-coverage", "", "fail when an id at or above this severity has no detector or control (ADR-0018)")
+	fs.StringVar(&cov.require, "require-coverage", "", "fail when an id at or above this `SEVERITY` has no detector or control (ADR-0018)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2

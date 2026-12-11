@@ -42,17 +42,17 @@ func feedbackUC(env *cli.Env, path string) *app.Feedback {
 
 func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback add")
-	file := fs.String("file", defaultFeedbackFile, "feedback store (JSON Lines, mode 0600)")
-	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
-	label := fs.String("label", "", "missed | false-positive (required)")
-	detection := fs.String("detection", "", "catalog detection id the case is about (required)")
-	direction := fs.String("direction", "PROMPT", "PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
-	text := fs.String("text", "", "the content (or give a FILE, or - for stdin)")
-	lang := fs.String("language", "", "BCP 47 language of the content")
-	note := fs.String("note", "", "what happened")
-	decision := fs.String("decision", "", "decision or request id the case is about")
-	reporter := fs.String("reporter", os.Getenv("USER"), "who reports it")
-	maskEP := fs.String("mask-endpoint", env.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint that also masks names and places before the case is stored")
+	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE` (JSON Lines, mode 0600)")
+	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
+	label := fs.String("label", "", "`LABEL`: missed | false-positive (required)")
+	detection := fs.String("detection", "", "catalog detection `ID` the case is about (required)")
+	direction := fs.String("direction", "PROMPT", "`DIRECTION`: PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
+	text := fs.String("text", "", "`TEXT` of the content (or give a FILE, or - for stdin)")
+	lang := fs.String("language", "", "BCP 47 `LANGUAGE` of the content")
+	note := fs.String("note", "", "`TEXT`: what happened")
+	decision := fs.String("decision", "", "decision or request `ID` the case is about")
+	reporter := fs.String("reporter", os.Getenv("USER"), "`NAME`: who reports it")
+	maskEP := fs.String("mask-endpoint", env.Getenv("CIGUA_FEEDBACK_MASK_ENDPOINT"), "ml-detectors (Presidio) endpoint `HOST:PORT` that also masks names and places before the case is stored")
 	maskTransport := pluginrt.TransportFlags(fs, "mask-")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || *label == "" || *detection == "" || (*text == "") == (len(pos) == 0) || len(pos) > 1 {
@@ -100,9 +100,9 @@ func runFeedbackAdd(ctx context.Context, env *cli.Env, args []string) int {
 
 func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback list")
-	file := fs.String("file", defaultFeedbackFile, "feedback store")
-	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
-	status := fs.String("status", "", "pending|accepted|rejected (default all)")
+	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE`")
+	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
+	status := fs.String("status", "", "`STATUS`: pending|accepted|rejected (default all)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -126,12 +126,12 @@ func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 
 func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback review")
-	file := fs.String("file", defaultFeedbackFile, "feedback store")
-	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
+	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE`")
+	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	accept := fs.Bool("accept", false, "accept the case")
 	reject := fs.Bool("reject", false, "reject the case (needs --reason)")
-	reason := fs.String("reason", "", "why")
-	reviewer := fs.String("reviewer", os.Getenv("USER"), "who reviews it (not the reporter)")
+	reason := fs.String("reason", "", "`REASON`: why")
+	reviewer := fs.String("reviewer", os.Getenv("USER"), "`NAME`: who reviews it (not the reporter)")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua feedback review ID [--accept | --reject --reason TEXT]")
@@ -190,11 +190,11 @@ func waiting(c domain.FeedbackCase) string {
 
 func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "feedback export")
-	file := fs.String("file", defaultFeedbackFile, "feedback store")
-	api := fs.String("api", "", "store-mode worker URL: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
-	out := fs.String("o", "bench/datasets/regressions/feedback.yaml", "output suite YAML (- for stdout)")
-	name := fs.String("suite", "feedback-regressions", "suite name")
-	version := fs.String("version", "", "suite version (default: today's date)")
+	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE`")
+	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
+	out := fs.String("o", "bench/datasets/regressions/feedback.yaml", "output suite YAML `FILE` (- for stdout)")
+	name := fs.String("suite", "feedback-regressions", "suite `NAME`")
+	version := fs.String("version", "", "suite `VERSION` (default: today's date)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

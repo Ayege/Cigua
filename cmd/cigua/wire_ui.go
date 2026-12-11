@@ -42,25 +42,25 @@ func uiCommands() []cli.Command {
 
 func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "ui")
-	listen := fs.String("listen", "127.0.0.1:8090", "listen address (loopback only unless --identity-header is set)")
-	config := fs.String("config", "", "local mode: directory of SecurityProfile/AgentPolicy/RedTeamCampaign YAML")
+	listen := fs.String("listen", "127.0.0.1:8090", "listen `ADDR` (loopback only unless --identity-header is set)")
+	config := fs.String("config", "", "local mode: `DIR` of SecurityProfile/AgentPolicy/RedTeamCampaign YAML")
 	cluster := fs.Bool("cluster", false, "cluster mode: read CRDs and PolicyReports through the Kubernetes API (read-only)")
-	policyNS := fs.String("policy-namespaces", v1alpha1.DefaultPolicyNamespace, "cluster mode: comma-separated namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown")
-	scan := fs.String("scan-api", env.Getenv("CIGUA_CONSOLE_SCAN_API"), "cigua-guard Scan API URL for approvals; the approver key is read from CIGUA_CONSOLE_APPROVER_KEY")
-	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base URL for guard metrics")
-	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard directory")
-	storeAPI := fs.String("store-api", env.Getenv("CIGUA_CONSOLE_STORE_API"), "findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA_CONSOLE_QUERY_KEY")
+	policyNS := fs.String("policy-namespaces", v1alpha1.DefaultPolicyNamespace, "cluster mode: comma-separated `NAMESPACES` whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown")
+	scan := fs.String("scan-api", env.Getenv("CIGUA_CONSOLE_SCAN_API"), "cigua-guard Scan API `URL` for approvals; the approver key is read from CIGUA_CONSOLE_APPROVER_KEY")
+	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base `URL` for guard metrics")
+	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard `DIR`")
+	storeAPI := fs.String("store-api", env.Getenv("CIGUA_CONSOLE_STORE_API"), "findings store `URL` (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA_CONSOLE_QUERY_KEY")
 	complianceDir := fs.String("compliance", "", "`DIR`: an evidence report directory (cigua compliance report -o), or a directory of them")
 	intelDir := fs.String("intel", defaultIntelDir(env), "`DIR`: the threat-intel cache (cigua intel sync); used when it exists or is given")
 	trustFile := fs.String("trust", filepath.Join(".cigua", "trust.json"), "`FILE`: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust")
-	auditDir := fs.String("audit", "", "audit log directory (or s3:// location) to verify and show")
+	auditDir := fs.String("audit", "", "audit log `LOCATION`, a directory or s3:// location, to verify and show")
 	viewsFile := fs.String("views-file", env.Getenv("CIGUA_CONSOLE_VIEWS_FILE"), "`FILE`: saved views added to catalog/views.yaml (same format; a shipped name is refused); give the store the same file with -views-file")
 	var auditKeys, invPaths cli.StringList
 	fs.Var(&invPaths, "inventory", "`PATH`: local mode: inventory this source tree and run the posture rules on it, like cigua posture (repeatable; rescanned every 5 minutes)")
-	fs.Var(&auditKeys, "audit-key", "public key trusted for audit checkpoints (repeatable)")
-	idHeader := fs.String("identity-header", "", "trusted user header set by the gateway (OIDC); enables non-loopback listening")
-	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups header set by the gateway")
-	approvers := fs.String("approver-groups", "", "comma-separated groups allowed to decide approvals (gateway mode)")
+	fs.Var(&auditKeys, "audit-key", "public key `FILE` trusted for audit checkpoints (repeatable)")
+	idHeader := fs.String("identity-header", "", "trusted user `HEADER` set by the gateway (OIDC); enables non-loopback listening")
+	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups `HEADER` set by the gateway")
+	approvers := fs.String("approver-groups", "", "comma-separated `GROUPS` allowed to decide approvals (gateway mode)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
