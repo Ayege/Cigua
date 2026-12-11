@@ -30,6 +30,20 @@ type A2ABindings struct {
 	OnError func(op string)
 }
 
+// A2ACaller is who names A2A ids: an agent identity and its session. With
+// PerSession (AgentPolicy a2aBinding: session, B236) an id belongs to the
+// identity and the session that bound it; otherwise to the identity, from
+// any session, and the session is only recorded. An anonymous caller
+// (Agent "") owns nothing.
+type A2ACaller struct {
+	Agent, Session string
+	PerSession     bool
+}
+
+func (c A2ACaller) owns(b domain.A2ABinding) bool {
+	return c.Agent != "" && b.Agent == c.Agent && (!c.PerSession || b.Session == c.Session)
+}
+
 // A2A binding errors: the guard blocks on each (fail closed).
 var (
 	ErrA2ABindingStore = errors.New("the A2A binding store failed")
@@ -41,12 +55,10 @@ func (uc *A2ABindings) failed(op string, err error) error {
 	return storeErrors{Full: ErrA2ABindingsFull, Limit: ErrA2ABindingLimit, Failed: ErrA2ABindingStore}.wrap(err, op, uc.OnError)
 }
 
-// Check returns the live bindings of identities other than agent among
-// refs, and binds nothing: a ListTasks reply names tasks the caller did not
-// use (B227). Every bound ref is another identity's for an anonymous caller
-// (agent ""). An error means the check could not be made: the caller fails
-// closed.
-func (uc *A2ABindings) Check(ctx context.Context, agent string, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+// Check returns the live bindings among refs that c does not own, and binds
+// nothing: a ListTasks reply names tasks the caller did not use (B227). An
+// error means the check could not be made: the caller fails closed.
+func (uc *A2ABindings) Check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
 	if uc == nil || uc.Store == nil || len(refs) == 0 {
 		return nil, nil
 	}
@@ -57,21 +69,21 @@ func (uc *A2ABindings) Check(ctx context.Context, agent string, refs []domain.A2
 		if err != nil {
 			return nil, uc.failed("get", err)
 		}
-		if ok && b.Agent != agent {
+		if ok && !c.owns(b) {
 			others = append(others, b)
 		}
 	}
 	return others, nil
 }
 
-// Claim checks refs for agent and binds the free ones to it (with session,
-// recorded only). It returns the live bindings of other identities among
-// refs; when there is one, nothing is bound. An anonymous caller (agent
-// "") binds nothing, and every bound ref is another identity's. An error
-// means the check could not be made: the caller fails closed.
-func (uc *A2ABindings) Claim(ctx context.Context, agent, session string, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
-	others, err := uc.Check(ctx, agent, refs)
-	if err != nil || len(others) > 0 || agent == "" || uc == nil || uc.Store == nil {
+// Claim checks refs for c (Check) and binds the free ones to it. It
+// returns the live bindings among refs that c does not own; when there is
+// one, nothing is bound. An anonymous caller, or a PerSession caller
+// without a session, binds nothing. An error means the check could not be
+// made: the caller fails closed.
+func (uc *A2ABindings) Claim(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+	others, err := uc.Check(ctx, c, refs)
+	if err != nil || len(others) > 0 || c.Agent == "" || c.PerSession && c.Session == "" || uc == nil || uc.Store == nil {
 		return others, err
 	}
 	now := uc.Clock.Now()
@@ -80,11 +92,11 @@ func (uc *A2ABindings) Claim(ctx context.Context, agent, session string, refs []
 	for _, r := range refs {
 		// Bind is atomic: an identity that bound the ref since the check
 		// above is found here.
-		b, err := uc.Store.Bind(ctx, domain.A2ABinding{Ref: r, Agent: agent, Session: session, Created: now, ExpiresAt: exp}, now, lim)
+		b, err := uc.Store.Bind(ctx, domain.A2ABinding{Ref: r, Agent: c.Agent, Session: c.Session, Created: now, ExpiresAt: exp}, now, lim)
 		if err != nil {
 			return nil, uc.failed("bind", err)
 		}
-		if b.Agent != agent {
+		if !c.owns(b) {
 			others = append(others, b)
 		}
 	}

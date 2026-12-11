@@ -39,6 +39,12 @@ const (
 	SessionUnsigned SessionOrigin = "unsigned"
 )
 
+// Verified reports a session id the agent did not choose: a signed claim,
+// the gateway or the Scan API key's task binding.
+func (o SessionOrigin) Verified() bool {
+	return o == SessionFromClaim || o == SessionFromGateway || o == SessionFromKey
+}
+
 // Parent session origins (ToolCall.ParentSource; decision field
 // parent_source). A parent counts when it comes from the signed claim
 // (SessionFromClaim), from the client under sessionSource client

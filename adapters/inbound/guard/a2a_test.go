@@ -144,6 +144,58 @@ func TestA2AIdsAreBoundToTheirIdentity(t *testing.T) {
 // context bound to another identity is blocked, as any reply that names one
 // is. Listing is not use: a listed task nobody bound stays unbound, so a
 // server that lists every task does not hand them to the first lister.
+// TestA2ABindingPerSession (B236): under AgentPolicy a2aBinding: session an
+// id belongs to the identity and the verified session that used it first.
+// Another session of the same identity is blocked, and so is an exchange
+// without a verified session; agents under other policies are unchanged.
+func TestA2ABindingPerSession(t *testing.T) {
+	e, pub := a2aEngine(t, &flowstore.A2ABindings{})
+	e.AgentPolicy = func(agent string) (domain.AgentPolicy, bool) {
+		if agent == alice {
+			return domain.AgentPolicy{Name: "per-session", A2ABinding: domain.A2ABindSession}, true
+		}
+		return domain.AgentPolicy{Name: "default"}, true
+	}
+	ctx := context.Background()
+	send := func(agent, session string, src domain.SessionOrigin, contextID string) Outcome {
+		t.Helper()
+		body := `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"role":"ROLE_USER","contextId":"` + contextID + `","parts":[{"text":"hi"}]}}}`
+		return e.Request(ctx, Meta{Path: "/", Agent: agent, Session: session, SessionSource: src}, []byte(body))
+	}
+	if out := send(alice, "s1", domain.SessionFromClaim, "ctx-1"); out.Action != domain.ActionAllow {
+		t.Fatalf("alice's first message: %v %v", out.Action, out.Reasons)
+	}
+	cases := []struct {
+		name, agent, session string
+		src                  domain.SessionOrigin
+		reason               string // "" allows
+	}{
+		{"the same session", alice, "s1", domain.SessionFromClaim, ""},
+		{"the same session id from the gateway", alice, "s1", domain.SessionFromGateway, ""},
+		{"another session", alice, "s2", domain.SessionFromClaim, `A2A context "ctx-1" belongs to another agent identity or session`},
+		{"a client-chosen session", alice, "s1", domain.SessionFromClient, "no verified session"},
+		{"no session", alice, "", domain.SessionUnsigned, "no verified session"},
+		{"another identity", bob, "s1", domain.SessionFromClaim, `A2A context "ctx-1" belongs to another agent identity`},
+	}
+	for _, c := range cases {
+		before := len(pub.Findings)
+		out := send(c.agent, c.session, c.src, "ctx-1")
+		switch {
+		case c.reason == "" && out.Action != domain.ActionAllow:
+			t.Errorf("%s: %v %v", c.name, out.Action, out.Reasons)
+		case c.reason != "" && (out.Action != domain.ActionBlock || !strings.Contains(strings.Join(out.Reasons, "; "), c.reason) || len(pub.Findings) != before+1):
+			t.Errorf("%s: %v %v (%d findings), want a block with %q", c.name, out.Action, out.Reasons, len(pub.Findings)-before, c.reason)
+		}
+	}
+	// Bob is bound identity-wide: any of his sessions, verified or not.
+	if out := send(bob, "b1", domain.SessionFromClient, "ctx-b"); out.Action != domain.ActionAllow {
+		t.Fatalf("bob's first message: %v %v", out.Action, out.Reasons)
+	}
+	if out := send(bob, "b2", domain.SessionFromClient, "ctx-b"); out.Action != domain.ActionAllow {
+		t.Fatalf("bob in another session: %v %v", out.Action, out.Reasons)
+	}
+}
+
 func TestA2AListTasksIsScoped(t *testing.T) {
 	e, pub := a2aEngine(t, &flowstore.A2ABindings{})
 	ctx := context.Background()

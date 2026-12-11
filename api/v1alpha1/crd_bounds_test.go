@@ -141,6 +141,9 @@ func TestCRDSessionIdentityAgreesWithTheGoValidation(t *testing.T) {
 	if fmt.Sprint(enum) != "[verified client]" {
 		t.Fatalf("sessionSource enum = %v, want [verified client]", enum)
 	}
+	if enum, _ := child(ap, "a2aBinding")["enum"].([]any); fmt.Sprint(enum) != "[identity session]" {
+		t.Fatalf("a2aBinding enum = %v, want [identity session] (B236)", enum)
+	}
 	keys := child(ap, "sessionKeys")
 	if n, _ := keys["maxItems"].(float64); n != 8 {
 		t.Fatalf("sessionKeys maxItems = %v, want 8", keys["maxItems"])

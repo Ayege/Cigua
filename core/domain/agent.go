@@ -187,6 +187,10 @@ type AgentPolicy struct {
 	// SessionKeys name the guard's session keys a claim may be signed with.
 	SessionSource string
 	SessionKeys   []string
+	// A2ABinding is "" or A2ABindIdentity (an A2A id belongs to the
+	// identity that first used it) or A2ABindSession (to the identity and
+	// its verified session; B236).
+	A2ABinding string
 	// Containment is the node-level containment of these agents (Phase
 	// 17.7), nil when the policy has none. The renderers read the CRD; the
 	// core needs only whether it is enforced (app.ReviewAgentPolicy).

@@ -142,36 +142,62 @@ func a2aListedRefs(m map[string]any) []domain.A2ARef {
 	return refs
 }
 
+// a2aCaller is whom an exchange's A2A ids are bound to: the caller's
+// identity, and its session too under AgentPolicy a2aBinding: session
+// (B236).
+func (e *Engine) a2aCaller(m Meta) app.A2ACaller {
+	c := app.A2ACaller{Agent: m.Agent, Session: m.Session}
+	if e.AgentPolicy != nil {
+		pol, ok := e.AgentPolicy(m.Agent)
+		c.PerSession = ok && pol.A2ABinding == domain.A2ABindSession
+	}
+	return c
+}
+
 // bindA2A claims the A2A ids an exchange names for its caller and blocks
 // it when one of them, or of the ids it lists (checked, not bound), belongs
-// to another identity, or when the check cannot be made (fail closed,
-// ADR-0040).
+// to another identity (or, bound per session, another session), when a
+// per-session caller has no verified session, or when the check cannot be
+// made (fail closed, ADR-0040).
 func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2ARef, d domain.Direction, out *Outcome) {
 	if e.A2A == nil || len(refs)+len(listed) == 0 {
 		return
 	}
-	others, err := e.A2A.Check(ctx, m.Agent, listed)
-	if err == nil && len(others) == 0 {
-		others, err = e.A2A.Claim(ctx, m.Agent, m.Session, refs)
+	c := e.a2aCaller(m)
+	unverified := c.PerSession && !m.SessionSource.Verified()
+	var others []domain.A2ABinding
+	var err error
+	if !unverified {
+		if others, err = e.A2A.Check(ctx, c, listed); err == nil && len(others) == 0 {
+			others, err = e.A2A.Claim(ctx, c, refs)
+		}
 	}
 	v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock}
+	var reason string
 	switch {
 	case err != nil:
 		v.Reasons = []string{"A2A binding: " + err.Error() + "; blocked (fail closed)"}
+	case unverified:
+		reason = "A2A contexts and tasks of this agent are bound per session (AgentPolicy a2aBinding: session) and the request has no verified session"
 	case len(others) > 0:
 		// The reason names the id, never its owner: it reaches the caller.
 		o := others[0]
-		reason := fmt.Sprintf("A2A %s %q belongs to another agent identity", o.Ref.Kind, domain.CapField(o.Ref.ID))
-		v.Reasons = []string{reason}
-		if e.Inspect != nil {
-			c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
-				Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
-			if det, f, ok := e.Inspect.Report(ctx, IDA2ABinding, reason, c, v.Action); ok {
-				v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
-			}
+		reason = fmt.Sprintf("A2A %s %q belongs to another agent identity", o.Ref.Kind, domain.CapField(o.Ref.ID))
+		if c.PerSession {
+			reason += " or session"
 		}
 	default:
 		return
+	}
+	if reason != "" {
+		v.Reasons = []string{reason}
+		if e.Inspect != nil {
+			content := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
+				Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
+			if det, f, ok := e.Inspect.Report(ctx, IDA2ABinding, reason, content, v.Action); ok {
+				v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
+			}
+		}
 	}
 	e.observe(m.Route, domain.ProtocolA2A, d, v)
 	out.Verdicts = append(out.Verdicts, v)

@@ -278,6 +278,21 @@ func TestAgentPolicySessionIdentity(t *testing.T) {
 	}
 }
 
+// B236: a2aBinding loads into the domain policy; another value is refused
+// at load, as the CRD enum refuses it.
+func TestAgentPolicyA2ABinding(t *testing.T) {
+	for _, v := range []string{"", domain.A2ABindIdentity, domain.A2ABindSession} {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2ABinding: v}}
+		if d, err := p.ToDomain(); err != nil || d.A2ABinding != v {
+			t.Fatalf("%q: %q %v", v, d.A2ABinding, err)
+		}
+	}
+	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2ABinding: "Session"}}
+	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "spec.a2aBinding") {
+		t.Fatalf("want a spec.a2aBinding error, got %v", err)
+	}
+}
+
 // B206: a scoped egress entry that could be read two ways is refused at
 // load; plain host entries load as before.
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {

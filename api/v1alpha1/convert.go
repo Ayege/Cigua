@@ -253,6 +253,12 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		}
 	}
 	out.SessionKeys = p.Spec.SessionKeys
+	switch p.Spec.A2ABinding {
+	case "", domain.A2ABindIdentity, domain.A2ABindSession:
+		out.A2ABinding = p.Spec.A2ABinding
+	default:
+		return out, fmt.Errorf("spec.a2aBinding: %q is not identity or session", p.Spec.A2ABinding)
+	}
 	if c := p.Spec.Containment; c != nil {
 		out.Containment = &domain.Containment{Enforce: c.Enforce}
 	}

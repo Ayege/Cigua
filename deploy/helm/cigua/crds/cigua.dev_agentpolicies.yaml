@@ -42,6 +42,19 @@ spec:
             description: AgentPolicySpec is zero-trust tool-call policy for agent
               identities.
             properties:
+              a2aBinding:
+                description: |-
+                  A2ABinding says whom an A2A context or task these agents create
+                  belongs to (ADR-0048). identity (the default): the agent identity
+                  that first used it, from any of its sessions. session: that identity
+                  in the session that first used it; another session of the same
+                  identity is refused, and an exchange that names a context or task
+                  needs a verified session (a signed claim, the gateway or the Scan API
+                  key's task), so it fits agents that serve several users or tasks.
+                enum:
+                - identity
+                - session
+                type: string
               agents:
                 description: |-
                   Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
@@ -526,6 +539,19 @@ spec:
             description: AgentPolicySpec is zero-trust tool-call policy for agent
               identities.
             properties:
+              a2aBinding:
+                description: |-
+                  A2ABinding says whom an A2A context or task these agents create
+                  belongs to (ADR-0048). identity (the default): the agent identity
+                  that first used it, from any of its sessions. session: that identity
+                  in the session that first used it; another session of the same
+                  identity is refused, and an exchange that names a context or task
+                  needs a verified session (a signed claim, the gateway or the Scan API
+                  key's task), so it fits agents that serve several users or tasks.
+                enum:
+                - identity
+                - session
+                type: string
               agents:
                 description: |-
                   Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
