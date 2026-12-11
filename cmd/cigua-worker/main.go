@@ -91,15 +91,19 @@ func main() {
 		os.Exit(1)
 	}
 	var pub ports.FindingPublisher
+	// decisions takes the worker's own scan_failed decisions (B519).
+	var decisions ports.DecisionPublisher
 	if sink := os.Getenv("K_SINK"); sink != "" {
-		if pub, err = wiring.SinkPublisher(sink, "cigua/worker", os.Getenv, cat, product); err != nil {
+		ce, err := wiring.SinkPublisher(sink, "cigua/worker", os.Getenv, cat, product)
+		if err != nil {
 			log.Error("sink", "err", err)
 			os.Exit(1)
 		}
+		pub, decisions = ce, ce
 	} else {
 		log.Warn("K_SINK is not set: findings are not forwarded")
 	}
-	rc := &events.Receiver{Catalog: cat, Publisher: pub, IDs: sys.IDGen{}}
+	rc := &events.Receiver{Catalog: cat, Publisher: pub, IDs: sys.IDGen{}, Log: log}
 	mux := http.NewServeMux()
 	scanPub := pub
 	if *storeDir != "" {
@@ -111,6 +115,7 @@ func main() {
 		defer func() { _ = st.Close() }()
 		rc.Findings, rc.Decisions = st, st
 		scanPub = findingstore.TeeFindings{st, pub} // the worker's own scan findings are stored too
+		decisions = findingstore.TeeDecisions{st, decisions}
 		principals := httpapi.ParsePrincipals("", os.Getenv("CIGUA_APPROVER_KEYS"), os.Getenv("CIGUA_QUERY_KEYS"))
 		if err := httpapi.CheckPrincipals(principals); err != nil {
 			log.Error("Scan API keys", "err", err)
@@ -147,7 +152,7 @@ func main() {
 			Catalog: cat, Views: views, Product: product, Suppressions: sup, Alerts: alerts, Feedback: fb}}
 		mux.Handle("/v1/", api.Handler())
 	}
-	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+	rc.Scan = &app.ScanArtifact{Scanners: scanners, Policy: pol, Publisher: scanPub, Decisions: decisions, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}}
 	mux.Handle("/", rc)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -37,6 +38,9 @@ type Receiver struct {
 	// (ADR-0028). They are never re-forwarded to Publisher, which would loop.
 	Findings  ports.FindingPublisher
 	Decisions ports.DecisionPublisher
+	// Log receives the scanners that failed in a requested scan (B519);
+	// nil logs to slog.Default.
+	Log *slog.Logger
 }
 
 type event struct {
@@ -124,8 +128,19 @@ func (rc *Receiver) scan(ctx context.Context, ev event) error {
 	if rc.Profile != nil {
 		prof = rc.Profile(req.Profile)
 	}
-	_, err := rc.Scan.Scan(ctx, prof, ports.ScanTarget{Kind: req.Kind, Ref: req.Ref, Config: req.Config})
-	return err // findings are published by ScanArtifact's publisher
+	rep, err := rc.Scan.Scan(ctx, prof, ports.ScanTarget{Kind: req.Kind, Ref: req.Ref, Config: req.Config})
+	if len(rep.FailedScanners) > 0 {
+		// ScanArtifact records a scan_failed decision; a retry would fail
+		// the same way and publish the other scanners' findings again, so
+		// the request is retried only when that record fails (B519).
+		log := rc.Log
+		if log == nil {
+			log = slog.Default()
+		}
+		log.ErrorContext(ctx, "scan did not complete", "event", domain.CapField(ev.ID), "kind", domain.CapField(req.Kind),
+			"ref", domain.CapField(req.Ref), "profile", domain.CapField(req.Profile), "failed_scanners", rep.FailedScanners)
+	}
+	return err // findings and the scan_failed decision are published by ScanArtifact
 }
 
 func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {

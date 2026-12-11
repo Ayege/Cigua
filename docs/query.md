@@ -98,7 +98,10 @@ from disk. Indexed fields are answered from in-memory postings.
   channel is given up) (ADR-0030);
 - `a2a_delegated` (an identity used another identity's A2A contexts or
   tasks as a delegate its AgentPolicy lists; `a2a_delegated_by` names the
-  policy, ADR-0048 amendment 3).
+  policy, ADR-0048 amendment 3);
+- `scan_failed` (a scan the worker was asked for did not complete: a
+  scanner failed or none handles the artifact, so it is not known to be
+  clean; the reasons name the target and the scanners, B519).
 
 A `tool_call` event records the final outcome of the call: `allow` with the
 `approval` id when a human approval let it through, `require_approval` with
@@ -116,6 +119,7 @@ Defined once in `catalog/views.yaml`:
 - `playbook-runs`: response playbook runs, dry runs and rate-limited triggers (Phase 18.6)
 - `shadow-disagreements`: a shadow detector would have decided differently (ADR-0035)
 - `bench-regressions`: a scheduled Bench check failed its gate (ADR-0035)
+- `scan-failures`: a scan the worker was asked for did not complete (B519)
 
 Use them with `--view NAME` or `?view=NAME`. Extra terms narrow the view.
 

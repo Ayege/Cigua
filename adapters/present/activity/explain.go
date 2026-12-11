@@ -154,6 +154,7 @@ var stateOutcomes = map[string]string{
 	string(domain.KindAlertFired):          "An alert rule fired",
 	string(domain.KindAlertDelivered):      "An alert was delivered",
 	string(domain.KindAlertDeliveryFailed): "An alert could not be delivered",
+	string(domain.KindScanFailed):          "A requested scan did not complete: a scanner failed or none handles the artifact, so it is not known to be clean",
 }
 
 func (r record) outcome() string {
