@@ -98,7 +98,7 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 	if err := g.WaitReady(context.Background(), 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	prof := g.Engine.Profile("")
+	prof := g.Engine.Route("").Profile
 	// Every failing inspection must end within this bound (the 200 ms
 	// detector deadline plus policy evaluation, with slack for CI).
 	const bound = 2 * time.Second

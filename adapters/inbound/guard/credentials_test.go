@@ -24,12 +24,11 @@ import (
 func brokerEngine(t *testing.T, b *fakes.Broker) *Engine {
 	e, _ := newEngine(t)
 	e.Broker = b
-	e.CredentialRoute = func(route string) (CredentialRoute, bool) {
+	e.Routes = routesWith(func(route string, r *Route) {
 		if route == "crm" {
-			return CredentialRoute{Audience: "https://crm.example"}, true
+			r.Credential.Audience = "https://crm.example"
 		}
-		return CredentialRoute{}, false
-	}
+	})
 	return e
 }
 
@@ -142,7 +141,7 @@ func TestMintFailureLogCapsRequestValues(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
 	defer slog.SetDefault(prev)
 	e := brokerEngine(t, &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New("denied")})
-	e.CredentialRoute = func(string) (CredentialRoute, bool) { return CredentialRoute{Audience: "https://crm.example"}, true }
+	e.Routes = audience("https://crm.example")
 	forged := strings.Repeat("é", 200) + "\nlevel=INFO msg=forged"
 	e.Request(context.Background(), Meta{Route: forged, Path: "/mcp", Agent: forged, RequestID: forged}, []byte(lookupCall))
 	var rec map[string]any
@@ -186,9 +185,7 @@ func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
 	e, _ := newEngine(t)
 	e.Broker = awsBroker{}
 	e.Now = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) }
-	e.CredentialRoute = func(string) (CredentialRoute, bool) {
-		return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
-	}
+	e.Routes = audience("bedrock-runtime.us-east-1.amazonaws.com")
 	body := `{"messages":[{"role":"user","content":"hi"}]}`
 	m := Meta{Route: "bedrock", Path: "/model/m/converse", Method: "POST", Agent: "spiffe://a/b"}
 	out := e.Request(context.Background(), m, []byte(body))
@@ -229,9 +226,7 @@ func TestAWSSigningRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	}
 	e, _ := newEngine(t)
 	e.Broker = awsBroker{secret: "minio123"}
-	e.CredentialRoute = func(string) (CredentialRoute, bool) {
-		return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
-	}
+	e.Routes = audience("bedrock-runtime.us-east-1.amazonaws.com")
 	out := e.Request(context.Background(), Meta{Route: "bedrock", Path: "/model/m/converse", Method: "POST", Agent: "spiffe://a/b"}, []byte(`{}`))
 	if out.Action != domain.ActionBlock || out.SetHeaders["authorization"] != "" ||
 		!strings.Contains(strings.Join(out.Reasons, " "), "FIPS 140-only") {
@@ -242,7 +237,7 @@ func TestAWSSigningRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 func TestAWSSigningRefusesUnknownService(t *testing.T) {
 	e, _ := newEngine(t)
 	e.Broker = awsBroker{}
-	e.CredentialRoute = func(string) (CredentialRoute, bool) { return CredentialRoute{Audience: "api.example.com"}, true }
+	e.Routes = audience("api.example.com")
 	if out := e.Request(context.Background(), Meta{Route: "x", Path: "/"}, []byte(`{}`)); out.Action != domain.ActionBlock {
 		t.Fatalf("a host whose AWS region cannot be told must fail closed, got %v", out.Action)
 	}
@@ -318,9 +313,7 @@ func TestRedactionOfASignedBody(t *testing.T) {
 		e, _ := newEngine(t)
 		e.Broker = awsBroker{}
 		e.Now = func() time.Time { return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) }
-		e.CredentialRoute = func(string) (CredentialRoute, bool) {
-			return CredentialRoute{Audience: "bedrock-runtime.us-east-1.amazonaws.com"}, true
-		}
+		e.Routes = audience("bedrock-runtime.us-east-1.amazonaws.com")
 		out := e.Request(context.Background(), m, []byte(body))
 		if out.Action != domain.ActionRedact || !out.Mutated || strings.Contains(string(out.Body), "a.b@c.de") {
 			t.Fatalf("action %v mutated %v body %s (%v)", out.Action, out.Mutated, out.Body, out.Reasons)

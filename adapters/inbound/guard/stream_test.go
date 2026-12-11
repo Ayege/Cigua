@@ -13,11 +13,9 @@ import (
 func windowedEngine(t *testing.T) *Engine {
 	t.Helper()
 	e, _ := newEngine(t)
-	e.Profile = func(string) domain.Profile {
-		p := domain.DefaultProfile()
-		p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-		return p
-	}
+	p := domain.DefaultProfile()
+	p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+	e.Routes = profileRoutes(p)
 	return e
 }
 

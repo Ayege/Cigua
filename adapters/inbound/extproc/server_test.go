@@ -76,6 +76,23 @@ func respBody(b string) *extprocv3.ProcessingRequest {
 }
 
 // engine: "attack" -> CG-PI-001 block, e-mail -> CG-DLP-001 redact, tools named delete_* denied.
+// routesWith is Engine.Routes with the default profile on every route
+// and what set adds to each.
+func routesWith(set func(route string, r *guard.Route)) func(string) guard.Route {
+	return func(route string) guard.Route {
+		r := guard.Route{Profile: domain.DefaultProfile()}
+		set(route, &r)
+		return r
+	}
+}
+
+// windowed is Engine.Routes with streams inspected in 64-byte windows.
+func windowed(string) guard.Route {
+	p := domain.DefaultProfile()
+	p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+	return guard.Route{Profile: p}
+}
+
 func newServer(t *testing.T) (*Server, *string) {
 	t.Helper()
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
@@ -435,9 +452,7 @@ func TestNoCredentialWithoutIdentity(t *testing.T) {
 	s, _ := newServer(t)
 	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
 	s.Engine.Broker = b
-	s.Engine.CredentialRoute = func(string) (guard.CredentialRoute, bool) {
-		return guard.CredentialRoute{Audience: "https://crm.example"}, true
-	}
+	s.Engine.Routes = routesWith(func(_ string, r *guard.Route) { r.Credential.Audience = "https://crm.example" })
 	out := run(t, s, withAttributes(reqHeadersOnly(":method", "GET", ":path", "/v1/items"), "xds.route_name", "crm"))
 	if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || b.Calls != 0 {
 		t.Fatalf("want 403 and no mint, got %v (calls %d)", out[0], b.Calls)
@@ -456,12 +471,11 @@ func TestMCPAuthorizationAtHeaders(t *testing.T) {
 	if err := pol.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	s.Engine.MCPAuth = func(r string) *guard.MCPAuthPolicy {
-		if r == "mcp" {
-			return pol
+	s.Engine.Routes = routesWith(func(route string, r *guard.Route) {
+		if route == "mcp" {
+			r.MCPAuth = pol
 		}
-		return nil
-	}
+	})
 	out := run(t, s, withAttributes(reqHeaders(":path", "/mcp", ":method", "GET", ":authority", "mcp.example"), "xds.route_name", "mcp"))
 	ir := out[0].GetImmediateResponse()
 	if ir == nil || ir.GetStatus().GetCode() != 401 {
@@ -495,11 +509,7 @@ func respChunk(b string, end bool) *extprocv3.ProcessingRequest {
 
 func TestWindowedStreamingSwitchesModeAndBlocksMidStream(t *testing.T) {
 	s, _ := newServer(t)
-	s.Engine.Profile = func(string) domain.Profile {
-		p := domain.DefaultProfile()
-		p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-		return p
-	}
+	s.Engine.Routes = windowed
 	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
 	out := run(t, s, reqHeaders(":path", chatPath), reqBody(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 		respHeaders("content-type", "text/event-stream"),
@@ -689,7 +699,7 @@ func TestRepeatedAuthorizationLinesAreRefused(t *testing.T) {
 	if err := pol.Compile(); err != nil {
 		t.Fatal(err)
 	}
-	s.Engine.MCPAuth = func(string) *guard.MCPAuthPolicy { return pol }
+	s.Engine.Routes = routesWith(func(_ string, r *guard.Route) { r.MCPAuth = pol })
 	out := run(t, s, reqHeadersOnly(":path", "/mcp", ":method", "GET", ":authority", "mcp.example",
 		"authorization", "Bearer a.b.c", "authorization", "Bearer d.e.f"))
 	if ir := out[0].GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 400 {
@@ -705,9 +715,11 @@ func TestBodylessCredentialRoute(t *testing.T) {
 		s, _ := newServer(t)
 		s.IdentityHeader = "x-agent"
 		s.Engine.Broker = b
-		s.Engine.CredentialRoute = func(r string) (guard.CredentialRoute, bool) {
-			return guard.CredentialRoute{Audience: "https://crm.example"}, r == "crm"
-		}
+		s.Engine.Routes = routesWith(func(route string, r *guard.Route) {
+			if route == "crm" {
+				r.Credential.Audience = "https://crm.example"
+			}
+		})
 		return s
 	}
 	mutation := func(r *extprocv3.ProcessingResponse) (map[string]string, map[string]bool) {
@@ -906,11 +918,7 @@ func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 			s := New(&guard.Engine{Inspect: insp}, &fakes.IDGen{})
 			s.InspectResponses = !tc.noInspect
 			if tc.windowed {
-				s.Engine.Profile = func(string) domain.Profile {
-					p := domain.DefaultProfile()
-					p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-					return p
-				}
+				s.Engine.Routes = windowed
 			}
 			in := []*extprocv3.ProcessingRequest{reqHeaders(":path", chatPath),
 				reqBody(`{"stream":` + strconv.FormatBool(tc.windowed) + `,"messages":[{"role":"user","content":"` + tc.prompt + `"}]}`)}

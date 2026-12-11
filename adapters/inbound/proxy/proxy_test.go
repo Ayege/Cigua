@@ -159,11 +159,7 @@ func TestLocalGuardWindowedStream(t *testing.T) {
 			}))
 			defer up.Close()
 			eng := attackEngine()
-			eng.Profile = func(string) domain.Profile {
-				p := domain.DefaultProfile()
-				p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-				return p
-			}
+			eng.Routes = windowed
 			u, _ := url.Parse(up.URL)
 			srv := httptest.NewServer((&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler())
 			defer srv.Close()
@@ -205,6 +201,13 @@ func awsEvent(kind, payload string) []byte {
 }
 
 // attackEngine blocks any text containing "attack".
+// windowed is Engine.Routes with streams inspected in 64-byte windows.
+func windowed(string) guard.Route {
+	p := domain.DefaultProfile()
+	p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+	return guard.Route{Profile: p}
+}
+
 func attackEngine() *guard.Engine {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
@@ -421,11 +424,7 @@ func TestLocalGuardActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 			defer up.Close()
 			eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
 			if tc.windowed {
-				eng.Profile = func(string) domain.Profile {
-					p := domain.DefaultProfile()
-					p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
-					return p
-				}
+				eng.Routes = windowed
 			}
 			u, _ := url.Parse(up.URL)
 			h := (&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: tc.inspect}).Handler()

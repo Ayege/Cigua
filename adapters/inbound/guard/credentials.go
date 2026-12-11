@@ -26,11 +26,11 @@ type CredentialRoute struct {
 // a signature covers what is forwarded (B49). The credential value only
 // ever lives in Outcome.SetHeaders. body is the request body as inspected
 // (decoded). A refusal renders its own block reply.
-func (e *Engine) injectCredential(ctx context.Context, m Meta, p *parsed, body []byte, out *Outcome) {
+func (e *Engine) injectCredential(ctx context.Context, m Meta, rt Route, p *parsed, body []byte, out *Outcome) {
 	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 		return
 	}
-	cr, ok := e.credentialRoute(m.Route)
+	cr, ok := e.credentialRoute(rt)
 	if !ok {
 		return
 	}
@@ -95,12 +95,8 @@ func (e *Engine) mint(ctx context.Context, m Meta, p *parsed, audience string, b
 // credentialRoute returns the credential binding of a route on which the
 // guard injects the upstream credential: a broker is set and the route
 // names an audience.
-func (e *Engine) credentialRoute(route string) (CredentialRoute, bool) {
-	if e.Broker == nil || e.CredentialRoute == nil {
-		return CredentialRoute{}, false
-	}
-	cr, ok := e.CredentialRoute(route)
-	return cr, ok && cr.Audience != ""
+func (e *Engine) credentialRoute(rt Route) (CredentialRoute, bool) {
+	return rt.Credential, e.Broker != nil && rt.Credential.Audience != ""
 }
 
 // mintFailedReason is all an agent learns about a failed mint.

@@ -184,7 +184,7 @@ func reasoningEngine(t *testing.T, store ports.ReasoningItemStore, prof domain.P
 	}
 	pub := &fakes.Publisher{}
 	e.Inspect.Catalog, e.Inspect.Publisher = cat, pub
-	e.Profile = func(string) domain.Profile { return prof }
+	e.Routes = profileRoutes(prof)
 	e.Reasoning = &app.ReasoningBindings{Store: store, Clock: fakes.Clock{T: time.Unix(1_800_000_000, 0)}, Key: []byte("test")}
 	return e, pub
 }
@@ -241,7 +241,7 @@ func TestReasoningItemsAreBound(t *testing.T) {
 	// Blocking is opt-in: the profile lists CG-AG-009 with block.
 	prof := domain.DefaultProfile()
 	prof.Detections[IDReasoningReplay] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, Threshold: 0.5}
-	e.Profile = func(string) domain.Profile { return prof }
+	e.Routes = profileRoutes(prof)
 	if out := e.Request(ctx, Meta{Path: "/v1/responses", Agent: bob, Session: "s1"}, []byte(respReq)); out.Action != domain.ActionBlock || out.Status == 0 {
 		t.Fatalf("opt-in block: %v %d %v", out.Action, out.Status, out.Reasons)
 	}
@@ -341,7 +341,7 @@ func TestReasoningStoreErrors(t *testing.T) {
 	}
 	prof := domain.DefaultProfile()
 	prof.Detections[IDReasoningReplay] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock}
-	e.Profile = func(string) domain.Profile { return prof }
+	e.Routes = profileRoutes(prof)
 	if out := e.Request(ctx, Meta{Path: "/v1/responses", Agent: alice, Session: "s1"}, []byte(respReq)); out.Action != domain.ActionBlock {
 		t.Fatalf("unchecked request with blocking on: %v %v", out.Action, out.Reasons)
 	}

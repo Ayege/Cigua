@@ -27,15 +27,13 @@ func wireBroker(e *guard.Engine, url, brokerID string, files credentials.TLSFile
 	}
 	e.Broker = &credentials.Client{Endpoint: strings.TrimRight(url, "/"),
 		HTTPClient: &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 5 * time.Second}}
-	fromCRD := e.CredentialRoute // GatewayPolicy.spec.credentialAudience
-	e.CredentialRoute = func(route string) (guard.CredentialRoute, bool) {
+	crd := &guard.Engine{Routes: e.Routes} // GatewayPolicy.spec.credentialAudience
+	e.Routes = func(route string) guard.Route {
+		r := crd.Route(route)
 		if aud, ok := m[route]; ok {
-			return guard.CredentialRoute{Audience: aud}, true
+			r.Credential.Audience = aud
 		}
-		if fromCRD != nil {
-			return fromCRD(route)
-		}
-		return guard.CredentialRoute{}, false
+		return r
 	}
 	return nil
 }

@@ -24,8 +24,9 @@ type Price struct{ In, Out float64 }
 type Engine struct {
 	Inspect   *app.InspectContent
 	ToolCalls *app.DecideToolCall // optional: agent tool-call authorization
-	// Profile resolves the SecurityProfile for a route.
-	Profile func(route string) domain.Profile
+	// Routes resolves what the configuration says about a route (Route).
+	// Nil: every route has the default profile and nothing else.
+	Routes func(route string) Route
 	// AgentPolicy resolves the AgentPolicy for a workload identity.
 	AgentPolicy func(agent string) (domain.AgentPolicy, bool)
 	// RequireAgentPolicy blocks tool calls from identities without a policy
@@ -52,20 +53,11 @@ type Engine struct {
 	// (Phase 15, ADR-0014). Nil: every part is unresolved and follows the
 	// profile's multimodal policy.
 	Extract *app.ExtractParts
-	// MCPAuth returns the OAuth 2.1 enforcement policy for a route that
-	// fronts an MCP server, or nil (Phase 17.4).
-	MCPAuth func(route string) *MCPAuthPolicy
-	// Protocols returns the protocols a route is configured for
-	// (domain.GatewayRoute.Carries). The guard reads MCP and A2A from it:
-	// a body on such a route is a JSON-RPC message (jsonRPC). Nil or none:
-	// the body and the path decide.
-	Protocols func(route string) []domain.Protocol
 	// Now is the clock for token checks (default time.Now).
 	Now func() time.Time
-	// Broker mints upstream credentials for routes CredentialRoute names
-	// (Phase 17.1). The agent then never holds them.
-	Broker          ports.CredentialBroker
-	CredentialRoute func(route string) (CredentialRoute, bool)
+	// Broker mints upstream credentials for routes that name an audience
+	// (Route.Credential, Phase 17.1). The agent then never holds them.
+	Broker ports.CredentialBroker
 	// Quarantine is the kill switch (Phase 17.9): all traffic of a listed
 	// identity is blocked, requests and in-flight responses.
 	Quarantine *app.Quarantines
@@ -188,11 +180,32 @@ func (o Outcome) DropContentEncoding() bool {
 	return o.Action == domain.ActionBlock || o.Action == domain.ActionRequireApproval || (o.Mutated && o.Decoded)
 }
 
-func (e *Engine) profile(route string) domain.Profile {
-	if e.Profile != nil {
-		return e.Profile(route)
+// Route is what the configuration says about one route: its
+// SecurityProfile and what its GatewayPolicy sets. Each call of the Engine
+// resolves it once (Engine.Route), so a configuration reloaded during the
+// call cannot give it parts of two configurations (B366).
+type Route struct {
+	// Profile is the route's SecurityProfile, or the default one.
+	Profile domain.Profile
+	// Protocols are the protocols the route is configured for
+	// (domain.GatewayRoute.Carries). The guard reads MCP and A2A from them:
+	// a body on such a route is a JSON-RPC message (jsonRPC). None: the
+	// body and the path decide.
+	Protocols []domain.Protocol
+	// MCPAuth is the OAuth 2.1 enforcement policy of a route that fronts an
+	// MCP server, or nil (Phase 17.4).
+	MCPAuth *MCPAuthPolicy
+	// Credential names the audience whose credential the guard injects
+	// upstream; an empty audience names none (Phase 17.1).
+	Credential CredentialRoute
+}
+
+// Route resolves route (Routes); without a resolver, the default profile.
+func (e *Engine) Route(route string) Route {
+	if e.Routes == nil {
+		return Route{Profile: domain.DefaultProfile()}
 	}
-	return domain.DefaultProfile()
+	return e.Routes(route)
 }
 
 // agentPolicy is the AgentPolicy of agent; ok is false when none covers it
@@ -218,7 +231,8 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}
-	f, p, err := readRequest(m.Path, m.ContentType, e.jsonRPC(m.Route), body)
+	rt := e.Route(m.Route)
+	f, p, err := readRequest(m.Path, m.ContentType, rt.jsonRPC(), body)
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil {
 		// A body the guard cannot read the way the upstream will (malformed
@@ -227,7 +241,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		// failure mode (SEC-01).
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "uninspectable body: "+err.Error())
 	}
-	if pol := e.mcpAuth(m.Route); pol != nil && bodyToken(m.ContentType, body, p) {
+	if rt.MCPAuth != nil && bodyToken(m.ContentType, body, p) {
 		// RFC 6750 §2.2: a token in a form body. The MCP route takes it only
 		// in the Authorization header, so it never reaches the server (B165).
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "MCP authorization: access token in the request body")
@@ -243,7 +257,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		}
 	}
 	out.Model, out.Stream = p.model, p.stream
-	prof := e.profile(m.Route)
+	prof := rt.Profile
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
 		out.Action, out.Status = domain.ActionBlock, http.StatusTooManyRequests
 		out.Reasons = append(out.Reasons, "token budget exceeded for route "+m.Route)
@@ -284,9 +298,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	out.System = []byte(strings.Join(system, "\n\n"))
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
-	e.keepSignature(m, &out)
+	e.keepSignature(m, rt, &out)
 	e.finish(p, &out)
-	e.injectCredential(ctx, m, p, body, &out)
+	e.injectCredential(ctx, m, rt, p, body, &out)
 	if out.Mutated {
 		// The digests describe the agent's bytes, not the ones forwarded.
 		out.RemoveHeaders = append(out.RemoveHeaders, m.BodyDigests...)
@@ -299,11 +313,11 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 // changed body, and the decision would claim a redaction that never
 // reached it. On a credential route the agent's signing headers are
 // replaced and the guard signs what it forwards, so the redaction stands.
-func (e *Engine) keepSignature(m Meta, out *Outcome) {
+func (e *Engine) keepSignature(m Meta, rt Route, out *Outcome) {
 	if !m.SignedBody || out.Action != domain.ActionRedact || !out.Mutated {
 		return
 	}
-	if _, injects := e.credentialRoute(m.Route); injects {
+	if _, injects := e.credentialRoute(rt); injects {
 		return
 	}
 	out.block(m.RequestID, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
@@ -343,13 +357,10 @@ type jsonRPC struct {
 	format Format
 }
 
-// jsonRPC reads a route's JSON-RPC protocols (Protocols).
-func (e *Engine) jsonRPC(route string) jsonRPC {
-	if e.Protocols == nil {
-		return jsonRPC{}
-	}
+// jsonRPC reads the route's JSON-RPC protocols (Protocols).
+func (r Route) jsonRPC() jsonRPC {
 	var mcp, a2a bool
-	for _, p := range e.Protocols(route) {
+	for _, p := range r.Protocols {
 		mcp = mcp || p == domain.ProtocolMCP
 		a2a = a2a || p == domain.ProtocolA2A
 	}
@@ -373,16 +384,21 @@ func (rpc jsonRPC) of(f Format) Format {
 	return f
 }
 
-// Format returns the format of a message on route as Request reads it: what
-// its path and body say (DetectFormat), with a JSON-RPC message read as the
-// route's protocol when the route carries only one (B60). The Scan API reads
-// a reply given without its request in this format (B365).
-func (e *Engine) Format(route, path string, body []byte) Format {
-	return e.jsonRPC(route).of(DetectFormat(path, body))
+// Format returns the format of a message on the route as Request reads it:
+// what its path and body say (DetectFormat), with a JSON-RPC message read as
+// the route's protocol when the route carries only one (B60). The Scan API
+// reads a reply given without its request in this format (B365).
+func (r Route) Format(path string, body []byte) Format {
+	return r.jsonRPC().of(DetectFormat(path, body))
 }
 
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
+	return e.response(ctx, m, e.Route(m.Route), reqFormat, contentType, body)
+}
+
+// response is Response on the route rt, resolved by the caller.
+func (e *Engine) response(ctx context.Context, m Meta, rt Route, reqFormat Format, contentType string, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionResponse); ok {
 		return out // drain: an in-flight reply does not reach a quarantined agent
 	}
@@ -415,7 +431,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 		}
 	}
 	e.recordUsage(m.Route, p)
-	prof := e.profile(m.Route)
+	prof := rt.Profile
 	m.Conversation = e.replyConversation(ctx, m, prof, p, &out) // B25
 	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)

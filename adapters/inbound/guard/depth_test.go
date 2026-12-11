@@ -76,11 +76,9 @@ func TestJSONDepthBudget(t *testing.T) {
 // let an uninspectable body through.
 func TestJSONDepthBudgetIgnoresFailOpen(t *testing.T) {
 	e, _ := newEngine(t)
-	e.Profile = func(string) domain.Profile {
-		p := domain.DefaultProfile()
-		p.FailureModes = map[domain.Direction]domain.FailureMode{domain.DirectionPrompt: domain.FailOpen}
-		return p
-	}
+	p := domain.DefaultProfile()
+	p.FailureModes = map[domain.Direction]domain.FailureMode{domain.DirectionPrompt: domain.FailOpen}
+	e.Routes = profileRoutes(p)
 	out := e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(`{"messages":[],"x":`+nest(200, `"`+inj+`"`)+`}`))
 	if out.Action != domain.ActionBlock {
 		t.Fatalf("action %v, want block (%v)", out.Action, out.Reasons)

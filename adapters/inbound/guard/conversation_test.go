@@ -57,7 +57,7 @@ func sessionEngine(t *testing.T, on bool) *Engine {
 		Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: clock}}
 	prof := domain.DefaultProfile()
 	prof.Session.Enabled = on
-	return &Engine{Inspect: insp, Profile: func(string) domain.Profile { return prof }}
+	return &Engine{Inspect: insp, Routes: profileRoutes(prof)}
 }
 
 func chatBody(t *testing.T, msgs []map[string]string) []byte {

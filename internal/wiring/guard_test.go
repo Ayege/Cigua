@@ -50,7 +50,7 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer g.Close()
-	if g.Engine.Profile("").DefaultAction != domain.ActionBlock {
+	if g.Engine.Route("").Profile.DefaultAction != domain.ActionBlock {
 		t.Fatal("initial profile not loaded")
 	}
 	done := make(chan struct{})
@@ -60,7 +60,7 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 			case <-done:
 				return
 			default:
-				_ = g.Engine.Profile("x")
+				_ = g.Engine.Route("x").Profile
 				_, _ = g.Engine.AgentPolicy("a")
 			}
 		}
@@ -74,7 +74,7 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("reload: changed=%v err=%v", changed, err)
 	}
-	if g.Engine.Profile("").DefaultAction != domain.ActionFlag {
+	if g.Engine.Route("").Profile.DefaultAction != domain.ActionFlag {
 		t.Fatal("reloaded profile not active")
 	}
 	if changed, _ := g.Reload(); changed {
@@ -82,7 +82,7 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	}
 	write("nonsense")
 	_ = os.Chtimes(filepath.Join(dir, "p.yaml"), future.Add(time.Second), future.Add(time.Second))
-	if _, err := g.Reload(); err == nil || g.Engine.Profile("").DefaultAction != domain.ActionFlag {
+	if _, err := g.Reload(); err == nil || g.Engine.Route("").Profile.DefaultAction != domain.ActionFlag {
 		t.Fatal("invalid config must be rejected and the previous config kept")
 	}
 }
@@ -149,7 +149,7 @@ func TestA2APeerMustBeAValidSPIFFEID(t *testing.T) {
 		"spiffe://acme.dev/ns/billing/sa/ledger/":          domain.ActionBlock,
 		"spiffe://acme.dev/ns/billing/sa/ledger?admin=yes": domain.ActionBlock,
 	} {
-		v, err := g.ToolCalls.Decide(context.Background(), g.Engine.Profile(""), pol, domain.ToolCall{RequestID: "r", Agent: agent,
+		v, err := g.ToolCalls.Decide(context.Background(), g.Engine.Route("").Profile, pol, domain.ToolCall{RequestID: "r", Agent: agent,
 			Server: peer, Tool: "message/send", Protocol: domain.ProtocolA2A, ArgsInspected: true})
 		if err != nil || v.Action != want {
 			t.Errorf("peer %q: %s %v (err %v), want %s", peer, v.Action, v.Reasons, err, want)
@@ -170,7 +170,7 @@ func TestOversizedContentFailsClosedWhenADetectorFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer g.Close()
-	prof := g.Engine.Profile("")
+	prof := g.Engine.Route("").Profile
 	small, err := g.Inspect.Inspect(context.Background(), prof, domain.Content{Direction: domain.DirectionPrompt, Body: []byte("hello")})
 	if err != nil || small.Action != domain.ActionFlag || len(small.FailedDetectors) != 1 {
 		t.Fatalf("small prompt with a failed detector: action %v failed %v err %v", small.Action, small.FailedDetectors, err)

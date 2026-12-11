@@ -149,7 +149,7 @@ func TestUnresolvedParts(t *testing.T) {
 			e := partsEngine(t, c.extractor)
 			prof := domain.DefaultProfile()
 			prof.Multimodal.Limits.MaxBytes = c.maxBytes
-			e.Profile = func(string) domain.Profile { return prof }
+			e.Routes = profileRoutes(prof)
 			var out Outcome
 			if c.response {
 				out = e.Response(context.Background(), Meta{Path: "/mcp"}, FormatMCP, "application/json", []byte(c.body))
@@ -190,7 +190,7 @@ func TestStricterUnresolvedPolicy(t *testing.T) {
 	e := partsEngine(t, false)
 	prof := domain.DefaultProfile()
 	prof.Multimodal.Unresolved = domain.ActionBlock
-	e.Profile = func(string) domain.Profile { return prof }
+	e.Routes = profileRoutes(prof)
 	body := `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://cdn.example/x.png"}}]}]}`
 	if out := e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(body)); out.Action != domain.ActionBlock {
 		t.Fatalf("profile multimodal.unresolved=block: got %v", out.Action)

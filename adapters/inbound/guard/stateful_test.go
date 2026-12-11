@@ -124,11 +124,11 @@ func TestProviderHistoryRule(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := sessionEngine(t, false)
-			prof := e.Profile("chat")
+			prof := e.Route("chat").Profile
 			if tc.rule != nil {
 				prof.Detections = map[domain.DetectionID]domain.DetectionRule{domain.DetectionProviderHistory: *tc.rule}
 			}
-			e.Profile = func(string) domain.Profile { return prof }
+			e.Routes = profileRoutes(prof)
 			req := map[string]any{"model": "m", "input": "hello"}
 			for k, v := range tc.fields {
 				req[k] = v

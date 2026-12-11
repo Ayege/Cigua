@@ -51,7 +51,7 @@ func newScanEngine(seen *map[string]string) *guard.Engine {
 	prof.AllowedRenderDomains = []string{"corp.example"}
 	return &guard.Engine{
 		Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}},
-		Profile: func(string) domain.Profile { return prof },
+		Routes:  func(string) guard.Route { return guard.Route{Profile: prof} },
 	}
 }
 
@@ -349,7 +349,7 @@ func TestScanMessageReplyTakesTheRouteProtocol(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var seen map[string]string
 			eng := newScanEngine(&seen)
-			eng.Protocols = func(string) []domain.Protocol { return c.protos }
+			eng.Routes = func(string) guard.Route { return guard.Route{Profile: domain.DefaultProfile(), Protocols: c.protos} }
 			srv := serve(t, eng)
 			body, _ := json.Marshal(map[string]any{"path": "/rpc", "route": "agents", "direction": "response", "body": reply})
 			resp, err := http.Post(srv.URL+"/v1/scan/message", "application/json", bytes.NewReader(body))

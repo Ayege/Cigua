@@ -205,12 +205,11 @@ func authEngine(t *testing.T) (*Engine, signer) {
 	e.Inspect.Catalog = cat
 	s := newSigner(t)
 	p := policy(t, s)
-	e.MCPAuth = func(route string) *MCPAuthPolicy {
+	e.Routes = routesWith(func(route string, r *Route) {
 		if route == "mcp" {
-			return p
+			r.MCPAuth = p
 		}
-		return nil
-	}
+	})
 	e.Now = func() time.Time { return now }
 	return e, s
 }

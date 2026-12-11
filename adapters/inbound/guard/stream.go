@@ -79,6 +79,7 @@ type Stream struct {
 	m           Meta
 	format      Format
 	contentType string
+	route       Route // resolved once, for every window and the final pass
 	window      int
 
 	pending []byte // received, not released
@@ -100,7 +101,7 @@ type Stream struct {
 // JSON-RPC messages and keep buffered inspection, and an encoded body cannot
 // be decoded chunk by chunk.
 func (e *Engine) StreamWindowed(route string, f Format, contentType, encoding string) bool {
-	if !e.profile(route).Streaming.Windowed() {
+	if !e.Route(route).Profile.Streaming.Windowed() {
 		return false
 	}
 	if enc := strings.TrimSpace(strings.ToLower(encoding)); enc != "" && enc != "identity" {
@@ -116,7 +117,8 @@ func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 	if fr == nil {
 		fr = &sseFramer{} // not asked of StreamWindowed: the framing of most streams
 	}
-	return &Stream{e: e, m: m, format: f, contentType: contentType, window: e.profile(m.Route).Streaming.Window(), frames: fr}
+	rt := e.Route(m.Route)
+	return &Stream{e: e, m: m, format: f, contentType: contentType, route: rt, window: rt.Profile.Streaming.Window(), frames: fr}
 }
 
 // streamFramer returns the framer of a token stream in this format and
@@ -188,7 +190,7 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	out := Outcome{Format: s.format, Stream: true, Model: p.model}
 	quiet := *s.e
 	quiet.Metrics = nil // the final pass records the stream once
-	quiet.inspect(app.PartialInspection(ctx), s.m, quiet.profile(s.m.Route), p, protocolOf(s.format), &out)
+	quiet.inspect(app.PartialInspection(ctx), s.m, s.route.Profile, p, protocolOf(s.format), &out)
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:
 		for _, v := range out.Verdicts {
@@ -227,7 +229,7 @@ func (s *Stream) lookBack(body []byte, ends []int) {
 // finish runs the final pass over the whole stream and releases what is
 // still pending, or ends the stream with an error event.
 func (s *Stream) finish(ctx context.Context) StreamChunk {
-	out := s.e.Response(ctx, s.m, s.format, s.contentType, s.all)
+	out := s.e.response(ctx, s.m, s.route, s.format, s.contentType, s.all)
 	s.state = streamDone
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:

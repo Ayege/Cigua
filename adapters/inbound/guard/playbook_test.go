@@ -62,7 +62,7 @@ func TestGuardPlaybookStopsAProbingAgent(t *testing.T) {
 				Policy:  &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: thresholdPolicy}},
 				Catalog: cat, Clock: clock, IDs: &fakes.IDGen{},
 				Sessions: &app.AssessSession{Store: &sessionstore.Memory{}, Catalog: cat, Clock: clock}, Playbooks: pbs}
-			e := &Engine{Inspect: insp, Quarantine: q, Profile: func(string) domain.Profile { return prof }}
+			e := &Engine{Inspect: insp, Quarantine: q, Routes: profileRoutes(prof)}
 			ask := func(session, text string) domain.Action {
 				a := send(e, session, text)
 				pbs.Wait()

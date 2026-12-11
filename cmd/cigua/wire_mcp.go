@@ -115,7 +115,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 			if err != nil {
 				return nil, inspectOut{}, err
 			}
-			prof := g.Engine.Profile("")
+			prof := g.Engine.Route("").Profile
 			v, err := g.Inspect.Inspect(ctx, prof, domain.Content{Direction: dir, Protocol: domain.ProtocolMCP, Body: []byte(in.Text)})
 			if err != nil {
 				return nil, inspectOut{}, err
@@ -138,7 +138,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 			if !ok {
 				return nil, inspectOut{Action: "block", Reasons: []string{"no AgentPolicy covers " + in.Agent}, Detections: []string{}}, nil
 			}
-			v, err := g.ToolCalls.Decide(ctx, g.Engine.Profile(""), pol, domain.ToolCall{Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: domain.ProtocolMCP})
+			v, err := g.ToolCalls.Decide(ctx, g.Engine.Route("").Profile, pol, domain.ToolCall{Agent: in.Agent, Server: in.Server, Tool: in.Tool, Arguments: in.Arguments, Protocol: domain.ProtocolMCP})
 			if err != nil {
 				return nil, inspectOut{}, err
 			}
