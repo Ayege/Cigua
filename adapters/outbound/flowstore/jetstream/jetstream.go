@@ -40,6 +40,8 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/ayege/cigua/internal/keyfile"
 )
 
 // Errors that fail closed in the core.
@@ -71,8 +73,8 @@ const (
 type Keys struct{ Current, Previous []byte }
 
 // LoadKeys reads the files "current" (required) and "previous" (optional)
-// from dir, a mounted Secret. Each key holds at least MinKeyLen bytes;
-// surrounding white space is dropped.
+// from dir, a mounted Secret. Each key holds at least MinKeyLen bytes once
+// the ASCII white space around it is dropped (keyfile.Trim, B512).
 func LoadKeys(dir string) (Keys, error) {
 	read := func(name string, required bool) ([]byte, error) {
 		b, err := os.ReadFile(filepath.Join(dir, name)) // #nosec G304 -- the operator-configured key directory
@@ -82,7 +84,7 @@ func LoadKeys(dir string) (Keys, error) {
 		if err != nil {
 			return nil, fmt.Errorf("flow store key %s: %w", name, err)
 		}
-		k := bytes.TrimSpace(b)
+		k := keyfile.Trim(b)
 		if len(k) < MinKeyLen {
 			return nil, fmt.Errorf("flow store key %s: %d bytes, need at least %d", name, len(k), MinKeyLen)
 		}

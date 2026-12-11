@@ -134,7 +134,9 @@ from its key: other white space, such as U+00A0, is part of the key. Until
 B483 the guard and the Go SDK also dropped Unicode white space, so a key
 ending in U+00A0 gave the Python and TypeScript SDKs claims the guard
 refused. The `keys` entries of `sdk/testdata/session-claims.json` pin the
-rule for the guard and the three SDKs.
+rule for the guard and the three SDKs. The guard keeps it in
+`internal/keyfile`, which the JetStream flow store's HMAC keys use too
+(B512).
 
 The Python SDK signs claims with `cigua_sdk.session.SessionSigner`. It is
 configured from `CIGUA_SESSION_KEY` and `CIGUA_SESSION_KEY_ID`, signs a new
