@@ -578,7 +578,11 @@ Closed on 2026-12-06 (medium fixes):
   `TestProvenanceHostedToolResults`, `TestFlowRoleLessHistoryNeverExplains`.
   A hosted egress tool still runs at the provider before the guard sees the
   reply. Amendment 3 (2026-12-07) decides it in the request instead (B154,
-  Q3).
+  Q3). Since 2026-12-11 (B437) the guard matches any block type that ends
+  in `_tool_result` instead of a list, so `bash_code_execution_tool_result`,
+  `text_editor_code_execution_tool_result`, `tool_search_tool_result` and
+  server tools added later are tool results too, not the model's text.
+  Test: `TestAnthropicServerToolResultsAreToolResults`.
 - **Destinations (B156).** One URL reader (`core/app/weburl.go`) serves flow
   control and the exfiltration detector. It reads the host as WHATWG parsers
   do (browsers, fetch: `\` is `/`, `https:host`, `//host`, tabs and newlines
