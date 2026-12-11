@@ -5,6 +5,46 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (CLI and release fixes, 2026-12-10)
+
+- The local guard's `X-Cigua-Action` carries the stricter of the request
+  and response actions, also with `--no-response-inspection` and windowed
+  streams. **Upgrade note:** a reply that read `allow` may now read the
+  request's action (B396).
+- `cigua findings` and `cigua decisions --store --facets` print the
+  `/v1/facets` reply, `{"facets":{field:[{value,count}]}}`, with 10 values per
+  field by default. **Upgrade note:** the output was a bare map with
+  capitalized keys and no limit (B397).
+- `cigua findings` and `cigua decisions --store` open the store read-only:
+  a record being written is skipped, not truncated, retention is left to the
+  writer, and a missing directory is an error (B398, ADR-0028 amendment).
+- `/v1/toolcall` acts as the identity of a key bound to one literal identity
+  when the call names no agent, as `/v1/scan` does; explain names the
+  approval control "an approver"; a remote `image_url` is labelled an image
+  part; `cigua policy test -h` shows `-policy-dir DIR`. **Upgrade note:**
+  `agent` is optional in `ToolCallRequest`, and the SDKs are regenerated
+  (B401, ADR-0016 amendment, T132).
+- `cigua bom -h` shows bom's own usage (B402).
+- `cigua posture` registers `--format`, `--fail-on` and `--policyreport`, and
+  `cigua inventory` registers `--format`, so they work in any position, show
+  in `-h`, and an unknown format or severity is refused before discovery.
+  `--output` is no longer created for an unknown format. **Upgrade note:**
+  `cigua inventory` refuses an unknown `--format` (B409).
+- The release builds, signs, attests and pins the doc, OCR and ASR extractor
+  images (B403).
+- Release images are tagged `:X.Y.Z` without the `v`, as the chart's
+  appVersion is, and a tag that does not match appVersion fails the release.
+  **Upgrade note:** image tags have no `v` (B405).
+- The maturity gate fails an `A-adr` allowlist line whose note names no
+  existing ADR (B406).
+- `cigua redteam run` and `cigua redteam profile --target-plugin NAME` send
+  probes through a gRPC TargetAdapter plugin from `--plugins`. **Upgrade
+  note:** `--plugins` is a target flag, now also on `redteam profile` (B407).
+- The RedTeamCampaign `spec.api` and `spec.target` descriptions say what a
+  campaign runs (B408).
+- A test checks that the conformance fixtures name catalog ids, directions
+  and expectations (B411).
+
 ### Added (posture and metrics, 2026-12-10)
 
 - The operator publishes coverage findings in PolicyReports. Each inventory
