@@ -392,10 +392,13 @@ func TestStoredDataIsKeyed(t *testing.T) {
 	bucket := freshBucket()
 	s := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, A2ATTL: a2aTTL})
 	core := vh(7)
-	if err := s.Provenance.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{core}}, t0, 30*time.Minute); err != nil {
+	// A session id long enough that no random ciphertext holds it by chance
+	// (a binding's owner is encrypted with a random nonce).
+	key := domain.ProvenanceKey{Agent: sess.Agent, Session: "session-0001"}
+	if err := s.Provenance.Record(ctx, key, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{core}}, t0, 30*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	b := domain.A2ABinding{Ref: task, Agent: sess.Agent, Session: sess.Session, Created: t0, ExpiresAt: t0.Add(time.Hour)}
+	b := domain.A2ABinding{Ref: task, Agent: key.Agent, Session: key.Session, Created: t0, ExpiresAt: t0.Add(time.Hour)}
 	if _, err := s.A2A.Bind(ctx, b, t0, ports.A2ABindingLimits{}); err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +416,7 @@ func TestStoredDataIsKeyed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, secret := range [][]byte{[]byte("spiffe://x/a"), []byte("s1"), []byte(task.ID), core[:3]} {
+			for _, secret := range [][]byte{[]byte(key.Agent), []byte(key.Session), []byte(task.ID), core[:3]} {
 				if bytes.Contains([]byte(k), secret) || bytes.Contains(e.Value(), secret) {
 					t.Fatalf("%s: key %s holds %q", name, k, secret)
 				}

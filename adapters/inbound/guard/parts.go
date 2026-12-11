@@ -88,6 +88,14 @@ func contentFor(m Meta) domain.Content {
 		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
 }
 
+// promptContent is what a finding the guard reports on an LLM request
+// itself is about: reasoning replay (CG-AG-009), provider-held history
+// (CG-MT-003).
+func promptContent(m Meta, p *parsed) domain.Content {
+	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
+		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
+}
+
 // quarantined returns the refusal for a quarantined identity.
 func (e *Engine) quarantined(m Meta, d domain.Direction) (Outcome, bool) {
 	q, ok := e.Quarantine.Get(m.Agent)

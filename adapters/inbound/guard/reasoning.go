@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -168,9 +167,7 @@ func (e *Engine) checkReasoning(ctx context.Context, m Meta, prof domain.Profile
 	default:
 		return
 	}
-	c := domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
-	e.guardVerdict(ctx, m, c, IDReasoningReplay, reason, action, err == nil, out)
+	e.guardVerdict(ctx, m, promptContent(m, p), IDReasoningReplay, reason, action, err == nil, out)
 }
 
 // issueReasoning records the encrypted reasoning items of a reply as issued

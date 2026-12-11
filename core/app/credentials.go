@@ -56,7 +56,7 @@ type MintCredential struct {
 
 	mu    sync.Mutex
 	cache map[string]ports.Credential
-	mints map[string][]time.Time
+	mints map[string]slidingWindow
 }
 
 // Mint returns a credential for r, from the cache when one is still fresh.
@@ -158,20 +158,12 @@ func (uc *MintCredential) allowMint(agent string, now time.Time) bool {
 		limit = 60
 	}
 	if uc.mints == nil {
-		uc.mints = map[string][]time.Time{}
+		uc.mints = map[string]slidingWindow{}
 	}
-	recent := uc.mints[agent][:0]
-	for _, t := range uc.mints[agent] {
-		if now.Sub(t) < time.Minute {
-			recent = append(recent, t)
-		}
-	}
-	if len(recent) >= limit {
-		uc.mints[agent] = recent
-		return false
-	}
-	uc.mints[agent] = append(recent, now)
-	return true
+	w := uc.mints[agent]
+	ok := w.admit(now, time.Minute, limit)
+	uc.mints[agent] = w
+	return ok
 }
 
 // evict drops expired cache entries (caller holds mu).

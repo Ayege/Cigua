@@ -24,6 +24,13 @@ import (
 // the client names no session (ADR-0036).
 const AttrConversation = "conversation"
 
+// AttrReportFloor is the score at or above which a detector reports a
+// detection even below its firing threshold (B27). The guard sets it to the
+// session floor of a profile that turns sessions on, so escalation
+// (CG-MT-001) sees the rising sub-threshold scores it counts; it drops a
+// caller's value. A detector may only lower its own floor to it.
+const AttrReportFloor = "report_floor"
+
 // AssessSession keeps session features and emits session detections.
 type AssessSession struct {
 	Store   ports.SessionStore
@@ -139,13 +146,6 @@ const (
 	HandleConversation = "conversation" // a Conversations API id
 )
 
-// AttrReportFloor is the score at or above which a detector reports a
-// detection even below its firing threshold (B27). The guard sets it to the
-// session floor of a profile that turns sessions on, so escalation
-// (CG-MT-001) sees the rising sub-threshold scores it counts; it drops a
-// caller's value. A detector may only lower its own floor to it.
-const AttrReportFloor = "report_floor"
-
 // ProviderConversation is the conversation id (AttrConversation) of a
 // conversation the provider holds: a hash of the kind of handle, the
 // caller's identity and the provider's id, so another identity naming the
@@ -172,15 +172,11 @@ func (s *AssessSession) ContinueConversation(ctx context.Context, p domain.Profi
 		return "", nil
 	}
 	root := ProviderConversation(HandleResponse, agent, prev)
-	st, err := s.Store.Update(ctx, linkKey(agent, prev), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
-		if st.Link == "" {
-			st.Link = root
-		}
-	})
+	conv, err := s.link(ctx, p, agent, prev, root)
 	if err != nil {
-		return root, s.storeErr(err)
+		return root, err
 	}
-	return st.Link, nil
+	return conv, nil
 }
 
 // LinkReply links the provider's reply id to conv, the conversation of the
@@ -194,14 +190,22 @@ func (s *AssessSession) LinkReply(ctx context.Context, p domain.Profile, agent, 
 	case conv == "":
 		return ProviderConversation(HandleResponse, agent, reply), nil
 	}
-	if _, err := s.Store.Update(ctx, linkKey(agent, reply), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
+	_, err := s.link(ctx, p, agent, reply, conv)
+	return conv, err
+}
+
+// link links the provider's reply id to conv unless it is linked already,
+// and returns the conversation it is linked to.
+func (s *AssessSession) link(ctx context.Context, p domain.Profile, agent, reply, conv string) (string, error) {
+	st, err := s.Store.Update(ctx, linkKey(agent, reply), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
 		if st.Link == "" {
 			st.Link = conv
 		}
-	}); err != nil {
-		return conv, s.storeErr(err)
+	})
+	if err != nil {
+		return "", s.storeErr(err)
 	}
-	return conv, nil
+	return st.Link, nil
 }
 
 // trips returns the session detections for facts.

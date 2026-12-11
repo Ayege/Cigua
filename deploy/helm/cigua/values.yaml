@@ -18,12 +18,12 @@ operator:
   inventoryInterval: 5m
   trustDomain: cluster.local
   # Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies,
-  # AgentQuarantines and ResponsePlaybooks count (B193, ADR-0047). Empty: the release namespace
-  # only. Objects elsewhere are ignored, so list a namespace here only if
-  # everyone who can create Cigua objects in it may set policy for every
-  # agent. The operator and the console read these kinds from here only,
-  # through a Role the chart creates in each namespace (B217): each one
-  # must exist before the install.
+  # AgentQuarantines and ResponsePlaybooks count (B193, ADR-0047). Empty:
+  # the release namespace only. Objects elsewhere are ignored, so list a
+  # namespace here only if everyone who can create Cigua objects in it may
+  # set policy for every agent. The operator and the console read these
+  # kinds from here only, through a Role the chart creates in each namespace
+  # (B217): each one must exist before the install.
   policyNamespaces: []
   # Namespaces where RedTeamCampaigns run (ADR-0051). Empty: the release
   # namespace only. A campaign elsewhere never runs: it gets a Warning event

@@ -2,7 +2,6 @@ package jetstream
 
 import (
 	"context"
-	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
 	"errors"
@@ -48,11 +47,7 @@ const sessionWitness = 50000
 func newSessions(b *bucketKV, keys Keys) *Sessions {
 	s := &Sessions{b: b, keys: keys, witness: newWitness(sessionWitness)}
 	for _, k := range keys.all() {
-		c, err := aes.NewCipher(mac(k, "session-turn-hash")) // 32 bytes: AES-256, never fails
-		if err != nil {
-			panic(err)
-		}
-		s.ciphers = append(s.ciphers, c)
+		s.ciphers = append(s.ciphers, subkey(k, "session-turn-hash"))
 	}
 	return s
 }
@@ -73,7 +68,7 @@ type sessionRecord struct {
 // encrypted hash), the times and the link (a conversation hash, B25).
 const (
 	sessionHeader = 1 + 8 + 8 + 8 + 4*2
-	turnLen       = 8 + 8 + 1 + 16
+	turnLen       = 8 + 8 + 1 + hashLen
 )
 
 func nanos(t time.Time) int64 {
@@ -104,15 +99,16 @@ func (r sessionRecord) encode(c cipher.Block) ([]byte, error) {
 	for _, n := range counts {
 		b = binary.BigEndian.AppendUint16(b, uint16(n)) // #nosec G115 -- checked above
 	}
+	dirs := domain.Directions()
 	for _, t := range st.Turns {
-		d := slices.Index(domain.Directions(), t.Direction)
+		d := slices.Index(dirs, t.Direction)
 		if d < 0 {
 			return nil, fmt.Errorf("flow store: session turn with direction %q", t.Direction)
 		}
 		b = binary.BigEndian.AppendUint64(b, uint64(nanos(t.At))) // #nosec G115 -- Unix nanoseconds
 		b = binary.BigEndian.AppendUint64(b, math.Float64bits(t.Level))
 		b = append(b, byte(d))
-		var h [16]byte
+		var h [hashLen]byte
 		c.Encrypt(h[:], t.Hash[:])
 		b = append(b, h[:]...)
 	}
@@ -138,6 +134,9 @@ func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
 	}
 	dirs := domain.Directions()
 	p := sessionHeader
+	if nt > 0 {
+		r.state.Turns = make([]domain.SessionTurn, 0, nt)
+	}
 	for range nt {
 		if int(b[p+16]) >= len(dirs) {
 			return sessionRecord{}, errBadRecord
@@ -148,7 +147,10 @@ func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
 		p += turnLen
 	}
 	times := func(n int) []time.Time {
-		var out []time.Time
+		if n == 0 {
+			return nil
+		}
+		out := make([]time.Time, 0, n)
 		for range n {
 			out = append(out, fromNanos(u64(p)))
 			p += 8
@@ -160,11 +162,13 @@ func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
 	return r, nil
 }
 
-// load reads the record at sk. A record that verifies under no key reads as
-// empty and is reported (forged); it is still present, so the next write
-// replaces it.
-func (s *Sessions) load(ctx context.Context, sk string) (rec sessionRecord, rev uint64, present bool, forged, err error) {
-	val, ki, rev, ok, err := s.b.read(ctx, sk)
+// load reads the record at sk, the session's key name under keys.all()[ki]
+// (0: current, 1: previous): a replica writes a session only under its own
+// current key, so that key sealed the record and encrypted its turn hashes.
+// A record that verifies under no key reads as empty and is reported
+// (forged); it is still present, so the next write replaces it.
+func (s *Sessions) load(ctx context.Context, sk string, ki int) (rec sessionRecord, rev uint64, present bool, forged, err error) {
+	val, rev, ok, err := s.b.get(ctx, sk)
 	switch {
 	case errors.Is(err, ErrTampered):
 		return sessionRecord{}, rev, true, err, nil
@@ -189,17 +193,17 @@ func (s *Sessions) Update(ctx context.Context, key string, now time.Time, ttl ti
 	t, exp := now.UnixNano(), now.Add(ttl).UnixNano()
 	snap := s.witness.before(sk, t)
 	for range maxRetries {
-		rec, rev, present, found, err := s.load(ctx, sk)
+		rec, rev, present, found, err := s.load(ctx, sk, 0)
 		if err != nil {
 			return domain.SessionState{}, err
 		}
-		if !present && len(s.keys.all()) > 1 {
+		if !present && len(s.ciphers) > 1 {
 			// A session written under the previous key moves to the current one.
-			if rec, _, _, found, err = s.load(ctx, sessionKey(s.keys.Previous, key)); err != nil {
+			if rec, _, _, found, err = s.load(ctx, sessionKey(s.keys.Previous, key), 1); err != nil {
 				return domain.SessionState{}, err
 			}
 		}
-		if found == nil && snap.expires > t && (!present || rec.writes < snap.writes) {
+		if found == nil && snap.lost(present, rec.writes, t) {
 			found = fmt.Errorf("%w (session)", ErrStateLost)
 		}
 		var st domain.SessionState

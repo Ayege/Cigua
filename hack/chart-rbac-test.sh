@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Operator and console RBAC (B217, ADR-0047): ConfigMaps and leases by a Role
-# in the release namespace, the four policy kinds by a Role in each policy
-# namespace, Argo Workflows by a Role in each campaign namespace (ADR-0051),
-# and none of them in a ClusterRole. The console reads the policy kinds from
-# the same namespaces as the operator. Needs helm and python3.
+# in the release namespace, the four policy kinds and ResponsePlaybooks by a
+# Role in each policy namespace, Argo Workflows by a Role in each campaign
+# namespace (ADR-0051), and none of them in a ClusterRole. The console reads
+# the policy kinds from the same namespaces as the operator. Needs helm and
+# python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"

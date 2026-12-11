@@ -46,7 +46,7 @@ type Playbooks struct {
 
 // playbookRuns is one playbook's rate limit on this replica.
 type playbookRuns struct {
-	at   []time.Time          // runs within the window, oldest first
+	runs slidingWindow        // runs within the window
 	seen map[string]time.Time // agent -> when it was last run on or limited
 }
 
@@ -168,15 +168,9 @@ func (uc *Playbooks) admit(p domain.Playbook, agent string, now time.Time) admis
 		}
 	}
 	s.seen[agent] = now
-	i := 0
-	for i < len(s.at) && !s.at[i].After(cutoff) {
-		i++
-	}
-	s.at = s.at[i:]
-	if len(s.at) >= p.MaxRuns {
+	if !s.runs.admit(now, p.Window, p.MaxRuns) {
 		return admitLimited
 	}
-	s.at = append(s.at, now)
 	return admitRun
 }
 
