@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 	filterv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -75,6 +77,22 @@ const (
 // New returns a server inspecting requests and responses.
 func New(e *guard.Engine, ids ports.IDGen) *Server {
 	return &Server{Engine: e, IDs: ids, InspectResponses: true}
+}
+
+// messageRoom is the room a ProcessingRequest has besides the body it
+// carries: its framing, and request headers, which come in a message of
+// their own and are far smaller than the reply limit.
+const messageRoom = 1 << 20
+
+// ServerOptions are the gRPC server options the ext_proc server needs
+// with engine e. In BUFFERED mode Envoy sends a whole body in one
+// ProcessingRequest, so the server must accept a message as large as the
+// largest request or reply e inspects. gRPC's default of 4 MiB refused a
+// larger body with RESOURCE_EXHAUSTED, and Envoy, failing closed, answered
+// 500 before the guard saw it (B434).
+func ServerOptions(e *guard.Engine) []grpc.ServerOption {
+	n := min(max(e.MaxRequest(), e.MaxReply())+messageRoom, math.MaxInt32)
+	return []grpc.ServerOption{grpc.MaxRecvMsgSize(int(n))}
 }
 
 // phase is where one HTTP exchange is in Envoy's ext_proc message order:

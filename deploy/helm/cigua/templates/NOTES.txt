@@ -37,6 +37,15 @@ run one replica, or pin sessions to replicas yourself and set
 guard.flowRouting=session-affine. To run without affinity knowingly, set
 guard.flowRouting=accept-split.
 {{- end }}
+{{- if and .Values.guard.enabled (gt (int64 .Values.guard.maxRequestBytes) 33554432) }}
+
+WARNING: guard.maxRequestBytes is {{ int64 .Values.guard.maxRequestBytes }}, more than the 33554432
+bytes the shipped gateway configs let Envoy buffer. Envoy answers 413 to a
+larger request before the guard sees it: raise Envoy's request body buffer
+limit to the same value (Envoy Gateway: BackendTrafficPolicy
+requestBuffer.limit with mode LimitOnly; Envoy: request_body_buffer_limit;
+deploy/gateway, deploy/envoy).
+{{- end }}
 {{- if and .Values.guard.enabled .Values.guard.identityHeader }}
 
 NOTE: the guard trusts the {{ .Values.guard.identityHeader }} header as the

@@ -355,10 +355,21 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
   images and files inline; the providers' own limits are larger still
   (Anthropic Messages 128 MB, Gemini inline data 100 MB, OpenAI 512 MB per
   request; read 2026-12-10), so a request between the two is blocked,
-  never inspected in part. Behind Envoy, raise its buffer to at least this
-  limit (`per_connection_buffer_limit_bytes`, or Envoy Gateway's
-  `ClientTrafficPolicy` `connection.bufferLimit`), or Envoy answers 413
-  before the guard sees the request (B317).
+  never inspected in part. Behind Envoy, its request body buffer limit
+  must be at least this limit, or Envoy answers 413 before the guard sees
+  the request (and 500 to a reply past it). The shipped configs set it to
+  32 MiB: `request_body_buffer_limit` on the virtual host in
+  `deploy/envoy` (Envoy 1.36.0 or later), and BackendTrafficPolicy
+  `requestBuffer` with `limit: 33554432` and `mode: LimitOnly` in
+  `deploy/gateway` (Envoy Gateway v1.10.0 or later). Both raise the
+  stream's body buffer only, not the per-connection buffers (Envoy 1 MiB,
+  Envoy Gateway 32 KiB by default, which were the limit before), and the
+  install notes warn when `guard.maxRequestBytes` is larger
+  (`hack/chart-request-limit-test.sh`). The guard's ext_proc server
+  accepts a gRPC message as large as the larger of the request and reply
+  limits plus 1 MiB, since Envoy sends a buffered body in one message;
+  gRPC's 4 MiB default refused a larger body and Envoy failed closed with
+  500 (B434).
 - Every `Content-Encoding` line is read. Repeated lines are one list joined
   with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
   `gzip` on one line and `br` on the next is a stacked coding and is

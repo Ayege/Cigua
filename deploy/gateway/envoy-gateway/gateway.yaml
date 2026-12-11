@@ -221,7 +221,7 @@ spec:
           - {claim: sub, header: x-cigua-agent}
 ---
 # Request rate limit per route (token budgets are enforced by the guard from
-# GatewayPolicy.spec.tokensPerMinute).
+# GatewayPolicy.spec.tokensPerMinute), and the body Envoy may buffer.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:
@@ -230,6 +230,19 @@ metadata:
 spec:
   targetRefs:
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}
+  # ext_proc in Buffered mode holds the whole body, and Envoy refuses a
+  # request past this limit with 413 (a reply with 500) before the guard
+  # sees it. Without it the limit is the connection buffer, 32 KiB by
+  # default (ClientTrafficPolicy). Keep it at the chart's
+  # guard.maxRequestBytes (32 MiB;
+  # hack/chart-request-limit-test.sh checks it). LimitOnly raises the
+  # route's request_body_buffer_limit without making Envoy buffer requests
+  # itself, so streaming keeps working, and leaves ClientTrafficPolicy's
+  # connection.bufferLimit as it is (B434). mode is new in Envoy Gateway
+  # v1.10.0 (CRD); v1.9.x has no mode and buffers every request whole.
+  requestBuffer:
+    limit: 33554432
+    mode: LimitOnly
   rateLimit:
     type: Local
     local:

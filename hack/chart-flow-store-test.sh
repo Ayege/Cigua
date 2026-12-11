@@ -9,12 +9,7 @@ cd "$ROOT"
 . hack/lib/chart.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# helm template does not render NOTES.txt: a copy of the chart renders it
-# through a define (as in chart-policy-bundle-test.sh).
-cp -R "$C" "$tmp/c"
-{ echo '{{- define "cigua.notesTest" -}}'; cat "$C/templates/NOTES.txt"; echo '{{- end }}'; } >"$tmp/c/templates/_notes_test.tpl"
-echo 'notes: {{ include "cigua.notesTest" . | toJson }}' >"$tmp/c/templates/notes-test.yaml"
-notes() { helm template t "$tmp/c" --show-only templates/notes-test.yaml "$@"; }
+notes_chart "$tmp"
 
 js=(--set guard.flowStore.backend=jetstream --set guard.flowStore.url=nats://nats.nats.svc:4222 --set guard.flowStore.hmacKeySecret=flow-keys)
 

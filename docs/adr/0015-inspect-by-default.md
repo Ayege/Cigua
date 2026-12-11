@@ -324,6 +324,36 @@ leave generic JSON APIs working.
   32 MiB, which was inspected before, is now blocked. Test:
   `TestRequestHasOneLimit`, `TestLocalGuardBoundsARequest`,
   `TestScanAPIBodyFollowsRequestLimit`.
+- **The path to the guard takes the request limit (B434).** Two limits
+  in front of the guard were far smaller than its own, so a request
+  between them failed before the guard saw it. Envoy buffers a body for
+  BUFFERED ext_proc only up to its stream buffer limit, which is the
+  per-connection buffer unless the route raises it (Envoy 1 MiB, Envoy
+  Gateway 32 KiB by default), and answers 413 to a request past it, 500 to
+  a reply; the shipped configs did not raise it. And Envoy sends a
+  buffered body to the guard in one gRPC message, which the guard's server
+  refused past gRPC's 4 MiB default, so Envoy failed closed with 500.
+  Decision: the shipped configs raise only the stream's body buffer to
+  the chart's `guard.maxRequestBytes`, with `request_body_buffer_limit` on
+  the standalone Envoy virtual host (Envoy 1.36.0 or later) and
+  BackendTrafficPolicy `requestBuffer` with `mode: LimitOnly` on Envoy
+  Gateway (v1.10.0 or later). In Envoy 1.40.2 that value raises the
+  stream's one buffer limit, used for requests and replies, and never
+  lowers it (`ConnectionManagerImpl::ActiveStream::refreshBufferLimit`,
+  `FilterManager::setBufferLimit`). The per-connection buffers keep their
+  defaults: raising them to 32 MiB would let every connection hold that
+  much under back pressure, while the stream limit is spent only by a
+  body ext_proc buffers, which the guard holds in full anyway. The
+  ext_proc server accepts a message of the larger of the request and
+  reply limits plus 1 MiB (`extproc.ServerOptions`). The chart renders no
+  gateway config, so its install notes warn when `guard.maxRequestBytes`
+  is larger than the shipped 32 MiB. Upgrade: requests between Envoy's old
+  limit and 32 MiB, and requests and replies between 4 MiB and the
+  guard's limits, now reach the guard instead of failing with 413 or 500;
+  a standalone Envoy older than 1.36.0 refuses the config. Test:
+  `TestServerOptionsTakeAWholeBufferedBody`,
+  `hack/chart-request-limit-test.sh`; a 32 MiB request through both
+  gateways on kind is not run yet.
 - **§1, constants in streams (B61).** The B61 fix left streams out: the
   stream reader skipped a short single token under a structural key in
   every event, so `data: {"status":"AKIA..."}` on an unknown JSON API was

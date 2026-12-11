@@ -24,6 +24,20 @@ for d in sys.stdin.read().split("\n---\n"):
         break' "$kind" "$name"
 }
 
+# notes_chart DIR copies the chart to DIR/c with a template that renders
+# NOTES.txt through a define, since helm template does not render NOTES.txt;
+# notes then renders it. DIR is the caller's to remove.
+notes_chart() {
+  cp -R "$C" "$1/c"
+  { echo '{{- define "cigua.notesTest" -}}'; cat "$C/templates/NOTES.txt"; echo '{{- end }}'; } >"$1/c/templates/_notes_test.tpl"
+  echo 'notes: {{ include "cigua.notesTest" . | toJson }}' >"$1/c/templates/notes-test.yaml"
+  NOTES_CHART=$1/c
+}
+
+# notes [helm args]: the install notes, as JSON, from the notes_chart copy,
+# rendered in the namespace NS (default: default).
+notes() { helm template t "$NOTES_CHART" -n "${NS:-default}" --show-only templates/notes-test.yaml "$@"; }
+
 # refused WANT [helm args]: the render fails with WANT in the error.
 refused() {
   local want=$1 out

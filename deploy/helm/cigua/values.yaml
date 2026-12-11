@@ -108,8 +108,11 @@ guard:
     maxPerAgent: 1000
   # Largest request body the guard inspects, as received or decoded
   # (-max-request-bytes, B317); a larger one is refused with 413. 32 MiB
-  # holds several base64 images. Envoy refuses a body past its buffer limit
-  # before the guard sees it, so raise that limit with this one.
+  # holds several base64 images. Envoy refuses a body past its own request
+  # body buffer limit before the guard sees it: the shipped gateway configs
+  # set it to 33554432 (Envoy Gateway BackendTrafficPolicy requestBuffer,
+  # Envoy request_body_buffer_limit; B434), and the install notes warn when
+  # this value is larger.
   maxRequestBytes: 33554432
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).

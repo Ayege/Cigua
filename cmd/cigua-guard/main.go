@@ -98,7 +98,7 @@ func main() {
 	reasoningMaxItems := flag.Int("reasoning-max-items", 200000, "encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged")
 	reasoningTTL := flag.Duration("reasoning-ttl", 24*time.Hour, "how long an encrypted reasoning item is known after its last use")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
-	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; Envoy's buffer limit must allow it)")
+	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large)")
 	flag.Var(&credRoutes, "credential-route", "route=audience: inject a broker-minted credential for audience on route (repeatable)")
 	flag.Parse()
 
@@ -220,7 +220,7 @@ func main() {
 		log.Warn("ext_proc is plaintext and trusts no peer: every request has no identity, x-cigua-* headers are ignored, and tool calls are blocked once an AgentPolicy exists; set -gateway-id for mTLS (ADR-0042)",
 			"identity_header_ignored", *identityHeader != "", "gateway_headers_ignored", *trustGatewayHeaders)
 	}
-	gs := grpc.NewServer(grpcOpts...)
+	gs := grpc.NewServer(append(grpcOpts, extproc.ServerOptions(g.Engine)...)...)
 	ep := extproc.New(g.Engine, sys.IDGen{})
 	ep.InspectResponses = !*noResp
 	ep.IdentityHeader = *identityHeader
