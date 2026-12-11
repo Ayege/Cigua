@@ -5,6 +5,50 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Deprecated (agent flow control, 2026-12-10)
+
+- `AgentPolicy.spec.profile` is deprecated: the guard never applied it. The
+  CLI prints a warning, the guard logs one at start and on reload, and the
+  operator records a `DeprecatedField` Warning event for each AgentPolicy
+  that sets it; v1 drops the field. **Upgrade note:** remove it; the agent's
+  traffic is inspected with its route's SecurityProfile (B307, ADR-0066
+  amendment).
+
+### Security (agent flow control, 2026-12-10)
+
+- Flow control counts every earlier actor a signed session claim nests in
+  `act`, not only the parent, so untrusted content the root agent read holds
+  a grandchild's privileged or egress call. Decisions record
+  `parent_agent`, `parent_session` and `root_session`, and the Python SDK
+  signs ancestors (`ancestors=`). **Upgrade note:** a nested actor is checked
+  as the parent is (a valid session, and its policy names the claim's key),
+  and a chain of more than four actors is refused (B303, ADR-0044 amendment
+  2, T187).
+- Taint mode holds an identifier no content carried: after untrusted
+  content, an id-like argument whose identifier is neither tainted nor
+  explained (such as the id of an e-mail the injection had the agent send)
+  is reported as `unsourced_ids`, and the privileged or egress call needs
+  approval. **Upgrade note:** taint-mode deployments may see more approvals
+  (B141, ADR-0016 amendment 6, T185).
+
+### Changed (agent flow control, 2026-12-10)
+
+- The admission rule and the CI and red-team gates have typed inputs
+  (`app.AdmissionInput`, `CIGateInput`, `RedTeamGateInput`) with generated
+  schemas in `policies/schemas/`, and OPA type-checks `cigua.admission`,
+  `cigua.ci` and `cigua.redteam` at load. **Upgrade note:** a custom module
+  in one of those packages that reads a field the type does not send fails
+  to load; `cigua.custom` rules are not affected (B140, ADR-0040 amendment).
+
+### Added (agent flow control, 2026-12-10)
+
+- The AgentDojo harness has task-specific adaptive attacks on flow control:
+  `adaptive_computed`, `adaptive_calendar_channel`,
+  `adaptive_sharing_channel`, `adaptive_query_string` and
+  `adaptive_allowlisted_exfil`, each on the injection tasks it fits, with its
+  own ground truth and success test. They have not been run against a model
+  yet (B142).
+
 ### Fixed (guide 13, 2026-12-10)
 
 - Guide 13's sample PDF is mostly binary, as a real PDF with compressed
