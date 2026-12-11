@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Documentation (threat-model notes, 2026-12-11)
+
+- The threat model no longer ends with the Phase 11 pre-production review's
+  editing notes: each was checked against the code and folded into the row
+  it names, with its tests and an honest residual (T2, T8, T12, T15, T112,
+  T130, T131, T159, T168, T169, T179, T183, T191, T202, T207). The
+  cloud-guardrail residual now reflects B43 and B96; T179 covers the SDK
+  framework hooks and gains its missing "Verified by" column; T133 keeps its
+  columns (B334).
 ### Added (agent stores and bench typing, 2026-12-11)
 
 - Encrypted reasoning items (ADR-0049) are shared across guard replicas and
