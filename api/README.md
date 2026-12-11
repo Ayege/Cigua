@@ -20,7 +20,7 @@ CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `Securit
   (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`,
   `flow.egressDestinations` with plain host entries and entries scoped to a
   path and query, amendment 4;
-  argument constraints take `explain: exempt` for prose), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
+  argument constraints take `explain: exempt` for prose and `explain: required` for an argument taint mode must see explained), task grants, containment, `AgentQuarantine`, and the `GatewayPolicy`
   `mcpAuth` (with `requireAtJwt`, the opt-in RFC 9068 token type check) and
   `credentialAudience` fields. A grant's `maxCalls` counts the agent's calls
   across its sessions, or in the grant's `session` when set; `AgentGrant`

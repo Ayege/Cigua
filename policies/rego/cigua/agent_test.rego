@@ -201,6 +201,47 @@ test_flow_taint_unsourced_id_needs_approval if {
 	explained.action == "allow"
 }
 
+# B469: an allow rule may require an argument to be explained in taint mode
+# too (explain: required). A value the model computed after untrusted
+# content (a sum, a date, a translation, an id under a name that does not
+# say so) then holds a privileged or egress call; other arguments keep taint
+# matching, and a tainted argument gets the taint hit only.
+required_arg(explain) := {"pattern": "", "enum": [], "max_length": 0, "deny": [], "explain": explain}
+
+required_pol := object.union(flow_pol, {"allow": [{"server": "*", "tool": "*", "args": {"amount": required_arg("required")}}]})
+
+test_flow_taint_explain_required_needs_approval if {
+	taint := explained_flow({"match": "taint", "unexplained_args": ["amount", "body"]})
+	d := agent.decision with input as {"call": flow_call, "policy": required_pol, "flow": taint}
+	d.action == "require_approval"
+	d.flow.hits == ["argument amount of mail/send_email must be explained by user input, trusted instructions or policy constants (explain: required), and is not (class egress)"]
+	strict := agent.decision with input as {"call": flow_call, "policy": required_pol, "flow": object.union(taint, {"mode": "strict"})}
+	strict.action == "block"
+	not_required := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": taint}
+	not_required.action == "allow"
+	read := agent.decision with input as {"call": flow_call, "policy": required_pol, "flow": object.union(taint, {"class": "read"})}
+	read.action == "allow"
+	clean := agent.decision with input as {"call": flow_call, "policy": required_pol, "flow": object.union(taint, {"untrusted": false})}
+	clean.action == "allow"
+	tainted := agent.decision with input as {"call": flow_call, "policy": required_pol, "flow": object.union(taint, {"tainted_args": ["amount"]})}
+	count(tainted.flow.hits) == 1
+	some r in tainted.flow.hits
+	contains(r, "argument amount of mail/send_email comes from untrusted content")
+}
+
+# A rule that requires an argument wins over one that exempts it, in
+# explained mode as in taint mode.
+test_flow_explain_required_wins_over_exempt if {
+	both := object.union(flow_pol, {"allow": [
+		{"server": "*", "tool": "*", "args": {"amount": required_arg("exempt")}},
+		{"server": "mail", "tool": "*", "args": {"amount": required_arg("required")}},
+	]})
+	d := agent.decision with input as {"call": flow_call, "policy": both, "flow": explained_flow({"unexplained_args": ["amount"]})}
+	d.action == "require_approval"
+	t := agent.decision with input as {"call": flow_call, "policy": both, "flow": explained_flow({"match": "taint", "unexplained_args": ["amount"]})}
+	t.action == "require_approval"
+}
+
 test_flow_store_error_holds_sensitive_calls if {
 	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"match": "taint", "store_error": true})}
 	d.action == "require_approval"
