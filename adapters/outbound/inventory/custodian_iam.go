@@ -8,16 +8,13 @@ import (
 )
 
 // Excessive permissions of the identities AI workloads run as, on AWS and
-// Azure (deploy/custodian/aws-ai-iam.yaml and azure-ai-iam.yaml). Google
+// Azure (deploy/custodian/aws-ai-iam.yaml and azure-ai-iam.yaml; their
+// custodianKinds entries are aws.iam-role and azure.roleassignment). Google
 // Cloud's are gcpBroadBindings. Each identity carries the broad roles it
 // holds in "roles" and excessive_permissions=true, which posture reports as
-// CG-POS-006. These kinds are read only from a policy that declares
-// excessive_permissions, so a policy listing every role reports nothing.
-func init() {
-	custodianKinds["aws.iam-role"] = custodianSpec{kind: domain.AssetAgent, name: []string{"RoleName"}, id: []string{"Arn"},
-		facts: awsIAMRole, factsOnly: true}
-	custodianKinds["azure.roleassignment"] = custodianSpec{kind: domain.AssetAgent, factsOnly: true, identities: azureBroadAssignment}
-}
+// CG-POS-006. A role is read only from a policy that declares a fact, and an
+// assignment only from one that declares excessive_permissions, so a policy
+// listing every role or assignment reports nothing.
 
 // awsIAMRole reads what made Custodian match a role: the broad managed
 // policies (c7n:MatchedPolicies, has-specific-managed-policy) and the IAM

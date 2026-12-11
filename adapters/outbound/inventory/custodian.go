@@ -100,8 +100,8 @@ type custodianSpec struct {
 	id   []string // field paths of the cloud resource id
 	// facts reads misconfiguration from the raw resource into properties.
 	facts func(r map[string]any, p map[string]string)
-	// factsOnly: the resource is an account or project, an asset only when
-	// the policy declares a fact about it.
+	// factsOnly: the resource is an account, a project or an identity, an
+	// asset only when the policy declares a fact about it.
 	factsOnly bool
 	// identities, when set, turns one resource into the identities it
 	// grants roles to (IAM bindings) instead of one asset for the resource.
@@ -118,6 +118,7 @@ var custodianKinds = map[string]custodianSpec{
 	"aws.bedrock-knowledge-base": {kind: domain.AssetDataset, name: []string{fieldName}, id: []string{"knowledgeBaseArn"}},
 	"aws.s3":                     {kind: domain.AssetDataset, name: []string{"Name"}},
 	"aws.account":                {kind: domain.AssetEndpoint, name: []string{"account_id"}, factsOnly: true},
+	"aws.iam-role":               {kind: domain.AssetAgent, name: []string{"RoleName"}, id: []string{"Arn"}, facts: awsIAMRole, factsOnly: true},
 
 	"azure.cognitiveservice":                 {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldID}, facts: azureCognitiveService},
 	"azure.cognitiveservice-deployment":      {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldID}, facts: azureDeployment},
@@ -126,6 +127,7 @@ var custodianKinds = map[string]custodianSpec{
 	"azure.search":                           {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldID}, facts: azureSearch},
 	"azure.machine-learning-workspace":       {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldID}, facts: azureMLWorkspace},
 	"azure.machine-learning-online-endpoint": {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldID}, facts: azureMLOnlineEndpoint},
+	"azure.roleassignment":                   {kind: domain.AssetAgent, factsOnly: true, identities: azureBroadAssignment},
 
 	"gcp.vertex-ai-endpoint": {kind: domain.AssetEndpoint, name: []string{fieldDisplayName, fieldName}, id: []string{fieldName}, facts: gcpVertexEndpoint},
 	"gcp.vertex-ai-model":    {kind: domain.AssetModel, name: []string{fieldDisplayName, fieldName}, id: []string{fieldName}, facts: gcpEncryptionSpec},

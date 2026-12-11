@@ -53,7 +53,7 @@ import stat
 from typing import Any, Iterable
 
 from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, Verdict
-from ._scan import CHAT, arguments, document, safe_output, subclassed
+from ._scan import CHAT, arguments, document, media, safe_output, subclassed
 from ._text import joined
 
 # The payload and media type fields of LlamaIndex's media blocks.
@@ -128,9 +128,9 @@ def _block(b: Any, max_file_bytes: int) -> Any:
             if not mime and path:
                 mime = mimetypes.guess_type(str(path))[0] or ""
             uri = f"data:{mime};base64,{_base64(bytes(data))}"
-            return {"type": "image_url", "image_url": {"url": uri}} if field == "image" else {"type": "file", "file": {"file_data": uri}}
+            return media(uri, field == "image")
     url = getattr(b, "url", None)
-    return {"type": "image_url", "image_url": {"url": str(url)}} if url else document(b)
+    return media(str(url), image=True) if url else document(b)
 
 
 def _chat(m: Any, max_file_bytes: int) -> dict[str, Any]:

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -36,14 +37,7 @@ type logBuf struct {
 func (l *logBuf) logf(format string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.b.WriteString(strings.TrimSpace(format))
-	for _, a := range args {
-		l.b.WriteString(" ")
-		if s, ok := a.(string); ok {
-			l.b.WriteString(s)
-		}
-	}
-	l.b.WriteString("\n")
+	fmt.Fprintf(&l.b, strings.TrimSpace(format)+"\n", args...)
 }
 
 func (l *logBuf) String() string {

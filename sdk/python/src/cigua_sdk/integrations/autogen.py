@@ -84,8 +84,8 @@ import inspect
 from typing import Any, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import (CHAT, Attr, arguments, as_text, converted, denied, document, message, no_verdict, reason, redact,
-                    safe_output, slot, subclassed)
+from ._scan import (CHAT, Attr, arguments, as_text, converted, denied, document, media, message, no_verdict, reason,
+                    redact, safe_output, slot, subclassed)
 
 
 def _request(client: CiguaScan, messages: list[Any]) -> None:
@@ -214,7 +214,7 @@ def _part(content: list[Any], i: int) -> Any:
     if isinstance(x, str):
         return {"type": "text", "text": slot(content, i)}
     uri = getattr(x, "data_uri", None)
-    return {"type": "image_url", "image_url": {"url": uri}} if isinstance(uri, str) else document(x)
+    return media(uri, image=True) if isinstance(uri, str) else document(x)
 
 
 def _llm_messages(messages: Any) -> dict[str, Any]:
@@ -279,14 +279,11 @@ def _ag2_parts(parts: list[Any]) -> list[Any]:
         if _is(p, "TextInput"):
             out.append({"type": "text", "text": slot(Attr(p), "content")})
         elif _is(p, "BinaryInput"):
-            uri = f"data:{p.media_type};base64,{base64.b64encode(p.data).decode()}"
-            out.append({"type": "image_url", "image_url": {"url": uri}} if _kind(p) == "image"
-                       else {"type": "file", "file": {"file_data": uri}})
+            out.append(media(f"data:{p.media_type};base64,{base64.b64encode(p.data).decode()}", _kind(p) == "image"))
         elif _is(p, "UrlInput"):  # a reference the guard never fetches
-            out.append({"type": "image_url", "image_url": {"url": p.url}} if _kind(p) == "image"
-                       else {"type": "file", "file": {"file_url": p.url}})
+            out.append(media(p.url, _kind(p) == "image", "file_url"))
         elif _is(p, "FileIdInput"):
-            out.append({"type": "file", "file": {"file_id": p.file_id}})
+            out.append(media(p.file_id, False, "file_id"))
         else:  # DataInput, or an input of a later release: its values as the JSON text a provider is sent
             out.append({"type": "text", "text": as_text(getattr(p, "data", document(p)))})
     return out
