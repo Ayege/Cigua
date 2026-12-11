@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	filterv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -743,4 +746,64 @@ func TestBodylessCredentialRoute(t *testing.T) {
 			t.Fatalf("calls %d set %v remove %v", b.Calls, set, rm)
 		}
 	})
+}
+
+// TestServerOptionsTakeAWholeBufferedBody: in BUFFERED mode Envoy sends a
+// whole body in one message. A body the engine inspects (a request up to
+// MaxRequest, a reply up to MaxReply) must reach it, not be refused by
+// gRPC's 4 MiB default with RESOURCE_EXHAUSTED, which Envoy turns into a
+// 500 before the guard sees the body (B434).
+func TestServerOptionsTakeAWholeBufferedBody(t *testing.T) {
+	s, _ := newServer(t)
+	s.Engine.Decode = guard.DecodeLimits{MaxRequestBytes: 6 << 20} // the reply limit stays 8 MiB
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs := grpc.NewServer(ServerOptions(s.Engine)...)
+	extprocv3.RegisterExternalProcessorServer(gs, s)
+	go func() { _ = gs.Serve(lis) }()
+	t.Cleanup(gs.Stop)
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(grpc.MaxCallSendMsgSize(16<<20)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	chat := func(n int) string { return `{"messages":[{"role":"user","content":"` + strings.Repeat("a", n) + `"}]}` }
+	reply := func(n int) string {
+		return `{"choices":[{"message":{"role":"assistant","content":"` + strings.Repeat("b", n) + `"}}]}`
+	}
+	for _, tc := range []struct {
+		name string
+		in   []*extprocv3.ProcessingRequest
+	}{
+		{"a request at the request limit", []*extprocv3.ProcessingRequest{
+			reqHeaders(":path", chatPath), reqBody(chat(int(s.Engine.MaxRequest()) - 64))}},
+		{"a reply at the reply limit", []*extprocv3.ProcessingRequest{
+			reqHeaders(":path", chatPath), reqBody(chat(8)), respHeaders(":status", "200"),
+			respBody(reply(int(s.Engine.MaxReply()) - 128))}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			st, err := extprocv3.NewExternalProcessorClient(conn).Process(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, r := range tc.in {
+				if err := st.Send(r); err != nil {
+					t.Fatalf("send %d: %v", i, err)
+				}
+				resp, err := st.Recv()
+				if err != nil {
+					t.Fatalf("message %d (%d bytes) refused: %v", i, len(r.String()), err)
+				}
+				if resp.GetImmediateResponse() != nil {
+					t.Fatalf("message %d blocked: %v", i, resp.GetImmediateResponse())
+				}
+			}
+		})
+	}
 }

@@ -12,12 +12,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE' '-----END PUBLIC KEY-----' >"$tmp/key.pub"
 
-# helm template does not render NOTES.txt: a copy of the chart renders it
-# through a define.
-cp -R "$C" "$tmp/c"
-{ echo '{{- define "cigua.notesTest" -}}'; cat "$C/templates/NOTES.txt"; echo '{{- end }}'; } >"$tmp/c/templates/_notes_test.tpl"
-echo 'notes: {{ include "cigua.notesTest" . | toJson }}' >"$tmp/c/templates/notes-test.yaml"
-notes() { helm template t "$tmp/c" -n cigua-system --show-only templates/notes-test.yaml "$@"; }
+NS=cigua-system
+notes_chart "$tmp"
 
 render() { helm template t "$C" -n cigua-system "$@" 2>&1; }
 

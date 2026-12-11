@@ -1,6 +1,7 @@
 # Standalone Envoy with the Cigua guard as ext_proc (network intercept).
 # Used by hack/e2e/phase4-guard.sh and hack/e2e/gateway-inputs.sh; mirrors
-# what deploy/gateway/ sets up on Envoy Gateway. Needs Envoy 1.33.0 or later
+# what deploy/gateway/ sets up on Envoy Gateway. Needs Envoy 1.36.0 or later
+# for request_body_buffer_limit (not in the 1.35.0 API) and 1.33.0 or later
 # for xds.virtual_host_name (changelog, 2025-01-14); tested with 1.40.2.
 #
 # The guard edge (ADR-0042, ADR-0043):
@@ -34,6 +35,16 @@ static_resources:
                   virtual_hosts:
                     - name: llm
                       domains: ["*"]
+                      # ext_proc in BUFFERED mode holds the whole body, and
+                      # Envoy refuses a request past this limit with 413
+                      # (a reply with 500) before the guard sees it. Keep it
+                      # at the guard's -max-request-bytes (chart
+                      # guard.maxRequestBytes, 32 MiB; hack/chart-request-limit-test.sh
+                      # checks it). It raises only the stream's body buffer
+                      # (both directions in Envoy 1.40.2), not the
+                      # per-connection buffers, whose 1 MiB default stays
+                      # (B434).
+                      request_body_buffer_limit: 33554432
                       routes:
                         # The route name is the GatewayPolicy targetRef; the
                         # cluster name is the server AgentPolicy rules match.

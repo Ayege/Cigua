@@ -263,10 +263,12 @@ install_guard() { # extra helm args
 # - q2: the policy inputs come the old way: no attributes, no
 #   ClientTrafficPolicy, and an HTTPRoute RequestHeaderModifier that sets
 #   x-cigua-route and x-cigua-agent.
+# Envoy Gateway v1.9.x has no requestBuffer.mode (new in v1.10.0): there the
+# BackendTrafficPolicy keeps the limit and buffers requests whole.
 shipped() {
-  python3 -I - "$1" deploy/gateway/envoy-gateway/gateway.yaml <<'PY'
+  python3 -I - "$1" deploy/gateway/envoy-gateway/gateway.yaml "$EG_VERSION" <<'PY'
 import sys
-mode, path = sys.argv[1], sys.argv[2]
+mode, path, version = sys.argv[1], sys.argv[2], sys.argv[3]
 docs = [d for d in open(path).read().split("\n---\n")]
 out = []
 for d in docs:
@@ -286,6 +288,8 @@ for d in docs:
             continue
         d = d.replace("remove: [x-cigua-route, x-cigua-peer, x-cigua-agent]",
                       "remove: [x-cigua-route, x-cigua-peer]\n      set: [{name: x-cigua-agent, value: spiffe://cluster.local/ns/support/sa/bot}]")
+    if kind == "BackendTrafficPolicy" and version.startswith("v1.9."):
+        d = d.replace("    mode: LimitOnly\n", "")
     if kind == "EnvoyExtensionPolicy" and mode == "q2":
         d = d.replace("request: {body: Buffered, attributes: [xds.route_name]}", "request: {body: Buffered}")
     out.append(d)
