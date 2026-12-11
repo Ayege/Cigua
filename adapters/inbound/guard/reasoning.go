@@ -137,7 +137,7 @@ func reasoningAction(prof domain.Profile) (domain.Action, bool) {
 		return domain.ActionFlag, true
 	case !r.Enabled:
 		return domain.ActionAllow, false
-	case r.Action == domain.ActionAllow || r.Action == domain.ActionFlag:
+	case r.Action.Passes():
 		return r.Action, true
 	}
 	return domain.ActionBlock, true

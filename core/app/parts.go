@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -32,13 +33,14 @@ const (
 // (PartialInspection) and record nothing: they read no more than the
 // joined body did.
 func (uc *InspectContent) InspectParts(ctx context.Context, p domain.Profile, c domain.Content, parts []string) (domain.Verdict, error) {
-	return uc.inspectRecorded(ctx, p, c, func(v domain.Verdict) domain.Verdict { return uc.localize(ctx, p, c, parts, v) })
+	return uc.inspectRecorded(ctx, p, c, parts)
 }
 
 // localize sets v.Parts as InspectParts says and notes it in v's reasons.
-// v is returned unchanged when no part can be singled out.
+// v is returned unchanged when no part can be singled out. c is labelled
+// (labelProvenance).
 func (uc *InspectContent) localize(ctx context.Context, p domain.Profile, c domain.Content, parts []string, v domain.Verdict) domain.Verdict {
-	if passes(v.Action) || len(parts) == 0 || len(parts) > MaxLocalizedParts {
+	if v.Action.Passes() || len(parts) == 0 || len(parts) > MaxLocalizedParts {
 		return v
 	}
 	ctx = PartialInspection(ctx)
@@ -53,9 +55,9 @@ func (uc *InspectContent) localize(ctx context.Context, p domain.Profile, c doma
 		}
 	}
 	if !ok || replaced == 0 {
-		return v // no part fails alone: the parts fail together
+		return v // an inspection failed, or no part fails alone: the parts fail together
 	}
-	if rest, err := uc.partial(ctx, p, c, strings.Join(out, PartSeparator)); err != nil || !passes(rest.Action) {
+	if rest, err := uc.partial(ctx, p, c, strings.Join(out, PartSeparator)); err != nil || !rest.Action.Passes() {
 		return v
 	}
 	v.Parts = out
@@ -65,31 +67,32 @@ func (uc *InspectContent) localize(ctx context.Context, p domain.Profile, c doma
 
 // partTexts inspects each part on its own, localizeConcurrency at a time,
 // and returns partText for each; ok is false when an inspection failed.
-func (uc *InspectContent) partTexts(ctx context.Context, p domain.Profile, c domain.Content, parts []string) (out []string, ok bool) {
-	out, ok = make([]string, len(parts)), true
-	var mu sync.Mutex
+// Each part's inspection fans out to the detectors as any inspection does.
+func (uc *InspectContent) partTexts(ctx context.Context, p domain.Profile, c domain.Content, parts []string) ([]string, bool) {
+	out := make([]string, len(parts))
+	var failed atomic.Bool
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, localizeConcurrency)
 	for i, part := range parts {
-		wg.Add(1)
 		sem <- struct{}{}
-		go func() {
-			defer func() { <-sem; wg.Done() }()
+		wg.Go(func() {
+			defer func() { <-sem }()
 			v, err := uc.partial(ctx, p, c, part)
-			mu.Lock()
-			defer mu.Unlock()
-			out[i], ok = partText(part, v), ok && err == nil
-		}()
+			if err != nil {
+				failed.Store(true)
+			}
+			out[i] = partText(part, v)
+		})
 	}
 	wg.Wait()
-	return out, ok
+	return out, !failed.Load()
 }
 
 // partText is what may be forwarded for part under its own verdict v: the
 // part when v passes, its redacted text, or a notice that it was withheld.
 func partText(part string, v domain.Verdict) string {
 	switch {
-	case passes(v.Action):
+	case v.Action.Passes():
 		return part
 	case v.Action == domain.ActionRedact:
 		return string(v.Redacted)
@@ -97,10 +100,10 @@ func partText(part string, v domain.Verdict) string {
 	return withheldNotice(v)
 }
 
-// partial inspects body in c's place without recording it.
+// partial inspects body in labelled c's place without recording it.
 func (uc *InspectContent) partial(ctx context.Context, p domain.Profile, c domain.Content, body string) (domain.Verdict, error) {
 	c.Body, c.Origins = []byte(body), nil
-	return uc.inspect(ctx, p, labelProvenance(c))
+	return uc.inspect(ctx, p, c)
 }
 
 // withheldNotice is the text a withheld part is replaced by: the detection
@@ -120,6 +123,3 @@ func withheldNotice(v domain.Verdict) string {
 	}
 	return "Blocked by Cigua security policy (" + text + "): tool output withheld"
 }
-
-// passes reports whether content under action a goes on unchanged.
-func passes(a domain.Action) bool { return a <= domain.ActionFlag }

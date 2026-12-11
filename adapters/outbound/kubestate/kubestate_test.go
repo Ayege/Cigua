@@ -663,11 +663,10 @@ func pendingApproval(id, hash string, created time.Time) domain.Approval {
 // creating it (B88).
 func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 	ctx := context.Background()
-	pending := pendingApproval
 	t.Run("over the cap", func(t *testing.T) {
-		other := pending("other", "h-other", now)
+		other := pendingApproval("other", "h-other", now)
 		st := racing(t, &other)
-		if _, err := st.Create(ctx, pending("mine", "h-mine", now), now, 1); !errors.Is(err, ports.ErrLimit) {
+		if _, err := st.Create(ctx, pendingApproval("mine", "h-mine", now), now, 1); !errors.Is(err, ports.ErrLimit) {
 			t.Fatalf("create = %v, want ErrLimit", err)
 		}
 		if left, _ := st.List(ctx, ""); len(left) != 1 || left[0].ID != "other" {
@@ -675,9 +674,9 @@ func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 		}
 	})
 	t.Run("the same call", func(t *testing.T) {
-		older := pending("older", "h", now.Add(-time.Minute))
+		older := pendingApproval("older", "h", now.Add(-time.Minute))
 		st := racing(t, &older)
-		got, err := st.Create(ctx, pending("mine", "h", now), now, 10)
+		got, err := st.Create(ctx, pendingApproval("mine", "h", now), now, 10)
 		if !errors.Is(err, ports.ErrExists) || got.ID != "older" {
 			t.Fatalf("create = %+v %v, want the older approval with ErrExists", got, err)
 		}
@@ -686,9 +685,9 @@ func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 		}
 	})
 	t.Run("a newer request for the same call", func(t *testing.T) {
-		newer := pending("newer", "h", now.Add(time.Minute))
+		newer := pendingApproval("newer", "h", now.Add(time.Minute))
 		st := racing(t, &newer)
-		if got, err := st.Create(ctx, pending("mine", "h", now), now, 10); err != nil || got.ID == "newer" {
+		if got, err := st.Create(ctx, pendingApproval("mine", "h", now), now, 10); err != nil || got.ID == "newer" {
 			t.Fatalf("create = %+v %v, want mine kept (the newer request withdraws)", got, err)
 		}
 	})
@@ -712,8 +711,8 @@ func TestApprovalRequestNames(t *testing.T) {
 		{name: "first request", want: prefix + "0"},
 		{name: "after a finished request", stored: &used, want: prefix + "1"},
 		{name: "taken by a request that finished since the listing", racer: &used, want: prefix + "1"},
-		{name: "taken by an identical request", racer: ptr(pendingApproval(prefix+"0", "h", now)), want: prefix + "0", wantErr: ports.ErrExists},
-		{name: "taken by another call", racer: ptr(pendingApproval(prefix+"0", "h-other", now)), want: prefix + "1"},
+		{name: "taken by an identical request", racer: new(pendingApproval(prefix+"0", "h", now)), want: prefix + "0", wantErr: ports.ErrExists},
+		{name: "taken by another call", racer: new(pendingApproval(prefix+"0", "h-other", now)), want: prefix + "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := racing(t, tc.racer)
@@ -729,8 +728,6 @@ func TestApprovalRequestNames(t *testing.T) {
 		})
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // A refused request withdraws its ToolApproval also when its context ended
 // before the second check: the client left, and the cap must not keep the

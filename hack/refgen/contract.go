@@ -78,10 +78,11 @@ func renderContract(root string, set *descriptorpb.FileDescriptorSet) ([]byte, e
 		}
 		for _, d := range docs[i].types() {
 			h := strings.TrimPrefix(string(d.FullName()), string(fd.Package())+".")
-			if other, ok := anchors[anchor(h)]; ok {
-				return nil, fmt.Errorf("%s and %s would share the heading anchor #%s", other, d.FullName(), anchor(h))
+			a := slug(h)
+			if other, ok := anchors[a]; ok {
+				return nil, fmt.Errorf("%s and %s would share the heading anchor #%s", other, d.FullName(), a)
 			}
-			anchors[anchor(h)] = d.FullName()
+			anchors[a] = d.FullName()
 			r.heads[d.FullName()] = h
 		}
 	}
@@ -180,12 +181,6 @@ type contract struct {
 	// heads holds the heading of every documented type: its name within its
 	// package (Outer.Inner when nested).
 	heads map[protoreflect.FullName]string
-}
-
-// anchor is the heading anchor GitHub and the site's toc extension both make
-// for a heading of identifier characters and dots: lower case, no dots.
-func anchor(heading string) string {
-	return strings.ToLower(strings.ReplaceAll(heading, ".", ""))
 }
 
 func (r *contract) file(d fileDoc) error {
@@ -348,7 +343,7 @@ func (r *contract) kind(f protoreflect.FieldDescriptor) string {
 // other (a well-known type, say) in full.
 func (r *contract) typeRef(full protoreflect.FullName) string {
 	if h, ok := r.heads[full]; ok {
-		return fmt.Sprintf("[%s](#%s)", code(h), anchor(h))
+		return fmt.Sprintf("[%s](#%s)", code(h), slug(h))
 	}
 	return code(string(full))
 }

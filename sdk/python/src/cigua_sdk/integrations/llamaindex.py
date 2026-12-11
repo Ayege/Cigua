@@ -84,6 +84,7 @@ def _base64(data: bytes) -> str:
 
 
 def _refused(why: str) -> CiguaBlocked:
+    """CiguaBlocked for what cannot be inspected: it is never passed on unread."""
     return CiguaBlocked(Verdict(action="block", reasons=[why]))
 
 
@@ -243,7 +244,7 @@ class CiguaQueryEngine:
     def _answer(self, response: Any) -> Any:
         text = getattr(response, "response", None)
         if not isinstance(text, str):  # a streaming or structured response: nothing here can be inspected
-            raise CiguaBlocked(Verdict(action="block", reasons=["the response has no text to inspect"]))
+            raise _refused("the response has no text to inspect")
         if text.strip():
             response.response = self.client.check(text, RESPONSE)
         return response

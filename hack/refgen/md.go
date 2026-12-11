@@ -74,10 +74,13 @@ func link(path string) string {
 }
 
 // slug is the heading anchor GitHub and the site's toc extension both make
-// for a heading of lower-case words, digits and hyphens.
+// for a heading of words, digits, hyphens and dots (a command, a proto type
+// such as Outer.Inner): lower case, spaces as hyphens, dots dropped.
 func slug(heading string) string {
-	return strings.ReplaceAll(strings.ToLower(heading), " ", "-")
+	return slugger.Replace(strings.ToLower(heading))
 }
+
+var slugger = strings.NewReplacer(" ", "-", ".", "")
 
 // page starts a generated page: the generated-file marker, the title and
 // the paragraph that names its source.

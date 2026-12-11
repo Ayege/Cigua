@@ -68,6 +68,9 @@ func ParseAction(v string) (Action, error) {
 	return ActionBlock, fmt.Errorf("unknown action %q", v)
 }
 
+// Passes reports whether content under a goes on unchanged (allow or flag).
+func (a Action) Passes() bool { return a >= ActionAllow && a <= ActionFlag }
+
 // Stricter returns the more restrictive of two actions.
 func Stricter(a, b Action) Action {
 	if b > a {
