@@ -3,6 +3,7 @@ package k8s
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -45,11 +46,13 @@ type InventoryLoop struct {
 	Unpublished prometheus.Gauge
 	// Policies, when set, rates the policy objects in PolicyNamespaces (empty:
 	// Fallback) and the run publishes the findings with the posture
-	// findings (B308).
+	// findings (B308). A review that fails is reported by RunOnce after the
+	// reports are written with the last review's findings (B456).
 	Policies         PolicyReviewer
 	PolicyNamespaces []string
 
-	unpublished bool // the last run skipped a report, and that was logged
+	unpublished bool             // the last run skipped a report, and that was logged
+	review      []domain.Finding // the findings of the last policy review that ran
 }
 
 // UnpublishedFindings returns the gauge for InventoryLoop.Unpublished,
@@ -99,14 +102,20 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var reviewErr error
 	if l.Policies != nil {
-		pf, err := l.reviewPolicies(ctx)
-		if err != nil {
-			return err
+		// A failed review does not stop the posture reports (B456): the
+		// run publishes them with the last review's findings, so no
+		// weakness drops out of a report because the review could not
+		// run, and returns the error for the log.
+		if pf, err := l.reviewPolicies(ctx); err != nil {
+			reviewErr = fmt.Errorf("policy review: %w", err)
+		} else {
+			l.review = pf
 		}
-		fs = append(fs, pf...)
+		fs = append(fs, l.review...)
 	}
-	return l.writeReports(ctx, fs)
+	return errors.Join(l.writeReports(ctx, fs), reviewErr)
 }
 
 var (
