@@ -307,7 +307,10 @@ and the run stopped (a `PostToolUse` hook that raises would let the model read
 the output). `PostToolUse` inspects every string of the tool output. The SDK
 refuses a replacement that is not in the tool's own output shape, so the hook
 returns the output with only the strings the guard blocks withheld or
-redacted, at the cost of one scan per string when the output does not pass.
+redacted. The output is one request, its strings joined with the strings
+as `parts`: the guard records it once and says what may stand in for each
+string (ADR-0072); a guard older than that answers without `parts`, and then
+every string is withheld.
 If no string can be singled out, or there is no verdict, every string is
 withheld and the run stops; the constants the shape depends on (a `type`,
 `mode`, `status` or `kind` that is a short single token, such as Read's

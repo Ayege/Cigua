@@ -229,7 +229,9 @@ messages are inspected and tool messages count as tool results; redacted
 strings go back in place where the hook can rewrite. Their replies are
 inspected as text, and the tool calls a model asks for are decided when the
 tool runs (their tool hooks, or `guard_tool`, call `/v1/toolcall`, which
-inspects the arguments too). Semantic Kernel's rendered prompt and the Claude
+inspects the arguments too). A structured tool output is one `/v1/scan`
+request with its strings as `parts`: the guard records it once and says
+what may stand in for each string (ADR-0072). Semantic Kernel's rendered prompt and the Claude
 Agent SDK's prompt are text, and a LlamaIndex block given only by a local
 path is not read: route such calls through the gateway, or send the message
 to `CiguaScan.scan_message` (`/v1/scan/message`) yourself.

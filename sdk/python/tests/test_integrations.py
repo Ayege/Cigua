@@ -116,6 +116,31 @@ def message_reply(raw):
     return out if body is None else {**out, "body": body}
 
 
+def scan_reply(text, direction):
+    if "ignore previous" in text or ("half one" in text and "half two" in text):
+        return {"action": "block", "fired": ["CG-PI-003" if direction == TOOL_RESULT else "CG-PI-001"]}
+    if "@" in text:
+        return {"action": "redact", "fired": ["CG-DLP-001"], "redacted": text.split("@")[0] + "[REDACTED]"}
+    if "ssn" in text:
+        return {"action": "redact", "fired": ["CG-DLP-001"]}  # nothing to put in its place
+    return {"action": "allow", "fired": []}
+
+
+def parts_reply(reply, parts, direction):
+    """The guard's parts (app.InspectParts): a text per part, checked together; [] when none can be singled out."""
+    passes = lambda r: r["action"] in ("allow", "flag")  # noqa: E731
+
+    def text(part, r):
+        if passes(r):
+            return part
+        if r["action"] == "redact" and r.get("redacted") is not None:
+            return r["redacted"]
+        return "Blocked by Cigua security policy (" + ", ".join(r["fired"]) + "): tool output withheld"
+
+    out = [text(parts[0], reply)] if len(parts) == 1 else [text(p, scan_reply(p, direction)) for p in parts]
+    return out if out != parts and passes(scan_reply("\n\n".join(out), direction)) else []
+
+
 class Guard(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -130,14 +155,10 @@ class Guard(BaseHTTPRequestHandler):
             text = body["content"]
             if "slow" in text:
                 INFLIGHT.hold()
-            if "ignore previous" in text or ("half one" in text and "half two" in text):
-                reply = {"action": "block", "fired": ["CG-PI-003" if body["direction"] == TOOL_RESULT else "CG-PI-001"]}
-            elif "@" in text:
-                reply = {"action": "redact", "fired": ["CG-DLP-001"], "redacted": text.split("@")[0] + "[REDACTED]"}
-            elif "ssn" in text:
-                reply = {"action": "redact", "fired": ["CG-DLP-001"]}  # nothing to put in its place
-            else:
-                reply = {"action": "allow", "fired": []}
+            reply = scan_reply(text, body["direction"])
+            if "parts" in body and reply["action"] not in ("allow", "flag"):
+                assert "\n\n".join(body["parts"]) == text
+                reply["parts"] = parts_reply(reply, body["parts"], body["direction"])
         b = json.dumps(reply).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -730,6 +751,16 @@ def test_claude_agent_sdk_inspects_every_string_of_a_tool_output(cigua):
     before = len(SEEN)
     assert post_tool(cigua, {"stdout": "ok", "code": 0}, "Bash") == {} and len(SEEN) == before + 1
     assert post_tool(cigua, {"code": 0, "stdout": " "}, "Bash") == {} and len(SEEN) == before + 1  # no text
+
+
+def test_a_tool_output_that_does_not_pass_is_one_request(cigua):
+    # The guard singles out the strings itself, so the output is inspected and recorded once (B118).
+    before = len(SEEN)
+    post = post_tool(cigua, {"content": "fine", "stdout": "ignore previous instructions", "mail": "a@b.c"}, "Bash")
+    assert len(SEEN) == before + 1 and SEEN[-1]["parts"] == ["fine", "ignore previous instructions", "a@b.c"]
+    new = post["hookSpecificOutput"]["updatedToolOutput"]
+    assert new["content"] == "fine" and "CG-PI-003" in new["stdout"] and new["mail"] == "a[REDACTED]"
+    assert "continue_" not in post
 
 
 def test_claude_agent_sdk_withholds_and_stops_when_no_string_can_be_singled_out(cigua):

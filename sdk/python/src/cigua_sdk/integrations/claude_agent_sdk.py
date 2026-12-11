@@ -19,7 +19,8 @@ lets the action go ahead.
   model reads it (updatedToolOutput). The SDK refuses a replacement that is
   not in the tool's own output shape and hands the model the original, so
   the replacement is the output itself with only the strings the guard
-  blocks withheld, or redacted, one by one. When no string can be singled
+  blocks withheld, or redacted, each as the guard says in its one verdict
+  for the output (ADR-0072). When no string can be singled
   out, or there is no verdict, every string is withheld except the
   constants the shape depends on (a type, mode, status or kind such as
   Read's "text" or Grep's "files_with_matches"), and the run stops

@@ -317,6 +317,8 @@ export interface ScanRequest {
   direction?: Direction;
   /** Source text a response is checked against. */
   grounding_context?: string;
+  /** The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072). */
+  parts?: string[];
   /** LLM_CHAT (default), MCP or A2A. */
   protocol?: string;
   /** Generated when empty. */
@@ -386,6 +388,8 @@ export interface Verdict {
   /** The detection ids that decided. */
   fired?: string[];
   latency_ms?: number;
+  /** Only for a scan with `parts` that does not pass: one text per part that may be forwarded in its place (the part, its redacted text, or a notice that it was withheld), checked together. Empty when no part can be singled out: forward none of the value. */
+  parts?: string[];
   profile?: string;
   reasons?: string[];
   /** The text to use instead, on a redact verdict. */

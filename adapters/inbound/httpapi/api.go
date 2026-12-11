@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -232,11 +233,18 @@ type scanReq struct {
 	Attributes map[string]string `json:"attributes"`
 	Route      string            `json:"route"`
 	RequestID  string            `json:"request_id"`
+	// Parts are the strings of one structured value, content joined
+	// (app.InspectParts, ADR-0072).
+	Parts []string `json:"parts"`
 }
 
 func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	var in scanReq
 	if !readJSON(w, json.NewDecoder(r.Body), &in) {
+		return
+	}
+	if in.Parts != nil && strings.Join(in.Parts, app.PartSeparator) != in.Content {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "content must be the parts joined by two newlines"})
 		return
 	}
 	if in.Direction == "" {
@@ -292,12 +300,16 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	v, err := a.Engine.Scan(r.Context(), in.Route, prof, domain.Content{
 		RequestID: in.RequestID, Direction: dir, Protocol: domain.Protocol(in.Protocol),
 		Body: []byte(in.Content), Grounding: []byte(in.Grounding), Attributes: attrs,
-	})
+	}, in.Parts)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, verdictJSON(v, time.Since(start)))
+	out := verdictJSON(v, time.Since(start))
+	if in.Parts != nil && v.Action > domain.ActionFlag {
+		out["parts"] = nonNil(v.Parts) // [] says no part could be singled out
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 type messageReq struct {

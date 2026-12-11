@@ -73,12 +73,12 @@ def cigua_tool_input_guardrail(client: CiguaScan, server: str = "") -> Any:
 
 
 def cigua_tool_output_guardrail(client: CiguaScan, max_concurrency: int = 8) -> Any:
-    """A tool output guardrail; max_concurrency bounds the scans of an output's strings."""
+    """A tool output guardrail. An output is one request to the guard (B118): max_concurrency is accepted, not used."""
     from agents import ToolGuardrailFunctionOutput, tool_output_guardrail
 
     @tool_output_guardrail(name="cigua")
     async def cigua_tool_output(data: Any) -> Any:
-        new = await asyncio.to_thread(safe_output, client, data.output, max_concurrency)
+        new = await asyncio.to_thread(safe_output, client, data.output)
         if new is data.output:
             return ToolGuardrailFunctionOutput.allow()
         # The replacement is the text the model reads in place of the output.

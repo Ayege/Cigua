@@ -73,7 +73,7 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
         if texts is not None:
             await asyncio.to_thread(redact, client, texts, RESPONSE, max_concurrency)
         else:
-            new = await asyncio.to_thread(safe_output, client, result.value, max_concurrency)
+            new = await asyncio.to_thread(safe_output, client, result.value)
             if new is not result.value:
                 result.value = new
 
@@ -96,7 +96,7 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
             _auto.reset(token)
         result = context.function_result
         if result is not None and result.value is not None:
-            new = await asyncio.to_thread(safe_output, client, result.value, max_concurrency)
+            new = await asyncio.to_thread(safe_output, client, result.value)
             if new is not result.value:
                 result.value = new
 

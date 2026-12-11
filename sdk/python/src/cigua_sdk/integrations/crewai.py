@@ -48,6 +48,9 @@ _FAILED = "Blocked: the Cigua hook failed"
 
 
 def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:
+    """The hooks by CrewAI hook name. A tool output is one request to the guard (B118), so max_concurrency is
+    still accepted but no longer used."""
+
     def before_llm_call(context: Any) -> bool | None:
         messages = getattr(context, "messages", None)
         if not messages:
@@ -83,7 +86,7 @@ def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -
         if text is None:
             return None
         try:
-            new = safe_output(client, text, max_concurrency)
+            new = safe_output(client, text)
         except Exception:
             return _FAILED
         return None if new is text else new if isinstance(new, str) else str(new)

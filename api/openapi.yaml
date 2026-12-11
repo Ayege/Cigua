@@ -1039,6 +1039,15 @@ components:
         request_id:
           description: Generated when empty.
           type: string
+        parts:
+          description: |
+            The strings of one structured value, such as a tool output, in
+            order; `content` must be them joined by two newlines (400
+            otherwise). The joined content is inspected and recorded once.
+            When it does not pass, the verdict's `parts` says what may be
+            forwarded in place of each (ADR-0072).
+          type: array
+          items: {type: string}
 
     MessageRequest:
       type: object
@@ -1181,6 +1190,14 @@ components:
           description: Detector quality by detection id.
           type: object
           additionalProperties: {$ref: "#/components/schemas/DetectorQuality"}
+        parts:
+          description: |
+            Only for a scan with `parts` that does not pass: one text per part
+            that may be forwarded in its place (the part, its redacted text,
+            or a notice that it was withheld), checked together. Empty when
+            no part can be singled out: forward none of the value.
+          type: array
+          items: {type: string}
 
     MessageOutcome:
       description: The decision for a whole message. A reply without a known `action` is not a verdict.

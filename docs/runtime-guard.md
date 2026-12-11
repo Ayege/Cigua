@@ -492,6 +492,14 @@ Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).
 
+`POST /v1/scan` with `parts` (the strings of one structured value, such as a
+tool output, with `content` them joined by two newlines) inspects and
+records the joined value once. When it does not pass, each part is inspected
+on its own without a record, and the verdict's `parts` holds what may stand
+in for each, the part, its redacted text or a withheld notice, checked
+together; `[]` when no part can be singled out. At most 256 parts are
+singled out (ADR-0072, B118).
+
 The local guard reports its decision in the `X-Cigua-Action` reply header:
 the stricter of the request and response actions, so a request that was
 flagged (a detector that failed open, an unresolved part) still reads `flag`

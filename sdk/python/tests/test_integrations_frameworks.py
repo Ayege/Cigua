@@ -414,7 +414,7 @@ def test_semantic_kernel_auto_function_filter(cigua, refused):
     assert value == {"mail": "a[REDACTED]", "n": 1} and ran == ["lookup"]
     calls = SEEN[before:]
     assert calls[0]["_path"] == "/v1/toolcall" and calls[0]["server"] == "crm" and calls[0]["arguments"] == {"who": "a"}
-    assert len(calls) == 3  # the result is inspected once (and once more redacted), not by both filters
+    assert len(calls) == 2  # the result is inspected once, in one request (B118), not by both filters
     assert sk_auto(cigua, "lookup", MAIL, with_function_filter=False)[0] == REDACTED
     value, ran = sk_auto(cigua, "delete_users", "done")  # next is not awaited: the function does not run
     assert "Blocked by Cigua" in value and ran == []
