@@ -100,7 +100,8 @@ types: `webhook`, `slack`, `pagerduty`, `cloudevents`, and since ADR-0037:
 
 Alerts carry the rule, counts, the query, the dedup key and a link, never
 prompt or tool content (T170). A rule fires once per cooldown, so a ticket
-channel opens at most one ticket per rule per cooldown.
+channel opens at most one ticket per rule per cooldown. To add a channel
+type, follow [Add an alert channel](guides/20-add-an-alert-channel.md).
 
 Each channel is delivered on its own. One notification, retries included,
 is bounded to 15 s, and redirects are not followed. A channel that fails is

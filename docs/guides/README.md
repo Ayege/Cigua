@@ -10,7 +10,7 @@ after it stand alone, so you can jump to the one you need:
 - **You build agents or MCP tools:** guides 4, 9 and 13.
 - **You own CI or the supply chain:** guides 2, 6, 9 and 11.
 - **You run a platform or security team:** guides 6, 7, 8 and 12.
-- **You want to contribute:** guide 10, then the developer how-tos, guides 14 to 19.
+- **You want to contribute:** guide 10, then the developer how-tos, guides 14 to 20.
 
 | # | Guide | You will | Time |
 |---|---|---|---|
@@ -33,6 +33,7 @@ after it stand alone, so you can jump to the one you need:
 | 17 | [Add an LLM provider](17-add-an-llm-provider.md) | Find the files, functions and tests to change for a new provider route, wire format or red-team target | 30 min |
 | 18 | [Cut a release](18-cut-a-release.md) | Bump the versions, rehearse the chart, tag, and verify the signed binaries, images, chart and SDK as users do | 1 hour |
 | 19 | [Write an ADR](19-write-an-adr.md) | Decide whether a change needs an ADR, then number, write, index, check and amend one | 15 min |
+| 20 | [Add an alert channel](20-add-an-alert-channel.md) | Add a Discord channel test first, then watch a running store deliver an alert to a stand-in for Discord | 30 min |
 
 ## Before you start
 
@@ -51,13 +52,13 @@ Every guide runs locally. You need:
   (cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
   ```
 
-  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 19; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
+  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 20; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
   - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4, 7, 12 and 13);
   - `mockllm` and `mockmcp`, small stand-ins for an LLM API and an MCP
     server, so you need no API keys (guides 3, 4, 5, 9, 10 and 14);
   - `coraza-detector`, the OWASP Coraza + Core Rule Set detector plugin
     (guide 3).
-- `jq` for guides 3, 4, 9, 11, 12, 13 and 14, and [`uv`](https://docs.astral.sh/uv/) for guide 10.
+- `jq` for guides 3, 4, 9, 11, 12, 13, 14 and 20, and [`uv`](https://docs.astral.sh/uv/) for guide 10.
 - For guide 18 (a release): maintainer rights, `helm` and `cosign`. Its
   test runs only the local steps: the chart rehearsal and the facts it cites.
 
