@@ -139,6 +139,13 @@ const (
 	HandleConversation = "conversation" // a Conversations API id
 )
 
+// AttrReportFloor is the score at or above which a detector reports a
+// detection even below its firing threshold (B27). The guard sets it to the
+// session floor of a profile that turns sessions on, so escalation
+// (CG-MT-001) sees the rising sub-threshold scores it counts; it drops a
+// caller's value. A detector may only lower its own floor to it.
+const AttrReportFloor = "report_floor"
+
 // ProviderConversation is the conversation id (AttrConversation) of a
 // conversation the provider holds: a hash of the kind of handle, the
 // caller's identity and the provider's id, so another identity naming the

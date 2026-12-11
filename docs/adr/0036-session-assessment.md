@@ -86,9 +86,10 @@ step up on them.
 
 `spec.session` in `SecurityProfile` turns it on and overrides the
 defaults. Without it, nothing is recorded or emitted. Escalation needs
-detectors to report scores below their firing threshold: for ml-detectors,
-set `CIGUA_REPORT_FLOOR` at or below `floor`. Probing and slow
-exfiltration work with the default report floor.
+detectors to report scores below their firing threshold: since the
+amendment of 2026-12-10 (B27) the profile sends its `floor` to the
+detectors as `report_floor`, and ml-detectors reports down to it. Probing
+and slow exfiltration work with the default report floor.
 
 ## Consequences
 
@@ -232,3 +233,38 @@ without `--state=kubernetes` the quarantine holds on the replica that ran
 the playbook only, as a Scan API quarantine does; the Rego trigger and the
 other actions of the expansion plan (revoke a skill, block a session,
 red-team replay, secret rotation with approval) are not built.
+
+### 2026-12-10: the report floor follows the profile (B27)
+
+Escalation counts turns that score at or above the session `floor`
+(default 0.2), but ml-detectors reports injection scores only at or above
+`CIGUA_REPORT_FLOOR` (default 0.5), so `CG-MT-001` saw nothing from it
+unless an operator lowered a plugin-wide setting. Lowering that default
+for every deployment was rejected: it changes nothing for profiles without
+sessions except cost. Instead the floor follows the profile:
+
+1. **The guard sends it.** For a profile that turns sessions on, every
+   detector request carries `report_floor` set to the effective `floor`
+   (`withProfileAttributes`, `app.AttrReportFloor`); for any other profile
+   none. A caller's own `report_floor` (Scan API attributes) is dropped,
+   as `allowed_render_domains` is.
+2. **The plugin only lowers.** ml-detectors reports at
+   `min(CIGUA_REPORT_FLOOR, report_floor)` (`report_floor()`); a value
+   that is not a number in [0, 1] is ignored. Lowering cannot make content
+   pass: the profile's rule threshold still decides what fires, and
+   sub-threshold detections reach only the Rego input and the session
+   features (decision events, findings and `cigua_detections_total` hold
+   fired ids only).
+3. **Translation follows what is reported.** With `CIGUA_TRANSLATE=1` in
+   flagged mode, text is translated when its original reading would be
+   reported, now at the lowered floor. The classifiers over-flag benign
+   non-English text (ADR-0032); an untranslated 0.3 would count as a
+   suspicious turn and could feed a false `CG-MT-001`.
+
+Cost, by construction: no extra model call (every classifier already runs
+on every prompt), at most one more detection per message, and on session
+profiles with translation on, a translation (about 0.7 s on CPU) for each
+non-English prompt that scores between `floor` and 0.5. Not measured: that
+latency on real traffic and the false-positive rate of `CG-MT-001` with the
+real models on a benign multi-turn suite; both need the ml-detectors
+models.

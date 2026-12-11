@@ -84,6 +84,11 @@ until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi 
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.
+A request may lower it with the `report_floor` attribute, which the guard
+sets to `session.floor` (default 0.2) for a profile that turns sessions on,
+so escalation (`CG-MT-001`) sees sub-threshold scores (B27); the attribute
+never raises the floor, and a value that is not a number in [0, 1] is
+ignored.
 `CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) before the injection classifiers score them. It cuts false

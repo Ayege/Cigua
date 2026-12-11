@@ -119,7 +119,8 @@ VERSION = "0.4.0" if PI3_MODEL else "0.3.0"
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
-# published behavior.
+# published behavior. A request may lower it with the report_floor
+# attribute (report_floor()).
 REPORT_FLOOR = float(os.environ.get("CIGUA_REPORT_FLOOR", "0.5"))
 # Labels that mean "attack" across the PI models we ship (SAFE/INJECTION,
 # BENIGN/UNHARMFUL/JAILBREAK).
@@ -161,7 +162,7 @@ TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", "2000"))
 TRANSLATE_MAX_TOKENS = 256
 TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", "0.5"))
 # flagged (default): translate only text whose original reading would be
-# reported (score >= CIGUA_REPORT_FLOOR), so translation only clears suspected
+# reported (score >= report_floor()), so translation only clears suspected
 # false positives and quiet non-English traffic pays no translation latency.
 # always: translate every eligible text (also catches attacks only the
 # translation shows, at about 0.7 s per non-English message on CPU).
@@ -169,6 +170,24 @@ TRANSLATE_WHEN = os.environ.get("CIGUA_TRANSLATE_WHEN", "flagged")
 if TRANSLATE_WHEN not in ("flagged", "always"):
     raise SystemExit(f"CIGUA_TRANSLATE_WHEN must be flagged or always, got {TRANSLATE_WHEN!r}")
 SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
+
+
+def report_floor(attributes) -> float:
+    """The floor this request's injection scores are reported at.
+
+    CIGUA_REPORT_FLOOR, or the guard's report_floor attribute when it is
+    lower: the session floor of a profile that turns sessions on, so
+    escalation (CG-MT-001) sees the sub-threshold scores it counts (B27). The
+    attribute only lowers the floor; a value that is not a number in [0, 1]
+    is ignored.
+    """
+    try:
+        v = float(attributes.get("report_floor", ""))
+    except ValueError:
+        return REPORT_FLOOR
+    if not 0 <= v <= 1:  # also NaN
+        return REPORT_FLOOR
+    return min(REPORT_FLOOR, v)
 
 
 class Uninspected(Exception):
@@ -608,9 +627,10 @@ class MLDetector(Detector):
             if not text:
                 return
         note = ""
+        floor = report_floor(req.attributes)
         always = self.translator is not None and TRANSLATE_WHEN == "always"
         score, which = (0.0, PI_MODEL) if always else self._pi_score(text)
-        if self.translator is not None and (always or score >= REPORT_FLOOR):
+        if self.translator is not None and (always or score >= floor):
             reading = self.translator.english(text)
             if reading is not None:
                 # Score the English translation instead of the original: the
@@ -618,7 +638,7 @@ class MLDetector(Detector):
                 (score, which), note = self._pi_score(reading[0]), f", translated from {reading[1]}"
             elif always:
                 score, which = self._pi_score(text)
-        if score < REPORT_FLOOR or score == 0:
+        if score < floor or score == 0:
             return
         if req.direction == "TOOL_RESULT":
             res.detections.append(Detection("CG-PI-003", score, [], "instructions embedded in tool/retrieved content"))
