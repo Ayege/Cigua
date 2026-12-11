@@ -31,7 +31,7 @@ type ReasoningItems struct {
 	keys      Keys
 	ttl       time.Duration
 	shards    int
-	maxPerKey int // what one record holds within the server's message size
+	perRecord int // the hashes one record holds within the server's message size
 	witness   *witness
 }
 
@@ -39,7 +39,7 @@ var _ ports.ReasoningItemStore = (*ReasoningItems)(nil)
 
 func newReasoningItems(b *bucketKV, keys Keys, ttl time.Duration, maxItems, maxPerKey, maxPerRecord int) *ReasoningItems {
 	return &ReasoningItems{b: b, keys: keys, ttl: ttl, shards: max(1, maxItems/max(maxPerKey, shardSize)),
-		maxPerKey: maxPerRecord, witness: newWitness(maxItems)}
+		perRecord: maxPerRecord, witness: newWitness(maxItems)}
 }
 
 func itemKey(k []byte, key domain.ReasoningKey) (string, [8]byte) {
@@ -65,7 +65,7 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 	ik, id := itemKey(k, key)
 	t, exp := now.UnixNano(), now.Add(ttl).UnixNano()
 	hs := keyed(k, hashes)
-	perKey := s.maxPerKey
+	perKey := s.perRecord
 	if lim.PerKey > 0 {
 		perKey = min(perKey, lim.PerKey)
 	}
@@ -100,21 +100,21 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 		if granted-base < cut {
 			cut, full = granted-base, ports.ErrCapacity
 		}
-		next, stopped := set.add(hs, exp, cut)
+		changed, stopped := set.add(hs, exp, cut)
 		var result error
 		if stopped {
 			result = full
 		}
-		if next.equal(set) {
+		if !changed {
 			return result
 		}
-		next.writes = set.writes + 1
-		conflict, err := s.b.put(ctx, ik, next.encode(), rev, ok)
+		set.writes++
+		conflict, err := s.b.put(ctx, ik, set.encode(), rev, ok)
 		if err != nil {
 			return err
 		}
 		if !conflict {
-			s.witness.wrote(ik, next.writes, next.expires(), t)
+			s.witness.wrote(ik, set.writes, set.expires(), t)
 			return result
 		}
 	}

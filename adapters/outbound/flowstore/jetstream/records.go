@@ -176,56 +176,64 @@ func (s *itemSet) sweep(now int64) {
 	s.items = slices.DeleteFunc(s.items, func(it item) bool { return it.expires <= now })
 }
 
+func cmpItem(it item, h [hashLen]byte) int { return cmpHash(it.hash, h) }
+
 // expiry returns h's expiry, when the set holds it.
 func (s itemSet) expiry(h [hashLen]byte) (int64, bool) {
-	i, ok := slices.BinarySearchFunc(s.items, h, func(it item, h [hashLen]byte) int { return cmpHash(it.hash, h) })
+	i, ok := slices.BinarySearchFunc(s.items, h, cmpItem)
 	if !ok {
 		return 0, false
 	}
 	return s.items[i].expires, true
 }
 
-func (s itemSet) equal(o itemSet) bool { return slices.Equal(s.items, o.items) }
-
 // fresh counts the distinct hashes of hs the set does not hold.
 func (s itemSet) fresh(hs [][hashLen]byte) int {
-	seen := make(map[[hashLen]byte]bool, len(hs))
+	var seen map[[hashLen]byte]bool // only for new hashes: a renewal needs none
 	for _, h := range hs {
 		if _, ok := s.expiry(h); !ok {
+			if seen == nil {
+				seen = make(map[[hashLen]byte]bool, len(hs))
+			}
 			seen[h] = true
 		}
 	}
 	return len(seen)
 }
 
-// add returns s with hs added in order, each live until exp: a hash s holds
-// is renewed, and new hashes are added up to cut of them. stopped reports a
+// add adds hs to s in order, each live until exp: a hash s holds is
+// renewed, and new hashes are added up to cut of them. stopped reports a
 // new hash past cut; it and every hash after it are left out, as in the
-// memory store.
-func (s itemSet) add(hs [][hashLen]byte, exp int64, cut int) (next itemSet, stopped bool) {
-	m := make(map[[hashLen]byte]int64, len(s.items)+min(len(hs), cut))
-	for _, it := range s.items {
-		m[it.hash] = it.expires
-	}
-	added := 0
+// memory store. changed reports whether s changed. A renewal, the request
+// path, updates the expiries in place.
+func (s *itemSet) add(hs [][hashLen]byte, exp int64, cut int) (changed, stopped bool) {
+	n := len(s.items) // s.items[:n] is sorted; new hashes are appended, then sorted in
+	var added map[[hashLen]byte]bool
 	for _, h := range hs {
-		if e, ok := m[h]; ok {
-			m[h] = max(e, exp)
+		if i, ok := slices.BinarySearchFunc(s.items[:n], h, cmpItem); ok {
+			if s.items[i].expires < exp {
+				s.items[i].expires, changed = exp, true
+			}
 			continue
 		}
-		if added == cut {
+		if added[h] {
+			continue
+		}
+		if len(added) == cut {
 			stopped = true
 			break
 		}
-		m[h] = exp
-		added++
+		if added == nil {
+			added = make(map[[hashLen]byte]bool, min(len(hs), cut))
+		}
+		added[h] = true
+		s.items = append(s.items, item{hash: h, expires: exp})
 	}
-	next = itemSet{writes: s.writes, items: make([]item, 0, len(m))}
-	for h, e := range m {
-		next.items = append(next.items, item{hash: h, expires: e})
+	if len(added) > 0 {
+		slices.SortFunc(s.items, func(a, b item) int { return cmpHash(a.hash, b.hash) })
+		changed = true
 	}
-	slices.SortFunc(next.items, func(a, b item) int { return cmpHash(a.hash, b.hash) })
-	return next, stopped
+	return changed, stopped
 }
 
 // tallies is a counted index: entry id (one reasoning key) to how many live
@@ -275,7 +283,7 @@ func (t tallies) encode() []byte {
 // id's record over-counts and never under-counts. It returns base plus the
 // hashes granted.
 func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want int, until, now int64, share int) (int, error) {
-	granted := want
+	var granted int
 	err := b.update(ctx, key, func(cur []byte, ok bool) ([]byte, error) {
 		t, err := decodeTallies(cur, ok)
 		if err != nil {

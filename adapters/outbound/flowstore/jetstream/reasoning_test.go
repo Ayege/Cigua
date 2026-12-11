@@ -172,3 +172,43 @@ func TestReasoningKeyRotation(t *testing.T) {
 		t.Fatal("their use must move the items to the current key")
 	}
 }
+
+// itemSet.add renews held hashes in place, adds new ones up to cut in
+// order (a repeated new hash counts once), stops at the first that does
+// not fit, and reports whether the set changed.
+func TestItemSetAdd(t *testing.T) {
+	hk := func(b byte) [hashLen]byte { return [hashLen]byte{b} }
+	held := func() itemSet {
+		// len == cap, so an added hash moves the items to a new array.
+		return itemSet{items: slices.Clip([]item{{hash: hk(2), expires: 10}, {hash: hk(4), expires: 10}})}
+	}
+	for _, c := range []struct {
+		name             string
+		hs               [][hashLen]byte
+		exp              int64
+		cut              int
+		want             []item
+		changed, stopped bool
+	}{
+		{"a renewal", [][hashLen]byte{hk(4)}, 20, 0,
+			[]item{{hk(2), 10}, {hk(4), 20}}, true, false},
+		{"a renewal to an earlier expiry", [][hashLen]byte{hk(4)}, 5, 0,
+			[]item{{hk(2), 10}, {hk(4), 10}}, false, false},
+		{"a new hash, then a renewal", [][hashLen]byte{hk(3), hk(4)}, 20, 1,
+			[]item{{hk(2), 10}, {hk(3), 20}, {hk(4), 20}}, true, false},
+		{"a repeated new hash counts once", [][hashLen]byte{hk(1), hk(1), hk(5)}, 20, 2,
+			[]item{{hk(1), 20}, {hk(2), 10}, {hk(4), 10}, {hk(5), 20}}, true, false},
+		{"past cut, nothing after the hash that does not fit", [][hashLen]byte{hk(1), hk(5), hk(2)}, 20, 1,
+			[]item{{hk(1), 20}, {hk(2), 10}, {hk(4), 10}}, true, true},
+		{"no room for the first hash", [][hashLen]byte{hk(1), hk(2)}, 20, 0,
+			[]item{{hk(2), 10}, {hk(4), 10}}, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := held()
+			changed, stopped := s.add(c.hs, c.exp, c.cut)
+			if !slices.Equal(s.items, c.want) || changed != c.changed || stopped != c.stopped {
+				t.Fatalf("add = %v, changed %v, stopped %v; want %v, %v, %v", s.items, changed, stopped, c.want, c.changed, c.stopped)
+			}
+		})
+	}
+}

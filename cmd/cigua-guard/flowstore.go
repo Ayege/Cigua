@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/flowstore/jetstream"
-	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
 // flowStoreOptions are the -flow-store flags, with the flow, plan, A2A
 // binding and reasoning item bounds the buckets are sized by. A2ATTL is zero
-// when A2A binding is off, ReasoningTTL when reasoning binding is.
+// when A2A binding is off, ReasoningTTL when reasoning binding is off.
 type flowStoreOptions struct {
 	Backend, URL, Bucket, CredsDir, KeysDir                             string
 	Replicas                                                            int
@@ -47,7 +46,7 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 		LabelTTL: wiring.FlowTTL, PlanTTL: o.PlanTTL, MaxBytes: o.MaxBytes,
 		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans,
 		A2ATTL: o.A2ATTL, MaxA2ABindings: o.MaxA2ABindings,
-		ReasoningTTL: o.ReasoningTTL, MaxReasoningItems: o.MaxReasoningItems, MaxReasoningPerKey: app.DefaultReasoningMaxPerKey}
+		ReasoningTTL: o.ReasoningTTL, MaxReasoningItems: o.MaxReasoningItems}
 	if o.CredsDir != "" {
 		cfg.CredsFile = existing(filepath.Join(o.CredsDir, "nats.creds"))
 		cfg.CAFile = existing(filepath.Join(o.CredsDir, "ca.crt"))
