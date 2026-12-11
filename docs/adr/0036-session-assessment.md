@@ -195,9 +195,13 @@ namespaces, same per-object checks, B194); `app.Playbooks` runs them.
    would need write access to quarantine state it does not have. A
    playbook never changes the verdict of the request that triggered it,
    and its actions run off the request path (`Playbooks.Wait` at
-   shutdown, before the quarantine drain). Only inspection verdicts
-   trigger playbooks; findings the guard reports itself (A2A binding,
-   reasoning binding, `CG-MT-003`) do not yet.
+   shutdown, before the quarantine drain). Inspection verdicts trigger
+   playbooks, and since 2026-12-11 (B502) so do the findings the guard
+   decides itself: those it reports (A2A binding, reasoning binding,
+   `CG-MT-003`, `CG-AG-001` from flow control and plans, `CG-AG-008`)
+   and tool call denials (`CG-AG-002`, `CG-AG-004`, `CG-AG-005`), through
+   `InspectContent.publishOwn`. A playbook still acts only on the ids it
+   lists. Test: `TestSelfReportedFindingsRunPlaybooks`.
 2. **Dry run by default.** Without `spec.enforce` a trigger is recorded as
    a `playbook_dry_run` decision saying what it would have done. The
    `playbook-runs` saved view shows runs, dry runs and limited triggers,

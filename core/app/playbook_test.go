@@ -312,6 +312,44 @@ func TestPlaybookTicketFailureKeepsTheQuarantine(t *testing.T) {
 	}
 }
 
+// B502: findings the guard decides itself reach the playbooks as a
+// detector's do: one it reports (A2A and reasoning binding, CG-MT-003,
+// CG-AG-001 flow, CG-AG-008) and a tool call denial (CG-AG-002).
+func TestSelfReportedFindingsRunPlaybooks(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-AG-002", Title: "Unauthorized tool call", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: domain.DetectionProviderHistory, Title: "Provider history", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+	})
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionBlock, Reasons: []string{"denied"}}
+	}}}
+	for name, c := range map[string]struct {
+		id     domain.DetectionID
+		decide func(insp *InspectContent)
+	}{
+		"a finding the guard reports": {domain.DetectionProviderHistory, func(insp *InspectContent) {
+			insp.Report(context.Background(), domain.DetectionProviderHistory, "history held at the provider",
+				domain.Content{RequestID: "r1", Direction: domain.DirectionPrompt, Attributes: map[string]string{AttrAgent: pbAgent}}, domain.ActionBlock)
+		}},
+		"a tool call denial": {"CG-AG-002", func(insp *InspectContent) {
+			uc := &DecideToolCall{Policy: pol, Inspect: insp}
+			if _, err := uc.Decide(context.Background(), domain.DefaultProfile(), domain.AgentPolicy{}, domain.ToolCall{Agent: pbAgent, Tool: "delete_all", Server: "s"}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newPlaybookRig(domain.Playbook{Name: "own", Detections: []domain.DetectionID{c.id},
+				Agents: []string{pbAgent}, Quarantine: time.Hour, Enforce: true}.WithDefaults())
+			c.decide(&InspectContent{Policy: pol, Catalog: cat, Clock: r.clk, IDs: &fakes.IDGen{}, Detectors: &fakes.Detectors{}, Playbooks: r.uc})
+			r.uc.Wait()
+			if q, ok := r.q.Get(pbAgent); !ok || q.By != "playbook own" {
+				t.Fatalf("the finding did not run the playbook: %+v %v", q, ok)
+			}
+		})
+	}
+}
+
 // Inspection verdicts reach the playbooks.
 func TestInspectRunsPlaybooks(t *testing.T) {
 	r := newPlaybookRig(domain.Playbook{Name: "pi", Detections: []domain.DetectionID{"CG-PI-001"},
