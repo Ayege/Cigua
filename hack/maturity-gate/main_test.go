@@ -120,11 +120,13 @@ func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The test root has ADR-0001 only, so ADR-0002 (a real ADR of this
+	// repository, which guide 19's reference check needs) has no file there.
 	write("docs/adr/0001-maturity-gate.md", "# ADR-0001\n")
 	write("allow.txt", "# header\n"+
 		"go google.golang.org/grpc A-adr # gRPC (Incubating), ADR-0001\n"+
 		"go github.com/nats-io/ A-adr # NATS (Incubating), approved\n"+
-		"go github.com/keycloak/ A-adr # Keycloak, ADR-0001 and ADR-0099\n"+
+		"go github.com/keycloak/ A-adr # Keycloak, ADR-0001 and ADR-0002\n"+
 		"go k8s.io/ A # Kubernetes, no ADR needed\n")
 	write("plugins/index.yaml", "plugins: []\n")
 	got, err := run(root, filepath.Join(root, "allow.txt"))
@@ -133,7 +135,7 @@ func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 	}
 	want := []string{
 		`allow.txt:3: A-adr entry github.com/nats-io/ names no ADR-NNNN in its note`,
-		`allow.txt:4: A-adr entry github.com/keycloak/ names ADR-0099, which has no file in docs/adr`,
+		`allow.txt:4: A-adr entry github.com/keycloak/ names ADR-0002, which has no file in docs/adr`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
