@@ -69,10 +69,10 @@ type sessionRecord struct {
 
 // Encoding (big endian, times in Unix nanoseconds, 0 for the zero time):
 // version, expires, writes, last, the counts of turns, blocks and exfil
-// times, then each turn (time, level, direction, encrypted hash) and the
-// times.
+// times and the length of the link, then each turn (time, level, direction,
+// encrypted hash), the times and the link (a conversation hash, B25).
 const (
-	sessionHeader = 1 + 8 + 8 + 8 + 3*2
+	sessionHeader = 1 + 8 + 8 + 8 + 4*2
 	turnLen       = 8 + 8 + 1 + 16
 )
 
@@ -92,15 +92,16 @@ func fromNanos(n int64) time.Time {
 
 func (r sessionRecord) encode(c cipher.Block) ([]byte, error) {
 	st := r.state
-	if len(st.Turns) > math.MaxUint16 || len(st.Blocks) > math.MaxUint16 || len(st.Exfil) > math.MaxUint16 {
+	counts := []int{len(st.Turns), len(st.Blocks), len(st.Exfil), len(st.Link)}
+	if slices.Max(counts) > math.MaxUint16 {
 		return nil, errors.New("flow store: session state too large")
 	}
-	b := make([]byte, 0, sessionHeader+turnLen*len(st.Turns)+8*(len(st.Blocks)+len(st.Exfil)))
+	b := make([]byte, 0, sessionHeader+turnLen*len(st.Turns)+8*(len(st.Blocks)+len(st.Exfil))+len(st.Link))
 	b = append(b, recordVersion)
 	b = binary.BigEndian.AppendUint64(b, uint64(r.expires)) // #nosec G115 -- Unix nanoseconds
 	b = binary.BigEndian.AppendUint64(b, r.writes)
 	b = binary.BigEndian.AppendUint64(b, uint64(nanos(st.Last))) // #nosec G115 -- Unix nanoseconds
-	for _, n := range []int{len(st.Turns), len(st.Blocks), len(st.Exfil)} {
+	for _, n := range counts {
 		b = binary.BigEndian.AppendUint16(b, uint16(n)) // #nosec G115 -- checked above
 	}
 	for _, t := range st.Turns {
@@ -120,7 +121,7 @@ func (r sessionRecord) encode(c cipher.Block) ([]byte, error) {
 			b = binary.BigEndian.AppendUint64(b, uint64(nanos(t))) // #nosec G115 -- Unix nanoseconds
 		}
 	}
-	return b, nil
+	return append(b, st.Link...), nil
 }
 
 func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
@@ -130,8 +131,9 @@ func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
 	u64 := func(p int) int64 { return int64(binary.BigEndian.Uint64(b[p:])) } // #nosec G115 -- written by encode
 	r := sessionRecord{expires: u64(1), writes: binary.BigEndian.Uint64(b[9:])}
 	r.state.Last = fromNanos(u64(17))
-	nt, nb, ne := int(binary.BigEndian.Uint16(b[25:])), int(binary.BigEndian.Uint16(b[27:])), int(binary.BigEndian.Uint16(b[29:]))
-	if len(b) != sessionHeader+turnLen*nt+8*(nb+ne) {
+	n := func(i int) int { return int(binary.BigEndian.Uint16(b[25+2*i:])) }
+	nt, nb, ne, nl := n(0), n(1), n(2), n(3)
+	if len(b) != sessionHeader+turnLen*nt+8*(nb+ne)+nl {
 		return sessionRecord{}, errBadRecord
 	}
 	dirs := domain.Directions()
@@ -154,6 +156,7 @@ func decodeSession(b []byte, c cipher.Block) (sessionRecord, error) {
 		return out
 	}
 	r.state.Blocks, r.state.Exfil = times(nb), times(ne)
+	r.state.Link = string(b[p:])
 	return r, nil
 }
 

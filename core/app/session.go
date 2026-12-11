@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -124,6 +125,76 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		t.facts.IdentityBlocks = len(st.Blocks)
 	}
 	return s.trips(c, t.facts, pol, pii), t, nil
+}
+
+// Provider-held conversations (B25). With the OpenAI Responses API a request
+// may name previous_response_id, or a Conversations API id, instead of
+// resending the history, so there is no history to fingerprint. The guard
+// keys such a conversation on the provider's handle instead, and links each
+// reply's id to the conversation it belongs to.
+
+// Kinds of provider handle (ProviderConversation).
+const (
+	HandleResponse     = "response"     // a reply a request continues (previous_response_id)
+	HandleConversation = "conversation" // a Conversations API id
+)
+
+// ProviderConversation is the conversation id (AttrConversation) of a
+// conversation the provider holds: a hash of the kind of handle, the
+// caller's identity and the provider's id, so another identity naming the
+// same id is another conversation.
+func ProviderConversation(kind, agent, id string) string {
+	h := sha256.New()
+	for _, part := range []string{"cigua-provider-conversation", kind, agent, id} {
+		h.Write([]byte(part))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// linkKey is the store key of a provider reply's link (SessionState.Link).
+func linkKey(agent, reply string) string { return "l\x00" + agent + "\x00" + reply }
+
+// ContinueConversation returns the conversation of a request that names the
+// provider's earlier reply prev: the conversation that reply was linked to,
+// or, for a reply the guard never saw, one rooted at it, so the conversation
+// is recognized from this turn on. Empty when the profile does not turn
+// sessions on. On a store error it returns the root with the error.
+func (s *AssessSession) ContinueConversation(ctx context.Context, p domain.Profile, agent, prev string) (string, error) {
+	if s == nil || !p.Session.Enabled || prev == "" {
+		return "", nil
+	}
+	root := ProviderConversation(HandleResponse, agent, prev)
+	st, err := s.Store.Update(ctx, linkKey(agent, prev), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
+		if st.Link == "" {
+			st.Link = root
+		}
+	})
+	if err != nil {
+		return root, s.storeErr(err)
+	}
+	return st.Link, nil
+}
+
+// LinkReply links the provider's reply id to conv, the conversation of the
+// request it answers, and returns the reply's conversation: conv, or, when
+// the request had none, one rooted at the reply, which ContinueConversation
+// derives without a link. A reply id keeps its first link.
+func (s *AssessSession) LinkReply(ctx context.Context, p domain.Profile, agent, reply, conv string) (string, error) {
+	switch {
+	case s == nil || !p.Session.Enabled || reply == "":
+		return conv, nil
+	case conv == "":
+		return ProviderConversation(HandleResponse, agent, reply), nil
+	}
+	if _, err := s.Store.Update(ctx, linkKey(agent, reply), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
+		if st.Link == "" {
+			st.Link = conv
+		}
+	}); err != nil {
+		return conv, s.storeErr(err)
+	}
+	return conv, nil
 }
 
 // trips returns the session detections for facts.

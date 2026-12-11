@@ -100,8 +100,9 @@ exfiltration work with the default report floor.
 - Detection rests on detector scores and simple counts, not a learned
   model. Thresholds are per profile; start with `action: flag` and read the
   decision log before blocking.
-- Not covered yet (backlog): stateful APIs where the provider keeps the
-  history (`previous_response_id`, threads), behavioral baselines (18.4),
+- Not covered yet (backlog): stateful APIs other than Responses where the
+  provider keeps the history (threads, agent sessions; Responses since the
+  amendment of 2026-12-10), behavioral baselines (18.4),
   incident correlation (18.5), response playbooks (18.6), forensic replay
   (18.7) and model abuse (18.8).
 
@@ -109,7 +110,8 @@ exfiltration work with the default report floor.
 
 - **Keep a window of earlier prompts and re-scan them joined.** Stores
   content in the guard (SEC-08) and adds detector calls. Rejected for chat
-  APIs, which resend the history anyway; reconsidered for stateful APIs.
+  APIs, which resend the history anyway; reconsidered for stateful APIs
+  and rejected there too (amendment of 2026-12-10).
 - **A learned sequence classifier.** No open, maintained model meets the
   Tier C bar today; detector scores already carry the signal.
 - **A Rego-only accumulator.** Rego cannot keep state between decisions.
@@ -126,3 +128,52 @@ store's `<bucket>-sessions` bucket, shared by every replica (ADR-0041
 amendment 2): a crescendo spread over replicas is assessed whole. Store
 errors still fail open; they are counted in
 `cigua_session_store_errors_total`.
+
+### 2026-12-10: conversations held at the provider (B25)
+
+With the Responses API a request may name `previous_response_id` or a
+Conversations API id (`conversation`) and send only the new turn. Before
+this amendment such a request had no session key (a single message gives no
+fingerprint), so none of the three signals ran, and a payload split across
+turns was never seen joined. Decided on security grounds:
+
+1. **Link the turns, not their text.** A `conversation` id keys the session
+   directly: `app.ProviderConversation`, a hash of the kind of handle, the
+   caller's identity and the id. For `previous_response_id`, the guard reads
+   each reply's `id` (whole, or from the stream event that carries the
+   response object) and links it in the session store to the session of the
+   request it answers (`AssessSession.LinkReply`; `SessionState.Link` holds
+   the conversation hash, never the reply id). A request that names the
+   reply continues that session (`ContinueConversation`). A chain the guard
+   never saw starts a session rooted at the reply it names, and a first
+   reply with no session roots one at itself, so both derive the same key
+   and the chain is recognized from its second turn, as a fingerprint is.
+   A reply id keeps its first link, so an upstream that repeats an id
+   cannot move it to another session. With B24 the links are shared across
+   replicas with the rest of the session state. Precedence: a session id,
+   then a `conversation` id, then a `previous_response_id`, then the
+   fingerprint.
+2. **Why these handles can be trusted enough.** The client chooses them,
+   but the provider gives the model the earlier turns only through them: a
+   client that leaves them out to escape the session also leaves the model
+   without the context a multi-turn attack builds on. Keys include the
+   caller's identity, so naming another identity's reply or conversation
+   reaches only the attacker's own state (T166 holds); provider ids are
+   unguessable and scoped to the provider account.
+3. **No window of earlier prompts.** Keeping their text to re-scan it
+   joined would put prompt content into the session store, and with B24
+   into NATS file storage on three servers: against SEC-08 and T114. The
+   per-turn features suffice for the three signals; each turn is scored
+   alone, so a crescendo's rise is if anything clearer than with resent
+   history (`TestGuardStatefulCrescendo`).
+4. **Strict profiles refuse.** A split payload across provider-held turns
+   stays unseen. A profile that lists the new id `CG-MT-003` gets it, with
+   its rule's action, on every request that continues provider-held
+   history; `block` makes clients resend the history so every request is
+   inspected whole. It is not reported to a profile that does not list it:
+   stateful APIs are common, and an unlisted id would take the profile's
+   default action.
+
+Not covered: OpenAI Assistants threads, Bedrock agent sessions and other
+provider-held conversations still need a client session id.
+

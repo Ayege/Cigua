@@ -11,6 +11,12 @@ const (
 	DetectionSlowExfiltration    DetectionID = "CG-EXF-003"
 )
 
+// DetectionProviderHistory is reported by the guard for a request that
+// continues a conversation the provider holds (previous_response_id,
+// conversation): its earlier turns are not inspected with it (B25). Only a
+// profile that lists it gets it.
+const DetectionProviderHistory DetectionID = "CG-MT-003"
+
 // SessionDetector names the built-in detector of session signals.
 const SessionDetector = "cigua-session"
 
@@ -85,12 +91,17 @@ type SessionTurn struct {
 	Level     float64 // highest suspicious score, 0 when none reached the floor
 }
 
-// SessionState is the state of one session (or, for probing, one identity).
+// SessionState is the state of one session (or, for probing, one identity,
+// or, for a provider's reply, the link to its conversation).
 type SessionState struct {
 	Turns  []SessionTurn
 	Blocks []time.Time // prompts blocked by other detections
 	Exfil  []time.Time // unredacted personal data that passed
 	Last   time.Time
+	// Link is the conversation a provider's reply belongs to (a hash, never
+	// the reply id itself), so a request that continues the reply continues
+	// the conversation (B25).
+	Link string
 }
 
 // SessionFacts summarize a session for one decision (Rego input.session).

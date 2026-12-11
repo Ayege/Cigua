@@ -329,3 +329,49 @@ func TestSessionPolicyDefaults(t *testing.T) {
 		t.Fatalf("defaults = %+v", d)
 	}
 }
+
+// B25: replies of a provider-held conversation are linked to it, so a
+// request that continues any of them continues the conversation.
+func TestSessionProviderReplies(t *testing.T) {
+	ctx := context.Background()
+	r := newSessionRig(t, scored("CG-PI-001"), nil)
+	s, agent := r.uc.Sessions, "spiffe://a"
+	must := func(conv string, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conv
+	}
+	// The first reply of a chain roots it; continuing that reply finds the
+	// same conversation without a link.
+	root := must(s.LinkReply(ctx, r.prof, agent, "resp_1", ""))
+	if root == "" || must(s.ContinueConversation(ctx, r.prof, agent, "resp_1")) != root {
+		t.Fatal("a chain is not rooted at its first reply")
+	}
+	must(s.LinkReply(ctx, r.prof, agent, "resp_2", root))
+	if got := must(s.ContinueConversation(ctx, r.prof, agent, "resp_2")); got != root {
+		t.Fatalf("a later reply continues %q, want %q", got, root)
+	}
+	// A reply keeps its first link.
+	must(s.LinkReply(ctx, r.prof, agent, "resp_2", "other"))
+	if got := must(s.ContinueConversation(ctx, r.prof, agent, "resp_2")); got != root {
+		t.Fatalf("a reply was relinked to %q", got)
+	}
+	// Links are per identity.
+	if got := must(s.ContinueConversation(ctx, r.prof, "spiffe://b", "resp_2")); got == root {
+		t.Fatal("another identity continued the conversation")
+	}
+	// Without session assessment nothing is linked or recorded.
+	off := r.prof
+	off.Session.Enabled = false
+	n := len(r.store.Keys())
+	if got := must(s.ContinueConversation(ctx, off, agent, "resp_3")); got != "" || len(r.store.Keys()) != n {
+		t.Fatalf("sessions off: %q, %d keys", got, len(r.store.Keys()))
+	}
+	// A store error keeps the chain's root and is reported.
+	r.store.Err = errors.New("down")
+	if got, err := s.ContinueConversation(ctx, r.prof, agent, "resp_1"); got != root || err == nil {
+		t.Fatalf("store error: %q %v", got, err)
+	}
+}

@@ -40,6 +40,7 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 		st.Blocks = append(st.Blocks, t0, t0.Add(time.Second))
 		st.Exfil = append(st.Exfil, t0.Add(2*time.Second))
 		st.Last = t0.Add(3 * time.Second)
+		st.Link = "0123456789abcdef0123456789abcdef"
 	}
 	var want domain.SessionState
 	full(&want)
@@ -119,7 +120,7 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 // instants, whatever their location.
 func Same(x, y domain.SessionState) bool {
 	sameTimes := func(a, b []time.Time) bool { return slices.EqualFunc(a, b, time.Time.Equal) }
-	return x.Last.Equal(y.Last) && sameTimes(x.Blocks, y.Blocks) && sameTimes(x.Exfil, y.Exfil) &&
+	return x.Last.Equal(y.Last) && x.Link == y.Link && sameTimes(x.Blocks, y.Blocks) && sameTimes(x.Exfil, y.Exfil) &&
 		slices.EqualFunc(x.Turns, y.Turns, func(a, b domain.SessionTurn) bool {
 			return a.At.Equal(b.At) && a.Hash == b.Hash && a.Direction == b.Direction && a.Level == b.Level
 		})
