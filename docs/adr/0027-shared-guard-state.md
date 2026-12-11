@@ -267,3 +267,18 @@ no release in the decision or audit log.
   it already did, and a delete with kubectl cannot be told apart from that.
 - A deletion while the guard is down, or before it read the entry once, is
   not recorded, as an expiry before the guard started is not.
+
+## Amendment (2026-12-11): the cold-start hold is visible (B344)
+
+Until a guard has read the quarantine store once it holds the traffic of
+every agent identity (2026-12-08 amendment, B80), but nothing showed that,
+so an operator could not tell why every agent was blocked.
+
+- `GET /v1/quarantine` lists the hold as one entry: agent `*`, source
+  `guard`, by `cigua-guard`, the hold's reason, and `since` the first
+  request it held. Every key sees it, bound or not, since it holds every
+  key's agents. `DELETE /v1/quarantine?agent=*` lifts nothing: only a read
+  of the store ends the hold.
+- The guard logs the hold's start (a warning) and its end, once each, and
+  sets the gauge `cigua_quarantine_store_unread` to 1 while it lasts.
+- The console does not show it yet.

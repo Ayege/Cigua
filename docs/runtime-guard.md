@@ -596,7 +596,9 @@ rewritten request carried it to the upstream (B466).
   `cigua_quarantine_errors_total{op}` (the kill switch store could not be
   read, `list`, and the last list read stands; an expired entry could
   not be ended, `expire`; or the audit log refused the record of a release
-  by expiry, `audit`; B80, B82),
+  by expiry, `audit`; B80, B82), `cigua_quarantine_store_unread` (1 while
+  the guard has not read the shared quarantine store yet and so holds the
+  traffic of every agent identity; its start and end are logged, B344),
   `cigua_policy_bundle_rejected_total{reason}` (a policy directory reload
   was refused; the bundle in effect still decides),
   `cigua_policy_bundles_unsigned` (directories running without a verified

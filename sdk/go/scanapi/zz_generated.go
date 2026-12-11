@@ -409,7 +409,7 @@ type Quarantine struct {
 	Reason string    `json:"reason"`
 	By     string    `json:"by"`
 	Since  time.Time `json:"since"`
-	// crd or api.
+	// crd or api; guard for the hold of every agent (agent `*`) while the guard has not read the quarantine store yet.
 	Source string     `json:"source"`
 	Until  *time.Time `json:"until,omitempty"`
 }
