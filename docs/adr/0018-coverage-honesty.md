@@ -98,6 +98,16 @@ posture findings in the same PolicyReports (`cigua-ai-posture`):
 - The inputs are gathered once, in `internal/wiring.CoverageFiles`, for both
   `cigua coverage` and the operator; the ratings stay in the core
   (`app.ComputeCoverage`, `app.ReviewConfig`).
+- A review that fails (a bad plugins file, unreadable scorecards, a failed
+  read of the policy objects) does not stop the run (B456). The run still
+  publishes the posture findings, with the findings of the last review
+  that ran in place of the failed one, and the operator logs the error
+  ("inventory run failed", "policy review: ..."). Decision: keep the last
+  review's findings rather than drop them, so a weakness never leaves a
+  report because the review could not run; it may show a little longer
+  after it is fixed, never shorter. After an operator restart, a review
+  that has not run yet contributes nothing. Test:
+  `TestFailedPolicyReviewStillPublishesPosture`.
 
 Residual: the operator rates the plugins the guards are configured with,
 not the plugins that answer; a plugin that is down still counts until its

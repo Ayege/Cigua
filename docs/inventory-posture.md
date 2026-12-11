@@ -104,7 +104,8 @@ cigua intel list --malicious       # what the cache knows
   weaken protection (`CG-POS-028`), rated as `cigua coverage` rates them,
   each on the object it is about; the built-in profile's go to the
   ClusterPolicyReport ([ADR-0018](adr/0018-coverage-honesty.md) amendment,
-  B308). The PolicyReport CRDs ship with Kyverno. Without them the loop still
+  B308). A review that fails is logged, and the run still publishes the
+  posture findings with the last review's findings (B456). The PolicyReport CRDs ship with Kyverno. Without them the loop still
   writes the AIAssets, counts the findings it could not publish in
   `cigua_posture_findings_unpublished` and logs that once
   ([operations](operations.md#posture-policyreports-are-missing), B383).
