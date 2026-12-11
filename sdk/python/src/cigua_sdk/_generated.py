@@ -350,7 +350,7 @@ class QuarantineRequest(_QuarantineRequestRequired, total=False):
 
 
 class _ReadinessRequired(TypedDict):
-    # `ready`.
+    # `ready`, or `draining` from SIGTERM.
     status: str
 
 

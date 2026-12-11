@@ -131,6 +131,21 @@ func TestReadyzDetails(t *testing.T) {
 	}
 }
 
+// B554: from SIGTERM (Draining closed) /readyz answers 503 "draining",
+// with its details, so a load balancer that probes it rather than following
+// the endpoints stops sending calls during the drain delay.
+func TestReadyzAnswers503WhileDraining(t *testing.T) {
+	draining := make(chan struct{})
+	srv, _ := approvalAPI(t, &API{Draining: draining, Ready: func() map[string]any { return map[string]any{"policy": map[string]any{}} }})
+	if code, out := do(t, srv, "GET", "/readyz", "", ""); code != http.StatusOK || out["status"] != "ready" {
+		t.Fatalf("before the drain: %d %v", code, out)
+	}
+	close(draining)
+	if code, out := do(t, srv, "GET", "/readyz", "", ""); code != http.StatusServiceUnavailable || out["status"] != "draining" || out["policy"] == nil {
+		t.Fatalf("draining: %d %v", code, out)
+	}
+}
+
 func TestAPIKeyRequired(t *testing.T) {
 	srv, _ := approvalAPI(t, &API{APIKeys: []string{"legacy"}})
 	if code, _ := do(t, srv, "POST", "/v1/scan", "", `{"content":"x"}`); code != http.StatusUnauthorized {

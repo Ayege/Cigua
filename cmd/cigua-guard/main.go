@@ -237,7 +237,8 @@ func main() {
 	ep.SessionHeader = *sessionHeader
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
 
-	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Ready: g.Readiness}
+	// The drain starts when ctx ends (shutdown.Serve): /readyz says so (B554).
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Ready: g.Readiness, Draining: ctx.Done()}
 	if g.Store != nil {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
 			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}

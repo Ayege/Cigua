@@ -120,11 +120,18 @@ paths:
       description: |
         Answers 200 while the process serves, also after a refused policy
         reload: the bundles in effect did not change, and the details say
-        which they are and why the reload was refused (ADR-0045).
+        which they are and why the reload was refused (ADR-0045). From
+        SIGTERM it answers 503 with status `draining`, while calls are still
+        answered for the drain delay (B554).
       security: []
       responses:
         "200":
           description: Readiness details.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Readiness"}
+        "503":
+          description: The process is draining; the same details.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
@@ -959,7 +966,7 @@ components:
       required: [status]
       properties:
         status:
-          description: "`ready`."
+          description: "`ready`, or `draining` from SIGTERM."
           type: string
         policy:
           description: |

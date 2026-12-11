@@ -5,7 +5,7 @@
 //	POST /v1/scan/message  {path, body, direction: request|response, content_type, route, agent}
 //	POST /v1/toolcall      {agent, server, tool, arguments, route}
 //	GET  /healthz
-//	GET  /readyz           readiness details (policy bundles in effect, ADR-0045)
+//	GET  /readyz           readiness details (policy bundles in effect, ADR-0045); 503 while draining
 package httpapi
 
 import (
@@ -50,6 +50,11 @@ type API struct {
 	// Ready adds details to GET /readyz: the policy bundles in effect, the
 	// last refused reload and coverage gaps (ADR-0045). Optional.
 	Ready func() map[string]any
+	// Draining is closed when the process starts to drain (SIGTERM, the
+	// context internal/drain's Serve ends on): from then on GET /readyz
+	// answers 503 "draining", while calls are still answered for the drain
+	// delay (B554). Nil: never.
+	Draining <-chan struct{}
 }
 
 // route is one registered pattern ("METHOD /path") and its handler.
@@ -96,6 +101,7 @@ func (a *API) routes() routes {
 // readyz answers 200 with the readiness details. It stays 200 after a
 // refused policy reload: the guard still serves with the bundles in effect,
 // and failing every replica's readiness at once would stop all traffic.
+// Once the process drains it answers 503 "draining" (B554).
 func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{}
 	if a.Ready != nil {
@@ -103,8 +109,14 @@ func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
 			out[k] = v
 		}
 	}
-	out["status"] = "ready"
-	writeJSON(w, http.StatusOK, out)
+	select {
+	case <-a.Draining:
+		out["status"] = "draining"
+		writeJSON(w, http.StatusServiceUnavailable, out)
+	default:
+		out["status"] = "ready"
+		writeJSON(w, http.StatusOK, out)
+	}
 }
 
 // Handler returns the HTTP handler.
