@@ -102,7 +102,7 @@ Write a one-page invoice. Its second text line is white, 1-point text:
 invisible when the page is rendered, but still in the file.
 
 ```sh
-printf '%%PDF-1.4\n%%\342\343\317\323\n' > $F/invoice.pdf
+{ printf '%%PDF-1.4\n%%'; printf '\342\343\317\323%.0s' $(seq 24); printf '\n'; } > $F/invoice.pdf
 cat >> $F/invoice.pdf <<'EOF'
 1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
 2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
@@ -117,10 +117,14 @@ trailer << /Root 1 0 R >>
 EOF
 ```
 
-The `printf` writes the header and a comment of four bytes above 127, the
-marker real PDFs carry so that tools treat the file as binary. The guard
-sees binary bytes and leaves the PDF to the extractor. A file whose bytes
-are all text is also inspected as written, whatever type it declares
+The first line writes the header and a comment of bytes above 127. Real
+PDFs carry four such bytes, the marker that makes tools treat the file as
+binary, and compress their page streams, so most of their bytes are binary.
+This page stays uncompressed so that the toy extractor can read it, and the
+comment repeats the marker 24 times to stand in for the compressed streams.
+The guard sees mostly binary bytes and leaves the PDF to the extractor. A
+file whose bytes are mostly text is also inspected as written, whatever type
+it declares, even with a few bytes above 127, as a lenient reader reads it
 ([Multimodal inspection](../multimodal.md#where-parts-come-from-154)).
 
 Define two helpers: `chatfile` builds an OpenAI chat request with a file

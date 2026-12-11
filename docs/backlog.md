@@ -192,6 +192,7 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B465 | `pluginrt.GRPCTarget` has no Close | The `--target-plugin` connection lives until the process exits | Add Close and call it in the red-team commands |
 | B466 | ext_proc clients never see the stricter of both actions | ext_proc sets `x-cigua-action` only on a block or a body rewrite, and a request-side rewrite's header goes upstream, unlike the local guard since B396 | Set the response header from the stricter of both legs |
 | B467 | `targetAPIs` and the target builder's switch list the APIs twice | A case added to the switch in `targetFlags.build` but not to `targetAPIs` is caught by no test | One builder table keyed by API |
+| B468 | A document read as text and through its extractor reports a detection twice | Since B62 and B360 a file of a binary type whose bytes are mostly text (an uncompressed PDF, an SVG) is inspected both as written and as extracted, so one hidden instruction yields two identical detections and counts twice in metrics | Merge detections of the same id from the two views of one part, or label which view fired |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 

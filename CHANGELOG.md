@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (guide 13, 2026-12-10)
+
+- Guide 13's sample PDF is mostly binary, as a real PDF with compressed
+  streams is, so its steps hold again: since bytes are read as text the way
+  lenient readers read them (B360), the four-byte binary marker alone no
+  longer kept the uncompressed sample from being inspected as text too, and
+  the guide test failed.
+
 ### Fixed (CLI and release fixes, 2026-12-10)
 
 - The local guard's `X-Cigua-Action` carries the stricter of the request
