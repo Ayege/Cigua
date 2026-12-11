@@ -59,6 +59,15 @@ fails the call. `max_input_bytes` on the class declares the largest content
 the detector answers within its deadline (B226; 0: the guard's 64 KiB
 window): a timeout on larger content does not degrade the plugin.
 
+A call carries at most a 64 KiB window of content (up to four times that
+in the normalized copy) and at most 64 KiB of `req.grounding_context`: the
+head of a longer context, with `req.attributes["grounding_truncated"]`
+(`cigua_sdk.detector.GROUNDING_TRUNCATED`) set to its full length in bytes
+(B508). A detector that cannot judge a response against part of the context
+leaves its grounding id out of `checked_ids`, and the guard applies the
+failure mode. The server accepts requests up to `MAX_RECEIVE_BYTES` (8 MiB),
+far above what the guard sends.
+
 `serve` and `serve_extractor` serve mTLS when `CIGUA_TLS_CERT` is set
 (ADR-0046 decision 1). The guard reaches a plugin that is not on loopback or
 a Unix socket over mTLS only, and pins its identity.

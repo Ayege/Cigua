@@ -6,7 +6,7 @@ import pytest
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
 from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected
-from cigua_sdk.detector import build_server
+from cigua_sdk.detector import GROUNDING_TRUNCATED, MAX_RECEIVE_BYTES, build_server
 
 
 class Echo(Detector):
@@ -86,6 +86,35 @@ def test_text_spans_refuses_spans_outside_the_text():
         except ValueError:
             continue
         raise AssertionError(f"{bad} was converted")
+
+
+class Grounded(Detector):
+    """Reports what it received, to check the request arrives whole."""
+
+    name = "grounded"
+    detection_ids = ["CG-GND-001"]
+    directions = ["RESPONSE"]
+
+    def detect(self, request):
+        seen = f"{len(request.content)} {len(request.grounding_context)} {request.attributes.get(GROUNDING_TRUNCATED, '')}"
+        return Result([Detection("CG-GND-001", 0.1, [], seen)])
+
+
+def test_receives_the_largest_request_the_guard_sends():
+    # B508: the guard sends a window of at most 64 KiB, up to four times that
+    # once normalized, and at most 64 KiB of grounding, the head of a longer
+    # context; the server must take all of it, with room for attributes.
+    window, grounding = 4 * 64 * 1024, 64 * 1024
+    assert MAX_RECEIVE_BYTES > 2 * (window + grounding)
+    with served(Grounded()) as stub:
+        r = stub.Detect(pb.DetectRequest(content=b"a" * window, grounding_context=b"g" * grounding,
+                                         direction=pb.DIRECTION_RESPONSE, reads_coverage=True,
+                                         attributes={GROUNDING_TRUNCATED: "33554432", "topics": "x" * window}))
+        assert r.detections[0].message == f"{window} {grounding} 33554432"
+        # Past the limit the server refuses the call, and the guard applies the failure mode.
+        with pytest.raises(grpc.RpcError) as e:
+            stub.Detect(pb.DetectRequest(content=b"a" * MAX_RECEIVE_BYTES))
+        assert e.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
 
 
 def test_roundtrip():
