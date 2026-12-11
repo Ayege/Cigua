@@ -182,6 +182,25 @@ test_flow_explained_before_untrusted_content_no_hits if {
 	d.action == "allow"
 }
 
+# B141: in taint mode an identifier no content carried (computed after
+# untrusted content) may not pick the object of a privileged call; explained
+# mode reports it as unexplained instead, and read calls stay allowed.
+test_flow_taint_unsourced_id_needs_approval if {
+	taint := object.union(explained_flow({"match": "taint", "class": "privileged"}), {"unsourced_ids": ["email_id"]})
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": taint}
+	d.action == "require_approval"
+	some r in d.reasons
+	contains(r, "argument email_id of mail/send_email is an identifier no content the session read carries")
+	strict := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(taint, {"mode": "strict"})}
+	strict.action == "block"
+	read := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(taint, {"class": "read"})}
+	read.action == "allow"
+	clean := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(taint, {"untrusted": false})}
+	clean.action == "allow"
+	explained := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(taint, {"match": "explained"})}
+	explained.action == "allow"
+}
+
 test_flow_store_error_holds_sensitive_calls if {
 	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": explained_flow({"match": "taint", "store_error": true})}
 	d.action == "require_approval"
