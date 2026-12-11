@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -114,6 +115,7 @@ type exchange struct {
 	format      guard.Format
 	contentType string
 	groundingOn bool
+	action      domain.Action // the request's: the reply reports the stricter of it and its own (B466)
 	stream      *guard.Stream // windowed inspection of a streamed response
 	sessionErr  error         // the session claim or id was refused (ADR-0044)
 }
@@ -123,6 +125,7 @@ type exchange struct {
 func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) guard.Outcome {
 	out := s.Engine.Request(ctx, x.meta, body)
 	x.phase = phaseRequestDone
+	x.action = out.Action
 	x.format = out.Format
 	x.meta.System = out.System
 	x.meta.Conversation = out.Conversation
@@ -155,7 +158,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 		case *extprocv3.ProcessingRequest_RequestHeaders:
 			resp = s.onRequestHeaders(ctx, x, r.RequestHeaders, req.GetAttributes())
 		case *extprocv3.ProcessingRequest_RequestBody:
-			resp = bodyResponse(s.inspectRequest(ctx, x, r.RequestBody.GetBody()), true)
+			resp = requestBodyResponse(s.inspectRequest(ctx, x, r.RequestBody.GetBody()))
 		case *extprocv3.ProcessingRequest_ResponseHeaders:
 			if x.phase != phaseRequestDone {
 				// No RequestBody message came (a GET, an MCP stream open):
@@ -167,10 +170,12 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			x.phase = phaseResponseHeaders
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
 			x.meta.ResponseEncoding = headerList(r.ResponseHeaders.GetHeaders(), "content-encoding")
-			resp = &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{}}}
+			// The reply reports the request's action until its body is
+			// inspected; a reply with no body, or one not inspected, keeps it.
+			resp = responseHeaders(x.action.String())
 			if s.InspectResponses && s.Engine.StreamWindowed(x.meta.Route, x.format, x.contentType, x.meta.ResponseEncoding) {
 				x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType)
-				resp = streamedHeaders()
+				resp = streamedHeaders(guard.StreamedAction(x.action))
 			}
 		case *extprocv3.ProcessingRequest_ResponseBody:
 			if !s.InspectResponses {
@@ -183,7 +188,7 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 				break
 			}
 			out := s.Engine.Response(ctx, x.meta, x.format, x.contentType, r.ResponseBody.GetBody())
-			resp = bodyResponse(out, false)
+			resp = responseBodyResponse(out, x.action)
 		default:
 			// Trailers and unknown messages: continue unchanged.
 			resp = &extprocv3.ProcessingResponse{}
@@ -203,7 +208,7 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	s.requestHeaders(x, hm, attrs, x.gateway)
 	x.phase = phaseRequestHeaders
 	if x.sessionErr != nil {
-		return bodyResponse(s.Engine.RefuseSession(x.meta, x.sessionErr), true)
+		return requestBodyResponse(s.Engine.RefuseSession(x.meta, x.sessionErr))
 	}
 	// Every Authorization line is read: two lines are refused, never one
 	// checked while the server reads the other (B165).
@@ -212,11 +217,11 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 		return immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
 	}
 	if out, refused := s.Engine.RefuseTunnel(x.meta, headerList(hm, "upgrade"), headerList(hm, ":protocol")); refused {
-		return bodyResponse(out, true)
+		return requestBodyResponse(out)
 	}
 	cred := s.Engine.CredentialHeaders(ctx, x.meta, h.GetEndOfStream())
 	if cred.Action == domain.ActionBlock {
-		return bodyResponse(cred, true)
+		return requestBodyResponse(cred)
 	}
 	remove := sessionClaimRemoval(hm)
 	if s.InspectResponses {
@@ -418,12 +423,28 @@ func immediate(status int, body []byte, headers map[string]string, details strin
 	}}}
 }
 
+// actionHeader is guard.ActionHeader as Envoy's header maps hold it.
+var actionHeader = strings.ToLower(guard.ActionHeader)
+
+// responseHeaders answers the reply's headers with actionHeader set to
+// action. In BUFFERED mode the body response replaces it with the stricter
+// of both legs' actions (responseBodyResponse): Envoy holds the headers
+// until the body is answered.
+func responseHeaders(action string) *extprocv3.ProcessingResponse {
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{
+		Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{SetHeaders: headerOptions(map[string]string{actionHeader: action})}},
+	}}}
+}
+
 // streamedHeaders switches this response's body to STREAMED mode and drops
-// content-length, since released windows change the body's size.
-func streamedHeaders() *extprocv3.ProcessingResponse {
+// content-length, since released windows change the body's size. The
+// headers go out before the reply is inspected: they report action
+// (guard.StreamedAction).
+func streamedHeaders(action string) *extprocv3.ProcessingResponse {
 	return &extprocv3.ProcessingResponse{
 		Response: &extprocv3.ProcessingResponse_ResponseHeaders{ResponseHeaders: &extprocv3.HeadersResponse{
-			Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{RemoveHeaders: []string{"content-length"}}},
+			Response: &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{
+				RemoveHeaders: []string{"content-length"}, SetHeaders: headerOptions(map[string]string{actionHeader: action})}},
 		}},
 		ModeOverride: &filterv3.ProcessingMode{
 			ResponseHeaderMode:  filterv3.ProcessingMode_SEND,
@@ -444,20 +465,46 @@ func chunkResponse(body []byte) *extprocv3.ProcessingResponse {
 	}}}
 }
 
-func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse {
-	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
-		return immediate(out.Status, out.Body, map[string]string{"content-type": "application/json", "x-cigua-action": out.Action.String()},
-			"cigua_"+out.Action.String())
+// requestBodyResponse answers the request: a block or a held call at once,
+// a rewrite as a body mutation. A rewrite does not set actionHeader: on the
+// request it would go upstream, not to the client (B466).
+func requestBodyResponse(out guard.Outcome) *extprocv3.ProcessingResponse {
+	if r := refusal(out); r != nil {
+		return r
 	}
-	set := map[string]string{}
-	for k, v := range out.SetHeaders {
-		set[k] = v
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestBody{RequestBody: &extprocv3.BodyResponse{
+		Response: bodyMutation(out, map[string]string{})}}}
+}
+
+// responseBodyResponse answers a buffered reply. actionHeader reports the
+// stricter of its action and the request's (B466), as the local guard does
+// since B396.
+func responseBodyResponse(out guard.Outcome, request domain.Action) *extprocv3.ProcessingResponse {
+	if r := refusal(out); r != nil {
+		return r
 	}
-	remove := append([]string(nil), out.RemoveHeaders...)
+	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseBody{ResponseBody: &extprocv3.BodyResponse{
+		Response: bodyMutation(out, map[string]string{actionHeader: domain.Stricter(request, out.Action).String()})}}}
+}
+
+// refusal is the immediate reply to a block or a held call; nil otherwise.
+func refusal(out guard.Outcome) *extprocv3.ProcessingResponse {
+	if out.Action != domain.ActionBlock && out.Action != domain.ActionRequireApproval {
+		return nil
+	}
+	return immediate(out.Status, out.Body, map[string]string{"content-type": "application/json", actionHeader: out.Action.String()},
+		"cigua_"+out.Action.String())
+}
+
+// bodyMutation applies out's rewrite and header changes, and sets the
+// headers in set.
+func bodyMutation(out guard.Outcome, set map[string]string) *extprocv3.CommonResponse {
+	maps.Copy(set, out.SetHeaders)
+	remove := slices.Clone(out.RemoveHeaders)
 	common := &extprocv3.CommonResponse{}
 	if out.Mutated && out.Body != nil {
 		common.BodyMutation = &extprocv3.BodyMutation{Mutation: &extprocv3.BodyMutation_Body{Body: out.Body}}
-		set["content-length"], set["x-cigua-action"] = strconv.Itoa(len(out.Body)), out.Action.String()
+		set["content-length"] = strconv.Itoa(len(out.Body))
 		if out.DropContentEncoding() {
 			remove = append(remove, "content-encoding")
 		}
@@ -465,9 +512,5 @@ func bodyResponse(out guard.Outcome, request bool) *extprocv3.ProcessingResponse
 	if len(set) > 0 || len(remove) > 0 {
 		common.HeaderMutation = &extprocv3.HeaderMutation{SetHeaders: headerOptions(set), RemoveHeaders: remove}
 	}
-	br := &extprocv3.BodyResponse{Response: common}
-	if request {
-		return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_RequestBody{RequestBody: br}}
-	}
-	return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ResponseBody{ResponseBody: br}}
+	return common
 }

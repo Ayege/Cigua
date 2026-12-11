@@ -153,6 +153,23 @@ type Outcome struct {
 	RemoveHeaders []string
 }
 
+// ActionHeader is the reply header that tells the client what the guard
+// decided on the exchange: the stricter of the request's and the reply's
+// actions (B396, B466). ext_proc and the local guard set it on replies only:
+// on a forwarded request it would tell the upstream instead.
+const ActionHeader = "X-Cigua-Action"
+
+// StreamedAction is the ActionHeader value of a reply inspected in windows
+// (ADR-0031), whose headers go out before any of it is inspected:
+// "windowed", or the request's action when that was not allow. A block later
+// in the stream ends it with an error event.
+func StreamedAction(request domain.Action) string {
+	if request != domain.ActionAllow {
+		return request.String()
+	}
+	return "windowed"
+}
+
 // DropContentEncoding reports whether the body the caller forwards is
 // identity-encoded while the original was not, so the Content-Encoding header
 // must be removed: a block or approval reply, or a rewrite of a decoded body.

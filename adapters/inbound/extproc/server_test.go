@@ -807,3 +807,98 @@ func TestServerOptionsTakeAWholeBufferedBody(t *testing.T) {
 		})
 	}
 }
+
+// B466: the reply's x-cigua-action is the stricter of the request's and the
+// reply's actions, as the local guard sets it since B396; a request-side
+// rewrite never sends the header upstream.
+func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
+	})
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		var out ports.DetectResult
+		if bytes.Contains(c.Body, []byte("suspect")) {
+			out.Detections = append(out.Detections, domain.Detection{ID: "CG-PI-001", Score: 0.9})
+		}
+		if i := bytes.Index(c.Body, []byte("a@b.co")); i >= 0 {
+			out.Detections = append(out.Detections, domain.Detection{ID: "CG-DLP-001", Score: 0.9, Spans: []domain.Span{{Start: i, End: i + 6}}})
+		}
+		return out, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(in map[string]any) domain.Decision {
+		act, fired := domain.ActionAllow, []any{}
+		for _, d := range in["detections"].([]any) {
+			id := d.(map[string]any)["id"].(string)
+			fired = append(fired, id)
+			act = domain.Stricter(act, map[string]domain.Action{"CG-PI-001": domain.ActionFlag, "CG-DLP-001": domain.ActionRedact}[id])
+		}
+		return domain.Decision{Action: act, Extra: map[string]any{"fired": fired}}
+	}}}
+	reported := func(rs ...*extprocv3.ProcessingResponse) string {
+		got := ""
+		for _, r := range rs {
+			hm := r.GetResponseHeaders().GetResponse().GetHeaderMutation()
+			if hm == nil {
+				hm = r.GetResponseBody().GetResponse().GetHeaderMutation()
+			}
+			for _, h := range hm.GetSetHeaders() {
+				if h.GetHeader().GetKey() == "x-cigua-action" {
+					got = string(h.GetHeader().GetRawValue())
+				}
+			}
+		}
+		return got
+	}
+	ev := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
+	for _, tc := range []struct {
+		name, prompt, reply string
+		noInspect, windowed bool
+		bodiless            bool // the reply has no body: its headers end the stream
+		want                string
+	}{
+		{name: "clean both ways", prompt: "hello", reply: "ok", want: "allow"},
+		{name: "flagged request, clean reply", prompt: "a suspect prompt", reply: "ok", want: "flag"},
+		{name: "clean request, flagged reply", prompt: "hello", reply: "a suspect reply", want: "flag"},
+		{name: "redacted request, clean reply", prompt: "mail a@b.co", reply: "ok", want: "redact"},
+		{name: "flagged request, redacted reply", prompt: "a suspect prompt", reply: "mail a@b.co", want: "redact"},
+		{name: "flagged request, replies not inspected", prompt: "a suspect prompt", reply: "ok", noInspect: true, want: "flag"},
+		{name: "clean request, replies not inspected", prompt: "hello", reply: "ok", noInspect: true, want: "allow"},
+		{name: "flagged request, reply without a body", prompt: "a suspect prompt", bodiless: true, want: "flag"},
+		{name: "flagged request, windowed reply", prompt: "a suspect prompt", reply: "ok", windowed: true, want: "flag"},
+		{name: "clean request, windowed reply", prompt: "hello", reply: "ok", windowed: true, want: "windowed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			insp := &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}
+			s := New(&guard.Engine{Inspect: insp}, &fakes.IDGen{})
+			s.InspectResponses = !tc.noInspect
+			if tc.windowed {
+				s.Engine.Profile = func(string) domain.Profile {
+					p := domain.DefaultProfile()
+					p.Streaming = domain.StreamingPolicy{Mode: domain.StreamWindowed, WindowBytes: 64}
+					return p
+				}
+			}
+			in := []*extprocv3.ProcessingRequest{reqHeaders(":path", chatPath),
+				reqBody(`{"stream":` + strconv.FormatBool(tc.windowed) + `,"messages":[{"role":"user","content":"` + tc.prompt + `"}]}`)}
+			switch {
+			case tc.bodiless:
+				in = append(in, &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseHeaders{ResponseHeaders: &extprocv3.HttpHeaders{
+					Headers: headers("content-type", "application/json"), EndOfStream: true}}})
+			case tc.windowed:
+				in = append(in, respHeaders("content-type", "text/event-stream"), respChunk(ev(tc.reply)+"data: [DONE]\n\n", true))
+			default:
+				in = append(in, respHeaders("content-type", "application/json"), respBody(`{"choices":[{"message":{"role":"assistant","content":"`+tc.reply+`"}}]}`))
+			}
+			out := run(t, s, in...)
+			for _, h := range out[1].GetRequestBody().GetResponse().GetHeaderMutation().GetSetHeaders() {
+				if h.GetHeader().GetKey() == "x-cigua-action" {
+					t.Fatal("x-cigua-action went upstream with the request")
+				}
+			}
+			if got := reported(out[2:]...); got != tc.want {
+				t.Fatalf("x-cigua-action %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
