@@ -142,7 +142,7 @@ replace the content forwards the redacted text; one that cannot blocks:
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts; `guarded_prompts` redacts a streamed user message in place |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
 | Google ADK callbacks | request parts, the reply and tool results are redacted in place |
-| Semantic Kernel filters | the rendered prompt, a prompt function's reply and tool results are redacted in place |
+| Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place |
 | CrewAI | hooks redact messages, replies and tool results; the task guardrail returns the redacted output |
 | AutoGen / AG2 | hooks return the messages redacted; `guard_tool`, `guard_model_client` and the AG2 1.x middleware put the redacted text in place |
 

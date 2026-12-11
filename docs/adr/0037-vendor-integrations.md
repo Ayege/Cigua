@@ -282,3 +282,11 @@ parameter has no default.
   holding them back would mean replacing the context ag2 passes, so stream
   observers stay a documented gap and the gateway covers them. Tested with a
   real `Agent` in `hack/e2e/sdk-frameworks.sh`.
+- **Semantic Kernel streamed results** are held in the function filter:
+  `kernel.invoke_stream` reads the filter's result after the filter
+  returns, so the filter replaces it with a generator that reads the stream
+  to its end, inspects it whole and then yields the chunks, as
+  `guard_model_client` does for autogen-core. Splitting a redacted text back
+  into chunks has no right answer, so it goes into the choice's first text
+  chunk and the others are emptied. A chat service or agent streamed
+  without a kernel function runs no function filter; the gateway covers it.

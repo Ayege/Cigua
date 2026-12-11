@@ -12,7 +12,7 @@
 #   - LangChain, LlamaIndex, autogen-core, Google ADK, CrewAI and Semantic
 #     Kernel: their own message classes converted to provider requests, media
 #     and all, a LlamaIndex block given by its local path, a Semantic Kernel
-#     rendered chat prompt (B116);
+#     rendered chat prompt (B116) and streamed reply (B33);
 #   - ag2 (AG2 1.x): a real Agent with the middleware, a scripted model and
 #     real tools (B33).
 #

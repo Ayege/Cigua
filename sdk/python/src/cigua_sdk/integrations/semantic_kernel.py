@@ -26,9 +26,15 @@ or one at a time, kernel.add_filter(filter_type, filter), from cigua_filters:
   reads. The result of a function that ran is inspected as TOOL_RESULT and
   replaced in its own shape.
 
-A streamed result (invoke_stream) is an async generator when the filter sees
-it: its text is not inspected here, only the prompt and the tool calls are.
-Use the gateway for streamed replies. Importing this module imports no
+A streamed result (kernel.invoke_stream) is held until it ends, then
+inspected whole, then yielded: a prompt function's text, joined per choice,
+as RESPONSE (a redacted text goes into the choice's first text chunk, the
+others are emptied; CiguaBlocked, raised where the stream is read, on a
+block), any other function's chunks as TOOL_RESULT in their own shape.
+Function calls and results in a streamed reply are not text: the auto filter
+decides and inspects them. A chat service called without a kernel function
+(get_streaming_chat_message_contents, or an agent's invoke_stream) runs no
+function filter: use the gateway there. Importing this module imports no
 Semantic Kernel; a chat prompt and a denied call use its classes.
 """
 
@@ -36,7 +42,8 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-from typing import Any, Awaitable, Callable
+import inspect
+from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaScan
 from ._scan import CHAT, Attr, converted, denied, document, redact, safe_output, slot
@@ -63,6 +70,53 @@ def _reply(result: Any) -> list[tuple[Any, Any]] | None:
         else:
             return None
     return out
+
+
+def _streamed_texts(held: list[Any]) -> list[list[tuple[Any, Any]]]:
+    """The (container, key) of each text of a streamed reply's chunks, grouped by choice, in order.
+
+    A chunk is a list of StreamingChatMessageContent (their text items) or of
+    StreamingTextContent; anything else in it (function calls and results) is
+    not text.
+    """
+    choices: dict[int, list[tuple[Any, Any]]] = {}
+    for i, chunk in enumerate(held):
+        for j, x in enumerate(chunk if isinstance(chunk, list) else [chunk]):
+            if isinstance(x, str):
+                choices.setdefault(0, []).append((chunk, j) if isinstance(chunk, list) else (held, i))
+                continue
+            items = [x] if getattr(x, "content_type", None) == "text" else getattr(x, "items", None) or []
+            choices.setdefault(getattr(x, "choice_index", 0) or 0, []).extend(
+                (Attr(t), "text") for t in items if getattr(t, "content_type", None) == "text" and isinstance(t.text, str))
+    return list(choices.values())
+
+
+async def _drained(stream: Any) -> list[Any]:
+    """Every chunk of a stream (an async generator, or a function's generator), read to its end."""
+    return [chunk async for chunk in stream] if hasattr(stream, "__aiter__") else await asyncio.to_thread(list, stream)
+
+
+async def _held_reply(client: CiguaScan, stream: Any, limit: int) -> AsyncIterator[Any]:
+    """A prompt function's streamed reply, yielded after its whole text, per choice, was inspected as RESPONSE."""
+    held = await _drained(stream)
+    choices = _streamed_texts(held)
+    before = ["".join(box[key] for box, key in texts) for texts in choices]
+    whole = [{"text": text} for text in before]
+    await asyncio.to_thread(redact, client, [(w, "text") for w in whole], RESPONSE, limit)
+    for w, text, texts in zip(whole, before, choices):
+        if w["text"] != text:  # redacted: the choice's text goes into its first text chunk
+            for n, (box, key) in enumerate(texts):
+                box[key] = w["text"] if n == 0 else ""
+    for chunk in held:
+        yield chunk
+
+
+async def _held_output(client: CiguaScan, stream: Any) -> AsyncIterator[Any]:
+    """A function's streamed output, yielded after its chunks were inspected as TOOL_RESULT in their own shape."""
+    held = await _drained(stream)
+    new = await asyncio.to_thread(safe_output, client, held)
+    for chunk in new if isinstance(new, list) else [new]:
+        yield chunk
 
 
 def _rendered(client: CiguaScan, prompt: str) -> str:
@@ -96,9 +150,13 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
     async def function_invocation(context: Any, next: Callable[[Any], Awaitable[None]]) -> None:
         await next(context)
         result = context.result
-        if result is None or result.value is None or _auto.get() or hasattr(result.value, "__aiter__"):
+        if result is None or result.value is None or _auto.get():
             return
-        texts = _reply(result) if getattr(context.function, "is_prompt", False) else None
+        prompt = getattr(context.function, "is_prompt", False)
+        if hasattr(result.value, "__aiter__") or inspect.isgenerator(result.value):  # invoke_stream
+            result.value = _held_reply(client, result.value, max_concurrency) if prompt else _held_output(client, result.value)
+            return
+        texts = _reply(result) if prompt else None
         if texts is not None:
             await asyncio.to_thread(redact, client, texts, RESPONSE, max_concurrency)
         else:
