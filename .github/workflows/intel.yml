@@ -1,6 +1,7 @@
 # Daily threat intel: refresh advisories for AI packages and MCP servers
 # (OSV: GHSA, PYSEC, npm, OpenSSF malicious-packages), check whether the
-# pinned Bench datasets gained new samples, and open one issue with what is
+# pinned Bench datasets gained new samples, compare the catalog's MITRE ATLAS
+# mappings with the latest ATLAS release, and open one issue with what is
 # new. Upstream detector and probe releases arrive separately as Dependabot
 # PRs gated by `make bench-gate`.
 name: intel
@@ -53,6 +54,34 @@ jobs:
           set -e
           if [ "$code" = 3 ]; then
             printf '\n## Bench datasets with new upstream samples\n\n%s\n' "$drift" >> intel.md
+            echo "drift=true" >> "$GITHUB_ENV"
+          elif [ "$code" != 0 ]; then
+            exit "$code"
+          fi
+      # The catalog's ATLAS mappings against MITRE's latest release (B277):
+      # mapped techniques it moved or removed, renames, changed descriptions
+      # and new techniques. hack/catalog-diff reads files only; this step
+      # fetches both releases from atlas-data (tag format checked, size
+      # capped). The issue only reports: the catalog changes by a reviewed PR.
+      - name: Diff the catalog against MITRE ATLAS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/mitre-atlas/atlas-data/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]{4}\.[0-9]{2}$ ]] || { echo "unexpected ATLAS release tag: $tag"; exit 1; }
+          base=$(go run ./hack/catalog-diff -print-version)
+          fetch() {
+            curl -fsSL --proto '=https' --max-filesize 67108864 -o "$2" \
+              "https://raw.githubusercontent.com/mitre-atlas/atlas-data/v$1/dist/v6/ATLAS-$1.yaml"
+          }
+          fetch "${tag#v}" atlas-latest.yaml
+          fetch "$base" atlas-base.yaml
+          set +e
+          go run ./hack/catalog-diff -atlas atlas-latest.yaml -atlas-base atlas-base.yaml > atlas.md
+          code=$?
+          set -e
+          if [ "$code" = 3 ]; then
+            { printf '\n'; cat atlas.md; } >> intel.md
             echo "drift=true" >> "$GITHUB_ENV"
           elif [ "$code" != 0 ]; then
             exit "$code"

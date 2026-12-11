@@ -50,6 +50,10 @@ func ATLASAliases() []ATLASAlias { return loadATLASAliases().Aliases }
 // ATLASVersion is the ATLAS release the catalog follows.
 func ATLASVersion() string { return loadATLASAliases().Version }
 
+// IsATLASID reports whether s has the form of an ATLAS technique id
+// (AML.T0000 or AML.T0000.000).
+func IsATLASID(s string) bool { return reATLAS.MatchString(s) }
+
 type file struct {
 	Detections []struct {
 		ID           string   `json:"id"`

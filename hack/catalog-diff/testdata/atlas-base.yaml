@@ -1,0 +1,30 @@
+# Shaped after mitre-atlas/atlas-data dist/v6/ATLAS-2026.11.yaml (format 6.2.0):
+# collection.version and a techniques map keyed by id. Ids and names are
+# ATLAS 2026.11's; the descriptions are placeholders written for this test.
+format-version: 6.2.0
+collection:
+  name: ATLAS
+  version: '2026.11'
+  id: ATLAS-collection
+  object-type: collection
+techniques:
+  AML.T0010:
+    name: AI Supply Chain Compromise
+    description: 'Placeholder text one.'
+    id: AML.T0010
+    object-type: technique
+  AML.T0051.000:
+    name: Direct
+    description: 'Placeholder text two.'
+    id: AML.T0051.000
+    object-type: technique
+  AML.T0053:
+    name: AI Agent Tool Invocation
+    description: 'Placeholder text three.'
+    id: AML.T0053
+    object-type: technique
+  AML.T0110:
+    name: AI Agent Tool Poisoning
+    description: 'Placeholder text four.'
+    id: AML.T0110
+    object-type: technique

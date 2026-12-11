@@ -169,7 +169,7 @@ last sync time.
 | Laptop or VM | You: run `cigua intel sync` daily, for example from cron |
 | CI | The scan action with `intel: true` syncs on each run, before the gate |
 | Kubernetes (Helm, `intel.enabled=true`) | The worker refreshes advisories (`intel.syncAdvisories`, on by default) and the registry name lists (`intel.syncNames`) in a shared volume every `intel.interval` (24 hours). The guard and the console read that volume. Add packages beyond the watchlist, such as the ones your MCP servers launch, with `intel.advisoryPackages` (`ECOSYSTEM:NAME`). The worker needs egress to `api.osv.dev`, `pypi.org` and `registry.npmjs.org`, or mirrors |
-| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, and opens one GitHub issue listing what is new |
+| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, compares the catalog's MITRE ATLAS mappings with the latest ATLAS release, and opens one GitHub issue listing what is new |
 
 ## How detection logic stays current
 
@@ -195,6 +195,27 @@ Detection logic changes through releases, each one measured before it ships.
 - **Coverage stays honest.** `cigua coverage` and the console show, for every
   detection, whether a deterministic control or a measured detector covers
   it, or nothing does ([ADR-0018](adr/0018-coverage-honesty.md)).
+- **Framework mappings.** Each detection maps to OWASP and MITRE ATLAS ids
+  (`catalog/detections.yaml`). See [Framework mappings](#framework-mappings).
+
+### Framework mappings
+
+| Framework | How a new edition is noticed |
+|---|---|
+| MITRE ATLAS | The daily workflow compares the catalog with the latest release (`hack/catalog-diff`). It lists the mapped techniques the release moved or removed, renamed ones, ones whose description changed, and new techniques. Each line names the detections that map the technique and what to edit |
+| OWASP LLM and Agentic Top 10 | Not compared. OWASP publishes these lists as documents, with no machine-readable list or release feed. A new edition is added by hand, as a new column ([catalog](../catalog/README.md)) |
+| AVID | Not compared. The catalog maps no AVID ids, and its database has had no update since March 2026 |
+
+The workflow only reports. A person changes the catalog in a reviewed pull
+request, because whether a detection still fits a technique is a judgement.
+The workflow needs only read access to do this.
+
+A job that opened that pull request itself would need `contents: write` and
+`pull-requests: write`. It could apply only the mechanical edits: the new
+`atlas_version`, a renamed technique's control title in
+`catalog/controls.yaml`, and an alias line for a moved id. A removed or
+moved technique still needs a person to choose the new mapping. Cigua does
+not ship that job.
 
 ## Vulnerabilities in Cigua itself
 

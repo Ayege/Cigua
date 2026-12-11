@@ -1,0 +1,22 @@
+# A made-up next release of atlas-base.yaml: AML.T0110 is gone (moved),
+# AML.T0053 renamed, AML.T0051.000 has a new description, AML.T0149 is new
+# (its name carries a backtick and a mention, which the report neutralizes).
+format-version: 6.2.0
+collection:
+  name: ATLAS
+  version: '2026.12'
+  id: ATLAS-collection
+  object-type: collection
+techniques:
+  AML.T0010:
+    name: AI Supply Chain Compromise
+    description: 'Placeholder text one.'
+  AML.T0051.000:
+    name: Direct
+    description: 'Placeholder text two, revised.'
+  AML.T0053:
+    name: AI Agent Tool Use
+    description: 'Placeholder text three.'
+  AML.T0149:
+    name: "Agent `Skill` Poisoning @someone"
+    description: 'Placeholder text five.'
