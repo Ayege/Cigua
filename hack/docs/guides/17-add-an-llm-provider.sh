@@ -44,7 +44,7 @@ cites adapters/outbound/targets/targets.go "func (o Options) refusal("
 cites adapters/outbound/targets/targets.go "func policyBlock("
 cites adapters/outbound/targets/targets.go "func (t OpenAIChat) sendTo("
 cites cmd/cigua/wire_redteam.go "func (t *targetFlags) build("
-cites cmd/cigua/wire_redteam.go "var targetAPIs = "
+cites cmd/cigua/wire_redteam.go "var targetBuilders = "
 cites cmd/cigua/redteam_targets_test.go "func TestCampaignAPIsAreTheCLIAPIs("
 cites api/v1alpha1/types.go 'API string `json:"api,omitempty"`'
 cites hack/bench/guard_corpus.py "bench/datasets/guard/"

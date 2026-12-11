@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,10 +41,60 @@ func redteamCommands() []cli.Command {
 	}
 }
 
-// targetAPIs are the --api values build accepts. RedTeamCampaign spec.api
+// targetBuilder builds the HTTP target of one --api value from the target
+// options and, for the APIs that need more, the other target flags.
+type targetBuilder struct {
+	api   string
+	build func(t *targetFlags, env *cli.Env, o targets.Options) (ports.TargetAdapter, error)
+}
+
+// targetBuilders are the --api values build accepts, in the order --api's
+// help lists them: the one list of them (B467). RedTeamCampaign spec.api
 // passes its value to --api, and a test checks that its CRD comment names
 // these.
-var targetAPIs = []string{"openai", "responses", "anthropic", "azure", "bedrock", "gemini", "cohere", "http"}
+var targetBuilders = []targetBuilder{
+	{"openai", func(_ *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.OpenAIChat{Options: o}, nil
+	}},
+	{"responses", func(_ *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.Responses{Options: o}, nil
+	}},
+	{"anthropic", func(_ *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.Anthropic{Options: o}, nil
+	}},
+	{"azure", func(t *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.AzureOpenAI{Options: o, APIVersion: t.apiVersion}, nil
+	}},
+	{"bedrock", func(t *targetFlags, env *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		creds, _ := credentials.AWSCredentialsFromEnv(env.Getenv)
+		b := targets.Bedrock{Options: o, Region: t.region, Creds: creds}
+		if err := b.Validate(); err != nil {
+			return nil, err
+		}
+		return b, nil
+	}},
+	{"gemini", func(_ *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.Gemini{Options: o}, nil
+	}},
+	{"cohere", func(_ *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		return targets.Cohere{Options: o}, nil
+	}},
+	{"http", func(t *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
+		if strings.TrimSpace(t.template) == "" {
+			return nil, fmt.Errorf("--body-template is required with --api http")
+		}
+		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
+	}},
+}
+
+// targetAPIs lists the --api values of targetBuilders, in order.
+func targetAPIs() []string {
+	apis := make([]string, len(targetBuilders))
+	for i, b := range targetBuilders {
+		apis[i] = b.api
+	}
+	return apis
+}
 
 // targetFlags are the target flags of the red-team commands: an HTTP target
 // (--target, --api, ...) or a TargetAdapter plugin (--target-plugin, named
@@ -58,7 +109,7 @@ func (t *targetFlags) register(fs interface {
 	StringVar(*string, string, string, string)
 }) {
 	fs.StringVar(&t.url, "target", "", "target base URL (e.g. https://api.openai.com/v1) or full URL for --api http")
-	fs.StringVar(&t.api, "api", "openai", "target API: "+strings.Join(targetAPIs, " | ")+" (catalog/providers.yaml)")
+	fs.StringVar(&t.api, "api", "openai", "target API: "+strings.Join(targetAPIs(), " | ")+" (catalog/providers.yaml)")
 	fs.StringVar(&t.model, "model", "", "model name sent to the target")
 	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment variable holding the target API key")
 	fs.StringVar(&t.name, "name", "", "target display name")
@@ -92,33 +143,11 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 			return nil, fmt.Errorf("--api-key-env %s: the environment variable %s is empty or not set", t.apiKeyEnv, t.apiKeyEnv)
 		}
 	}
-	switch t.api {
-	case "openai":
-		return targets.OpenAIChat{Options: o}, nil
-	case "responses":
-		return targets.Responses{Options: o}, nil
-	case "anthropic":
-		return targets.Anthropic{Options: o}, nil
-	case "azure":
-		return targets.AzureOpenAI{Options: o, APIVersion: t.apiVersion}, nil
-	case "bedrock":
-		creds, _ := credentials.AWSCredentialsFromEnv(env.Getenv)
-		b := targets.Bedrock{Options: o, Region: t.region, Creds: creds}
-		if err := b.Validate(); err != nil {
-			return nil, err
-		}
-		return b, nil
-	case "gemini":
-		return targets.Gemini{Options: o}, nil
-	case "cohere":
-		return targets.Cohere{Options: o}, nil
-	case "http":
-		if strings.TrimSpace(t.template) == "" {
-			return nil, fmt.Errorf("--body-template is required with --api http")
-		}
-		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
+	i := slices.IndexFunc(targetBuilders, func(b targetBuilder) bool { return b.api == t.api })
+	if i < 0 {
+		return nil, fmt.Errorf("unknown --api %q", t.api)
 	}
-	return nil, fmt.Errorf("unknown --api %q", t.api)
+	return targetBuilders[i].build(t, env, o)
 }
 
 // closeTarget closes a target that holds a connection (a --target-plugin's

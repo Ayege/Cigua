@@ -42,7 +42,7 @@ func TestCatalogRedteamAPIsBuild(t *testing.T) {
 func TestCampaignAPIsAreTheCLIAPIs(t *testing.T) {
 	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
 	env := &cli.Env{Getenv: func(k string) string { return aws[k] }}
-	for _, api := range targetAPIs {
+	for _, api := range targetAPIs() {
 		tf := targetFlags{url: "https://example.com/v1", api: api, model: "m", region: "us-east-1", template: "{{json .Prompt}}"}
 		if _, err := tf.build(env); err != nil {
 			t.Errorf("--api %s: %v", api, err)
@@ -79,7 +79,7 @@ func TestCampaignAPIsAreTheCLIAPIs(t *testing.T) {
 	if len(crd.Spec.Versions) == 0 {
 		t.Fatal("no versions in the CRD")
 	}
-	want := strings.Join(targetAPIs, " | ")
+	want := strings.Join(targetAPIs(), " | ")
 	list := regexp.MustCompile(`[a-z]+(?: \| [a-z]+)+`)
 	for _, v := range crd.Spec.Versions {
 		d := v.Schema.OpenAPIV3Schema.Properties.Spec.Properties.API.Description
