@@ -7,4 +7,4 @@ Single source of truth for every wire contract (ADR-0002).
 - `VERSIONS`: pinned standard versions. Change only with a migration note.
 
 
-Generated code lives in `gen/go/` (committed; regenerate with `make proto`). Python stubs for the SDK are generated in Phase 1.
+Generated code lives in `gen/go/` (committed; regenerate with `make proto`). `make proto` also writes `gen/descriptor-set.binpb`, the descriptor set with the proto comments, from which `hack/refgen` generates the [plugin contract reference](../docs/reference/plugin-contract.md). Python stubs for the SDK are generated in Phase 1.

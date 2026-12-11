@@ -13,6 +13,7 @@ can't drift from the code.
 | [Detection catalog](detections.md) | Every detection id: severity, directions, OCSF class, OWASP and MITRE ATLAS mappings | [`catalog/detections.yaml`](../../catalog/detections.yaml) |
 | [Helm values](helm-values.md) | Every chart value, with its default and description | [`deploy/helm/cigua/values.yaml`](../../deploy/helm/cigua/values.yaml) and its comments |
 | [Metrics](metrics.md) | Every Prometheus metric: type, labels and description | The `prometheus.New*` calls in the Go code |
+| [Plugin contract](plugin-contract.md) | Every gRPC service, message, field and enum value a plugin implements, with its proto comment | The descriptor set of [`contracts/proto`](../../contracts/proto/), which `make proto` writes with buf |
 
 For how each part works, read the reference docs, such as the
 [runtime guard](../runtime-guard.md) or [operations](../operations.md).
@@ -28,7 +29,8 @@ make reference-check   # go run ./hack/refgen -check: exit 1 when a page is stal
 ```
 
 `make ci` runs `make reference-check`, so CI fails when a change to a flag,
-a CRD, the catalog, `values.yaml` or a metric leaves a page stale.
+a CRD, the catalog, `values.yaml`, a metric or the plugin contract leaves a
+page stale.
 `make generate` also runs `make reference`.
 
 To improve a description, edit its source:
@@ -36,12 +38,16 @@ To improve a description, edit its source:
 - the flag's usage string, in `cmd/`;
 - the Go doc comment on the API type, in `api/` (then `make crds`);
 - the comment above the key in `values.yaml`;
-- the `Help` text of the metric.
+- the `Help` text of the metric;
+- the comment on the message, field or RPC in `contracts/proto` (then
+  `make proto`).
 
 Some flag defaults depend on the machine. The pages show those as
 placeholders: `$USER` for your user name, and `<user cache dir>` for the
 operating system's cache directory.
 
-Not generated yet: the plugin contract (`contracts/proto`), which is
-documented in the proto comments and in
-[Write a detector plugin](../guides/10-write-a-detector-plugin.md).
+The plugin contract page reads `contracts/gen/descriptor-set.binpb`, the
+descriptor set with comments that `make proto` writes next to the Go stubs
+(the stubs drop the comments). It fails when that set and the Go stubs
+describe different files, and CI's `make generate && git diff --exit-code`
+fails when either is older than the `.proto` source.
