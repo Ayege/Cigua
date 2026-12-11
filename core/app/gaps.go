@@ -27,11 +27,12 @@ const maxGapReason = 512
 const maxGapRanges = 3
 
 // coverageGap returns what r did not cover that p needs: the enabled ids
-// the detector did not evaluate and every part of the content it skipped.
-func coverageGap(p domain.Profile, name string, r ports.DetectResult) (domain.CoverageGap, bool) {
+// the detector did not evaluate (but not those pinned to another detector,
+// B260) and every part of the content it skipped.
+func coverageGap(p domain.Profile, pins map[domain.DetectionID]string, name string, r ports.DetectResult) (domain.CoverageGap, bool) {
 	g := domain.CoverageGap{Detector: name}
 	for _, id := range r.Unchecked {
-		if p.Rule(id).Enabled {
+		if p.Rule(id).Enabled && counts(pins, id, name) {
 			g.Unchecked = append(g.Unchecked, id)
 		}
 	}

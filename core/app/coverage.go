@@ -92,8 +92,10 @@ func (r CoverageReport) Counts() map[string]int {
 	return m
 }
 
-// ComputeCoverage builds the report.
+// ComputeCoverage builds the report. An id with `detector: auto` is rated
+// on the source SelectDetectors picks for it, as the guard runs it (B260).
 func ComputeCoverage(in CoverageInput) CoverageReport {
+	in.Profile = SelectDetectors(in)
 	var rep CoverageReport
 	for _, e := range in.Catalog.All() {
 		if !in.Profile.Rule(e.ID).Enabled || e.Category == domain.CategoryPosture || e.Category == domain.CategoryRedTeam {
@@ -122,66 +124,77 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 	return rep
 }
 
-// bestEvidence picks the best source for an id: covered beats below target,
-// measured beats unmeasured; then external suites beat internal ones, then
-// higher F1.
+// bestEvidence picks the best source for an id (better), or the one the
+// profile pins the id to.
 func bestEvidence(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
-	target := in.Targets.For(e.Category)
+	pin := in.Profile.Rule(e.ID).Pin()
 	var rows []CoverageRow
 	for _, src := range in.Sources {
-		if !hasID(src.IDs, e.ID) {
-			continue
+		if hasID(src.IDs, e.ID) && (pin == "" || pin == src.Name) {
+			row, _ := evidence(in, e, src)
+			rows = append(rows, row)
 		}
-		row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
-		var sc *domain.Scorecard
-		for i := range in.Scorecards {
-			s := &in.Scorecards[i]
-			if s.Detector != src.Name {
-				continue
-			}
-			if _, ok := s.Score(e.ID); !ok {
-				continue
-			}
-			if sc == nil || preferCard(*s, *sc, src.Version, in.Targets, e.ID, target) {
-				sc = s
-			}
-		}
-		if sc != nil {
-			d, _ := sc.Score(e.ID)
-			external := !in.Targets.Internal[sc.Suite]
-			row.Suite, row.F1, row.Recall, row.FPR, row.InternalOnly = sc.Suite, d.F1, d.Recall, d.FPR, !external
-			row.Stale = staleFor(src.Version, sc.Version)
-			switch {
-			case row.Stale:
-				row.Reason = "scorecard is for version " + sc.Version + ", " + src.Version + " runs"
-			case target.Met(d):
-				row.Status, row.Reason = CovCovered, ""
-				if !external {
-					row.Reason = "measured on internal suites only"
-				}
-			default:
-				row.Reason = "below target on " + sc.Suite
-			}
-		}
-		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
 		return CoverageRow{}, false
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if (a.Status == CovCovered) != (b.Status == CovCovered) {
-			return a.Status == CovCovered
-		}
-		if (a.Suite != "") != (b.Suite != "") {
-			return a.Suite != "" // measured beats unmeasured
-		}
-		if a.InternalOnly != b.InternalOnly {
-			return !a.InternalOnly
-		}
-		return a.F1 > b.F1
-	})
+	sort.SliceStable(rows, func(i, j int) bool { return better(rows[i], rows[j]) })
 	return rows[0], true
+}
+
+// evidence is the Bench evidence of src for an id it implements, with the
+// scorecard it comes from (nil when unmeasured).
+func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (CoverageRow, *domain.Scorecard) {
+	target := in.Targets.For(e.Category)
+	row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
+	var sc *domain.Scorecard
+	for i := range in.Scorecards {
+		s := &in.Scorecards[i]
+		if s.Detector != src.Name {
+			continue
+		}
+		if _, ok := s.Score(e.ID); !ok {
+			continue
+		}
+		if sc == nil || preferCard(*s, *sc, src.Version, in.Targets, e.ID, target) {
+			sc = s
+		}
+	}
+	if sc == nil {
+		return row, nil
+	}
+	d, _ := sc.Score(e.ID)
+	external := !in.Targets.Internal[sc.Suite]
+	row.Suite, row.F1, row.Recall, row.FPR, row.InternalOnly = sc.Suite, d.F1, d.Recall, d.FPR, !external
+	row.Stale = staleFor(src.Version, sc.Version)
+	switch {
+	case row.Stale:
+		row.Reason = "scorecard is for version " + sc.Version + ", " + src.Version + " runs"
+	case target.Met(d):
+		row.Status, row.Reason = CovCovered, ""
+		if !external {
+			row.Reason = "measured on internal suites only"
+		}
+	default:
+		row.Reason = "below target on " + sc.Suite
+	}
+	return row, sc
+}
+
+// better reports whether row a is better evidence than b: covered beats
+// below target, measured beats unmeasured; then external suites beat
+// internal ones, then higher F1.
+func better(a, b CoverageRow) bool {
+	if (a.Status == CovCovered) != (b.Status == CovCovered) {
+		return a.Status == CovCovered
+	}
+	if (a.Suite != "") != (b.Suite != "") {
+		return a.Suite != "" // measured beats unmeasured
+	}
+	if a.InternalOnly != b.InternalOnly {
+		return !a.InternalOnly
+	}
+	return a.F1 > b.F1
 }
 
 // preferCard reports whether scorecard a is better evidence than b for id on

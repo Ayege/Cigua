@@ -70,7 +70,8 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 // in part (ADR-0046). A detector with a gap is also failed, so the route's
 // failure mode applies, but its detections count, like a late answer's and
 // those of the windows that answered when another failed (B94).
-func collectOutcomes(p domain.Profile, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
+// Detections of an id pinned to another detector do not count (B260).
+func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
@@ -82,9 +83,11 @@ func collectOutcomes(p domain.Profile, outcomes []detectorOutcome) (dets []domai
 			if d.Detector == "" {
 				d.Detector = o.name
 			}
-			dets = append(dets, d)
+			if counts(pins, d.ID, d.Detector) {
+				dets = append(dets, d)
+			}
 		}
-		if g, ok := coverageGap(p, o.name, o.result); ok {
+		if g, ok := coverageGap(p, pins, o.name, o.result); ok {
 			gaps = append(gaps, g)
 			if o.err == nil {
 				failed = append(failed, o.name)
@@ -136,9 +139,11 @@ func provenanceFailed(c domain.Content, v domain.Verdict, err error) domain.Verd
 func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domain.Content) (domain.Verdict, error) {
 	start := uc.Clock.Now()
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	outcomes := uc.runDetectors(ctx, p, c)
+	refs := uc.Detectors.Detectors()
+	pins := pinned(p, refs, c.Direction)
+	outcomes := uc.runSelected(ctx, p, c, selectDetectors(refs, p, c, false, pins))
 
-	dets, failed, gaps := collectOutcomes(p, outcomes)
+	dets, failed, gaps := collectOutcomes(p, pins, outcomes)
 
 	dets = deriveMultimodal(uc.Catalog, c.Attributes, dets)
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
@@ -239,12 +244,13 @@ func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets
 	}
 }
 
-// selectDetectors returns the live (shadow false) or shadow detectors that
-// apply to c under p.
-func (uc *InspectContent) selectDetectors(p domain.Profile, c domain.Content, shadow bool) []ports.DetectorRef {
+// selectDetectors returns the live (shadow false) or shadow detectors of
+// refs that apply to c under p: those with an enabled id that is not pinned
+// to another detector (pins, B260).
+func selectDetectors(refs []ports.DetectorRef, p domain.Profile, c domain.Content, shadow bool, pins map[domain.DetectionID]string) []ports.DetectorRef {
 	var selected []ports.DetectorRef
-	for _, ref := range uc.Detectors.Detectors() {
-		if ref.Shadow != shadow || !directionsInclude(ref.Directions, c.Direction) || !anyEnabled(p, ref.Detections) {
+	for _, ref := range refs {
+		if ref.Shadow != shadow || !directionsInclude(ref.Directions, c.Direction) || !serves(p, pins, ref) {
 			continue
 		}
 		selected = append(selected, ref)
@@ -252,17 +258,9 @@ func (uc *InspectContent) selectDetectors(p domain.Profile, c domain.Content, sh
 	return selected
 }
 
-func (uc *InspectContent) runDetectors(ctx context.Context, p domain.Profile, c domain.Content) []detectorOutcome {
-	return uc.runSelected(ctx, p, c, uc.selectDetectors(p, c, false))
-}
-
 func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c domain.Content, selected []ports.DetectorRef) []detectorOutcome {
-	timeout := p.DetectorTimeout
-	if timeout <= 0 {
-		timeout = 200 * time.Millisecond
-	}
 	// Windowed content gets proportionally more time, up to a cap.
-	budget := timeout * time.Duration(deadlineFactor(len(c.Body)))
+	budget := detectorTimeout(p) * time.Duration(deadlineFactor(len(c.Body)))
 	out := make([]detectorOutcome, len(selected))
 	var wg sync.WaitGroup
 	for i, ref := range selected {
@@ -293,12 +291,14 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 	return out
 }
 
-func anyEnabled(p domain.Profile, ids []domain.DetectionID) bool {
-	if len(ids) == 0 {
+// serves reports whether ref implements an id that p enables and pins does
+// not give to another detector; a detector that names no ids serves all.
+func serves(p domain.Profile, pins map[domain.DetectionID]string, ref ports.DetectorRef) bool {
+	if len(ref.Detections) == 0 {
 		return true
 	}
-	for _, id := range ids {
-		if p.Rule(id).Enabled {
+	for _, id := range ref.Detections {
+		if p.Rule(id).Enabled && counts(pins, id, ref.Name) {
 			return true
 		}
 	}

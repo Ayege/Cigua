@@ -85,6 +85,18 @@ spec:
                       - require_approval
                       - block
                       type: string
+                    detector:
+                      description: |-
+                        Detector auto counts, for this id, only the detector plugin with the
+                        best Bench scorecard among those that implement it and whose measured
+                        p95 latency fits detectorTimeoutMs; a detector that serves no other
+                        id then does not run. When no detector has a scorecard for the id
+                        within the budget, or the chosen one does not handle the content's
+                        direction, every detector that implements the id counts, as without
+                        the field (B260).
+                      enum:
+                      - auto
+                      type: string
                     enabled:
                       default: true
                       type: boolean
@@ -106,6 +118,11 @@ spec:
                   required:
                   - id
                   type: object
+                  x-kubernetes-validations:
+                  - message: 'detector: auto counts one detector, so minDetectors
+                      must be 1'
+                    rule: '!has(self.detector) || !has(self.minDetectors) || self.minDetectors
+                      <= 1'
                 maxItems: 256
                 type: array
               detectorTimeoutMs:
@@ -331,6 +348,18 @@ spec:
                       - require_approval
                       - block
                       type: string
+                    detector:
+                      description: |-
+                        Detector auto counts, for this id, only the detector plugin with the
+                        best Bench scorecard among those that implement it and whose measured
+                        p95 latency fits detectorTimeoutMs; a detector that serves no other
+                        id then does not run. When no detector has a scorecard for the id
+                        within the budget, or the chosen one does not handle the content's
+                        direction, every detector that implements the id counts, as without
+                        the field (B260).
+                      enum:
+                      - auto
+                      type: string
                     enabled:
                       default: true
                       type: boolean
@@ -352,6 +381,11 @@ spec:
                   required:
                   - id
                   type: object
+                  x-kubernetes-validations:
+                  - message: 'detector: auto counts one detector, so minDetectors
+                      must be 1'
+                    rule: '!has(self.detector) || !has(self.minDetectors) || self.minDetectors
+                      <= 1'
                 maxItems: 256
                 type: array
               detectorTimeoutMs:

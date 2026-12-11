@@ -42,9 +42,7 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	in := app.CoverageInput{Catalog: catalog.Default(), Targets: catalog.Targets(),
 		Deterministic: map[domain.DetectionID]string{}, Unresolved: map[domain.DetectionID]string{}}
 	// Built-in rules always run in the guard.
-	for _, r := range BuiltinDetectors("").Detectors() {
-		in.Sources = append(in.Sources, app.CoverageSource{Name: r.Name, Version: r.Version, IDs: r.Detections})
-	}
+	in.Sources = app.DetectorSources(BuiltinDetectors("").Detectors())
 	// Deployed plugins, resolved through the index.
 	cfg, _, err := pluginrt.ResolveConfig(f.Plugins)
 	if err != nil {

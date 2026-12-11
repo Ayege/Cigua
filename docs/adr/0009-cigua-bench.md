@@ -47,3 +47,35 @@ could silently degrade detection.
   host, and CI gates regression only.
 - External datasets are untrusted input (attack payloads by design): they are
   only sent to detector plugins, never executed or loaded as code.
+
+## Amendment (2026-12-10): `detector: auto` (B260)
+
+The consequence "`detector: auto` can be driven by stored scorecards" is
+built. A SecurityProfile detection rule may set `detector: auto`:
+
+- `app.SelectDetectors` pins the id to the detector with the best evidence
+  among the live detectors that implement it and have a scorecard for it
+  whose p95 fits the profile's per-detector timeout (`detectorTimeoutMs`,
+  default 200 ms). Evidence is ranked as coverage ranks it (ADR-0018:
+  covered, then measured, then external suites, then F1); the scorecard of
+  the running version wins, as in coverage.
+- An unmeasured detector never qualifies: its latency is unknown. When no
+  detector qualifies the rule stays `auto` and every detector that
+  implements the id counts, so a missing scorecard never removes
+  detection.
+- The guard resolves profiles when it loads them, at start and on each
+  reload, from the detectors that run and the scorecards it read at start
+  (a new scorecard takes effect at restart, as for the quality index). At
+  inspection only the pinned detector's detections of the id count, and a
+  detector whose enabled ids are all pinned to others does not run. A pin
+  holds only for the directions the pinned detector handles; for any other
+  direction every detector counts.
+- `cigua coverage`, the console and the operator's policy review rate the
+  id on the pinned detector (`app.ComputeCoverage` resolves the profile
+  first), so a better detector that the budget leaves out does not make the
+  id `covered`.
+- `minDetectors` above 1 with `detector: auto` is refused (CRD CEL rule and
+  `ToDomain`): a quorum needs several detectors.
+
+The pinned detector is the only one for its id, so its failure or timeout
+takes the route's failure mode, as any detector's does (T249).

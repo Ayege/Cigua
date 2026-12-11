@@ -51,6 +51,30 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
+// B260: detector auto reaches the domain rule; any other value, or auto
+// with a quorum above one, is refused as the CRD refuses it.
+func TestSecurityProfileDetectorAuto(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rule DetectionRule
+		ok   bool
+	}{
+		"auto":                   {DetectionRule{ID: "CG-PI-001", Detector: "auto"}, true},
+		"auto with minDetectors": {DetectionRule{ID: "CG-PI-001", Detector: "auto", MinDetectors: 1}, true},
+		"auto with a quorum":     {DetectionRule{ID: "CG-PI-001", Detector: "auto", MinDetectors: 2}, false},
+		"a plugin name":          {DetectionRule{ID: "CG-PI-001", Detector: "coraza-crs"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{tc.rule}}}).ToDomain()
+			if (err == nil) != tc.ok {
+				t.Fatalf("err = %v, want ok %v", err, tc.ok)
+			}
+			if tc.ok && d.Rule("CG-PI-001").Detector != domain.DetectorAuto {
+				t.Fatalf("rule = %+v", d.Rule("CG-PI-001"))
+			}
+		})
+	}
+}
+
 // B426: a failure mode under a key that is not one of the four directions,
 // such as a lower-case "prompt", was kept and never read, so the direction
 // kept its default (open for chat) while the profile read as fail-closed.

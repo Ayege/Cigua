@@ -118,6 +118,29 @@ Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives
 down when each detector alone would raise too many.
 
+The opposite choice is `detector: auto` on the rule (B260): the guard
+counts, for that id, only the detector with the best scorecard among those
+that implement it and whose measured p95 fits the profile's
+`detectorTimeoutMs` (covered beats below target, measured beats
+unmeasured, external suites beat internal ones, then the higher F1, as
+`cigua coverage` ranks them). A detector that serves no other enabled id
+then does not run. The choice is made when the guard loads its profiles,
+at start and on each reload, from the scorecards it read at start
+(`$CIGUA_SCORECARDS`, else the image's `/usr/share/cigua/scorecards`; a
+new scorecard takes effect at restart): an
+unmeasured detector never qualifies, and when none qualifies, or the chosen
+detector does not handle the content's direction, every detector that
+implements the id counts, as without the field. `cigua coverage` rates the
+id on the chosen detector. `detector: auto` and `minDetectors` above 1 are
+refused together.
+
+```yaml
+spec:  # SecurityProfile
+  detections:
+    - {id: CG-PI-001, detector: auto}
+  detectorTimeoutMs: 50
+```
+
 Runs go through the production path by default, including normalization.
 Bench sends a few unmeasured warm-up calls first, so latency reflects steady
 state rather than model loading.
