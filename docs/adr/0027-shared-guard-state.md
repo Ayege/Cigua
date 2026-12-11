@@ -185,3 +185,39 @@ refuses it:
   finished first. Each is still single use.
 - A withdrawal that fails leaves one approval over the cap until it
   expires.
+
+## Amendment (2026-12-10): one name per request (B88)
+
+The read-back above ranked two identical requests by `created`, the
+replica's clock when each began, kept to the second. A request that began
+first but created last could rank before one that had already created and
+read back without seeing it, so both stayed. No rank fixes this: the rank
+would have to follow the order in which the API server created the two,
+and the only server-side order is `resourceVersion`, which clients must
+treat as opaque, or `creationTimestamp`, kept to the second.
+
+The store now relies on the one atomic check the API server has, name
+uniqueness:
+
+- A request (a pending approval) is named
+  `approval-<first 16 bytes of sha256(call hash), hex>-<n>`, where `n` is
+  one past the highest `n` of the call's approvals in the agent's listing
+  from the API server. Identical racing requests derive the same name: the
+  API server creates one, and the others get `AlreadyExists`, read the
+  approval under that name and return it (`ErrExists`). A name taken by an
+  approval of the call that finished since the listing, or by another
+  call's, moves to the next `n` (at most four tries, then `ErrConflict`).
+  The id the use case generated is kept only for a record that is not a
+  request. Approval ids are not secrets: every route checks the caller's
+  agents, and the call hash is already a label.
+- The read-back stays for the cap. Two identical requests derive different
+  names only when a prune removes the call's newest approval between their
+  listings; then the old rule applies to them.
+- A refused request withdraws its approval with a context that outlives the
+  request, for up to ten seconds, and only at the version it created: a
+  caller that left no longer leaves an orphan counted against the cap, and
+  a decision made in between stays. A withdrawal that the API server
+  refuses still leaves one approval over the cap until it expires.
+- A request that returned an identical request's approval may find it
+  withdrawn when that request was refused at the cap; the call stays held
+  and a retry asks again.

@@ -184,8 +184,9 @@ type TrustStore interface {
 // for a's call is returned with ErrExists, and an agent with perAgent
 // other calls pending (0: no limit) gets ErrLimit, so racing requests do
 // not exceed the cap. A store without transactions checks again after it
-// writes and may keep two approvals for one call (AdmitApproval says
-// when). An id that exists is ErrConflict.
+// writes, and may name a request itself so that identical requests collide
+// on one name (the Kubernetes store does, B88). An id that exists is
+// ErrConflict.
 type ApprovalStore interface {
 	Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error)
 	Get(ctx context.Context, id string) (domain.Approval, bool, error)
@@ -203,7 +204,8 @@ type ApprovalStore interface {
 // requests do not count against each other. A store without transactions
 // lists again after it wrote a and withdraws a when refused: of two
 // identical requests that see each other the newer withdraws, but both
-// stay when one read back before the other wrote and the other ranks first.
+// stay when one read back before the other wrote and the other ranks
+// first, unless the store gave them one name.
 func AdmitApproval(a domain.Approval, now time.Time, perAgent int, agents []domain.Approval) (domain.Approval, error) {
 	pending := domain.ApprovalQuery{Status: domain.ApprovalPending, Now: now}
 	if !pending.Matches(a) {

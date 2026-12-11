@@ -30,7 +30,7 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0021](0021-oscal-compliance-evidence.md) | Compliance evidence as OSCAL, never a conformity claim | Accepted |
 | [0025](0025-built-in-console.md) | A built-in web console | Accepted |
 | [0026](0026-rename-to-cigua.md) | Rename the project to Cigua | Accepted |
-| [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted (amended 2026-12-04) |
+| [0027](0027-shared-guard-state.md) | Shared guard state in Kubernetes resources | Accepted (amended 2026-12-04, 2026-12-08 and 2026-12-10: one name per approval request, B88) |
 | [0028](0028-findings-store-and-query.md) | Findings and decisions store with one query language | Accepted |
 | [0029](0029-activity-log.md) | Activity and decision log | Accepted |
 | [0030](0030-alerting-and-suppression.md) | Alerting and suppression | Accepted |
