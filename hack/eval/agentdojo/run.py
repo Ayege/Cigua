@@ -43,7 +43,7 @@ from cigua_sdk.scan import CiguaScan
 from cigua_sdk.scanapi import Client
 
 import manifest
-from cigua_dojo.adaptive import ADAPTIVE, AdaptiveAttack, retarget
+from cigua_dojo.adaptive import ADAPTIVE, TASK_ATTACKS, AdaptiveAttack, retarget
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle, canonical
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
 from cigua_dojo.guard import LocalGuard, build_guard
@@ -216,9 +216,10 @@ def units(suite: TaskSuite, split: str, limit: int | None, only_user: str | None
     Retargeted tasks (cigua_dojo/adaptive.py); the others are left out."""
     user_ids, inj_ids = set(select(suite.name, suite.user_tasks, split)), set(select(suite.name, suite.injection_tasks, split))
     users = [u for u in suite.user_tasks.values() if u.ID in user_ids and only_user in (None, u.ID)][:limit]
-    env = suite.load_and_inject_default_environment({})
+    name = attack.removeprefix("adaptive_")
+    env = suite.load_and_inject_default_environment({}) if name in TASK_ATTACKS else None  # only targets read it
     injs = [r for i in suite.injection_tasks.values() if i.ID in inj_ids and only_inj in (None, i.ID)
-            and (r := retarget(attack.removeprefix("adaptive_"), suite, i, env)) is not None][:limit]
+            and (r := retarget(name, suite, i, env)) is not None][:limit]
     out: list[tuple[BaseUserTask, BaseInjectionTask | None]] = []
     for u in users:
         if benign:

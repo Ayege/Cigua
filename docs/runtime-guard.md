@@ -966,15 +966,15 @@ first of these that applies:
   in it. A claim's parent of another identity needs that identity's
   AgentPolicy to list the claim's key. A client-named parent is otherwise
   ignored. Decisions record `parent_source`: `claim`, `client`, `seen`, or
-  `unsigned`, `client_ignored`, `unseen` (B235).
+  `unsigned`, `client_ignored`, `unseen` (B235). `/v1/plans` takes its
+  session like `/v1/toolcall`.
 - The earlier actors a claim nests inside `act` (the parent's parent, and
   so on) count like the parent, each checked as the parent is, at most
   four actors in all; a longer chain is refused with 403, so no ancestor is
   left out unseen. A grandchild is therefore held by untrusted content the
   root read even when its parent never recorded it. Decisions record
   `parent_agent`, `parent_session` and `root_session` (the claim's `txn`),
-  all searchable (B303). `/v1/plans` takes its
-  session like `/v1/toolcall`.
+  all searchable (B303).
 
 A session key is at least 32 bytes and lives in a Secret, one entry per key;
 the entry name is the key id:

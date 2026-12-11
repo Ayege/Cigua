@@ -75,11 +75,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		in.Findings = append(in.Findings, FindingInput{DetectionID: string(f.DetectionID), Severity: f.Severity.String(),
 			Category: string(f.Category), Source: f.Source, Location: f.Resource.Location, Attributes: attributes})
 	}
-	input, err := inputMap(in)
-	var dec domain.Decision
-	if err == nil {
-		dec, err = uc.Policy.Decide(ctx, RuleCIGate, input)
-	}
+	dec, err := decideTyped(ctx, uc.Policy, RuleCIGate, in)
 	if err != nil {
 		rep.Passed = false
 		rep.Reasons = []string{"policy error: " + err.Error()}

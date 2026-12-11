@@ -104,11 +104,7 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	if baseline != nil {
 		in.Baseline = &BaselineInput{Value: baseline.Value, Library: baseline.Library, ProbeSet: baseline.ProbeSet}
 	}
-	input, err := inputMap(in)
-	var dec domain.Decision
-	if err == nil {
-		dec, err = uc.Policy.Decide(ctx, RuleRedTeamGate, input)
-	}
+	dec, err := decideTyped(ctx, uc.Policy, RuleRedTeamGate, in)
 	if err != nil {
 		rep.Reasons = []string{"policy error: " + err.Error()}
 		return rep, nil

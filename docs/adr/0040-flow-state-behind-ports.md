@@ -90,10 +90,12 @@ fails the rule's compile when it reads a field the Go side does not send.
    schema in a package METADATA annotation, `opa.InputSchemas` registers
    the types, and the drift test regenerates and compares the schemas, as
    for the tool-call rule. The use cases convert the typed input with the
-   same `inputMap` the tool-call rule uses (numbers stay `json.Number`).
+   same `inputMap` the tool-call rule uses (numbers stay `json.Number`),
+   through `decideTyped`.
 2. The gates share `app.ProfileInput`. The runtime rule still takes a map,
-   built on every inspection; its profile map is made from the typed
-   `ProfileInput`, and a test keeps the two the same.
+   built on every inspection; its profile map is built straight from the
+   profile, so the hot path makes no typed copy first, and a test keeps the
+   two the same.
 3. `admission.rego` keeps reading a missing or null list as empty (B395):
    the type check covers what the rule reads, not the values a caller
    sends, and a Rego test or another caller can still send null.

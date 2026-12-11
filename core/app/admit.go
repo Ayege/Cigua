@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -48,19 +47,13 @@ func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelop
 			in.Problems = append(in.Problems, "attestation "+strconv.Itoa(i)+": subject does not match "+digest)
 			continue
 		}
-		pred := map[string]any{}
-		if st.Predicate != nil {
-			// Round-trip to plain JSON types for Rego.
-			b, _ := json.Marshal(st.Predicate)
-			_ = json.Unmarshal(b, &pred)
+		pred := st.Predicate // decideTyped turns it into plain JSON values
+		if pred == nil {
+			pred = map[string]any{}
 		}
 		in.Attestations = append(in.Attestations, AttestationInput{PredicateType: st.PredicateType, Predicate: pred})
 	}
-	input, err := inputMap(in)
-	if err != nil {
-		return domain.Decision{}, err
-	}
-	return uc.Policy.Decide(ctx, RuleAdmission, input)
+	return decideTyped(ctx, uc.Policy, RuleAdmission, in)
 }
 
 func subjectMatches(subs []domain.Subject, algo, hexd string) bool {

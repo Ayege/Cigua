@@ -258,7 +258,8 @@ type FlowFacts struct {
 // record, ParentIfSeen taken as unseen until the parent's view is live
 // (see parentSeen).
 func parentKeys(call domain.ToolCall) ([]domain.ProvenanceKey, domain.SessionOrigin) {
-	keys := []domain.ProvenanceKey{{Agent: call.Agent, Session: call.Session}}
+	keys := make([]domain.ProvenanceKey, 1, 2+len(call.Ancestors))
+	keys[0] = domain.ProvenanceKey{Agent: call.Agent, Session: call.Session}
 	src := call.ParentSource
 	if src == domain.ParentIfSeen {
 		src = domain.ParentUnseen
@@ -344,12 +345,12 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	consts := policyConstants(pol, call)
 	for _, p := range probes.args {
 		tainted := slices.Contains(f.TaintedArgs, p.name)
-		if ok, number := p.explained(explains, consts, tainted); !ok {
+		if ok, number, id := p.explained(explains, consts, tainted); !ok {
 			f.UnexplainedArgs = append(f.UnexplainedArgs, p.name)
 			if number {
 				f.UnexplainedNumbers = append(f.UnexplainedNumbers, p.name)
 			}
-			if !tainted && p.unsourcedID(explains, consts) {
+			if id && !tainted && idLike(p.name) {
 				f.UnsourcedIDs = append(f.UnsourcedIDs, p.name)
 			}
 		}
@@ -470,34 +471,22 @@ func (p argProbe) tainted(seen func(domain.ValueHash) bool) bool {
 	return false
 }
 
-// explained reports whether every leaf is explained, and whether an
-// unexplained leaf is a number. tainted says untrusted content supplied the
-// argument too.
-func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]bool, tainted bool) (bool, bool) {
-	ok, number := true, false
+// explained reports whether every leaf is explained, whether an
+// unexplained leaf is a number, and whether one is shaped like an
+// identifier (idShaped; in an id-like argument untrusted content did not
+// supply, that makes it unsourced, FlowFacts.UnsourcedIDs). tainted says
+// untrusted content supplied the argument too.
+func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]bool, tainted bool) (ok, number, id bool) {
+	ok = true
 	for _, l := range p.leaves {
 		if l.explained(seen, consts, tainted) {
 			continue
 		}
 		ok = false
 		number = number || l.number
+		id = id || idShaped(l.canon)
 	}
-	return ok, number
-}
-
-// unsourcedID reports an id-like argument with an identifier-shaped leaf
-// that nothing explains (FlowFacts.UnsourcedIDs). The caller has checked
-// that untrusted content did not supply the argument.
-func (p argProbe) unsourcedID(seen func(domain.ValueHash) bool, consts map[string]bool) bool {
-	if !idLike(p.name) {
-		return false
-	}
-	for _, l := range p.leaves {
-		if idShaped(l.canon) && !l.explained(seen, consts, false) {
-			return true
-		}
-	}
-	return false
+	return ok, number, id
 }
 
 // maxIDLen bounds an identifier-shaped value (idShaped).
@@ -505,13 +494,14 @@ const maxIDLen = 64
 
 // idShaped reports a value shaped like an identifier: one token of up to
 // maxIDLen letters, digits and - _ . : / # @ +, with a letter or digit. Code,
-// prose and expressions are not, even in an argument named "code".
+// prose and expressions are not, even in an argument named "code". It stops
+// at the first rune that rules the value out.
 func idShaped(s string) bool {
-	if s == "" || utf8.RuneCountInString(s) > maxIDLen {
-		return false
-	}
-	alnum := false
+	n, alnum := 0, false
 	for _, r := range s {
+		if n++; n > maxIDLen {
+			return false
+		}
 		switch {
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
 			alnum = true

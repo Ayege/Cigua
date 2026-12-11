@@ -2,10 +2,12 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // The typed contracts of the rules (ADR-0040): the tool-call rule
@@ -276,4 +278,14 @@ func inputMap(v any) (map[string]any, error) {
 		return nil, fmt.Errorf("policy input: %w", err)
 	}
 	return m, nil
+}
+
+// decideTyped asks policy for rule's decision on a typed input, converted
+// with inputMap (admission and the CI and red-team gates).
+func decideTyped(ctx context.Context, policy ports.PolicyDecider, rule string, in any) (domain.Decision, error) {
+	input, err := inputMap(in)
+	if err != nil {
+		return domain.Decision{}, err
+	}
+	return policy.Decide(ctx, rule, input)
 }
