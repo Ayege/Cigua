@@ -650,13 +650,25 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 	}
 }
 
+// Scan inspects content the Scan API was given (POST /v1/scan) and records
+// the verdict in the metrics as Request records the messages it inspects,
+// so API traffic counts in the verdict, detection and score metrics too.
+func (e *Engine) Scan(ctx context.Context, route string, prof domain.Profile, c domain.Content) (domain.Verdict, error) {
+	v, err := e.Inspect.Inspect(ctx, prof, c)
+	if err == nil {
+		e.observe(route, c.Protocol, c.Direction, v)
+	}
+	return v, err
+}
+
 func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction, v domain.Verdict) {
 	if e.Metrics == nil {
 		return
 	}
 	// The route can come from a request header: the label is capped (B174;
 	// its cardinality is B57).
-	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), domain.CapField(route)).Inc()
+	route = domain.CapField(route)
+	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), route).Inc()
 	e.Metrics.Latency.WithLabelValues(string(d)).Observe(v.Latency.Seconds())
 	for _, f := range v.Findings {
 		e.Metrics.Detections.WithLabelValues(string(f.DetectionID), string(d)).Inc()

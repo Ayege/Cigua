@@ -168,13 +168,13 @@ func (b *boundedLabel) value(v string) string {
 }
 
 // observeScores records the score of every detection: by its catalog id
-// ("other" for an id cat does not hold) and by route, capped like the other
-// route labels and bounded by MaxScoreRoutes.
+// ("other" for an id cat does not hold) and by route, which the caller has
+// capped (domain.CapField) and which is bounded here by MaxScoreRoutes.
 func (m *Metrics) observeScores(cat *domain.Catalog, route string, dets []domain.Detection) {
 	if len(dets) == 0 {
 		return
 	}
-	route = m.scoreRoutes.value(domain.CapField(route))
+	route = m.scoreRoutes.value(route)
 	for _, d := range dets {
 		id := "other"
 		if _, ok := cat.Lookup(d.ID); ok {

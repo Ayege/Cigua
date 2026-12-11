@@ -542,7 +542,10 @@ later in the stream ends it with an error event (B396).
   capped like the verdict metric's and, after 32 distinct routes in one
   process (`MaxScoreRoutes`), counted as `other`, because every value is a
   histogram per id. Each streaming window pass counts, as it does for
-  `cigua_detections_total`. The chart's PrometheusRule alerts on a shift
+  `cigua_detections_total`. Scan API verdicts (`/v1/scan`,
+  `/v1/scan/message`) count in it, in `cigua_verdicts_total` and in
+  `cigua_detections_total` as the gateway's do, by the route the call
+  names. The chart's PrometheusRule alerts on a shift
   (`CiguaDetectionScoreDrift`, [operations](operations.md#slos-and-alerts)),
   and the Grafana dashboard charts the mean per id and route and the p50
   and p90 per id.

@@ -149,7 +149,7 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 			if c.ID == pos[0] {
 				fmt.Fprintf(env.Out, "%s  %s  %s  %s  %s\nreporter: %s  note: %s  decision: %s  masked: %d\n",
 					c.ID, c.Status, c.Label, c.DetectionID, c.Direction, c.Reporter, c.Note, c.DecisionRef, c.Masked)
-				if c.Quorum.Reviewers > 1 {
+				if c.Status == domain.FeedbackPending && c.Quorum.Reviewers > 1 {
 					fmt.Fprintln(env.Out, waiting(c))
 				}
 				fmt.Fprintf(env.Out, "---\n%s\n---\n", c.Content)

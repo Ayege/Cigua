@@ -65,7 +65,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	raw := fs.Bool("raw", false, "skip the normalization pre-pass (measure the bare plugin, not the guard path)")
 	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
 	sweep := fs.Bool("sweep", false, "also score thresholds 0.05..0.95 and recommend one per id")
-	maxFPR := fs.Float64("max-fpr", 0.01, "false-positive budget for the --sweep recommendation")
+	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget for the --sweep recommendation")
 	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
 		fmt.Fprintln(env.Err, "usage: cigua bench run (--endpoint host:port | --builtin --detector NAME) [--suite FILE] [--mutations all]")
 		return 2
@@ -139,8 +139,8 @@ func runBenchCalibrate(_ context.Context, env *cli.Env, args []string) int {
 	profilePath := fs.String("profile", "", "SecurityProfile file to calibrate (required)")
 	var cardPaths cli.StringList
 	fs.Var(&cardPaths, "scorecard", "scorecard of cigua bench run --sweep, one per suite, all of one detector (repeatable, required)")
-	maxFPR := fs.Float64("max-fpr", 0.01, "false-positive budget")
-	minPos := fs.Int("min-positives", 20, "positives an id needs in the sweeps before its threshold moves")
+	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget")
+	minPos := fs.Int("min-positives", app.CalibrateMinPositives, "positives an id needs in the sweeps before its threshold moves")
 	minNeg := fs.Int("min-negatives", 0, "negatives an id needs (default 1/max-fpr)")
 	out := fs.String("o", "", "write the calibrated profile to this file (comments in the profile are not kept)")
 	if fs.Parse(args) != nil || *profilePath == "" || len(cardPaths) == 0 {
