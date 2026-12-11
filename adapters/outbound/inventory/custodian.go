@@ -28,13 +28,18 @@ type Custodian struct{ OutputDir string }
 // Name implements ports.InventorySource.
 func (c *Custodian) Name() string { return sourceCustodian }
 
-// Bounds on what one output directory may hold.
+// Bounds on what the file sources read (Custodian output, AI-BOMs): bytes
+// per file, and bytes kept of any name, id or value (clean).
 const (
-	maxCustodianFile      = 32 << 20 // bytes per metadata.json / resources.json
-	maxCustodianPolicies  = 2048     // policy directories
-	maxCustodianResources = 100_000  // resources per policy
-	maxCustodianBindings  = 1000     // IAM bindings read per resource
-	maxCustodianString    = 512      // bytes kept of any name, id or value
+	maxInputFile   = 32 << 20
+	maxInputString = 512
+)
+
+// Bounds on what one Custodian output directory may hold.
+const (
+	maxCustodianPolicies  = 2048    // policy directories
+	maxCustodianResources = 100_000 // resources per policy
+	maxCustodianBindings  = 1000    // IAM bindings read per resource
 )
 
 // Property names and values the posture rules read (policies/rego/cigua/posture.rego).
@@ -60,6 +65,7 @@ const (
 	propGuardrails = "guardrails"            // none (CG-POS-026)
 	propExcessive  = "excessive_permissions" // true (CG-POS-006)
 	propPublic     = "public"                // dataset readable by anyone (CG-POS-008)
+	propNamespace  = "namespace"             // a Kubernetes asset's namespace (its PolicyReport's)
 
 	valTrue    = "true"
 	valPublic  = "public"
@@ -181,7 +187,7 @@ func (c *Custodian) Discover(ctx context.Context) ([]domain.Asset, error) {
 	return out, nil
 }
 
-// readBounded reads a regular file of at most maxCustodianFile bytes. It does
+// readBounded reads a regular file of at most maxInputFile bytes. It does
 // not follow a symlink in the last path element.
 func readBounded(path string) ([]byte, error) {
 	st, err := os.Lstat(path)
@@ -196,12 +202,12 @@ func readBounded(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(io.LimitReader(f, maxCustodianFile+1))
+	b, err := io.ReadAll(io.LimitReader(f, maxInputFile+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > maxCustodianFile {
-		return nil, fmt.Errorf("%s: larger than %d bytes", filepath.Base(path), maxCustodianFile)
+	if len(b) > maxInputFile {
+		return nil, fmt.Errorf("%s: larger than %d bytes", filepath.Base(path), maxInputFile)
 	}
 	return b, nil
 }
@@ -570,8 +576,8 @@ func segmentAfter(id, key string) string {
 // (bidi, zero-width) characters, so a hostile name cannot flood a report,
 // rewrite a terminal line or hide text.
 func clean(s string) string {
-	if len(s) > maxCustodianString {
-		s = s[:maxCustodianString]
+	if len(s) > maxInputString {
+		s = s[:maxInputString]
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) || r == unicode.ReplacementChar {

@@ -1,0 +1,34 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:79e036f0-6b8f-4a43-9d3e-0b5e1c2f8a11",
+  "version": 1,
+  "metadata": {
+    "lifecycles": [{"phase": "operations"}],
+    "tools": {"components": [{"type": "application", "name": "k8s-aibom", "version": "v1.7.0"}]},
+    "component": {
+      "bom-ref": "workload:team-a/Deployment/chat", "type": "application", "group": "team-a", "name": "chat",
+      "properties": [
+        {"name": "k8s-aibom:workload:kind", "value": "Deployment"},
+        {"name": "k8s-aibom:workload:uid", "value": "71061e86-2b1c-4b7e-9a51-3f0d2c6e9b40"},
+        {"name": "k8s-aibom:workload:category", "value": "inference"}
+      ]
+    }
+  },
+  "components": [
+    {"bom-ref": "workload:team-a/Deployment/chat/component/1/container/ghcr.io/ggml-org/llama.cpp", "type": "container",
+     "name": "ghcr.io/ggml-org/llama.cpp", "version": "server",
+     "hashes": [{"alg": "SHA-256", "content": "1111111111111111111111111111111111111111111111111111111111111111"}],
+     "purl": "pkg:oci/llama.cpp@sha256:1111111111111111111111111111111111111111111111111111111111111111?repository_url=ghcr.io%2Fggml-org%2Fllama.cpp&tag=server",
+     "properties": [{"name": "k8s-aibom:confidence", "value": "declared"}, {"name": "k8s-aibom:evidence:source", "value": "pod_status"}, {"name": "k8s-aibom:evidence:locator", "value": "status.containerStatuses[name=server].imageID"}]},
+    {"bom-ref": "workload:team-a/Deployment/chat/component/2/machine-learning-model/ggml-org/gemma-3-1b-it-GGUF", "type": "machine-learning-model",
+     "name": "ggml-org/gemma-3-1b-it-GGUF",
+     "properties": [{"name": "k8s-aibom:confidence", "value": "inferred"}, {"name": "k8s-aibom:evidence:source", "value": "env_var"}, {"name": "k8s-aibom:evidence:locator", "value": "spec.template.spec.containers[0].env[0](HF_MODEL_ID)"}, {"name": "k8s-aibom:identity:confidence", "value": "claimed"}]}
+  ],
+  "dependencies": [
+    {"ref": "workload:team-a/Deployment/chat", "dependsOn": [
+      "workload:team-a/Deployment/chat/component/1/container/ghcr.io/ggml-org/llama.cpp",
+      "workload:team-a/Deployment/chat/component/2/machine-learning-model/ggml-org/gemma-3-1b-it-GGUF"]}
+  ]
+}

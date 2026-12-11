@@ -111,3 +111,13 @@ func TestPostureReadsHuggingFaceProvenance(t *testing.T) {
 		t.Errorf("a model the Hub does not know: exit %d, want a source warning:\n%s", code, out)
 	}
 }
+
+// B272: --aibom reads Cisco AI BOM and k8s-aibom output, and posture rates
+// it: the secret the tool reported and the untrusted skill are findings.
+func TestPostureReadsAIBOMs(t *testing.T) {
+	code, out := runCLI(t, "posture", "--aibom", filepath.Join("..", "..", "adapters", "outbound", "inventory", "testdata", "aibom"))
+	if code != 0 || !strings.Contains(out, "CG-POS-003  .mcp.json#github") || !strings.Contains(out, "CG-POS-007  skills/pdf-tools") ||
+		!strings.Contains(out, "8 assets") {
+		t.Errorf("exit %d:\n%s", code, out)
+	}
+}

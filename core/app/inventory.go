@@ -1,11 +1,15 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -31,10 +35,11 @@ type DiscoveryReport struct {
 
 // Discover runs all sources; a failing source does not stop the others. A
 // run in which a source failed removes no stored asset: what that source
-// would have found is unknown, not gone.
+// would have found is unknown, not gone. Assets reported under one id, by
+// one source or several, are merged (mergeAsset, B272).
 func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error) {
 	rep := DiscoveryReport{SourceErrors: map[string]string{}}
-	seen := map[string]bool{}
+	at := map[string]int{} // asset id -> index in rep.Assets
 	now := uc.Clock.Now()
 	for _, s := range uc.Sources {
 		as, err := s.Discover(ctx)
@@ -45,16 +50,17 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 			if a.ID == "" {
 				a.ID = AssetID(a.Kind, a.Location)
 			}
-			if seen[a.ID] {
-				continue
-			}
-			seen[a.ID] = true
 			if a.Source == "" {
 				a.Source = s.Name()
 			}
 			if a.Discovered.IsZero() {
 				a.Discovered = now
 			}
+			if i, ok := at[a.ID]; ok {
+				rep.Assets[i] = mergeAsset(rep.Assets[i], a)
+				continue
+			}
+			at[a.ID] = len(rep.Assets)
 			rep.Assets = append(rep.Assets, a)
 		}
 	}
@@ -68,6 +74,54 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 	}
 	rep.Assets = stored
 	return rep, nil
+}
+
+// PropSources lists, comma-separated and sorted, the sources that reported
+// an asset when there was more than one (B272).
+const PropSources = "sources"
+
+// riskFlags are the properties whose "true" reports a risk a posture rule
+// fires on (a literal secret, a privileged or code-executing workload,
+// cluster-admin or broad roles, a public dataset, a malicious package). In
+// a merge a source that saw the risk outranks one that did not or could
+// not, so a later source cannot hide it, while a later "true" of any other
+// property (signed, via_gateway, cmk) cannot clear a finding.
+var riskFlags = map[string]bool{
+	"secrets_in_config": true, "privileged": true, "executes_code": true,
+	"cluster_admin": true, "excessive_permissions": true, "public": true,
+	"malicious": true,
+}
+
+// mergeAsset folds src, a later report of dst's asset, into dst: a property
+// dst lacks is added, and dst's value wins a conflict, so the order of
+// DiscoverAssets.Sources decides, except that a risk flag's "true" wins
+// (riskFlags). dst keeps its source, name and location, takes src's digest
+// when it has none and the earlier discovery time, and PropSources lists
+// both sources when they differ. Neither asset's property map is changed.
+func mergeAsset(dst, src domain.Asset) domain.Asset {
+	props := maps.Clone(dst.Properties)
+	if props == nil {
+		props = map[string]string{}
+	}
+	for k, v := range src.Properties {
+		if _, ok := props[k]; k != PropSources && (!ok || riskFlags[k] && v == "true") {
+			props[k] = v
+		}
+	}
+	srcs := strings.Split(cmp.Or(props[PropSources], dst.Source), ",")
+	if !slices.Contains(srcs, src.Source) {
+		srcs = append(srcs, src.Source)
+		slices.Sort(srcs)
+		props[PropSources] = strings.Join(srcs, ",")
+	}
+	dst.Properties = props
+	if dst.Digest == "" {
+		dst.Digest = src.Digest
+	}
+	if src.Discovered.Before(dst.Discovered) {
+		dst.Discovered = src.Discovered
+	}
+	return dst
 }
 
 // AssetID is the stable id of an asset: kind + location hash.

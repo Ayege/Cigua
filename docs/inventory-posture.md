@@ -9,6 +9,7 @@
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
 | Hugging Face Hub | One model per reference with its provenance (B268): `author`, `author_trusted` (on `--hf-trusted-author`, compared without case), `gated` (`false`, `auto`, `manual`, or `unknown` when the reply does not say), `last_modified`, `pickle_files` (files a pickle loader reads: `.pkl`, `.pickle`, `.joblib`, `.dill`, `.npy`, `.pt`, `.pth`, `.ckpt`, `.bin`, under the reference's path), `revision` (the commit). Reads the Hub's model-info reply with the fetcher's client, limits and network rules (`HF_ENDPOINT`, `HF_TOKEN`); downloads no file. The asset's location is the reference as given, so its id stays the same from commit to commit | `cigua inventory --hf-model hf://ORG/REPO[@REVISION][/PATH] [--hf-trusted-author NAME]` (also `cigua posture`, `cigua bom`) |
 | Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
+| AI-BOM files | What [Cisco AI BOM](https://github.com/cisco-ai-defense/aibom) (`cisco-aibom`: models, agents, MCP servers, datasets and skills in code, containers and IaC; the secrets it reports) and [k8s-aibom](https://github.com/GoogleCloudPlatform/k8s-aibom) (the models each Kubernetes workload serves) wrote as CycloneDX. Neither tool is run or bundled (B272) | `cigua inventory --aibom PATH` (a BOM file, or a directory of `.json` BOMs; repeatable) |
 
 The filesystem source reads every JSON, JSONC, TOML and YAML file up to
 5 MiB (the agent-config scanner's limit; symlinks and other non-regular
@@ -18,6 +19,40 @@ On the Go module cache (157,000 files, 18,000 of them JSON, TOML or YAML,
 260 MiB) that adds about 3 s with a warm disk cache, mostly reading; under
 400 files are decoded. A source tree of a few hundred such files is not
 measurably slower.
+
+### AI-BOM files and merging sources
+
+`--aibom` reads BOMs whose `metadata.tools` names `cisco-aibom` or
+`k8s-aibom`; a BOM from any other tool is refused, not guessed at. Each
+asset gets the location Cigua's own source gives the same thing, so the
+sources describe one asset rather than two:
+
+- `cisco-aibom`: an MCP server or agent found in a file is `FILE#NAME`, as
+  the filesystem source locates MCP servers, and a skill is its directory.
+  A model with a `cisco-aibom:storage_uri` is a model; one the code calls by
+  name only (a hosted API model such as `gpt-4o`) is an endpoint, as there
+  is no artifact whose signature `CG-POS-005` could check. A secret the tool
+  reports (`aibom-secret-*`) sets `secrets_in_config` on its component
+  (`CG-POS-003`). Libraries and ML platform pieces are not assets.
+- `k8s-aibom` writes one BOM per workload (`bom-ref`
+  `workload:NAMESPACE/Kind/NAME`); the operator keeps it in the `AIBOM`
+  resource's `status.bomDocument.inline.data`, so export that to a file
+  first. Each model is `NAMESPACE/model/NAME`, with `used_by`, confidence
+  and evidence; an inference workload is `NAMESPACE/kind/NAME`, as the
+  Kubernetes source locates it, with the `models` it serves.
+
+`app.DiscoverAssets` merges every report of one asset id, from one source
+or several: the properties add up, the source listed first wins a conflict
+(in `cigua inventory`: filesystem, Kubernetes, traffic, Custodian, then AI-BOM files), and the
+merged asset lists its sources in the `sources` property. A risk flag's
+`true` (`secrets_in_config`, `privileged`, `executes_code`,
+`cluster_admin`, `excessive_permissions`, `public`, `malicious`) wins
+whatever the order, so one source cannot hide a risk another saw, and a
+later `true` of any other property (`signed`, `via_gateway`, `cmk`) never
+clears a finding. Before B272 only the first report was kept. The BOM files
+are read as untrusted input (32 MiB per file, at most 10,000 files per
+directory and 100,000 components per BOM, regular files only, every value
+cut and cleaned; T257).
 
 ## Posture rules (Rego `cigua.posture`)
 

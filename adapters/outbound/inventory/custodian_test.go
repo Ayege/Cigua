@@ -259,7 +259,7 @@ func TestCustodianHostileOutput(t *testing.T) {
 	}
 	for _, a := range by {
 		for _, s := range append([]string{a.Name}, values(a.Properties)...) {
-			if len(s) > maxCustodianString || strings.ContainsAny(s, "\x1b\u202e\x00") {
+			if len(s) > maxInputString || strings.ContainsAny(s, "\x1b\u202e\x00") {
 				t.Errorf("unbounded or unsanitised value (%d bytes): %q", len(s), s[:min(len(s), 40)])
 			}
 		}
@@ -287,7 +287,7 @@ func TestCustodianBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Truncate(maxCustodianFile + 1); err != nil { // sparse: no disk used
+	if err := f.Truncate(maxInputFile + 1); err != nil { // sparse: no disk used
 		t.Fatal(err)
 	}
 	_ = f.Close()
@@ -355,11 +355,11 @@ func FuzzCustodianIngest(f *testing.F) {
 					t.Fatalf("%s: unnamed asset %+v", k, a)
 				}
 				for key, v := range a.Properties {
-					if len(v) > maxCustodianString || !utf8.ValidString(v) || v == "" {
+					if len(v) > maxInputString || !utf8.ValidString(v) || v == "" {
 						t.Fatalf("%s: property %s = %q", k, key, v)
 					}
 				}
-				if len(a.Name) > maxCustodianString || !utf8.ValidString(a.Name) {
+				if len(a.Name) > maxInputString || !utf8.ValidString(a.Name) {
 					t.Fatalf("%s: name %q", k, a.Name)
 				}
 			}

@@ -23,7 +23,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
   Jobs in the cluster, B274), opa, knative, otel, cosign, k8s, oci,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
-  Custodian output; and `AIAssets`, the `ports.AssetStore` the operator's
+  Custodian output, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
+  write, `AIBOM`, B272; and `AIAssets`, the `ports.AssetStore` the operator's
   inventory loop keeps the AIAsset resources through, B214),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
@@ -68,7 +69,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   reports the policy lines they evaluate, test files left out (`cigua
   policy test --threshold`, B295).
 - `present/`: OCSF, SARIF (render, and read other tools' logs as
-  `ports.FindingImporter` for `cigua import sarif`, B282), CycloneDX,
+  `ports.FindingImporter` for `cigua import sarif`, B282), CycloneDX
+  (render, and `Parse` for the AI-BOMs `inventory.AIBOM` reads, B272),
   PolicyReport, OSCAL (render and read), CLI table/JSON.
 
 Starts in Phase 1 (presenters, plugin runtime).
