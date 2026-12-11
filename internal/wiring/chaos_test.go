@@ -199,7 +199,9 @@ func TestGuardWaitReadyNamesTheWaitingPlugins(t *testing.T) {
 	addr := lis.Addr().String()
 	_ = lis.Close() // nothing listens there
 	plugins := filepath.Join(t.TempDir(), "plugins.yaml")
-	_ = os.WriteFile(plugins, []byte("plugins:\n  - {name: absent, kind: Detector, endpoint: \""+addr+"\"}\n"), 0o600)
+	if err := os.WriteFile(plugins, []byte("plugins:\n  - {name: absent, kind: Detector, endpoint: \""+addr+"\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	g, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: plugins})
 	if err != nil {
 		t.Fatal(err)

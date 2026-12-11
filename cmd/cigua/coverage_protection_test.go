@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ayege/cigua/internal/wiring"
 )
 
 // cigua coverage prints the CG-POS-028 findings, most severe first, with the
@@ -140,7 +142,7 @@ func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
 // B453: the help of the commands that look for the plugin index and the
 // Bench scorecards states the lookup as their default, whatever the working
 // directory holds, so the CLI reference does not depend on where it is
-// generated.
+// generated. cigua ui finds its scorecards the same way.
 func TestLookupDefaultsDoNotDependOnTheWorkingDirectory(t *testing.T) {
 	clone := t.TempDir()
 	for _, d := range []string{"plugins", filepath.Join("bench", "scorecards")} {
@@ -152,18 +154,29 @@ func TestLookupDefaultsDoNotDependOnTheWorkingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CIGUA_SCORECARDS", "")
-	for _, cmd := range [][]string{{"coverage"}, {"ci"}, {"compliance", "report"}} {
+	both := []string{wiring.PluginIndexDefault, wiring.ScorecardDirDefault}
+	for _, c := range []struct {
+		cmd     []string
+		lookups []string
+	}{
+		{[]string{"coverage"}, both},
+		{[]string{"ci"}, both},
+		{[]string{"compliance", "report"}, []string{wiring.PluginIndexDefault}},
+		{[]string{"ui"}, []string{wiring.ScorecardDirDefault}},
+	} {
 		help := func(dir string) string {
 			t.Chdir(dir)
-			_, out := runCLI(t, append(cmd, "-h")...)
+			_, out := runCLI(t, append(c.cmd, "-h")...)
 			return out
 		}
 		inClone, elsewhere := help(clone), help(t.TempDir())
 		if inClone != elsewhere {
-			t.Errorf("cigua %s -h differs in a clone:\n%s\nelsewhere:\n%s", strings.Join(cmd, " "), inClone, elsewhere)
+			t.Errorf("cigua %s -h differs in a clone:\n%s\nelsewhere:\n%s", strings.Join(c.cmd, " "), inClone, elsewhere)
 		}
-		if !strings.Contains(elsewhere, "(default plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml)") {
-			t.Errorf("cigua %s -h does not state the plugin index lookup:\n%s", strings.Join(cmd, " "), elsewhere)
+		for _, l := range c.lookups {
+			if !strings.Contains(elsewhere, "(default "+l+")") {
+				t.Errorf("cigua %s -h does not state the lookup %q:\n%s", strings.Join(c.cmd, " "), l, elsewhere)
+			}
 		}
 	}
 }

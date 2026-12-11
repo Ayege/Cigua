@@ -70,7 +70,8 @@ var labelRule = struct {
 // testHelpers are the packages that exist for tests: the in-memory fakes of
 // the core's ports, test credentials, and the contract tests every store
 // implementation runs. A non-test file outside them that imports one is a
-// violation. Add a new test helper package here.
+// violation. Add a new test helper package here and to the no-test-helpers
+// rule in .golangci.yml; a test fails when the two differ.
 var testHelpers = []string{
 	"adapters/outbound/credentials/credtest",
 	"adapters/outbound/flowstore/flowstoretest",

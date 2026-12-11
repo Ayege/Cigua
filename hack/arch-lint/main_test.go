@@ -7,10 +7,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 func TestForbidden(t *testing.T) {
@@ -160,6 +163,54 @@ func TestTestHelpersExist(t *testing.T) {
 	for _, h := range testHelpers {
 		if m, _ := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(h), "*.go")); len(m) == 0 {
 			t.Errorf("testHelpers lists %s, which holds no Go file", h)
+		}
+	}
+}
+
+// TestDepguardMirrorsTestHelpers: the no-test-helpers rule in .golangci.yml
+// denies exactly testHelpers and exempts the files of each, so a helper
+// added to one list and not the other fails here.
+func TestDepguardMirrorsTestHelpers(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", ".golangci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Linters struct {
+			Settings struct {
+				Depguard struct {
+					Rules map[string]struct {
+						Files []string `json:"files"`
+						Deny  []struct {
+							Pkg string `json:"pkg"`
+						} `json:"deny"`
+					} `json:"rules"`
+				} `json:"depguard"`
+			} `json:"settings"`
+		} `json:"linters"`
+	}
+	if err := yaml.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	rule, ok := cfg.Linters.Settings.Depguard.Rules["no-test-helpers"]
+	if !ok {
+		t.Fatal(".golangci.yml has no depguard rule no-test-helpers")
+	}
+	var denied []string
+	for _, d := range rule.Deny {
+		denied = append(denied, strings.TrimPrefix(d.Pkg, modulePath+"/"))
+	}
+	slices.Sort(denied)
+	if want := slices.Sorted(slices.Values(testHelpers)); !slices.Equal(denied, want) {
+		t.Errorf("no-test-helpers denies %v, testHelpers lists %v", denied, want)
+	}
+	for _, h := range testHelpers {
+		if !slices.ContainsFunc(rule.Files, func(f string) bool {
+			g, ok := strings.CutPrefix(f, "!**/")
+			g = strings.TrimSuffix(g, "/**")
+			return ok && (h == g || strings.HasSuffix(h, "/"+g))
+		}) {
+			t.Errorf("no-test-helpers does not exempt the files of %s (!**/.../**)", h)
 		}
 	}
 }

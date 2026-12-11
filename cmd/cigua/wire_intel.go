@@ -44,7 +44,7 @@ func defaultIntelDir(env *cli.Env) string {
 func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "intel sync")
 	var paths cli.StringList
-	fs.Var(&paths, "path", "also sync the packages and MCP servers found in the tree at `PATH` (repeatable)")
+	fs.Var(&paths, "path", "also sync the packages and MCP servers found in the source tree `DIR` (repeatable)")
 	dir := fs.String("dir", defaultIntelDir(env), "cache `DIR`")
 	osvURL := fs.String("osv-url", intel.DefaultOSVURL, "OSV API base `URL` (mirror or proxy)")
 	noWatch := fs.Bool("no-watchlist", false, "skip the built-in AI package watchlist (catalog/ai-packages.yaml)")

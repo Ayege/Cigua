@@ -182,20 +182,7 @@ func VerifyPolicyDir(ctx context.Context, pd PolicyDir, v EnvelopeVerifier) (Pol
 		h := sha256.Sum256(b)
 		got[name] = hex.EncodeToString(h[:])
 	}
-	var missing, extra, changed []string
-	for name, d := range m.Files {
-		switch g, ok := got[name]; {
-		case !ok:
-			missing = append(missing, name)
-		case g != d:
-			changed = append(changed, name)
-		}
-	}
-	for name := range got {
-		if _, ok := m.Files[name]; !ok {
-			extra = append(extra, name)
-		}
-	}
+	changed, extra, missing := diffDigests(m.Files, got)
 	if len(missing)+len(extra)+len(changed) > 0 {
 		var parts []string
 		for _, p := range []struct {
@@ -203,7 +190,6 @@ func VerifyPolicyDir(ctx context.Context, pd PolicyDir, v EnvelopeVerifier) (Pol
 			names []string
 		}{{"missing", missing}, {"not in the manifest", extra}, {"changed", changed}} {
 			if len(p.names) > 0 {
-				sort.Strings(p.names)
 				parts = append(parts, p.label+": "+strings.Join(p.names, ", "))
 			}
 		}
@@ -280,6 +266,29 @@ func manifestDigest(digests map[string]string) string {
 		fmt.Fprintf(h, "%s\x00%s\n", name, digests[name])
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// diffDigests compares the files on disk with the signed ones, each a map of
+// name to digest: the names whose digest differs, those only on disk and
+// those only signed, each sorted. Policy bundles and models both use it.
+func diffDigests(signed, disk map[string]string) (changed, added, removed []string) {
+	for name, d := range disk {
+		switch s, ok := signed[name]; {
+		case !ok:
+			added = append(added, name)
+		case s != d:
+			changed = append(changed, name)
+		}
+	}
+	for name := range signed {
+		if _, ok := disk[name]; !ok {
+			removed = append(removed, name)
+		}
+	}
+	sort.Strings(changed)
+	sort.Strings(added)
+	sort.Strings(removed)
+	return changed, added, removed
 }
 
 func sortedKeys(m map[string]string) []string {

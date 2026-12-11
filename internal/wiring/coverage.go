@@ -141,8 +141,8 @@ func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
 }
 
 // imageRoot is where the Cigua image keeps its copies of the plugin index
-// and the Bench scorecards (Dockerfile); imageDir is it, a variable so tests
-// can move it.
+// and the Bench scorecards (Dockerfile). The lookups read imageDir, which
+// tests point elsewhere.
 const imageRoot = "/usr/share/cigua"
 
 var imageDir = imageRoot
@@ -168,8 +168,8 @@ func PluginIndexPath(explicit string) string {
 // directory found: $CIGUA_SCORECARDS, bench/scorecards in the working
 // directory, the copy in the Cigua image; "" when there is none. It looks
 // where PluginIndexPath does, in the same order, so the scorecards come from
-// where the index does; the CLI, the guard and the operator all use it
-// (B458).
+// where the index does; the CLI (coverage, ci, ui), the guard and the
+// operator all use it (B458).
 func ScorecardDir(explicit string) string {
 	return lookup(explicit, true, os.Getenv("CIGUA_SCORECARDS"), filepath.Join("bench", "scorecards"), filepath.Join(imageDir, "scorecards"))
 }

@@ -15,11 +15,11 @@
 //	go run ./hack/unicodegen -ucd DIR -out FILE       # from local copies
 //	go run ./hack/unicodegen -check -out FILE         # fail when FILE is not a fresh generation
 //
-// Standard library and hack/internal/genfile only. The letter and script filters come from Go's
-// unicode tables, so the command refuses a -version other than Go's
-// unicode.Version: the output then depends only on the two input files,
-// whose dates and SHA-256 digests it records. Two drift tests in core/app
-// fail after a toolchain upgrade to a newer Unicode version:
+// Standard library and hack/internal/genfile only. The letter and script
+// filters come from Go's unicode tables, so the command refuses a -version
+// other than Go's unicode.Version: the output then depends only on the two
+// input files, whose dates and SHA-256 digests it records. Two drift tests
+// in core/app fail after a toolchain upgrade to a newer Unicode version:
 // TestDefaultIgnorableTable when Go's tables derive a different
 // Default_Ignorable_Code_Point set, and TestConfusablesTable on any newer
 // version, because confusables.txt may have changed. Rerun this command
