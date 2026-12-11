@@ -184,6 +184,31 @@ type Guard struct {
 	policy *policySlot
 	// selectDetectors resolves `detector: auto` in a loaded profile (B260).
 	selectDetectors func(domain.Profile) domain.Profile
+	// plugins are the detector plugins, which describe themselves in the
+	// background (WaitReady).
+	plugins *pluginrt.GRPCDetectors
+}
+
+// WaitReady waits until every detector plugin has described itself, for at
+// most within or until ctx ends; the error names the plugins still waiting.
+// The plugin runtime connects in the background, so a caller that scores
+// the first requests (a benchmark, a test) waits here first (B393).
+func (g *Guard) WaitReady(ctx context.Context, within time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		waiting := g.plugins.Waiting()
+		if len(waiting) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("detector plugins not ready after %s: %s", within, strings.Join(waiting, ", "))
+		case <-tick.C:
+		}
+	}
 }
 
 // snapshot is the hot-reloadable part of the configuration.
@@ -540,7 +565,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		}
 	}
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
-		selectDetectors: selectDetectors}
+		selectDetectors: selectDetectors, plugins: dets}
 	g.snap.Store(sn)
 	if a2a != nil {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).

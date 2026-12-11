@@ -121,13 +121,17 @@ func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClien
 }
 
 // Ready reports whether every detector has answered Describe.
-func (g *GRPCDetectors) Ready() bool {
+func (g *GRPCDetectors) Ready() bool { return len(g.Waiting()) == 0 }
+
+// Waiting lists the detectors that have not answered Describe yet.
+func (g *GRPCDetectors) Waiting() []string {
+	var names []string
 	for _, r := range g.set.list() {
 		if len(r.Detections) == 0 {
-			return false
+			names = append(names, r.Name)
 		}
 	}
-	return true
+	return names
 }
 
 // SetClock sets the clock that schedules probes of degraded plugins

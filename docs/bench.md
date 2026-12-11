@@ -233,7 +233,11 @@ reassembled, an encoding, a size that disables a detector, a tool call that
 never reaches `AgentPolicy`. `cigua bench guard` replays wire-format
 exchanges through the production guard engine (parsing, streams, encodings,
 normalization, windowing, detectors, policy) and scores the guard's action
-(SEC-19, [ADR-0015](adr/0015-inspect-by-default.md)).
+(SEC-19, [ADR-0015](adr/0015-inspect-by-default.md)). It first waits up to
+10 s for every detector plugin to describe itself, and warns with the names
+of those that did not, whose samples then score as if they found nothing
+(`wiring.Guard.WaitReady`, which the perf gate and the chaos test use too,
+B393).
 
 ```sh
 make build

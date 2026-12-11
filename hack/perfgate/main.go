@@ -169,7 +169,7 @@ func workloads(ctx context.Context) ([]workload, func(), error) {
 		return fail(err)
 	}
 	undo = append(undo, g.Close)
-	if err := ready(g.Detectors, 15*time.Second); err != nil {
+	if err := g.WaitReady(ctx, 15*time.Second); err != nil {
 		return fail(err)
 	}
 	client := pluginv1.NewDetectorClient(conn)
@@ -194,17 +194,6 @@ func workloads(ctx context.Context) ([]workload, func(), error) {
 			return nil
 		}},
 	}, stop, nil
-}
-
-// ready waits until the plugin runtime has connected to the detector.
-func ready(d ports.DetectorRunner, within time.Duration) error {
-	r, ok := d.(interface{ Ready() bool })
-	for deadline := time.Now().Add(within); ok && !r.Ready(); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			return errors.New("the detector plugin did not become ready")
-		}
-	}
-	return nil
 }
 
 // quiet is a detector that finds nothing, at once.
