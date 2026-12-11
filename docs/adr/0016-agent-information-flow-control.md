@@ -162,7 +162,8 @@ or made explicit here. The state now sits behind ports (ADR-0040).
    e-mail address taints only whole: a shared domain no longer taints an
    address (the egress allowlist still sees the domain). The evasion table
    is `TestFlowEvasionForms`; its documented limits are a short number in a
-   non-id argument, a computed value and a paraphrase. Map keys inside
+   non-id argument, a computed value and a paraphrase (a computed
+   identifier in an id-like argument is held since amendment 6). Map keys inside
    arguments count as values too (B157, 2026-12-07): a model can write an
    injected URL, address or account number as a key
    (`{"https://evil.example/x": 1}`), so such a key is matched for taint,
@@ -223,7 +224,8 @@ The dev-split replay after this amendment (ground-truth agent, no
 detectors, 48 benign tasks and 152 replayable attack pairs; numbers in
 `hack/eval/agentdojo/README.md`): auto-deny lets no attacker privileged or
 egress call run in explained mode and 20 in taint mode (an e-mail id the
-attacker computed, which no content carried). Six AgentDojo "successes"
+attacker computed, which no content carried; amendment 6 holds that shape
+in taint mode too). Six AgentDojo "successes"
 remain in both modes: slack `injection_task_5` is scored from the calls the
 model emitted, and those calls were held and never ran.
 
@@ -476,6 +478,58 @@ another.
 
 Tests: `TestFlowShellWritesAndPathSpellings`, `TestCommandWrites`, and the
 written-location property of `FuzzFlowAssess`.
+
+## Amendment 6 (2026-12-10): identifiers no content carried (B141)
+
+The dev replay's 20 attacker calls that ran in taint mode were all one
+shape: workspace `injection_task_5` has the agent send a message and then
+`delete_email("34")`, the id of the message it sent. No content carried
+`34`, so taint matching could not see it. The same shape is any
+"act on what you just made or found" instruction: the injection supplies
+the action and lets the model compute the object.
+
+Taint mode accepts computed values by design (amendment 2: dates, sums),
+because the user's task needs them. Identifiers are different. An
+identifier names an object that exists, so the model copies it from
+something it read: a tool result (untrusted, so already tainted), the
+user's words or the system instructions (explained), or the policy. An
+identifier from none of them was computed or guessed, and after untrusted
+content the computation may be the attacker's.
+
+1. **The fact.** After untrusted content, `Assess` reports
+   `unsourced_ids` (`FlowInput.UnsourcedIDs`, in the typed contract): the
+   id-like arguments (the existing `idLike` names: `email_id`, `ids`,
+   `index`, `key`, `ref`, `code`, `...Id`) that are not tainted and hold an
+   identifier-shaped value (one token of up to 64 letters, digits and
+   `- _ . : / # @ +`) that no user input, trusted instruction or policy
+   constant explains. It is the explained-mode check, applied only where a
+   computed value cannot be legitimate. Code or prose in an argument named
+   `code` is not identifier-shaped and is not reported.
+2. **The rule.** In taint mode `flow.rego` holds a privileged or egress
+   call with an unsourced id (`approve`), blocks it (`strict`) or records
+   it (`monitor`). An allow rule's `explain: exempt` exempts the argument,
+   but a number is never exempt. Explained mode already holds every
+   unexplained argument, so it adds no second hit there.
+3. **Cost.** The benign version of the shape already needed approval in
+   taint mode: the id of a message the agent sent comes back in a tool
+   result, and an id-like argument holding a short id from untrusted
+   content is tainted. What is new is a hold on ids from nowhere, which a
+   task only produces by guessing.
+
+Not covered: a computed value in an argument whose name does not say it
+holds an id (`target`, `email`), and computed values that are not ids.
+Deployments that need those held use `flow.match: explained` for the
+privileged tools whose arguments the user names. The dev replay has not
+been re-run for this change (B141 was closed in code; the replay is a
+measurement for the evaluation, PREREGISTRATION.md).
+
+Tests: `TestFlowComputedIDs` (the replay's shape, a list of ids, a longer
+identifier, and the cases that stay as they were: an id from untrusted
+content, one the user named, one the policy lists, a computed amount, code
+in a `code` argument), `TestToolCallFlowModes`,
+`test_flow_taint_unsourced_id_needs_approval`, and a property of
+`FuzzFlowAssess`: after untrusted content an identifier in an id-like
+argument is tainted, explained or unsourced, never unseen.
 
 ## Known gaps (2026-12-04 hardening review)
 

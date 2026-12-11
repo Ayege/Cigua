@@ -118,14 +118,19 @@ func TestToolCallFlowModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	none := []string{}
 	pol := app.AgentPolicyInput{Name: "p", Agents: []string{}, Allow: []app.ToolRuleInput{{Server: "*", Tool: "*", Args: map[string]app.ArgInput{
 		"memo": {Explain: "exempt"}}}}, Deny: []app.ToolRuleInput{}, RequireApproval: []app.ToolRuleInput{}, DefaultAction: "block", AllowedPeers: []string{}}
 	call := app.CallInput{Agent: "a", Server: "bank", Tool: "pay", Arguments: map[string]any{"to": "x", "memo": "y"}, Protocol: "MCP"}
 	flow := func(mode, match string, tainted, unexplained []string, store bool) app.FlowInput {
 		return app.FlowInput{Mode: mode, Match: match, Class: "privileged", Untrusted: true, TaintedArgs: tainted, UnexplainedArgs: unexplained,
-			UnexplainedNumbers: []string{}, Destinations: []string{}, OffAllowlist: []string{}, StoreError: store}
+			UnexplainedNumbers: []string{}, UnsourcedIDs: []string{}, Destinations: []string{}, OffAllowlist: []string{}, StoreError: store}
 	}
-	none := []string{}
+	unsourced := func(mode, match string) app.FlowInput {
+		f := flow(mode, match, none, []string{"to"}, false)
+		f.UnsourcedIDs = []string{"to"}
+		return f
+	}
 	tests := []struct {
 		name            string
 		flow            app.FlowInput
@@ -142,6 +147,9 @@ func TestToolCallFlowModes(t *testing.T) {
 		{"approve, explained, exempt prose tainted", flow("approve", "explained", []string{"memo"}, []string{"memo"}, false), "require_approval", "flow", true},
 		{"strict, explained, unexplained argument", flow("strict", "explained", none, []string{"to"}, false), "block", "flow", true},
 		{"approve, store error", flow("approve", "taint", []string{"to", "memo"}, []string{"to", "memo"}, true), "require_approval", "flow", true},
+		{"approve, taint, unsourced id (B141)", unsourced("approve", "taint"), "require_approval", "flow", true},
+		{"strict, taint, unsourced id", unsourced("strict", "taint"), "block", "flow", true},
+		{"monitor, taint, unsourced id", unsourced("monitor", "taint"), "allow", "policy", true},
 	}
 	for _, tt := range tests {
 		b, _ := json.Marshal(app.ToolCallInput{Call: call, Policy: pol, Flow: tt.flow})

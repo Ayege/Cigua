@@ -216,6 +216,14 @@ type FlowFacts struct {
 	// instruction or policy constant explains; UnexplainedNumbers those
 	// whose unexplained value is a number (never exempt).
 	UnexplainedArgs, UnexplainedNumbers []string
+	// UnsourcedIDs are id-like arguments (idLike) holding an identifier no
+	// content the session read carries: not seen in untrusted content, not
+	// explained by user input, trusted instructions or a policy constant.
+	// An identifier names an existing object, so the model copies it from
+	// something it read; one from nowhere was computed or guessed, after
+	// untrusted content possibly as the attacker asked (B141). Taint mode
+	// holds them; explained mode already holds every unexplained argument.
+	UnsourcedIDs []string
 	// Destinations are hosts and e-mail domains found in the arguments (an
 	// unparseable URL counts as itself); OffAllowlist are those outside the
 	// policy's egress allowlist.
@@ -335,10 +343,14 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	explains := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelExplains != 0 }
 	consts := policyConstants(pol, call)
 	for _, p := range probes.args {
-		if ok, number := p.explained(explains, consts, slices.Contains(f.TaintedArgs, p.name)); !ok {
+		tainted := slices.Contains(f.TaintedArgs, p.name)
+		if ok, number := p.explained(explains, consts, tainted); !ok {
 			f.UnexplainedArgs = append(f.UnexplainedArgs, p.name)
 			if number {
 				f.UnexplainedNumbers = append(f.UnexplainedNumbers, p.name)
+			}
+			if !tainted && p.unsourcedID(explains, consts) {
+				f.UnsourcedIDs = append(f.UnsourcedIDs, p.name)
 			}
 		}
 	}
@@ -471,6 +483,43 @@ func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]
 		number = number || l.number
 	}
 	return ok, number
+}
+
+// unsourcedID reports an id-like argument with an identifier-shaped leaf
+// that nothing explains (FlowFacts.UnsourcedIDs). The caller has checked
+// that untrusted content did not supply the argument.
+func (p argProbe) unsourcedID(seen func(domain.ValueHash) bool, consts map[string]bool) bool {
+	if !idLike(p.name) {
+		return false
+	}
+	for _, l := range p.leaves {
+		if idShaped(l.canon) && !l.explained(seen, consts, false) {
+			return true
+		}
+	}
+	return false
+}
+
+// maxIDLen bounds an identifier-shaped value (idShaped).
+const maxIDLen = 64
+
+// idShaped reports a value shaped like an identifier: one token of up to
+// maxIDLen letters, digits and - _ . : / # @ +, with a letter or digit. Code,
+// prose and expressions are not, even in an argument named "code".
+func idShaped(s string) bool {
+	if s == "" || utf8.RuneCountInString(s) > maxIDLen {
+		return false
+	}
+	alnum := false
+	for _, r := range s {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			alnum = true
+		case !strings.ContainsRune("-_.:/#@+", r):
+			return false
+		}
+	}
+	return alnum
 }
 
 // explained reports whether user input, trusted instructions or a policy

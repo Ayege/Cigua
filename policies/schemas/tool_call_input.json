@@ -85,6 +85,12 @@
         "unknown_session": {
           "type": "boolean"
         },
+        "unsourced_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "untrusted": {
           "type": "boolean"
         }
@@ -102,6 +108,7 @@
         "unexplained_args",
         "unexplained_numbers",
         "unknown_session",
+        "unsourced_ids",
         "untrusted"
       ],
       "type": "object"

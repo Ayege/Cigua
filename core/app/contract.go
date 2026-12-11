@@ -76,6 +76,7 @@ type FlowInput struct {
 	TaintedArgs        []string `json:"tainted_args"`
 	UnexplainedArgs    []string `json:"unexplained_args"`
 	UnexplainedNumbers []string `json:"unexplained_numbers"`
+	UnsourcedIDs       []string `json:"unsourced_ids"` // id-like arguments holding an identifier no content carried (B141)
 	Destinations       []string `json:"destinations"`
 	OffAllowlist       []string `json:"off_allowlist"`
 	Saturated          bool     `json:"saturated"`
@@ -146,6 +147,7 @@ func newAgentPolicyInput(ap domain.AgentPolicy) AgentPolicyInput {
 func newFlowInput(mode string, f FlowFacts) FlowInput {
 	return FlowInput{Mode: mode, Match: f.Match, Class: string(f.Class), Untrusted: f.Untrusted, TaintedName: f.TaintedName,
 		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
+		UnsourcedIDs: list(f.UnsourcedIDs),
 		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError,
 		UnknownSession: f.UnknownSession}
 }

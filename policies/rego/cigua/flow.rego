@@ -60,6 +60,19 @@ flow_hits contains sprintf("argument %s of %s/%s is not explained by user input,
 	not explain_exempt(a)
 }
 
+# Taint mode: an identifier no content the session read carries may not
+# pick the object of a privileged or egress call after untrusted content
+# (B141). An id is copied from something read; one from nowhere was computed
+# or guessed, possibly as the injection asked ("delete the e-mail you just
+# sent"). Explained mode holds it as unexplained already.
+flow_hits contains sprintf("argument %s of %s/%s is an identifier no content the session read carries: computed or guessed after untrusted content (class %s)", [a, call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	flow_match != "explained"
+	input.flow.untrusted
+	some a in input.flow.unsourced_ids
+	not explain_exempt(a)
+}
+
 # An allow rule that matches the call may exempt a prose argument from
 # explanation (args[].explain: exempt). A number is never exempt.
 explain_exempt(a) if {
