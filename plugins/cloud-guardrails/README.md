@@ -110,6 +110,8 @@ While a circuit is open, the calls behind it fail at once without a request,
 and the table above applies. The throttled request itself is sent once more after
 that wait, only when the wait is at most 2 seconds and the caller's deadline
 leaves 100 ms after it; with the default 200 ms deadline there is no retry.
+A request that cannot be built or signed (a bad endpoint URL, missing
+credentials) fails at once and is never retried (B445).
 
 ## Deadline
 

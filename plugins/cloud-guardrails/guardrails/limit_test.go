@@ -133,3 +133,24 @@ func TestThrottledRequestIsNotRetriedPastTheDeadline(t *testing.T) {
 		t.Fatalf("Retry-After 1 s does not fit a 500 ms deadline: want the 429 at once, got %v after %v, %d calls", err, time.Since(start), len(f.calls()))
 	}
 }
+
+// B445: a request that cannot be built or signed is not retried: the wait
+// is -1, as for any reply that was not throttled.
+func TestUnbuildableRequestIsNotRetried(t *testing.T) {
+	signErr := errors.New("no credentials")
+	for _, tc := range []struct {
+		name string
+		url  string
+		sign func(*http.Request, []byte) error
+	}{
+		{"bad URL", "http://bad host/", nil},
+		{"signing fails", "http://127.0.0.1:1/", func(*http.Request, []byte) error { return signErr }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, wait, err := (&circuit{}).send(context.Background(), tc.url, []byte("{}"), nil, tc.sign)
+			if err == nil || wait != -1 {
+				t.Fatalf("wait %v, err %v: want no retry and the error", wait, err)
+			}
+		})
+	}
+}

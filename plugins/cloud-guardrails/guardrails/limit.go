@@ -145,29 +145,7 @@ func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[
 	if wait := c.open(); wait > 0 {
 		return nil, fmt.Errorf("%w: next request in %s", errBackoff, wait.Round(time.Millisecond))
 	}
-	send := func() ([]byte, time.Duration, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
-		if err != nil {
-			return nil, 0, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		if sign != nil {
-			if err := sign(req, b); err != nil {
-				return nil, -1, err
-			}
-		}
-		raw, err := do(req)
-		var se *statusError
-		if errors.As(err, &se) && se.throttled() {
-			c.trip(se.backoff)
-			return nil, se.backoff, err
-		}
-		return raw, -1, err
-	}
-	raw, wait, err := send()
+	raw, wait, err := c.send(ctx, u, b, headers, sign)
 	if wait < 0 || !roomToWait(ctx, wait) {
 		return raw, err
 	}
@@ -176,6 +154,32 @@ func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[
 	case <-ctx.Done():
 		return nil, err
 	}
-	raw, _, err = send()
+	raw, _, err = c.send(ctx, u, b, headers, sign)
 	return raw, err
+}
+
+// send posts b once. The wait is what a throttled reply asked for before a
+// retry; -1 means no retry: the reply was not throttled, or the request
+// could not be built or signed, which a retry would not change (B445).
+func (c *circuit) send(ctx context.Context, u string, b []byte, headers map[string]string, sign func(*http.Request, []byte) error) ([]byte, time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
+	if err != nil {
+		return nil, -1, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if sign != nil {
+		if err := sign(req, b); err != nil {
+			return nil, -1, err
+		}
+	}
+	raw, err := do(req)
+	var se *statusError
+	if errors.As(err, &se) && se.throttled() {
+		c.trip(se.backoff)
+		return nil, se.backoff, err
+	}
+	return raw, -1, err
 }
